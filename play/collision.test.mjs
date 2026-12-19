@@ -17,14 +17,30 @@ function setup(options){
   return {s,sim,field:collisionMap(map,s.trees,s)};
 }
 
-test('默认林口没有停放车辆或残留碰撞，经过原车位不提示上车',()=>{
+test('林口原车位只停滑板，步行能靠近，按键前不会自动上板',()=>{
   const {s,sim,field}=setup();
   assert.equal(s.truck,null);
+  assert.deepEqual([s.skateboard.x,s.skateboard.y,s.skateboard.yaw],[39,84,0]);
   assert.ok(field.canStand(39,84));
-  Object.assign(s,{x:39,y:84});
+  assert.equal(field.bedHeight(39,84),0);
+  Object.assign(s,{x:36.5,y:84,yaw:0});
+  sim.step(.05);
+  assert.ok(!s.boardAction&&!s.skating);
+  sim.step(.05,{forward:1});
+  assert.ok(s.boardAction&&!s.skating);
   sim.step(.05,{board:true});
-  assert.ok(!s.driving&&!s.boardAction&&s.skating);
+  assert.ok(!s.driving&&s.skating);
   assert.equal(s.truck,null);
+});
+
+test('滑板近在两米内，隔着木屋栅栏仍不能上板',()=>{
+  const {s,sim,field}=setup();
+  Object.assign(s.skateboard,{x:20,y:82});
+  Object.assign(s,{x:20,y:80});
+  assert.ok(field.canStand(20,80)&&field.canStand(20,82));
+  sim.step(.05,{board:true});
+  assert.ok(!s.skating&&!s.boardAction);
+  assert.deepEqual([s.x,s.y],[20,80]);
 });
 
 test('硬物挡路，留下的低树桩可跳过，门洞保持开放',()=>{

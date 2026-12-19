@@ -4,6 +4,7 @@ import {stock,lookAtStock,verb,transact} from './market.js';
 import {passBridge,nearLift,liftPrompt,boardLift,rideStep} from './commute.js';
 import {atRear,displayBeds,displayDistance} from './tailgate.js';
 import {board as skateboard,deckHeight,rides} from './fleet.js';
+import {trickPicker} from './skate-tricks.js';
 import {createDiscoveries} from "./discovery.js";
 import {collisionMap} from './collision.js';
 import {rooms,waterDepth,surface as groundAt} from './travel.js';
@@ -19,7 +20,8 @@ const near = (a, b, r) => d2(a, b) <= r;
 /** A deliberately small, renderer-agnostic first playable simulation. */
 export function createSim(layout,cue=()=>{}) {
   const nodes = layout.nodes ?? {};
-  const startOnBoard=!layout.loanTruck;
+  const parking={x:39,y:84,yaw:0};
+  const pickTrick=trickPicker();
   const home = { x: 18, y: 97, yaw:Math.atan2(-2,9) };
   const trees = (layout.trees ?? []).map((tree,index)=>{
     const kind=tree.kind??({A:"birch",B:"pine",C:"maple"}[tree.grove]||"oak");
@@ -31,16 +33,16 @@ export function createSim(layout,cue=()=>{}) {
     x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: 3, tickets: 0,
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
-    thirdPerson:startOnBoard,axe: 0, punchSide: -1, jeans: 1, pet: "", belt: 0, shop: "", driving: false, engineAlert: false,
-    truck:layout.loanTruck?{ride:5,x:39,y:84,yaw:0,speed:0,tailgate:0}:null, cargo: [],
-    // The board travels with the logger. Only the parked truck owns a cargo bed.
+    thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 1, pet: "", belt: 0, shop: "", driving: false, engineAlert: false,
+    truck:layout.loanTruck?{ride:5,...parking,speed:0,tailgate:0}:null, cargo: [],
+    // The same vehicle stays at its last stop when the rider steps off.
+    skateboard:layout.loanTruck?null:{...parking},skating:false,
     get ride(){return this.driving?this.truck.ride:skateboard.id},
     get capacity(){return rides[this.ride].capacity},
-    get skating(){return (startOnBoard||!!this.carrying)&&!this.driving&&!this.onBed&&!this.repelTime},
-    skateSpeed:0,skateYaw:0,carve:0,flipJump:false,
+    skateSpeed:0,skateYaw:0,carve:0,trick:null,
     get riderYaw(){return this.skating&&!this.approach&&!this.swing?this.yaw+this.carve:this.yaw},
     // Match the jump arc. A repeated press in the air can't restart the flip.
-    get flip(){return this.flipJump?clamp(.5-.5*this.vertical/this.jumpVelocity,0,1):0},
+    get flip(){return this.trick?clamp(.5-.5*this.vertical/this.jumpVelocity,0,1):0},
     carrying: null, trees, bears, drops: [], chase: false, noise: 0, repelTime:0, wading:0,
     target: { x: nodes.E?.x ?? 42, y: nodes.E?.y ?? 82, label: "沿路去白桦林" },
     displayBeds:displayBeds(layout),
@@ -62,7 +64,7 @@ export function createSim(layout,cue=()=>{}) {
   const homeReset = (why = "被熊撞回家") => {
     cue(why==="回到木屋"?"home":"caught");
     state.viewYaw=state.orbitTime=0;
-    state.onBed=state.flipJump=false;
+    state.onBed=false;state.trick=null;
     state.wading=state.repelTime=state.air=state.vertical=state.blocked=0;
     state.running=false;state.skateSpeed=state.carve=0;state.beacon=null;state.dodge=state.dodgeReady=state.denimReady=state.toolTime=0;
     state.firstAlarm=0;state.stopCut=false;state.heldTree=-1;attackCooldown=0;
@@ -70,9 +72,9 @@ export function createSim(layout,cue=()=>{}) {
     state.lockedTree=-1;state.aimPoint=state.swingPoint=null;state.approach=state.stroke=state.sawHold=null;state.autoMoving=false;state.toolIdle=0;
     physics.release();
     if(state.truck)state.truck.tailgate=state.truck.speed=0;
-    state.carrying=null;state.driving=false;
+    state.carrying=null;state.driving=state.skating=false;
     state.x = home.x; state.y = home.y; state.yaw=home.yaw; state.pitch=state.noise=state.quiet=state.swing=0;
-    state.thirdPerson=startOnBoard;manualView=null;
+    state.thirdPerson=!!state.skateboard;manualView=null;cameraMode="walk";
     state.hp=3; state.lastAlertTree=-1; state.ramShake=0; state.engineAlert=false;
     pursuit.reset();
 
@@ -81,7 +83,7 @@ export function createSim(layout,cue=()=>{}) {
   const houses=rooms(layout);
   const roads=freight(layout);
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
-  const {obstacles,walk,drive,bedHeight,canDrive,canStand,canStrikeTree,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
+  const {obstacles,walk,drive,bedHeight,canDrive,canStand,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
   const physics=logPhysics(layout,state,obstacles,cue);
   const displays=Object.values(state.displayBeds);
   const nearDisplay=()=>displays.find(t=>t.id===3?displayDistance(state,t)<1.4:atRear(state,t,t.id));
@@ -427,10 +429,11 @@ export function createSim(layout,cue=()=>{}) {
       if(physics.stow())return;
       dropWood();return;
     }
+    if(state.trick?.handsFree){say("落地后再抬木头",.8);return}
     const log=reachableLog();
     if(log&&physics.pick(log)){
-      // Clear the downward pickup angle before switching to the follow camera.
-      if(state.skating&&state.pitch<0)state.pitch=0;
+      // Let the player see their route after looking down to pick up a log.
+      if(state.skateboard&&!state.onBed&&state.pitch<0)state.pitch=0;
       cue("pickup");state.toast="";return;
     }
     say("等木头落地，靠近后按 E 抬起");
@@ -443,7 +446,39 @@ export function createSim(layout,cue=()=>{}) {
     if(offer)transact(state,offer,say,cue,canDrive);
     else say(shop?"走近商品，面对价签":"在收木场圆台交货，购物请走进店内");
   }
+  function nearBoard(){
+    const p=state.skateboard;
+    return p&&!state.air&&!state.onBed&&near(state,p,2.4)&&stepAccess(p.x,p.y);
+  }
+  function toggleSkateboard(){
+    const s=state,p=s.skateboard;
+    if(s.air||s.onBed){say("落地后再上下板",1);return}
+    if(s.skating){
+      // Leave the deck where it stopped. Try either side, then the ends,
+      // so stepping off next to a fence always uses an open path.
+      let exit;
+      for(const offset of [-2.2,2.2,-1.35,1.35,Math.PI,0]){
+        const angle=s.riderYaw+offset;
+        const x=s.x+.85*Math.cos(angle),y=s.y+.85*Math.sin(angle);
+        if(stepAccess(x,y)){exit={x,y};break}
+      }
+      if(!exit){say("旁边太挤，挪一下再下板",1);return}
+      p.x=s.x;p.y=s.y;p.yaw=s.riderYaw;
+      s.skating=false;s.x=exit.x;s.y=exit.y;
+      cue('leave',skateboard.id);
+    }else{
+      if(!nearBoard()){say("走近滑板按 V 上板",1.3);return}
+      s.x=p.x;s.y=p.y;s.yaw=s.skateYaw=p.yaw;s.pitch=0;
+      s.skating=true;
+      cue('board',skateboard.id);
+    }
+    cancelStroke();
+    s.dodge=s.skateSpeed=s.carve=s.blocked=0;
+    s.running=false;s.beacon=null;s.toast="";
+    if(s.carrying)physics.moveGrip();
+  }
   function board(){
+    if(!state.driving&&state.skateboard&&(state.skating||nearBoard()||!state.truck)){toggleSkateboard();return}
     const truck=state.truck;
     if(!truck)return;
     if(!state.driving){
@@ -477,6 +512,7 @@ export function createSim(layout,cue=()=>{}) {
     if(s.tradeAction==="交货")return "B 交货";
     if(s.approach)return "正在靠近"+trees[s.approach.hit.index].wood.name+(isSaw(s.axe)?" · 松开取消":" · 移动或转向取消");
     if(s.stroke?.saw&&!s.stroke.ending)return "持续锯切 · 松开停止";
+    if(s.skating&&s.onBed&&!s.carrying)return "滑回地面再下板";
     if(!s.driving&&!s.chase&&!s.onBed&&(s.carrying||!s.woodAction)){
       const display=nearDisplay();
       if(display)return display.id===3?"对准后座按空格跳上去":"朝车斗按空格跳上去";
@@ -485,9 +521,11 @@ export function createSim(layout,cue=()=>{}) {
     if(s.carrying){
       if(physics.canStow())return "E 绑好木材 · G 就地放下";
       if(s.onBed)return "Z / X 转木 · ↑ ↓ 升降 · E 放下";
-      if(s.truck&&atRear(s,s.truck,s.truck.ride))return "滑板可直接送木 · 装车按空格跳上去";
+      if(s.truck&&atRear(s,s.truck,s.truck.ride))return "朝车斗按空格跳上去";
+      if(s.boardAction==="上板")return "V 上板 · E 放下";
+      if(!s.skating)return s.target?.board?"T 找滑板 · 靠近按 V 上板":"T 看收木场 · E 放下";
       if(s.x>=nodes.Q?.x&&s.x<nodes.M?.x)return "滑过中木桥 · T 看收木场";
-      return s.x<east?"W 滑行 · Shift 加速 · 空格 尖翻":"沿山路滑到红顶棚 · T 看收木场";
+      return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · V 下板":"沿山路滑到红顶棚 · T 看收木场";
     }
     if(!s.chase&&s.truck?.tailgate>0&&!s.onBed&&!s.driving&&!s.woodAction&&!s.cargo.length)
       return "朝车斗按空格跳上去 · V 驾驶";
@@ -520,7 +558,9 @@ export function createSim(layout,cue=()=>{}) {
       if(!learned.has("jeans"))return "等熊靠近，按 Q 顶开";
       return s.boardAction&&s.cargo.length?"V 上车":"";
     }
+    if(s.woodAction&&s.boardAction==="上板")return "V 上板 · E 抬起";
     if(s.woodAction)return s.boardAction&&s.cargo.length?"V 上车 · E 重新抬起":"E "+s.woodAction;
+    if(s.boardAction==="上板")return "V 上板";
     if(!shop&&s.axe===glove.level)return s.snapCooldown>0?"响指冷却中 · "+Math.ceil(s.snapCooldown)+" 秒":"左键或 F 打响指 · 震倒附近一半树木";
     if(s.drops.some(d=>d.falling))return "树正在倒下 · 落地后按 E 抬起";
     if(s.boardAction&&s.cargo.length)return "V 上车运木";
@@ -530,6 +570,7 @@ export function createSim(layout,cue=()=>{}) {
       const action=isSaw(s.axe)?"按住左键或 F 锯切":"左键或 F "+equipped(s).action;
       return (s.lockedTree===tree.index?"已锁定"+tree.wood.name+" · ":"")+action+" · 还需 "+s.prediction.remaining+" 次";
     }
+    if(s.skating)return "W 滑行 · Shift 加速 · 空格 随机花式 · V 下板";
     if(s.boardAction)return "V 上车";
     if(s.trips||safe||s.cargo.length)return "";
     if(!learned.has("walk"))return s.skating?"W A S D 踩滑板出门":"W A S D 走出木屋";
@@ -546,6 +587,7 @@ export function createSim(layout,cue=()=>{}) {
     const drop=!s.carrying&&!s.driving&&reachableLog(),shop=shopAtPlayer();
     const loose=!tree&&!s.driving&&nearest(s.drops,24);
     const boardable=nearby&&!s.carrying;
+    s.boardAction=s.skating?(s.onBed?"":"下板"):nearBoard()?"上板":s.driving?"下车":boardable?"上车":"";
     const go=(pos,label,stage)=>{s.target=pos?{x:pos.x,y:pos.y,label,stage}:null};
     s.cableAction=nearLift(layout,s)?"回家":"";
     if(s.cableAction)go(nodes.O,"山顶双缆站",6);
@@ -553,7 +595,10 @@ export function createSim(layout,cue=()=>{}) {
     else if(atMill&&deliverable||s.driving&&s.cargo.length)
       go(nodes.T,"山腰收木场",4);
     else if(s.carrying&&s.onBed)go(s.displayBeds[s.displayId]??s.truck,"摆好木头再放下",2);
-    else if(s.carrying)go(nodes.T,s.x<east?"踩滑板送到收木场":"滑到山腰收木场",3);
+    else if(s.carrying&&!s.skating&&s.skateboard&&(!nodes.T||d2(s,s.skateboard)<d2(s,nodes.T))){
+      go(s.skateboard,s.boardAction==="上板"?"扛木上板":"扛木去找滑板",3);
+      s.target.board=true;
+    }else if(s.carrying)go(nodes.T,!s.skating?"送到收木场":s.x<east?"踩滑板送到收木场":"滑到山腰收木场",3);
     else if(s.cargo.length)go(s.truck,"上车运木",3);
     else if(drop)go(drop,"抬起原木",2);
     else if(loose&&!shop)go(loose,"靠近原木",2);
@@ -574,7 +619,6 @@ export function createSim(layout,cue=()=>{}) {
     s.offer=lookAtStock(s,shop,s.offers);
     const intent=verb(s,s.offer);
     s.tradeAction=atMill&&deliverable?"交货":intent==="已装备"?"":intent;
-    s.boardAction=s.driving?"下车":boardable?"上车":"";
     s.action=s.tradeAction||s.woodAction||s.boardAction||"";
     s.canCut=!!tree&&!s.driving&&!s.carrying&&s.axe!==glove.level;
     s.prediction=s.canCut&&tree?nextHit(s,tree):null;
@@ -582,7 +626,7 @@ export function createSim(layout,cue=()=>{}) {
   }
   function locate(dt,request){
     const b=state.beacon,t=state.target;
-    if(b&&(!t||t.stage!==b.stage||(b.time-=dt)<=0))state.beacon=null;
+    if(b&&(!t||t.stage!==b.stage||t.board!==b.board||(b.time-=dt)<=0))state.beacon=null;
     if(request&&t){
       // A single snapshot. It never snaps to a closer tree or follows a turn.
       state.beacon={...t,time:7};
@@ -596,7 +640,8 @@ export function createSim(layout,cue=()=>{}) {
     homeReset("回到木屋");
     const [x,y]=layout.cable?.to??[39,84];
     if(state.truck)Object.assign(state.truck,{x,y,yaw:0,speed:0,bounce:0,bend:0});
-    Object.assign(state,{carrying:held,thirdPerson:startOnBoard,lastShop:"",shock:0,
+    if(state.skateboard)Object.assign(state.skateboard,{...parking,x:state.truck?parking.x-4:parking.x});
+    Object.assign(state,{carrying:held,thirdPerson:!!state.skateboard,lastShop:"",shock:0,
       ramLost:false,crossed:"",braced:false,fleet:0,velvet:0,feather:0,swingTree:-1,toast:""});
     physics.nextDay();
     for(const p of state.encounters)p.cooldown=0;
@@ -642,7 +687,8 @@ export function createSim(layout,cue=()=>{}) {
     if(state.snapCooldown<1e-8)state.snapCooldown=0;
     if(controls.reset){
       homeReset("回到木屋");
-      if(state.truck&&!state.cargo.length)Object.assign(state.truck,{x:39,y:84,yaw:0});
+      if(state.skateboard)Object.assign(state.skateboard,{...parking,x:state.truck?parking.x-4:parking.x});
+      if(state.truck&&!state.cargo.length)Object.assign(state.truck,parking);
       updateTarget();return state;
     }
     // Use simulation time. Simply walking, looking or locking a tree does not
@@ -683,9 +729,9 @@ export function createSim(layout,cue=()=>{}) {
     const press=controls.strike&&(!held||state.heldTree<0);
     const trigger=!controls.attack&&!state.shop&&!state.driving&&!state.repelTime&&!state.stopCut&&!controls.dodge&&!state.dodge&&(isSaw(state.axe)?startSaw:press||repeat);
     const look=Number(controls.look)||0;
+    if(state.skating&&(state.approach||trigger||brace||controls.wood||controls.drop||controls.trade))state.skateSpeed=0;
     // Mouse look never steers the truck. The chase camera recentres once the
     // driver starts moving again, leaving a parked player free to look around.
-    if(state.skating&&(state.approach||trigger||brace||controls.wood||controls.trade))state.skateSpeed=0;
     if(state.driving){
       if(look){
         const yaw=state.viewYaw+look;
@@ -743,8 +789,8 @@ export function createSim(layout,cue=()=>{}) {
       const right = Number(controls.right) || 0;
       const mag = Math.hypot(forward, right);
       if(controls.jump&&(!state.air||state.onBed)){
-        state.flipJump=state.skating;
-        if(state.flipJump)cue('pop');
+        state.trick=state.skating?pickTrick(!!(state.carrying||controls.wood)):null;
+        if(state.trick)cue('pop',state.trick.id);
         state.onBed=false;
         state.vertical=state.jumpVelocity=state.carrying?8.7:9.4;
         learned.add("jump");
@@ -763,9 +809,9 @@ export function createSim(layout,cue=()=>{}) {
         state.onBed=floor>0&&state.air>=floor-.02&&next<=floor;
         state.air=state.onBed?floor:Math.max(0,next);
         state.vertical=state.air&&!state.onBed?vz-22*dt:0;
-        if(state.flipJump&&(!state.air||state.onBed)){
-          state.flipJump=false;
-          cue('land');
+        if(state.trick&&(!state.air||state.onBed)){
+          cue('land',state.trick.id);
+          state.trick=null;
         }
       }
       state.running=!!controls.run&&mag>.1;
@@ -831,11 +877,15 @@ export function createSim(layout,cue=()=>{}) {
     }
     pursuit.tick(dt);
     pursuit.status();
-    if(!state.skating){state.skateSpeed=state.carve=0;state.flipJump=false}
-    const mode=state.driving?"drive":shopAtPlayer()?"shop":state.chase?"chase":state.carrying?"carry":"walk";
+    if(!state.skating){state.skateSpeed=state.carve=0;state.trick=null}
+    else{
+      const p=state.skateboard;
+      p.x=state.x;p.y=state.y;p.yaw=state.riderYaw;
+    }
+    const mode=state.driving?"drive":shopAtPlayer()?"shop":state.chase?"chase":state.skating?"skate":state.carrying?"carry":"walk";
     if(cameraMode!==mode){manualView=null;cameraMode=mode}
     if(controls.camera)manualView=!state.thirdPerson;
-    state.thirdPerson=manualView??(mode!=="shop"&&(startOnBoard||mode!=="walk"));
+    state.thirdPerson=manualView??(mode!=="shop"&&(!!state.skateboard||mode!=="walk"));
     for(const key of ["dodge","dodgeReady","denimReady","toolTime"])state[key]=Math.max(0,state[key]-dt);
     state.repelTime=Math.max(0,state.repelTime-dt);
     state.wading=state.driving?0:waterDepth(layout,state.x,state.y);
@@ -849,5 +899,5 @@ export function createSim(layout,cue=()=>{}) {
     return state;
   };
   updateTarget();
-  return { state, step, resetTimber(){physics.reset();state.flipJump=false;state.skateSpeed=state.carve=0;state.approach=state.stroke=state.sawHold=null;state.lockedTree=-1;state.aimPoint=state.swingPoint=null;actCooldown=attackCooldown=0}, canWalk, ground: (x, y) => surface(x, y).height, surface };
+  return { state, step, resetTimber(){physics.reset();state.trick=null;state.skateSpeed=state.carve=0;state.approach=state.stroke=state.sawHold=null;state.lockedTree=-1;state.aimPoint=state.swingPoint=null;actCooldown=attackCooldown=0}, canWalk, ground: (x, y) => surface(x, y).height, surface };
 }

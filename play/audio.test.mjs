@@ -16,7 +16,7 @@ function probe(options){
   const audio=createAudio(layout,mixer);
   const sim=createSim({...layout,...options},(name,v)=>{events.push(name);audio.cue(name,v)});
   const frame=(travel,forward=0)=>audio.update(sim.state,{forward},.05,travel);
-  return {events,ones,loops,frame,sim,s:sim.state};
+  return {events,ones,loops,frame,sim,s:sim.state,audio};
 }
 
 test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
@@ -32,7 +32,7 @@ test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
 
 test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥面不溅水',()=>{
   for(const [x,y,wading,prefix] of [[22,95,0,'wood'],[188,72,0,'wood'],[70,15,0,'stone'],[185,92,.86,'wet'],[62,100,0,'dirt'],[70,38,0,'grass']]){
-    const {s,ones,frame}=probe({loanTruck:true});
+    const {s,ones,frame}=probe();
     Object.assign(s,{x,y,wading});
     frame(0,1);
     assert.equal(ones.length,0);
@@ -188,10 +188,51 @@ test('手锯和两种动力锯音随持续按压播放，松手当帧即停止�
   }
 });
 
+test('七招滑板花式的起跳、掠风与落地声各有区别，停帧和帧率变化不重复发声',()=>{
+  const sounds=new Set();
+  for(const [id,passes] of Object.entries({kick:1,heel:2,shove:2,tre:2,dolphin:1,casper:2,backflip:1})){
+    let previous;
+    for(const fps of [20,60,120]){
+      const {audio,s,ones}=probe();
+      const rider={...s,skating:true,air:1,trick:{id}};
+      audio.cue('pop',id);
+      for(let i=0;i<fps*.8;i++){
+        rider.flip=i/(fps*.8);
+        audio.update(rider,{},1/fps,0);
+        audio.update(rider,{},0,0);
+        if(rider.flip<.18)assert.equal(ones.length,1);
+      }
+      audio.cue('land',id);
+      assert.deepEqual(ones.map(a=>a[0]),['tick',...Array(passes).fill('swipe'),'rattle','tick'],id);
+      assert.ok(ones.every(([,gain,rate,,delay=0])=>gain>0&&gain<=.23&&rate>0&&delay<.04));
+      const signature=JSON.stringify(ones);
+      if(previous)assert.equal(signature,previous);
+      previous=signature;
+    }
+    sounds.add(previous);
+  }
+  assert.equal(sounds.size,7);
+});
+
+test('半途回家或提前落地会取消剩余的掠风声',()=>{
+  for(const end of ['home','caught','land']){
+    const {audio,s,ones}=probe();
+    const rider={...s,skating:true,air:1,trick:{id:'heel'},flip:.26};
+    audio.cue('pop','heel');
+    audio.update(rider,{},.05,0);
+    audio.cue(end,'heel');
+    rider.flip=.65;
+    audio.update(rider,{},.05,0);
+    assert.equal(ones.filter(a=>a[0]==='swipe').length,1);
+  }
+});
+
 for(const carrying of [null,{integrity:100}]){
-  test((carrying?'扛木':'空手')+'踩滑板按滚动距离发声，跳起时没有脚步或滚轮声，接地恢复',()=>{
+  test((carrying?'扛木':'空手')+'上板按滚动距离发声，跳起时只听掠风，落地恢复轮声，下板恢复脚步',()=>{
     const {sim,s,frame,loops,events,ones}=probe();
-    Object.assign(s,{x:92,y:72,yaw:0,carrying});
+    Object.assign(s,{x:s.skateboard.x,y:s.skateboard.y,yaw:0,carrying});
+    assert.ok(!s.skating);
+    sim.step(.05,{board:true});
     assert.ok(s.skating&&!s.driving);
     frame(0,1);
     assert.ok(!loops.some(a=>a[0]==='roll'));
@@ -200,10 +241,22 @@ for(const carrying of [null,{integrity:100}]){
     assert.ok(!ones.some(([name])=>/^(wood|grass|dirt|stone)\d/.test(name)));
     loops.length=0;
     sim.step(.05,{forward:1,jump:true});
-    while(s.air){frame(0,1);sim.step(.05,{forward:1})}
+    while(s.air){frame(0,1);sim.step(.05,{forward:1,jump:s.flip>.3})}
     assert.deepEqual(events.filter(k=>k==='pop'||k==='land'),['pop','land']);
+    assert.ok(ones.some(a=>a[0]==='swipe'));
     assert.ok(!loops.some(a=>a[0]==='roll'));
     frame(.32,1);
     assert.ok(loops.some(a=>a[0]==='roll'));
+    for(let i=0;i<10;i++)sim.step(.05);
+    sim.step(.05,{board:true});
+    assert.ok(!s.skating&&s.carrying===carrying);
+    loops.length=ones.length=0;
+    for(let i=0;i<10;i++){
+      const {x,y}=s;
+      sim.step(.05,{forward:1});
+      frame(Math.hypot(s.x-x,s.y-y),1);
+    }
+    assert.ok(!loops.some(a=>a[0]==='roll'));
+    assert.ok(ones.some(([name])=>/^(grass|dirt)\d/.test(name)));
   });
 }

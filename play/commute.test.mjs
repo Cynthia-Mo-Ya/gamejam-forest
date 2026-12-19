@@ -119,7 +119,7 @@ test("滑板首日可单独搭缆车回家，次日仍只有滑板和已买装�
   step(.05);step(.05,{cable:true});
   assert.ok(s.rideHome);
   for(let i=0;i<280;i++)step(.05);
-  assert.ok(!s.rideHome&&s.day===2&&s.x===18&&s.skating);
+  assert.ok(!s.rideHome&&s.day===2&&s.x===18&&!s.skating&&s.skateboard.x===39&&s.skateboard.y===84);
   assert.equal(s.truck,null);
   assert.equal(s.jeans,2);
   assert.equal(s.coins,10);

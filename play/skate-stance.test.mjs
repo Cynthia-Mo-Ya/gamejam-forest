@@ -7,6 +7,8 @@ import {logger} from './logger.js';
 import {createArms} from './arms.js';
 import {shoulderSide} from './carry.js';
 import {riderBoard} from './vehicle-models.js';
+import {tricks} from './skate-tricks.js';
+import {skateTrails} from './skate-trails.js';
 
 async function load(path){
   const data=readFileSync(new URL('../assets/'+path+'.glb',import.meta.url));
@@ -33,13 +35,13 @@ async function fixture(){
     const right=shoulderSide(radius),c=Math.cos(a),v=Math.sin(a);
     Object.assign(s,{skating:true,skateSpeed:speed,skateYaw:a,riderYaw:a,yaw:a-.46,air,flip});
     show(s,root,.016);
-    s.carrying={radius,rotation:true,axis:{x:c,y:0,z:v},x:s.x+.04*c-right*v,
+    s.carrying=s.trick?.handsFree?null:{radius,rotation:true,axis:{x:c,y:0,z:v},x:s.x+.04*c-right*v,
       y:s.y+.04*v+right*c,height:root.position.y+1.01+radius};
     arms(.016,s,1,0,0,16/9);
     scene.updateMatrixWorld(true);
     player.grip.getWorldPosition(point).sub(root.position);
     const dist=Math.hypot(right+v*point.x-c*point.z,1.01+radius-point.y);
-    assert.ok(Math.abs(dist-radius)<.01,'右掌应贴着树皮 '+(dist-radius));
+    if(s.carrying)assert.ok(Math.abs(dist-radius)<.01,'右掌应贴着树皮 '+(dist-radius));
     return feet.map(vertices=>{
       const sole=new Vector3(0,Infinity,0);
       for(const index of vertices){
@@ -64,6 +66,36 @@ async function fixture(){
   }
   return {root,board,pose,planted,s,arms,show};
 }
+
+test('滑板停在林口，步行和扛木不会挪动它，上下板复用同一辆滑板与贴地阴影',async()=>{
+  const {root,board,pose,planted,s,show}=await fixture();
+  const scene=board.parent,shadow=scene.getObjectByName('Skateboard_Shadow');
+  const marker=scene.getObjectByName('Skateboard_Marker');
+  show(s,root,.016);
+  assert.ok(!board.visible&&!shadow.visible&&!marker.visible);
+  s.skateboard={x:91,y:62,yaw:.2};
+  root.position.set(3,2,1);
+  show(s,root,.016);
+  assert.ok(board.visible&&shadow.visible&&marker.visible);
+  assert.deepEqual(root.position.toArray(),[3,2,1]);
+  assert.deepEqual(board.position.toArray(),[-5,.12*-5+.04*-2-.055,-2]);
+  assert.equal(board.rotation.y,-.2);
+  const parked=board.position.clone();
+  s.carrying={radius:.25};s.air=1;s.beacon={};
+  show(s,root,.04);
+  assert.ok(board.position.equals(parked)&&!marker.visible);
+  s.beacon=null;
+  show(s,root,.04,false);
+  assert.ok(!marker.visible);
+  planted(pose(.6,.25,0,0));
+  assert.ok(board.visible&&!shadow.visible&&!marker.visible);
+  Object.assign(s,{skating:false,skateboard:{x:97,y:64,yaw:.6}});
+  show(s,root,.04);
+  assert.ok(shadow.visible&&board.visible&&!marker.visible);
+  assert.equal(board.position.x,1);
+  assert.equal(shadow.position.x,1);
+  assert.equal(scene.getObjectsByProperty('name','Stand').length,1);
+});
 
 test('跑动中扛木上板，转向、上坡时双脚贴着板面，右手托住原木',async()=>{
   const {root,board,pose,planted,s,arms,show}=await fixture();
@@ -96,4 +128,60 @@ test('尖翻时前脚拨出、双膝收起避开旋转中的板和轮子，落�
   }
   assert.ok(Math.abs(roll-2*Math.PI)<1e-5,'一次起跳只翻一圈');
   planted(pose(.58,.25,0,0));
+});
+
+test('七种花式轨迹不同，扛木翻板时不穿脚，后空翻人和板一起翻转',async()=>{
+  const {root,board,s,pose,planted}=await fixture();
+  const paths=new Set(),bounds=new Box3(),up=new Vector3();
+  for(const trick of tricks){
+    s.trick=trick;
+    const samples=[];
+    for(let i=0;i<=100;i++){
+      const t=i/100,feet=pose(.7,.25,7*t*(1-t),t);
+      if(i===0||i>=85||trick.handsFree)planted(feet);
+      if(i>=18&&i<=75){
+        up.set(0,1,0).applyQuaternion(root.quaternion);
+        if(trick.handsFree){
+          if(i===48)assert.ok(up.y<-.99,'后空翻最高处人和板都要倒置');
+        }else{
+          assert.ok(up.y>.999);
+          const top=bounds.setFromObject(board,true).max.y-root.position.y;
+          for(const sole of feet)assert.ok(sole.y>top+.02,trick.name+' 穿脚 '+t);
+        }
+        if(i%10===0)samples.push(...board.quaternion.toArray().map(n=>n.toFixed(2)));
+      }
+    }
+    paths.add(samples.join(','));
+  }
+  assert.equal(paths.size,7);
+});
+
+test('板尖拖影跟随实际轨迹，暂停时冻结，落地后火花消散，减少动态效果时关闭',async()=>{
+  const {s,board,pose}=await fixture();
+  const scene=new Scene(),reduced={matches:false};
+  const update=skateTrails(scene,{position:new Vector3(4,3,2)},reduced);
+  const [trail,sparks]=scene.children;
+  s.thirdPerson=true;
+  s.trick=tricks.find(t=>t.id==='tre');
+  for(let i=1;i<48;i++){
+    pose(.7,.25,1.6,i/100);
+    update(s,board,.01);
+  }
+  const attr=trail.geometry.attributes.position;
+  assert.ok(trail.visible&&!sparks.visible&&attr.array.every(Number.isFinite));
+  const tip=new Vector3(.50,.20,.073).applyQuaternion(board.quaternion).add(board.position);
+  assert.ok(new Vector3().fromBufferAttribute(attr,attr.count/2+1).distanceTo(tip)<1e-5);
+  const frame=attr.version;
+  update(s,board,0);
+  assert.equal(attr.version,frame);
+  s.trick=null;pose(.7,.25,0,0);update(s,board,.02);
+  assert.ok(!trail.visible&&sparks.visible);
+  for(let i=0;i<15;i++)update(s,board,.02);
+  assert.ok(!sparks.visible);
+  reduced.matches=true;s.trick=tricks[0];
+  for(let i=0;i<10;i++){
+    pose(.7,.25,1.2,.2+i*.03);
+    update(s,board,.02);
+    assert.ok(!trail.visible&&!sparks.visible);
+  }
 });

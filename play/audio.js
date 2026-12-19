@@ -5,6 +5,18 @@ const {min,max,sin,cos,abs,hypot,random}=Math;
 const variation=(amount=.065)=>1+(random()*2-1)*amount;
 const panTo=(s,x,y)=>.8*((y-s.y)*cos(s.yaw)-(x-s.x)*sin(s.yaw))/max(1,hypot(x-s.x,y-s.y));
 
+// Pop and landing rates shape the deck hit. Each wind pass starts at
+// a point in the jump arc [fraction, gain, rate, pan].
+const trickSounds={
+  kick:    {pop:1.12,land:1.34,wind:[[.24,.14,1.36, .12]]},
+  heel:    {pop:1.26,land:1.46,wind:[[.19,.12,1.54,-.22],[.47,.11,1.67,-.08]]},
+  shove:   {pop: .96,land:1.27,wind:[[.22,.12,1.02,-.48],[.49,.11,1.12, .48]]},
+  tre:     {pop:1.18,land:1.38,wind:[[.18,.14,1.15, .35],[.42,.12,1.59,-.29]]},
+  dolphin: {pop:1.32,land:1.23,wind:[[.29,.16, .92, .04]]},
+  casper:  {pop:1.04,land:1.52,wind:[[.20,.11,1.65,-.15],[.55,.13,1.28, .19]]},
+  backflip:{pop: .85,land:1.12,wind:[[.25,.16, .68,   0]]}
+};
+
 export function createAudio(layout,mix=createMixer()){
   const buildings=rooms(layout),lane=distances(layout),den=layout.nodes.D;
   const {play,loop}=mix;
@@ -19,6 +31,7 @@ export function createAudio(layout,mix=createMixer()){
   let elapsed=0,lastCrash=-1,lastDeny=-1;
   let gait=.96,side=1,wasWet=false,lastSpeed=0,braking=false;
   let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,roarDuck=0;
+  let wind=null,pass=0;
   const bearSteps=new Map();
 
   function windup(tool){
@@ -53,8 +66,18 @@ export function createAudio(layout,mix=createMixer()){
       }
       case 'swipe': play('swipe',.23,variation(),.2);break;
       case 'pickup': play('lift',.51,variation(),.12);break;
-      case 'pop': play('tick',.23,1.12);play('swipe',.14,1.36,0,.11);break;
-      case 'land': play('rattle',.23,1.34);play('tick',.13,.73,0,.034);break;
+      case 'pop': {
+        const trick=trickSounds[value]??trickSounds.kick;
+        wind=trick.wind;pass=0;
+        play('tick',.23,trick.pop);
+        break;
+      }
+      case 'land': {
+        wind=null;
+        const {land}=trickSounds[value]??trickSounds.kick;
+        play('rattle',.22,land);play('tick',.12,land*.55,0,.034);
+        break;
+      }
       case 'load': play('load',.63,variation(),.08);play('rattle',.15,1,0,.06);break;
       case 'drop': play('drop',.62,variation(),-.26,.08);break;
       case 'board':
@@ -123,6 +146,7 @@ export function createAudio(layout,mix=createMixer()){
         break;
       case 'home':
       case 'caught':
+        wind=null;
         mix.clear();lastSpeed=driveTime=0;wasWet=braking=false;gait=.96;
         bearSteps.clear();
         if(name==='caught'){play('drop',.5,.75);ui('deny',.16,.78,.18)}
@@ -208,7 +232,17 @@ export function createAudio(layout,mix=createMixer()){
     if(depth&&dist>.002)loop('swash',s.driving?.206:.059+.052*depth,.86+dist*1.4,0,'sfx');
     if(s.rideHome&&!s.rideHome.arrived){
       loop('engine',.062*(1-s.rideHome.fade),.64,0,'vehicle');
-    }else if(s.skating){
+    }else {
+      if(wind){
+      const phase=s.flip;
+      if(!s.trick||!s.skating||!s.air||phase>.75)wind=null;
+      else if(phase>=wind[pass][0]){
+        const [,gain,rate,pan]=wind[pass++];
+        play('swipe',gain,rate,pan);
+        if(pass===wind.length)wind=null;
+      }
+    }
+    if(s.skating){
       const roll=min(1,dist/max(.001,dt*9));
       if(roll)loop('roll',roll*(depth?.06:.17),.63+.86*roll,0,'vehicle');
     }else if(s.driving)vehicle(s,c,dt,depth,dist);
@@ -222,6 +256,7 @@ export function createAudio(layout,mix=createMixer()){
         play(pick(floor),level*variation(.083),variation(.084)*(1-depth*.135),side*(depth?.245:.105));
         if(s.carrying&&side>0)play('rustle',.106,variation(),.21,.104);
       }
+    }
     }
     for(const b of s.bears){
       if(!b.chasing||b.stun){bearSteps.delete(b);continue}

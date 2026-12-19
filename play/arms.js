@@ -4,6 +4,18 @@ import {palmPoint,shoulderSide,gripOffset} from './carry.js';
 
 const Y=new T.Vector3(0,1,0);
 
+// Left and right wrist targets at takeoff and recovery, in the rider's
+// frame. A carried log always keeps the right hand on the bark.
+const balancePoses={
+  kick:    [[.56,1.21,-.14, -.51,.89,.18],[.62,1.02,.10, -.55,1.09,-.11]],
+  heel:    [[.52,.9,.20, -.47,1.27,-.07],[.56,1.24,.03, -.53,.90,-.16]],
+  shove:   [[.47,1.04,.26, -.48,1.10,-.20],[.46,1.15,-.28, -.43,1.01,.25]],
+  tre:     [[.44,1.32,-.08, -.54,.91,.16],[.56,.88,.17, -.46,1.26,-.08]],
+  dolphin: [[.44,1.28,.16, -.44,1.24,.13],[.48,1.13,-.29, -.47,1.09,-.23]],
+  casper:  [[.56,1.02,-.23, -.50,.97,.22],[.47,1.27,.17, -.50,1.20,-.13]],
+  backflip:[[.44,1.33,.07, -.43,1.29,.07],[.45,.92,.22, -.46,.93,.21]],
+};
+
 // The native mittens are fully weighted to the hand bones. While gripping
 // something, render the matching articulated hand shapes in their place.
 // Cull back faces so the camera can sit inside the head without losing shadows.
@@ -96,17 +108,31 @@ export function createArms(player,toolModels){
   const frame=new T.Group();frame.name='HandPoses';root.add(frame);
   const pose=createHandPoses(frame,color,toolModels,.68);
   const target=new T.Vector3(),fingers=new T.Vector3(),inverseRoot=new T.Quaternion();
-  const aimFrame=new T.Quaternion();
+  const aimFrame=new T.Quaternion(),start=new T.Vector3(),end=new T.Vector3();
   let lowered=0;
   function follow(joint,mitten){
     if(mitten.children[0].morphTargetInfluences)target.set(.021,-.165,0);
     else target.set(.136,-.112,.117);
     joint.solve(mitten.localToWorld(target));
   }
+  function balance(s,joint,x,y,z){
+    target.set(x,y,z);
+    const t=s.flip;
+    if(t>0&&t<.85){
+      const [from,to]=balancePoses[s.trick?.id]??balancePoses.kick;
+      const i=joint===left?0:3;
+      const sweep=T.MathUtils.smoothstep(t,.23,.63);
+      const weight=T.MathUtils.smoothstep(t,0,.24)*(1-T.MathUtils.smoothstep(t,.63,.85));
+      start.fromArray(from,i).lerp(end.fromArray(to,i),sweep);
+      target.lerp(start,weight);
+    }
+    joint.solve(root.localToWorld(target),null,false);
+  }
   return function update(dt,s,speed,bob,time,aspect,paper){
     left.restore();right.restore();
     if(!s.mapOpen)player.animate(dt,s,speed);
     const holding=!!s.carrying;
+    const holdingInAir=holding&&s.skating&&s.flip>0;
     // The original Walk / Run / Idle clips already animate both arms.
     // Lower the equipment, then give the whole skeleton back to the mixer.
     const rest=!s.approach&&!s.swing&&!holding&&!s.driving&&!s.repelTime;
@@ -154,14 +180,14 @@ export function createArms(player,toolModels){
       const spread=Math.max(T.MathUtils.smoothstep(s.skateSpeed??0,0,7),Math.sin(Math.PI*(s.flip||0)));
       const tilt=.08*spread*Math.sin(s.carve||0);
       const sway=.022*Math.sin(time*2.6);
-      left.solve(root.localToWorld(target.set(.49+.12*spread,.75+.21*spread+tilt+sway,.045+.10*spread)),null,false);
-      right.solve(root.localToWorld(target.set(-.46-.13*spread,.76+.17*spread-tilt-sway,.02-.11*spread)),null,false);
-    }else if(holding&&!s.driving&&!s.repelTime){
+      balance(s,left,.49+.12*spread,.75+.21*spread+tilt+sway,.045+.10*spread);
+      balance(s,right,-.46-.13*spread,.76+.17*spread-tilt-sway,.02-.11*spread);
+    }else if(holding&&!s.driving&&(!s.repelTime||holdingInAir)){
       const log=s.carrying,r=log.radius||.205;
       if(s.skating){
         // Counterbalance the log with the free arm, keeping both feet planted.
         const reach=T.MathUtils.smoothstep(s.skateSpeed??0,0,7);
-        left.solve(root.localToWorld(target.set(.59+.035*reach,.87+.10*reach,.075)),null,false);
+        balance(s,left,.59+.035*reach,.87+.10*reach,.075);
       }
       const yaw=s.riderYaw??s.yaw;
       let front=.04,side=shoulderSide(r),height=1.06+r,angle=0;

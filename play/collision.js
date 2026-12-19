@@ -215,8 +215,9 @@ export function collisionMap(layout,standing,state){
       return f.base+(local>deck.front?deck.seatTop:deck.top)-surface(layout,x,y);
     }
     if(local>deck.front)return 0;
+    // Let a toe catch the lowered lip even when a long frame crosses its edge.
     const shelf=local<gate.x;
-    if(shelf&&((f.tailgate??state.truck?.tailgate??0)<.99||local<gate.x-gate.length))return 0;
+    if(shelf&&((f.tailgate??state.truck?.tailgate??0)<.99||local<gate.x-gate.length-.055))return 0;
     const top=shelf?deck.lip:deck.top;
     return max(0,f.base+(top+f.rise*a)/f.up-surface(layout,x,y));
   }
@@ -346,6 +347,7 @@ export function collisionMap(layout,standing,state){
     const tx=trailer.ax+b*trailer.dx,ty=trailer.ay+b*trailer.dy;
     return (cx-x)**2+(cy-y)**2<(tx-x)**2+(ty-y)**2?{x:cx,y:cy}:{x:tx,y:ty};
   }
+  const stepAccess=(x,y)=>canStand(x,y)&&clearPath(state,{x,y},foot);
   const truckAccess=(x,y)=>!!state.truck&&clearPath(accessPoint(x,y),{x,y},foot);
   function nearTruck(r){
     if(!state.truck)return false;
@@ -500,5 +502,5 @@ export function collisionMap(layout,standing,state){
     return true;
   }
   const obstacles=(x,y)=>cells.get(floor(x/4)+floor(y/4)*128)??[];
-  return {obstacles,walk,drive,bedHeight,canStand,canStrikeTree,canDrive,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
+  return {obstacles,walk,drive,bedHeight,canStand,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }
