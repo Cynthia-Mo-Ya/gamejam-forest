@@ -78,7 +78,7 @@ test('六类载具有对应的行驶声，卡车加速提升转速，离开驾�
   }
 });
 
-test('四只熊按各自方位出声，预警只响一次，反击打断同一只的低吼',()=>{
+test('四只熊按各自方位出声，预警只响一次，牛仔招式打断同一只的低吼',()=>{
   const calls=new Set();
   for(const i of [0,1,2,3]){
     const {sim,s,ones}=probe();
@@ -91,7 +91,7 @@ test('四只熊按各自方位出声，预警只响一次，反击打断同一�
     assert.equal(warn.length,1);
     assert.equal(warn[0][0],'bearWarn_'+b.kind);
     assert.equal(Math.sign(warn[0][3]),sign);
-    sim.step(.05,{strike:true});
+    sim.step(.05,{attack:true});
     const hit=ones.filter(a=>a[0].startsWith('bearHit_'));
     assert.equal(hit.length,1);
     assert.equal(hit[0][0],'bearHit_'+b.kind);
@@ -115,4 +115,18 @@ test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
   const b=s.bears.find(actor=>actor.visible);
   assert.ok(b);
   assert.deepEqual(ones.filter(a=>a[0].startsWith('bearRoar_')).map(a=>a[0]),['bearRoar_'+b.kind]);
+});
+
+test('空手 Q 可试招，四款牛仔裤分开出声，扛木时不会误触',()=>{
+  const samples=new Set();
+  for(let jeans=1;jeans<=4;jeans++){
+    const {sim,s,ones}=probe();
+    s.jeans=jeans;
+    s.carrying={integrity:100,basePrice:10};sim.step(.04,{attack:true});
+    assert.ok(!s.repelTime&&!ones.some(([key])=>key.startsWith('repel')));
+    sim.step(.04,{drop:true});sim.step(.04,{attack:true});
+    assert.ok(s.repelTime>0&&ones.some(([key])=>key==='repel'+jeans));
+    samples.add(clips['repel'+jeans]);
+  }
+  assert.equal(samples.size,4);
 });

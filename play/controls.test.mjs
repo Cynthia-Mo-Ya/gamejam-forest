@@ -35,10 +35,10 @@ test("装车、上下车、交易不串键，车上不跳，圆台下车不误�
   press("wood");press("wood");assert.equal(s.cargo.length,1);assert.ok(!s.driving);
   press("board");assert.ok(s.driving);
   press("jump");assert.equal(s.air,0);
-  Object.assign(s.truck,{x:320,y:96,yaw:-Math.PI/2});
+  Object.assign(s.truck,{x:276,y:82,yaw:-Math.PI/2});
   press("board");assert.ok(!s.driving&&s.cargo.length===1&&!s.coins);
   press("trade");assert.equal(s.coins,10);
-  Object.assign(s,{x:391,y:68});press("wood");assert.equal(s.shop,"");
+  Object.assign(s,{x:323,y:60});press("wood");assert.equal(s.shop,"");
   press("trade");assert.equal(s.shop,"L");
 });
 
@@ -59,7 +59,7 @@ test("光柱手动触发，固定指向交货点，转弯不跟随，七秒后�
   assert.equal(s.beacon,null);
   step(.1,{locate:true});
   for(let i=0;i<60;i++)step(.1,{forward:1});
-  assert.deepEqual([s.beacon.x,s.beacon.y],[320,96]);
+  assert.deepEqual([s.beacon.x,s.beacon.y],[276,82]);
   assert.ok(s.x>160);
   for(let i=0;i<11;i++)step(.1);
   assert.equal(s.beacon,null);

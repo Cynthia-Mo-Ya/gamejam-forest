@@ -160,19 +160,19 @@ def main():
     assert all(0 <= bear["x"] <= data["width"] and 0 <= bear["y"] <= data["height"] for bear in bears), "护林熊坐标异常"
     # Mountain pursuit layout: the west forest is fixed, while the timber yard
     # and all five shops sit on one continuous, downhill-readable mountain road.
-    assert (data["width"], data["height"]) == (512, 240), "盘山地图尺寸异常"
-    expected_nodes = {"U": (194, 51), "M": (188, 72), "S": (185, 101), "F": (224, 72), "T": (320, 96),
-                      "1": (380, 68), "2": (380, 148), "3": (410, 210), "4": (440, 144), "5": (440, 61)}
+    assert (data["width"], data["height"]) == (378, 176), "盘山地图尺寸异常"
+    expected_nodes = {"U": (194, 51), "M": (188, 72), "S": (185, 101), "F": (224, 72), "T": (276, 82),
+                      "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54)}
     assert all(nodes[key] == value for key, value in expected_nodes.items()), "盘山路节点异常"
     assert all(nodes[key] == value for key, value in {"H": (27, 95), "N": (126, 51), "Q": (120, 72), "W": (65, 100), "J": (99, 101)}.items()), "西岸节点被移动"
     assert data["crossings_width_length_name"] == {"U": [14, 22, "货桥"], "M": [7, 22, "吊桥"], "S": [16, 22, "浅滩"]}, "桥面规格异常"
-    assert len(data["trees"]) == 353, "树位数量异常"
+    assert len(data["trees"]) == 513, "树位数量异常"
     assert all(2 <= tree["x"] <= data["width"] - 2 and 2 <= tree["y"] <= data["height"] - 2 for tree in data["trees"]), "树位越出2米边界"
     assert all(distance((a["x"], a["y"]), (b["x"], b["y"])) > 2.7 for i, a in enumerate(data["trees"]) for b in data["trees"][i + 1:]), "树间距不足2.7米"
 
     for key, edge in edges.items():
         path = [tuple(point) for point in edge["path"]]
-        assert not any(inside(p, data["forest_polygon"]) for group in road_samples(path, edge["width"]) for p in group), f"道路 {key} 进入森林内部"
+        assert not any((inside(p, data["forest_polygon"]) or inside(p, data["forest"]["south_polygon"]) or any(inside(p, patch) for patch in data["forest"]["foothills"])) for group in road_samples(path, edge["width"]) for p in group), f"道路 {key} 进入森林内部"
         for tree in data["trees"]:
             p = (tree["x"], tree["y"])
             assert min(segment_distance(p, a, b) for a, b in zip(path, path[1:])) > edge["width"] / 2 + 0.45
@@ -190,9 +190,9 @@ def main():
     assert data["example_routes"]["南滩到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
     assert all(y == 72 for _, y in edges["QM"]["path"]), "东林口至中吊桥必须直走"
     assert edges["NU"]["path"][-1] == [194.0, 51.0] and edges["JS"]["path"][-1] == [185.0, 101.0], "桥头必须摆直"
-    assert max(y for _, y in edges["FT"]["path"]) == 174.0 and edges["FT"]["width"]==14 and 239<edges["FT"]["m"]<241, "FT 回头弯未经过南侧山坳"
-    assert max(y for _, y in edges["23"]["path"]) == 210.0 and edges["23"]["path"][-1] == [410.0, 210.0], "2至3回头弯方向异常"
-    assert edges["T1"]["path"][-1] == [380.0, 68.0] and min(y for _, y in edges["T1"]["path"]) == 24.0, "T至1上行回头弯异常"
+    assert max(y for _, y in edges["FT"]["path"]) == 132.0 and edges["FT"]["width"]==14 and 140<edges["FT"]["m"]<143, "FT 回头弯未经过南侧山坳"
+    assert max(y for _, y in edges["23"]["path"]) == 137.0 and edges["23"]["path"][-1] == [330.0, 137.0], "2至3回头弯方向异常"
+    assert edges["T1"]["path"][-1] == [312.0, 60.0] and min(y for _, y in edges["T1"]["path"]) == 20.0, "T至1上行回头弯异常"
 
     ground = grid_reach(data, {key: nodes[key] for key in "ENQJBCPRD"})
     assert all(math.isfinite(value) for value in ground.values()), f"林内无路不连通 {ground}"
@@ -204,7 +204,7 @@ def main():
         x, y = nodes[shop]
         left, top, right, bottom = data["buildings_minxy_maxxy"][building]
         assert left <= x <= right and top <= y <= bottom and (x in (left, right) or y in (top, bottom))
-    expected_doors = {"L": (391, 68), "V": (391, 148), "Y": (410, 221), "I": (451, 144), "Z": (451, 61)}
+    expected_doors = {"L": (323, 60), "V": (323, 102), "Y": (330, 148), "I": (359, 102), "Z": (359, 54)}
     assert {key: nodes[key] for key in expected_doors} == expected_doors, "五店门点异常"
     for shop in "LVI Z".replace(" ", ""):
         building = {"L": "tools", "V": "garage", "I": "denim", "Z": "prize"}[shop]

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "./sim.js";
-import {equipment} from "./pursuit.js";
+import {createPursuit} from "./pursuit.js";
 import {freight} from "./routes.js";
 const layout=await loadValleyLayout();
 const wait=(sim,seconds)=>{for(let i=0;i<Math.round(seconds*20);i++)sim.step(.05)};
@@ -28,40 +28,82 @@ test("开局探林或空车都无熊，慢砍不触发警报，木材可放下�
   sim.step(.05,{board:true});wait(sim,4);
   assert.ok(s.driving&&!s.bears.some(b=>b.visible));
 });
-test("噪声满先吼叫再从远处接近，连续挨掌回家复活并清警报",()=>{
+test("噪声满先吼叫再从远处接近，拉开距离会清警报",()=>{
   const sim=clearing(),s=sim.state;
   swing(sim);swing(sim);assert.equal(s.roars,0);
   swing(sim);assert.equal(s.roars,1);
   assert.ok(s.chase&&s.danger>=15);
   wait(sim,2);assert.ok(s.danger<15&&s.danger>3);
-  wait(sim,3);assert.ok(s.hp<3);
-  wait(sim,7);assert.equal(s.hp,3);
-  assert.ok(!s.chase&&!s.alerted&&!s.bears.some(b=>b.visible));
-  assert.deepEqual([s.x,s.y],[18,97]);
-});
-test("全部六种工具可以造成硬直、击退，抓住蓄力窗口一击解围",()=>{
-  for(let i=1;i<equipment.length;i++){
-    const sim=clearing(),s=sim.state;
-    swing(sim);swing(sim);swing(sim);
-    s.axe=i;
-    const bear=s.bears.find(b=>b.chasing);
-    for(let j=0;j<140&&!s.windup;j++)sim.step(.05);
-    assert.ok(s.windup>0);
-    const d=s.danger;
-    sim.step(.05,{strike:true});
-    assert.equal(s.impacts,1);
-    assert.ok(bear.stun>0&&!bear.chasing&&Math.hypot(s.x-bear.x,s.y-bear.y)>d);
-    assert.equal(s.hp,3);assert.equal(s.chase,false);
-  }
-});
-test("提前挥剪能短暂打断，拉开距离后熊自行撤离",()=>{
-  const sim=clearing(),s=sim.state;
-  swing(sim);swing(sim);swing(sim);
-  for(let j=0;j<130&&s.danger>3.52;j++)sim.step(.035);
-  sim.step(.035,{strike:true});
-  assert.ok(s.impacts&&s.bears.some(b=>b.chasing&&b.stun>0));
   s.x+=40;
   wait(sim,5);assert.ok(!s.chase&&!s.bears.some(b=>b.visible));
+  assert.equal(s.hp,3);
+});
+function closePursuit({air=0,dodge=0}={}){
+  const bear={id:"ranger",name:"巡林熊",kind:"ranger",x:2.7,y:0,homeX:20,homeY:0};
+  const state={x:0,y:0,yaw:0,hp:3,air,dodge,driving:false,cargo:[],truck:{speed:0},bears:[bear],
+    invulnerable:0,alarm:0,chase:true,alerted:true};
+  const pursuit=createPursuit(state,()=>false,()=>{},reason=>{state.respawn=reason},()=>false);
+  Object.assign(bear,{x:2.7,y:0,visible:true,chasing:true,windup:0,cooldown:0,stun:0,lost:0,path:[],repath:0,
+    sprint:0,rest:0,howl:0,retreat:0,pouncing:false,yaw:Math.PI});
+  return {state,bear,pursuit};
+}
+
+test("追逐模块没有工具反击入口，熊没有护甲或生命机制",()=>{
+  const {bear,pursuit}=closePursuit();
+  const before={x:bear.x,y:bear.y,chasing:bear.chasing,stun:bear.stun};
+  assert.equal("strike" in pursuit,false);
+  assert.deepEqual({x:bear.x,y:bear.y,chasing:bear.chasing,stun:bear.stun},before);
+  assert.equal("guard" in bear,false);
+});
+
+test("牛仔控场只拉开距离和硬直，熊醒来后仍可继续追",()=>{
+  const {state,bear,pursuit}=closePursuit();
+  pursuit.repel(bear,3.4,1.2);
+  assert.ok(bear.x>5.9&&bear.stun>1&&bear.chasing);
+  pursuit.tick(1.25);
+  assert.equal(bear.stun,0);
+  assert.equal(bear.chasing,true);
+  assert.equal(state.hp,3);
+});
+
+test("牧羊犬只在一次追逐里吠叫引开一次，不造成硬直或伤害",()=>{
+  const {state,bear,pursuit}=closePursuit();
+  state.pet="dog";
+  pursuit.tick(.03);
+  assert.equal(bear.dogCalled,true);
+  assert.equal(bear.stun,0);
+  assert.equal(bear.chasing,true);
+  const before=bear.x;
+  pursuit.tick(.2);
+  assert.ok(bear.x>before,'bear turns away from the bark');
+  assert.equal(state.hp,3);
+});
+
+test("蜂蜇熊会保留硬直并中止追逐，熊随后回巢",()=>{
+  const {bear,pursuit}=closePursuit();
+  pursuit.beeDistraction(bear,2.4);
+  assert.equal(bear.chasing,false);
+  assert.equal(bear.stun,2.4);
+  assert.deepEqual(bear.entry,{x:bear.homeX,y:bear.homeY});
+  pursuit.tick(2.45);
+  assert.equal(bear.stun,0);
+  pursuit.tick(4.5);pursuit.tick(.1);
+  assert.equal(bear.visible,false);
+});
+
+test("扑击可用一次闪避或跳跃躲开，普通近身仍有威胁",()=>{
+  for(const evade of [{dodge:1},{air:.9}]){
+    const {state,bear,pursuit}=closePursuit(evade);
+    Object.assign(bear,{windup:.01,pouncing:true,yaw:0});
+    pursuit.tick(.03);
+    assert.equal(state.hp,3);
+    if(evade.dodge)assert.equal(state.dodge,0,'dodge is consumed once');
+    assert.ok(bear.cooldown>0);
+  }
+  const {state,bear,pursuit}=closePursuit();
+  Object.assign(bear,{windup:.01,pouncing:true,yaw:0});
+  pursuit.tick(.03);
+  assert.equal(state.hp,2,'no dodge remains threatening');
 });
 for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
   test(name+"单根小卡车从装车点起步，按方向键追弯，过河后熊继续追到山腰",t=>{
@@ -85,11 +127,11 @@ for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
       if(s.danger<10)close+=.05;
       if(p.off)off+=.05;
       if(s.x>=layout.nodes.F.x&&s.chase)hill+=.05;
-      if(s.x<308)assert.ok(s.chase,"熊过早脱离 @ "+s.x+","+s.y);
+      if(!roads.safe(s))assert.ok(s.chase,"熊过早脱离 @ "+s.x+","+s.y);
       assert.equal(s.cargo.length,1,"偏离车道或撞墙掉货 @ "+s.x+","+s.y);
     }
     t.diagnostic("扑击 "+s.snorts+" 次，山路追逐 "+hill.toFixed(1)+"s，追车 "+chaseTime.toFixed(1)+"s，10m内 "+close.toFixed(1)+"s，到镇 "+elapsed.toFixed(1)+"s，离路 "+off.toFixed(1)+"s");
-    assert.ok(hill>18&&hill<23&&s.snorts>=3&&chaseTime>27&&close>chaseTime*.75&&elapsed<36&&!s.chase);
+    assert.ok(hill>8&&hill<13&&s.snorts>=2&&chaseTime>16&&close>chaseTime*.7&&elapsed<28&&!s.chase);
     sim.step(.05,{trade:true});assert.equal(s.coins,14);assert.ok(!s.alerted);
   });
 }
@@ -106,15 +148,16 @@ test("货桥两侧和浅滩边缘通车，中吊桥只允许徒步",()=>{
   }
 });
 
-test("驾驶时可以用剪刀反击扑车的熊，第一处颠簸只损伤木材",()=>{
+test("驾驶时不能用伐木工具攻击，冲上土坡只损坏木材",()=>{
   const sim=createSim(layout),s=sim.state;
-  Object.assign(s,{x:70,y:98,driving:true,engineAlert:true,cargo:[{integrity:100,basePrice:10}]});
+  Object.assign(s,{x:114,y:99,driving:true,engineAlert:true,cargo:[{integrity:100,basePrice:10}]});
   Object.assign(s.truck,{x:s.x,y:s.y,yaw:0,speed:10});
   const bear=s.bears[0];
-  Object.assign(bear,{x:68,y:98,visible:true,chasing:true,windup:.6});
+  Object.assign(bear,{x:112,y:99,visible:true,chasing:true,windup:.6});
   sim.step(.05,{forward:1});assert.ok(s.windup&&s.cargo[0].integrity<100);
   sim.step(.05,{forward:1,strike:true});
-  assert.ok(s.impacts===1&&!s.chase&&bear.stun>0&&s.driving);
+  assert.equal(s.impacts,0);
+  assert.ok(bear.chasing&&bear.stun===0&&s.driving);
 });
 
 test("沿山腰公路按顺序停靠五家店，掉头弯不会把导航跳到下一层",()=>{

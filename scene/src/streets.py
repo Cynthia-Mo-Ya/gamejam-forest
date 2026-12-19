@@ -149,7 +149,7 @@ def build(m, data):
     """添加五间店、木屋与镇边的生活化静态装饰。"""
     # These lowland facades/flags were authored around the old east plaza.
     # Mountain stores carry their own raised shells; retain only cabin life.
-    if data.get('width',192) >= 512:
+    if 'FT' in data['edges']:
         _home_life(m, data)
         return
     b = data['buildings_minxy_maxxy']

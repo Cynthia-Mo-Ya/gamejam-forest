@@ -16,15 +16,15 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).parent
 DATA = json.loads((ROOT / "layout.json").read_text(encoding="utf-8"))
-SCALE, MARGIN = 4, 80
-WIDTH, HEIGHT = DATA["width"] * SCALE + MARGIN * 2, DATA["height"] * SCALE + MARGIN * 2
+SCALE, WIDTH, HEIGHT = 5, 2208, 1260
+OFFSET_X, OFFSET_Y = (WIDTH - DATA["width"] * SCALE) / 2, (HEIGHT - DATA["height"] * SCALE) / 2
 INK, FAINT, PAPER = "#171717", "#8a8a8a", "#ffffff"
 
 
 def px(point):
     """Map metres to north-up pixels. layout y increases toward the south."""
     x, y = point
-    return MARGIN + x * SCALE, MARGIN + y * SCALE
+    return OFFSET_X + x * SCALE, OFFSET_Y + y * SCALE
 
 
 def flat(points):
@@ -162,7 +162,7 @@ def main():
     # white breathing room, so a hand illustrator can read the ascent curve.
     sys.path.insert(0, str(ROOT.parent/'scene'/'src'))
     from mountain import elevation
-    cg = contourpy.contour_generator(z=[[elevation(x,y) for x in range(513)] for y in range(241)])
+    cg = contourpy.contour_generator(z=[[elevation(x,y) for x in range(DATA["width"]+1)] for y in range(DATA["height"]+1)])
     for h in range(5,101,5):
         for pts in cg.lines(h):
             if len(pts)<3: continue
@@ -175,9 +175,17 @@ def main():
     forest = [tuple(p) for p in DATA["forest_polygon"]]
     draw.line([px(p) for p in forest + [forest[0]]], fill=(23, 23, 23, 210), width=2, joint="curve")
     svg.append(polygon_svg(forest, fill="none", stroke=INK, stroke_width=1.4, stroke_linejoin="round"))
+    south = [tuple(p) for p in DATA.get("forest", {}).get("south_polygon", [])]
+    if south:
+        draw.line([px(p) for p in south + [south[0]]], fill=(23, 23, 23, 210), width=2, joint="curve")
+        svg.append(polygon_svg(south, fill="none", stroke=INK, stroke_width=1.4, stroke_linejoin="round"))
+    for foothill in DATA.get("forest", {}).get("foothills", []):
+        points=[tuple(p) for p in foothill]
+        draw.line([px(p) for p in points+[points[0]]],fill=(70,70,70,115),width=1,joint="curve")
+        svg.append(polygon_svg(points,fill="none",stroke=FAINT,stroke_width=.8,opacity=.7))
     buckets = defaultdict(list)
     for tree in DATA["trees"]:
-        if tree["x"] < 140:
+        if tree["x"] < 170:
             buckets[(int(tree["x"] // 20), int(tree["y"] // 20))].append((tree["x"], tree["y"]))
     for points in buckets.values():
         if len(points) < 5:
@@ -291,7 +299,7 @@ def main():
 
     labels=[('白桦林',(49,61)),('云杉林',(91,35)),('熊洞',(79,15)),
             ('北货桥',(193,39)),('中吊桥',(188,82)),('南浅滩',(185,113)),
-            ('山腰收木场',(296,96)),('盘山路',(273,182)),('宠物店',(410,239))]
+            ('山腰收木场',(264,82)),('盘山路',(252,121)),('鹿鸣林',(80,145)),('宠物店',(330,171))]
     for label,point in labels:
         x,y=px(point);draw.text((x,y),label,font=font(18),fill=(18,18,18,255),anchor='mm')
         svg.append(text_svg(label,point,16))

@@ -70,7 +70,12 @@ const active=(t,l,h,f)=>smooth((t-l)/f)*smooth((h-t)/f);
 export function surface(layout,x,y) {
   if(onBridge(x,y,layout))return .13;
   const d=Math.abs(x-riverX(layout,y));
-  if(d<8.5)return riverBed(d,y,layout)+.055;
+  // The ford has a long gravel apron instead of a step at the bank.
+  if(d<12){
+    const ford=1-smooth((Math.abs(y-crossings(layout).S.y)-5)/4);
+    const original=riverBed(d,y,layout);
+    return .055+original*(1-ford)-.82*ford*(1-smooth((d-2)/10));
+  }
   if((x>11&&x<29&&y>87&&y<103)||x>=(layout.nodes?.T?.x??Infinity)){
     if(!floors.has(layout))floors.set(layout,rooms(layout));
     for(const room of floors.get(layout)){
@@ -82,10 +87,11 @@ export function surface(layout,x,y) {
   let h=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047);
   h+=3.95*exp(-(((x-32)/23)**2+((y-25)/17)**2))+2.2*exp(-(((x-69)/36)**2+((y-15)/12)**2));
   h*=.18+.82*smooth((hypot(x-84,y-70)-9)/10);
-  const z=h*active(x,1,124,19)*active(y,0,82,12)*smooth((d-8)/7);
+  const z=h*active(x,1,124,19)*active(y,0,82,12)*smooth((d-8)/7)
+    +active(y,111,176,14)*active(x,0,166,19)*(1.65+.85*sin(x*.09+y*.13)+.46*cos(x*.16-y*.08));
   const dy=y-(x<65?100:x<77?100-(x-65)/6:x<90?98+(x-77)*3/13:101);
   const hill=3.1*exp(-(((x-76)/6.4)**2))+.16*exp(-(((x-83)/4)**2))*sin((x-76)*2.1);
-  const slope=active(x,54,96,9)*hill*(.27+.73*smooth((3.9-dy)/7.8))+active(x,111,117,3)*1.05*smooth((2.25-dy)/4.5);
+  const slope=active(x,54,96,9)*hill*(.27+.73*smooth((3.9-dy)/7.8))+active(x,110,118,4)*1.02*smooth((.6-dy)/3.6);
   const hills=active(x,122,170,16)*(1.2+.93*sin(.14*x+.026*y)+.24*cos(.14*x-.05*y));
   return z+slope*active(dy,-12,13,7)+hills+.055;
 }

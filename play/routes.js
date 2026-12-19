@@ -41,7 +41,7 @@ export function freight(layout){
     return {key,door:nodes[key],pullout,at:village(pullout,0).at};
   }):[];
   const safe=p=>!!nodes.F&&(Math.hypot(p.x-nodes.T.x,p.y-nodes.T.y)<13||
-    (p.x>309&&p.y<=nodes.T.y+11)||p.x>344);
+    (p.x>nodes.T.x-11&&p.y<=nodes.T.y+11)||p.x>nodes.T.x+24);
   function guide(p){
     // Aim closer through the last S bend and across the freight bridge.
     // A distant marker cuts the bend and turns the cab into the end rails.
@@ -56,7 +56,7 @@ export function freight(layout){
       const back=village(p,-14);
       return {...back,off,label:'沿山路下行交货',remaining:street.at};
     }
-    const label=route.remaining<24?'收木场交货':off?'回到车道提速':
+    const label=route.remaining<24?'收木场交货':off?'返回车道':
       climbing?'盘山路 · 山腰交货':p.x>nodes.U.x+4?'山脚汇合，准备上坡':upper?'北线 · 穿过货桥':'南线 · 驶过浅滩';
     return {...route,off,label};
   }

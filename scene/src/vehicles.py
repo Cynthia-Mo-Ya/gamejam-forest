@@ -141,7 +141,7 @@ def _timber_yard(m, dx=0):
 
 def build(m, data):
     """Create vehicles and sales-yard props. ``data`` is reserved for map variants."""
-    if data.get('width',192) >= 512:
+    if 'FT' in data['edges']:
         # Keep the home handcart only. Legacy parked trucks and yard props were
         # lowland plaza dressing and would obstruct the switchback travel lane.
         _hand_cart(m)

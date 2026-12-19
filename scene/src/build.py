@@ -60,7 +60,7 @@ def assemble():
     if not bpy.app.background or bpy.data.filepath:
         raise RuntimeError('Run in a clean background instance with --factory-startup.')
     data=json.loads((ROOT.parent/'design/layout.json').read_text(encoding='utf8'))
-    assert len(data['trees'])==353
+    assert len(data['trees'])==513
     b=data['buildings_minxy_maxxy']
     assert 'prize' in b
     sc=bpy.context.scene
@@ -79,7 +79,7 @@ def assemble():
     import streets, hives as hivekit, meadow
     streets.build(m,data)
     woods.grow(m,data)
-    if data.get('width',192) < 512:
+    if 'FT' not in data['edges']:
         woods.ridges(m)
         woods.landmarks(m)
     m.section('08 Team and guardians')
@@ -88,7 +88,7 @@ def assemble():
     vehicles.build(m,data)
     m.section('10 Hives')
     hives=hivekit.build(m,data)
-    if data.get('width',192) < 512:
+    if 'FT' not in data['edges']:
         m.section('11 Meadow')
         meadow.build(m,data)
     m.flush()
@@ -138,7 +138,7 @@ def assemble():
     camera('Load',(99,106,3.88),(111,100.2,1),36)
     camera('Forest',(47,73,land.ground(47,73)+1.67),(60,60,land.ground(60,60)+2.38),23)
     camera('Cub',(57,43,land.ground(57,43)+1.72),(55.9,35.9,land.ground(55.9,35.9)+1.67),33)
-    if width >= 512:
+    if 'FT' in data['edges']:
         f=data['nodes']['F']; t=data['nodes']['T']; one=data['nodes']['1']
         camera('MountainRun',(f['x']-10,f['y']+10,land.ground(f['x']-10,f['y']+10)+4),
                (one['x'],one['y'],land.ground(one['x'],one['y'])+3),31)

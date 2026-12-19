@@ -56,9 +56,12 @@ test('展车在车行门口的平地上有碰撞，门洞和双向盘山路保�
   field.walk(s,door.x-road.x+2,0);
   assert.ok(s.x>door.x+1.99);
   s.ride=6;
+  // The R18 bend begins at y=119. Include the entire trailer in the
+  // straight section when starting northbound in the outer lane.
+  const mid=road.y-8;
   for(const x of [road.x-4.5,road.x,road.x+4.5]){
     for(const sign of [-1,1]){
-      Object.assign(s.truck,{x,y:road.y-sign*18,yaw:sign*Math.PI/2,bend:0});
+      Object.assign(s.truck,{x,y:mid-sign*18,yaw:sign*Math.PI/2,bend:0});
       assert.ok(field.drive(36,0),'长车双向通过 '+[x,sign]);
     }
   }
@@ -105,7 +108,7 @@ test('栅栏另一侧即便有站位，也不能隔着栅栏上下车',()=>{
 
 test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
   const {s,field}=setup();
-  assert.equal(layout.stones.length,71);
+  assert.equal(layout.stones.length,65);
   for(const b of layout.stones)assert.ok(!field.canStand(b.x,b.y));
   for(const y of [51,72,101]){
     const x=riverX(layout,y)-9;

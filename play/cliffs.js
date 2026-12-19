@@ -114,7 +114,7 @@ export function buriedTrees(layout, ground) {
 const placements=new WeakMap();
 function rockPlacement(layout) {
   if(placements.has(layout)) return placements.get(layout);
-  const {width,height,trees,nodes}=layout;
+  const {width,height,trees=[],nodes={}}=layout;
   const hard=[],soft=[],ledges=[],lanes=[];
   function lane([x,y],[u,v],radius) {
     const dx=u-x, dy=v-y;
@@ -151,8 +151,8 @@ function rockPlacement(layout) {
     push(soft, x + (hash(i, 7) - .5) * 11, y + (hash(i, 8) - .5) * 9, h * .17, 4 + 5 * hash(i, 9), 4 + 5 * hash(i, 10), hash(i, 11) * 6.28, .9 + hash(i, 12) * .28);
     for (let layer = 0; layer < 2; layer++) push(ledges, x + (hash(i, 14 + layer) - .5) * 5, y + (hash(i, 16 + layer) - .5) * 4, h * (.27 + layer * .24), 6 + hash(i, 18 + layer) * 4, 6 + hash(i, 20 + layer) * 4, hash(i, 22 + layer) * 6.28, .72 + hash(i, 24 + layer) * .32);
   }
-  // Clear the tree approaches as well as the driveable width of each curve.
-  for (const [x, y] of [[17,77],[70,9],[61,87],[88,10],[99,17],[114,26],[123,38],[width-10,29],[160,62],[198,11],[242,62],[180,121],[225,119],[69,115],[98,114],[116,85],[32,112],[57,109],[6,56]]) {
+  // Clear harvest approaches and the compact new mountain's road approaches.
+  for (const [x, y] of [[17,77],[70,9],[61,87],[88,10],[99,17],[114,26],[123,38],[198,11],[220,72],[240,92],[240,108],[276,114],[276,82],[276,38],[312,60],[312,102],[330,137],[348,102],[348,54]]) {
     for (let j = 0; j < 4; j++) {
       const a = hash(x, y, j) * 6.28, d = 1.3 + hash(y, x, j) * 3.4, h = 1 + hash(j, x, y) * 3;
       push(soft, x + Math.cos(a) * d, y + Math.sin(a) * d, h * .40, 1.0 + hash(j, y) * 1.9, 1.2 + hash(x, j) * 1.8, a, .85 + hash(y, j) * .28);
@@ -162,7 +162,9 @@ function rockPlacement(layout) {
   // Seat the exposed sandstone on the uphill side of the switchbacks.
   // A shared placement pass keeps the rock collision outlines and LODs aligned.
   if(nodes.F){
-    for(const [x,y0,y1] of [[282,51,178],[346,60,210],[402,38,172],[472,46,220],[250,28,52]]){
+    // The terrain is intentionally compact on the 378 x 176 map.  These
+    // columns frame the new bends without growing into a tall old-map canyon.
+    for(const [x,y0,y1] of [[226,50,69],[253,82,121],[286,18,66],[326,43,148],[365,54,158]]){
       for(let y=y0;y<y1;y+=7){
         const u=x+4*hash(x,y,7),v=y+3*hash(x,y,8),r=hash(x,y,5);
         const sx=3.8+2.7*r,sz=4.2+3.2*hash(x,y,9),h=2+3.2*r;

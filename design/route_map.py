@@ -1,7 +1,10 @@
-"""Render the north-up team map from the same route samples and heights as the game."""
-import json, sys
-from math import atan2, degrees, hypot
+"""Render the presentation map from the current layout.json, north-up."""
+import html
+import json
+import sys
+from math import hypot
 from pathlib import Path
+
 import contourpy
 from playwright.sync_api import sync_playwright
 
@@ -9,146 +12,146 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / 'scene' / 'src'))
 from mountain import elevation
 
-data=json.loads((ROOT/'layout.json').read_text(encoding='utf8'))
-p={k:(v['x'],v['y']) for k,v in data['nodes'].items()}
-e=data['edges']
-ink='#163e37';paper='#fff9e9';teal='#117d80';red='#d65727';blue='#386497'
-out=[]
-add=out.append
-def text(x,y,t,size=22,color=ink,align='middle',weight=700,halo=False):
-    stroke=' stroke="#fff9e9" stroke-width="7" paint-order="stroke" stroke-linejoin="round"' if halo else ''
-    add(f'<text x="{x}" y="{y+size*.35:.2f}" font-size="{size}" font-weight="{weight}" text-anchor="{align}" fill="{color}"{stroke}>{t}</text>')
-def line(points,color,width,extra=''):
-    d=' '.join(f'{4*x:.1f},{4*y:.1f}' for x,y in points)
-    add(f'<polyline points="{d}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linejoin="round" stroke-linecap="round" {extra}/>')
-def dot(x,y,r,c,stroke=paper,w=3):
-    add(f'<circle cx="{x*4}" cy="{y*4}" r="{r}" fill="{c}" stroke="{stroke}" stroke-width="{w}"/>')
-def tag(x,y,t,color=ink,size=20):
-    width=sum(.58 if ord(c)<128 else 1 for c in t)*size+22
-    add(f'<rect x="{4*x-width/2}" y="{4*y-17}" width="{width}" height="34" rx="7" fill="{color}"/>')
-    text(x*4,y*4,t,size,paper)
-def pin(k,x,y,t,color=ink):
-    a,b=p[k]
-    line([(a,b),(x,y)],color,2)
-    dot(a,b,8,color)
-    tag(x,y,t,color)
-def coord(x,y,t,size=21,c=ink):text(x*4,y*4,t,size,c,halo=True)
-def arrow(k,frac):
-    a=e[k]['path']
-    n=frac*e[k]['m']
-    for (x,y),(u,v) in zip(a,a[1:]):
-        m=hypot(u-x,v-y)
-        if m>=n:
-            add(f'<path d="M-6 -8 L4 0 L-6 8" fill="none" stroke="{paper}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" transform="translate({4*(x+(u-x)*n/m)} {4*(y+(v-y)*n/m)}) rotate({degrees(atan2(v-y,u-x))})"/>')
-            return
-        n-=m
+DATA = json.loads((ROOT / 'layout.json').read_text(encoding='utf8'))
+NODES, EDGES = DATA['nodes'], DATA['edges']
+W, H = DATA['width'], DATA['height']
+CANVAS_W, CANVAS_H, SCALE = 2208, 1260, 5
+OX, OY = (CANVAS_W - W * SCALE) / 2, 170
+INK, PAPER, TEAL, RED, BLUE = '#163e37', '#fff9e9', '#117d80', '#d65727', '#386497'
+OUT = []
 
-add(f'<svg xmlns="http://www.w3.org/2000/svg" width="2208" height="1260" viewBox="0 0 2208 1260" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif"><title>响木谷 · 关卡结构图</title><rect width="2208" height="1260" fill="{paper}"/>')
-add('<defs><clipPath id="boundary"><rect width="2048" height="960" rx="14"/></clipPath><g id="fir"><path d="M0 -8 -6 5H6Z" stroke-width="1.5" stroke="#497766" fill="#7ca586"/><path d="M0 5V8" stroke="#497766" stroke-width="2"/></g></defs>')
-text(80,70,'响木谷',56,ink,'start',900)
-text(292,72,'关卡结构图',34,ink,'start')
-text(80,123,'从西岸木屋出发，穿林取木。选一处过河，上山交货，再沿弯道逛五家店。',22,ink,'start',500)
-for x,c,t in [(1060,teal,'运木车道'),(1300,'#796241','步行吊桥'),(1540,red,'上山追逐'),(1780,blue,'沿山商街')]:
-    segment=' stroke-dasharray="6 9"' if t=='步行吊桥' else ''
-    add(f'<path d="M{x} 95h65" stroke="{c}" stroke-width="10" stroke-linecap="round"{segment}/>')
-    text(x+85,95,t,23,ink,'start')
-add(f'<path d="M2090 69l-15 42 15-10 15 10Z" fill="{ink}"/>')
-text(2090,45,'北',21)
-add('<g transform="translate(80,170)"><g clip-path="url(#boundary)" id="terrain"><rect width="2048" height="960" fill="#e7efd6"/>')
-add('<path d="M920 0Q821 373 933 542T925 960H2048V0Z" fill="#f0e4c6"/>')
-cg=contourpy.contour_generator(z=[[elevation(x,y) for x in range(513)] for y in range(241)])
-for h in range(5,102,5):
-    for curve in cg.lines(h):
-        if len(curve)>2:line(curve,'#c5af83',1.65 if h%10==0 else 1,'opacity=".56"')
-line(data['river_axis'],'#9ac9c0',62)
-line(data['river_axis'],'#66b6ce',47)
-line(data['river_axis'],'#d1f2f2',2,'stroke-dasharray="17 14"')
-add('<polygon points="'+' '.join(f'{x*4},{y*4}' for x,y in data['forest_polygon'])+'" fill="#b6d6a9" stroke="#79a379" stroke-width="3" stroke-dasharray="6 6"/>')
-for i,t in enumerate(data['trees']):
-    x,y=t['x'],t['y']
-    if x<170 and y>136:continue
-    if t['kind']=='pine':add(f'<use href="#fir" transform="translate({x*4},{y*4})"/>')
-    else:dot(x,y,6,{'maple':'#cd7850','birch':'#eff3c4'}.get(t['kind'],'#94ba71'),'#71945d',1.4)
-add('</g><g id="roads">')
-for keys,c in [('HE HW WJ NU UF JS SF',teal),('QM MF','#796241'),('FT',red),('T1 12 23 34 45',blue)]:
-    for outer in [True,False]:
-        for k in keys.split():
-            edge=e[k];w=edge['width']
-            foot=k in ['QM','MF']
-            line(edge['path'],paper if outer else c,4*w if outer else (7 if foot else 2.2*w),'stroke-dasharray="9 12"' if foot and not outer else '')
-for k,fractions in [('HW',[.5]),('WJ',[.55]),('NU',[.32,.7]),('JS',[.24,.68]),('UF',[.49]),('SF',[.58]),('FT',[.1,.33,.51,.68,.88]),('T1',[.2,.59,.91]),('12',[.53]),('23',[.68]),('34',[.48]),('45',[.5])]:
-    for f in fractions:arrow(k,f)
-for k in 'UMS':
-    x,y=p[k]
-    w=data['crossings_width_length_name'][k][0]/2
-    for d in [-w,w]:
-        line([(x-11,y+d),(x+11,y+d)],ink,3)
-        if k!='S':
-            for dx in [-11,11]:dot(x+dx,y+d,4,ink,ink,0)
-    if k=='S':
-        for a in [-5,0,5]:line([(x+a-1,y-4),(x+a+1,y-1),(x+a-1,y+2),(x+a+1,y+4)],paper,3)
-add('</g><g id="landmarks">')
-for kind,bounds in data['buildings_minxy_maxxy'].items():
-    a,b,u,v=bounds
-    add(f'<rect x="{a*4}" y="{b*4}" width="{(u-a)*4}" height="{(v-b)*4}" rx="4" fill="#b56948" stroke="{paper}" stroke-width="4"/>')
-    line([(a+1,(b+v)/2),(u-1,(b+v)/2)],'#ffdb9b',3)
-for k in 'ENQJ':dot(*p[k],9,ink)
-for i,k in enumerate('LVYIZ',1):
-    x,y=p[str(i)];a,b=p[k]
-    line([(x,y),(a,b)],blue,3,'stroke-dasharray="4 6"')
-    dot(a,b,6,blue);dot(x,y,18,blue)
-    text(4*x,4*y,str(i),21,paper)
-for x,y,t in [(402,54,'工具铺'),(400,162,'车行'),(409,195,'宠物店'),(472,144,'牛仔裤店'),(473,61,'抽奖铺')]:
-    if x>470:x+=7
-    coord(x,y,t,22,blue)
-dot(39,84,8,red)
-coord(20,108,'家 · 出生点',21)
-coord(49,87,'小卡车',18)
-for x,y,t in [(31,24,'红枫坡'),(90,40,'云杉林'),(48,63,'白桦林'),(84,70,'林间草地'),(73,15,'双熊洞')]:coord(x,y,t,21)
-coord(124,43,'北装车点',19)
-coord(117,79,'东林口',18)
-coord(99,112,'南装车点',19)
-coord(159,39,'北货桥 · 通车',21,teal)
-coord(156,64,'中吊桥 · 只走人',19,'#705730')
-coord(149,114,'南浅滩 · 通车',21,teal)
-pin('F',237,49,'山脚汇合',ink)
-pin('T',295,81,'收木场 · 交货',red)
-dot(*p['T'],17,red)
-text(1280,384,'卸',19,paper)
-add('<rect x="1316" y="363" width="16" height="42" fill="#a54738" stroke="#fff9e9" stroke-width="2"/>')
-coord(337,109,'红顶木棚',17)
-for x,y in [(260,114),(315,160)]:
-    dot(x,y,17,paper,red,3)
-    text(x*4,y*4,'★',20,red)
-tag(289,132,'盘山公路',red)
-coord(289,144,'240 米',22,red)
-coord(289,189,'南回头弯',20)
-coord(410,111,'沿山商街',21,blue)
-coord(350,9,'北回头弯',19,blue)
-add('</g><g id="notes">')
-add('<rect x="23" y="559" width="620" height="367" rx="12" fill="#fff9e9" stroke="#c5d2af" stroke-width="2"/>')
-text(55,607,'手绘时先定这三处',28,ink,'start',900)
-for i,(title,caption) in enumerate([
-    ('林内留白','木屋在林缘西南，三片林之间可以自由穿行。'),
-    ('过河分流','上、下两路通车，中间步桥直达山脚。'),
-    ('商铺顺序','先交货，再从北弯绕到工具铺，依次画到第 5 站。')]):
-    text(55,665+i*90,f'0{i+1}    {title}',22,teal,'start')
-    text(55,699+i*90,caption,21,ink,'start',500)
-add('<rect x="872" y="813" width="625" height="136" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')
-text(900,850,'★　路边演出',25,red,'start')
-text(900,896,'两只羊顶角、小狗扯裤脚，每趟随机安排位置和出场顺序。',21,ink,'start',500)
-text(900,930,'星号标出演出路段，演员在护栏外。',20,ink,'start',500)
-add('</g></g>')
-text(80,1194,'512 × 240 米　 /　 北向朝上　 /　 地标符号放大，路网按实际坐标绘制',23,ink,'start',500)
-add(f'<path d="M1928 1184v15h200v-15M2028 1188v11" fill="none" stroke="{ink}" stroke-width="3"/>')
-for x,t in [(1928,'0'),(2028,'25'),(2128,'50 米')]:text(x,1220,t,17)
-add('</svg>')
-svg='\n'.join(out)
-(ROOT/'map.svg').write_text(svg,encoding='utf8')
-with sync_playwright() as pw:
-    browser=pw.chromium.launch()
-    page=browser.new_page(viewport={'width':2208,'height':1260},device_scale_factor=1.5)
-    page.set_content('<style>body{margin:0}</style>'+svg)
-    page.evaluate('document.fonts.ready')
-    page.screenshot(path=str(ROOT/'map.png'))
-    browser.close()
+
+def p(point):
+    return OX + point[0] * SCALE, OY + point[1] * SCALE
+
+
+def add(value): OUT.append(value)
+
+
+def text(point, label, size=22, color=INK, anchor='middle', weight=700, halo=True):
+    x, y = p(point)
+    outline = f' stroke="{PAPER}" stroke-width="7" paint-order="stroke" stroke-linejoin="round"' if halo else ''
+    add(f'<text x="{x:.1f}" y="{y + size*.35:.1f}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" fill="{color}"{outline}>{html.escape(label)}</text>')
+
+
+def screen_text(x, y, label, size=22, color=INK, anchor='middle', weight=700):
+    add(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}" fill="{color}">{html.escape(label)}</text>')
+
+
+def line(points, color, width, extra=''):
+    coords = ' '.join(f'{x:.1f},{y:.1f}' for x, y in map(p, points))
+    add(f'<polyline points="{coords}" fill="none" stroke="{color}" stroke-width="{width}" stroke-linejoin="round" stroke-linecap="round" {extra}/>')
+
+
+def dot(point, radius, color, stroke=PAPER, width=2):
+    x, y = p(point)
+    add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius}" fill="{color}" stroke="{stroke}" stroke-width="{width}"/>')
+
+
+def poly(points, fill, stroke, width=2, extra=''):
+    coords = ' '.join(f'{x:.1f},{y:.1f}' for x, y in map(p, points))
+    add(f'<polygon points="{coords}" fill="{fill}" stroke="{stroke}" stroke-width="{width}" {extra}/>')
+
+
+def route_point(path, fraction):
+    lengths = [hypot(b[0]-a[0], b[1]-a[1]) for a, b in zip(path, path[1:])]
+    remaining = sum(lengths) * fraction
+    for a, b, length in zip(path, path[1:], lengths):
+        if remaining <= length:
+            q = remaining / length if length else 0
+            return a[0] + (b[0]-a[0])*q, a[1] + (b[1]-a[1])*q
+        remaining -= length
+    return tuple(path[-1])
+
+
+def main():
+    add(f'<svg xmlns="http://www.w3.org/2000/svg" width="{CANVAS_W}" height="{CANVAS_H}" viewBox="0 0 {CANVAS_W} {CANVAS_H}" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">')
+    add('<title>响木谷 · 关卡结构图</title>')
+    add(f'<rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{PAPER}"/>')
+    add(f'<defs><clipPath id="mapclip"><rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" rx="16"/></clipPath><g id="fir"><path d="M0 -8 -6 5H6Z" stroke-width="1.5" stroke="#497766" fill="#7ca586"/><path d="M0 5V8" stroke="#497766" stroke-width="2"/></g></defs>')
+    screen_text(80, 74, '响木谷', 56, INK, 'start', 900)
+    screen_text(294, 75, '关卡结构图', 34, INK, 'start')
+    screen_text(80, 122, '西岸森林扩为主游玩区。砍木后任选过河，上短盘山路交货，再逛五家店。', 22, INK, 'start', 500)
+    for x, color, label, dash in [(1060, TEAL, '运木车道', ''), (1300, '#796241', '步行吊桥', 'stroke-dasharray="6 9"'), (1540, RED, '盘山追逐', ''), (1780, BLUE, '沿山商街', '')]:
+        add(f'<path d="M{x} 94h58" stroke="{color}" stroke-width="10" stroke-linecap="round" {dash}/>')
+        screen_text(x+76,100,label,22,INK,'start',600)
+    animal_colours={'deer':'#a86439','fox':'#d57635','owl':'#6658a7','hare':'#6f907c'}
+    animal_names={'deer':'鹿','fox':'狐','owl':'林鸮','hare':'雪兔'}
+    for i, kind in enumerate(('deer','fox','owl','hare')):
+        x=1070+i*185
+        add(f'<circle cx="{x}" cy="130" r="7" fill="{animal_colours[kind]}" stroke="{PAPER}" stroke-width="2"/>')
+        screen_text(x+15,136,animal_names[kind],18,INK,'start',600)
+    add(f'<path d="M{CANVAS_W-74} 52l-15 42 15-10 15 10Z" fill="{INK}"/>')
+    screen_text(CANVAS_W-74,40,'北',20)
+    add(f'<g clip-path="url(#mapclip)"><rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" fill="#e7efd6"/>')
+    generator=contourpy.contour_generator(z=[[elevation(x,y) for x in range(W+1)] for y in range(H+1)])
+    for level in range(5, 101, 5):
+        for curve in generator.lines(level):
+            if len(curve)>2: line(curve, '#c5af83', 1.4 if level%10==0 else .75, 'opacity=".46"')
+    for polygon, fill, stroke in [(DATA['forest_polygon'],'#b6d6a9','#79a379'), (DATA.get('forest',{}).get('south_polygon',[]),'#98be91','#64946b')]:
+        if polygon: poly(polygon, fill, stroke, 3, 'stroke-dasharray="6 6"')
+    for polygon in DATA.get('forest',{}).get('foothills',[]): poly(polygon,'#d5c198','#a78d61',2,'opacity=".78"')
+    river=DATA['river_axis'];line(river,'#9ac9c0',62);line(river,'#66b6ce',47);line(river,'#d1f2f2',2,'stroke-dasharray="17 14"')
+    for tree in DATA['trees']:
+        x,y=p((tree['x'],tree['y']))
+        if tree['kind']=='pine': add(f'<use href="#fir" transform="translate({x:.1f},{y:.1f})"/>')
+        else:
+            color={'maple':'#cd7850','birch':'#eff3c4'}.get(tree['kind'],'#94ba71')
+            add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{color}" stroke="#71945d" stroke-width="1.2"/>')
+    for keys, color in [('HE HW WJ NU UF JS SF',TEAL), ('QM MF','#796241'), ('FT',RED), ('T1 12 23 34 45',BLUE)]:
+        for outer in (True,False):
+            for key in keys.split():
+                edge=EDGES[key];foot=key in {'QM','MF'}
+                line(edge['path'], PAPER if outer else color, edge['width']*4 if outer else (7 if foot else edge['width']*2.15), 'stroke-dasharray="9 12"' if foot and not outer else '')
+    for key in 'UMS':
+        x,y=NODES[key]['x'],NODES[key]['y'];width=DATA['crossings_width_length_name'][key][0]/2
+        for d in (-width,width): line([(x-11,y+d),(x+11,y+d)],INK,3)
+        if key=='M':
+            for dx in (-9,-5,-1,3,7): line([(x+dx,y-width),(x+dx,y+width)],'#725c3f',1.2)
+        if key=='S':
+            for dx in (-5,0,5): line([(x+dx-1,y-4),(x+dx+1,y-1),(x+dx-1,y+2),(x+dx+1,y+4)],PAPER,3)
+    for kind,bounds in DATA['buildings_minxy_maxxy'].items():
+        x0,y0,x1,y1=bounds;ax,ay=p((x0,y0));bx,by=p((x1,y1))
+        add(f'<rect x="{ax}" y="{ay}" width="{bx-ax}" height="{by-ay}" rx="4" fill="#b56948" stroke="{PAPER}" stroke-width="4"/>')
+        line([(x0+1,(y0+y1)/2),(x1-1,(y0+y1)/2)],'#ffdb9b',3)
+    for index,key in enumerate('LVYIZ',1):
+        a=(NODES[str(index)]['x'],NODES[str(index)]['y']);b=(NODES[key]['x'],NODES[key]['y'])
+        line([a,b],BLUE,3,'stroke-dasharray="4 6"');dot(b,6,BLUE);dot(a,18,BLUE);text(a,str(index),20,PAPER,halo=False)
+    # Wildlife uses four outlined silhouettes so the points cannot be mistaken
+    # for the filled tree crowns that cover the forest areas.
+    for encounter in DATA.get('encounters',[]):
+        x,y=p((encounter['x'],encounter['y']));kind=encounter['kind'];color=animal_colours[kind]
+        if kind=='deer': add(f'<circle cx="{x}" cy="{y}" r="5.6" fill="{color}" stroke="{PAPER}" stroke-width="2"/>')
+        elif kind=='fox': add(f'<rect x="{x-4.8}" y="{y-4.8}" width="9.6" height="9.6" transform="rotate(45 {x} {y})" fill="{color}" stroke="{PAPER}" stroke-width="2"/>')
+        elif kind=='owl': add(f'<path d="M{x} {y-6} L{x+6} {y+5} L{x-6} {y+5}Z" fill="{color}" stroke="{PAPER}" stroke-width="2"/>')
+        else: add(f'<path d="M{x-5} {y-5} L{x+5} {y+5} M{x+5} {y-5} L{x-5} {y+5}" stroke="{color}" stroke-width="3" stroke-linecap="round"/>')
+    for fraction in (.19,.48,.78):
+        q=route_point(EDGES['FT']['path'],fraction);dot(q,14,PAPER,RED,3);text(q,'★',18,RED,halo=False)
+    add('</g>')
+    add(f'<rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" rx="16" fill="none" stroke="#95ad84" stroke-width="3"/>')
+    text((20,108),'家 · 出生点',20);text((49,62),'白桦林',22);text((90,39),'云杉林',22);text((73,15),'双熊洞',20)
+    text((80,145),'鹿鸣林',27,'#37684a');text((158,39),'北货桥 · 通车',20,TEAL);text((155,64),'中吊桥 · 只走人',18,'#705730');text((151,112),'南浅滩 · 通车',20,TEAL)
+    yard=(NODES['T']['x'],NODES['T']['y']);dot(yard,15,PAPER,RED,3);text(yard,'木',16,RED,halo=False)
+    text((264,94),'收木场 · 交货',20,RED);text((252,125),'短盘山追逐',20,RED);text((297,25),'北回头弯',18,BLUE);text((318,123),'沿山商街',20,BLUE)
+    text((331,50),'工具铺',18,BLUE);text((331,113),'车行',18,BLUE);text((347,157),'宠物店',18,BLUE)
+    text((371,112),'牛仔裤店',18,BLUE,'end');text((371,44),'抽奖铺',18,BLUE,'end')
+    add('<rect x="80" y="1082" width="970" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')
+    screen_text(110,1121,'★　盘山随机演出',24,RED,'start')
+    screen_text(110,1158,'羊、牧羊犬、河狸、松鼠、鹅会沿 FT 护栏外轮换出现，不阻挡车辆与追逐。',19,INK,'start',500)
+    add('<rect x="1080" y="1082" width="1048" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')
+    screen_text(1110,1121,'地图读法',24,INK,'start',800)
+    screen_text(1110,1158,'●  鹿　　　◆  狐　　　▲  林鸮　　　×  雪兔　　　◉  收木场',19,INK,'start',600)
+    screen_text(80,1222,f'{W} × {H} 米　/　北向朝上　/　地标和路网按实际坐标绘制',22,INK,'start',500)
+    add(f'<path d="M1800 1201v15h250v-15M1925 1205v11" fill="none" stroke="{INK}" stroke-width="3"/>')
+    for x,label in [(1800,'0'),(1925,'25'),(2050,'50 米')]: screen_text(x,1240,label,17)
+    add('</svg>')
+    svg='\n'.join(OUT)
+    (ROOT/'map.svg').write_text(svg,encoding='utf8')
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch()
+        page=browser.new_page(viewport={'width':CANVAS_W,'height':CANVAS_H},device_scale_factor=1)
+        page.set_content('<style>body{margin:0}</style>'+svg);page.evaluate('document.fonts.ready')
+        page.screenshot(path=str(ROOT/'map.png'));browser.close()
+
+
+if __name__ == '__main__': main()

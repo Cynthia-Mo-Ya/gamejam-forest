@@ -13,7 +13,7 @@ const strike = sim => {
   sim.step(.06, {}); // 0.30 seconds between swings, above the input cooldown.
 };
 
-test("真实 sim 从出生网格可达并可三击砍倒全部 353 棵树", () => {
+test("真实 sim 从出生网格可达并可三击砍倒全部 513 棵树", () => {
   const navigation = createSim(quietLayout);
   const start = [Math.round(navigation.state.x), Math.round(navigation.state.y)];
   const reachable = new Set([key(...start)]), queue = [start];
@@ -44,7 +44,7 @@ test("真实 sim 从出生网格可达并可三击砍倒全部 353 棵树", () =
     strike(sim); strike(sim); strike(sim);
     if (!sim.state.trees[index].cut || !sim.state.carrying) failures.push({ index, stance, hits: sim.state.trees[index].hits, swingTree: sim.state.swingTree });
   }
-  assert.equal(layout.trees.length, 353, "树总数变化，请同步可砍验收基线");
+  assert.equal(layout.trees.length, 513, "树总数变化，请同步可砍验收基线");
   assert.deepEqual(failures, [], `不可砍树 ${JSON.stringify(failures)}`);
   assert.ok(reachable.size > 35_000, `出生点可达网格过少 ${reachable.size}`);
 });

@@ -145,3 +145,31 @@
 }
 
 .rg-manual .current b{color:#a64017;border-bottom:2px solid #e8955e}
+
+/* Inline keycaps on a quiet, compact forest-coloured hint plate. */
+.rg-hud kbd{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;min-width:25px;height:26px;padding:0 5px 1px;border-radius:5px;border:1px solid #ffcf79;background:linear-gradient(#324b3b,#1b342e);color:#fff3d6;box-shadow:inset 0 -3px #101f1a,inset 0 -4px #edcd8e99,0 2px 2px #091a1875;line-height:1;font:600 15px system-ui}
+.rg-top .rg-paper,.rg-top .rg-camera,.rg-top .rg-help{margin:0 3px;display:inline-flex;gap:6px;align-items:center;justify-content:center;color:#ffefc8;cursor:pointer;font:650 13px system-ui;min-height:40px;height:40px;padding:0 10px;pointer-events:auto;border-radius:7px;border:1px solid #ffc77470;background:#162e26de;touch-action:manipulation}
+.rg-top .rg-camera span{padding:0;border:0;background:none}
+.rg-hint{display:block;bottom:6%;max-width:50vw;background:linear-gradient(90deg,#16332ef0,#253a2ff5,#16332ef0);padding:10px 25px 11px;border:1px solid #ffd48d9e;border-radius:7px;color:#ffe4a9;font-size:16px;font-weight:600;box-shadow:0 5px 14px #051e1a42;white-space:pre-wrap}
+.rg-hint.urgent{background:#5b2a1bec;border-color:#ffab75}
+.rg-locate kbd,.rg-top kbd{font-size:13px;height:23px;min-width:22px}
+.rg-manual kbd{font-size:12px;height:21px;min-width:19px}
+.rg-manual footer{display:block}
+.rg-favors{position:absolute;top:143px;right:20px;background:#153831eb;color:#ffdf9d;padding:6px 11px;font-size:13px;border-radius:6px}
+.rg-favors:empty{display:none}
+.rg-actions button:disabled{opacity:.45}
+.rg-actions button[data-action=dodge]{background:#155676e0}
+.is-chase .rg-actions button[data-action=drop]{background:#ae4617}
+.is-reading>:not(.rg-top),.is-reading .rg-top>:not(.rg-paper){visibility:hidden}
+.is-reading .rg-top .rg-paper{position:absolute;right:0;top:0;background:#18372d}
+@media(pointer:coarse),(max-width:810px){
+ .rg-top .rg-paper,.rg-top .rg-camera,.rg-top .rg-help{padding:0 8px;margin:0 2px;min-height:36px;height:36px;font-size:12px}
+ .rg-hint{max-width:42vw;bottom:3%;font-size:13px;padding:6px 10px}
+ .rg-favors{right:14px;top:115px;font-size:11px}
+ .rg-top .rg-brand span{display:none}
+ .rg-carry{top:auto;bottom:10%;left:50%;transform:translateX(-50%);max-width:32vw}
+ .rg-gear{display:none}
+ .rg-stats span{padding:5px;font-size:11px}
+ .rg-actions{gap:6px}
+}
+@media(pointer:coarse) and (max-width:680px){.rg-top .rg-brand,.rg-ticket{display:none}.rg-carry{bottom:15%}}

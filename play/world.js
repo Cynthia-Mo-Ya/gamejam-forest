@@ -1,3 +1,7 @@
+import {furnishCabin} from './cabin.js';
+import {wildlife} from './wildlife.js';
+import {createPaper} from './paper.js';
+import {driverView} from './cab.js';
 import {logger} from './logger.js';
 import {cutLog,stumpFrom,notch,woodChips,firewood} from './timber.js';
 import {roadside} from './roadside.js';
@@ -39,9 +43,13 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
   model.traverse(o=>{names[o.name]=o;
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
+  furnishCabin(scene,layout,g);
   const lightTarget=destinationLight(scene,g);
   const updateInteriors=dressShops(scene,layout,g);
   const roadshow=createRoadshow(scene,layout,g);
+  const showAnimals=wildlife(scene,s,g);
+  const showPaper=createPaper(camera,layout,layout.paperArt);
+  const cab=driverView(camera);
   const logs=new Map();
   function log(kind='pine'){
     if(!logs.has(kind))logs.set(kind,cutLog(kind));
@@ -80,7 +88,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
   }
-  let cart,partner,oldTool,oldRide,oldPet,phase=0,bag=[],spare=[],far=0,lookUp=0;
+  let toolLift=0,cart,partner,oldTool,oldRide,oldPet,phase=0,bag=[],spare=[],far=0,lookUp=0;
 
   const trunks=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
@@ -102,16 +110,19 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
       bag=[];scene.add(cart);
     }
     if(oldPet!==s.pet){oldPet=s.pet;if(partner)scene.remove(partner);partner=s.pet?pet(s.pet):null;if(partner)scene.add(partner)}
-    const speed=hypot(controls.forward||0,controls.right||0),bob=sin(phase)*Math.min(1,speed);
+    const speed=s.mapOpen?0:hypot(controls.forward||0,controls.right||0),bob=sin(phase)*Math.min(1,speed);
     phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
     lightTarget(s,t);
-    roadshow.update(s,dt);
+    roadshow.update(s,s.mapOpen?0:dt);showAnimals(t);
     const height=onBridge(truck.x,truck.y,layout)||truck.x>=220?0:-.035;
     spawn(cart,truck.x,truck.y,height);
-    cart.userData.update(truck,dt,s.cargo.length);
+    cart.userData.update(truck,s.mapOpen?0:dt,s.cargo.length);
     const roadPitch=Math.atan2(g(truck.x+cos(truck.yaw),truck.y+sin(truck.yaw))-g(truck.x-cos(truck.yaw),truck.y-sin(truck.yaw)),2);
-    cart.rotation.set(0,-truck.yaw,roadPitch,'YXZ');spawn(shadows[1],truck.x,truck.y,.065);
+    const bounce=s.driving?(truck.bounce||0):0;
+    cart.position.y+=bounce*.14*Math.abs(sin(t*14));
+    const bank=Math.atan2(g(truck.x+v,truck.y-c)-g(truck.x-v,truck.y+c),2);
+    cart.rotation.set(bank,-truck.yaw,roadPitch+.042*bounce*sin(t*16),'YXZ');spawn(shadows[1],truck.x,truck.y,.065);
     shadows[1].rotation.set(-PI/2,-truck.yaw,0,'YXZ');
     showDisplay(s);
     const rack=(pool,parent,index,kind)=>{
@@ -167,7 +178,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
       if(warning.visible){
         spawn(warning,b.x,b.y,.18);warning.scale.setScalar(3.5-.46*b.windup);
       }
-      o.userData.animate(dt,b);
+      o.userData.animate(s.mapOpen?0:dt,b);
       o.rotation.y=PI/2-b.yaw;
     });
     bees.forEach((o,i)=>{
@@ -179,19 +190,29 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
       partner.rotation.y=PI/2-s.yaw;
     }
-    // Driving always keeps the load and both verges in sight.
-    const striking=s.strikeYaw!==null&&s.swing>0;
-    const autoChase=Boolean(s.driving||(s.chase&&!s.firstPersonChase));
-    const third=s.repelTime>0||autoChase;
-    const reveal=autoChase?1:third?smooth(s.repelTime/.31)*smooth((.72-s.repelTime)/.17):0;
-    cart.visible=!s.driving||reveal>.4;
-
+    // C overrides the current mode. A new chase or boarding starts elevated.
+    const third=!!s.thirdPerson;
+    const reveal=third?1:s.repelTime>0?smooth(s.repelTime/.17)*smooth((.72-s.repelTime)/.12):0;
+    cart.visible=!s.driving||third;
+    cab(s.driving&&!third&&!s.mapOpen&&oldRide>=5,truck,dt);
     far=reveal;
     if(far<.004)far=0;
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
     people.visible=far>.23&&(!s.driving||oldRide<5);
-    people.position.set(dx,z+.024+Math.abs(bob)*.036,dz);people.rotation.y=PI/2-(striking?s.strikeYaw:s.yaw);
-    people.userData.animate(t,speed,s.driving,s.air,s.running);
+    people.position.set(dx,z+.024+Math.abs(bob)*.036,dz);people.rotation.y=PI/2-s.yaw;
+    people.userData.animate(t,speed,s.driving,s.air,s.running,s);
+    const lunge=sin(PI*s.dodge/.32);
+    if(s.dodge>0){
+      people.rotation.z+=.48*sin(s.dodgeYaw-s.yaw)*lunge;
+      people.rotation.x+=.34*cos(s.dodgeYaw-s.yaw)*lunge;
+      people.position.y+=.1*lunge;
+    }
+    if(s.repelTime>0){
+      const a=1-s.repelTime/.72,force=sin(PI*a);
+      people.rotation.y=PI/2-s.repelYaw+PI+(s.jeans===3?2*PI*a:0);
+      people.rotation.x+=force*.45;
+      people.position.y+=.22*force;
+    }
     if(s.driving){
       const seat=cart.userData.seat||[0,.9,0];
       people.position.set(...seat);cart.localToWorld(people.position);people.position.y-=.64;
@@ -203,43 +224,40 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
       const timber=log(s.carrying.kind);held.add(timber);
       const carried=timber.clone();carried.traverse(o=>{o.castShadow=false});ghost.add(carried);
     }
-    held.visible=Boolean(s.carrying)&&people.visible;held.position.copy(people.position);held.position.y+=2.2;held.rotation.y=-s.yaw+PI/2;
-    ghost.visible=!!s.carrying&&!third&&!s.driving;
+    held.visible=Boolean(s.carrying)&&people.visible;held.position.copy(people.position);held.position.y+=1.33;
+    held.position.x-=v*.51;held.position.z+=c*.51;
+    held.rotation.set(0,-s.yaw,.085+bob*.025,"YXZ");
+    ghost.visible=!!s.carrying&&!third&&!s.driving&&!s.mapOpen;
     const swing=sin(Math.min(1,(s.swing||0)/.32)*PI);
-    if(striking&&s.driving){
-      if(weapon.parent!==scene)scene.add(weapon);
-      weapon.position.set(dx,z+1.5,dz);
-      weapon.rotation.set(.5+swing*.8,PI/2-s.strikeYaw,-.6+swing,'YXZ');
-      weapon.translateZ(1.55+1.2*swing);
-    }else{
-      if(weapon.parent!==people)people.add(weapon);
-      weapon.position.set(-.44,.95,.22);
-      weapon.rotation.set(.28+1.32*swing,PI-.92*swing,-.5+.95*swing,'XYZ');
-    }
-    weapon.visible=(!s.driving&&!s.carrying)||striking;
+    const usingTool=s.toolTime>0||s.canCut&&!s.chase;
+    toolLift+=((usingTool?1:0)-toolLift)*(1-Math.exp(-dt*(usingTool?21:7)));
+    weapon.position.set(-.46,.95,.22);
+    weapon.rotation.set(.28+1.32*swing,PI-.92*swing,-.5+.95*swing,'XYZ');
+    weapon.visible=!s.driving&&!s.carrying&&toolLift>.28&&!s.repelTime;
     weapon.scale.setScalar(.9+.36*swing);
     weapon.children[0].userData.swing?.(swing);
     base.children[0].userData.swing?.(swing);
-    base.visible=!third&&!s.carrying&&!s.driving;
-    base.position.set(Math.min(.49,camera.aspect*.337)-.255*swing,-.343+.126*swing+bob*.016,-.684-.16*swing);
+    base.visible=!third&&!s.repelTime&&!s.carrying&&!s.driving&&!s.mapOpen&&toolLift>.015;
+    base.position.set(Math.min(.49,camera.aspect*.337)-.255*swing,-.343+.126*swing+bob*.016-.78*(1-toolLift),-.684-.16*swing);
     base.rotation.set(-.39-swing*.87-.14*s.air,.08,.19+swing*.87);
     if(s.running){base.position.x+=.043*bob;base.position.y-=.045; base.rotation.z+=.11*bob}
     if(s.air)base.position.y-=.007*s.vertical;
     const back=far*(s.driving?12.6:4.7),lift=far*(s.driving?7.2:3.15);
-    const eye=z+(s.driving?1.96:1.68+bob*(s.running?.061:.033));
+    const eye=z+(s.driving?1.96:1.68+bob*(s.running?.061:.033)-.22*lunge);
     const pitch=(s.pitch||0)+(s.driving?roadPitch*.53-.09:0);
     camera.position.set(dx-back*c,eye+lift,dz-back*v);
-    if(s.driving){
+    if(s.driving&&third){
       // Raise the boom when the player backs up a slope.
       camera.position.y=Math.max(camera.position.y,g(s.x-back*c,s.y-back*v)+4.5);
     }
     aim.set(dx+c*4,eye+Math.tan(pitch)*4*(1-far)-far,dz+v*4);
     // Open the horizon a little while looking for a distant column. Do
     // not turn toward it: steering and route choice stay with the player.
-    const checking=s.driving&&s.beacon&&hypot(s.beacon.x-s.x,s.beacon.y-s.y)>30;
+    const checking=s.driving&&third&&s.beacon&&hypot(s.beacon.x-s.x,s.beacon.y-s.y)>30;
     lookUp+=((checking?1:0)-lookUp)*(1-Math.exp(-dt*7));
     aim.y+=4.1*lookUp;
     camera.lookAt(aim);
+    if(!third&&!s.driving)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
     if(far>.01){
       // Fade nearby trees out of the tilted tracking camera's sight line.
       trees.forEach((o,i)=>{
@@ -259,6 +277,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
     updateInteriors(camera);
     updateRoadside(camera);
     prepareForest(camera);
+    showPaper(s.mapOpen,dt,t,camera.aspect);
     renderer.render(scene,camera);
   }
   draw.photo=vehiclePhotos(renderer,vehicles);

@@ -933,7 +933,7 @@ function cabinLight(base,layout){
 function unloading(b,layout,names){
   // The extended-map GLB already has the market scale lifted to its terrain
   // elevation. Rebuilding it locally avoids applying that height twice.
-  if((layout.width??0)<512)b.include(names.Market_Scale);
+  if(!layout.edges?.FT)b.include(names.Market_Scale);
   const low=b.count(),{x,y}=layout.nodes.T;
   const f=b.facade(x,y,-1,0);
   function ring(u,d,h,inner,outer,color,steps=36){

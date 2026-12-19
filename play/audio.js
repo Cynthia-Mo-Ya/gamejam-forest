@@ -71,11 +71,17 @@ export function createAudio(layout,mix=createMixer()){
         play('bear'+event+'_'+kind,gain*attenuation,variation(.032),pan,delay,'sfx','guardian:'+id);
         break;
       }
-      case 'counter':
-        play('swipe',.29,1.19);play(pick('chop'),.62,.79,0,.073);
-        play(value===1?'snip':value===4?'chainsaw':'load',.21,1.1,0,.045);break;
       case 'hurt': play('drop',.54,.77);ui('deny',.17,.73,.056);break;
-      case 'repel': play('repel'+value,.52,variation());break;
+      case 'repel': {
+        // Spring, double snap, spinning rush and ripped denim + sputter.
+        const variants=[null,['load',.23,1.42],['snip',.33,.77],['swipe',.37,.81],['rattle',.29,1.69]];
+        const [accent,gain,pitch]=variants[value];
+        play(accent,gain,pitch);
+        play('repel'+value,.58,variation(.025),0,value===4?.075:.025);
+        if(value===3)play('swipe',.26,1.31,-.46,.19);
+        if(value===4)play('repel4',.29,.69,.21,.235);
+        break;
+      }
       case 'dog': play('bark',.47,1.1,-.18);play('bark',.39,1.24,-.22,.121);break;
       case 'hive': play('swipe',.24);play('wood3',.39,1.45,.11,.082);break;
       case 'sting': play('sting',value?.27:.14,1);play('deny',value?.22:.13,.68,0,.044);break;

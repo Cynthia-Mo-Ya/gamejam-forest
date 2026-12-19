@@ -252,7 +252,7 @@ def build(m, data):
     b = data["buildings_minxy_maxxy"]
     n = {key: (value["x"], value["y"]) for key, value in data["nodes"].items()}
     _cabin(m, b["cabin"], n["H"])
-    if data.get('width',192) >= 512:
+    if 'FT' in data['edges']:
         # Each mountain shop is authored at local zero then moved to the exact
         # elevation of its designated doorway/pullout; no floating foundations.
         for name, fn, bounds, node in (

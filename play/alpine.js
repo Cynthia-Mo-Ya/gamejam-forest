@@ -79,7 +79,9 @@ export function alpine(scene,layout,ground){
     return d;
   };
   const usable=(x,y)=>{
-    if(x<218||x>472||y<13||y>234||roadDistance(x,y)<3.0)return false;
+    // Derive the playable mountain bounds from the current layout. The old
+    // hard-coded 512m valley left plants far beyond the new compact shops.
+    if(x<218||x>layout.width-4||y<10||y>layout.height-4||roadDistance(x,y)<3.5)return false;
     if(layout.trees.some(p=>(p.x-x)**2+(p.y-y)**2<3.24))return false;
     if(blocks.some(b=>x>b[0]-3&&x<b[2]+3&&y>b[1]-3&&y<b[3]+3))return false;
     if(important.some(n=>hypot(x-n.x,y-n.y)<13))return false;

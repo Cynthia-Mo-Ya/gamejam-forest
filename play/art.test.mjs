@@ -52,7 +52,7 @@ test("整片树林均有砍伐代理；外圈维持实例化并可同步倒下/�
   assert.equal(trees.length,layout.trees.length);
   assert.ok(trees.every(Boolean));
   const harvest = trees.filter(tree=>tree.userData.grove);
-  assert.equal(harvest.length,70);
+  assert.equal(harvest.length,190);
   for (const {userData:tree} of harvest) {
     const [trunk,crown] = tree.near.children;
     trunk.geometry.computeBoundingBox();
@@ -113,7 +113,7 @@ test("岩壁避开全部树木，保留可砍树、蜂窝及树根切面",()=>{
   const sim=createSim(layout);
   assert.equal(sim.state.bees.length,6);
   const {trees}=plantForest(scene,layout,{},height);
-  assert.equal(trees.filter(Boolean).length,353);
+  assert.equal(trees.filter(Boolean).length,513);
   assert.equal(scene.children.filter(o=>o.isInstancedMesh).reduce((n,o)=>n+o.count,0),2*trees.length);
   trees.forEach((obj,i)=>{
     if(!obj)return;
@@ -149,7 +149,7 @@ test("从远到近跨过原切换距离时，树干和树冠几何及姿态不�
 test("盘山路连续爬升，收木场和路边店有平整地面",()=>{
   const n=layout.nodes;
   assert.equal(Math.round(height(n.F.x,n.F.y)),0);
-  assert.equal(Math.round(height(n.T.x,n.T.y)),35);
+  assert.ok(height(n.T.x,n.T.y)>6 && height(n.T.x,n.T.y)<15);
   let previous=-1;
   for(const key of ["FT","T1","12","23","34","45"]){
     const path=layout.edges[key].path;

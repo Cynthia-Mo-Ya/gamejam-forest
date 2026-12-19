@@ -100,8 +100,52 @@ export function logger(){
   ball(g,colors.brass,0,2.28,.014,.042,.029,.042);
   rounded(g,colors.brass,0,2.12,.335,.075,.075,.026,.008);
 
+  const hips=[];
+  for(const side of [-1,1]){
+    const hip=new T.Group();hip.name="Denim";g.add(hip);
+    ball(hip,colors.denim,0,0,0,.188,.19,.158);
+    rounded(hip,colors.denimHi,0,.018,-.137,.172,.143,.041,.026);
+    rod(hip,colors.brass,[-.074,.061,-.162],[.074,.061,-.162],.008);
+    hips.push({hip,side});
+  }
+  // The seam opens out onto a dark fabric lining. Torn threads and the
+  // expanding puffs share one moving outlet on the back of the jeans.
+  const vent=new T.Group();vent.name="Denim_TornSeam";g.add(vent);
+  const seam=new T.Group();vent.add(seam);
+  ball(seam,colors.dark,0,0,0,.133,.098,.034);
+  for(let i=0;i<17;i++){
+    const a=i*Math.PI*2/17,b=a+.31,r=.12+.019*Math.sin(i*47);
+    const x=Math.cos(a)*r,y=Math.sin(a)*r*.74;
+    rod(seam,colors.denimHi,[x,y,-.02],[.133*Math.cos(b),.095*Math.sin(b),-.02],.023);
+    rod(seam,colors.white,[x,y,-.027],[1.2*x,1.19*y,-.076-.023*Math.sin(i)],.007);
+  }
+  const clouds=Array.from({length:10},(_,i)=>{
+    const m=new T.MeshBasicMaterial({color:[0xe6fb81,0xa7d263,0xcfe97d][i%3],transparent:true,depthWrite:false});
+    const socket=new T.Group();vent.add(socket);
+    const puff=ball(socket,m,0,0,0,1,1,1);puff.castShadow=puff.receiveShadow=false;
+    return puff;
+  });
   const clamp=v=>Math.max(0,Math.min(1,Number(v)||0));
-  g.userData.animate=(time=0,moving=0,driving=false,air=0,running=false)=>{
+  g.userData.animate=(time=0,moving=0,driving=false,air=0,running=false,state={})=>{
+    const flex=Math.sin(Math.PI*(state.repelTime||0)/.72);
+    for(const {hip,side} of hips){
+      hip.position.set(side*(.16+(state.jeans===2?.175*flex:0)),.75,-.13-.19*flex);
+      hip.scale.set(1+.47*flex,1+flex*.54,1+flex*(state.jeans===3?4:2));
+    }
+    const firing=state.jeans===4&&state.repelTime>0;
+    vent.visible=firing;
+    if(firing){
+      const phase=1-state.repelTime/.72;
+      vent.position.set(0,.78,-.32-.53*flex);
+      seam.scale.setScalar(Math.min(1,flex*3.8));
+      for(const [i,puff] of clouds.entries()){
+        const t=clamp((phase-.085-i*.035)/.57);
+        puff.visible=t>0&&t<1;
+        puff.position.set(Math.sin(i*4.1)*.69*t,Math.cos(i*2.4)*t*.42+.28*t,-.065-2.6*t);
+        puff.scale.setScalar(.045+t*(.55+.14*(i%3)));
+        puff.material.opacity=.71*(1-t);
+      }
+    }
     const speed=driving?0:clamp(moving);
     const stride=Math.sin(time*(4.8+speed*(running?10.2:7.2)))*speed*(running?1.26:1);
     const lift=Math.abs(stride)*.035;
@@ -109,6 +153,8 @@ export function logger(){
     leftArm.rotation.x=-stride*.66;rightArm.rotation.x=stride*.66;
     leftArm.rotation.z=-.075-stride*.08;rightArm.rotation.z=.075+stride*.08;
     leftLeg.position.y=.69+lift;rightLeg.position.y=.69+lift;
+    if(state.carrying){leftArm.rotation.x=-1.19;leftArm.rotation.z=-.33}
+    if(state.swing>0)leftArm.rotation.x=-.63-1.07*Math.sin(Math.PI*state.swing/.32);
     g.rotation.z=stride*.018;
     g.rotation.x=running?.12:0;
     if(air>.05){

@@ -25,7 +25,7 @@ def bump(x,y):
     ripple=.16*exp(-((x-83)/4)**2)*sin((x-76)*2.1)
     rise=active(x,54,96,9)*(crest+ripple)*(.27+.73*smooth((3.9-d)/7.8))
     # North half of the approach to the ford. A truck can pass on the south.
-    lip=active(x,111,117,3)*1.05*smooth((2.25-d)/4.5)
+    lip=active(x,110,118,4)*1.02*smooth((.6-d)/3.6)
     return (rise+lip)*active(d,-12,13,7)
 
 def setup(data):
@@ -47,8 +47,9 @@ def ground(x,y):
     if x>=220:return elevation(x,y)
     d=abs(x-river_x(y))
     ford=active(y,93,109,4)
-    if d<8:
-        return -(1-smooth((d-5.4)/2.6))*(1.56-ford*.74)
+    if d<12:
+        ford=1-smooth((abs(y-101)-5)/4)
+        return -(1-smooth((d-5.4)/2.6))*1.56*(1-ford)-.82*ford*(1-smooth((d-2)/10))
     if 142+TOWN_DX<x<MAP_W-2 and 21<y<114:return 0.
     z=active(x,1,124,19)*active(y,0,82,12)
     floor=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047)
@@ -56,7 +57,7 @@ def ground(x,y):
     floor+=2.2*exp(-((x-69)/36)**2-((y-15)/12)**2)
     floor*=.18+.82*smooth((hypot(x-84,y-70)-9)/10)
     z*=floor*smooth((d-8)/7)
-    return z+bump(x,y)
+    return z+bump(x,y)+active(y,111,176,14)*active(x,0,166,19)*(1.65+.85*sin(x*.09+y*.13)+.46*cos(x*.16-y*.08))
 
 def terrain(m,data):
     setup(data)
