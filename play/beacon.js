@@ -40,7 +40,7 @@ export function destinationLight(scene,ground){
     column.visible=!!b;
     if(!b)return;
     const dist=Math.hypot(s.x-b.x,s.y-b.y);
-    const radius=b.stage===1?3.6:b.stage===2?3:7.5;
+    const radius=b.board?1.2:b.stage===1?3.6:b.stage===2?3:7.5;
     // Cap the base below the terrain. Never paint the player's entire view blue.
     column.position.set(b.x-96,ground(b.x,b.y)+.15,b.y-64);
     pillar.scale.set(radius,148,radius);pillar.position.y=69;

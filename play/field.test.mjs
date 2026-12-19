@@ -57,10 +57,10 @@ test("四种动物各送不同礼物，靠近同一只不刷奖励，四印换�
   assert.equal(s.tickets,1);assert.equal(s.stamps.size,0);
 });
 
-test("滑板默认第三人称，拿图冻结主动操作，收图、换视角和一次性教学互不冲突",()=>{
+test("步行开局默认第三人称，拿图冻结主动操作，收图、换视角和一次性教学互不冲突",()=>{
   const {step,state:s}=createSim(layout);
-  assert.ok(s.skating&&s.thirdPerson&&!s.carrying);
-  assert.match(s.hint,/W A S D.*滑板/);
+  assert.ok(!s.skating&&s.thirdPerson&&!s.carrying&&s.skateboard);
+  assert.match(s.hint,/W A S D.*走出木屋/);
   for(let i=0;i<10;i++)step(.1,{forward:1});
   assert.match(s.hint,/Shift/);
   step(.1,{forward:1,run:true});assert.match(s.hint,/空格/);
@@ -71,12 +71,12 @@ test("滑板默认第三人称，拿图冻结主动操作，收图、换视角�
   step(.05,{map:true});assert.match(s.hint,/光柱/);
   step(.05,{camera:true,locate:true});assert.ok(!s.thirdPerson&&s.beacon);
   step(.05,{reset:true});assert.equal(s.hint,"");
-  assert.ok(s.thirdPerson&&s.skating&&!s.truck);
+  assert.ok(s.thirdPerson&&!s.skating&&!s.truck);
 });
 
 test("步行切换到驾驶时自动进入第三人称，仍能切回第一人称",()=>{
   const {step,state:s}=createSim({...layout,loanTruck:true});
-  assert.ok(!s.thirdPerson&&!s.skating);
+  assert.ok(!s.thirdPerson&&!s.skating&&!s.skateboard);
   Object.assign(s,{x:39,y:82});
   step(.05,{board:true});assert.ok(s.thirdPerson&&s.driving);
   step(.05,{camera:true});assert.ok(!s.thirdPerson&&s.driving);

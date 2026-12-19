@@ -263,6 +263,22 @@ export function logPhysics(layout,s,obstacles,cue){
     }
     return target;
   }
+  // Getting on or off changes the rider's position in one frame. Move the
+  // held body with the shoulder, without turning the step into a throw.
+  function moveGrip(){
+    const entry=bodies.get(s.carrying);
+    if(!entry||!grip)return;
+    const {body}=entry;
+    grip.origin=null;
+    grip.previous=holdTarget(s.carrying);
+    grip.elapsed=0;
+    body.position.copy(grip.previous);
+    body.quaternion.setFromAxisAngle(Y,-(s.riderYaw+grip.angle));
+    body.velocity.setZero();body.angularVelocity.setZero();
+    body.aabbNeedsUpdate=true;
+    body.wakeUp();
+    sync(s.carrying,body);
+  }
   // Match the moving target's velocity as well as its position. Apply
   // bounded forces. The solver still resolves contacts with the world.
   function pull(b,target,velocity){
@@ -434,5 +450,5 @@ export function logPhysics(layout,s,obstacles,cue){
     s.drops.length=s.cargo.length=0;s.carrying=null;
     for(const tree of s.trees)Object.assign(tree,{cut:false,hits:0,marks:[],fall:null});
   }
-  return {fell,tick,pick,release,reset};
+  return {fell,tick,pick,release,moveGrip,reset};
 }

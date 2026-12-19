@@ -4,9 +4,57 @@ import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {board,deckHeight} from './fleet.js';
 import {shoulderSide} from './carry.js';
+import {tricks,trickPicker} from './skate-tricks.js';
 
 const layout=await loadValleyLayout();
 const wood=()=>({integrity:100,basePrice:10,kind:'birch'});
+
+test('一轮内每招只出一次，换轮、扛起和放下木头也不会连出同一招',()=>{
+  for(const random of [()=>0,()=>.999999,Math.random]){
+    const pick=trickPicker(random);
+    let last;
+    for(const carrying of [false,false,true,true,false]){
+      const allowed=tricks.filter(trick=>!carrying||!trick.handsFree);
+      const seen=new Set();
+      for(let i=0;i<allowed.length;i++){
+        const trick=pick(carrying);
+        assert.notEqual(trick,last);
+        last=trick;seen.add(trick);
+      }
+      assert.deepEqual(seen,new Set(allowed));
+    }
+  }
+});
+
+test('只在滑板真正起跳时抽招，半空连按、打开地图都不会换招或再起跳',()=>{
+  const events=[],{state:s,step}=createSim({trees:[]},(cue,id)=>events.push([cue,id]));
+  Object.assign(s,s.skateboard);
+  step(.05,{jump:true});
+  assert.ok(!s.trick);
+  for(let i=0;i<20;i++)step(.05);
+  step(.05,{board:true});
+  for(const carrying of [false,true]){
+    const count=carrying?6:7,seen=new Set();
+    s.carrying=carrying?wood():null;
+    for(let j=0;j<count;j++){
+      events.length=0;
+      step(.05,{jump:true});
+      const trick=s.trick,phase=s.flip;
+      assert.ok(trick&&phase>0);
+      seen.add(trick.id);
+      step(.05,{map:true});step(.05,{jump:true});step(.05,{map:true});
+      assert.equal(s.flip,phase);
+      for(let i=0;i<20&&s.air;i++){
+        assert.equal(s.trick,trick);
+        step(.05,{jump:true});
+      }
+      assert.deepEqual(events.filter(([key])=>key==='pop'||key==='land'),[['pop',trick.id],['land',trick.id]]);
+      assert.ok(!s.trick&&!s.flip&&!s.air);
+    }
+    assert.equal(seen.size,count);
+    assert.equal(seen.has('backflip'),!carrying);
+  }
+});
 
 test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，直接交货',()=>{
   const {state:s,step,ground}=createSim(layout);
@@ -23,7 +71,8 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
   }
   assert.equal(s.ride,board.id);
   assert.equal(s.capacity,1);
-  assert.ok(s.skating&&s.thirdPerson&&!s.driving&&s.target.stage===1);
+  assert.ok(!s.skating&&s.thirdPerson&&!s.driving&&s.target.stage===1);
+  const parked={...s.skateboard};
   for(const p of [[27,95],[35.3,87],[35.3,79],[32.11,78.2]])approach(...p);
   step(.05,{turn:Math.atan2(75.98-s.y,32.11-s.x)-s.yaw});
   for(let i=0;i<50;i++){
@@ -33,13 +82,32 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
   wait(50);
   assert.equal(s.drops.length,1);
   const log=s.drops[0];
-  assert.ok(s.skating&&s.target.stage===2);
+  assert.ok(!s.skating&&s.target.stage===2);
   approach(33.5,76);approach(log.x,log.y,1.75);
   step(.05,{wood:true,pitch:-1});wait(15);
   assert.equal(s.carrying,log);
-  assert.ok(s.skating&&!s.driving&&s.thirdPerson&&s.pitch===0);
+  assert.ok(!s.skating&&!s.driving&&s.thirdPerson&&s.pitch===0);
   assert.equal(s.target.stage,3);
   assert.equal(s.cargo.length,0);
+  step(.05,{locate:true});
+  assert.deepEqual([s.beacon.x,s.beacon.y],[parked.x,parked.y]);
+  assert.ok(s.beacon.board);
+  approach(35.3,79);
+  approach(parked.x,parked.y,1.4);
+  assert.equal(s.boardAction,'上板');
+  assert.deepEqual(s.skateboard,parked);
+  for(const mounted of [true,false,true]){
+    step(1/60,{board:true});
+    assert.equal(s.skating,mounted);
+    assert.equal(s.carrying,log);
+    assert.ok(Math.abs(Math.hypot(log.x-s.x,log.y-s.y)-shoulderSide(log.radius))<.05);
+    assert.ok(Math.abs(log.height-ground(s.x,s.y)-(mounted?deckHeight:0)-1.01-log.radius)<.05);
+    wait(12);
+  }
+  assert.ok(s.skating&&s.thirdPerson&&!s.beacon);
+  assert.equal(s.boardAction,'下板');
+  assert.equal(s.carrying,log);
+  assert.ok(Math.hypot(log.x-s.x,log.y-s.y)<.65);
   step(.05,{locate:true});
   assert.deepEqual([s.beacon.x,s.beacon.y],[layout.nodes.T.x,layout.nodes.T.y]);
   for(const p of [[43,79.7],[76,80],[85,72],[120,72],[188,72]])approach(...p);
@@ -64,12 +132,67 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
   assert.equal(s.truck,null);
 });
 
-// In loan-truck mode the board is stowed when the log is released.
-test('一次跳跃只翻一次，半空再按不会重启，落地前接板，普通跳跃不翻板',()=>{
+test('下板后滑板留在原地，隔远不能召回，携木再上板，回家后重置停车位',()=>{
+  const {state:s,step}=createSim(layout);
+  const initial={...s.skateboard};
+  const move=(n,controls)=>{while(n--)step(.05,controls)};
+  step(.05,{board:true});move(4);
+  assert.ok(!s.skating&&!s.boardAction&&!s.driving);
+  Object.assign(s,{x:37,y:84,yaw:0});
+  step(.05,{board:true});move(20,{forward:1});move(10);
+  const parked={...s.skateboard};
+  assert.ok(s.skating&&parked.x>initial.x+4);
+  assert.deepEqual([parked.x,parked.y],[s.x,s.y]);
+  const log=s.carrying=wood();
+  step(.05,{board:true});
+  assert.ok(!s.skating&&s.boardAction==='上板'&&s.carrying===log);
+  const {x,y}=s;
+  assert.ok(Math.hypot(parked.x-x,parked.y-y)>.5);
+  move(22,{forward:-1});
+  step(.05,{board:true});move(4);
+  assert.ok(!s.skating&&!s.boardAction&&s.carrying===log);
+  assert.deepEqual(s.skateboard,parked);
+  Object.assign(s,{x,y});
+  step(.05,{board:true});
+  assert.ok(s.skating&&s.carrying===log);
+  assert.deepEqual([s.x,s.y],[parked.x,parked.y]);
+  step(.05,{jump:true});
+  assert.ok(s.flip>0);
+  step(.05,{reset:true});
+  assert.deepEqual(s.skateboard,initial);
+  assert.ok(!s.skating&&!s.carrying&&!s.air&&!s.flip&&!s.skateSpeed&&!s.boardAction);
+});
+
+test('步行时只有普通跳跃，空手上板后可以做花式，半空不能上下板',()=>{
+  const {state:s,step}=createSim({trees:[]});
+  Object.assign(s,{x:38,y:84});
+  for(let i=0;i<22;i++)step(.05,{jump:i===0,board:i===5});
+  assert.ok(!s.skating&&!s.flip&&s.boardAction==='上板');
+  step(.05,{board:true});
+  for(let i=0;i<20;i++){
+    step(.05,{jump:i===0||i===6,board:i===5});
+    if(i===8)assert.ok(s.flip>.5&&s.flip<.55&&s.air>1.9);
+  }
+  assert.ok(s.skating&&!s.flip&&!s.air);
+  step(.05,{board:true});
+  step(.05,{jump:true});
+  assert.ok(!s.skating&&!s.flip&&s.air>0);
+});
+
+test('隔着树即使足够近也不能直接穿过去上板',()=>{
+  const {state:s,step}=createSim({trees:[{x:38,y:84,kind:'birch',scale:1}]});
+  Object.assign(s,{x:37,y:84,yaw:0});
+  step(.05,{board:true});
+  assert.ok(!s.skating&&!s.boardAction);
+  assert.equal(s.x,37);
+});
+
+test('扛木时每次起跳只出一招，半空再按不会重启，落地前接板，放木后仍能滑行',()=>{
   for(const fps of [20,60,120]){
-    const events=[],{state:s,step}=createSim({trees:[],loanTruck:true},e=>events.push(e));
+    const events=[],{state:s,step}=createSim({trees:[]},e=>events.push(e));
     const dt=1/fps,log=wood();
-    Object.assign(s,{x:60,y:60,yaw:0,carrying:log});
+    Object.assign(s,{x:38,y:84,yaw:0,carrying:log});
+    step(dt,{board:true});
     for(let i=0;i<fps;i++)step(dt,{forward:1,run:true});
     assert.ok(Math.abs(s.skateSpeed-board.speed)<.01);
     let peak=0,phase=0;
@@ -83,28 +206,19 @@ test('一次跳跃只翻一次，半空再按不会重启，落地前接板，�
       assert.equal(s.carrying,log);
     }
     assert.ok(peak>1.7&&peak<1.73&&phase>.90);
-    assert.equal(s.flip,0);
-    assert.equal(s.air,0);
-    assert.ok(s.skating&&s.thirdPerson);
+    assert.ok(!s.flip&&!s.air&&s.skating&&s.thirdPerson);
     step(dt,{camera:true});assert.ok(!s.thirdPerson&&s.skating);
-    step(dt,{drop:true});assert.ok(!s.skating&&s.drops.includes(log)&&!s.skateSpeed);
-    step(dt,{jump:true});assert.ok(s.air>0&&!s.flip);
+    step(dt,{drop:true});assert.ok(s.skating&&s.drops.includes(log)&&!s.skateSpeed);
     assert.deepEqual(events.filter(e=>e==='pop'||e==='land'),['pop','land']);
   }
 });
 
-test('半空放木或回家立即收板，随身交货不会出售停在林口的车货',()=>{
-  for(const action of ['reset','drop','wood']){
-    const {state:s,step}=createSim({...layout,loanTruck:true});
-    Object.assign(s,{carrying:wood(),x:90,y:72});
-    step(.05,{jump:true,forward:1});
-    assert.ok(s.flip>0);
-    step(.05,{[action]:true});
-    assert.ok(!s.carrying&&!s.skating&&!s.flip&&!s.skateSpeed);
-  }
+test('有借车时扛木不自动获得滑板，随身交货不会出售远处的车货',()=>{
   const {state:s,step}=createSim({...layout,loanTruck:true});
   const cargo=wood();
   Object.assign(s,{x:layout.nodes.T.x,y:layout.nodes.T.y,carrying:wood(),cargo:[cargo]});
+  step(.05,{jump:true});
+  assert.ok(s.air&&!s.skating&&!s.flip&&!s.skateboard);
   step(.05,{trade:true});
   assert.equal(s.coins,10);
   assert.ok(!s.skating&&!s.carrying&&s.cargo[0]===cargo&&!s.tradeAction);

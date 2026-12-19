@@ -24,12 +24,14 @@ import {pet} from './props.js';
 import {deckHeight,showroom} from './fleet.js';
 import {shopPhotos} from './shop-photos.js';
 import {vehicleModel,displayFleet,riderBoard} from './vehicle-models.js';
+import {skateTrails} from './skate-trails.js';
 
 const {cos,sin,PI,hypot}=Math;
 export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   const resize=()=>{
     const w=innerWidth,h=innerHeight;
     const pixels=mobile?1180000:8400000;
@@ -85,12 +87,16 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const contact=new T.CanvasTexture(shade);
   const showDisplay=displayFleet(scene,vehicles,showroom(layout),contact);
   const displays=Object.values(s.displayBeds);
-  const showBoard=riderBoard(scene,vehicles,g);
+  const showBoard=riderBoard(scene,vehicles,g,contact);
+  const trails=skateTrails(scene,camera,reducedMotion);
   for (let i=0;i<units.length+2;i++){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
   }
-  const cover=Object.assign(Object.create(s),{x:36.55,y:86.15,yaw:3.32,toolIdle:3});
+  // The title is a separate pose. Never inherit the live rider's mount
+  // status or move the real parked board while framing the cover.
+  const cover={...s,x:36.55,y:86.15,yaw:1.52,riderYaw:1.52,toolIdle:3,
+    skating:false,skateboard:{x:35.64,y:86.02,yaw:1.12}};
   let cart,partner,oldRide,oldPet,phase=0,far=0,lookUp=0;
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
@@ -204,7 +210,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     // C overrides the current mode. A new chase or boarding starts elevated.
     const third=!!s.thirdPerson;
-    const reveal=third?1:s.repelTime>0?smooth(s.repelTime/.17)*smooth((.72-s.repelTime)/.12):0;
+    // Keep the horizon level when a first-person rider goes upside down.
+    // Ease back just for the flip, leaving the manual camera choice intact.
+    const inverted=!third&&s.trick?.id==='backflip';
+    const flipView=inverted&&!reducedMotion.matches;
+    const reveal=third?1:flipView?smooth(s.flip/.24)*smooth((1-s.flip)/.24):
+      s.repelTime>0?smooth(s.repelTime/.17)*smooth((.72-s.repelTime)/.12):0;
     if(cart)cart.visible=!!truck&&(!s.driving||third);
     cab?.(s.driving&&!third&&!s.mapOpen&&oldRide>=5,truck,dt);
     far=reveal;
@@ -212,6 +223,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
     const striking=s.strikeYaw!=null&&s.swing>0;
     people.visible=!s.driving||oldRide<5||striking&&third;
+    if(inverted&&far<.12)people.visible=false;
     people.position.set(dx,z-.05,dz);
     people.rotation.set(0,PI/2-(striking?s.strikeYaw:s.yaw),0,'YXZ');
     const lunge=sin(PI*s.dodge/.32);
@@ -220,20 +232,25 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.rotation.x+=.34*cos(s.dodgeYaw-s.yaw)*lunge;
       people.position.y+=.1*lunge;
     }
-    if(s.repelTime>0){
-      const a=1-s.repelTime/.72,force=sin(PI*a);
-      people.rotation.y=PI/2-s.repelYaw+PI+(s.jeans===3?2*PI*a:0);
-      people.rotation.x+=force*.45;
-      people.position.y+=.22*force;
-    }
     if(s.driving){
       const seat=cart.userData.seat||[0,.9,0];
       people.position.set(...seat);cart.localToWorld(people.position);if(oldRide!==1)people.position.y-=.64;
     }
     const rider=preview?cover:s;
-    showBoard(rider,people,s.mapOpen?0:dt);
+    if(preview){
+      spawn(people,cover.x,cover.y,-.05);
+      people.rotation.set(0,PI/2-cover.yaw,0,'YXZ');
+    }
+    const inside=s.x>west&&s.x<east&&s.y>north&&s.y<south;
+    const deck=showBoard(rider,people,s.mapOpen?0:dt,!preview&&!inside);
+    if(rider.repelTime>0&&!rider.flip){
+      const a=1-rider.repelTime/.72,force=sin(PI*a);
+      people.rotation.y=PI/2-rider.repelYaw+PI+(rider.jeans===3?2*PI*a:0);
+      people.rotation.x+=force*.45;
+      people.position.y+=.22*force;
+    }
     spawn(shadows[0],rider.x,rider.y,s.onBed?s.air+.01:-.042);shadows[0].visible=!s.driving;
-    shadows[0].rotation.set(-PI/2,-rider.riderYaw,0,'YXZ');
+    shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
     const lookYaw=s.yaw+(s.driving?s.viewYaw||0:0),vx=cos(lookYaw),vz=sin(lookYaw);
     const orbitPitch=third?(s.pitch||0):0;
     // A higher angle lets the driver see past the near sidewall while placing logs.
@@ -265,11 +282,10 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     // Show the right wrist beside the body when walking. Keep the overhead
     // view for chases, vehicle handling and loading, and stay below the roof.
     if(far&&!s.driving){
-      const inside=s.x>west&&s.x<east&&s.y>north&&s.y<south;
       if(third&&!s.chase&&!s.repelTime){
         // Follow on the free side so the log doesn't hide the feet or board.
         const distance=(inside?2.36:s.skating?2.82:3.15)*(1+.34*orbitPitch);
-        const side=s.skating?-1.55:1.35;
+        const side=s.skating||s.carrying?-1.55:1.35;
         camera.position.lerp(out.set(dx-distance*c-side*v,eye+(s.skating?.98:1.32)-1.15*orbitPitch,dz-distance*v+side*c),1-loading);
         aim.lerp(out.set(dx+c*1.6,eye-(s.skating?.82:.52)+orbitPitch,dz+v*1.6),1-loading);
       }
@@ -278,8 +294,21 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
         camera.position.z=T.MathUtils.clamp(camera.position.z,north+.4-64,south-.4-64);
         camera.position.y=Math.min(camera.position.y,eye+.56*far,g(s.x,s.y)+2.6);
       }
+      // The third-person camera crosses the doorway several steps after
+      // the logger does. Keep it between the jambs and under the porch.
+      const cx=camera.position.x+96,door=layout.nodes.H.y;
+      if(third&&s.x>east-3&&cx<east+3.4&&s.y>north&&s.y<south&&c>0){
+        const passage=smooth((s.x-east+3)/2.5)*smooth((east+3.4-cx)/1.3);
+        if(Math.abs(s.y-door)<2){
+          camera.position.z=T.MathUtils.lerp(camera.position.z,door-64,passage);
+        }else if(!inside){
+          camera.position.x=Math.max(camera.position.x,east+.85-96);
+        }
+        camera.position.y=T.MathUtils.lerp(camera.position.y,Math.min(2.12,camera.position.y),passage);
+      }
     }
     camera.lookAt(aim);
+    trails(rider,deck,s.mapOpen?0:dt);
     if(!third&&!s.driving)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
     if(far>.01&&!preview){
       // Fade nearby trees out of the tilted tracking camera's sight line.

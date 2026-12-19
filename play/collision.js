@@ -346,6 +346,7 @@ export function collisionMap(layout,standing,state){
     const tx=trailer.ax+b*trailer.dx,ty=trailer.ay+b*trailer.dy;
     return (cx-x)**2+(cy-y)**2<(tx-x)**2+(ty-y)**2?{x:cx,y:cy}:{x:tx,y:ty};
   }
+  const stepAccess=(x,y)=>canStand(x,y)&&clearPath(state,{x,y},foot);
   const truckAccess=(x,y)=>!!state.truck&&clearPath(accessPoint(x,y),{x,y},foot);
   function nearTruck(r){
     if(!state.truck)return false;
@@ -497,5 +498,5 @@ export function collisionMap(layout,standing,state){
     return true;
   }
   const obstacles=(x,y)=>cells.get(floor(x/4)+floor(y/4)*128)??[];
-  return {obstacles,walk,drive,bedHeight,canStand,canStrikeTree,canDrive,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
+  return {obstacles,walk,drive,bedHeight,canStand,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }

@@ -23,7 +23,7 @@ function fixture(id,wood=false,fps=60){
     step(.05,{strike:true});move(3);
     Object.assign(s,point(end-3.7),{yaw,pitch:-.15,axe:0});
     step(dt,{wood:true});move(.7);
-    assert.ok(s.carrying?.axis&&s.skating);
+    assert.ok(s.carrying?.axis&&!s.skating);
   }else Object.assign(s,point(end-1.5),{yaw});
   const log=s.carrying;
   move(1.15,{forward:1});move(.55);

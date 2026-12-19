@@ -125,6 +125,7 @@
 .rg-manual footer{font-size:13px;color:#b1f6ff}
 .rg-stick.running:before{border:2px solid #9ffae0}
 .rg-stick.running:after{content:"奔跑";position:absolute;top:-22px;left:0;width:100%;text-align:center;font-size:12px;font-weight:700}
+.is-skating .rg-stick.running:after{content:"加速"}
 .rg-cross{pointer-events:none;position:relative}
 .driving .rg-cross{visibility:hidden}
 @media(pointer:coarse){
@@ -135,8 +136,10 @@
   .rg-drop{grid-column:auto}
   .rg-actions{align-content:end}
   .rg-actions button[data-action=trade],.rg-actions button[data-action=wood]{background:#196c60}
+  .rg-actions button[data-action=board]{border-color:var(--rg-gold)}
+  .rg-hud:not(.is-skating):not(.driving) .rg-actions button[data-action=board]{background:var(--rg-gold);color:var(--rg-ink)}
 }
-@media(max-height:490px){
+@media(max-height:490px),(max-width:480px){
   .rg-manual{width:94vw;max-height:96dvh}
   .rg-manual header,.rg-manual footer{padding:8px 16px}
   .rg-manual h2{font-size:18px;margin:0}
@@ -153,6 +156,24 @@
 .rg-top .rg-camera span{padding:0;border:0;background:none}
 .rg-hint{display:block;bottom:6%;max-width:50vw;background:linear-gradient(90deg,#16332ef0,#253a2ff5,#16332ef0);padding:10px 25px 11px;border:1px solid #ffd48d9e;border-radius:7px;color:#ffe4a9;font-size:16px;font-weight:600;box-shadow:0 5px 14px #051e1a42;white-space:pre-wrap}
 .rg-hint.urgent{background:#5b2a1bec;border-color:#ffab75}
+.rg-hint.is-trick{
+  padding:.25em .85em .32em 1.32em;border:1px solid #ffe8a7;border-radius:4px 9px;
+  background:linear-gradient(120deg,#ffe49b,#ffc34c 72%);color:#123c35;
+  font-size:clamp(17px,3.5vh,24px);font-weight:900;line-height:1.1;letter-spacing:.05em;
+  white-space:nowrap;text-shadow:none;box-shadow:0 3px #c85a20,0 5px #16332e,0 7px 14px #081e1b66;
+  transform:rotate(-3deg) skewX(-9deg);
+}
+.rg-hint.is-trick:before{
+  content:"";position:absolute;left:.49em;top:18%;width:.14em;height:64%;
+  background:#bf491f;box-shadow:.26em 0 #bf491f;transform:skewX(-11deg)
+}
+@media(prefers-reduced-motion:no-preference){
+  .rg-hint.is-trick{animation:rg-trick .24s ease-out}
+  @keyframes rg-trick{
+    from{opacity:.15;transform:translateX(-1.6em) rotate(-10deg) skewX(-15deg) scale(.7)}
+    55%{opacity:1;transform:translateX(.16em) rotate(-2deg) skewX(-7deg) scale(1.1)}
+  }
+}
 .rg-locate kbd,.rg-top kbd{font-size:13px;height:23px;min-width:22px}
 .rg-manual kbd{font-size:12px;height:21px;min-width:19px}
 .rg-manual footer{display:block}
@@ -175,8 +196,15 @@
 }
 @media(pointer:coarse) and (max-width:680px){.rg-top .rg-brand,.rg-ticket{display:none}.rg-carry{bottom:15%}}
 @media (pointer:coarse) and (orientation:landscape), (max-width:810px) and (orientation:landscape){
-  .is-skating .rg-carry{top:clamp(50px,15vh,70px);bottom:auto}
+  .rg-carry{top:clamp(50px,15vh,70px);bottom:auto}
 }
+@media (pointer:coarse) and (orientation:portrait){
+  .rg-hint{bottom:196px;max-width:92vw}
+  .rg-carry{bottom:clamp(238px,32vh,256px);max-width:92vw}
+  .rg-cargo{white-space:nowrap}
+  .rg-stick{left:16px}
+}
+@media (max-width:480px){.rg-manual ol{grid-template-columns:1fr}}
 
 /* The solid fill is current noise. Stripes predict the next contact. */
 .rg-noise{position:absolute;left:calc(50% + clamp(60px,8vw,132px));top:48%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;color:#fff6d7;--tone:#93edbf}

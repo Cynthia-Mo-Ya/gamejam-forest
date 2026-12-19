@@ -27,7 +27,7 @@ async function start(){
     const c=hud.read();
     if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
     if(started&&!c.paused&&!openMarket()&&!document.hidden&&warning.hidden){
-      const x=s.x,y=s.y,driving=s.driving;
+      const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
       const wasReading=s.mapOpen;
       if(!wasReading&&!c.map&&!s.driving&&!s.carrying&&s.axe!==glove.level){
         const center=draw.aim();
@@ -39,7 +39,7 @@ async function start(){
       if(wasReading!==s.mapOpen)audio.pause(s.mapOpen);
       const distance=Math.hypot(s.x-x,s.y-y);
       // Ignore entering/exiting the vehicle, respawns and other teleports.
-      const movement=driving===s.driving&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
+      const movement=driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
       if(!s.mapOpen)audio.update(s,c,dt,s.air>0&&!s.onBed?0:movement);
       openMarket();hud.update(s);draw(dt,c,now/1000);
     }

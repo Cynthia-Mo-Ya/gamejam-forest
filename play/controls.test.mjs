@@ -8,11 +8,11 @@ const layout=await loadValleyLayout();
 const log={basePrice:10,integrity:100,kind:"birch"};
 
 test("木屋直行能出门，按住跑比走快，斜跑不额外加速，跳跃最高点和落点正常",()=>{
-  const sim=createSim({...layout,loanTruck:true}),s=sim.state;
+  const sim=createSim(layout),s=sim.state;
   for(let i=0;i<34;i++)sim.step(.05,{forward:1,run:true});
   assert.ok(s.x>30);
   const walk=(run,right=0)=>{
-    const {step,state:t}=createSim({...layout,loanTruck:true});
+    const {step,state:t}=createSim(layout);
     step(.1,{forward:1,run,right});
     return Math.hypot(t.x-18,t.y-97);
   };
@@ -32,6 +32,7 @@ test("扛木靠近只开栏，跳进车斗仍需手动放下",()=>{
     const {state:s,step}=createSim({...layout,loanTruck:true}),wood={...log};
     Object.assign(s,{x:35.3,y:84,yaw:0,carrying:wood});
     for(let i=0;i<10;i++)step(.05);
+    assert.ok(!s.skateboard&&!s.skating);
     assert.equal(s.truck.tailgate,1);
     assert.equal(s.woodAction,"放下");
     assert.match(s.hint,/空格/);
