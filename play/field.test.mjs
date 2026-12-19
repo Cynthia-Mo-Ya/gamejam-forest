@@ -47,7 +47,7 @@ test("林地按可通行格验收到最近奇遇的距离，山路含停车点�
   assert.ok(far/3.8<=10);
 });
 
-test("四种散落补给品各给不同效果，重复靠近不刷奖励，四印换一张券",()=>{
+test("四种散落补给品各给不同效果，重复靠近不刷奖励",()=>{
   const {step,state:s}=createSim(layout);
   for(const [kind,gift] of Object.entries(favors)){
     const p=s.encounters.find(p=>p.kind===kind);
@@ -55,14 +55,13 @@ test("四种散落补给品各给不同效果，重复靠近不刷奖励，四�
     step(.01);assert.equal(s[gift.stat],gift.duration);
     step(.1);assert.ok(s[gift.stat]<=gift.duration&&p.cooldown<75);
   }
-  assert.equal(s.tickets,1);assert.equal(s.stamps.size,0);
 });
 
 test("步行开局默认第三人称，拿图冻结主动操作，收图、换视角和一次性教学互不冲突",()=>{
   const {step,state:s}=createSim(layout);
   assert.ok(!s.skating&&s.thirdPerson&&!s.carrying&&s.skateboard);
   assert.match(s.hint,/W A S D.*走出木屋/);
-  for(let i=0;i<10;i++)step(.1,{forward:1});
+  for(let i=0;i<20;i++)step(.1,{forward:1});
   assert.match(s.hint,/T .*光柱/);
   step(.05,{locate:true});assert.ok(s.beacon);assert.match(s.hint,/Shift/);
   step(.1,{forward:1,run:true});assert.match(s.hint,/空格/);

@@ -24,9 +24,20 @@
   <button class="rg-camera" type="button" aria-label="切换第一和第三人称" aria-pressed="false" aria-keyshortcuts="C"><span>视角</span></button>
   <button class="rg-paper" type="button" aria-keyshortcuts="M" aria-pressed="false">地图</button>
   <button type="button" class="rg-help" aria-keyshortcuts="H" aria-label="打开操作手册">玩法</button>
-  <div class="rg-stats"><span class="rg-coin">◎ 0</span><span class="rg-ticket">✦ 0</span><span class="rg-heart">♥♥♥</span></div></header>
-  <div class="rg-mission"><small>第一趟</small><strong>去白桦林</strong>
-    <button class="rg-locate" aria-keyshortcuts="T" type="button"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M4 9a6 2 0 1 0 6 0M5 2l1 9m2 0 1-9M7 3V0"/></svg><span>按 T 看光柱</span></button>
+  <button class="rg-locate" type="button" aria-keyshortcuts="T" aria-label="点亮目的地光柱"><span>光柱</span></button>
+  <div class="rg-stats"><span class="rg-coin">◎ 0</span><span class="rg-heart">♥♥♥</span></div></header>
+  <section class="rg-guide" role="status" aria-live="polite" hidden>
+    <svg class="rg-badge" viewBox="0 0 64 72" aria-hidden="true">
+      <path fill="#143e35" stroke="#efb562" stroke-width="2" d="M3 11Q32 -4 61 11v29Q57 59 32 70Q7 59 3 40Z"/>
+      <circle cx="39" cy="25" r="12" fill="#ffbe5e"/>
+      <path fill="#86baa0" d="M16 22 7 40h6l-5 8h19L18 32h4Zm31 0-8 18h5l-6 10h18l-6-12h5Z"/>
+      <path fill="#fff2cc" d="M29 10 18 30h6L14 44h9l-5 8h10v7h5v-7h10l-7-10h8L34 29h6Z"/>
+    </svg>
+    <div class="rg-step"><div><small></small><i></i><i></i><i></i><i></i></div><strong></strong><p></p></div>
+  </section>
+  <div class="rg-bearing" hidden aria-hidden="true">
+    <i></i><svg viewBox="0 0 32 32"><path d="M10 6v16m6-19v21m6-18v16M6 20c-7 6 5 9 10 9s17-3 10-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+    <span></span>
   </div>
   <div class="rg-favors"></div>
   <aside class="rg-offer" hidden><strong></strong><span></span><b></b></aside>
@@ -38,7 +49,7 @@
   </div>
   <div class="rg-alert"><div><b>林区警戒</b><span class="rg-alert-text">安静</span></div><i><u></u></i></div>
   <div class="rg-center"><div class="rg-cross"><i></i></div><div class="rg-toast"></div><div class="rg-hint"></div></div>
-  <div class="rg-carry"><div class="rg-cargo"><span>木料 <em>完整度 —</em></span><b>0 / 1</b><i><u></u></i></div><div class="rg-gear"><span>工具 <b>空手</b></span><span>移动 <b>徒步</b></span><span>噪声 <b>·</b></span></div></div>
+  <div class="rg-carry"><div class="rg-gear"><span>工具 <b>空手</b></span><span>移动 <b>徒步</b></span><span>噪声 <b>·</b></span></div></div>
   <div class="rg-controls">
     <div class="rg-stick rg-move"><i></i></div><div class="rg-look" aria-label="转动视角"></div>
     <div class="rg-actions">

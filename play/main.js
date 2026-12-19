@@ -39,7 +39,7 @@ async function start(){
       // Ignore entering/exiting the vehicle, respawns and other teleports.
       const movement=driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
       if(!s.mapOpen)audio.update(s,c,dt,s.air>0&&!s.onBed?0:movement);
-      hud.update(s);draw(dt,c,now/1000);
+      draw(dt,c,now/1000);hud.update(s,draw.heading);
     }
     requestAnimationFrame(animate);
   }

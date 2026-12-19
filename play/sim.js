@@ -30,7 +30,7 @@ export function createSim(layout,cue=()=>{}) {
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
   const state = {
     day:1, rideHome:null, ramShake:0, ramLost:false, offers:stock(layout),owned:{L:[0,1],I:[1],Y:[],V:[]}, crossed:"", braced:false,
-    x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: 3, tickets: 0,
+    x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: 3,
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
     thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 1, pet: "", belt: 0, shop: "", driving: false, engineAlert: false,
@@ -60,7 +60,7 @@ export function createSim(layout,cue=()=>{}) {
   const say = (text, seconds = 2.2) => { state.toast = text; toastTime = seconds; };
   const gifts=createDiscoveries(layout,state,say,cue);
   const learned=new Set();
-  let cameraMode="walk", manualView=null;
+  const views={walk:!!state.skateboard,drive:true,shop:false};
   const homeReset = (why = "被熊撞回家") => {
     cue(why==="回到木屋"?"home":"caught");
     state.viewYaw=state.orbitTime=0;
@@ -74,7 +74,7 @@ export function createSim(layout,cue=()=>{}) {
     if(state.truck)state.truck.tailgate=state.truck.speed=0;
     state.carrying=null;state.driving=state.skating=false;
     state.x = home.x; state.y = home.y; state.yaw=home.yaw; state.pitch=state.noise=state.quiet=state.swing=0;
-    state.thirdPerson=!!state.skateboard;manualView=null;cameraMode="walk";
+    views.walk=!!state.skateboard;views.drive=true;views.shop=false;state.thirdPerson=views.walk;
     state.hp=3; state.lastAlertTree=-1; state.ramShake=0; state.engineAlert=false;
     pursuit.reset();
 
@@ -403,10 +403,10 @@ export function createSim(layout,cue=()=>{}) {
     cue("sale");state.alerted=false;state.noise=0;state.lastShop="";
     state.coins+=paid;state.trips=(state.trips||0)+1;
     if(truckHere)state.cargo = [];
-    state.carrying = null; state.tickets += 1;
+    state.carrying = null;
     state.hint = "去工具铺升级，或回林里继续砍";
     state.braced=false;state.crossed="";state.ramLost=false;
-    say("整单交货  +"+paid+" 金币   +1 奖券");
+    say("整单交货  +"+paid+" 金币");
   };
   function reachableLog(){
     let best=null,score=Infinity;
@@ -433,7 +433,7 @@ export function createSim(layout,cue=()=>{}) {
     const log=reachableLog();
     if(log&&physics.pick(log)){
       // Let the player see their route after looking down to pick up a log.
-      if(state.skateboard&&!state.onBed&&state.pitch<0)state.pitch=0;
+      if(state.thirdPerson&&state.skateboard&&!state.onBed&&state.pitch<0)state.pitch=0;
       cue("pickup");state.toast="";return;
     }
     say("等木头落地，靠近后按 E 抬起");
@@ -468,13 +468,13 @@ export function createSim(layout,cue=()=>{}) {
       cue('leave',skateboard.id);
     }else{
       if(!nearBoard()){say("走近滑板按 V 上板",1.3);return}
-      s.x=p.x;s.y=p.y;s.yaw=s.skateYaw=p.yaw;s.pitch=0;
+      s.x=p.x;s.y=p.y;s.skateYaw=s.yaw;
       s.skating=true;
       cue('board',skateboard.id);
     }
     cancelStroke();
     s.dodge=s.skateSpeed=s.carve=s.blocked=0;
-    s.running=false;s.beacon=null;s.toast="";
+    s.running=false;if(s.beacon?.board)s.beacon=null;s.toast="";
     if(s.carrying)physics.moveGrip();
   }
   function board(){
@@ -558,6 +558,7 @@ export function createSim(layout,cue=()=>{}) {
       if(!learned.has("jeans"))return "等熊靠近，按 Q 顶开";
       return s.boardAction&&s.cargo.length?"V 上车":"";
     }
+    if(s.skating&&s.skateSpeed>1&&!s.woodAction&&!s.swing)return "空格 随机花式 · V 下板";
     if(s.woodAction&&s.boardAction==="上板")return "V 上板 · E 抬起";
     if(s.woodAction)return s.boardAction&&s.cargo.length?"V 上车 · E 重新抬起":"E "+s.woodAction;
     if(s.boardAction==="上板")return "V 上板";
@@ -622,15 +623,17 @@ export function createSim(layout,cue=()=>{}) {
     s.action=s.tradeAction||s.woodAction||s.boardAction||"";
     s.canCut=!!tree&&!s.driving&&!s.carrying&&s.axe!==glove.level;
     s.prediction=s.canCut&&tree?nextHit(s,tree):null;
+    s.leftHome=learned.has("walk");
     s.hint=lesson(s,tree,shop,roads.safe(s),east);
   }
   function locate(dt,request){
     const b=state.beacon,t=state.target;
     if(b&&(!t||t.stage!==b.stage||t.board!==b.board||(b.time-=dt)<=0))state.beacon=null;
-    if(request&&t){
-      // A single snapshot. It never snaps to a closer tree or follows a turn.
-      state.beacon={...t,time:7};
-
+    if(request&&t&&!state.shop){
+      // Repeated requests extend the original light instead of hopping from
+      // one nearby tree or loose log to the next as the player looks around.
+      if(!state.beacon)state.beacon={...t};
+      state.beacon.time=12;
     }
   }
   function nextDay(){
@@ -646,7 +649,6 @@ export function createSim(layout,cue=()=>{}) {
     physics.nextDay();
     for(const p of state.encounters)p.cooldown=0;
     actCooldown=toastTime=0;
-    cameraMode="walk";
     updateTarget();
   }
   function skate(dt,forward,right,mag,boost){
@@ -829,7 +831,7 @@ export function createSim(layout,cue=()=>{}) {
         if(floor)state.air=floor;
         else state.onBed=false; // step off the edge, then fall under gravity
       }
-      if(d2(state,home)>4)learned.add("walk");
+      if(!houses.some(room=>room.id==="H"&&room.contains(state.x,state.y))&&d2(state,home)>4)learned.add("walk");
     }
     state.blocked=Math.abs(forward)+Math.abs(controls.right||0)>.4&&
       Math.hypot(state.x-beforeX,state.y-beforeY)<dt*.45?state.blocked+dt:0;
@@ -882,10 +884,11 @@ export function createSim(layout,cue=()=>{}) {
       const p=state.skateboard;
       p.x=state.x;p.y=state.y;p.yaw=state.riderYaw;
     }
-    const mode=state.driving?"drive":shopAtPlayer()?"shop":state.chase?"chase":state.skating?"skate":state.carrying?"carry":"walk";
-    if(cameraMode!==mode){manualView=null;cameraMode=mode}
-    if(controls.camera)manualView=!state.thirdPerson;
-    state.thirdPerson=manualView??(mode!=="shop"&&(!!state.skateboard||mode!=="walk"));
+    // Walking, balancing, carrying and repelling all share the player's view.
+    // The garage and driving cockpit remember their own manual choices.
+    const mode=state.driving?"drive":shopAtPlayer()?"shop":"walk";
+    if(controls.camera)views[mode]=!views[mode];
+    state.thirdPerson=views[mode];
     for(const key of ["dodge","dodgeReady","denimReady","toolTime"])state[key]=Math.max(0,state[key]-dt);
     state.repelTime=Math.max(0,state.repelTime-dt);
     state.wading=state.driving?0:waterDepth(layout,state.x,state.y);

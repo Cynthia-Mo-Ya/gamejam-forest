@@ -1,3 +1,4 @@
+import {guidance} from './guidance.js';
 import {equipped,redLine,isSaw} from './harvest.js';
 import {glove} from './snap.js';
 import {board,rides} from './fleet.js';
@@ -15,7 +16,7 @@ export function createHud(canvas, onSound) {
   const load = root.querySelector(".rg-load");
   const ride=root.querySelector(".rg-ride"),sunrise=ride.querySelector(".rg-sunrise");
   const top = root.querySelector(".rg-top");
-  const mission = root.querySelector(".rg-mission");
+  const guide=guidance(root,touch,caption);
   const alert=root.querySelector(".rg-alert");
   const gauge=root.querySelector(".rg-noise");
   const meter=gauge.querySelector(".rg-meter");
@@ -40,10 +41,10 @@ export function createHud(canvas, onSound) {
   const controls = root.querySelector(".rg-controls");
   const refs = {
     enter: load.querySelector("button"), loadcopy: load.querySelector(".rg-loadcopy"),
-    coin: top.querySelector(".rg-coin"), ticket: top.querySelector(".rg-ticket"), heart: top.querySelector(".rg-heart"),
-    title: mission.querySelector("strong"), stage: mission.querySelector("small"), locate: mission.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"),
-    hint: center.querySelector(".rg-hint"), cargo: carry.querySelector(".rg-cargo b"), cargoFill: carry.querySelector(".rg-cargo u"),
-    gear: carry.querySelectorAll(".rg-gear b"), cargoNote: carry.querySelector(".rg-cargo em"), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
+    coin: top.querySelector(".rg-coin"), heart: top.querySelector(".rg-heart"),
+    locate: top.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"),
+    hint: center.querySelector(".rg-hint"),
+    gear: carry.querySelectorAll(".rg-gear b"), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
   };
   const result = { look:0, forward: 0, right: 0, turn: 0, pitch: 0, run:false };
   const held = new Set();
@@ -73,7 +74,7 @@ export function createHud(canvas, onSound) {
     head.textContent=title;caption(body,desc);row.append(head,body);manual.querySelector("ol").append(row);
   }
   const steps=[...manual.querySelectorAll("li")];
-  caption(manual.querySelector("footer"),touch?"靠近物资箱，集齐四种物资得奖券。":"M 纸图　C 视角　T 光柱　N 音效　·　集齐四种物资得奖券");
+  caption(manual.querySelector("footer"),touch?"点「光柱」后，沿屏幕边缘的蓝色图标找目标。":"M 纸图　C 视角　T 光柱　N 音效");
   caption(help,touch?"玩法":"H 玩法");
   let reading=false;
   help.onclick=()=>{
@@ -291,7 +292,7 @@ export function createHud(canvas, onSound) {
       for(const action of Object.values(keys))result[action]=false;
       return copy;
     },
-    update(state = {}) {
+    update(state = {},heading=state.yaw+(state.viewYaw||0)) {
       if(ride.hidden===!!state.rideHome){
         ride.hidden=!state.rideHome;
         root.classList.toggle("is-riding",!ride.hidden);
@@ -331,18 +332,14 @@ export function createHud(canvas, onSound) {
       carry.hidden=!state.skating&&!state.driving&&!state.carrying&&!state.cargo?.length&&!state.canCut&&!snapping&&!state.approach&&!(state.lockedTree>=0);
       alert.hidden=!state.chase;
       readNoise(state);
-      mission.hidden=!state.target||!!state.shop||!!state.cableAction;
-      mission.classList.toggle("rg-unseen",!state.hasLocated&&!state.beacon);
+      const teaching=live&&guide(state,heading);
+      refs.locate.hidden=!state.target||!!state.shop;
 
-      refs.coin.textContent = `◎ ${Math.max(0, state.coins || 0)}`; refs.ticket.textContent = `✦ ${Math.max(0, state.tickets || 0)}`;
+      refs.coin.textContent = `◎ ${Math.max(0, state.coins || 0)}`;
       refs.heart.textContent = "♥".repeat(clamp(state.hp ?? 3, 0, 3)) + "♡".repeat(3 - clamp(state.hp ?? 3, 0, 3));
       const truckLoad=state.truck&&(state.driving||state.onBed||(!state.skating&&state.cargo.length>0));
       const display=state.displayId;
       const vehicle=display?rides[display]:truckLoad?rides[state.truck.ride]:state.skating?board:null;
-      const capacity=vehicle?.capacity??1;
-      const cargo=display?0:truckLoad?state.cargo.length:Number(!!state.carrying);
-      refs.cargo.textContent=display?"展车":cargo+" / "+capacity;
-      refs.cargoFill.style.width=Math.min(1,cargo/capacity)*100+"%";
       const tool=equipped(state);
       refs.gear[0].parentNode.firstChild.textContent=snapping?(seconds?seconds+" 秒":"响指就绪"):"工具";
       refs.gear[0].textContent=snapping?glove.name:tool.name;
@@ -352,7 +349,6 @@ export function createHud(canvas, onSound) {
       const speed=state.driving?Math.abs(state.truck.speed):state.skateSpeed;
       refs.gear[2].parentNode.firstChild.textContent=moving?"时速":"砍伐";
       refs.gear[2].textContent=moving?Math.round(speed*3.6)+" km/h":tool.cycle.toFixed(2)+"秒";
-      const integrity = state.carrying ? state.carrying.integrity : cargo ? Math.round(state.cargo.reduce((sum, log) => sum + (log.integrity ?? 100), 0) / cargo) : 0; refs.cargoNote.textContent = (cargo||state.carrying) ? `完整度 ${integrity}%` : "完整度 —";
       for(const name of ["board","wood","trade"]){
         const label=state[name+"Action"];
         actions[name].hidden=!label;
@@ -377,11 +373,9 @@ export function createHud(canvas, onSound) {
       actions.strike.firstElementChild.textContent=state.carrying?"转木":snapping?(seconds?seconds+"秒":"打响指"):holdSaw?"按住锯":tool.action;
       actions.strike.classList.toggle("cooling",snapping&&seconds>0);
       controls.querySelector('[data-action="attack"] small').textContent = ["顶开","顶开","夹晕","回旋","臭气"][state.jeans||0];
-      refs.title.textContent = state.chase&&!state.driving&&state.carrying?"甩开护林熊":state.target?.label || (state.driving ? "满载运送中" : "探索林间");
       const stage=state.target?.stage||1;
-      refs.stage.textContent=state.trips||stage>4?"目的地":"首趟任务　"+stage+" / 4";
       refs.locate.classList.toggle("active",!!state.beacon);
-      caption(refs.locate.querySelector("span"),state.beacon?"光柱 "+Math.ceil(state.beacon.time)+" 秒":touch?"点亮目的地":"T 点亮目的地");
+      caption(refs.locate.querySelector("span"),touch?"光柱":"T 光柱");
       root.classList.toggle("is-locked",!!state.approach||state.lockedTree>=0);
       root.classList.toggle("is-approaching",!!state.approach);
       let hint=state.hint||"";
@@ -409,7 +403,7 @@ export function createHud(canvas, onSound) {
         caption(refs.hint,hint);
         if(hint&&!trick)refs.hint.animate([{opacity:0,translate:"0 5px"},{opacity:1,translate:"0 0"}],{duration:190});
       }
-      refs.hint.hidden=!!item||!hint;
+      refs.hint.hidden=teaching||!!item||!hint||!!state.beacon&&hint.startsWith("T ");
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
       refs.hint.classList.toggle("guide",!touch&&hint.startsWith("T "));
       // A touch player can pause and read the same contextual steps.

@@ -33,10 +33,7 @@ export function stock(layout){
     const v=rides[d.id];
     add('V',v.id,v.name,v.note+' · 载 '+v.capacity+' 根 · '+Math.round(v.speed*3.6)+' km/h',prices[v.id],d.tagX,d.tagY,d.tagH);
   }
-  if(layout.nodes?.Z){
-    add('Z',1,'奖券摇奖','用一张奖券换金币或护木带','1 张奖券',366.26,52.55,1.92);
-    add('Z',2,'原木摇奖','用一根木头换金币或护木带','1 根木头',366.26,55.45,1.92);
-  }
+  if(layout.nodes?.Z)add('Z',2,'原木摇奖','用一根木头换金币或护木带','1 根木头',366.26,55.45,1.92);
   return offers;
 }
 
@@ -69,14 +66,9 @@ export function transact(s,item,say,cue,canPark){
   const {id,shop,name,slot,price}=item;
   function reject(text){say(text);cue('deny')}
   if(shop==='Z'){
-    if(id===1){
-      if(!s.tickets)return reject('卖木或集齐四种物资获得奖券');
-      s.tickets--;
-    }else{
-      if(s.carrying)s.carrying=null;
-      else if(s.cargo.length&&s.truck&&Math.hypot(s.truck.x-348,s.truck.y-54)<13)s.cargo.pop();
-      else return reject('扛木进店，或把载货车停在抽奖铺前');
-    }
+    if(s.carrying)s.carrying=null;
+    else if(s.cargo.length&&s.truck&&Math.hypot(s.truck.x-348,s.truck.y-54)<13)s.cargo.pop();
+    else return reject('扛木进店，或把载货车停在抽奖铺前');
     cue('prize');
     const r=Math.random();
     if(r<.28){s.belt+=2;say('抽到护木带 ×2')}

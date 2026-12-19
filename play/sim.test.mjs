@@ -79,10 +79,10 @@ test("附近没有树时打响指不消耗冷却",()=>{
   assert.match(state.toast,/没有可伐/);
 });
 
-test("交货会给金币与一次免费抽奖", () => {
+test("交货会给金币", () => {
   const sim = createSim(layout); sim.state.carrying={integrity:100,basePrice:10};
   sim.state.x=154; sim.state.y=72; sim.step(.01,{trade:true});
-  assert.equal(sim.state.coins,10); assert.equal(sim.state.tickets,1); assert.equal(sim.state.carrying,null);
+  assert.equal(sim.state.coins,10); assert.equal(sim.state.carrying,null);
 });
 test("步行能直接下河、减速涉水再上岸，桥面保持干燥", () => {
   for(const y of [34,51,72,89,101]){

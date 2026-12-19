@@ -1855,13 +1855,12 @@
     "currency": "局内金币",
     "fixed_sale": "T",
     "sale_rule": "卖木保底结算。木材完整度越高，售价越高。",
-    "first_delivery_ticket": "每趟首次交货赠送一张免费奖券",
     "prize_shop": "Z",
     "prizes": [
       "额外局内金币",
       "绑带"
     ],
-    "loss_rule": "使用赠券抽取，或主动交一根木材抽取一次。只使用局内物品。",
+    "loss_rule": "主动交一根木材抽取一次。只使用局内物品。",
     "purchases": [
       "L",
       "Y",

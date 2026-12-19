@@ -75,7 +75,7 @@ test("只有挥工具会砍树，牛仔招式和木材键不会触发砍伐",()=
   step(.1,{strike:true});assert.equal(tree.hits,1);
 });
 
-test("光柱手动触发，固定指向交货点，转弯不跟随，七秒后消失",()=>{
+test("光柱手动触发，固定指向交货点，转弯不跟随，十二秒后消失",()=>{
   const {state:s,step}=createSim({...layout,loanTruck:true});
   Object.assign(s,{driving:true,cargo:[{...log}]});
   Object.assign(s.truck,{x:126,y:51,yaw:0});
@@ -85,7 +85,7 @@ test("光柱手动触发，固定指向交货点，转弯不跟随，七秒后�
   for(let i=0;i<60;i++)step(.1,{forward:1});
   assert.deepEqual([s.beacon.x,s.beacon.y],[276,82]);
   assert.ok(s.x>160);
-  for(let i=0;i<11;i++)step(.1);
+  for(let i=0;i<61;i++)step(.1);
   assert.equal(s.beacon,null);
 });
 

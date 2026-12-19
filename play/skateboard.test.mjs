@@ -127,7 +127,7 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
   assert.equal(s.target.stage,4);
   assert.equal(s.tradeAction,'交货');
   step(.05,{trade:true});
-  assert.deepEqual([s.coins,s.tickets,s.trips],[10,1,1]);
+  assert.deepEqual([s.coins,s.trips],[10,1]);
   assert.ok(!s.carrying&&s.skating&&s.thirdPerson&&!s.skateSpeed&&!s.drops.length);
   assert.equal(s.truck,null);
 });

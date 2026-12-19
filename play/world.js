@@ -1,3 +1,4 @@
+import {cameraFollow} from './follow-camera.js';
 import {supplyCrates} from './supply-crates.js';
 import {createCable} from './cable.js';
 import {furnishCabin} from './cabin.js';
@@ -101,7 +102,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   // status or move the real parked board while framing the cover.
   const cover={...s,x:36.55,y:86.15,yaw:1.52,riderYaw:1.52,toolIdle:3,
     skating:false,skateboard:{x:35.64,y:86.02,yaw:1.12}};
-  let cart,partner,oldRide,oldPet,phase=0,far=0,lookUp=0;
+  const followFrame=cameraFollow();
+  let cart,partner,oldRide,oldPet,phase=0;
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
@@ -213,20 +215,13 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
       partner.rotation.y=PI/2-s.yaw;partner.userData.tick?.(dt);
     }
-    // C overrides the current mode. A new chase or boarding starts elevated.
-    const third=!!s.thirdPerson;
-    // Keep the horizon level when a first-person rider goes upside down.
-    // Ease back just for the flip, leaving the manual camera choice intact.
+    // Keep the chosen horizon even while the avatar turns or flips.
+    const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';
-    const flipView=inverted&&!reducedMotion.matches;
-    const reveal=third?1:flipView?smooth(s.flip/.24)*smooth((1-s.flip)/.24):
-      s.repelTime>0?smooth(s.repelTime/.17)*smooth((.72-s.repelTime)/.12):0;
     if(cart)cart.visible=!!truck&&(!s.driving||third);
     cab?.(s.driving&&!third&&!s.mapOpen&&oldRide>=5,truck,dt);
-    far=reveal;
-    if(far<.004)far=0;
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
-    people.visible=(!s.driving||oldRide<5)&&!(inverted&&far<.12);
+    people.visible=(!s.driving||oldRide<5)&&!inverted&&(third||!s.repelTime);
     people.position.set(dx,z-.05,dz);
     people.rotation.set(0,PI/2-s.yaw,0,'YXZ');
     const lunge=sin(PI*s.dodge/.32);
@@ -277,15 +272,10 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     aim.set(dx+vx*(lean+4),eye+Math.tan(pitch)*4*(1-far)-far+orbitPitch*1.3,dz+vz*(lean+4));
     if(loading)aim.addScaledVector(out.set(c,0,v),-2.5*loading);
-    // Open the horizon a little while looking for a distant column. Do
-    // not turn toward it: steering and route choice stay with the player.
-    const checking=s.driving&&third&&s.beacon&&hypot(s.beacon.x-s.x,s.beacon.y-s.y)>30;
-    lookUp+=((checking?1:0)-lookUp)*(1-Math.exp(-dt*7));
-    aim.y+=4.1*lookUp;
     // Show the right wrist beside the body when walking. Keep the overhead
     // view for chases, vehicle handling and loading, and stay below the roof.
     if(far&&!s.driving){
-      if(third&&!s.chase&&!s.repelTime){
+      if(third&&!s.chase){
         // Follow on the free side so the log doesn't hide the feet or board.
         const distance=(inside?2.36:s.skating?2.82:3.15)*(1+.34*orbitPitch);
         const side=s.skating||s.carrying?-1.55:1.35;
@@ -311,26 +301,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
         camera.position.y=T.MathUtils.lerp(camera.position.y,Math.min(2.12,camera.position.y),passage);
       }
     }
+    followFrame(s,dt,camera.position,aim,dx,z,dz,vx,vz,eye,preview||!!s.rideHome||!!controls.reset);
     camera.lookAt(aim);
+    camera.getWorldDirection(out);
+    draw.heading=Math.atan2(out.z,out.x);
     trails(rider,deck,s.mapOpen?0:dt);
     if(!third&&!s.driving)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
-    // Move the boom in front of an intervening trunk. Never switch the
-    // whole tree off, especially when the player is aiming at it up close.
-    if(far>.01&&!s.rideHome){
-      let distance=back;
-      for(let i=0;i<trees.length;i++){
-        if(!trees[i]||s.trees[i].cut)continue;
-        const q=out.copy(trees[i].position).sub(people.position);
-        const along=-q.x*vx-q.z*vz;
-        if(along>.65&&along<distance+1&&Math.abs(q.x*vz-q.z*vx)<.91)distance=Math.max(.58,along-.92);
-      }
-      if(distance<back){
-        const k=distance/back;
-        camera.position.x=dx-distance*vx;camera.position.z=dz-distance*vz;
-        camera.position.y=eye+(camera.position.y-eye)*Math.max(.22,k);
-        camera.lookAt(aim);
-      }
-    }
     if(hit){
       camera.position.y+=.13*hit*sin(hit*31);
       camera.rotateZ(.026*hit*sin(hit*27));

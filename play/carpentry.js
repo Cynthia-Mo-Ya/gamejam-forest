@@ -589,7 +589,7 @@ function landmark(b,id,front,bounds){
     for(let i=0;i<3;i++)front.box(0,5.113,1.041,1.572,.169,.119,cream,white,i*PI/3);
     disc(0,5.113,1.124,.309,.309,0xd65321);
   }else{
-    // Small lodge cupola and marquee bulbs above the ticket counter.
+    // Small lodge cupola and marquee bulbs above the prize counter.
     const cupola=b.facade(cx,cz,0,-1);
     cupola.box(0,6.228,0,2.821,2.259,2.823,paint);
     for(const side of [-1,1]){

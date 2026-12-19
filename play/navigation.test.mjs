@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {bearing,objective} from './guidance.js';
+import {cameraFollow} from './follow-camera.js';
+import {createSim} from './sim.js';
+import {loadValleyLayout} from './test-layout.mjs';
+
+const layout=await loadValleyLayout();
+test('边缘标记随镜头转向，前右后左对应四边，横屏避开两侧触控键',()=>{
+  for(const [w,h,touch] of [[1280,720,false],[844,390,true],[640,320,true]]){
+    for(const [i,edge] of ['top','right','bottom','left'].entries()){
+      assert.equal(bearing(50,0,-i*Math.PI/2,w,h,touch).edge,edge);
+    }
+    for(let i=0;i<360;i++){
+      const {x,y}=bearing(20,-10,i*Math.PI/180,w,h,touch);
+      assert.ok(x>=28&&x<w-28&&y>=28&&y<h-28);
+      if(touch&&y>h-142)assert.ok(x>145&&x<=w-198);
+    }
+  }
+});
+
+test('同一阶段反复按 T 也不改落点，靠近另一棵树时柱子留在原地',()=>{
+  const {state:s,step}=createSim(layout);
+  step(.02,{locate:true});
+  const {x,y}=s.beacon;
+  const tree=s.trees.find(t=>Math.hypot(t.x-x,t.y-y)>12&&t.x<70&&t.y<65);
+  Object.assign(s,{x:tree.x-1,y:tree.y,yaw:0});
+  step(.05,{locate:true});
+  assert.notDeepEqual([s.target.x,s.target.y],[x,y]);
+  assert.deepEqual([s.beacon.x,s.beacon.y,s.beacon.time],[x,y,12]);
+  step(.05,{look:Math.PI});
+  assert.equal(s.beacon.x,x);
+});
+
+test('首趟只引导当前动作，亮柱以后让路给视野，交货后停止教学',()=>{
+  const {state:s,step}=createSim(layout);
+  assert.equal(objective(s,false)[1],'走出木屋');
+  for(let i=0;i<21;i++)step(.1,{forward:1});
+  assert.match(objective(s,false)[2],/T/);
+  assert.match(objective(s,true)[2],/点「光柱」/);
+  step(.05,{locate:true});
+  assert.ok(!objective(s,false));
+  Object.assign(s,{beacon:null,carrying:{},boardAction:'上板',target:{stage:3}});
+  assert.match(objective(s,false)[2],/V/);
+  Object.assign(s,{tradeAction:'交货',target:{stage:4}});
+  assert.match(objective(s,false)[2],/B/);
+  s.trips=1;
+  assert.ok(!objective(s,false));
+});
+
+test('第一人称按 Q、上板、碰树、跳跃、下板后仍保留视角和板的位置',()=>{
+  const {state:s,step}=createSim({trees:[{x:42,y:84,kind:'birch',scale:1}]});
+  Object.assign(s,{x:38.5,y:84,yaw:0,pitch:-.21});
+  step(.05,{camera:true});
+  assert.equal(s.thirdPerson,false);
+  step(.05,{attack:true});
+  assert.ok(s.repelTime>0);
+  for(let i=0;i<17;i++)step(.05);
+  step(.05,{board:true});
+  assert.equal(s.pitch,-.21);
+  for(let i=0;i<72;i++){
+    step(.05,{forward:1,run:true,jump:i===30});
+    assert.ok(s.skating&&!s.thirdPerson);
+  }
+  assert.ok(s.x<42&&s.blocked>.5);
+  step(.05,{board:true});
+  assert.ok(!s.skating&&!s.thirdPerson);
+  assert.ok(Math.abs(s.skateboard.x-42)<1.5);
+});
+
+test('镜头碰到前方树干不缩臂，上板时平滑过肩，后方遮挡解除时缓慢回位',()=>{
+  const camera=cameraFollow(),s={x:96,y:64,thirdPerson:true,skating:false,trees:[{x:97,y:64}]};
+  function frame(side){
+    const p={x:-3,y:2.5,z:side},aim={x:2,y:1.4,z:0};
+    camera(s,1/60,p,aim,0,0,0,1,0,1.5);
+    return p;
+  }
+  assert.equal(frame(1.35).x,-3);
+  s.skating=true;
+  assert.ok(frame(-1.55).z>.6);
+  for(let i=0;i<80;i++)frame(-1.55);
+  s.trees[0]={x:94.5,y:63.2};
+  for(let i=0;i<20;i++)frame(-1.55);
+  const before=frame(-1.55).x;
+  assert.ok(before>-1.5);
+  s.trees[0].cut=true;
+  assert.ok(Math.abs(frame(-1.55).x-before)<.32);
+});

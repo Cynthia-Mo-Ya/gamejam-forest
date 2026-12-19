@@ -20,22 +20,20 @@ function face(sim,item){
   assert.fail('没有可用的购买位置 '+item.key);
 }
 
-test('步入五间店，站在可通行位置面对每件商品，按 B 分别选购和抽奖',()=>{
+test('步入五间店，站在可通行位置面对每件商品，按 B 分别选购和原木抽奖',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   s.coins=999;
   assert.equal(s.truck,null);
-  for(const [shop,n] of Object.entries({L:8,Y:7,V:4,I:4,Z:2})){
+  for(const [shop,n] of Object.entries({L:8,Y:7,V:4,I:4,Z:1})){
     const items=s.offers.filter(o=>o.shop===shop);
     assert.equal(items.length,n);
     for(const item of items){
-      if(item.key==='Z1')s.tickets=1;
       if(item.key==='Z2')s.carrying={kind:'birch',integrity:100,basePrice:10};
       face(sim,item);
       assert.equal(s.thirdPerson,false,"进店切到眼平视角，防止屋顶挡住展品");
       const coins=s.coins,price=verb(s,item)==='购买'?item.price:0;
       step(.02,{trade:true});step(.1);step(.05);
-      if(item.key==='Z1')assert.equal(s.tickets,0);
-      else if(item.key==='Z2')assert.equal(s.carrying,null);
+      if(item.key==='Z2')assert.equal(s.carrying,null);
       else{
         assert.ok(equippedItem(s,item),item.name+' '+s.toast);
         assert.equal(s.coins,coins-price,item.name);

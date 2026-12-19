@@ -178,7 +178,7 @@ function prizeShop(r){
     r.add(side<0?palette.green:palette.blue,side*5.48,6.52,h,1.11,.31,.49);
     r.orb(palette.cream,side*5.48,6.36,h+.16,.19,.20,.19);
   }
-  // Ticket counter and a big transparent raffle drum.
+  // Timber counter and a big transparent raffle drum.
   r.add(palette.oak,0,7.85,1.05,5.3,.22,1.08);r.add(palette.edge,0,8.1,1.56,5.5,.68,.45);
   r.add(palette.brass,0,7.54,1.70,2.55,.20,.2);r.stick(palette.iron,0,6.05,.88,0,6.05,2.04,.075);
   const [x,y,z]=r.at(0,6.05,2.2);const drum=new T.Mesh(new T.SphereGeometry(.92,14,9),glass);drum.position.set(x,y,z);drum.scale.set(1,.72,1);r.g.add(drum);

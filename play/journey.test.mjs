@@ -89,7 +89,7 @@ test("从木屋砍白桦，经南钢桥和盘山公路送到山腰收木场", ()
   for (let i = 0; i < 50; i++) sim.step(.1, { forward: 0 });
   press(sim,"trade");
   assert.equal(sim.state.cargo.length, 0, "收木场应清空车货");
-  assert.ok(sim.state.coins > 0 && sim.state.tickets === 1, `整车交货失败 ${JSON.stringify({coins:sim.state.coins,tickets:sim.state.tickets,cargo:sim.state.cargo.length,chase:sim.state.chase,truck:sim.state.truck})}`);
+  assert.ok(sim.state.coins > 0, `整车交货失败 ${JSON.stringify({coins:sim.state.coins,cargo:sim.state.cargo.length,chase:sim.state.chase,truck:sim.state.truck})}`);
 });
 
 test("回旋同时击退近身的两只熊，基础弹开只影响一只",()=>{

@@ -65,10 +65,10 @@ test("交货不换天，抽奖铺继续开到山顶，未停稳不发车",()=>{
   assert.ok(s.rideHome);
 });
 
-test("双缆同发，黑屏下换天，回木屋保留钱、装备、印记和货物，刷新林地",()=>{
+test("双缆同发，黑屏下换天，回木屋保留钱、装备和货物，刷新林地",()=>{
   const {step,s}=ready(348,34);
-  Object.assign(s,{tickets:2,coins:36,pet:"cat",jeans:4,axe:3,trips:2,velvet:9,braced:true});
-  s.stamps.add("deer");s.encounters[0].cooldown=30;
+  Object.assign(s,{coins:36,pet:"cat",jeans:4,axe:3,trips:2,velvet:9,braced:true});
+  s.encounters[0].cooldown=30;
   s.trees[0].hits=3;s.trees[0].cut=true;s.trees[1].hits=1;
   s.cargo[0].integrity=67;
   step(.05,{cable:true});
@@ -81,8 +81,8 @@ test("双缆同发，黑屏下换天，回木屋保留钱、装备、印记和�
   for(let i=0;i<30;i++)step(.1);
   assert.equal(s.rideHome,null);
   assert.deepEqual([s.x,s.y,s.truck.x,s.truck.y,s.truck.speed],[18,97,39,84,0]);
-  assert.deepEqual([s.day,s.trips,s.coins,s.tickets,s.pet,s.jeans,s.axe,s.cargo[0].integrity],[2,2,36,2,"cat",4,3,67]);
-  assert.ok(s.stamps.has("deer")&&!s.chase&&!s.velvet&&!s.braced&&!s.thirdPerson);
+  assert.deepEqual([s.day,s.trips,s.coins,s.pet,s.jeans,s.axe,s.cargo[0].integrity],[2,2,36,"cat",4,3,67]);
+  assert.ok(!s.chase&&!s.velvet&&!s.braced&&!s.thirdPerson);
   assert.ok(s.trees.every(t=>!t.cut&&!t.hits)&&s.encounters.every(a=>!a.cooldown));
   step(.05,{forward:1});assert.ok(s.x>18);
 });
