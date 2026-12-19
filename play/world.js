@@ -50,7 +50,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     if(/^(Hive_|Bees_|Animal_(?:Deer|Fox|Hare|Owl)(?:_|$))/.test(o.name))o.visible=false;
   });
   furnishCabin(scene,layout,g);
-  const [west,north,east,south]=layout.buildings_minxy_maxxy.cabin;
+  const cabin=layout.buildings_minxy_maxxy.cabin;
+  const [,north,east,south]=cabin;
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
   const cable=createCable(scene,layout,g);
   const lightTarget=destinationLight(scene,g);
@@ -272,36 +273,43 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     aim.set(dx+vx*(lean+4),eye+Math.tan(pitch)*4*(1-far)-far+orbitPitch*1.3,dz+vz*(lean+4));
     if(loading)aim.addScaledVector(out.set(c,0,v),-2.5*loading);
-    // Show the right wrist beside the body when walking. Keep the overhead
-    // view for chases, vehicle handling and loading, and stay below the roof.
-    if(far&&!s.driving){
-      if(third&&!s.chase){
-        // Follow on the free side so the log doesn't hide the feet or board.
-        const distance=(inside?2.36:s.skating?2.82:3.15)*(1+.34*orbitPitch);
-        const side=s.skating||s.carrying?-1.55:1.35;
-        camera.position.lerp(out.set(dx-distance*c-side*v,eye+(s.skating?.98:1.32)-1.15*orbitPitch,dz-distance*v+side*c),1-loading);
-        aim.lerp(out.set(dx+c*1.6,eye-(s.skating?.82:.52)+orbitPitch,dz+v*1.6),1-loading);
-      }
-      if(inside){
-        const [west,north,east,south]=inside;
-        camera.position.x=T.MathUtils.clamp(camera.position.x,west+.4-96,east-.4-96);
-        camera.position.z=T.MathUtils.clamp(camera.position.z,north+.4-64,south-.4-64);
-        camera.position.y=Math.min(camera.position.y,eye+.56*far,g(s.x,s.y)+2.6);
-      }
-      // The third-person camera crosses the doorway several steps after
-      // the logger does. Keep it between the jambs and under the porch.
-      const cx=camera.position.x+96,door=layout.nodes.H.y;
-      if(third&&s.x>east-3&&cx<east+3.4&&s.y>north&&s.y<south&&c>0){
-        const passage=smooth((s.x-east+3)/2.5)*smooth((east+3.4-cx)/1.3);
-        if(Math.abs(s.y-door)<2){
-          camera.position.z=T.MathUtils.lerp(camera.position.z,door-64,passage);
-        }else if(!inside){
-          camera.position.x=Math.max(camera.position.x,east+.85-96);
-        }
-        camera.position.y=T.MathUtils.lerp(camera.position.y,Math.min(2.12,camera.position.y),passage);
-      }
+    // Use the same forward axis on foot, on the board and with a log.
+    if(third&&!s.driving&&!s.chase){
+      const distance=3.35*(1+.34*orbitPitch);
+      camera.position.lerp(out.set(dx-distance*c,eye+1.32-1.15*orbitPitch,dz-distance*v),1-loading);
+      aim.lerp(out.set(dx+c*1.6,eye-.47+orbitPitch,dz+v*1.6),1-loading);
     }
     followFrame(s,dt,camera.position,aim,dx,z,dz,vx,vz,eye,preview||!!s.rideHome||!!controls.reset);
+    // Shorten the smoothed camera boom along the sight line. Clamping
+    // each axis separately would swivel the view near a wall or doorway.
+    if(far&&!s.driving){
+      const cx=camera.position.x+96,cy=camera.position.z+64;
+      let reach=1;
+      if(inside){
+        const [w,n,e,b]=inside;
+        if(cx<s.x)reach=Math.min(reach,(s.x-w-.4)/(s.x-cx));
+        if(cx>s.x&&inside!==cabin)reach=Math.min(reach,(e-.4-s.x)/(cx-s.x));
+        if(cy<s.y)reach=Math.min(reach,(s.y-n-.4)/(s.y-cy));
+        if(cy>s.y)reach=Math.min(reach,(b-.4-s.y)/(cy-s.y));
+        camera.position.y=Math.min(camera.position.y,g(s.x,s.y)+2.6);
+      }
+      // Let the boom go through the cabin door in either direction.
+      if(s.y>north&&s.y<south&&Math.max(s.x,cx)>east-3&&Math.min(s.x,cx)<east+3.4){
+        if((inside===cabin&&cx>s.x)||(s.x>=east&&cx<s.x)){
+          const crossing=s.y+(east-s.x)*(cy-s.y)/(cx-s.x);
+          const open=smooth((.96-Math.abs(crossing-layout.nodes.H.y))/.22);
+          const wall=inside===cabin?east-.4:east+.48;
+          const limit=T.MathUtils.clamp((wall-s.x)/(cx-s.x),0,1);
+          reach=Math.min(reach,T.MathUtils.lerp(limit,1,open));
+        }
+        const passage=smooth((Math.max(s.x,cx)-east+3)/2.5)*smooth((east+3.4-cx)/1.3);
+        camera.position.y=T.MathUtils.lerp(camera.position.y,Math.min(2.48,camera.position.y),passage);
+      }
+      if(reach<1){
+        camera.position.x=dx+Math.max(0,reach)*(cx-s.x);
+        camera.position.z=dz+Math.max(0,reach)*(cy-s.y);
+      }
+    }
     camera.lookAt(aim);
     camera.getWorldDirection(out);
     draw.heading=Math.atan2(out.z,out.x);

@@ -10,12 +10,13 @@ export function cameraFollow(){
     if(first){slideX=slideZ=0;boom=1}
     else if(s.skating!==last.skating){
       // Mounting moves the simulation to the wheelbase in one tick.
-      // Keep the previous world-space eye and glide to the new position.
+      // Smooth the step without pulling the third-person view sideways.
       slideX+=last.x-x;
       slideZ+=last.z-z;
     }
     last={x,z,skating:s.skating,third:s.thirdPerson,driving:s.driving};
     slideX*=1-k;slideZ*=1-k;
+    const glide=slideX*c+slideZ*v;
     function follow(p,i){
       const dx=p.x-x,dz=p.z-z;
       offset[i]+=(dx*c+dz*v-offset[i])*k;
@@ -26,7 +27,8 @@ export function cameraFollow(){
         p.y=y+offset[i+1];
         p.z=z+v*offset[i]+c*offset[i+2];
       }
-      p.x+=slideX;p.z+=slideZ;
+      p.x+=s.thirdPerson?glide*c:slideX;
+      p.z+=s.thirdPerson?glide*v:slideZ;
     }
     follow(position,0);follow(aim,3);
     if(!s.thirdPerson)return;

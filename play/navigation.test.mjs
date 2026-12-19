@@ -68,7 +68,24 @@ test('第一人称按 Q、上板、碰树、跳跃、下板后仍保留视角和
   assert.ok(Math.abs(s.skateboard.x-42)<1.5);
 });
 
-test('镜头碰到前方树干不缩臂，上板时平滑过肩，后方遮挡解除时缓慢回位',()=>{
+test('斜向上下板并转身时，第三人称只缓动前后距离，镜头和准星始终居中',()=>{
+  const camera=cameraFollow(),s={thirdPerson:true,skating:false,trees:[]};
+  function frame(x,z,yaw){
+    const c=Math.cos(yaw),v=Math.sin(yaw);
+    const p={x:x-3.35*c,y:3,z:z-3.35*v},aim={x:x+1.6*c,y:1.21,z:z+1.6*v};
+    camera(s,1/60,p,aim,x,0,z,c,v,1.68);
+    for(const point of [p,aim])assert.ok(Math.abs((point.z-z)*c-(point.x-x)*v)<1e-8);
+    return (x-p.x)*c+(z-p.z)*v;
+  }
+  frame(0,0,0);
+  s.skating=true;
+  assert.ok(frame(1,1,0)>3.35);
+  for(let i=1;i<=60;i++)frame(1,1,i*Math.PI/60);
+  s.skating=false;
+  for(let i=0;i<=60;i++)frame(1.5,.4,Math.PI+i*.03);
+});
+
+test('镜头遇到前方树干不缩臂，侧向构图平滑过渡，后方遮挡解除时缓慢回位',()=>{
   const camera=cameraFollow(),s={x:96,y:64,thirdPerson:true,skating:false,trees:[{x:97,y:64}]};
   function frame(side){
     const p={x:-3,y:2.5,z:side},aim={x:2,y:1.4,z:0};
