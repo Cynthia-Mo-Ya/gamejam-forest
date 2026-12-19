@@ -1,0 +1,11 @@
+.work/
+__pycache__/
+*.pyc
+*.blend[0-9]*
+*.blend@
+.env
+.env.*
+!.env.example
+node_modules/
+.DS_Store
+Thumbs.db
