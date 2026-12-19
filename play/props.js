@@ -1,28 +1,55 @@
 import * as T from './vendor/three.module.min.js';
+import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 
 const palette = { wood: 0x9a5835, pale: 0xe5b46c, bark: 0x5b3828, leaf: 0x4d8251, ink: 0x263a35, steel: 0xa7c5c2, orange: 0xe87539, gold: 0xf5c557, blue: 0x4f91b5, red: 0xcf5a43, cream: 0xffe6af, tire: 0x293631 };
-const mat = (color, roughness = .8) => new T.MeshStandardMaterial({ color, roughness, flatShading: true });
+const mat = (color, roughness = .8) => new T.MeshStandardMaterial({ color, roughness, flatShading:false });
 const add = (group, geometry, color, x = 0, y = 0, z = 0, rotation = []) => {
-  const mesh = new T.Mesh(geometry, mat(color)); mesh.position.set(x, y, z); if(rotation.length) mesh.rotation.set(...rotation); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh;
+  const mesh = new T.Mesh(geometry, color.isMaterial ? color : mat(color)); mesh.position.set(x, y, z); if(rotation.length) mesh.rotation.set(...rotation); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh;
 };
-const box = (g, x, y, z, a, b, c, color, r = []) => add(g, new T.BoxGeometry(a, b, c), color, x, y, z, r);
+const box = (g, x, y, z, a, b, c, color, r = []) => add(g, new RoundedBoxGeometry(a,b,c,2,.15*Math.min(a,b,c)), color, x, y, z, r);
+const rbox = (g, x, y, z, a, b, c, color, radius = .08, segments = 3) => add(g, new RoundedBoxGeometry(a, b, c, segments, radius), color, x, y, z);
 const cyl = (g, x, y, z, radius, height, color, segments = 8, r = []) => add(g, new T.CylinderGeometry(radius, radius, height, segments), color, x, y, z, r);
-const sphere = (g, x, y, z, a, b, c, color) => add(g, new T.SphereGeometry(1, 8, 5), color, x, y, z, []).scale.set(a, b, c);
+const sphere = (g, x, y, z, a, b, c, color) => add(g, new T.SphereGeometry(1,16,12), color, x, y, z, []).scale.set(a, b, c);
 const beam = (g, a, b, width, color) => {
   const delta = new T.Vector3(...b).sub(new T.Vector3(...a)), mid = new T.Vector3(...a).add(new T.Vector3(...b)).multiplyScalar(.5);
   const mesh = add(g, new T.CylinderGeometry(width, width, delta.length(), 6), color, ...mid); mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), delta.normalize()); return mesh;
 };
+const shiny = (color, metalness = .25, roughness = .32) => new T.MeshStandardMaterial({color, metalness, roughness});
+const mesh = (g, geometry, material, x=0,y=0,z=0,r=[]) => { const o=new T.Mesh(geometry,material);o.position.set(x,y,z);if(r.length)o.rotation.set(...r);o.castShadow=o.receiveShadow=true;g.add(o);return o; };
 
 export function tool(level = 1) {
   const g = new T.Group(); g.name = `Tool_${level}`;
+  let swing = () => {};
   const handle = () => { cyl(g, 0, .23, 0, .045, .46, palette.wood, 8); box(g, 0, .10, 0, .09, .13, .09, palette.ink); };
   if (level === 1) {
-    for(const side of [-1,1]){
-      add(g,new T.TorusGeometry(.068,.026,7,15),palette.orange,side*.076,.015,0);
-      beam(g,[side*.074,.07,0],[0,.20,0],.029,palette.ink);
-      box(g,-side*.065,.38,.015*side,.063,.39,.027,palette.steel,[0,0,side*.35]);
+    const hinge = new T.Group(); hinge.position.set(0, .19, 0); g.add(hinge);
+    const chrome = shiny(0xb7cccf, .26, .39), edge = shiny(0xfffbe2, .12, .28), rubber = shiny(0xd65f35, .1, .29), inner = shiny(0x562d29, .08, .42), brass = shiny(0xd8a548, .74, .22);
+    const outline = new T.Shape(); outline.moveTo(-.042, -.01); outline.lineTo(.042, -.01); outline.lineTo(.065, .38); outline.lineTo(.038, .53); outline.lineTo(0, .61); outline.lineTo(-.038, .53); outline.lineTo(-.065, .38); outline.lineTo(-.042, -.01);
+    const bladeGeometry = new T.ExtrudeGeometry(outline, { depth: .045, bevelEnabled: true, bevelSegments: 2, bevelSize: .012, bevelThickness: .009, curveSegments: 5 }); bladeGeometry.center();
+    const arms = [];
+    for (const side of [-1, 1]) {
+      const arm = new T.Group(); arm.position.set(0, 0, side * .026); hinge.add(arm); arms.push({ arm, side });
+      // Long forged blade, bright edge, and a narrow groove that catches daylight.
+      const blade = mesh(arm, bladeGeometry, chrome, side * .018, .30, 0); blade.rotation.z = side * .012;
+      const bevel = mesh(arm, new T.BoxGeometry(.020, .46, .018), edge, side * .046, .31, .026, [0, 0, side * .026]);
+      bevel.scale.y = 1.18;
+      for (let j = 0; j < 3; j++) mesh(arm, new T.SphereGeometry(.018, 10, 6), brass, side * .018, .12 + j * .052, .037);
+      // Oval hand loop: warm rubber outer ring plus darker padded interior rim.
+      const loop = add(arm, new T.TorusGeometry(.105, .032, 10, 22), rubber, side * .083, -.153, 0);
+      loop.scale.set(.75, 1.35, 1); loop.rotation.z = side * .10;
+      const liner = add(arm, new T.TorusGeometry(.073, .010, 9, 18), inner, side * .083, -.153, side * .024);
+      liner.scale.set(.75, 1.35, 1); liner.rotation.z = side * .10;
+      beam(arm, [side * .077, -.095, 0], [0, .03, 0], .037, palette.ink);
+
     }
-    cyl(g,0,.20,0,.044,.087,palette.gold,8,[Math.PI/2,0,0]);
+    // Pivot with a six-sided bolt and washer.
+    cyl(hinge, 0, 0, 0, .077, .095, palette.ink, 14, [Math.PI / 2, 0, 0]);
+    cyl(hinge, 0, 0, -.060, .053, .11, 0xd5a548, 14, [Math.PI / 2, 0, 0]);
+    mesh(hinge,new T.CylinderGeometry(.058,.058,.035,18),brass,0,0,.075,[Math.PI/2,0,0]);
+    cyl(hinge,0,0,.095,.035,.018,palette.ink,6,[Math.PI/2,0,0]);
+
+    swing = value => { const t = Math.max(0, Math.min(1, Number(value) || 0)); arms.forEach(({ arm, side }) => { arm.rotation.z = side * (1 - t) * .34; }); };
+    swing(0);
   } else if (level === 2) {
     handle(); box(g, -.13, .55, 0, .32, .13, .08, palette.steel); box(g, -.23, .55, 0, .08, .23, .10, palette.steel);
   } else if (level === 3) {
@@ -39,11 +66,20 @@ export function tool(level = 1) {
     sphere(g, 0, .19, 0, .15, .18, .13, palette.gold); for (let i = -2; i <= 2; i++) beam(g, [i * .045, .28, 0], [i * .075, .61, -.015], .028, palette.gold);
     sphere(g, -.18, .49, -.02, .05, .08, .05, palette.cream); sphere(g, .15, .53, .03, .05, .08, .05, palette.cream);
   }
-  g.userData.grip = [0, 0, 0]; return g;
+  g.userData.grip = [0, 0, 0]; g.userData.swing = swing; return g;
 }
 
-const wheel = (g, x, z, r = .23) => { cyl(g, x, r, z, r, .13, palette.tire, 10, [Math.PI / 2, 0, 0]); cyl(g, x, r, z + .071, r * .42, .14, palette.cream, 8, [Math.PI / 2, 0, 0]); };
-const bed = (g, x, y, z, l, w) => { box(g, x, y, z, l, .13, w, palette.bark); for (let i = -2; i <= 2; i++) box(g, x + i * l / 5, y + .11, z, .065, .13, w + .08, palette.pale); };
+const wheel = (g, x, z, r = .23) => {
+  cyl(g, x, r, z, r, .18, palette.tire, 16, [Math.PI / 2, 0, 0]);
+  add(g,new T.TorusGeometry(r*.82,r*.075,8,18),palette.tire,x,r,z,[0,0,0]);
+  cyl(g,x,r,z+(z<0?-.101:.101),r*.48,.20,0xb8c7c3,14,[Math.PI/2,0,0]);
+  cyl(g,x,r,z+(z<0?-.205:.205),r*.17,.215,palette.orange,12,[Math.PI/2,0,0]);
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;beam(g,[x,r,z+(z<0?-.215:.215)],[x+Math.cos(a)*r*.42,r+Math.sin(a)*r*.42,z+(z<0?-.219:.219)],.023,0xe8e0c8);}
+};
+const bed = (g, x, y, z, l, w) => {
+  rbox(g,x,y,z,l,.14,w,palette.bark,.035,2);
+  for (let i = -3; i <= 3; i++) { box(g,x+i*l/7,y+.10,z,l/36,.12,w+.06,palette.pale); }
+};
 
 export function vehicle(level = 1) {
   const g = new T.Group(); g.name = `Vehicle_${level}`;
@@ -62,9 +98,69 @@ export function vehicle(level = 1) {
     box(g, -.25, .49, 0, 1.75, .45, 1.05, palette.orange); box(g, .48, .80, 0, .44, .45, 1.0, palette.cream); for (const x of [-.65, .45]) wheel(g, x, -.52, .34); for (const x of [-.65, .45]) wheel(g, x, .52, .34);
     bed(g, -.72, .80, 0, .72, .86); cyl(g, .78, .91, 0, .05, .65, palette.ink, 8, [0, 0, -.5]); g.userData = { bed: [-.72, .96, 0], seat: [-.03, .91, 0] };
   } else if (level === 5) {
-    box(g, -.18, .55, 0, 2.9, .55, 1.18, palette.red); box(g, .78, .98, 0, .76, .65, 1.10, palette.cream); for (const x of [-1.12, .50]) for (const z of [-.58, .58]) wheel(g, x, z, .39);
-    bed(g, -1.15, .94, 0, 1.25, .98); box(g, -.45, .98, 0, .08, .55, 1.10, palette.pale); cyl(g, 1.18, 1.12, 0, .06, .74, palette.ink, 8, [0, 0, -.45]);
-    g.userData = { bed: [-1.15, 1.10, 0], seat: [.46, 1.12, 0] };
+    // Cream retro mini-truck. The bed is deliberately open and deep enough for
+    // the runtime's log rack; trim and windows are separate low-cost meshes.
+    const cream=0xf6e7c7, orange=0xe65b31, teal=0x123f45, chrome=0xc7d5d0, black=0x182321;
+    const glass=shiny(teal,.42,.12), paint=shiny(cream,.12,.28), stripe=shiny(orange,.18,.25);
+    mesh(g,new RoundedBoxGeometry(3.35,.48,1.30,4,.13),paint,-.10,.57,0);
+    rbox(g,.76,.99,0,1.18,.72,1.20,cream,.13,4);
+    rbox(g,.69,1.62,0,1.47,.115,1.42,cream,.05,3);
+    rbox(g,.70,1.259,0,1.29,.58,1.26,teal,.068,3);
+    for(const side of [-1,1]){
+      for(const x of [.072,1.31])rbox(g,x,1.28,side*.614,.083,.67,.075,cream,.024,1);
+      rbox(g,.29,1.24,side*.64,.039,.61,.05,cream,.01,1);
+      rbox(g,.24,.926,side*.63,.17,.05,.066,black,.012,1);
+      beam(g,[1.12,1.21,side*.64],[1.22,1.31,side*.78],.026,black);
+      rbox(g,1.22,1.36,side*.797,.09,.21,.13,chrome,.026,2);
+      for(const a of [-1.25,.72])rbox(g,a,.75,side*.69,.91,.08,.17,cream,.036,2);
+    }
+    // round cab
+    // Windshield, rear window and two door windows with a pale gradient-like highlight.
+    mesh(g,new T.PlaneGeometry(.80,.43),glass,1.365,1.16,0,[0,Math.PI/2,0]);
+    mesh(g,new T.PlaneGeometry(.45,.42),glass,.80,1.28,-.645,[0,Math.PI,0]);
+    mesh(g,new T.PlaneGeometry(.45,.42),glass,.80,1.28,.645,[0,0,0]);
+    mesh(g,new T.PlaneGeometry(.24,.08),shiny(0x75b7bd,.6,.08),.69,1.35,-.612,[0,0,0]);
+    mesh(g,new T.PlaneGeometry(.24,.08),shiny(0x75b7bd,.6,.08),.69,1.35,.612,[0,Math.PI,0]);
+    // Orange beltline stripe crosses both doors and continues around the nose.
+    for(const z of [-.662,.662]) rbox(g,.30,.82,z,2.38,.105,.035,orange,.018,2);
+    rbox(g,1.46,.82,0,.06,.105,1.23,orange,.018,2);
+    // Wood cargo box, rails, tailgate, tie-downs and a visible empty load volume.
+    rbox(g,-1.012,.807,0,1.76,.19,1.24,orange,.036,2);
+    rbox(g,-1.8,.519,0,.30,.42,1.28,cream,.045,2);
+    for(const z of [-.56,.56]){
+      rbox(g,-1.12,1.209,z,1.56,.135,.045,0xbd8148,.015,2);
+      rbox(g,-1.12,1.374,z,1.56,.13,.045,0x965229,.015,2);
+    }
+    bed(g,-1.08,.91,0,1.55,1.08);
+    for(const z of [-.55,.55]){
+      beam(g,[-1.82,1.04,z],[-.34,1.04,z],.055,palette.pale);
+      beam(g,[-1.82,1.04,z],[-1.82,1.45,z],.055,palette.pale);
+      beam(g,[-.34,1.04,z],[-.34,1.45,z],.055,palette.pale);
+      beam(g,[-1.82,1.45,z],[-.34,1.45,z],.05,palette.pale);
+      for(const x of [-1.54,-1.12,-.70]) beam(g,[x,1.05,z],[x,1.43,z],.035,palette.bark);
+    }
+    rbox(g,-1.90,1.17,0,.08,.52,1.10,palette.bark,.02,2);
+    for(const z of [-.39,.39]) add(g,new T.TorusGeometry(.07,.017,6,10),chrome,-1.68,1.08,z,[0,Math.PI/2,0]);
+    // Front fascia: bumper, grille, paired round lamps, mirrors and wipers.
+    rbox(g,1.61,.48,0,.12,.19,1.28,black,.035,2);
+    rbox(g,1.64,.64,0,.055,.23,.54,0x273532,.012,2);
+    for(const z of [-.43,.43]){
+      mesh(g,new T.SphereGeometry(.145,16,10),shiny(0xfff1a7,.1,.16),1.63,.77,z);
+      add(g,new T.TorusGeometry(.15,.025,8,16),chrome,1.64,.77,z,[0,Math.PI/2,0]);
+      beam(g,[.82,1.11,z*1.02],[.82,1.26,z*1.20],.028,black);
+      sphere(g,.82,1.28,z*1.24,.08,.055,.06,chrome);
+    }
+    for(const z of [-.22,.22]) beam(g,[1.38,1.11,z],[1.38,1.28,z+.09*(z<0?-1:1)],.017,black);
+    // Tail lamps, plate and body seams make it read at first-person distance.
+    for(const z of [-.43,.43]) sphere(g,-1.94,.70,z,.055,.10,.10,0xd94331);
+    rbox(g,-1.95,.60,0,.035,.18,.34,chrome,.01,2); rbox(g,-1.97,.60,0,.02,.10,.22,0x263a35,.004,1);
+    for(const x of [-1.23,.12,.92]) rbox(g,x,.61,-.666,.025,.33,.018,chrome,.006,1);
+    for (const x of [-1.25,.72]) for (const z of [-.68,.68]) wheel(g,x,z,.40);
+    // Interior seat and steering wheel, used by world.js through userData.seat.
+    rbox(g,.56,.94,0,.38,.18,.70,0x9b523b,.05,2);
+    beam(g,[.96,1.01,0],[1.08,1.25,0],.028,black);
+    add(g,new T.TorusGeometry(.14,.025,6,12),black,1.08,1.28,0,[0,Math.PI/2,0]);
+    g.userData = { bed: [-1.10, 1.18, 0], seat: [.55, 1.18, 0] };
   } else {
     box(g, -1.5, .62, 0, 5.2, .68, 1.28, palette.bark); box(g, 2.05, 1.15, 0, 1.15, .95, 1.22, palette.red); for (const x of [-3.15, -1.45, 1.55, 2.52]) for (const z of [-.64, .64]) wheel(g, x, z, .42);
     bed(g, -1.45, 1.04, 0, 3.7, 1.08); for (const z of [-.61, .61]) beam(g, [-3.15, 1.05, z], [.25, 1.05, z], .07, palette.pale);

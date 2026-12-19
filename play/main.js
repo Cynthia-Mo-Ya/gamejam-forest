@@ -23,7 +23,7 @@ function sound(bear=false){
 async function start(){
   const layout=await fetch('./design/layout.json').then(r=>r.json());
   const hud=createHud(canvas,layout),sim=createSim(layout),s=sim.state;
-  const openMarket=createMarket(s);
+  const openMarket=createMarket(s,layout);
   const model=await new GLTFLoader().loadAsync('./scene/valley.glb');
   const draw=makeWorld(canvas,layout,model.scene,s);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
@@ -43,7 +43,7 @@ async function start(){
     }
     requestAnimationFrame(animate);
   }
-  draw(0,{},0);hud.update(s);hud.ready();requestAnimationFrame(animate);
+  draw(0,{},0,true);hud.update(s);hud.ready();requestAnimationFrame(animate);
 }
 start().catch(e=>{
   console.error(e);

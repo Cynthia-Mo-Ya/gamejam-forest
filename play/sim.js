@@ -1,4 +1,4 @@
-import { sellLog, vehicleHandling } from "../scene/logic/timber.mjs";
+import { sellLog, vehicleHandling, stepHive } from "../scene/logic/timber.mjs";
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -12,9 +12,19 @@ export function createSim(layout) {
   const home = { x: 22, y: 95 };
   const trees = (layout.trees ?? []).map((tree, index) => ({ ...tree, index, cut: false, hits: 0 }));
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y, yaw: 0, chasing: false, stun: 0, lost: 0, walking: false }));
-  const bees = HIVE_HOSTS.filter(index => trees[index]).map(index => ({
-    index, x: trees[index].x + .62, y: trees[index].y - 1.45, active: false, timer: 0,
-  }));
+  // Keep the attack points on the six branches authored in scene/src/hives.py.
+  const bees = HIVE_HOSTS.filter(index => trees[index]).map(index => {
+    const diagonal = [15,19,88].includes(index);
+    const x = trees[index].x + (diagonal ? 1.0605 : 0);
+    const y = trees[index].y + (diagonal ? 1.0605 : 1.5);
+    return {index,x,y,home:[x,y,0],active:false,cooldown:0,swarm:{mode:"home"}};
+  });
+  let now = 0;
+  const disturb = (bee,id) => {
+    bee.swarm = stepHive(bee.swarm,{type:"attack",target:"hive",attacker:{id},now},{hivePosition:bee.home});
+    bee.active = true;
+  };
+  const resting = bee => !bee.active && !bee.cooldown && !trees[bee.index].cut;
   const state = {
     x: home.x, y: home.y, yaw: 0, pitch: 0, coins: 0, hp: 3, tickets: 0,
     axe: 1, jeans: 1, pet: "", ride: 5, belt: 0, shop: "", driving: false, engineAlert: false,
@@ -30,7 +40,7 @@ export function createSim(layout) {
     if (state.carrying) state.drops.push({ x: state.x, y: state.y, ...state.carrying });
     state.carrying = null; state.driving = false; state.truck.speed = 0;
     state.x = home.x; state.y = home.y; state.yaw = state.pitch = state.noise = 0; state.hp = 3; state.chase = false;
-    for (const bear of bears) bear.chasing = false;
+    for (const bear of bears) { bear.chasing = false; bear.walking = true; }
     say(why);
   };
   const segmentDistance = (x, y, a, b) => {
@@ -78,11 +88,11 @@ export function createSim(layout) {
   const cutTree = () => {
     if(state.driving||state.carrying||state.swing>.15)return;
     const tree = nearest(trees, 2.45, t => !t.cut && t.grove);
-    const bee = nearest(bees, 2.25, bee => !bee.active);
+    const bee = nearest(bees, 2.25, resting);
     if (bee && (!tree || d2(state, bee) < d2(state, tree))) {
-      bee.active = true; bee.timer = 9; say("蜂窝被击中，蜜蜂只追你"); return;
+      state.swing = .32; disturb(bee,"player"); say("蜂窝被击中，蜜蜂只追你"); return;
     }
-    if (!tree) { say("靠近树干再挥斧"); return; }
+    if (!tree) { say("靠近树干再动手"); return; }
     state.swing = .32; tree.hits += state.axe + (state.pet === "beaver" ? 1 : 0);
     // Every chop emits sound. Red-maple/high-price timber reaches the alert
     // threshold sooner, while common birch remains the teaching-safe choice.
@@ -99,17 +109,24 @@ export function createSim(layout) {
     if (!state.carrying) state.carrying = log;
     else state.drops.push({ x: tree.x, y: tree.y, ...log });
     state.target = { x: nodes.T?.x ?? 154, y: nodes.T?.y ?? 72, label: "把木头送到收木场" };
-    state.hint = "熊被斧声惊动，攻击可弹开它";
+    state.hint = "靠近车按 E 装车";
     say(state.carrying ? "扛起一根木头，快去装车或卖掉" : "木头掉在地上");
   };
   const attack = () => {
-    const bear = nearest(bears, 3.1, bear => bear.chasing);
-    if (bear) {
-      bear.stun = state.jeans === 2 ? 2.2 : state.jeans >= 3 ? 1.7 : 1.25; bear.chasing = false; state.chase = bears.some(b => b.chasing);
-      bear.x += Math.cos(state.yaw) * 3; bear.y += Math.sin(state.yaw) * 3;
-      say("把熊弹开了"); return;
+    const mode = state.jeans;
+    const range = [0,3.1,2.7,4.5,6][mode];
+    const targets = bears.filter(b => b.chasing && near(state,b,range)).sort((a,b) => d2(a,state)-d2(b,state));
+    if (!targets.length) { cutTree(); return; }
+    if (mode <= 2) targets.length = 1;
+    for (const bear of targets) {
+      const away = Math.atan2(bear.y-state.y,bear.x-state.x);
+      const push = [0,4,.25,3.2,2][mode];
+      bear.x += Math.cos(away)*push; bear.y += Math.sin(away)*push;
+      bear.stun = [0,1.25,3.4,1.7,2.2][mode];
+      bear.chasing = false; bear.walking = true;
     }
-    cutTree();
+    state.chase = bears.some(b => b.chasing);
+    say(["","把熊弹开了","夹住了熊，趁机快跑","回旋扫开周围的熊","臭气赶走了追兵"][mode]);
   };
   const sell = () => {
     if (state.cargo.length && (!nodes.T || d2(state.truck, nodes.T) > 6.2)) { say("把车开到收木场再卖车货"); return; }
@@ -126,9 +143,10 @@ export function createSim(layout) {
   const interact = () => {
     const truck = state.truck;
     const tree = nearest(trees, 2.45, t => !t.cut && t.grove);
-    if (tree && !near(state,truck,3) && !state.carrying && !state.driving) { cutTree(); return; }
+    const hive = nearest(bees,2.25,resting);
+    if ((tree || hive) && !near(state,truck,3) && !state.carrying && !state.driving) { cutTree(); return; }
     const drop = nearest(state.drops, 2.2);
-    if (!state.carrying && drop) { state.carrying = { integrity: drop.integrity, basePrice: drop.basePrice }; state.drops.splice(state.drops.indexOf(drop), 1); say("夹住掉落木材"); return; }
+    if (!state.driving && !state.carrying && drop) { state.carrying = { integrity: drop.integrity, basePrice: drop.basePrice }; state.drops.splice(state.drops.indexOf(drop), 1); say("夹住掉落木材"); return; }
     if (state.carrying && near(state, truck, 3.1) && state.cargo.length < state.capacity) { state.cargo.push(state.carrying); state.carrying = null; say("木头装上车了"); return; }
     if (nodes.T && near(state, nodes.T, 6.2) && (state.cargo.length || state.carrying)) { sell(); return; }
     for (const node of ["L", "Y", "I", "V", "Z"]) if (nodes[node] && near(state, nodes[node], 6.4)) {
@@ -157,10 +175,13 @@ export function createSim(layout) {
       else go(nodes.T,'收木场交货');
     }else if(state.trips&&state.x>137)go(nodes.H,'逛商店或回家');
     else if(t)go(t,'砍一棵树');
+    const hive=nearest(bees,2.25,resting);
     state.action=state.carrying&&nearby&&state.cargo.length<state.capacity?'装车':atMarket&&loaded?'交货':
       shop?'进店':state.driving?'下车':nearby?'上车':nearest(state.drops,2.2)?'捡木':
+      hive&&!state.carrying&&(!t||d2(state,hive)<d2(state,t))?'打蜂窝':
       t&&near(state,t,2.45)&&!state.carrying?'砍树':'交互';
     state.hint=state.chase?'熊来了！绕树躲藏或按空格弹开':
+      state.action==='打蜂窝'?'打蜂窝会招蜂 · 把熊引来撞窝也行':
       state.action==='进店'?'E 进入'+nodes[shop].name:
       state.action==='交货'?'按 E 交货，领取金币和奖券':
       state.driving?'前进加速 · 左右转向 · 停车按 E 下车':
@@ -182,8 +203,11 @@ export function createSim(layout) {
         const bear = nearest(bears, 999); if (bear) { bear.chasing = true; bear.lost = 0; state.chase = true; }
         state.engineAlert = true;
       }
-      state.truck.speed = clamp(state.truck.speed + (Number(controls.forward) || 0) * handling.launch * dt, -3, handling.topSpeed);
-      if(!controls.forward) state.truck.speed *= Math.pow(.045, dt);
+      const throttle=clamp(Number(controls.forward)||0,-1,1);
+      const desired=throttle*(throttle<0?4:handling.topSpeed);
+      const brake=Math.abs(desired)<Math.abs(state.truck.speed)||state.truck.speed*desired<0;
+      const limit=dt*(brake?15/(1+.18*state.cargo.length):handling.launch);
+      state.truck.speed+=clamp(desired-state.truck.speed,-limit,limit);
       state.truck.yaw += (Number(controls.turn) || 0) * .7 + (Number(controls.right) || 0) * 1.45 * dt;
       state.yaw=state.truck.yaw; const old = { x: state.truck.x, y: state.truck.y };
       const rough = surface(state.truck.x, state.truck.y);
@@ -217,17 +241,38 @@ export function createSim(layout) {
         bear.x += Math.cos(angle) * 4.25 * dt; bear.y += Math.sin(angle) * 4.25 * dt;
         if (state.pet==="dog"&&near(state,bear,3)){bear.chasing=false;bear.stun=3;bear.walking=true;say("牧羊犬扑开了熊")}
         else if (near(state, bear, 1.45)) homeReset("被护林熊抓住，回到木屋复活");
-      } else if (bear.walking) {
+      } else if (bear.walking && !bear.stun) {
         const angle = Math.atan2(bear.homeY - bear.y, bear.homeX - bear.x);
+        bear.yaw = angle;
         bear.x += Math.cos(angle) * 1.35 * dt; bear.y += Math.sin(angle) * 1.35 * dt;
         if (Math.hypot(bear.homeX - bear.x, bear.homeY - bear.y) < .5) bear.walking = false;
       }
     }
-    for (const bee of bees) for (const bear of bears) if (!bee.active && near(bee, bear, 1.1)) { bee.active = true; bee.timer = 5; bee.target = bear.id; bear.chasing = false; bear.stun = 1.3; }
-    for (const bee of bees) if (bee.active) {
-      bee.timer -= dt;
-      if (bee.timer <= 0 || d2(state, bee) > 28) bee.active = false;
-      else if (near(state, bee, 1.25)) { state.hp = Math.max(0, state.hp - 1); bee.timer = 0; say("被蜜蜂蜇了"); if (!state.hp) homeReset("被蜂群赶回家"); }
+    now += dt*1000;
+    for (const bee of bees) {
+      bee.cooldown = Math.max(0,bee.cooldown-dt);
+      if (resting(bee)) {
+        const hitter = bears.find(b => b.chasing && !b.stun && near(bee,b,1.1));
+        if (hitter) disturb(bee,hitter.id);
+      }
+      if (!bee.active) continue;
+      const target = bee.swarm.targetId === "player" ? state : bears.find(b => b.id === bee.swarm.targetId);
+      bee.swarm = stepHive(bee.swarm,{type:"tick", now, targetPosition:target && [target.x,target.y,0]});
+      if (bee.swarm.mode === "swarm") {
+        const travel = Math.min(1,dt*6.8/Math.max(.01,d2(bee,target)));
+        bee.x += (target.x-bee.x)*travel;
+        bee.y += (target.y-bee.y)*travel;
+        if (!near(bee,target,.6)) continue;
+        if (target === state) {
+          state.hp--; say("被蜜蜂蜇了");
+          if (!state.hp) homeReset("被蜂群赶回家");
+        } else {
+          target.chasing=false; target.walking=true; target.stun=3;
+          say("护林熊撞到蜂窝了，快跑！");
+        }
+      }
+      bee.active=false; bee.swarm={mode:"home"}; bee.cooldown=4;
+      [bee.x,bee.y]=bee.home;
     }
     state.chase = bears.some(b => b.chasing); state.noise = Math.max(0, state.noise - dt * .12);
     actCooldown = Math.max(0, actCooldown - dt); attackCooldown = Math.max(0, attackCooldown - dt);

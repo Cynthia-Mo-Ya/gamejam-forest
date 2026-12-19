@@ -9,13 +9,13 @@ const el = (tag, cls, text = "") => {
 export function createHud(canvas, layout) {
   const root = el("div", "rg-hud is-loading");
   const load = el("div", "rg-load");
-  load.innerHTML = `<div class="rg-mark">♧</div><p class="rg-kicker">DAYLIGHT VALLEY</p><h1>响木谷</h1><p class="rg-loadcopy">正在打开木屋与镇上的屋檐</p><div class="rg-loadline"><i></i></div><button class="rg-enter" type="button" disabled>准备中</button>`;
+  load.innerHTML = `<div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">TIMBER VALLEY</p><h1>响木谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div><button class="rg-enter" type="button" disabled>准备中</button>`;
   const top = el("header", "rg-top");
   top.innerHTML = `<div class="rg-brand"><b>响木谷</b><span>护林日 · 第 <i>1</i> 趟</span></div><div class="rg-stats"><span class="rg-coin">◎ 0</span><span class="rg-ticket">✦ 0</span><span class="rg-heart">♥♥♥</span></div>`;
   const mission = el("div", "rg-mission");
   mission.innerHTML = `<small>当前去向</small><strong>探索林间</strong><em>—</em>`;
   const mini = el("canvas", "rg-mini");
-  mini.width = mini.height = 360;
+  mini.width=360; mini.height=240;
   const center = el("div", "rg-center");
   center.innerHTML = `<div class="rg-cross"><i></i></div><div class="rg-toast"></div><div class="rg-hint"></div>`;
   const carry = el("div", "rg-carry");
@@ -47,7 +47,9 @@ export function createHud(canvas, layout) {
     refs.stickCap.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   };
 
+  window.addEventListener("blur",()=>{held.clear();stickId=lookId=null;resetStick()});
   window.addEventListener("keydown", event => {
+    if (!live||document.querySelector("dialog[open]"))return;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
     if (event.code === "KeyE") pulse("act");
     if (event.code === "Space") pulse("attack");
@@ -77,6 +79,7 @@ export function createHud(canvas, layout) {
   controls.querySelectorAll("button").forEach(button => button.addEventListener("pointerdown", event => { event.preventDefault(); pulse(button.dataset.action); }));
   refs.enter.addEventListener("click", () => { if (refs.enter.disabled) return; live = true; root.classList.remove("is-loading"); root.classList.add("is-live"); });
 
+  refs.stick.addEventListener('pointercancel',resetStick);
   const map = mini.getContext("2d");
   const point = (x, y) => { const scale = mini.width / (layout.width || 192); return [x * scale, (mini.height - (layout.height || 128) * scale) / 2 + y * scale]; };
   const paintMap = state => {
@@ -112,13 +115,16 @@ export function createHud(canvas, layout) {
       const cargo = state.cargo?.length || 0, capacity = state.capacity || 0; refs.cargo.textContent = `${cargo} / ${capacity}`; refs.cargoFill.style.width = `${capacity ? cargo / capacity * 100 : 0}%`;
       const tools = ["剪刀", "斧头", "手锯", "油锯", "机械臂", "能量手套"], vehicles = ["滑板", "自行车", "电驴", "三轮车", "小卡车", "半挂"];
       refs.gear[0].textContent = tools[Math.max(0, (state.axe || 1) - 1)] || tools[0];
-      refs.gear[1].textContent = state.vehicleName || vehicles[Math.max(0, (state.vehicle || 5) - 1)] || "借用小卡车";
-      const noise = Math.round((state.noise ?? (state.chase ? 92 : cargo * 12)) / 10); refs.gear[2].textContent = "▮".repeat(clamp(noise, 0, 10)) || "·";
-      const integrity = cargo ? Math.round(state.cargo.reduce((sum, log) => sum + (log.integrity ?? 100), 0) / cargo) : 0; refs.cargoNote.textContent = cargo ? `完整度 ${integrity}%` : "完整度 —";
+      refs.gear[1].textContent = state.vehicleName || vehicles[Math.max(0, (state.ride || 5) - 1)] || "借用小卡车";
+      const noise = Math.round((state.noise ?? 0) * 10); refs.gear[2].textContent = "▮".repeat(clamp(noise, 0, 10)) || "·";
+      const integrity = state.carrying ? state.carrying.integrity : cargo ? Math.round(state.cargo.reduce((sum, log) => sum + (log.integrity ?? 100), 0) / cargo) : 0; refs.cargoNote.textContent = (cargo||state.carrying) ? `完整度 ${integrity}%` : "完整度 —";
       refs.action.textContent = state.action || "交互";
+      top.querySelector("i").textContent=1+(state.trips||0);
+      controls.querySelector('[data-action="attack"] small').textContent = ["弹开","弹开","夹击","回旋","臭气"][state.jeans||0];
       refs.title.textContent = state.target?.label || (state.driving ? "满载运送中" : "探索林间");
       if (state.target) refs.distance.textContent = `${Math.round(Math.hypot(state.target.x - (state.x || 0), state.target.y - (state.y || 0)))} m`;
       refs.hint.textContent = state.hint || (state.chase ? "熊正在靠近，按 Space 弹开！" : "WASD 移动 · 鼠标拖拽转向 · E 交互");
+      if(!state.toast)refs.toast.dataset.value="";
       if (state.toast && state.toast !== refs.toast.dataset.value) { refs.toast.dataset.value = state.toast; refs.toast.textContent = state.toast; toastUntil = performance.now() + 2200; }
       refs.toast.classList.toggle("show", performance.now() < toastUntil); root.classList.toggle("is-chase", Boolean(state.chase)); root.classList.toggle("is-swing", (state.swing || 0) > 0); paintMap(state);
     },

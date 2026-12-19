@@ -1,14 +1,14 @@
 const gear = {
   L:[["园艺剪","轻手轻脚，适合白桦林",0],["短柄斧","两次劈开白桦",8],["手锯","快速锯断树干",16],["油锯","大功率高速切割",28],["机械臂","强力拆木",42],["能量手套","蓄力一击",68]],
   V:[["滑板","灵活代步 · 1 根",0],["自行车","轻便车架 · 2 根",6],["电驴","加速灵活 · 2 根",10],["三轮车","稳定运输 · 3 根",14],["小卡车","林场借用 · 3 根",0],["半挂","长途重载 · 6 根",34]],
-  I:[["弹力牛仔裤","近身弹开熊",5],["夹击牛仔裤","夹住追兵，短暂定身",10],["回旋牛仔裤","转圈扫开周围的熊",18],["臭气牛仔裤","放屁驱散追兵",22]],
+  I:[["弹力牛仔裤","近身弹开熊",0],["夹击牛仔裤","夹住追兵，短暂定身",10],["回旋牛仔裤","转圈扫开周围的熊",18],["臭气牛仔裤","放屁驱散追兵",22]],
   Y:[["花猫","轻声伐木",6,"cat"],["牧羊犬","帮你扑开熊",12,"dog"],["小浣熊","替你护货",14,"raccoon"],["河狸","帮你咬断树干",10,"beaver"]]
 };
 const slot={L:'axe',I:'jeans',Y:'pet',V:'ride'};
 export function createMarket(s,layout) {
   const menu=document.createElement('dialog');
   menu.className='trader';document.body.append(menu);
-  const owned=s.owned??={L:[1],I:[],Y:[],V:[1,5]};
+  const owned=s.owned??={L:[1],I:[1],Y:[],V:[1,5]};
   let current='',note='';
   const close=()=>{s.shop='';current='';menu.close()};
   menu.addEventListener('cancel',e=>{e.preventDefault();close()});
