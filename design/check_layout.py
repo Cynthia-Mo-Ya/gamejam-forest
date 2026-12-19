@@ -1,74 +1,188 @@
-"""复算平面图的里程、过河故障绕行和首追位置。仅需 Python 3.9+ 标准库。"""
+"""检查响木谷的路网、林内空地和商店接入。仅需 Python 3.9+。"""
+import heapq
 import json
 import math
+from functools import lru_cache
 from pathlib import Path
 
 
-def gap(p, a, b):
+ROOT = Path(__file__).parent
+STEP = 1.0
+CLEARANCE = 0.95  # 树干和玩家碰撞半径合计
+
+
+def distance(a, b):
+    return math.dist(a, b)
+
+
+def segment_distance(point, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
-    u = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx**2 + dy**2)
-    u = min(max(u, 0), 1)
-    return math.dist(p, (a[0] + u * dx, a[1] + u * dy))
+    t = ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy)
+    t = min(1, max(0, t))
+    return distance(point, (a[0] + dx * t, a[1] + dy * t))
+
+
+def line_length(points):
+    return sum(distance(a, b) for a, b in zip(points, points[1:]))
+
+
+def inside(point, polygon):
+    """边界也视作可行走，射线法判断简单多边形。"""
+    x, y = point
+    hit = False
+    for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+        if segment_distance(point, (ax, ay), (bx, by)) < 0.001:
+            return True
+        if (ay > y) != (by > y):
+            crossing = (bx - ax) * (y - ay) / (by - ay) + ax
+            if x < crossing:
+                hit = not hit
+    return hit
+
+
+def graph(nodes, edges):
+    net = {key: [] for key in nodes}
+    for key, edge in edges.items():
+        a, b = key
+        assert a in nodes and b in nodes, f"不存在的路点 {key}"
+        path = [tuple(point) for point in edge["path"]]
+        assert path[0] == nodes[a] and path[-1] == nodes[b], f"道路端点不符 {key}"
+        length = line_length(path)
+        assert abs(length - edge["m"]) < 0.01, f"路长未更新 {key}"
+        net[a].append((b, length))
+        net[b].append((a, length))
+    return net
+
+
+def shortest(net, start):
+    best, queue = {start: 0.0}, [(0.0, start)]
+    while queue:
+        cost, node = heapq.heappop(queue)
+        if cost != best[node]:
+            continue
+        for nxt, length in net[node]:
+            trial = cost + length
+            if trial < best.get(nxt, math.inf):
+                best[nxt] = trial
+                heapq.heappush(queue, (trial, nxt))
+    return best
+
+
+def road_samples(points, width, spacing=0.25):
+    for a, b in zip(points, points[1:]):
+        length = distance(a, b)
+        for i in range(1, max(1, math.ceil(length / spacing))):
+            x = a[0] + (b[0] - a[0]) * i * spacing / length
+            y = a[1] + (b[1] - a[1]) * i * spacing / length
+            nx, ny = -(b[1] - a[1]) / length * width / 2, (b[0] - a[0]) / length * width / 2
+            yield (x, y), (x + nx, y + ny), (x - nx, y - ny)
+
+
+def crosses_building(a, b, rectangle):
+    x0, y0, x1, y1 = rectangle
+    length = distance(a, b)
+    for step in range(1, math.ceil(length / 0.2)):
+        t = step * 0.2 / length
+        x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        if x0 < x < x1 and y0 < y < y1:
+            return True
+    return False
+
+
+def grid_reach(data, targets, origin="A"):
+    polygon = data["forest_polygon"]
+    trees = [(tree["x"], tree["y"]) for tree in data["trees"]]
+    exits = [(data["nodes"][key]["x"], data["nodes"][key]["y"]) for key in "ENQJ"]
+    min_x, max_x = min(x for x, _ in polygon) - 12, min(126, max(x for x, _ in polygon) + 12)
+    min_y, max_y = min(y for _, y in polygon) - 12, max(y for _, y in polygon) + 12
+    buckets = {}
+    for tree in trees:
+        buckets.setdefault((int(tree[0] // 2), int(tree[1] // 2)), []).append(tree)
+
+    river = list(zip(data["river_axis"], data["river_axis"][1:]))
+
+    @lru_cache(maxsize=None)
+    def near(p):
+        return [tree for ix in range(int(p[0] // 2) - 1, int(p[0] // 2) + 2)
+                for iy in range(int(p[1] // 2) - 1, int(p[1] // 2) + 2)
+                for tree in buckets.get((ix, iy), [])]
+
+    @lru_cache(maxsize=None)
+    def allowed(p):
+        if not (min_x <= p[0] <= max_x and min_y <= p[1] <= max_y):
+            return False
+        if any(distance(p, tree) < CLEARANCE for tree in near(p)):
+            return False
+        if p[0] >= 108 and any(segment_distance(p, a, b) < data["river_width"] / 2 for a, b in river):
+            return False
+        return inside(p, polygon) or any(distance(p, exit_) <= 12 for exit_ in exits)
+
+    def cell(p):
+        return round((p[0] - min_x) / STEP), round((p[1] - min_y) / STEP)
+
+    def point(c):
+        return min_x + c[0] * STEP, min_y + c[1] * STEP
+
+    start = (data["nodes"][origin]["x"], data["nodes"][origin]["y"])
+    assert all(allowed(p) and p == point(cell(p)) for p in [start, *targets.values()])
+    todo, steps = [(0.0, cell(start))], {cell(start): 0.0}
+    goal = {name: cell(p) for name, p in targets.items()}
+    while todo:
+        cost, current = heapq.heappop(todo)
+        if cost != steps[current]:
+            continue
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            nxt = current[0] + dx, current[1] + dy
+            trial = cost + STEP * math.hypot(dx, dy)
+            if trial >= steps.get(nxt, math.inf) or not allowed(point(nxt)):
+                continue
+            a, b = point(current), point(nxt)
+            if any(segment_distance(t, a, b) < CLEARANCE for t in near(a)):
+                continue
+            steps[nxt] = trial
+            heapq.heappush(todo, (trial, nxt))
+    return {name: steps[cell_] if cell_ in steps else math.inf for name, cell_ in goal.items()}
 
 
 def main():
-    data = json.loads(Path(__file__).with_name('layout.json').read_text(encoding='utf-8'))
-    nodes = {k: [v['x'], v['y']] for k, v in data['nodes'].items()}
-    edges = data['edges']
-    lengths = {}
-    for key, e in edges.items():
-        pts = e['path']
-        assert pts[0] == nodes[key[0]] and pts[-1] == nodes[key[1]], key
-        m = sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
-        assert abs(m - e['m']) < 0.001, key
-        lengths[key] = lengths[key[::-1]] = m
+    data = json.loads((ROOT / "layout.json").read_text(encoding="utf-8"))
+    nodes = {key: (value["x"], value["y"]) for key, value in data["nodes"].items()}
+    edges, net = data["edges"], graph(nodes, data["edges"])
+    x0, y0, x1, y1 = data["buildings_minxy_maxxy"]["cabin"]
+    assert all(x0 < x < x1 and y0 < y < y1 for x, y in data["interior_spawn_slots"]), "出生点不在木屋内"
+    for tree in data.get("trees", []):
+        assert distance((tree["x"], tree["y"]), nodes["P"]) > data["clear_circle"]["radius_m"], "树压进弹跳坪"
 
-    def distance(route):
-        return sum(lengths[a + b] for a, b in zip(route, route[1:]))
+    for key, edge in edges.items():
+        path = [tuple(point) for point in edge["path"]]
+        assert not any(inside(p, data["forest_polygon"]) for group in road_samples(path, edge["width"]) for p in group), f"道路 {key} 进入森林内部"
+        for tree in data["trees"]:
+            p = (tree["x"], tree["y"])
+            assert min(segment_distance(p, a, b) for a, b in zip(path, path[1:])) > edge["width"] / 2 + 0.45
 
-    for name, route in data['example_routes'].items():
-        assert abs(distance(route['nodes']) - route['m']) < 0.001, name
+    for route in data["example_routes"].values():
+        s = route["nodes"]
+        m = sum(dict(net[a])[b] for a, b in zip(s, s[1:]))
+        assert abs(m - route["m"]) < 0.01
 
-    # 三片林区各自都应能在一处过河点或一个关键岔口受阻时抵达收木场。
-    tests = 0
-    for closed in ('', 'M', 'U', 'S', 'P', 'Q', 'W'):
-        for vehicle in (True, False):
-            visited = {'T'}
-            for _ in nodes:
-                for k, e in edges.items():
-                    if (closed and closed in k) or e['use'] == 'bear':
-                        continue
-                    if vehicle and e['use'] in ('trail', 'town'):
-                        continue
-                    if set(k) & visited:
-                        visited.update(k)
-            assert set('ABC') <= visited, (closed, vehicle, visited)
-            tests += 3
+    ground = grid_reach(data, {key: nodes[key] for key in "ENQJBCPRD"})
+    assert all(math.isfinite(value) for value in ground.values()), f"林内无路不连通 {ground}"
+    from_t = shortest(net, "T")
+    assert all(key in from_t for key in "ENQJ"), "出口不能沿外路到收木场"
+    shops = (("L", "tools"), ("I", "denim"), ("V", "garage"), ("Y", "pets"), ("Z", "casino"))
+    for shop, building in shops:
+        assert shop in nodes and building in data["buildings_minxy_maxxy"], f"缺少 {building}"
+        x, y = nodes[shop]
+        left, top, right, bottom = data["buildings_minxy_maxxy"][building]
+        assert left <= x <= right and top <= y <= bottom and (x in (left, right) or y in (top, bottom))
+        for other, rectangle in data["buildings_minxy_maxxy"].items():
+            if other != building:
+                assert not crosses_building(nodes["T"], nodes[shop], rectangle), f"收木场至 {building} 穿过 {other}"
 
-    for k in 'UMS':
-        assert all(k not in key or e['use'] == 'trail' for key, e in edges.items()) == (k == 'M')
-    x0, y0, x1, y1 = data['buildings_minxy_maxxy']['cabin']
-    for x, y in data['interior_spawn_slots']:
-        assert x0 < x < x1 and y0 < y < y1
-
-    for tree in data['trees']:
-        p = tree['x'], tree['y']
-        assert math.dist(nodes['P'], p) > data['clear_circle']['radius_m']
-        for k, e in edges.items():
-            pts = e['path']
-            clearance = min(gap(p, a, b) for a, b in zip(pts, pts[1:])) - e['width'] / 2
-            assert clearance >= 0.45, (tree, k, clearance)
-
-    v = data['assumed_speed_mps']
-    c = data['first_chase']
-    assert c['bear_path'][1:] == c['carrier_path'] and c['bear_path'][0] == c['bear_start']
-    time = distance(c['bear_path'][:2]) / (v['pursuit'] - v['carrying'])
-    d = time * v['carrying']
-    assert abs(time - c['predicted_s']) < 0.01 and abs(d - c['from_A_m']) < 0.01
-    assert abs(d - distance('AP')) < 1, '首追点离弹跳坪中心超过 1 米，请重新调整'
-    print(f"{len(nodes)} 个路点，{len(edges)} 段路，{len(data['trees'])} 个树位，{tests} 项可达性检查通过")
-    print(f"首追 {time:.2f} 秒，沿路距弹跳坪中心 {abs(d - distance('AP')):.2f} 米")
+    print(f"{len(nodes)} 个路点，{len(edges)} 段外部道路，{len(data.get('trees', []))} 个树位")
+    print("白桦林 A 至各地标的避树平地距离 " + "，".join(f"{key} {value:.1f} m" for key, value in ground.items()))
+    print("无路林地、四个出口、收木场和宠物店/赌场接入检查通过")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
