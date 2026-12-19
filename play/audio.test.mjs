@@ -77,3 +77,42 @@ test('六类载具有对应的行驶声，卡车加速提升转速，离开驾�
     assert.ok(!loops.some(a=>a[0]===key));
   }
 });
+
+test('四只熊按各自方位出声，预警只响一次，反击打断同一只的低吼',()=>{
+  const calls=new Set();
+  for(const i of [0,1,2,3]){
+    const {sim,s,ones}=probe();
+    Object.assign(s,{x:80,y:70,yaw:0,axe:1});
+    const b=s.bears[i],sign=i%2?1:-1;
+    Object.assign(b,{x:80,y:70+2.3*sign,visible:true,chasing:true});
+    sim.step(.05);
+    sim.step(.05);
+    const warn=ones.filter(a=>a[0].startsWith('bearWarn_'));
+    assert.equal(warn.length,1);
+    assert.equal(warn[0][0],'bearWarn_'+b.kind);
+    assert.equal(Math.sign(warn[0][3]),sign);
+    sim.step(.05,{strike:true});
+    const hit=ones.filter(a=>a[0].startsWith('bearHit_'));
+    assert.equal(hit.length,1);
+    assert.equal(hit[0][0],'bearHit_'+b.kind);
+    assert.equal(hit[0][6],'guardian:'+b.id);
+    assert.equal(hit[0][6],warn[0][6]);
+    for(const action of ['Roar','Warn','Hit']){
+      const clip=clips['bear'+action+'_'+b.kind];
+      assert.ok(clip);
+      calls.add(clip);
+    }
+  }
+  assert.equal(calls.size,12);
+});
+
+test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
+  const {sim,s,ones}=probe();
+  Object.assign(s,{x:38.8,y:75.46});
+  for(let i=0;i<3;i++){
+    sim.step(.1,{strike:true});sim.step(.1);sim.step(.1);sim.step(.1);
+  }
+  const b=s.bears.find(actor=>actor.visible);
+  assert.ok(b);
+  assert.deepEqual(ones.filter(a=>a[0].startsWith('bearRoar_')).map(a=>a[0]),['bearRoar_'+b.kind]);
+});

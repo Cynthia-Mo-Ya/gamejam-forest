@@ -1,3 +1,4 @@
+import {rides} from './fleet.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 export function createHud(canvas, onSound) {
@@ -26,7 +27,7 @@ export function createHud(canvas, onSound) {
     ["出门砍树",touch?"左摇杆推到底跑，右手滑动转向。靠近树干，点三次「挥工具」。":"WASD 移动，拖鼠标转身。按住 Shift 跑，空格跳。靠近树干，左键或 F 挥三下。"],
     ["避熊装车",touch?"警戒条快满时停手。熊脚下亮红圈时点「反击」。树倒自动扛木，回到车旁点「装车」。":"警戒条快满时停手。红圈亮时按 F 反击，Q 弹熊。树倒自动扛木，E 装车或捡木，G 放下。"],
     ["过河上山",touch?"点「上车」，左摇杆开车。走北桥或南浅滩，过河找上山路牌。中吊桥只能走人。":"V 上下车，W 加速，S 倒车，A / D 转向。北桥、南浅滩能通车，中吊桥只通人。过河看上山路牌。"],
-    ["收木换钱",touch?"在红顶木棚前的圆台点「交货」。继续上山，停稳下车，到店门口点「进店」。":"开到红顶木棚前的圆台，按 B 交货。沿山路继续逛店，停稳下车，到店门按 B 选购。R 回家。"]
+    ["收木换钱",touch?"在红顶木棚前的圆台点「交货」。上山停稳下车，到店门口点「进店」。车行仅展示，价格待定。":"到红顶木棚前的圆台按 B 交货。上山停稳下车，按 B 进店。车行仅展示，价格待定。R 回家。"]
   ];
   for(const [title,desc] of lessons){
     const row=document.createElement("li"),head=document.createElement("b"),body=document.createElement("p");
@@ -152,9 +153,9 @@ export function createHud(canvas, onSound) {
       refs.coin.textContent = `◎ ${Math.max(0, state.coins || 0)}`; refs.ticket.textContent = `✦ ${Math.max(0, state.tickets || 0)}`;
       refs.heart.textContent = "♥".repeat(clamp(state.hp ?? 3, 0, 3)) + "♡".repeat(3 - clamp(state.hp ?? 3, 0, 3));
       const cargo = state.cargo?.length || 0, capacity = state.capacity || 0; refs.cargo.textContent = `${cargo} / ${capacity}`; refs.cargoFill.style.width = `${capacity ? cargo / capacity * 100 : 0}%`;
-      const tools = ["剪刀", "斧头", "手锯", "油锯", "机械臂", "能量手套"], vehicles = ["滑板", "自行车", "电驴", "三轮车", "小卡车", "半挂"];
+      const tools = ["剪刀", "斧头", "手锯", "油锯", "机械臂", "能量手套"];
       refs.gear[0].textContent = tools[Math.max(0, (state.axe || 1) - 1)] || tools[0];
-      refs.gear[1].textContent = state.vehicleName || vehicles[Math.max(0, (state.ride || 5) - 1)] || "借用小卡车";
+      refs.gear[1].textContent = state.vehicleName || rides[state.ride]?.name || "借用小卡车";
       refs.gear[2].parentNode.firstChild.textContent=state.driving?"时速":"噪声";
       refs.gear[2].textContent=state.driving?Math.round(Math.abs(state.truck.speed)*3.6)+" km/h":Math.round(state.noise*100)+"%";
       const integrity = state.carrying ? state.carrying.integrity : cargo ? Math.round(state.cargo.reduce((sum, log) => sum + (log.integrity ?? 100), 0) / cargo) : 0; refs.cargoNote.textContent = (cargo||state.carrying) ? `完整度 ${integrity}%` : "完整度 —";
@@ -186,7 +187,7 @@ export function createHud(canvas, onSound) {
         .replace("按 F 挥三下","点三次挥工具").replace("左键或 F 砍树","点挥工具砍树")
         .replace("F 工具反击","点反击").replace("Q 牛仔招式","点牛仔招式").replace("Q 弹开","点弹开")
         .replace("按 F","点反击").replace("点反击 反击","点反击").replace(/(?:按 )?[EFGVBR] /g,"点").replace("W 起步","推摇杆起步")
-        .replace("按点","点").replace("点到店选购","到店点进店");
+        .replace("按点","点").replace("点到店选购","到店点进店").replace("点查看车行展车","点进店看展车");
       refs.hint.textContent=hint;
       // A touch player can pause and read the same contextual steps.
       const progress=state.trips?5:stage;

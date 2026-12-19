@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {tool,pet,vehicle} from './props.js';
+import {tool,pet} from './props.js';
 
 // Leave shop entrances open. The large counter and display footprints
 // are shared with storefronts in town-collision.js.
@@ -113,9 +113,6 @@ function garage(r){
   for(const u of [-1.65,-.55,.55,1.65])r.plate(0x2b3030,u,7.55,.75,.38);
   shelf(r,-5.58,3.72,1.76);for(const h of [.8,1.72,2.58])r.plate(0x1d2526,-5.55,3.43,h,.37);
   crate(r,5.42,4.1);r.add(palette.blue,5.45,5.4,.76,1.42,.54,.74);
-  const display=vehicle(4);
-  display.position.set(...r.at(0,7.85,1.3));display.rotation.y=-1.1;
-  display.scale.setScalar(.93);r.g.add(display);
   lamp(r,-3.8,7.2);lamp(r,3.8,7.2);
 }
 

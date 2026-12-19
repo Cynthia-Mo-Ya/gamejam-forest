@@ -13,7 +13,8 @@ python3 -X utf8 tools/package.py
 | 来源 | 总线 | 触发条件 |
 | --- | --- | --- |
 | [foley.py](foley.py) | sfx | 按移动距离在木板、土路、石地和草地上交替选取四种脚步。六件工具有不同挥动、金属和切割声，击中时叠加木材响应。倒树的落地声对齐约 0.625 秒的倒伏动作。拾取、扛木、装货和掉落分开触发。 |
-| [foley.py](foley.py) | sfx | 护林熊开始追击、接近、被弹开、牧羊犬拦截、蜂群接近、蜇伤与回家。蜂群鸣声和熊脚步根据距离与朝向调整。熊洞内加入两次短反射。 |
+| [foley.py](foley.py) | sfx | 护林熊脚步、被弹开的招式、牧羊犬拦截、蜂群接近、蜇伤与回家。蜂群鸣声和熊脚步根据距离与朝向调整。熊洞内加入两次短反射。 |
+| [bears.py](bears.py) | sfx | 四只熊有不同的发声频率、共鸣和气流。新熊出现时触发 Roar，攻击蓄力触发 Warn，受击或被击退时 Hit 打断同一只熊的低吼。方位和音量按发声瞬间计算。 |
 | [nature.py](nature.py) | ambience、sfx | 林风、间歇鸟叫和有方位的河流。室内与驾驶时降低环境声。入水、涉水、轮胎过浅滩和上岸分别由水深与运动控制。 |
 | [motors.py](motors.py) | vehicle、sfx | 车门、点火、熄火、倒车提示、轮胎、制动、撞击和货架震动。卡车和半挂使用不同发动机，转速随油门、速度和档位变化。滑板轮、链条和电机用于其他载具。 |
 | [foley.py](foley.py) | ui | 进入、商店开关、购买、换装备、抽奖、交货和无法操作提示。打开商店时暂时降低环境及场景音效。 |
@@ -55,7 +56,18 @@ python3 -X utf8 tools/package.py
 | chainsaw | 0.448 | 单次 |
 | servo | 0.450 | 单次 |
 | charge | 0.450 | 单次 |
-| roar | 1.130 | 单次 |
+| bearRoar_ranger | 1.130 | 单次 |
+| bearWarn_ranger | 0.760 | 单次 |
+| bearHit_ranger | 0.430 | 单次 |
+| bearRoar_heavy | 1.470 | 单次 |
+| bearWarn_heavy | 1.050 | 单次 |
+| bearHit_heavy | 0.550 | 单次 |
+| bearRoar_brush | 0.910 | 单次 |
+| bearWarn_brush | 0.670 | 单次 |
+| bearHit_brush | 0.360 | 单次 |
+| bearRoar_river | 1.230 | 单次 |
+| bearWarn_river | 0.820 | 单次 |
+| bearHit_river | 0.490 | 单次 |
 | bark | 0.320 | 单次 |
 | bees | 2.000 | 整段循环 |
 | repel1 | 0.540 | 单次 |

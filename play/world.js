@@ -2,7 +2,7 @@ import {logger} from './logger.js';
 import {cutLog,stumpFrom,notch,woodChips,firewood} from './timber.js';
 import {roadside} from './roadside.js';
 export {surface} from './travel.js';
-import {smooth,surface} from './travel.js';
+import {smooth,surface,onBridge} from './travel.js';
 import {dressBuildings} from './carpentry.js';
 import {weighStation} from './mill.js';
 import {batchRigid} from './batch.js';
@@ -12,16 +12,18 @@ import {createRoadshow} from './roadshow.js';
 import {guardian} from './bears.js';
 import {plantForest} from './forest.js';
 import {sunlitValley} from './valley.js';
-import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import * as T from './vendor/three.module.min.js';
-import {tool, vehicle, pet} from './props.js';
+import {tool,pet} from './props.js';
+import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {showroom} from './fleet.js';
+import {vehicleModel,placeCargo,vehiclePhotos,displayFleet} from './vehicle-models.js';
 
 const {cos,sin,PI,hypot}=Math;
 function block(g,color,x,y,z,w,h,d) {
   const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,2,.22*Math.min(w,h,d)),new T.MeshLambertMaterial({color}));
   mesh.position.set(x,y,z);g.add(mesh);return mesh;
 }
-export function makeWorld(canvas,layout,model,s){
+export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.06,620);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
@@ -51,15 +53,8 @@ export function makeWorld(canvas,layout,model,s){
   const spawn=(o,x,y,h=0)=>o.position.set(x-96,g(x,y)+h,y-64);
   const units=s.bears.map(b=>{
     names['Animal_'+b.id].visible=false;
-    const obj=new T.Group(),bear=guardian(b.kind);
-    // Merge rigid pieces only. Keep each original animated mesh and pivot.
-    const moving=new Set([bear.children[1]]);
-    for(const joint of bear.children){
-      if(joint.isGroup&&joint.children.length===6){
-        moving.add(joint.children[0]);moving.add(joint.children[1]);
-      }
-    }
-    obj.add(batchRigid(bear,moving));scene.add(obj);return obj;
+    const obj=guardian(b.kind,bearAsset);
+    scene.add(obj);return obj;
   });
   const telegraphs=units.map(()=>{
     const m=new T.Mesh(new T.RingGeometry(.91,1,48),new T.MeshBasicMaterial({color:0xff5430,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
@@ -80,6 +75,7 @@ export function makeWorld(canvas,layout,model,s){
   gradient.addColorStop(0,'white');gradient.addColorStop(.4,'#ffffffcc');gradient.addColorStop(1,'#ffffff00');
   ctx.fillStyle=gradient;ctx.fillRect(0,0,96,96);
   const contact=new T.CanvasTexture(shade);
+  const showDisplay=displayFleet(scene,vehicles,showroom(layout),contact);
   for (let i=0;i<units.length+2;i++){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
@@ -88,7 +84,7 @@ export function makeWorld(canvas,layout,model,s){
 
   const trunks=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
-  return function draw(dt,controls,t,preview=false){
+  function draw(dt,controls,t,preview=false){
     if(oldTool!==s.axe){oldTool=s.axe;weapon.clear();weapon.add(batchRigid(tool(s.axe)));base.clear();base.add(batchRigid(tool(s.axe)));base.scale.setScalar(s.axe===1?.44:.69);
       base.children[0].traverse(o=>{o.castShadow=false});
       const hand=block(base,0xd78350,.018,-.064,.064,.213,.20,.15);hand.rotation.z=-.15;
@@ -98,7 +94,12 @@ export function makeWorld(canvas,layout,model,s){
         for(let i=0;i<3;i++)block(base,0xe99660,-.072,-.083+.052*i,.111,.133,.055,.077);
       }}
     if(oldRide!==(s.ride||1)){
-      oldRide=s.ride||1;if(cart)scene.remove(cart);cart=batchRigid(vehicle(oldRide));if(oldRide===5)cart.scale.setScalar(1.28);bag=[];scene.add(cart);
+      oldRide=s.ride||1;
+      if(cart)scene.remove(cart);
+      cart=vehicleModel(vehicles,oldRide);
+      const [length,width]=({1:[.55,.17],3:[1.17,.36],4:[1.85,.93],5:[2.75,1.2],6:[4.6,1.62]})[oldRide];
+      shadows[1].scale.set(length,width,1);
+      bag=[];scene.add(cart);
     }
     if(oldPet!==s.pet){oldPet=s.pet;if(partner)scene.remove(partner);partner=s.pet?pet(s.pet):null;if(partner)scene.add(partner)}
     const speed=hypot(controls.forward||0,controls.right||0),bob=sin(phase)*Math.min(1,speed);
@@ -106,11 +107,13 @@ export function makeWorld(canvas,layout,model,s){
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
     lightTarget(s,t);
     roadshow.update(s,dt);
-    spawn(cart,truck.x,truck.y,-.035);
-    if(s.driving)cart.userData.roll?.(truck.speed*dt);
+    const height=onBridge(truck.x,truck.y,layout)||truck.x>=220?0:-.035;
+    spawn(cart,truck.x,truck.y,height);
+    cart.userData.update(truck,dt,s.cargo.length);
     const roadPitch=Math.atan2(g(truck.x+cos(truck.yaw),truck.y+sin(truck.yaw))-g(truck.x-cos(truck.yaw),truck.y-sin(truck.yaw)),2);
     cart.rotation.set(0,-truck.yaw,roadPitch,'YXZ');spawn(shadows[1],truck.x,truck.y,.065);
-    const bed=cart.userData.bed||[-.6,.9,0];
+    shadows[1].rotation.set(-PI/2,-truck.yaw,0,'YXZ');
+    showDisplay(s);
     const rack=(pool,parent,index,kind)=>{
       if(!pool[index]||pool[index].userData.kind!==kind){
         if(pool[index])parent.remove(pool[index]);
@@ -120,7 +123,7 @@ export function makeWorld(canvas,layout,model,s){
       return pool[index];
     };
     s.cargo.forEach((log,i)=>{
-      const o=rack(bag,cart,i,log.kind);o.position.set(bed[0],bed[1]+.19+.34*Math.floor(i/2),bed[2]+(i%2?.22:-.22));o.scale.setScalar(.8);
+      placeCargo(rack(bag,cart.userData.deck||cart,i,log.kind),cart,oldRide,i);
     });
     bag.forEach((m,i)=>m.visible=i<s.cargo.length);
     s.drops.forEach((d,i)=>{const o=rack(spare,scene,i,d.kind);spawn(o,d.x,d.y,.26);o.rotation.y=.5;});
@@ -160,13 +163,12 @@ export function makeWorld(canvas,layout,model,s){
       o.visible=shadows[i+2].visible=b.visible&&hypot(s.x-b.x,s.y-b.y)<64;
       warning.visible=o.visible&&b.windup>0;
       if(!o.visible)return;
-      spawn(o,b.x,b.y,-.035);spawn(shadows[i+2],b.x,b.y,.07);
+      spawn(o,b.x,b.y,-.005);spawn(shadows[i+2],b.x,b.y,.07);
       if(warning.visible){
         spawn(warning,b.x,b.y,.18);warning.scale.setScalar(3.5-.46*b.windup);
       }
-      o.children[0].userData.animate(t+i*.67,b.walking,b.stun);
-      const rear=b.windup||b.howl;
-      o.rotation.set(rear?-.36:b.hit?-.49:0,PI/2-b.yaw,b.stun?.65:b.walking?.09*sin(t*11):.021*sin(t*2+i),'YXZ');
+      o.userData.animate(dt,b);
+      o.rotation.y=PI/2-b.yaw;
     });
     bees.forEach((o,i)=>{
       const b=s.bees[i];o.visible=b.active||!s.trees[b.index].cut;
@@ -258,5 +260,7 @@ export function makeWorld(canvas,layout,model,s){
     updateRoadside(camera);
     prepareForest(camera);
     renderer.render(scene,camera);
-  };
+  }
+  draw.photo=vehiclePhotos(renderer,vehicles);
+  return draw;
 }

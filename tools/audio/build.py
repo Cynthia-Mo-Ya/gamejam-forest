@@ -3,11 +3,11 @@ from pathlib import Path
 import json
 import base64
 import numpy as np
-import foley, motors, nature
+import foley, motors, nature, bears
 
 rate=24000
 bank={}
-for producer in [foley,motors,nature]:
+for producer in [foley,motors,nature,bears]:
     for name,raw in producer.make(rate).items():
         assert name not in bank and raw.ndim==1 and np.isfinite(raw).all()
         # Square-root companding keeps quiet transients while avoiding

@@ -10,3 +10,21 @@
 .trader section button:hover{background:#ffe6a4}.trader small{font-weight:500}.trader strong{color:#ac441c}.trader button:disabled{opacity:.68}.trader footer{padding:12px 0 0;font-size:14px}
 @media(max-height:510px){.trader{font-size:14px;padding:12px}.trader section button{padding:8px;gap:2px}.trader header b{font-size:18px}}
 @media(max-width:540px){.trader section{grid-template-columns:repeat(2,1fr)}}
+
+.trader .garage{width:min(1060px,95vw);box-sizing:border-box;max-height:94dvh;padding:20px 24px;background:linear-gradient(135deg,#184a3c,#0f362e);box-shadow:0 20px 70px #051a1666}
+.garage section{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.garage article{padding:8px;border-radius:16px;background:#fff4d8;color:#15382e;display:flex;flex-direction:column;gap:6px}
+.garage canvas{width:100%;height:auto;transform:scaleY(-1)}
+.garage article b,.garage article small{padding:0 5px}
+.garage article b{font-size:19px}
+.garage article small{color:#506454;font-size:13px;line-height:1.4;margin-bottom:6px}
+@media(max-width:910px),(max-height:510px){
+  .trader .garage{width:96vw;padding:10px 13px;max-height:96dvh;font-size:14px}
+  .garage section{gap:6px}
+  .garage header{margin-bottom:6px}
+  .garage article{gap:2px;padding:5px;border-radius:12px}
+  .garage article b{font-size:16px}
+  .garage article small{font-size:11px;margin-bottom:4px}
+}
+@media(max-height:430px){.garage canvas{max-height:24dvh;object-fit:contain}}
+@media(max-width:635px){.garage section{grid-template-columns:repeat(2,minmax(0,1fr))}.garage canvas{max-height:14dvh;object-fit:contain}}

@@ -1,0 +1,35 @@
+# 响木谷 · 五款载具
+
+在盘山路第二家店门前查看五款展车，进店按 B 可查看车型与载货信息。展车仅供查看，价格待定。林口借用的小卡车与车行展车使用同一份模型。
+
+## 资产
+
+| 载具 | 可编辑源文件 | Three.js 模型 | 三角面（含重复轮组） | 主要节点 |
+|---|---|---|---:|---|
+| 滑板 | [board.blend](../../scene/vehicles/board.blend) | [board.glb](../../assets/vehicles/board.glb) | 6,776 | Stand 站位，无货台 |
+| 电动车 | [scooter.blend](../../scene/vehicles/scooter.blend) | [scooter.glb](../../assets/vehicles/scooter.glb) | 8,580 | Seat、Pillion 双人座，后座可定位绑木 |
+| 三轮车 | [trike.blend](../../scene/vehicles/trike.blend) | [trike.glb](../../assets/vehicles/trike.glb) | 9,860 | Seat、Bed、Tailgate |
+| 小卡车 | [truck.blend](../../scene/vehicles/truck.blend) | [truck.glb](../../assets/vehicles/truck.glb) | 16,616 | Seat、Bed、Tailgate |
+| 半挂 | [semirig.blend](../../scene/vehicles/semirig.blend) | [semirig.glb](../../assets/vehicles/semirig.glb) | 25,860 | Tractor、Trailer、Seat、Bed、Tailgate |
+
+五张原图均为单视角插图。可见轮廓、车身色块、轮辐、座椅和护栏依据原图建模。背面、底盘、实际尺寸和隐蔽连接件按可见结构推定。渲染图各自取景。货斗按外侧高挡板建成，平视时底板会被部分遮住，俯视可检查完整空间。驾驶室使用着色窗面，未建第一人称内饰。
+
+## 接入要点
+
+- Blender 工程按米建模，+X 为车头，+Z 向上。车辆与摄影棚分属两个集合。GLB 按 glTF 的 Y 向上坐标导出，车头仍为 +X，轮胎最低点为 Y=0。GLB 仅含车体、活动件和定位点，使用顶点色与单一材质，无外链贴图。
+- 车轮分别绕各自的局部 Z 轴转动，沿 +X 前进时为负角度。名称均以 `Wheel_` 开头。尾门绕局部 Z 轴正转 90° 即可向后放平。半挂的 `Trailer` 绕局部 Y 轴转动，货斗和挂车后轮会随动。电动车与三轮车车把按画面设定静止姿态。
+- `Bed` 位于装载面中央。三轮车、小卡车和半挂的内长约为 1.39、2.83 和 9.22 米。当前试玩版的原木长约 2.4 米，装车显示缩放到约 1.92 米，三轮车关门时无法纵向平放整根。尾门可以放下，也可以在接入时调整整体比例。
+- 模型没有附带木头。林口小卡车的载货显示用 `play/vehicle-models.js` 定位，展车位置见 `play/fleet.js`。
+
+## 从源码重新构建
+
+在项目根目录调用 Blender 5.2。下列命令会重写对应的 GLB、Blender 工程和渲染图。仅试渲染时在车型名后追加 `--test`，输出到 `.work/vehicles/`。
+
+```sh
+for vehicle in board scooter trike truck semirig; do
+  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P tools/vehicles/build.py -- "$vehicle"
+done
+node tools/vehicles/verify.mjs
+```
+
+验证脚本使用项目自带的 GLTFLoader 检查所有轮轴、底板、铰链与网格。

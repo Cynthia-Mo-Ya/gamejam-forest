@@ -7,12 +7,12 @@ import {createMarket} from './market.js';
 import {createAudio} from './audio.js';
 const canvas=document.querySelector('#view');
 async function start(){
-  const {layout,model}=await loadAssets();
+  const {layout,model,vehicles,bear}=await loadAssets();
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const audio=createAudio(layout);
   const hud=createHud(canvas,audio.enable),sim=createSim(layout,audio.cue),s=sim.state;
-  const openMarket=createMarket(s,layout,audio.cue);
-  const draw=makeWorld(canvas,layout,model,s);
+  const draw=makeWorld(canvas,layout,model,s,vehicles,bear);
+  const openMarket=createMarket(s,layout,audio.cue,draw.photo);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   let last=performance.now(),started=false;
   document.querySelector('.rg-enter').addEventListener('click',()=>{

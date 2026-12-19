@@ -96,7 +96,7 @@ def assemble():
     for k in ('Animal_Dog','Animal_Beaver'):
         m.groups[k].rotation_euler.z=math.pi
     bpy.context.view_layer.update()
-    for typ in ['RedLoaded','TealHalf','WestPark','HandCart']:
+    for typ in ['RedLoaded','TealHalf','HandCart']:
         parent=m.groups.get('Vehicle_'+typ+'_body')
         if parent is None:
             continue

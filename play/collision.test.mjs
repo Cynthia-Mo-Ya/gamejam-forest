@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
 import {collisionMap} from './collision.js';
+import {showroom} from './fleet.js';
 import {riverX} from './travel.js';
+import {elevation} from './mountain.js';
 import {railLayout} from './routes.js';
 import {millSite} from './town-collision.js';
 
@@ -27,6 +29,38 @@ test('硬物挡路，树砍倒后树桩仍有碰撞，门洞保持开放',()=>{
   for(const id of ['H','L','V','Y','Z','I','D']){
     const {x,y}=layout.nodes[id];
     assert.ok(field.canStand(x,y),id);
+  }
+});
+
+test('展车在车行门口的平地上有碰撞，门洞和双向盘山路保持畅通',()=>{
+  const {s,field}=setup();
+  const displays=showroom(layout),door=layout.nodes.V,road=layout.nodes['2'];
+  const buildings={...layout.buildings_minxy_maxxy};
+  delete buildings.garage;
+  const empty=collisionMap({...layout,buildings_minxy_maxxy:buildings},s.trees,s);
+  assert.equal(displays.length,5);
+  const edge=road.x+layout.edges['23'].width/2;
+  for(const {id,x,y,yaw,offset,length,width} of displays){
+    const c=Math.cos(yaw),v=Math.sin(yaw),cx=x+offset*c,cy=y+offset*v;
+    assert.equal(field.canStand(cx,cy),false,'展车 '+id);
+    assert.ok(empty.canStand(cx,cy),'无车行时不生成展车 '+id);
+    for(const a of [-length/2,length/2])for(const b of [-width/2,width/2]){
+      const px=cx+a*c-b*v,py=cy+a*v+b*c;
+      assert.ok(px>edge,'展车不占车道 '+id);
+      assert.equal(elevation(px,py),elevation(door.x,door.y),'展车四角同高 '+id);
+      assert.ok(empty.canStand(px,py),'展车四角在空地 '+id);
+      assert.equal(field.canStand(px,py),false,'展车车尾和前端碰撞 '+id);
+    }
+  }
+  Object.assign(s,{x:road.x,y:road.y});
+  field.walk(s,door.x-road.x+2,0);
+  assert.ok(s.x>door.x+1.99);
+  s.ride=6;
+  for(const x of [road.x-4.5,road.x,road.x+4.5]){
+    for(const sign of [-1,1]){
+      Object.assign(s.truck,{x,y:road.y-sign*18,yaw:sign*Math.PI/2,bend:0});
+      assert.ok(field.drive(36,0),'长车双向通过 '+[x,sign]);
+    }
   }
 });
 

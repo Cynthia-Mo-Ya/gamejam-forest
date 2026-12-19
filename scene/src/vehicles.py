@@ -61,7 +61,7 @@ def _pickup(m, name, cx, cy, color, loaded=0):
     m.box((cx + 1.25, cy, road + 1.34), (2.15, 2.30, 0.82), color)
     m.group("Vehicle_" + name + "_windshield")
     m.box((cx + 2.345, cy, road + 1.43), (0.07, 1.82, 0.54), "#9ED7DF")
-    xx = cx + (-1.25 if name=="WestPark" else 1.25)
+    xx = cx + 1.25
     for sign in (-1,1):
         m.box((xx,cy+1.154*sign,_ground(m,cx,cy)+1.454),(1.81,.045,.449),"#4D868E")
     m.box((xx,cy,_ground(m,cx,cy)+1.81),(2.32,2.48,.14),"#FAE9CD")
@@ -91,36 +91,6 @@ def _pickup(m, name, cx, cy, color, loaded=0):
         m.box((cx-1.48,y,z+.26),(.14,.57,.1),"#F9B931")
         for side in (-1,1):
             m.box((cx-1.48,y+side*.27,z+.014),(.13,.07,.56),"#F9B931")
-
-
-def _empty_west_pickup(m, dx=0):
-    """A parked empty pickup facing west. Build east-facing, then mirror x."""
-    # Explicit construction keeps wheel and headlight groups meaningful after mirroring.
-    cx, cy, name, color = 150.0 + dx, 101.0, "WestPark", "#E0A84D"
-    z = _ground(m, cx, cy)
-    m.group("Vehicle_" + name + "_body")
-    m.box((cx, cy, z + 0.66), (5.85, 2.48, 0.66), color, rot=180)
-    m.group("Vehicle_" + name + "_cab")
-    m.box((cx - 1.25, cy, z + 1.34), (2.15, 2.30, 0.82), color, rot=180)
-    m.group("Vehicle_" + name + "_windshield")
-    m.box((cx - 2.345, cy, z + 1.43), (0.07, 1.82, 0.54), "#9ED7DF", rot=180)
-    xx = cx + (-1.25 if name=="WestPark" else 1.25)
-    for sign in (-1,1):
-        m.box((xx,cy+1.154*sign,_ground(m,cx,cy)+1.454),(1.81,.045,.449),"#4D868E")
-    m.box((xx,cy,_ground(m,cx,cy)+1.81),(2.32,2.48,.14),"#FAE9CD")
-    m.group("Vehicle_" + name + "_bed")
-    m.box((cx + 1.45, cy, z + 1.01), (2.35, 2.25, 0.12), "#4C3830", rot=180)
-    for side in (-1, 1):
-        m.group("Vehicle_" + name + "_bedrail_" + ("south" if side > 0 else "north"))
-        m.box((cx + 1.45, cy + side * 1.02, z + 1.36), (2.36, 0.11, 0.68), color, rot=180)
-    m.group("Vehicle_" + name + "_tailgate")
-    m.box((cx + 2.59, cy, z + 1.28), (0.12, 2.23, 0.58), color, rot=180)
-    for dx, side, row in ((-1.98, -1, "front_n"), (-1.98, 1, "front_s"),
-                          (1.78, -1, "rear_n"), (1.78, 1, "rear_s")):
-        _wheel(m, "Vehicle_" + name + "_wheel_" + row, cx + dx, cy + side * 1.15, z)
-    for side in (-0.66, 0.66):
-        m.group("Vehicle_" + name + "_headlight_" + str(side))
-        m.ball((cx - 2.98, cy + side, z + 0.76), (0.10, 0.22, 0.22), "#FFF1A6", n=8, rings=4)
 
 
 def _hand_cart(m):
@@ -180,5 +150,4 @@ def build(m, data):
     _pickup(m, "TealHalf", 108.0, 101.0, "#2A9B92", loaded=2)
     _hand_cart(m)
     dx=data.get('nodes',{}).get('T',{}).get('x',154)-154
-    _empty_west_pickup(m, dx)
     _timber_yard(m, dx)

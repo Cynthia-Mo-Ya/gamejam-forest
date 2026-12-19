@@ -38,6 +38,9 @@ function roots(layout){
 
 function field(layout,ground){
   const rootDist=roots(layout),lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
+  // Keep the forecourt clear under both trucks, beyond the shop walls.
+  const garage=layout.nodes.V;
+  const forecourt=(x,y)=>garage&&x>=garage.x-5&&x<garage.x+9&&Math.abs(y-garage.y)<14;
   const shade=new T.Color('#46673a'),sun=new T.Color('#a7c957'),straw=new T.Color('#e6bd62');
   const dirt=new T.Color('#e8b378'),rut=new T.Color('#bb8051'),sand=new T.Color('#edbe82');
   const grass=new T.Color(),soil=new T.Color();
@@ -62,7 +65,7 @@ function field(layout,ground){
     const berm=smooth((d-7.4)/1.85);
     const pasture=clamp(.365+wave*.44+.16*sin(x*.11+y*.2)+fleck*.37+(y>86?.16:0)-.14*woodland);
     const body=.42+.17*sin(.71*x-.24*y)+.16*cos(.59*y+.32*x)+.1*sin(1.3*x+1.7*y)+fleck;
-    const garden=town&&blocks.some(b=>x>b[0]-4&&x<b[2]+4&&y>b[1]-4&&y<b[3]+4);
+    const garden=town&&(forecourt(x,y)||blocks.some(b=>x>b[0]-4&&x<b[2]+4&&y>b[1]-4&&y<b[3]+4));
     const wall=blocks.some(b=>x>b[0]-.72&&x<b[2]+.72&&y>b[1]-.72&&y<b[3]+.72);
     const height=(.04+.96*smooth((body-.09)*2.1))*smooth((edge+.26)/1.1)*berm*(1-litter*.99);
     grass.copy(shade).lerp(sun,smooth(pasture*1.77)).lerp(straw,smooth((pasture-.44)*1.95));

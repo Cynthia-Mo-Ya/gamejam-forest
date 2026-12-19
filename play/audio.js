@@ -61,8 +61,16 @@ export function createAudio(layout,mix=createMixer()){
         }
         break;
       case 'jolt': play('rattle',.32,variation());break;
-      case 'alert': play('roar',value.driving?.164:.24,variation(.11),value.pan,value.driving?.63:.16);break;
-      case 'windup': play('roar',.24,1.53);break;
+      case 'alert':
+      case 'windup':
+      case 'bearHit': {
+        const {kind,id,distance,pan,driving}=value;
+        const [event,gain,delay]=name==='alert'?['Roar',driving?.28:.36,0]:
+          name==='windup'?['Warn',.34,0]:['Hit',.29,.05];
+        const attenuation=1/(1+.044*max(0,distance-4));
+        play('bear'+event+'_'+kind,gain*attenuation,variation(.032),pan,delay,'sfx','guardian:'+id);
+        break;
+      }
       case 'counter':
         play('swipe',.29,1.19);play(pick('chop'),.62,.79,0,.073);
         play(value===1?'snip':value===4?'chainsaw':'load',.21,1.1,0,.045);break;

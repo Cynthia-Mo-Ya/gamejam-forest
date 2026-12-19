@@ -1,4 +1,5 @@
 import {entrances,crossings} from './travel.js';
+import {showroom} from './fleet.js';
 
 // Metres along each storefront, relative to its door. Shared with the renderer.
 export const shopWindows={
@@ -121,4 +122,11 @@ export function townObstacles(layout,add){
   add.segment(dog,animalY-.61,dog,animalY-.92,.11,'Animal_Dog_Tail');
   add.segment(dog,animalY-.92,dog-.23,animalY-.8,.1,'Animal_Dog_Tail');
 
+  // Display vehicles share the model placements, including the trailer's
+  // off-centre origin at the fifth wheel.
+  if(layout.buildings_minxy_maxxy?.garage){
+    for(const {id,x,y,yaw,length,width,offset} of showroom(layout)){
+      add.box(x+offset*Math.cos(yaw),y+offset*Math.sin(yaw),length,width,yaw,'Showroom_'+id);
+    }
+  }
 }

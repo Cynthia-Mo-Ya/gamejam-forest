@@ -9,13 +9,15 @@ import {sunlitValley} from "./valley.js";
 import {plantForest} from "./forest.js";
 import {surface} from "./world.js";
 import {guardian} from "./bears.js";
-import {tool,vehicle} from "./props.js";
+import {vehicleModel} from "./vehicle-models.js";
 import {logger} from "./logger.js";
 import {batchRigid} from "./batch.js";
 import {guardrails} from "./guardrails.js";
 import {railLayout} from "./routes.js";
 import {weighStation} from "./mill.js";
 import {millSite} from "./town-collision.js";
+import {GLTFLoader} from "./vendor/GLTFLoader.js";
+import {tool} from "./props.js";
 
 const layout = JSON.parse(readFileSync(new URL("../design/layout.json", import.meta.url), "utf8"));
 const height = (x,y) => surface(layout,x,y);
@@ -70,11 +72,27 @@ test("整片树林均有砍伐代理；外圈维持实例化并可同步倒下/�
   assert.equal(instances.reduce((sum,o)=>sum+o.count,0),(trees.length-1)*2);
 });
 
-test("四种护林熊和开局剪刀能逐帧播放动作", () => {
+test("四种护林熊共享网格，独立绑骨，和开局剪刀能逐帧播放动作", async () => {
+  const glb=readFileSync(new URL("../assets/bears/ranger.glb",import.meta.url));
+  // Node has no image decoder. Only stub out the image, not the skin or animation.
+  const loader=new GLTFLoader().register(()=>({name:'TestCoat',loadTexture:async()=>new T.Texture()}));
+  const asset=await loader.parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),'');
+  const joints=new Set();
   for (const bear of layout.bears) {
-    const model=guardian(bear.kind);
-    model.userData.animate(1,true,0);
-    model.userData.animate(2,false,1);
+    const model=guardian(bear.kind,asset);
+    const mesh=model.getObjectByName('GuardianCoat');
+    assert.equal(mesh.geometry,asset.scene.getObjectByName('GuardianCoat').geometry);
+    assert.equal(mesh.skeleton.bones.length,27);
+    for(const joint of mesh.skeleton.bones){
+      assert.ok(!joints.has(joint));
+      assert.equal(model.getObjectByName(joint.name),joint);
+      joints.add(joint);
+    }
+    for(const state of [{walking:true},{howl:.36},{windup:.3},{cooldown:1},{stun:1},{}]){
+      model.userData.animate(.14,state);
+      model.updateMatrixWorld(true);
+      assert.ok(mesh.getVertexPosition(0,new T.Vector3()).toArray().every(Number.isFinite));
+    }
     model.updateMatrixWorld();
     model.traverse(o => assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
   }
@@ -152,19 +170,23 @@ test("盘山路连续爬升，收木场和路边店有平整地面",()=>{
   }
 });
 
-test("伐木工步态和卡车轮轴在合批后仍可活动，倒车方向正确",()=>{
-  const person=batchRigid(logger()),truck=batchRigid(vehicle(5));
+test("伐木工步态和卡车轮轴在合批后仍可活动，倒车方向正确",async()=>{
+  const person=batchRigid(logger());
+  const glb=readFileSync(new URL("../assets/vehicles/truck.glb",import.meta.url));
+  const {scene}=await new GLTFLoader().parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),'');
+  const truck=vehicleModel({5:scene},5);
   person.userData.animate(.17,1,false);
   assert.notEqual(person.rotation.z,0);
   person.userData.animate(.17,1,true);
   assert.equal(Math.abs(person.rotation.z),0);
-  truck.scale.setScalar(1.28);
-  const axles=truck.children.filter(part=>part.isGroup);
-  assert.equal(axles.length,2);
-  truck.userData.roll(1);
-  for(const axle of axles)assert.ok(axle.rotation.z<0 && axle.children.length);
-  truck.userData.roll(-1);
-  for(const axle of axles)assert.equal(axle.rotation.z,0);
+  const wheels=[];
+  truck.traverse(part=>{if(part.isMesh&&part.name.startsWith('Wheel_'))wheels.push(part)});
+  assert.ok(wheels.length>=4);
+  const start=wheels.map(w=>w.rotation.z);
+  truck.userData.update({speed:1},1,0);
+  wheels.forEach((w,i)=>assert.ok(w.rotation.z<start[i]));
+  truck.userData.update({speed:-1},1,0);
+  wheels.forEach((w,i)=>assert.ok(Math.abs(w.rotation.z-start[i])<1e-8));
 });
 
 test("公路木护栏按碰撞线布置，收木场棚与路旁占地对齐",()=>{

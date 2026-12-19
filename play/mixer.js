@@ -92,9 +92,16 @@ export function createMixer(){
     source.start(ctx.currentTime+delay);
     return v;
   }
-  function play(name,volume,rate=1,pan=0,delay=0,group='sfx'){
-    if(!active()||shots.size>=28)return;
-    shots.add(voice(name,volume,rate,pan,group,false,delay));
+  function play(name,volume,rate=1,pan=0,delay=0,group='sfx',slot){
+    if(!active())return;
+    // A parried bear stops growling while the other voices keep playing.
+    if(slot)for(const shot of shots)if(shot.slot===slot){
+      fade(shot,false);shots.delete(shot);
+    }
+    if(shots.size>=28)return;
+    const shot=voice(name,volume,rate,pan,group,false,delay);
+    shot.slot=slot;
+    shots.add(shot);
   }
   function loop(name,volume,rate=1,pan=0,group='ambience'){
     if(!active()||volume<.001)return;

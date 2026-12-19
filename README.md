@@ -6,13 +6,17 @@
 
 [其他发行包](https://github.com/Cynthia-Mo-Ya/gamejam-forest/releases)　·　[关卡说明](design/field-guide.pdf)　·　[关卡结构图](design/map.png)　·　[手绘透明底图](design/trace.png)　·　[分层地图](design/map.svg)　·　[场景坐标](design/layout.json)　·　[Blender 工程](scene/valley.blend)
 
+## 车行展区
+
+沿盘山路经过工具铺，下一站就是车行。门前摆着滑板、电动车、三轮车、小卡车和半挂。按 B 可以查看五款展品，价格待定。运木继续用林口借来的小卡车。
+
 ## 先送一趟木头
 
 1. 按 **H** 打开林场手册，按 **T** 在当前目的地显示一根持续 7 秒的天蓝色光柱。光柱不标沿途路线。木屋门外是林口小卡车，往东北走到白桦林。WASD 移动，拖鼠标转向，按住 Shift 跑，空格跳过树桩。手机横屏用左摇杆，推满跑步，右手滑动转身，点「玩法」看手册。
 2. 靠近树干，按 F 或左键挥动园艺剪三次。树倒自动扛木，G 放下，E 捡回。停手会降噪，警报响后才有熊出现。可以绕树躲藏，等脚下出现红圈再按 F 反击，或用 Q 发动牛仔招式。
 3. 走到小卡车旁按 E 装车，按 V 上车。开车固定为第三人称斜俯视，W 提速，S 倒车，A / D 转向。本趟触发过警报，载货开车时熊会来追。熊扑车时可加速转弯或挥工具反击。
 4. 北货桥宽 14 米，南浅滩宽 16 米，都能通车。中吊桥只通人。过河找「上山 · 收木场」路牌。坡上留意路边两只羊和逗狗的孩子。陡坡收油，撞车或接连颠簸可能掉货。到红顶木棚前的圆台按 B 交货，按完整度结算金币，每单送一张奖券。
-5. 继续上山，依次经过工具铺、车行、宠物店、牛仔裤店和抽奖铺。停稳按 V 下车，到店门前或进屋按 B 交易。抽奖可用赠券或一根木材。按 R 回家，保留本次打开期间的装备与金币。
+5. 继续上山，依次经过工具铺、车行、宠物店、牛仔裤店和抽奖铺。停稳按 V 下车，到店门前或进屋按 B 查看商品。抽奖可用赠券或一根木材。按 R 回家，保留本次打开期间的装备与金币。
 
 当前是单人试玩版，尚未接入联机和持久存档。353 棵树均可砍伐，六处蜂窝会放出蜜蜂追击打到蜂窝的人或熊。请优先反馈转弯时看不清的路段、掉货位置和反击手感。
 
@@ -30,10 +34,12 @@
 
 ## 模型怎么换
 
-- Three.js 负责载入和绘制。Blender 的 [场景布局](scene/valley.glb) 提供场景锚点和部分基础模型。[房屋和桥梁](play/carpentry.js)、[草垛和木桩](play/roadside.js)、[熊洞](play/den.js)、[河床和石子](play/riverbed.js)、[河面和天空](play/weather.js) 在运行时生成。山路上还会生成[木护栏和反光路牌](play/guardrails.js)、[坡地植被](play/alpine.js)与[收木场木棚](play/mill.js)。进入场景后，[伐木工](play/logger.js)、[树木](play/forest.js)、[护林熊](play/bears.js)、[载具与工具](play/props.js) 和 [地表、草丛和光照](play/valley.js) 由代码生成。只看 Blender 文件会缺少这部分效果。
-- GLB 是二进制 glTF 文件。可以先用 Blender 或 Tripo 导出一只熊，再用项目里的 GLTFLoader 读入，对齐脚底原点、尺寸与正面 +Z。保持每只熊各自的动画状态，给根节点接上 `userData.animate(秒数, 是否行走, 剩余眩晕秒数)`。有动作片段的用 AnimationMixer 播放，静态模型要补绑骨和跑步动作。[追击与反击](play/pursuit.js) 和 [运木导航](play/routes.js) 接入 [单人逻辑](play/sim.js)。[地图碰撞](play/collision.js) 使用分区查询，移动时沿途检测。庭院、商店和桥梁用分段轮廓，岩壁与熊洞使用模型轮廓。零散小碎石和草丛可通行。
+- Three.js 负责载入和绘制。Blender 的 [场景布局](scene/valley.glb) 提供场景锚点和部分基础模型。[房屋和桥梁](play/carpentry.js)、[草垛和木桩](play/roadside.js)、[熊洞](play/den.js)、[河床和石子](play/riverbed.js)、[河面和天空](play/weather.js) 在运行时生成。山路上还会生成[木护栏和反光路牌](play/guardrails.js)、[坡地植被](play/alpine.js)与[收木场木棚](play/mill.js)。进入场景后，[伐木工](play/logger.js)、[树木](play/forest.js)、[工具和宠物](play/props.js) 和 [地表、草丛和光照](play/valley.js) 由代码生成。只看 Blender 文件会缺少这部分效果。
+- [五款载具](assets/vehicles/) 由[独立 Blender 工程](scene/vehicles/)导出。车行展位配置见 [fleet.js](play/fleet.js)。门口展车、店内缩略图和林口借用的小卡车使用[同一组模型](play/vehicle-models.js)。
+- [四只护林熊](assets/bears/) 共用 [Blender 骨架](scene/bears/Guardian.blend)。试玩加载一份基础网格，为每只熊分别创建骨架和动画混合器，按个体调整毛色。[护林熊动画](play/bears.js) 与[空间音效](play/audio.js) 随出场、追击、挥掌和受击状态切换。
+- [追击与反击](play/pursuit.js) 和 [运木导航](play/routes.js) 接入 [单人逻辑](play/sim.js)。[地图碰撞](play/collision.js) 使用分区查询，移动时沿途检测。庭院、商店和桥梁用分段轮廓，岩壁与熊洞使用模型轮廓。零散小碎石和草丛可通行。
 - [公路演出](play/roadshow.js) 按每趟载运选择时机和位置。[室内陈设](play/interiors.js) 沿用商铺门口和地板坐标。[目的地光柱](play/beacon.js) 只读取按键当下的目标。assets 目录中的河岸小镇、住宅和商店 GLB 仍作为独立美术素材保留。
-- [离线打包](tools/bundle.mjs) 从开发入口追踪模块，跳过运行时会替换的部分 GLB 网格。替换资源后请检查剔除规则，重新测试横屏视角、帧率与包体。队友的独立树木文件和 Tripo 试制模型目前都不随包加载。
+- [离线打包](tools/bundle.mjs) 从开发入口追踪模块，跳过运行时会替换的部分 GLB 网格。替换资源后请检查剔除规则，重新测试横屏视角、帧率与包体。Tripo 原模、Blender 源文件和另外三份独立熊模型不重复打入试玩包。
 
 ![响木谷关卡平面图](design/map.png)
 

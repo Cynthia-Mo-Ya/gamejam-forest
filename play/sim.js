@@ -1,3 +1,4 @@
+import {rides} from './fleet.js';
 import {collisionMap} from './collision.js';
 import {rooms,waterDepth} from './travel.js';
 import { elevation } from "./mountain.js";
@@ -40,7 +41,7 @@ export function createSim(layout,cue=()=>{}) {
   const state = {
     x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: 3, tickets: 0,
     axe: 1, jeans: 1, pet: "", ride: 5, belt: 0, shop: "", driving: false, engineAlert: false,
-    truck: { x: 39, y: 84, yaw: 0, speed: 0 }, cargo: [], capacity: 3,
+    truck: { x: 39, y: 84, yaw: 0, speed: 0 }, cargo: [], capacity: rides[5].capacity,
     carrying: null, trees, bears, bees, drops: [], chase: false, noise: 0, repelTime:0, wading:0,
     target: { x: nodes.E?.x ?? 42, y: nodes.E?.y ?? 82, label: "沿路去白桦林" },
     air:0, vertical:0, running:false, beacon:null, blocked:0,
@@ -65,9 +66,8 @@ export function createSim(layout,cue=()=>{}) {
   const houses=rooms(layout);
   const roads=freight(layout);
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
-  const {walk,drive,canDrive,canStand,truckAccess,obstructed,bearBlocked}=collisionMap(layout,trees,state);
+  const {walk,drive,canDrive,canStand,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
   const canWalk=(x,y)=>state.driving?canDrive(x,y,state.truck.yaw):canStand(x,y);
-  const atTruck=(r)=>near(state,state.truck,r)&&truckAccess(state.x,state.y);
   const shopAtPlayer=()=>{
     if(state.driving)return;
     const inside=houses.find(h=>h.contains(state.x,state.y));
@@ -186,7 +186,7 @@ export function createSim(layout,cue=()=>{}) {
   function handleWood(){
     if(state.driving){say("先停稳下车，再搬木头");return}
     const drop=nearest(state.drops,2.2);
-    if(!state.driving&&!state.carrying&&drop){
+    if(!state.carrying&&drop){
       const {x,y,...wood}=drop;
       state.carrying=wood;cue("pickup"); state.drops.splice(state.drops.indexOf(drop),1);
       say("捡回木材 · 完整度 "+wood.integrity+"%");return;
@@ -218,7 +218,7 @@ export function createSim(layout,cue=()=>{}) {
       for(const a of [Math.PI/2,-Math.PI/2,.94,-.94,2.18,-2.18,0,Math.PI]){
         const x=truck.x+2.3*Math.cos(a+truck.yaw),y=truck.y+2.3*Math.sin(a+truck.yaw);
         if(canStand(x,y)&&truckAccess(x,y)){
-          cue("leave",state.ride);state.driving=false;state.x=x;state.y=y;say("下车了");return;
+          cue("leave",state.ride);state.driving=false;state.x=x;state.y=y;truck.speed=0;say("下车了");return;
         }
       }
       cue("deny"); say("车边太挤，挪一下车再下车");
@@ -256,6 +256,7 @@ export function createSim(layout,cue=()=>{}) {
       atMill&&loaded?"B 交货，领取金币和奖券":
       s.chase&&s.danger<=equipment[s.axe].range?"F 工具反击 · Q 牛仔招式":
       drop?"E 捡回木头":
+      shop==="V"?"B 查看车行展车 · 价格待定":
       shop?"B 进入"+nodes[shop].name+"选购":
       canLoad?"E 装车 · G 放下木头":
       s.carrying&&s.cargo.length>=s.capacity?"车已装满 · G 放下木头再上车":
@@ -283,7 +284,7 @@ export function createSim(layout,cue=()=>{}) {
     }
   }
   const step = (dt, controls = {}) => {
-    const {roars,snorts,impacts}=state;
+    const {impacts}=state;
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, .12);
     if(controls.reset){
       homeReset("回到木屋");
@@ -294,8 +295,9 @@ export function createSim(layout,cue=()=>{}) {
     state.yaw += Number(controls.turn) || 0;
     state.pitch = clamp(state.pitch + (Number(controls.pitch) || 0), -.75, .75);
     if (state.driving) {
+      const ride=rides[state.ride];
       const handling = vehicleHandling(state.cargo.length, Math.abs(state.truck.speed),{
-        emptyTopSpeed:[0,6,8,10,9,13,15][state.ride], maxLoad: state.capacity,
+        emptyTopSpeed:ride.speed, emptyLaunch:ride.launch, maxLoad:state.capacity,
       });
       if (!state.engineAlert) {
         if(state.cargo.length)pursuit.alarm(true);
@@ -310,7 +312,7 @@ export function createSim(layout,cue=()=>{}) {
       const brake=Math.abs(desired)<Math.abs(state.truck.speed)||state.truck.speed*desired<0;
       const limit=dt*(brake?15/(1+.18*state.cargo.length):handling.launch);
       state.truck.speed+=clamp(desired-state.truck.speed,-limit,limit);
-      const steering=(Number(controls.turn) || 0) * .7 + (Number(controls.right) || 0) * 1.45 * dt;
+      const steering=(Number(controls.turn) || 0) * .7 + (Number(controls.right) || 0) * ride.turn * dt;
       const old = { x: state.truck.x, y: state.truck.y };
       const rough = surface(state.truck.x, state.truck.y);
       const hitWall=!drive(state.truck.speed*dt,steering);
@@ -380,11 +382,6 @@ export function createSim(layout,cue=()=>{}) {
       [bee.x,bee.y]=bee.home;
     }
     pursuit.status();
-    if(state.roars>roars){
-      const b=nearest(bears,Infinity,b=>b.visible&&b.chasing);
-      if(b)cue("alert",{driving:state.driving,pan:.78*Math.sin(Math.atan2(b.y-state.y,b.x-state.x)-state.yaw)});
-    }
-    if(state.snorts>snorts)cue("windup");
     if(state.impacts>impacts){
       cue("counter",state.axe);
       state.repelTime=.72;

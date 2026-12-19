@@ -4,20 +4,64 @@ import scene from '../.work/package-stage/scene.json';
 import bytes from '../.work/package-stage/geometry.bin';
 
 // Typed views reference one embedded buffer. No vertex/color quantization.
-function attribute([offset, length, width, size, normalized]) {
-  const Type = width === 4 ? Float32Array : Uint16Array;
+function attribute([offset, length, width, size, normalized, uint32]) {
+  const Type = uint32 ? Uint32Array : width===4 ? Float32Array : width===2 ? Uint16Array : Uint8Array;
   return new T.BufferAttribute(new Type(bytes.buffer, bytes.byteOffset + offset, length), size, normalized);
 }
+
+async function restoreBear({nodes,clips,image},geometries){
+  const bitmap=new Image();
+  await new Promise((done,fail)=>{
+    bitmap.onload=done;
+    bitmap.onerror=()=>fail(new Error('Cannot decode embedded bear coat'));
+    bitmap.src=image;
+  });
+  const map=new T.Texture(bitmap);
+  map.colorSpace=T.SRGBColorSpace;
+  map.flipY=false;
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.needsUpdate=true;
+  const objects=nodes.map(data=>{
+    let o;
+    if(data.paint){
+      const {color,...params}=data.paint;
+      const material=new T.MeshStandardMaterial({...params,map,color:new T.Color().fromArray(color)});
+      o=new T.SkinnedMesh(geometries[data.geometry],material);
+    }else o=data.bone?new T.Bone():new T.Group();
+    o.name=data.name;
+    o.position.fromArray(data.position);
+    o.quaternion.fromArray(data.quaternion);
+    o.scale.fromArray(data.scale);
+    return o;
+  });
+  nodes.forEach((data,i)=>{
+    for(const child of data.children)objects[i].add(objects[child]);
+    if(data.joints){
+      const bones=data.joints.map(k=>objects[k]);
+      const inverses=data.inverses.map(a=>new T.Matrix4().fromArray(a));
+      objects[i].bind(new T.Skeleton(bones,inverses),new T.Matrix4().fromArray(data.bind));
+    }
+  });
+  objects[0].updateMatrixWorld(true);
+  const animations=clips.map(({name,duration,tracks})=>new T.AnimationClip(name,duration,
+    tracks.map(([target,type,times,values,interpolation])=>{
+      const Track=type==='quaternion'?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack;
+      return new Track(target,attribute(times).array,attribute(values).array,interpolation);
+    })));
+  return {scene:objects[0],animations};
+}
+
 export async function loadAssets() {
-  const material = new T.MeshStandardMaterial(scene.material);
+  const materials = scene.materials.map(spec => new T.MeshStandardMaterial(spec));
+  const geometries = scene.geometries.map(data => {
+    const geometry = new T.BufferGeometry();
+    for (const [key, spec] of Object.entries(data.attributes)) geometry.setAttribute(key, attribute(spec));
+    if (data.index) geometry.setIndex(attribute(data.index));
+    return geometry;
+  });
   function restore(data) {
-    let node;
-    if (data.attributes) {
-      const geometry = new T.BufferGeometry();
-      for (const [key, spec] of Object.entries(data.attributes)) geometry.setAttribute(key, attribute(spec));
-      if (data.index) geometry.setIndex(attribute(data.index));
-      node = new T.Mesh(geometry, material);
-    } else node = new T.Group();
+    const node = data.material === undefined ? new T.Group()
+      : new T.Mesh(geometries[data.geometry], materials[data.material]);
     node.name = data.name;
     node.userData = data.userData;
     node.position.fromArray(data.position);
@@ -26,5 +70,8 @@ export async function loadAssets() {
     for (const child of data.children) node.add(restore(child));
     return node;
   }
-  return {layout, model:restore(scene.root)};
+  const vehicles = {};
+  for (const [level, data] of Object.entries(scene.vehicles)) vehicles[level] = restore(data);
+  const bear=await restoreBear(scene.bear,geometries);
+  return {layout, model:restore(scene.root), vehicles, bear};
 }

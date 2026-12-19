@@ -18,17 +18,22 @@ const hopHeights={
   Home_Bucket:.26,Home_Clothesline:.12,Cargo_Rack_log:.48
 };
 // Half-width and endpoints of each vehicle's rounded longitudinal spine.
-const vehicles=[null,[.25,-.6,.6],[.27,-.58,.63],[.35,-.5,.5],[.59,-.58,.43],
-  [.93,-1.45,1.25],[1.03,-3.12,1.88]];
+const vehicles=[null,[.16,-.30,.30],[.27,-.58,.63],[.295,-.66,.61],[.704,-1,.56],
+  [.93,-1.45,1.25],[1.30,-6.69,2.93]];
+const probeRadius=max(...vehicles.slice(1).map(v=>v[0]));
+const semi=6;
 
 function segment(ax,ay,bx,by,r,label){
   const dx=bx-ax,dy=by-ay;
   return {ax,ay,dx,dy,inv:1/(dx*dx+dy*dy||1),r,label};
 }
+function along(x,y,line){
+  return max(0,min(1,((x-line.ax)*line.dx+(y-line.ay)*line.dy)*line.inv));
+}
 function lineContact(hit,x,y,r,line){
-  const {ax,ay,dx,dy,inv,tree}=line;
+  const {ax,ay,dx,dy,tree}=line;
   const radius=r+(tree?.cut?line.r*.88:line.r);
-  const t=max(0,min(1,((x-ax)*dx+(y-ay)*dy)*inv));
+  const t=along(x,y,line);
   const u=x-ax-t*dx,v=y-ay-t*dy,d=u*u+v*v;
   if(d>=radius*radius)return;
   const length=sqrt(d);
@@ -81,12 +86,12 @@ function buildings(layout,add){
 
 export function collisionMap(layout,standing,state){
   const cells=new Map(),roads=freight(layout);
-  // All dynamic probes have radius <=1.03 m. Expand cell assignment once
+  // Expand cell assignment once by the widest dynamic probe
   // so every query looks up just the bucket containing the probe centre.
   function insert(s,x0,y0,x1,y1){
     s.x0=x0;s.y0=y0;s.x1=x1;s.y1=y1;
-    for(let x=floor((x0-1.04)/4);x<=floor((x1+1.04)/4);x++){
-      for(let y=floor((y0-1.04)/4);y<=floor((y1+1.04)/4);y++){
+    for(let x=floor((x0-probeRadius)/4);x<=floor((x1+probeRadius)/4);x++){
+      for(let y=floor((y0-probeRadius)/4);y<=floor((y1+probeRadius)/4);y++){
         const key=x+y*128;
         if(!cells.has(key))cells.set(key,[]);
         cells.get(key).push(s);
@@ -136,7 +141,19 @@ export function collisionMap(layout,standing,state){
   }
   const width=layout.width??192,height=layout.height??128;
   const hit={depth:0,nx:0,ny:0,label:''};
-  const car=segment(0,0,0,0,0,'Truck'),animal=segment(0,0,0,0,.58,'Bear');
+  const car=segment(0,0,0,0,0,'Truck'),trailer=segment(0,0,0,0,0,'Trailer');
+  const animal=segment(0,0,0,0,.58,'Bear');
+
+  function placeSpine(line,yaw,lo,hi,r){
+    const c=cos(yaw),v=sin(yaw);
+    line.ax=state.truck.x+c*lo;line.ay=state.truck.y+v*lo;
+    line.dx=(hi-lo)*c;line.dy=(hi-lo)*v;line.inv=1/(hi-lo)**2;line.r=r;
+  }
+  function parkedSpines(){
+    const {ride,truck}=state,[r,lo,hi]=vehicles[ride];
+    placeSpine(car,truck.yaw,ride===semi?0:lo,hi,r);
+    if(ride===semi)placeSpine(trailer,truck.yaw-(truck.bend||0),lo,0,r);
+  }
 
   function contact(x,y,r,driver,player,ignoreTrees=false){
     hit.depth=0;hit.label='';
@@ -151,11 +168,9 @@ export function collisionMap(layout,standing,state){
       else lineContact(hit,x,y,r,s);
     }
     if(player){
-      const {truck}=state,[radius,lo,hi]=vehicles[state.ride];
-      const c=cos(truck.yaw),v=sin(truck.yaw);
-      car.ax=truck.x+c*lo;car.ay=truck.y+v*lo;car.dx=(hi-lo)*c;car.dy=(hi-lo)*v;
-      car.inv=1/(hi-lo)**2;car.r=radius;
+      parkedSpines();
       lineContact(hit,x,y,r,car);
+      if(state.ride===semi)lineContact(hit,x,y,r,trailer);
       for(const bear of state.bears){
         if(bear.visible===false)continue;
         animal.ax=bear.x;animal.ay=bear.y;
@@ -181,7 +196,19 @@ export function collisionMap(layout,standing,state){
     }
     return true;
   }
-  const truckAccess=(x,y)=>clearPath(state.truck,{x,y},foot);
+  function accessPoint(x,y){
+    if(state.ride!==semi)return state.truck;
+    parkedSpines();
+    const a=along(x,y,car),b=along(x,y,trailer);
+    const cx=car.ax+a*car.dx,cy=car.ay+a*car.dy;
+    const tx=trailer.ax+b*trailer.dx,ty=trailer.ay+b*trailer.dy;
+    return (cx-x)**2+(cy-y)**2<(tx-x)**2+(ty-y)**2?{x:cx,y:cy}:{x:tx,y:ty};
+  }
+  const truckAccess=(x,y)=>clearPath(accessPoint(x,y),{x,y},foot);
+  function nearTruck(r){
+    const p=accessPoint(state.x,state.y);
+    return hypot(p.x-state.x,p.y-state.y)<=r&&clearPath(p,state,foot);
+  }
   const obstructed=(a,b)=>!clearPath(a,b,.24);
   let lastSafe={x:state.x,y:state.y};
   function safeLanding(x,y){
@@ -235,8 +262,8 @@ export function collisionMap(layout,standing,state){
       if(player&&(state.air??0)<.04)lastSafe={x,y};
     }
   }
-  function canDrive(x,y,yaw){
-    const [r,lo,hi]=vehicles[state.ride],c=cos(yaw),v=sin(yaw);
+  function clearSpine(x,y,yaw,r,lo,hi){
+    const c=cos(yaw),v=sin(yaw);
     const intervals=ceil((hi-lo)/r);
     for(let i=0;i<=intervals;i++){
       const d=lo+(hi-lo)*i/intervals,px=x+c*d,py=y+v*d;
@@ -247,30 +274,52 @@ export function collisionMap(layout,standing,state){
     }
     return true;
   }
+  function canDrive(x,y,yaw,bend=state.truck.bend||0){
+    const [r,lo,hi]=vehicles[state.ride];
+    if(state.ride!==semi)return clearSpine(x,y,yaw,r,lo,hi);
+    return clearSpine(x,y,yaw,r,0,hi)&&clearSpine(x,y,yaw-bend,r,lo,0);
+  }
   function drive(amount,turn){
-    const car=state.truck;
+    const car=state.truck,articulated=state.ride===semi;
     const [,lo,hi]=vehicles[state.ride];
-    const n=max(1,ceil((abs(amount)+max(-lo,hi)*abs(turn))/step));
+    // The tail sweeps sideways as the drawbar straightens. Subdivide its
+    // motion too, so a large turn cannot skip a fence post.
+    const n=max(1,ceil(((articulated?2:1)*abs(amount)+max(-lo,hi)*abs(turn))/step));
     for(let i=0;i<n;i++){
-      if(turn&&canDrive(car.x,car.y,car.yaw+turn/n))car.yaw+=turn/n;
+      if(turn){
+        const yaw=car.yaw+turn/n;
+        const bend=articulated?max(-.88,min(.88,(car.bend||0)+turn/n)):0;
+        if(canDrive(car.x,car.y,yaw,bend)){
+          car.yaw=yaw;
+          if(articulated)car.bend=bend;
+        }
+      }
       if(!amount)continue;
       const x=car.x+cos(car.yaw)*amount/n,y=car.y+sin(car.yaw)*amount/n;
-      if(!canDrive(x,y,car.yaw)){
+      // Moving either way eases the trailer back into line over the
+      // distance from the hitch to the rear axles.
+      const angle=car.bend||0;
+      const bend=articulated?angle-sin(angle)*abs(amount/n/lo):0;
+      if(!canDrive(x,y,car.yaw,bend)){
         // A shallow scrape against a bridge rail should straighten the
-        // vehicle. Check each rotation and translation, never jump a post.
+        // vehicle. Check both the turn and the slide, including the trailer.
         const u=layout.nodes?.U;
         if(!u||abs(car.x-u.x)>15||abs(car.y-u.y)>7||abs(sin(car.yaw))>.48)return false;
         const straight=cos(car.yaw)<0?Math.PI:0;
-        const angle=Math.atan2(sin(straight-car.yaw),cos(straight-car.yaw));
-        const yaw=car.yaw+max(-.12,min(.12,angle));
+        const delta=Math.atan2(sin(straight-car.yaw),cos(straight-car.yaw));
+        const adjust=max(-.12,min(.12,delta)),yaw=car.yaw+adjust;
+        const swivel=articulated?max(-.88,min(.88,angle+adjust)):0;
+        const aligned=articulated?swivel-sin(swivel)*abs(amount/n/lo):0;
         const nx=car.x+cos(yaw)*amount/n;
-        if(!canDrive(car.x,car.y,yaw)||!canDrive(nx,car.y,yaw))return false;
+        if(!canDrive(car.x,car.y,yaw,swivel)||!canDrive(nx,car.y,yaw,aligned))return false;
         car.yaw=yaw;car.x=nx;
+        if(articulated)car.bend=aligned;
         continue;
       }
       car.x=x;car.y=y;
+      if(articulated)car.bend=bend;
     }
     return true;
   }
-  return {walk,drive,canStand,canDrive,truckAccess,obstructed,bearBlocked,recoverPlayer};
+  return {walk,drive,canStand,canDrive,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }

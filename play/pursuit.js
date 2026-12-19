@@ -3,7 +3,8 @@ const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const heading = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
 const point = (x,y) => ({x,y});
 const offset = (p,angle,d) => point(p.x+Math.cos(angle)*d,p.y+Math.sin(angle)*d);
-const profiles = {
+export const howlSeconds=.72, swipeRecovery=1.12;
+export const bearProfiles = {
   ranger: {speed:5.65, delay:.8, guard:3},
   heavy:  {speed:4.45, delay:1.1, guard:4},
   brush:  {speed:5.85, delay:.72, guard:2},
@@ -20,7 +21,7 @@ export const equipment = [
 ];
 
 export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
-  const profile=b=>profiles[b.kind]||profiles.ranger;
+  const profile=b=>bearProfiles[b.kind]||bearProfiles.ranger;
   function hide(b) {
     Object.assign(b,{
       visible:false, chasing:false, walking:false, x:b.homeX, y:b.homeY, yaw:0,
@@ -109,6 +110,11 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     }
     return candidates.sort((a,b)=>a.score-b.score)[0]?.pos;
   }
+  // Use the actual calling bear even when a closer one is already pursuing.
+  function call(b,name) {
+    cue(name,{kind:b.kind,id:b.id,driving:s.driving,distance:distance(s,b),
+      pan:.82*Math.sin(heading(s,b)-s.yaw)});
+  }
   function alarm(engine=false) {
     if(engine&&(!s.alerted||safe(s)))return false;
     s.alerted=true;
@@ -127,16 +133,18 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
       const pos=entry(b);
       if(!pos)break;
       hide(b);
-      Object.assign(b,pos,{visible:true,chasing:true,howl:.72,yaw:heading(pos,s),
+      Object.assign(b,pos,{visible:true,chasing:true,howl:howlSeconds,yaw:heading(pos,s),
         entry:pos,last:point(s.x,s.y)});
       s.chase=true;s.alarm=1.3;
       s.roars=(s.roars||0)+1;
+      call(b,"alert");
       say((engine?"引擎声惊动护林熊！":"伐木警报！")+b.name+"正在赶来");
       return true;
     }
     return false;
   }
   function repel(b,push,stun,retreat=true) {
+    if(stun>0)call(b,"bearHit");
     slide(b,heading(s,b),push);
     Object.assign(b,{windup:0,stun,howl:0,sprint:0,rest:5,hit:.3,walking:false,lost:0,path:[],cooldown:.5});
     if(retreat){b.chasing=false;b.retreat=4}
@@ -214,7 +222,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
         }
         b.windup=Math.max(0,b.windup-dt);
         if(b.windup===0){
-          b.cooldown=1.12;
+          b.cooldown=swipeRecovery;
           if(seen&&distance(b,s)<3.5&&!s.invulnerable){
             s.invulnerable=1.45;
             cue("hurt");s.hp--;s.truck.speed*=.38;
@@ -229,6 +237,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
         b.yaw=heading(b,s);
         b.windup=profile(b).delay;b.pouncing=b.sprint>0;b.sprint=0;
         s.snorts=(s.snorts||0)+1;
+        call(b,"windup");
         continue;
       }
       const goal=b.last||s;

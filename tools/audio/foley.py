@@ -138,8 +138,6 @@ def make(rate):
     phase=np.cumsum(f)/rate
     valve=np.tanh(3*np.sin(tau*phase))*(1+.44*np.sin(np.pi*phase))
     src=valve*(.75+.41*noise(t,86,790))+.52*noise(t,120,2700)
-    voice=band(src,94,350)+.87*band(src,550,960)+.34*band(src,1200,1920)
-    put('roar',np.tanh(voice*1.4)*np.interp(t,[0,.07,.24,.48,.71,.84,1.1],[0,.42,1,.78,.45,.34,0]))
     put('bark',band(src,380,1920)[:round(rate*.32)]*env(time(.32),.011,.067))
     t=time(2)
     x=sum((np.sin(tau*(f*t+.64*np.sin(m*tau*t)))+.4*np.sin(tau*(2*f*t+1.28*np.sin(m*tau*t))))*(.62+.3*np.sin(tau*e*t)) for f,m,e in [(227,4,6),(198,3,7),(256,5,4),(281,3,5)])
