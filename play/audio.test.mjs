@@ -49,7 +49,7 @@ test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥�
 test('每次砍树都发声，倒树与抬木只在最后一击触发，装车上车事件各一次',()=>{
   const {sim,s,events,ones}=probe();
   Object.assign(s,{x:38.8,y:75.46});
-  function press(key="strike"){sim.step(.1,{[key]:true});sim.step(.1);sim.step(.1);sim.step(.1)}
+  function press(key="strike"){sim.step(.05,{[key]:true});for(let i=0;i<15;i++)sim.step(.05)}
   press();press();press();
   assert.equal(events.filter(e=>e==='chop').length,3);
   assert.equal(ones.filter(e=>e[0]==='fell').length,1);
@@ -110,7 +110,7 @@ test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
   const {sim,s,ones}=probe();
   Object.assign(s,{x:38.8,y:75.46});
   for(let i=0;i<3;i++){
-    sim.step(.1,{strike:true});sim.step(.1);sim.step(.1);sim.step(.1);
+    sim.step(.05,{strike:true});for(let j=0;j<15;j++)sim.step(.05);
   }
   const b=s.bears.find(actor=>actor.visible);
   assert.ok(b);

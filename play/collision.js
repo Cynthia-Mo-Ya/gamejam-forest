@@ -10,12 +10,28 @@ import {denObstacles} from './den.js';
 
 const {abs,cos,sin,min,max,sqrt,ceil,hypot,floor}=Math;
 const step=.17,foot=.34;
-// A jump is deliberately useful in the woods.  These are ankle-high props,
-// not an invisible wall from the broad collision grid.  Trees, rails, bridge
-// hardware and buildings are deliberately absent from this list.
+// A jump is deliberately useful in the woods.  Values are the actual top
+// height above the walking surface in metres.  The movement solver keeps low
+// rails solid while grounded, then lets the player clear them when their feet
+// are over the top.  Cars, bears and all high walls continue to use the full
+// horizontal footprint.
 const hopHeights={
   River_Cobbles:.30,Stump:.46,Road_Reflector:.18,Road_Flag:.18,
-  Home_Bucket:.26,Home_Clothesline:.12,Cargo_Rack_log:.48
+  Home_Bucket:.26,Home_Clothesline:.12,Cargo_Rack_log:.48,
+  // Wood fence posts are 1.57 m tall and their upper rail is 1.12 m. The
+  // margin keeps an ordinary jump from snagging on an invisible cap.
+  Home_Fences:1.10,Home_FencePost:1.58,
+  // Mountain rails have a 1.72 m post top. A small ground/foot clearance
+  // makes the 1.72 m carried-log jump reliably clear the rail at its apex.
+  // Road traffic collision stays unchanged.
+  Guardrail:1.62,
+  // Bridge contact shapes correspond to the actual rail timber, rods and
+  // anchoring hardware. Tall supports still have to be walked around.
+  Bridge_Foot_Rail:1.12,Bridge_Foot_Anchor:.48,
+  Bridge_Freight_Rail:1.06,
+  // The unloading rack is intentionally a small physical hurdle, so it can
+  // be crossed only while jumping and still protects the parked timber.
+  Cargo_Yard_RackRail:.34,Cargo_Yard_RackPost:.82
 };
 // Half-width and endpoints of each vehicle's rounded longitudinal spine.
 const vehicles=[null,[.16,-.30,.30],[.27,-.58,.63],[.295,-.66,.61],[.704,-1,.56],

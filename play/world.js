@@ -167,7 +167,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
         trunks[i].visible=hypot(s.x-tree.x,s.y-tree.y)<58;
       }else{
         if(trunks[i]){o.position.copy(trunks[i].position);scene.remove(trunks[i]);trunks[i]=null}
-        if(s.swing&&s.swingTree===i)o.rotation.z=sin(s.swing*24)*.037;
+        o.rotation.z=s.swing&&s.swingTree===i?sin(s.swing*24)*.037:0;
       }
     });
     chips.update(dt);
@@ -227,43 +227,61 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
       const timber=log(s.carrying.kind);held.add(timber);
       const carried=timber.clone();carried.traverse(o=>{o.castShadow=false});ghost.add(carried);
     }
-    held.visible=Boolean(s.carrying)&&people.visible;
+    const carryingPose=!!s.carrying&&!s.swing;
+    held.visible=carryingPose&&people.visible;
     if(held.visible){
       player.grip.getWorldPosition(held.position);
       held.position.y+=.19;
     }
     held.rotation.set(0,-s.yaw,.085+bob*.025,"YXZ");
-    ghost.visible=!!s.carrying&&!third&&!s.driving&&!s.mapOpen;
-    const swing=sin(Math.min(1,(s.swing||0)/.32)*PI);
+    ghost.visible=carryingPose&&!third&&!s.driving&&!s.mapOpen;
+    // Simulation owns the timer. Render the same normalized timeline for every
+    // tool so slow tools visibly prepare before the .45 contact and fast ones
+    // keep their compact, punchy motion.
+    const swingDuration=Math.max(.01,Number(s.swingDuration)||.32);
+    const cutPhase=s.swing>0?Math.max(0,Math.min(1,1-s.swing/swingDuration)):0;
+    const swing=sin(Math.PI*cutPhase);
+    const contact=Math.exp(-Math.pow((cutPhase-.45)/.13,2));
+    const level=Math.max(1,Math.min(6,s.axe||1));
     const usingTool=s.toolTime>0||s.canCut&&!s.chase;
     toolLift+=((usingTool?1:0)-toolLift)*(1-Math.exp(-dt*(usingTool?21:7)));
-    // The grip's local Z faces back. Pitch forward as the wrist turns.
+    const side=[0,.018,.012,.015,-.018,.025,-.012][level];
+    const reach=[0,.02,.11,.06,.13,.19,.17][level];
+    // Keep every grip attached to Doudou's animated RightGrip socket.
+    const wrist=[0,1.38,1.68,.86+.22*sin(cutPhase*PI*3),.96+.1*sin(cutPhase*PI*16),1.08,.85][level];
     weapon.position.set(0,0,0);
-    weapon.rotation.set(-1.16-1.38*swing,.26+.16*swing,.22,'YXZ');
-    weapon.visible=!s.driving&&!s.carrying&&toolLift>.28&&!s.repelTime;
+    weapon.rotation.set(-1.16-wrist*swing,.26+.16*swing,.22,'YXZ');
+    weapon.visible=!s.driving&&!carryingPose&&toolLift>.28&&!s.repelTime;
     weapon.scale.setScalar(.69);
-    weapon.children[0].userData.swing?.(swing);
-    if(!s.driving&&s.axe===1){
-      // Follow the centre of the moving handle, not the gap between the loops.
-      const angle=-(1-swing)*.34;
+    weapon.children[0].userData.pose(cutPhase);
+    if(!s.driving&&level===1){
+      const angle=-(.35-.62*sin(PI*Math.min(1,cutPhase/.9)));
       weapon.position.set(-.083*cos(angle)+.153*sin(angle),.19-.083*sin(angle)-.153*cos(angle),-.026)
         .multiplyScalar(-weapon.scale.x).applyQuaternion(weapon.quaternion);
     }
-    base.children[0].userData.swing?.(swing);
-    base.visible=!third&&!s.repelTime&&!s.carrying&&!s.driving&&!s.mapOpen&&toolLift>.015;
-    base.position.set(Math.min(.49,camera.aspect*.337)-.255*swing,-.343+.126*swing+bob*.016-.78*(1-toolLift),-.684-.16*swing);
-    base.rotation.set(-.39-swing*.87-.14*s.air,.08,.19+swing*.87);
+    base.children[0].userData.pose(cutPhase);
+    base.visible=!third&&!s.repelTime&&!carryingPose&&!s.driving&&!s.mapOpen&&toolLift>.015;
+    base.position.set(Math.min(.49,camera.aspect*.337)-.255*swing+side,-.343+.126*swing+bob*.016-.78*(1-toolLift),-.684-.16*swing-reach*contact);
+    if(level===2)base.rotation.set(-.82+1.44*contact-.14*s.air,.08,.33-.31*swing);
+    else if(level===3)base.rotation.set(-.25-.25*swing-.14*s.air,.08,.30+.18*sin(cutPhase*PI*3.15));
+    else if(level===4)base.rotation.set(-.30-.32*swing-.14*s.air,.08,.24+.09*sin(cutPhase*PI*16));
+    else if(level===5)base.rotation.set(-.20-.45*swing-.14*s.air,.08,.16+.23*swing);
+    else if(level===6)base.rotation.set(-.15-.36*swing-.14*s.air,.08,.10+.28*swing);
+    else base.rotation.set(-.39-swing*.72-.14*s.air,.08,.19+swing*.58);
     if(s.running){base.position.x+=.043*bob;base.position.y-=.045; base.rotation.z+=.11*bob}
     if(s.air)base.position.y-=.007*s.vertical;
-    const back=far*(s.driving?12.6:4.7),lift=far*(s.driving?7.2:3.15);
+    const lookYaw=s.yaw+(s.driving?s.viewYaw||0:0),vx=cos(lookYaw),vz=sin(lookYaw);
+    const orbitPitch=third?(s.pitch||0):0;
+    const back=far*(s.driving?12.6:4.7)*(1+.47*orbitPitch);
+    const lift=far*(s.driving?7.2:3.15)*(1-.87*orbitPitch);
     const eye=z+(s.driving?1.96:1.68+bob*(s.running?.061:.033)-.22*lunge);
     const pitch=(s.pitch||0)+(s.driving?roadPitch*.53-.09:0);
-    camera.position.set(dx-back*c,eye+lift,dz-back*v);
+    camera.position.set(dx-back*vx,eye+lift,dz-back*vz);
     if(s.driving&&third){
       // Raise the boom when the player backs up a slope.
-      camera.position.y=Math.max(camera.position.y,g(s.x-back*c,s.y-back*v)+4.5);
+      camera.position.y=Math.max(camera.position.y,g(s.x-back*vx,s.y-back*vz)+4.5);
     }
-    aim.set(dx+c*4,eye+Math.tan(pitch)*4*(1-far)-far,dz+v*4);
+    aim.set(dx+vx*4,eye+Math.tan(pitch)*4*(1-far)-far+orbitPitch*1.3,dz+vz*4);
     // Open the horizon a little while looking for a distant column. Do
     // not turn toward it: steering and route choice stay with the player.
     const checking=s.driving&&third&&s.beacon&&hypot(s.beacon.x-s.x,s.beacon.y-s.y)>30;
@@ -274,7 +292,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
       const boom=2.9*far,clamp=T.MathUtils.clamp;
       camera.position.set(clamp(s.x-boom*c,west+.4,east-.4)-96,
         Math.min(eye+.62*far,g(s.x,s.y)+2.6),clamp(s.y-boom*v,north+.4,south-.4)-64);
-      aim.set(dx+c*(1-far),eye-.77*far,dz+v*(1-far));
+      aim.set(dx+c*(1-far),eye-.77*far+orbitPitch,dz+v*(1-far));
     }
     camera.lookAt(aim);
     if(!third&&!s.driving)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
@@ -282,8 +300,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
       // Fade nearby trees out of the tilted tracking camera's sight line.
       trees.forEach((o,i)=>{
         if(!o||s.trees[i].cut)return;
-        const q=out.copy(o.position).sub(people.position),along=-q.x*c-q.z*v;
-        if(along>0&&along<back+2&&Math.abs(q.x*v-q.z*c)<2.15)o.visible=false;
+        const q=out.copy(o.position).sub(people.position),along=-q.x*vx-q.z*vz;
+        if(along>0&&along<back+2&&Math.abs(q.x*vz-q.z*vx)<2.15)o.visible=false;
       });
     }
     if(preview){
@@ -297,7 +315,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
     updateInteriors(camera);
     updateRoadside(camera);
     prepareForest(camera);
-    showPaper(s.mapOpen,dt,t,camera.aspect);
+    if(showPaper(s.mapOpen,dt,t,camera.aspect)){base.visible=false;ghost.visible=false}
     renderer.render(scene,camera);
   }
   draw.photo=vehiclePhotos(renderer,vehicles);

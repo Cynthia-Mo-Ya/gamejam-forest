@@ -3,7 +3,9 @@ const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const heading = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
 const point = (x,y) => ({x,y});
 const offset = (p,angle,d) => point(p.x+Math.cos(angle)*d,p.y+Math.sin(angle)*d);
-export const howlSeconds=.72, swipeRecovery=1.12;
+// A warning needs time to be understood. The ranger is visible at the edge
+// of the forest, roars for a beat, and only then starts covering ground.
+export const howlSeconds=1.12, swipeRecovery=1.12;
 export const bearProfiles = {
   ranger: {speed:5.65, delay:.8},
   heavy:  {speed:4.45, delay:1.1},
@@ -16,7 +18,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     Object.assign(b,{
       visible:false, chasing:false, walking:false, x:b.homeX, y:b.homeY, yaw:0,
       stun:0, windup:0, lost:0, cooldown:0, retreat:0, hit:0, howl:0, distract:0,
-      dogCalled:false,path:[],
+      dogCalled:false,approaching:false,acquiring:false,acquireTime:0,bumps:0,path:[],
       repath:0, sprint:0, rest:5,
     });
   }
@@ -24,7 +26,10 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
   function reset() {
     trail.length=0;
     s.bears.forEach(hide);
-    Object.assign(s,{chase:false,alerted:false,danger:Infinity,windup:0,invulnerable:0,alarm:0});
+    Object.assign(s,{
+      chase:false,alerted:false,danger:Infinity,windup:0,invulnerable:0,alarm:0,
+      approachTime:0,approachDistance:Infinity,approachDirection:0,approachName:""
+    });
   }
   reset();
   // All displacement, including recoil, respects trunks, buildings and water.
@@ -89,15 +94,25 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     if(distance(b,next)<.15)b.path.shift();
   }
   function entry(b) {
-    // Pick a clear side or rear approach. Prefer the bear's own side of the forest.
+    // The first ranger is placed beyond the immediate play space. Keep it in
+    // front or at a readable side of the player, never just behind their back.
+    // It must still have a real walkable line to the player after the roar.
     const candidates=[];
-    for(const radius of [18,21,15])for(let i=0;i<24;i++){
-      const angle=2*Math.PI*i/24;
+    for(const radius of [28,25,31,24,20,18])for(let i=0;i<28;i++){
+      // A forward arc gives a readable arrival even at a map edge. The
+      // endpoints allow a side entry when the player faces the boundary.
+      const angle=s.yaw+(-.46+.92*i/27)*Math.PI;
       const pos=offset(s,angle,radius);
       if(blocked(pos.x,pos.y,false,true)||s.bears.some(other=>other.visible&&distance(pos,other)<5))continue;
-      const behind=Math.cos(angle-s.yaw)<-.16;
+      // Never introduce a ranger directly inside a hive trigger. Bees can
+      // still interrupt the approach if the player leads it under a branch.
+      if(s.bees?.some(h=>distance(h,pos)<3.2))continue;
       if(!clear(pos,s,true))continue;
-      candidates.push({pos,score:(behind?0:22)+(s.driving?9*(1+Math.cos(angle-s.yaw)):0)+(clear(pos,s)?0:13)+Math.abs(18-radius)+distance(b,pos)*.12});
+      const view=Math.cos(angle-s.yaw);
+      // A tree-clear sightline is best. A blocked line is still valid because
+      // the ranger can walk around the tree to the audible chop location.
+      const sight=clear(pos,s);
+      candidates.push({pos,score:(radius<24?90:0)+18*(1-view)+Math.abs(27-radius)+distance(b,pos)*.12+(sight?-35:0)});
     }
     return candidates.sort((a,b)=>a.score-b.score)[0]?.pos;
   }
@@ -114,7 +129,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     if(active.length && (engine||s.alarm>0))return false;
     const reserves=s.bears.filter(b=>!b.visible).sort((a,b)=>distance(s,a)-distance(s,b));
     if(engine&&!reserves.length&&!active.length){
-      const returning=s.bears.filter(b=>b.visible&&!b.chasing).sort((a,b)=>distance(a,s)-distance(b,s))[0];
+      const returning=s.bears.filter(b=>b.visible&&!b.chasing&&!b.stun).sort((a,b)=>distance(a,s)-distance(b,s))[0];
       if(returning){
         Object.assign(returning,{chasing:true,retreat:0,last:point(s.x,s.y),lost:0});
         s.chase=true;
@@ -125,8 +140,12 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
       if(!pos)break;
       hide(b);
       Object.assign(b,pos,{visible:true,chasing:true,howl:howlSeconds,yaw:heading(pos,s),
-        entry:pos,last:point(s.x,s.y)});
+        entry:pos,last:point(s.x,s.y),approaching:true,acquiring:true,acquireTime:8.5});
       s.chase=true;s.alarm=1.3;
+      s.approachTime=howlSeconds;
+      s.approachDistance=distance(pos,s);
+      s.approachDirection=heading(s,pos);
+      s.approachName=b.name;
       s.roars=(s.roars||0)+1;
       call(b,"alert");
       say((engine?"引擎声惊动护林熊！":"伐木警报！")+b.name+"正在赶来");
@@ -134,17 +153,16 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     }
     return false;
   }
-  // Jeans and pets control spacing.  A bear is never damaged, defeated or
-  // removed from play here.  Once the stun ends it can pick up the chase,
-  // giving the player a short window to escape instead of a free kill.
+  // A regular bump only buys space. The third bump ends this pursuit.
   function repel(b,push,stun) {
     if(stun>0)call(b,"bearHit");
     slide(b,heading(s,b),push);
     Object.assign(b,{windup:0,stun:Math.max(0,stun),howl:0,sprint:0,rest:5,walking:false,lost:0,path:[],cooldown:.72});
   }
   function withdraw(b) {
-    repel(b,0,0);
-    b.chasing=false;b.retreat=4;
+    // Leaving pursuit must preserve the stagger that ended it.
+    Object.assign(b,{chasing:false,windup:0,howl:0,sprint:0,walking:false,
+      retreat:4,acquiring:false,acquireTime:0,lost:0,path:[]});
   }
   // A hive is an environmental escape route.  Stung rangers are not harmed,
   // they become disoriented, stop the chase and head back to their den.
@@ -164,6 +182,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
       trail.push(point(s.x,s.y));
       if(trail.length>48)trail.shift();
     }
+    s.approachTime=0;s.approachDistance=Infinity;s.approachName="";
     for(const b of s.bears) {
       if(!b.visible)continue;
       if(b.chasing&&b.entry&&safe(s)&&(s.driving||!safe(b.entry))){
@@ -171,6 +190,15 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
       }
       b.walking=false;
       for(const k of ["hit","stun","cooldown","howl","repath","distract"])b[k]=Math.max(0,b[k]-dt);
+      if(b.howl>0){
+        b.approaching=true;
+        if(b.chasing&&b.howl>s.approachTime){
+          s.approachTime=b.howl;
+          s.approachDistance=distance(b,s);
+          s.approachDirection=heading(s,b);
+          s.approachName=b.name;
+        }
+      }else b.approaching=false;
       if(b.stun||b.howl)continue;
       if(!b.chasing) {
         b.retreat-=dt;
@@ -182,6 +210,27 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
       }
       const d=distance(b,s);
       const seen=(hauling||d<26) && clear(b,s);
+      // A tree can hide the initial spawn from both sides. First navigate to
+      // the audible chop location. Once sight has been established, the
+      // normal lost timer resumes, so circling a trunk still breaks pursuit.
+      if(b.acquiring){
+        // A single distant gap in the trees is not enough to call this a
+        // sighting. Finish the run to the sound's local clearing first.
+        if(seen&&d<8){
+          b.acquiring=false;b.acquireTime=0;b.last=point(s.x,s.y);b.lost=0;
+        }else{
+          b.acquireTime=Math.max(0,b.acquireTime-dt);
+          const nearSound=distance(b,b.last)<2.2;
+          if(!nearSound&&b.acquireTime>0){
+            b.walking=true;
+            // This is the initial audible charge, so even the heavy ranger
+            // runs at a legible but decisive pace through the forest.
+            moveTo(b,b.last,Math.max(profile(b).speed,6.35),dt,false);
+            continue;
+          }
+          b.acquiring=false;b.lost=0;
+        }
+      }
       if(seen){b.last=point(s.x,s.y);b.lost=0}
       else if(hauling){
         b.lost=0;
@@ -263,5 +312,5 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     }
     s.chase=s.danger<Infinity;
   }
-  return {alarm,repel,beeDistraction,tick,reset,status};
+  return {alarm,repel,withdraw,beeDistraction,tick,reset,status};
 }

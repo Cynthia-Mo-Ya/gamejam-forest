@@ -19,7 +19,7 @@ export function logger({scene:root,animations}){
   const denim=denimEffects(root);
   let active;
   function animate(dt,s,speed){
-    const poses=s.carrying?loaded:clips;
+    const poses=s.carrying&&!s.swing?loaded:clips;
     let action,phase;
     if(s.driving)action=poses.Idle;
     else if(s.repelTime>0){
@@ -27,11 +27,17 @@ export function logger({scene:root,animations}){
       phase=1-s.repelTime/.72;
     }else if(s.swing>0){
       action=poses.Chop;
-      phase=1-s.swing/.32;
+      const p=1-s.swing/(s.swingDuration||.32);
+      // Retiming the rig keeps the shoulder, grip and moving jaws in sync.
+      const arc=p<.45?p/.9:.5+(p-.45)/1.1;
+      if(s.axe===3)phase=.48-.21*Math.sin(3*Math.PI*p);
+      else if(s.axe===4)phase=.48-.07*Math.sin(16*Math.PI*p);
+      else if(s.axe===5||s.axe===6)phase=p<.45?.5*(p/.45)**3:arc;
+      else phase=arc;
     }else if(s.air>0){
       action=poses.Jump;
       // Vertical velocity reaches zero at the apex, including loaded jumps.
-      phase=.5-.5*s.vertical/(s.carrying ? 6.65 : 7.65);
+      phase=.5-.5*s.vertical/(s.jumpVelocity||(s.carrying?8.7:9.4));
     }else if(speed>.02)action=s.running?poses.Run:poses.Walk;
     else action=poses.Idle;
     if(active!==action){

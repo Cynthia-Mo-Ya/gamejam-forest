@@ -18,7 +18,7 @@ export function createAudio(layout,mix=createMixer()){
   function ui(name,level,pitch=1,delay=0){play(name,level,pitch,0,delay,'ui')}
   let nextBird=1.6,elapsed=0,lastCrash=-1,lastDeny=-1;
   let gait=.96,side=1,wasWet=false,lastSpeed=0,braking=false;
-  let cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false;
+  let cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,roarDuck=0;
   const bearSteps=new Map();
 
   function cue(name,value){
@@ -65,9 +65,12 @@ export function createAudio(layout,mix=createMixer()){
       case 'windup':
       case 'bearHit': {
         const {kind,id,distance,pan,driving}=value;
-        const [event,gain,delay]=name==='alert'?['Roar',driving?.28:.36,0]:
+        // The first roar briefly clears room in the mix. It remains located
+        // in the distant forest, while an imminent paw warning stays closer.
+        const [event,gain,delay]=name==='alert'?['Roar',driving?.58:.72,0]:
           name==='windup'?['Warn',.34,0]:['Hit',.29,.05];
-        const attenuation=1/(1+.044*max(0,distance-4));
+        const attenuation=name==='alert'?1/(1+.022*max(0,distance-4)):1/(1+.044*max(0,distance-4));
+        if(name==='alert')roarDuck=1.15;
         play('bear'+event+'_'+kind,gain*attenuation,variation(.032),pan,delay,'sfx','guardian:'+id);
         break;
       }
@@ -149,6 +152,11 @@ export function createAudio(layout,mix=createMixer()){
 
   function update(s,c,dt,dist){
     elapsed+=dt;
+    roarDuck=max(0,roarDuck-dt);
+    // The compressor catches peaks. This small bus dip makes the arrival roar
+    // intelligible without permanently muting engine or forest feedback.
+    mix.volume('ambience',menu?.28:roarDuck>.01?.48:1);
+    mix.volume('vehicle',roarDuck>.01?.68:1);
     const dx=riverX(layout,s.y)-s.x;
     const room=buildings.some(h=>h.contains(s.x,s.y));
     const cave=abs(s.x-den.x)<4.6&&s.y<den.y+3.85&&s.y>den.y-4;

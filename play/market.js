@@ -1,6 +1,7 @@
+import {catalog} from './harvest.js';
 import {fleet} from './fleet.js';
 const gear = {
-  L:[["园艺剪","轻手轻脚，适合白桦林",0],["短柄斧","两次劈开白桦",8],["手锯","快速锯断树干",16],["油锯","大功率高速切割",28],["机械臂","强力拆木",42],["能量手套","蓄力一击",68]],
+  L:catalog,
   I:[["弹力牛仔裤","屁股顶开一只熊",0],["夹击牛仔裤","夹住一只熊，晕 3.4 秒",10],["回旋牛仔裤","转圈弹开附近的熊",18],["臭气牛仔裤","放屁晕住周围的熊",22]],
   Y:[["花猫","轻声伐木",6,"cat"],["牧羊犬","用叫声引开熊",12,"dog"],["小浣熊","替你护货",14,"raccoon"],["河狸","帮你咬断树干",10,"beaver"]]
 };
@@ -38,7 +39,7 @@ export function createMarket(s,layout,cue=()=>{},photo) {
       return;
     }
     const cards=key==='Z'?[['免费奖券','卖木后赠送 · 抽一次'],['交一根木材','消耗木材，抽一次']]:gear[key];
-    menu.append(el('footer',note||(key==='Z'?'每次必得金币或护木绑带 · 只用局内物品':'点选购买并装备，已拥有的物品可以免费切换')));
+    menu.append(el('footer',note||(key==='Z'?'每次必得金币或护木绑带 · 只用局内物品':key==='L'?'以白桦为准 · 进红区先停手，噪声满格会引来熊':'点选购买并装备，已拥有的物品可以免费切换')));
     cards.forEach(([title,desc,price,kind],i)=>{
       const value=kind||i+1, mine=owned[key]?.includes(value);
       const active=s[slot[key]]===value, btn=document.createElement('button');

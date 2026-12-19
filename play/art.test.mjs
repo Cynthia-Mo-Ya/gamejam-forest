@@ -1,3 +1,4 @@
+import {batchRigid} from "./batch.js";
 import {buriedTrees} from "./cliffs.js";
 import {stumpFrom} from "./timber.js";
 import {createSim} from "./sim.js";
@@ -196,4 +197,19 @@ test("公路木护栏按碰撞线布置，收木场棚与路旁占地对齐",()=
   assert.equal(mill.position.z+64,site.y);
   const bounds=new T.Box3().setFromObject(mill);
   assert.ok(bounds.min.x+96>layout.nodes.T.x+7);
+});
+
+test("六件合批后的手持工具都能从预备、接触到收势，节点和缩放有效",()=>{
+  for(let i=1;i<=6;i++){
+    const object=batchRigid(tool(i));
+    const samples=[0,.22,.45,.73,1].map(p=>{
+      object.userData.pose(p);
+      object.updateMatrixWorld(true);
+      const data=[];
+      object.traverse(n=>{if(n.isMesh)data.push(...n.matrixWorld.elements)});
+      assert.ok(data.length&&data.every(Number.isFinite));
+      return data;
+    });
+    assert.notDeepEqual(samples[0],samples[2]);
+  }
 });

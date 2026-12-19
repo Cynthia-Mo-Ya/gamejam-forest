@@ -1,6 +1,6 @@
 # 响木谷 · 盘山追逐
 
-[关卡结构图](map.png) · [透明手绘底图](trace.png) · [可编辑分层地图](map.svg) · [路线与操作说明](field-guide.pdf) · [单机试玩](../README.md)
+[实机工作分区](zones.png) · [无标注俯视底图](overhead.png) · [关卡结构图](map.png) · [透明手绘底图](trace.png) · [可编辑分层地图](map.svg) · [路线与操作说明](field-guide.pdf) · [单机试玩](../README.md)
 
 ## 关卡结构
 

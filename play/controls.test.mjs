@@ -23,7 +23,7 @@ test("木屋直行能出门，按住跑比走快，斜跑不额外加速，跳�
     sim.step(.05,{jump:i===4});
     peak=Math.max(s.air,peak);
   }
-  assert.ok(peak>1.1&&peak<1.4);
+  assert.ok(peak>1.95&&peak<2.05);
   assert.equal(s.air,0);assert.equal(s.vertical,0);
 });
 
@@ -48,7 +48,9 @@ test("只有挥工具会砍树，牛仔招式和木材键不会触发砍伐",()=
   Object.assign(s,{x:tree.x-1.5,y:tree.y,yaw:0});
   step(.1,{wood:true});step(.1,{attack:true});step(.12);step(.12);
   assert.equal(tree.hits,0);
-  step(.1,{strike:true});assert.equal(tree.hits,1);
+  for(let n=0;n<5;n++)step(.1);
+  step(.1,{strike:true});assert.equal(tree.hits,0);
+  step(.12);step(.12);assert.equal(tree.hits,1);
 });
 
 test("光柱手动触发，固定指向交货点，转弯不跟随，七秒后消失",()=>{
@@ -72,5 +74,53 @@ test("小卡车斜擦货桥边缘后仍能出桥，反向倒车也能退出",()=
     for(let i=0;i<60;i++)assert.ok(field.drive(.4*sign,0),"卡在 "+s.truck.x+","+s.truck.y);
     assert.ok(sign*(s.truck.x-194)>12);
     assert.ok(s.truck.y<57.1);
+  }
+});
+
+test("鼠标环视跟随步行，开车左右看不会转动车头，停车观察与行驶回正",()=>{
+  const {state:s,step}=createSim(layout);
+  const yaw=s.yaw;
+  step(.04,{look:.37,pitch:.18});
+  assert.equal(s.yaw,yaw+.37);assert.equal(s.pitch,.18);
+  Object.assign(s,{x:39,y:82.4});step(.04,{board:true});
+  const forward=s.truck.yaw;
+  step(.05,{look:1.1,pitch:-.21});
+  assert.ok(Math.abs(s.viewYaw-1.1)<.001&&s.pitch<0&&s.thirdPerson);
+  for(let i=0;i<35;i++)step(.05);
+  assert.ok(Math.abs(s.viewYaw-1.1)<.001);
+  for(let i=0;i<25;i++)step(.05,{forward:1});
+  assert.ok(s.viewYaw<.04);assert.equal(s.truck.yaw,forward);
+});
+test("真实起跳越过木屋北栏，落地可行走，扛木亦能跳",()=>{
+  for(const carrying of [null,log]){
+    const {state:s,step,canWalk}=createSim(layout);
+    Object.assign(s,{x:20,y:82.4,yaw:-Math.PI/2,carrying});
+    for(let i=0;i<26;i++)step(.04,{forward:1,jump:i===0});
+    assert.ok(s.y<80.5&&s.air===0&&canWalk(s.x,s.y),JSON.stringify([s.y,s.air]));
+  }
+});
+test("同一只熊三次被牛仔招式命中会眩晕退场，空放无效，开车不会立即召回",()=>{
+  for(const jeans of [1,2,3,4]){
+    const {state:s,step}=createSim({...layout,trees:[],encounters:[]});
+    const bear=s.bears[0];
+    Object.assign(s,{x:80,y:70,yaw:0,jeans,chase:true,alerted:true});
+    Object.assign(bear,{x:88,y:70,visible:true,chasing:true,entry:{x:99,y:70}});
+    step(.04,{attack:true});assert.equal(bear.bumps,0);
+    let hit=0;
+    for(let frame=0;frame<400&&s.chase;frame++){
+      const bump=s.danger<2.63&&s.denimReady===0;
+      step(.04,{attack:bump});
+      if(bump){
+        hit++;
+        assert.equal(bear.bumps,hit);
+        if(hit<3)assert.ok(s.chase);
+      }
+    }
+    assert.equal(hit,3,"jeans "+jeans);
+    assert.ok(!s.alerted&&!bear.chasing&&bear.visible&&bear.stun>4.8&&s.hp===3&&!s.chase);
+    Object.assign(s,{x:39,y:82.3,cargo:[log]});step(.1,{board:true});
+    assert.ok(s.driving&&!s.chase);
+    for(let i=0;i<110;i++)step(.1);
+    assert.ok(!bear.visible&&bear.bumps===0&&!s.chase);
   }
 });

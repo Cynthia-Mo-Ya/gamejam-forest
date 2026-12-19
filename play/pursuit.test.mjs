@@ -7,7 +7,7 @@ import {freight} from "./routes.js";
 const layout=await loadValleyLayout();
 const wait=(sim,seconds)=>{for(let i=0;i<Math.round(seconds*20);i++)sim.step(.05)};
 function swing(sim){
-  sim.step(.05,{strike:true});wait(sim,.25);
+  sim.step(.05,{strike:true});wait(sim,.75);
 }
 function clearing(){
   const sim=createSim({...layout,trees:[{kind:"birch",x:82,y:70,grove:"A"}]});
@@ -28,14 +28,23 @@ test("开局探林或空车都无熊，慢砍不触发警报，木材可放下�
   sim.step(.05,{board:true});wait(sim,4);
   assert.ok(s.driving&&!s.bears.some(b=>b.visible));
 });
-test("噪声满先吼叫再从远处接近，拉开距离会清警报",()=>{
+test("噪声满先吼叫再从前侧远处接近，拉开距离会清警报",()=>{
   const sim=clearing(),s=sim.state;
   swing(sim);swing(sim);assert.equal(s.roars,0);
-  swing(sim);assert.equal(s.roars,1);
-  assert.ok(s.chase&&s.danger>=15);
-  wait(sim,2);assert.ok(s.danger<15&&s.danger>3);
-  s.x+=40;
-  wait(sim,5);assert.ok(!s.chase&&!s.bears.some(b=>b.visible));
+  // The third cut lands part-way through its full tool cycle. Inspect the
+  // arrival immediately instead of spending its whole readable roar here.
+  sim.step(.05,{strike:true});wait(sim,.36);assert.equal(s.roars,1);
+  const b=s.bears.find(b=>b.visible);
+  assert.ok(s.chase&&s.danger>=24);
+  assert.ok(b.howl>.9,"first roar leaves a readable reaction window");
+  assert.ok(Math.cos(Math.atan2(b.y-s.y,b.x-s.x)-s.yaw)>-.82,"arrival is never behind the player");
+  const start={x:b.x,y:b.y},startDistance=s.danger;
+  wait(sim,.8);assert.deepEqual({x:b.x,y:b.y},start,"bear does not move during the first roar");
+  wait(sim,2);assert.ok(s.danger<startDistance-3&&s.danger>3,"the ranger closes distance only after the roar");
+  s.x+=100;
+  // Lost pursuit walks back to its entry before hiding. The longer initial
+  // warning means this full exit is intentionally a little later.
+  wait(sim,8);assert.ok(!s.chase&&!s.bears.some(b=>b.visible));
   assert.equal(s.hp,3);
 });
 function closePursuit({air=0,dodge=0}={}){

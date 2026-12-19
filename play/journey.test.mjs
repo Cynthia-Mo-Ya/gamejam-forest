@@ -30,6 +30,7 @@ function walk(sim, x, y, note) {
 function press(sim,key) {
   sim.step(.1, {});
   sim.step(.1, { [key]: true });
+  if(key==="strike")for(let i=0;i<5;i++)sim.step(.1);
   sim.step(.1, {});
 }
 
@@ -79,6 +80,7 @@ test("只追撞窝一方，攻击者离开后蜂群复位", () => {
   sim.step(.1);
   assert.equal(nest.active,false);
   sim.step(.05,{strike:true});
+  for(let i=0;i<3;i++)sim.step(.1);
   assert.equal(nest.swarm.targetId,'player');
   s.x=20; s.y=95;
   sim.step(.1);

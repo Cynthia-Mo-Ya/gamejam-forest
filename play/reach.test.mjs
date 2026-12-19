@@ -9,8 +9,7 @@ const directions = [[1,0],[-1,0],[0,1],[0,-1]];
 const key = (x, y) => `${x},${y}`;
 const strike = sim => {
   sim.step(.12, { strike: true });
-  sim.step(.12, {});
-  sim.step(.06, {}); // 0.30 seconds between swings, above the input cooldown.
+  for(let i=0;i<6;i++)sim.step(.11); // Complete one shears cycle.
 };
 
 test("真实 sim 从出生网格可达并可三击砍倒全部 513 棵树", () => {

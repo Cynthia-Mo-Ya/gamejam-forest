@@ -18,8 +18,11 @@ const mesh = (g, geometry, material, x=0,y=0,z=0,r=[]) => { const o=new T.Mesh(g
 
 export function tool(level = 1) {
   const g = new T.Group(); g.name = `Tool_${level}`;
-  let swing = () => {};
-  const handle = () => { cyl(g, 0, .23, 0, .045, .46, palette.wood, 8); box(g, 0, .10, 0, .09, .13, .09, palette.ink); };
+  // Every tool keeps its movement on local pivots. The renderer can therefore
+  // show the same readable action both in the hand view and on the full body.
+  // `phase` is 0 at wind-up, .45 at the actual contact, and 1 on recovery.
+  let pose = () => {};
+  const handle = (parent = g) => { cyl(parent, 0, .23, 0, .045, .46, palette.wood, 8); box(parent, 0, .10, 0, .09, .13, .09, palette.ink); };
   if (level === 1) {
     const hinge = new T.Group(); hinge.position.set(0, .19, 0); g.add(hinge);
     const chrome = shiny(0xb7cccf, .26, .39), edge = shiny(0xfffbe2, .12, .28), rubber = shiny(0xd65f35, .1, .29), inner = shiny(0x562d29, .08, .42), brass = shiny(0xd8a548, .74, .22);
@@ -47,25 +50,79 @@ export function tool(level = 1) {
     mesh(hinge,new T.CylinderGeometry(.058,.058,.035,18),brass,0,0,.075,[Math.PI/2,0,0]);
     cyl(hinge,0,0,.095,.035,.018,palette.ink,6,[Math.PI/2,0,0]);
 
-    swing = value => { const t = Math.max(0, Math.min(1, Number(value) || 0)); arms.forEach(({ arm, side }) => { arm.rotation.z = side * (1 - t) * .34; }); };
-    swing(0);
+    pose = phase => {
+      const p=Math.max(0,Math.min(1,Number(phase)||0));
+      // Long open blades, a brisk close on the trunk, then a deliberate reopen.
+      const close=Math.sin(Math.PI*Math.min(1,p/.9));
+      arms.forEach(({arm,side})=>{arm.rotation.z=side*(.35-.62*close);arm.rotation.x=-.12*close;});
+      hinge.rotation.x=.08*close;
+    };
+    pose(0);
   } else if (level === 2) {
-    handle(); box(g, -.13, .55, 0, .32, .13, .08, palette.steel); box(g, -.23, .55, 0, .08, .23, .10, palette.steel);
+    const axe=new T.Group();axe.position.y=-.05;g.add(axe);
+    handle(axe); box(axe, -.13, .55, 0, .32, .13, .08, palette.steel); box(axe, -.23, .55, 0, .08, .23, .10, palette.steel);
+    pose=phase=>{
+      const p=Math.max(0,Math.min(1,Number(phase)||0));
+      // A high back-swing lands at .45 and carries forward through the trunk.
+      const arc=p<.45?-.86+(p/.45)*1.92:1.06-(p-.45)/.55*1.92;
+      axe.rotation.set(.05,0,arc);
+      axe.position.y=-.05+.035*Math.sin(Math.PI*p);
+    };
   } else if (level === 3) {
-    box(g, 0, .25, 0, .10, .46, .065, palette.wood); box(g, -.08, .57, 0, .32, .085, .07, palette.steel);
-    for (let i = 0; i < 7; i++) box(g, -.20 + i * .045, .53, .045, .035, .04, .035, palette.cream);
+    const saw=new T.Group();g.add(saw);
+    box(saw, 0, .25, 0, .10, .46, .065, palette.wood); box(saw, -.08, .57, 0, .32, .085, .07, palette.steel);
+    for (let i = 0; i < 7; i++) box(saw, -.20 + i * .045, .53, .045, .035, .04, .035, palette.cream);
+    pose=phase=>{
+      const p=Math.max(0,Math.min(1,Number(phase)||0));
+      // Two short push-pull strokes make the hand saw feel unlike an axe.
+      const stroke=Math.sin(p*Math.PI*3.15);
+      saw.position.set(.018*stroke,.014*Math.abs(stroke),-.115*stroke);
+      saw.rotation.set(.08*stroke,0,.18+.08*stroke);
+    };
   } else if (level === 4) {
-    box(g, 0, .26, 0, .13, .42, .12, palette.ink); box(g, -.14, .56, 0, .38, .20, .17, palette.orange); box(g, -.36, .57, 0, .20, .09, .09, palette.steel);
-    cyl(g, .12, .61, .11, .06, .11, palette.ink, 8, [Math.PI / 2, 0, 0]);
-    for (let i = 0; i < 6; i++) box(g, -.43 + i * .05, .57, .05, .035, .035, .05, palette.cream);
+    const chain=new T.Group();g.add(chain);
+    box(chain, 0, .26, 0, .13, .42, .12, palette.ink); box(chain, -.14, .56, 0, .38, .20, .17, palette.orange); box(chain, -.36, .57, 0, .20, .09, .09, palette.steel);
+    cyl(chain, .12, .61, .11, .06, .11, palette.ink, 8, [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 6; i++) box(chain, -.43 + i * .05, .57, .05, .035, .035, .05, palette.cream);
+    pose=phase=>{
+      const p=Math.max(0,Math.min(1,Number(phase)||0));
+      const buzz=Math.sin(p*Math.PI*16)*(p>.05&&p<.86?1:0);
+      chain.position.set(.018*buzz,.011*Math.abs(buzz),-.10*Math.sin(Math.PI*p));
+      chain.rotation.set(.1+.05*buzz,.03*buzz,.12+.08*Math.sin(Math.PI*p));
+    };
   } else if (level === 5) {
-    cyl(g, 0, .14, 0, .09, .25, palette.ink, 8); beam(g, [0, .25, 0], [.12, .55, 0], .065, palette.orange); beam(g, [.12, .55, 0], [-.15, .69, 0], .055, palette.steel);
-    cyl(g, -.15, .70, 0, .09, .18, palette.steel, 8, [0, 0, Math.PI / 2]); box(g, -.27, .70, 0, .10, .11, .10, palette.gold);
+    const shoulder=new T.Group(),forearm=new T.Group(),claw=new T.Group();g.add(shoulder);shoulder.add(forearm);forearm.add(claw);
+    cyl(shoulder, 0, .14, 0, .09, .25, palette.ink, 8); beam(shoulder, [0, .25, 0], [.12, .55, 0], .065, palette.orange);
+    forearm.position.set(.12,.55,0);beam(forearm,[0,0,0],[-.27,.14,0],.055,palette.steel);
+    claw.position.set(-.27,.14,0);cyl(claw,0,0,0,.09,.18,palette.steel,8,[0,0,Math.PI/2]);box(claw,-.12,0,0,.10,.11,.10,palette.gold);
+    pose=phase=>{
+      const p=Math.max(0,Math.min(1,Number(phase)||0));
+      const extend=.22*Math.sin(Math.PI*p);
+      shoulder.rotation.z=-.42+.54*Math.sin(Math.PI*p);
+      forearm.rotation.z=.78-1.35*Math.sin(Math.PI*p);
+      forearm.scale.x=1+extend/.27;
+      claw.rotation.z=-.12+.3*Math.sin(Math.PI*p);
+    };
   } else {
-    sphere(g, 0, .19, 0, .15, .18, .13, palette.gold); for (let i = -2; i <= 2; i++) beam(g, [i * .045, .28, 0], [i * .075, .61, -.015], .028, palette.gold);
-    sphere(g, -.18, .49, -.02, .05, .08, .05, palette.cream); sphere(g, .15, .53, .03, .05, .08, .05, palette.cream);
+    const glove=new T.Group();g.add(glove);
+    const core=new T.Group();glove.add(core);core.position.y=.19;
+    sphere(core,0,0,0,.15,.18,.13,palette.gold); for (let i = -2; i <= 2; i++) beam(glove, [i * .045, .28, 0], [i * .075, .61, -.015], .028, palette.gold);
+    sphere(glove, -.18, .49, -.02, .05, .08, .05, palette.cream); sphere(glove, .15, .53, .03, .05, .08, .05, palette.cream);
+    const glow=new T.PointLight(0xffd56b,0,2.3);glow.position.set(-.08,.38,.12);glove.add(glow);
+    pose=phase=>{
+      const p=Math.max(0,Math.min(1,Number(phase)||0));
+      const charge=p<.45?p/.45:1-(p-.45)/.55;
+      glove.rotation.set(-.22*charge,0,.16*charge);
+      glove.position.z=-.21*Math.sin(Math.PI*p);
+      core.scale.setScalar(1+.3*charge);glow.intensity=1.8*charge;
+    };
   }
-  g.userData.grip = [0, 0, 0]; g.userData.swing = swing; return g;
+  g.userData.grip = [0, 0, 0];
+  g.userData.pose = pose;
+  // Retain the old pulse-shaped hook for isolated previews. A value of one is
+  // the contact pose, while the renderer uses `pose` with a linear timeline.
+  g.userData.swing = value => pose(Math.max(0,Math.min(1,Number(value)||0))*.45);
+  return g;
 }
 
 export function pet(kind = 'dog') {

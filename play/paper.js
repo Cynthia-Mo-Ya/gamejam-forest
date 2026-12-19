@@ -143,7 +143,8 @@ export function createPaper(camera,layout,customImage=null,handColor=0xffde34){
   const left=hand(-1,handColor),right=hand(1,handColor);root.add(left,right);
   let amount=0;
   return (open,dt,time,aspect=16/9)=>{
-    const target=open?1:0;amount+=(target-amount)*min(dt*6.6,1);const p=eased(amount);
+    amount=open?min(1,amount+dt*3.4):max(0,amount-dt*6.6);
+    const p=eased(amount);
     root.visible=amount>.008;
     // The side pages hinge in towards the centre on put-away.  A gentle page
     // ripple stops the map from reading as a HUD card once fully open.
@@ -163,5 +164,6 @@ export function createPaper(camera,layout,customImage=null,handColor=0xffde34){
       handGroup.rotation.set(-.19-.12*p,side*(.45-.29*p),side*(.17-.12*p));
     }
     const fit=min(1, max(.78,aspect/1.45));root.scale.setScalar(fit);
+    return root.visible;
   };
 }

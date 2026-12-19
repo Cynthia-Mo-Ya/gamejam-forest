@@ -149,7 +149,7 @@ test('收木场棚阻挡通行，门前圆台可以停车交货',()=>{
   assert.ok(field.canStand(pad.x,pad.y));
 });
 
-test('跳跃能越过树桩，落地会回到安全站位，护栏仍然阻挡',()=>{
+test('跳跃能越过树桩，落地会回到安全站位',()=>{
   const {s,field}=setup();
   const stump=s.trees[0];
   stump.cut=true;
@@ -162,13 +162,52 @@ test('跳跃能越过树桩，落地会回到安全站位，护栏仍然阻挡',
   field.walk(s,0,0);
   assert.ok(field.canStand(s.x,s.y),'landing is resolved onto legal ground');
 
+});
+
+function crossLowBarrier(field,s,{x,y,nx,ny,air=1.85,span=2.7,label}){
+  const side=field.canStand(x+nx*1.25,y+ny*1.25)?1:-1;
+  Object.assign(s,{x:x+side*nx*1.25,y:y+side*ny*1.25,air});
+  field.walk(s,span,Math.atan2(-side*ny,-side*nx));
+  assert.ok(((s.x-x)*nx+(s.y-y)*ny)*side<-.42,label+' can be cleared in the air');
+  s.air=0;field.walk(s,0,0);
+  assert.ok(field.canStand(s.x,s.y),label+' landing recovers to clear ground');
+}
+
+test('真实木屋栅栏、盘山护栏与两座桥栏可以跳越，车辆仍被护栏拦住',()=>{
+  const {s,field}=setup();
+  // Wood fence, map coordinate (20,81). This midpoint is deliberately away
+  // from the actual 1.57m fence posts.
+  crossLowBarrier(field,s,{x:20,y:81,nx:0,ny:1,air:1.22,label:'木屋栅栏'});
+
+  // The mountain road uses the rendered railLayout segments directly.
   const [[a,b]]=railLayout(layout).rails;
   const mx=(a[0]+b[0])*.5,my=(a[1]+b[1])*.5;
   const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
-  const nx=-(b[1]-a[1])/length,ny=(b[0]-a[0])/length;
-  const side=field.canStand(mx+nx*1.1,my+ny*1.1)?1:-1;
-  Object.assign(s,{x:mx+side*nx*1.1,y:my+side*ny*1.1,air:2});
-  field.walk(s,2.2,Math.atan2(-side*ny,-side*nx));
-  assert.ok(field.canStand(s.x,s.y));
-  assert.ok(((s.x-mx)*nx+(s.y-my)*ny)*side>.42,'jump never clears guardrail');
+  // 1.68m mirrors the carried-log jump apex after the new movement tuning.
+  crossLowBarrier(field,s,{x:mx,y:my,nx:-(b[1]-a[1])/length,ny:(b[0]-a[0])/length,air:1.68,label:'盘山护栏'});
+  Object.assign(s.truck,{x:mx,y:my,yaw:Math.atan2(b[1]-a[1],b[0]-a[0])});
+  assert.equal(field.canDrive(mx,my,s.truck.yaw),false,'护栏继续阻挡车辆');
+
+  // Exact bridge rail positions are supplied by the 14m freight and 7m foot
+  // decks. Both are clear of their tall end posts at the chosen centre point.
+  crossLowBarrier(field,s,{x:layout.nodes.U.x,y:layout.nodes.U.y+7+.39,nx:0,ny:1,air:1.18,span:3.2,label:'北货桥栏'});
+  crossLowBarrier(field,s,{x:layout.nodes.M.x,y:layout.nodes.M.y+3.5+.39,nx:0,ny:1,air:1.22,span:3.2,label:'中吊桥栏'});
+});
+
+test('高墙与桥端高柱仍不能跳过，也不会把玩家卡在落点',()=>{
+  const {s,field}=setup();
+  // Cabin west wall at x=13 has no door opening. Even a peak-height jump
+  // must slide along it instead of entering the room through the wall.
+  Object.assign(s,{x:11.45,y:92,air:2.2});
+  field.walk(s,3.4,0);
+  assert.ok(s.x<12.52,'木屋高墙仍阻挡跳跃');
+  s.air=0;field.walk(s,0,0);
+  assert.ok(field.canStand(s.x,s.y),'高墙前落地不被卡住');
+
+  // Freight bridge end post is intentionally above jump clearance.
+  Object.assign(s,{x:layout.nodes.U.x-11.25,y:layout.nodes.U.y+7.39,air:2.2});
+  field.walk(s,2.4,0);
+  assert.ok(s.x<layout.nodes.U.x-10.25,'桥端高柱仍阻挡跳跃');
+  s.air=0;field.walk(s,0,0);
+  assert.ok(field.canStand(s.x,s.y),'桥柱前落地不被卡住');
 });

@@ -173,3 +173,23 @@
  .rg-actions{gap:6px}
 }
 @media(pointer:coarse) and (max-width:680px){.rg-top .rg-brand,.rg-ticket{display:none}.rg-carry{bottom:15%}}
+
+/* The solid fill is current noise. Stripes predict the next contact. */
+.rg-noise{position:absolute;left:calc(50% + clamp(60px,8vw,132px));top:48%;transform:translateY(-50%);display:flex;align-items:center;gap:8px;color:#fff6d7;--tone:#93edbf}
+.rg-meter{position:relative;width:15px;height:clamp(92px,19vh,174px);border-radius:8px;border:2px solid #ffe8b6;box-shadow:0 2px 8px #14231875;background:linear-gradient(0deg,#102d26ed 60%,#775124ec 60% var(--limit),#b2382dfa var(--limit))}
+.rg-meter::after{content:"";position:absolute;bottom:var(--limit);left:-5px;right:-5px;height:2px;background:#ff9e7c;box-shadow:0 1px 3px #552f1c}
+.rg-meter i,.rg-meter u{position:absolute;inset:auto 0 0;height:var(--value);border-radius:0 0 6px 6px;background:linear-gradient(0deg,#4bcfa2,var(--tone))}
+.rg-meter u{height:calc(var(--next) - var(--value));bottom:var(--value);border-radius:0;background:repeating-linear-gradient(-45deg,#fff8d99c 0 3px,transparent 3px 6px)}
+.rg-meter em{position:absolute;right:calc(100% + 5px);bottom:var(--next);transform:translateY(50%);width:0;height:0;border:6px solid transparent;border-left:9px solid var(--tone);border-right:none;filter:drop-shadow(0 1px 2px #282b1e)}
+.rg-noise:not(.can-predict) em{display:none}
+.rg-noise-label{display:grid;gap:2px;padding:6px 9px;border-radius:6px;background:#112f28e8;font-size:13px;line-height:1.4;white-space:nowrap}
+.rg-noise-label span{color:var(--tone);font-weight:600;font-size:12px}
+.rg-noise.is-danger{--tone:#ffba87}
+.rg-noise.is-danger .rg-noise-label{background:#592011ed}
+.rg-noise.is-danger .rg-meter u{background:repeating-linear-gradient(-45deg,#ffbd86 0 3px,#a1432870 3px 6px)}
+@media(max-height:540px),(pointer:coarse){
+ .rg-meter{width:12px}
+ .rg-noise{left:calc(50% + 8vw);gap:5px}
+ .rg-noise-label{font-size:12px;padding:4px 6px}
+ .rg-noise-label span{font-size:11px}
+}
