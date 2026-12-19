@@ -1,10 +1,12 @@
 # 响木谷 · 伐木派对
 
-[下载队内单机试玩](https://github.com/Cynthia-Mo-Ya/gamejam-forest/releases)　·　[关卡说明](design/field-guide.pdf)　·　[分层地图](design/map.svg)　·　[场景坐标](design/layout.json)　·　[Blender 工程](scene/valley.blend)
+## [下载响木谷单机版 HTML，双击就能玩](https://github.com/Cynthia-Mo-Ya/gamejam-forest/releases/download/playtest-02/TimberValley.html)
+
+下载后双击 `TimberValley.html`，用 Chrome 或 Edge 打开，点击「进入响木谷」。单文件已包含场景和依赖，保存后可以离线玩。已经拉取仓库的队友，直接双击根目录的同名文件即可。
+
+[其他发行包](https://github.com/Cynthia-Mo-Ya/gamejam-forest/releases)　·　[关卡说明](design/field-guide.pdf)　·　[分层地图](design/map.svg)　·　[场景坐标](design/layout.json)　·　[Blender 工程](scene/valley.blend)
 
 ## 先送一趟木头
-
-下载最新发行版中的 TimberValley.html，保存到本机后用 Chrome 或 Edge 打开。TimberValley.zip 给静态站点用，解压后以 HTTP 方式打开。开发时可以在仓库根目录执行 `python -m http.server 8173 --bind 127.0.0.1`，访问 [本地试玩](http://127.0.0.1:8173/)。需要 WebGL 2。
 
 1. 从木屋正门出发，靠近金色标记的树干，按 E 三次挥剪，树倒后自动扛一根木材。横屏用左摇杆移动、在右边拖动视角，电脑用 WASD 和鼠标拖动，左右方向键也可以转向。
 2. 靠近林口的车，按 E 装木，再按 E 上车。加速后留意护林熊，跑远或绕树躲藏，空格可弹开近身的熊。车走北货桥或南浅滩，徒步还可以走中吊桥。遇到土坡减速，冲撞可能掉货。
@@ -22,9 +24,11 @@
 
 ## 团队开发
 
+开发入口 `index.html` 使用浏览器模块，需要通过 HTTP 加载。在仓库根目录运行 `python -m http.server 8173 --bind 127.0.0.1`，访问 [本地试玩](http://127.0.0.1:8173/)。浏览器需支持 WebGL 2。部署静态站点时可使用发行包中的 `TimberValley.zip`。
+
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js)
 - 运行 `node --test play/sim.test.mjs play/journey.test.mjs play/art.test.mjs scene/logic/timber.test.mjs` 和 `python -X utf8 design/check_layout.py`。
-- 打包用 `python -X utf8 tools/package.py`，单文件和静态 ZIP 位于 `.work/dist/`。依赖的 Three.js 随包附带 [MIT 许可](play/vendor/LICENSE)。素材工作文件和队友的独立资产不放入发布包。
+- 打包用 `python -X utf8 tools/package.py`，会更新根目录的 `TimberValley.html`，并把同一份 HTML 和静态 ZIP 输出到 `.work/dist/`。依赖的 Three.js 随包附带 [MIT 许可](play/vendor/LICENSE)。素材工作文件和队友的独立资产不放入发布包。
 
 ## 交付核对
 

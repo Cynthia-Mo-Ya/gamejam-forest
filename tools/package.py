@@ -170,7 +170,10 @@ def main() -> None:
     script = bundle(esbuild_command())
     OUT_HTML.write_text(inline_html(script), encoding='utf-8', newline='\n')
     static_zip(files)
-    print('PACKAGE ' + json.dumps(validate(), ensure_ascii=False, sort_keys=True))
+    sizes = validate()
+    # A checkout should be playable with a double-click, without a dev server.
+    shutil.copyfile(OUT_HTML, ROOT / OUT_HTML.name)
+    print('PACKAGE ' + json.dumps(sizes, ensure_ascii=False, sort_keys=True))
 
 
 if __name__ == '__main__':
