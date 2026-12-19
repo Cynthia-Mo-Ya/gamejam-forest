@@ -1,5 +1,4 @@
 import {showroom} from './fleet.js';
-import {elevation} from './mountain.js';
 import {onBridge,surface} from './travel.js';
 
 // GLB hinge in vehicle space (+X forward), panel length and half width.
@@ -28,7 +27,7 @@ export function displayBeds(layout){
   for(const stand of showroom(layout)){
     if(!decks[stand.id])continue;
     beds[stand.id]={...stand,c:Math.cos(stand.yaw),v:Math.sin(stand.yaw),
-      base:elevation(stand.x,stand.y)+.004,up:1,rise:0,tailgate:0};
+      up:1,rise:0,tailgate:0};
   }
   return beds;
 }

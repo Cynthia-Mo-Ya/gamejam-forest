@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "./sim.js";
-import {createPursuit,equipment} from "./pursuit.js";
+import {createPursuit} from "./pursuit.js";
 import {freight} from "./routes.js";
 const layout=await loadValleyLayout();
 const wait=(sim,seconds)=>{for(let i=0;i<Math.round(seconds*20);i++)sim.step(.05)};
@@ -81,7 +81,7 @@ test("工具挥空不影响熊，熊没有护甲或生命机制",()=>{
   const {state,bear,pursuit}=closePursuit();
   state.axe=0;bear.x=4;
   const before={x:bear.x,y:bear.y,chasing:bear.chasing,stun:bear.stun};
-  assert.equal(pursuit.strike(),false);
+  assert.equal(pursuit.strike,undefined);
   assert.deepEqual({x:bear.x,y:bear.y,chasing:bear.chasing,stun:bear.stun},before);
   assert.equal("guard" in bear,false);
 });
@@ -109,18 +109,6 @@ test("牧羊犬只在一次追逐里吠叫引开一次，不造成硬直或伤�
   assert.equal(state.hp,3);
 });
 
-test("蜂蜇熊会保留硬直并中止追逐，熊随后回巢",()=>{
-  const {bear,pursuit}=closePursuit();
-  pursuit.beeDistraction(bear,2.4);
-  assert.equal(bear.chasing,false);
-  assert.equal(bear.stun,2.4);
-  assert.deepEqual(bear.entry,{x:bear.homeX,y:bear.homeY});
-  pursuit.tick(2.45);
-  assert.equal(bear.stun,0);
-  pursuit.tick(4.5);pursuit.tick(.1);
-  assert.equal(bear.visible,false);
-});
-
 test("扑击可用一次闪避或跳跃躲开，普通近身仍有威胁",()=>{
   for(const evade of [{dodge:1},{air:.9}]){
     const {state,bear,pursuit}=closePursuit(evade);
@@ -135,34 +123,7 @@ test("扑击可用一次闪避或跳跃躲开，普通近身仍有威胁",()=>{
   pursuit.tick(.03);
   assert.equal(state.hp,2,'no dodge remains threatening');
 });
-
-test("空手和七种工具可以造成硬直、击退，抓住蓄力窗口一击解围",()=>{
-  for(let i=0;i<equipment.length;i++){
-    const sim=clearing(),s=sim.state;
-    swing(sim);swing(sim);swing(sim);
-    s.axe=i;
-    const bear=s.bears.find(b=>b.chasing);
-    for(let j=0;j<140&&!s.windup;j++)sim.step(.05);
-    assert.ok(s.windup>0);
-    const d=s.danger;
-    sim.step(.05,{strike:true});
-    assert.equal(s.impacts,1);
-    assert.ok(bear.stun>0&&!bear.chasing&&Math.hypot(s.x-bear.x,s.y-bear.y)>d);
-    assert.equal(s.hp,3);assert.equal(s.chase,false);
-  }
-});
-test("提前挥剪能短暂打断，拉开距离后熊自行撤离",()=>{
-  const sim=clearing(),s=sim.state;
-  s.axe=1;
-  for(let i=0;i<16;i++)swing(sim);
-  for(let j=0;j<280&&s.danger>3.52;j++)sim.step(.035);
-  assert.ok(s.danger<=equipment[s.axe].range&&!s.windup);
-  sim.step(.035,{strike:true});
-  assert.ok(s.impacts&&s.bears.some(b=>b.chasing&&b.stun>0));
-  s.x+=40;
-  wait(sim,5);assert.ok(!s.chase&&!s.bears.some(b=>b.visible));
-});
-for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
+for(const [id,bridge,name] of [["N","U","北石桥"],["J","S","南钢桥"]]){
   test(name+"单根小卡车从装车点起步，按方向键追弯，过河后熊继续追到山腰",t=>{
     const sim=createSim({...layout,loanTruck:true}),s=sim.state;
     const {x,y}=layout.nodes[id];
@@ -188,16 +149,21 @@ for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
       assert.equal(s.cargo.length,1,"偏离车道或撞墙掉货 @ "+s.x+","+s.y);
     }
     t.diagnostic("扑击 "+s.snorts+" 次，山路追逐 "+hill.toFixed(1)+"s，追车 "+chaseTime.toFixed(1)+"s，10m内 "+close.toFixed(1)+"s，到镇 "+elapsed.toFixed(1)+"s，离路 "+off.toFixed(1)+"s");
-    assert.ok(hill>8&&hill<13&&s.snorts>=2&&chaseTime>16&&close>chaseTime*.7&&elapsed<28&&!s.chase);
+    // South steel bridge's bell buys a short pursuit gap.  It should still
+    // sustain a chase up the mountain, but spend less time in pounce range.
+    const south=id==='J';
+    assert.ok(hill>8&&hill<13&&s.snorts>=(south?1:2)&&chaseTime>16&&
+      close>chaseTime*(south?.42:.7)&&elapsed<28&&!s.chase);
     sim.step(.05,{trade:true});assert.equal(s.coins,14);assert.ok(!s.alerted);
   });
 }
-test("货桥两侧和浅滩边缘通车，中吊桥只允许徒步",()=>{
-  for(const [key,offset] of [["U",5.6],["S",6.7],["M",0]]){
+test("北石桥、中木桥和南钢桥均允许车辆通行",()=>{
+  for(const [key,offset] of [["U",5.6],["S",6.7],["M",4.6]]){
+    // Simulate the player having bought a vehicle: new games still begin on a skateboard.
     const sim=createSim({...layout,loanTruck:true}),s=sim.state,n=layout.nodes[key];
     for(const sign of [-1,1]){
       s.driving=true;
-      assert.equal(sim.canWalk(n.x,n.y+sign*offset),key!=="M");
+      assert.equal(sim.canWalk(n.x,n.y+sign*offset),true);
       assert.equal(sim.canWalk(n.x,n.y+sign*(layout.crossings_width_length_name[key][0]/2+.3)),false);
       s.driving=false;
       assert.ok(sim.canWalk(n.x,n.y+sign*offset));
@@ -205,7 +171,8 @@ test("货桥两侧和浅滩边缘通车，中吊桥只允许徒步",()=>{
   }
 });
 
-test("驾驶时可以用剪刀反击扑车的熊，第一处颠簸只损伤木材",()=>{
+test("驾驶时无法用剪刀反击扑车的熊，第一处颠簸只损伤木材",()=>{
+  // The ram rule belongs to a purchased vehicle, not the skateboard opening.
   const sim=createSim({...layout,loanTruck:true}),s=sim.state;
   Object.assign(s,{axe:1,x:114,y:99,driving:true,engineAlert:true,cargo:[{integrity:100,basePrice:10}]});
   Object.assign(s.truck,{x:s.x,y:s.y,yaw:0,speed:10});
@@ -213,7 +180,7 @@ test("驾驶时可以用剪刀反击扑车的熊，第一处颠簸只损伤木�
   Object.assign(bear,{x:112,y:99,visible:true,chasing:true,windup:.6});
   sim.step(.05,{forward:1});assert.ok(s.windup&&s.cargo[0].integrity<100);
   sim.step(.05,{forward:1,strike:true});
-  assert.ok(s.impacts===1&&!s.chase&&bear.stun>0&&s.driving);
+  assert.ok(s.impacts===0&&s.chase&&!bear.stun&&s.driving);
 });
 
 test("沿山腰公路按顺序停靠五家店，掉头弯不会把导航跳到下一层",()=>{
@@ -253,7 +220,9 @@ test("沿山腰公路按顺序停靠五家店，掉头弯不会把导航跳到�
       approach(outside,.4);approach(front,.4);
     }
     approach(door,3);
-    interact("trade");assert.equal(s.shop,key);s.shop="";
+    const inward=key==="Y"?{x:door.x,y:door.y+2}:{x:door.x+2,y:door.y};
+    approach(door,.2);approach(inward,.2);assert.equal(s.shop,key);
+    approach(door,.2);
     approach(s.truck,2.8);
     interact();assert.ok(s.driving,key+" 未能重新上车");
   }

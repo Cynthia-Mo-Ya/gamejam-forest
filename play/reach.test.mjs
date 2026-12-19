@@ -60,11 +60,14 @@ test("真实 sim 从出生网格可达并可砍倒全部 513 棵树", () => {
       if (!reachable.has(id) && navigation.canWalk(...next)&&navigation.canWalk(x+dx/2,y+dy/2)) { reachable.add(id); queue.push(next); }
     }
   }
+  for(const p of layout.encounters){
+    assert.ok(reachable.has(key(p.x,p.y)),"奇遇被障碍隔开 "+JSON.stringify(p));
+  }
   const failures = [];
   for (let index = 0; index < layout.trees.length; index++) {
     const tree = layout.trees[index]; let stance = null;
     // A legal grid stance must be reachable and make the real target selector
-    // choose this tree instead of a nearby hive or neighbouring trunk.
+    // choose this tree instead of a neighbouring trunk.
     for (const radius of [1.1, 1.5, 1.9, 2.3]) for (let step = 0; step < 32 && !stance; step++) {
       const x = Math.round(tree.x + Math.cos(Math.PI * 2 * step / 32) * radius);
       const y = Math.round(tree.y + Math.sin(Math.PI * 2 * step / 32) * radius);

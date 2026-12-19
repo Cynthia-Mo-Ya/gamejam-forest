@@ -25,7 +25,7 @@ export function guardian(kind, {scene,animations}) {
   let active;
   root.userData.animate=(dt,b)=>{
     let action, phase;
-    if(b.stun>0) action=actions.Stagger;
+    if(b.stun>0||b.ram>0) action=actions.Stagger;
     else if(b.howl>0){
       action=actions.RearUp;
       phase=1-b.howl/howlSeconds;

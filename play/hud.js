@@ -7,12 +7,13 @@ export function createHud(canvas, onSound) {
   const root = document.querySelector(".rg-hud");
   const touch = matchMedia("(pointer:coarse)").matches;
   const load = root.querySelector(".rg-load");
+  const ride=root.querySelector(".rg-ride"),sunrise=ride.querySelector(".rg-sunrise");
   const top = root.querySelector(".rg-top");
   const mission = root.querySelector(".rg-mission");
   const alert=root.querySelector(".rg-alert");
   const gauge=root.querySelector(".rg-noise");
   const meter=gauge.querySelector(".rg-meter");
-  const amount=gauge.querySelector("b"),forecast=gauge.querySelector("span");
+  const amount=gauge.querySelector("b");
   meter.style.setProperty("--limit",100*redLine+"%");
   function readNoise(s){
     const level=s.noise??0, next=s.prediction;
@@ -26,8 +27,8 @@ export function createHud(canvas, onSound) {
     gauge.classList.toggle("is-danger",level>=redLine||hit>=1);
     gauge.classList.toggle("can-predict",!!next);
     amount.textContent="噪声 "+value+"%";
-    forecast.textContent=next?(hit>=1?"再砍会惊熊":"下一击 +"+Math.round(next.noise*100)+"%"):"停手降噪";
   }
+  const offer=root.querySelector(".rg-offer");
   const center = root.querySelector(".rg-center");
   const carry = root.querySelector(".rg-carry");
   const controls = root.querySelector(".rg-controls");
@@ -40,7 +41,7 @@ export function createHud(canvas, onSound) {
   };
   const result = { look:0, forward: 0, right: 0, turn: 0, pitch: 0, run:false };
   const held = new Set();
-  const keys={Escape:"cancel",KeyF:"strike",KeyG:"drop",KeyE:"wood",KeyV:"board",KeyB:"trade",KeyQ:"attack",KeyR:"reset",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyC:"camera",KeyM:"map"};
+  const keys={Escape:"cancel",KeyF:"strike",KeyG:"drop",KeyE:"wood",KeyV:"board",KeyB:"trade",KeyQ:"attack",KeyR:"reset",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyC:"camera",KeyM:"map",KeyL:"cable"};
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
   const help=top.querySelector(".rg-help"),manual=root.querySelector(".rg-manual");
   const paper=top.querySelector(".rg-paper"),favors=root.querySelector(".rg-favors");
@@ -57,20 +58,20 @@ export function createHud(canvas, onSound) {
   }
   const lessons=[
     ["砍一棵树",touch?"推左摇杆踩滑板出门，右侧滑动转身。对准树干按住出拳。噪声快满时停一会儿，避免惊熊。":"W A S D 滑行，鼠标转身，Shift 加速。瞄准树干按住左键或 F 连砍，噪声快满时停手。"],
-    ["扛起原木",touch?"等木头落地，靠近点「抬起」扛上右肩。点「放下」就能空手滑行。":"等木头落地，靠近按 E 扛上右肩。按 E 或 G 放下原木，可以继续踩板滑行。"],
-    ["滑过中吊桥",touch?"推摇杆滑行，推满加速。点「跳跃」做尖翻。点「光柱」看收木场。":"W A S D 滑行，Shift 加速，空格做尖翻。T 看收木场。遇熊可放木，X 闪避，Q 顶开。"],
-    ["送到收木场",touch?"滑到山腰红顶棚前，直接点「交货」。交货后可以逛店或回家。":"滑到山腰红顶棚前按 B 直接交货。店门口按 B 购物，按 R 回家。"]
+    ["扛起原木",touch?"等木头落地，靠近点「抬起」。走近车尾自动开栏，面朝车斗点「装车」。":"E 抬起原木。靠近车尾自动开栏，面朝车斗按 E 推入，G 放下；Z/X 转木、↑↓ 升降。"],
+    ["躲开护林熊",touch?"丢木提速，摇杆选方向闪避。空手点「弹开」。":"G 丢木，X 闪避。空手按 Q 弹开，别用工具攻击熊。"],
+    ["送到收木场",touch?"滑到山腰红顶棚前点「交货」。店门口可直接购买，山顶点缆车回家。":"滑到山腰红顶棚前按 B 交货。店门口按 B 购买，山顶按 L 缆车回家。"]
   ];
   for(const [title,desc] of lessons){
     const row=document.createElement("li"),head=document.createElement("b"),body=document.createElement("p");
     head.textContent=title;caption(body,desc);row.append(head,body);manual.querySelector("ol").append(row);
   }
   const steps=[...manual.querySelectorAll("li")];
-  caption(manual.querySelector("footer"),touch?"靠近动物收礼，集齐四种足印得奖券。":"M 纸图　C 视角　T 光柱　N 音效　·　集齐四种足印得奖券");
+  caption(manual.querySelector("footer"),touch?"靠近物资箱，集齐四种物资得奖券。":"M 纸图　C 视角　T 光柱　N 音效　·　集齐四种物资得奖券");
   caption(help,touch?"玩法":"H 玩法");
   let reading=false;
   help.onclick=()=>{
-    if(!live||reading||document.querySelector(".trader.active"))return;
+    if(!live||reading||!ride.hidden)return;
     if(manual.open){manual.close();return}
     releaseMouse();stopInput();manual.showModal();
   };
@@ -100,7 +101,7 @@ export function createHud(canvas, onSound) {
     onSound?.(enabled);
   };
   sound.addEventListener("click", event => {
-    if (!live || document.querySelector(".trader.active")) return;
+    if (!live) return;
     if (event.detail) sound.blur();
     toggleSound();
   });
@@ -139,7 +140,7 @@ export function createHud(canvas, onSound) {
   window.addEventListener("blur",stopInput);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stopInput()});
   window.addEventListener("keydown", event => {
-    if (!live||document.querySelector(".trader.active")||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    if (!live||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
     if(reading){
       if(!event.repeat&&(event.code==="KeyM"||event.code==="Escape"))pulse("map");
       return;
@@ -164,7 +165,7 @@ export function createHud(canvas, onSound) {
   // Use relative mouse input for an unlimited turn. Embedded browsers that
   // reject pointer lock still accept movement over the canvas and touch drag.
   const locked=()=>document.pointerLockElement===canvas;
-  const playing=()=>live&&!reading&&!manual.open&&!document.querySelector(".trader.active");
+  const playing=()=>live&&!reading&&!manual.open;
   let fallback=!canvas.requestPointerLock;
   const onLook=(dx,dy)=>{
     result.look+=dx*.004;
@@ -263,7 +264,6 @@ export function createHud(canvas, onSound) {
   return {
     ready() { refs.enter.disabled = false; refs.enter.textContent = "进入响木谷"; refs.loadcopy.textContent = touch?"出门取木 · 躲避护林熊 · 平安交货":"鼠标转向 · Esc 释放鼠标 · 点击画面继续"; load.classList.add("ready"); },
     read() {
-      if(locked()&&document.querySelector(".trader.active"))releaseMouse();
       const forward = Number(held.has("KeyW")||!carrying&&held.has("ArrowUp"))
         -Number(held.has("KeyS")||!carrying&&held.has("ArrowDown"))+stick.y;
       const right = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0) + stick.x;
@@ -272,7 +272,7 @@ export function createHud(canvas, onSound) {
       result.run=held.has("ShiftLeft")||held.has("ShiftRight")||Math.hypot(stick.x,stick.y)>.85;
       result.twist=carrying?Number(held.has("KeyX"))-Number(held.has("KeyZ")):0;
       result.lift=!carrying?0:liftPointer!==null?liftDirection:Number(held.has("ArrowUp"))-Number(held.has("ArrowDown"));
-      if(document.querySelector(".trader.active")||manual.open||reading){
+      if(manual.open||reading){
         held.delete("KeyF");toolPointer=null;mouseHeld=false;
       }
       const holding=held.has("KeyF")||toolPointer!==null||mouseHeld;
@@ -286,6 +286,16 @@ export function createHud(canvas, onSound) {
       return copy;
     },
     update(state = {}) {
+      if(ride.hidden===!!state.rideHome){
+        ride.hidden=!state.rideHome;
+        root.classList.toggle("is-riding",!ride.hidden);
+        held.clear();toolPointer=lookId=stickId=null;resetStick();
+      }
+      if(state.rideHome){
+        sunrise.style.opacity=state.rideHome.fade;
+        sunrise.querySelector("strong").textContent="第 "+state.rideHome.day+" 天";
+        return;
+      }
       if(reading!==state.mapOpen){
         reading=state.mapOpen;
         root.classList.toggle("is-reading",reading);
@@ -294,11 +304,20 @@ export function createHud(canvas, onSound) {
       caption(paper,(touch?"":"M ")+(reading?"收起":"地图"));
       paper.setAttribute("aria-pressed",String(!!reading));
       camera.setAttribute("aria-pressed",String(!!state.thirdPerson));
-      if(locked()&&state.shop){releaseMouse();stopInput()}
       if(reading)return;
+      const item=state.offer;
+      offer.hidden=!item;
+      if(item){
+        const verb=state.tradeAction;
+        const cost=typeof item.price==="string"?item.price:verb==="购买"?item.price+" 金币":"已拥有";
+        offer.querySelector("strong").textContent=item.name+"　·　"+cost;
+        offer.querySelector("span").textContent=item.detail;
+        caption(offer.querySelector("b"),verb?(touch?"点「"+verb+"」":"B "+verb):"已装备");
+      }
       const boosts=[];
       for(const [key,label] of [["velvet","降噪"],["fleet","疾跑"],["feather","快闪"]])
         if(state[key]>0)boosts.push(label+" "+Math.ceil(state[key])+"秒");
+      if(state.braced)boosts.push("货架加固 ×1");
       if(state.belt)boosts.push("护木带 ×"+state.belt);
       favors.textContent=boosts.join("　");
       const snapping=state.axe===glove.level,seconds=Math.ceil(state.snapCooldown||0);
@@ -306,7 +325,8 @@ export function createHud(canvas, onSound) {
       carry.hidden=!state.skating&&!state.driving&&!state.carrying&&!state.cargo?.length&&!state.canCut&&!snapping&&!state.approach&&!(state.lockedTree>=0);
       alert.hidden=!state.chase;
       readNoise(state);
-      mission.hidden=!state.target||(!state.beacon&&!!state.trips&&!state.cargo?.length&&!state.carrying);
+      mission.hidden=!state.target||!!state.shop||!!state.cableAction;
+      mission.classList.toggle("rg-unseen",!state.hasLocated&&!state.beacon);
 
       refs.coin.textContent = `◎ ${Math.max(0, state.coins || 0)}`; refs.ticket.textContent = `✦ ${Math.max(0, state.tickets || 0)}`;
       refs.heart.textContent = "♥".repeat(clamp(state.hp ?? 3, 0, 3)) + "♡".repeat(3 - clamp(state.hp ?? 3, 0, 3));
@@ -322,7 +342,7 @@ export function createHud(canvas, onSound) {
       refs.gear[1].textContent=vehicle.name;
       const moving=state.driving||state.skating;
       const speed=state.driving?Math.abs(state.truck.speed):state.skateSpeed;
-      refs.gear[2].parentNode.firstChild.textContent=moving?"时速":"每击";
+      refs.gear[2].parentNode.firstChild.textContent=moving?"时速":"砍伐";
       refs.gear[2].textContent=moving?Math.round(speed*3.6)+" km/h":tool.cycle.toFixed(2)+"秒";
       const integrity = state.carrying ? state.carrying.integrity : cargo ? Math.round(state.cargo.reduce((sum, log) => sum + (log.integrity ?? 100), 0) / cargo) : 0; refs.cargoNote.textContent = (cargo||state.carrying) ? `完整度 ${integrity}%` : "完整度 —";
       for(const name of ["board","wood","trade"]){
@@ -330,28 +350,30 @@ export function createHud(canvas, onSound) {
         actions[name].hidden=!label;
         if(label)actions[name].firstElementChild.textContent=label;
       }
+      actions.cable.hidden=!state.cableAction;
       actions.jump.hidden=state.driving;
       actions.dodge.hidden=state.driving;
       actions.dodge.disabled=state.dodgeReady>0;
-      actions.strike.hidden=state.driving&&!state.chase;
+      actions.strike.hidden=!!state.loading||state.driving;
       camera.hidden=!!state.driving;
-      actions.attack.hidden=state.driving||!!state.carrying||!state.chase;
+      actions.attack.hidden=state.driving||!!state.carrying;
       actions.attack.disabled=state.denimReady>0;
       refs.stick.classList.toggle("running",state.running);
       root.classList.toggle("driving",state.driving);
+      actions.drop.hidden = !(state.carrying && !state.driving);
       root.classList.toggle("is-skating",state.skating);
       carrying=!!state.carrying&&!state.driving;
       if(!carrying)liftPointer=null;
       actions.raise.hidden=actions.lower.hidden=!carrying;
-      top.querySelector("i").textContent=1+(state.trips||0);
-      actions.strike.firstElementChild.textContent=state.carrying?"转木":snapping?(seconds?seconds+"秒":"打响指"):state.chase&&state.danger<4?"反击":holdSaw?"按住锯":tool.action;
+      top.querySelector("i").textContent=state.day||1;
+      actions.strike.firstElementChild.textContent=state.carrying?"转木":snapping?(seconds?seconds+"秒":"打响指"):holdSaw?"按住锯":tool.action;
       actions.strike.classList.toggle("cooling",snapping&&seconds>0);
       controls.querySelector('[data-action="attack"] small').textContent = ["顶开","顶开","夹晕","回旋","臭气"][state.jeans||0];
       refs.title.textContent = state.chase&&!state.driving&&state.carrying?"甩开护林熊":state.target?.label || (state.driving ? "满载运送中" : "探索林间");
       const stage=state.target?.stage||1;
       refs.stage.textContent=state.trips||stage>4?"目的地":"首趟任务　"+stage+" / 4";
       refs.locate.classList.toggle("active",!!state.beacon);
-      caption(refs.locate.querySelector("span"),state.beacon?"光柱 "+Math.ceil(state.beacon.time)+" 秒":touch?"光柱":"T 光柱");
+      caption(refs.locate.querySelector("span"),state.beacon?"光柱 "+Math.ceil(state.beacon.time)+" 秒":touch?"点亮目的地":"T 点亮目的地");
       root.classList.toggle("is-locked",!!state.approach||state.lockedTree>=0);
       root.classList.toggle("is-approaching",!!state.approach);
       let hint=state.hint||"";
@@ -362,21 +384,22 @@ export function createHud(canvas, onSound) {
           .replace("Z / X 转木 · ↑ ↓ 升降","点「转木」· 按住「升高」或「降低」").replace("G 丢木","点「放下」").replace(/E (?:原地)?放下/g,"点「放下」")
           .replace("按住左键或 F 锯切","按住树干连续锯切").replace("按住树干或 F","按住树干")
           .replace("点击树干或按 F 自动","点树干自动").replace("左键或 F 靠近并攻击","点树干靠近并攻击").replace("左键或 F 攻击","点树干攻击").replace("移动或转向取消","移动或滑动取消")
-          .replace("左键或 F 打响指","点「打响指」").replace("左键或 F ","点").replace("F 反击","点反击")
+          .replace("左键或 F 打响指","点「打响指」").replace("左键或 F ","点")
           .replace("W 加速 · S 倒车 · A / D 转向","左摇杆控制前进、倒车和转向").replace("S 倒车 · A / D 调整车头","摇杆向后倒车 · 左右调整车头")
           .replace("Shift 跑开","推满摇杆跑开").replace("空格跳过","点跳跃越过")
           .replace("W A S D 踩滑板出门","推左摇杆踩滑板出门").replace("Shift 按住加速","推满摇杆加速")
           .replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
           .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点「地图」")
-          .replace("T 看目的地光柱","点「光柱」看目的地").replace("W 起步","向上推摇杆起步")
-          .replace("S 倒车","向下推摇杆倒车").replace("按 Q 顶开","点「顶开」").replace("X 朝移动方向闪避","推摇杆并点闪避").replace(/^F /,"按住").replace(/(?:按 )?[XQEVBGR] /g,"点");
+          .replace("T 看目的地光柱","点「点亮目的地」").replace("W 起步","向上推摇杆起步")
+          .replace("L 乘缆车回家","点「缆车」回家").replace("S 倒车","向下推摇杆倒车").replace("按 Q 顶开","点「顶开」").replace("X 朝移动方向闪避","推摇杆并点闪避").replace(/^F /,"按住").replace(/(?:按 )?[XQEVBGRL] /g,"点");
       }
       if(refs.hint.dataset.caption!==hint){
         caption(refs.hint,hint);
         if(hint)refs.hint.animate([{opacity:0,translate:"0 5px"},{opacity:1,translate:"0 0"}],{duration:190});
       }
-      refs.hint.hidden=!hint;
+      refs.hint.hidden=!!item||!hint;
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
+      refs.hint.classList.toggle("guide",!touch&&hint.startsWith("T "));
       // A touch player can pause and read the same contextual steps.
       const progress=state.trips?4:stage;
       for(const [i,item] of steps.entries()){

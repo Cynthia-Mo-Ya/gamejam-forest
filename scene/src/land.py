@@ -46,10 +46,10 @@ def ground(x,y):
     # untouched to the west of its foothill seam.
     if x>=220:return elevation(x,y)
     d=abs(x-river_x(y))
-    ford=active(y,93,109,4)
     if d<12:
-        ford=1-smooth((abs(y-101)-5)/4)
-        return -(1-smooth((d-5.4)/2.6))*1.56*(1-ford)-.82*ford*(1-smooth((d-2)/10))
+        # South is now a span too: leave one continuous riverbed beneath all
+        # three bridges instead of shaping a drivable shallow ford.
+        return -(1-smooth((d-5.4)/2.6))*1.56
     if 142+TOWN_DX<x<MAP_W-2 and 21<y<114:return 0.
     z=active(x,1,124,19)*active(y,0,82,12)
     floor=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047)
@@ -88,20 +88,16 @@ def terrain(m,data):
     m.group('River_Water')
     for y in range(MAP_H):
         a,b=river_x(y),river_x(y+1)
-        m.face([(a-7.18,y,-.70),(a+7.18,y,-.70),(b+7.18,y+1,-.70),(b-7.18,y+1,-.70)],'#42B7C5' if not 96<=y<106 else '#75CFC9')
+        m.face([(a-7.18,y,-.70),(a+7.18,y,-.70),(b+7.18,y+1,-.70),(b-7.18,y+1,-.70)],'#42B7C5')
         for _ in range(2):
             x=a+R.uniform(-5.6,5.6)
             m.box((x,y+.2,-.69),(R.uniform(.25,1.2),.09,.02),R.choice(['#91DACC','#B0EAD8','#66D8D7']))
     for i in range(64):
         y=R.uniform(1,MAP_H-1)
-        if min(abs(y-s) for s in (51,72,101))<6:continue
+        if min(abs(y-s) for s in (51,72,101))<8:continue
         x=river_x(y)+R.choice([-1,1])*R.uniform(4.8,6.1)
         r=R.uniform(.35,1.16)
         m.ball((x,y,-.73),(r,r*.7,r*.43),'#95A091',6,3)
-    # Ford stones follow the data river rather than the former x=120 crossing.
-    for i in range(17):
-        yy=R.choice([96.8,105.2])
-        m.ball((river_x(yy)+R.uniform(-6.8,6.8),yy,-.61),(.5,.32,.25),'#C9BC97',6,3)
 
 def roads(m,data):
     town_dx=data.get('nodes',{}).get('T',{}).get('x',154)-154
@@ -121,7 +117,6 @@ def roads(m,data):
                     x=a[0]+vx*i/segments-vy*off/length
                     y=a[1]+vy*i/segments+vx*off/length
                     z=ground(x,y)+.048
-                    if 96<=y<=106 and abs(x-river_x(y))<8:z=min(z,-.73)
                     row.append((x,y,z))
                 if ring:
                     for j in range(slices):
@@ -140,29 +135,45 @@ def roads(m,data):
     for i in range(20):
         a=pi*i/10
         m.box((mx+7.97*cos(a),my+7.97*sin(a),mz+.094),(.22,1.32,.04),'#FFF0B5',i*18)
-    # The road mesh follows the long chase paths. These two solid decks keep its
-    # river portions drivable: cargo is 14 m clear, foot bridge is 7 m clear,
-    # both have a 22 m crossing measured along X.
-    u=data['nodes']['U']; mid=data['nodes']['M']
-    for x,y,w,k in [(u['x'],u['y'],14,'Freight'),(mid['x'],mid['y'],7,'Foot')]:
+    # Three vehicle spans give a genuine routing decision: north stone is
+    # smooth, middle timber is the short bumpy route, south steel is broad and
+    # visibly industrial.  Every road deck is 22 m across the river.
+    spans=[('U','NorthStone',14,'stone'),('M','MiddleTimber',12,'timber'),('S','SouthSteel',16,'steel')]
+    for node,k,w,style in spans:
+        x,y=data['nodes'][node]['x'],data['nodes'][node]['y']
         m.group('Bridge_'+k)
         for side in [-1,1]:
             yy=y+side*w*.5
-            m.box((x,yy,-.16),(22,.34,.44),'#77432A')
+            edge='#5B5B52' if style=='stone' else '#704229' if style=='timber' else '#2E3A40'
+            m.box((x,yy,-.16),(22,.34,.44),edge)
             for j in range(8):
                 xx=x-11+22*j/7
-                m.cyl((xx,yy,.17),.185,2.03,'#77432A',8)
-                m.cyl((xx,yy,1.20),.205,.135,'#FFDC82',8)
+                m.cyl((xx,yy,.17),.185,2.03,edge,8)
+                m.cyl((xx,yy,1.20),.205,.135,'#FFDC82' if style!='steel' else '#C7D7D5',8)
                 if j<6:
-                    if k=='Freight':
-                        m.box((xx+11/7,yy,.9),(22/7+.1,.2,.21),'#A65732')
-                        m.beam((xx,yy,.22),(xx+22/7,yy,.94),.12,'#995134')
-                    else:
+                    if style=='steel':
+                        m.box((xx+11/7,yy,.9),(22/7+.1,.2,.21),'#62737A')
+                        m.beam((xx,yy,.22),(xx+22/7,yy,.94),.12,'#82959B')
+                    elif style=='timber':
                         for t in [.6,1.04]:
                             m.rod((xx,yy,t),(xx+11/7,yy,t-.17),.047,'#775738',6)
                             m.rod((xx+11/7,yy,t-.17),(xx+22/7,yy,t),.047,'#775738',6)
+                    else:
+                        m.box((xx+11/7,yy,.62),(22/7+.1,.22,.24),'#77766D')
+        # Deck boards/slabs.  Middle planks rise slightly at each crossbeam,
+        # matching the Three.js surface profile while preserving two side ruts.
         for j in range(37):
-            m.box((x-10.7+22*j/36,y,-.023),(22/36+.03,w,.255),R.choice(['#C2834E','#D59C5B','#DAA565','#D59853']))
+            xx=x-10.7+22*j/36
+            z=.02
+            color=R.choice(['#989283','#AAA28E']) if style=='stone' else R.choice(['#B87945','#C98A50','#D39B5C']) if style=='timber' else R.choice(['#52636A','#65757B'])
+            if style=='timber':z+=.10*cos((xx-x)*pi/1.65)
+            m.box((xx,y,z),(22/36+.03,w,.255),color)
+        if style=='steel':
+            # Pair of tiny brass bells on the southern mouth: clear visual
+            # marker for its hollow boards / pursuit-distraction effect.
+            for side in [-1,1]:
+                m.rod((x+side*9.4,y+w*.5+.48,.14),(x+side*9.4,y+w*.5+.48,1.55),.06,'#344248',6)
+                m.ball((x+side*9.4,y+w*.5+.48,1.28),(.19,.19,.22),'#E8BC4C',7,4)
     m.group('Road_SlopeSigns')
     # Only roadside western markers remain here; the old east-side coordinates
     # would now sit in the middle of the extended pursuit routes.

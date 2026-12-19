@@ -1,5 +1,6 @@
+import {supplyCrates} from './supply-crates.js';
+import {createCable} from './cable.js';
 import {furnishCabin} from './cabin.js';
-import {wildlife} from './wildlife.js';
 import {createPaper} from './paper.js';
 import {driverView} from './cab.js';
 import {createTreeAim} from './tree-aim.js';
@@ -15,14 +16,12 @@ import {weighStation} from './mill.js';
 import {createArms,viewLean} from './arms.js';
 import {destinationLight} from './beacon.js';
 import {dressShops} from './interiors.js';
-import {createRoadshow} from './roadshow.js';
+import {priceCards,companion} from './stock-view.js';
 import {guardian} from './bears.js';
 import {plantForest} from './forest.js';
 import {sunlitValley} from './valley.js';
 import * as T from './vendor/three.module.min.js';
-import {pet} from './props.js';
 import {deckHeight,showroom} from './fleet.js';
-import {shopPhotos} from './shop-photos.js';
 import {vehicleModel,displayFleet,riderBoard} from './vehicle-models.js';
 
 const {cos,sin,PI,hypot}=Math;
@@ -40,17 +39,23 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   scene.add(camera,model);
   const g=(x,y)=>surface(layout,x,y), names={};
   model.traverse(o=>{names[o.name]=o;
+    if(o.name.startsWith('Cable_Plan'))o.visible=false;
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
+    // The authored valley may temporarily retain source decoration until the
+    // next Blender bake. Remove only former wild encounters, not the pet-shop
+    // displays or the Ranger bear placeholders.
+    if(/^(Hive_|Bees_|Animal_(?:Deer|Fox|Hare|Owl)(?:_|$))/.test(o.name))o.visible=false;
   });
   furnishCabin(scene,layout,g);
-  const [west,north,east,south]=layout.buildings_minxy_maxxy.cabin;
+  const roomBounds=Object.values(layout.buildings_minxy_maxxy);
+  const cable=createCable(scene,layout,g);
   const lightTarget=destinationLight(scene,g);
-  const updateInteriors=dressShops(scene,layout,g,pets,toolModels);
-  const roadshow=createRoadshow(scene,layout,g);
-  const showAnimals=wildlife(scene,s,g);
+  const updateInteriors=dressShops(scene,layout,g,pets,toolModels,playerAsset.scene.getObjectByName('DoudouBody'));
+  const showCrates=supplyCrates(scene,s.encounters,g);
+  const showPrices=priceCards(scene,s.offers??[],g);
   const player=logger(playerAsset),people=player.root;
   const showPaper=createPaper(camera,layout,layout.paperArt);
-  const cab=s.truck?driverView(camera):null;
+  const cab=driverView(camera);
   const logs=new Map();
   function log(kind='pine'){
     if(!logs.has(kind))logs.set(kind,cutLog(kind));
@@ -75,8 +80,6 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const station=weighStation(layout);scene.add(station);
   const updateRoadside=roadside(scene,layout,names,g);
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
-  const bees=s.bees.map(b=>names['Bees_'+String(b.index).padStart(3,'0')]);
-  const beeHome=bees.map(o=>o.position.clone());
   const shadows=[];
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
@@ -105,12 +108,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       shadows[1].scale.set(length,width,1);
       scene.add(cart);
     }
-    if(oldPet!==s.pet){oldPet=s.pet;if(partner)scene.remove(partner);partner=s.pet?pet(s.pet):null;if(partner)scene.add(partner)}
-    const speed=s.mapOpen?0:s.autoMoving?1:hypot(controls.forward||0,controls.right||0),bob=s.skating?0:sin(phase)*Math.min(1,speed);
+    if(oldPet!==s.pet){oldPet=s.pet;if(partner)scene.remove(partner);partner=s.pet?companion(s.pet,pets):null;if(partner)scene.add(partner)}
+    const speed=s.mapOpen||s.rideHome?0:s.autoMoving?1:hypot(controls.forward||0,controls.right||0),bob=s.skating?0:sin(phase)*Math.min(1,speed);
     phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
+    let hit=0;
     lightTarget(s,t);
-    roadshow.update(s,s.mapOpen?0:dt);showAnimals(t);
     const roadPitch=truck?truckPitch(layout,truck):0;
     shadows[1].visible=!!truck;
     if(truck){
@@ -122,6 +125,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       cart.rotation.set(bank,-truck.yaw,roadPitch+.042*bounce*sin(t*16),'YXZ');
       spawn(shadows[1],truck.x,truck.y,.065);
       shadows[1].rotation.set(-PI/2,-truck.yaw,0,'YXZ');
+      hit=s.driving?(s.ramShake||0)*2:0;
+      if(hit){
+        cart.rotation.x+=.15*hit*sin(hit*22);
+        cart.rotation.z+=.063*hit*sin(hit*19);
+        cart.position.y+=.19*hit*Math.abs(sin(hit*12));
+      }
     }
     showDisplay(s,s.mapOpen?0:dt);
     const live=new Set([...s.drops,...s.cargo]);
@@ -186,21 +195,16 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       o.visible=shadows[i+2].visible=b.visible&&hypot(s.x-b.x,s.y-b.y)<64;
       warning.visible=o.visible&&b.windup>0;
       if(!o.visible)return;
-      spawn(o,b.x,b.y,-.005);spawn(shadows[i+2],b.x,b.y,.07);
+      spawn(o,b.x,b.y,-.005+(b.launchHeight||0));spawn(shadows[i+2],b.x,b.y,.07);
       if(warning.visible){
         spawn(warning,b.x,b.y,.18);warning.scale.setScalar(3.5-.46*b.windup);
       }
       o.userData.animate(s.mapOpen?0:dt,b);
       o.rotation.y=PI/2-b.yaw;
     });
-    bees.forEach((o,i)=>{
-      const b=s.bees[i];o.visible=b.active||!s.trees[b.index].cut;
-      if(b.active)spawn(o,b.x,b.y,1.45);else o.position.copy(beeHome[i]);
-      o.position.y+=.17*sin(t*4+i);o.rotation.y=t*(b.active?4:1.15);
-    });
     if(partner){
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
-      partner.rotation.y=PI/2-s.yaw;
+      partner.rotation.y=PI/2-s.yaw;partner.userData.tick?.(dt);
     }
     // C overrides the current mode. A new chase or boarding starts elevated.
     const third=!!s.thirdPerson;
@@ -210,10 +214,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     far=reveal;
     if(far<.004)far=0;
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
-    const striking=s.strikeYaw!=null&&s.swing>0;
-    people.visible=!s.driving||oldRide<5||striking&&third;
+    people.visible=!preview&&(!s.driving||oldRide<5);
     people.position.set(dx,z-.05,dz);
-    people.rotation.set(0,PI/2-(striking?s.strikeYaw:s.yaw),0,'YXZ');
+    people.rotation.set(0,PI/2-s.yaw,0,'YXZ');
     const lunge=sin(PI*s.dodge/.32);
     if(s.dodge>0){
       people.rotation.z+=.48*sin(s.dodgeYaw-s.yaw)*lunge;
@@ -223,7 +226,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     if(s.repelTime>0){
       const a=1-s.repelTime/.72,force=sin(PI*a);
       people.rotation.y=PI/2-s.repelYaw+PI+(s.jeans===3?2*PI*a:0);
-      people.rotation.x+=force*.45;
+      people.rotation.x+=s.jeans===1?0:force*.45;
       people.position.y+=.22*force;
     }
     if(s.driving){
@@ -238,7 +241,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     const orbitPitch=third?(s.pitch||0):0;
     // A higher angle lets the driver see past the near sidewall while placing logs.
     let loading=0;
-    if(s.thirdPerson&&!s.driving){
+    if(s.thirdPerson&&!s.driving&&!s.shop){
       if(truck)loading=smooth((5-hypot(s.x-truck.x,s.y-truck.y))/2);
       for(const stand of displays)loading=Math.max(loading,smooth((3.5-displayDistance(s,stand))/2));
     }
@@ -265,7 +268,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     // Show the right wrist beside the body when walking. Keep the overhead
     // view for chases, vehicle handling and loading, and stay below the roof.
     if(far&&!s.driving){
-      const inside=s.x>west&&s.x<east&&s.y>north&&s.y<south;
+      const inside=roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
       if(third&&!s.chase&&!s.repelTime){
         // Follow on the free side so the log doesn't hide the feet or board.
         const distance=(inside?2.36:s.skating?2.82:3.15)*(1+.34*orbitPitch);
@@ -274,6 +277,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
         aim.lerp(out.set(dx+c*1.6,eye-(s.skating?.82:.52)+orbitPitch,dz+v*1.6),1-loading);
       }
       if(inside){
+        const [west,north,east,south]=inside;
         camera.position.x=T.MathUtils.clamp(camera.position.x,west+.4-96,east-.4-96);
         camera.position.z=T.MathUtils.clamp(camera.position.z,north+.4-64,south-.4-64);
         camera.position.y=Math.min(camera.position.y,eye+.56*far,g(s.x,s.y)+2.6);
@@ -281,31 +285,54 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     camera.lookAt(aim);
     if(!third&&!s.driving)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
-    if(far>.01&&!preview){
-      // Fade nearby trees out of the tilted tracking camera's sight line.
-      trees.forEach((o,i)=>{
-        if(!o||s.trees[i].cut)return;
-        const q=out.copy(o.position).sub(people.position),along=-q.x*vx-q.z*vz;
-        if(along>0&&along<back+2&&Math.abs(q.x*vz-q.z*vx)<2.15)o.visible=false;
-      });
+    // Move the boom in front of an intervening trunk. Never switch the
+    // whole tree off, especially when the player is aiming at it up close.
+    if(far>.01&&!s.rideHome){
+      let distance=back;
+      for(let i=0;i<trees.length;i++){
+        if(!trees[i]||s.trees[i].cut)continue;
+        const q=out.copy(trees[i].position).sub(people.position);
+        const along=-q.x*vx-q.z*vz;
+        if(along>.65&&along<distance+1&&Math.abs(q.x*vz-q.z*vx)<.91)distance=Math.max(.58,along-.92);
+      }
+      if(distance<back){
+        const k=distance/back;
+        camera.position.x=dx-distance*vx;camera.position.z=dz-distance*vz;
+        camera.position.y=eye+(camera.position.y-eye)*Math.max(.22,k);
+        camera.lookAt(aim);
+      }
     }
+    if(hit){
+      camera.position.y+=.13*hit*sin(hit*31);
+      camera.rotateZ(.026*hit*sin(hit*27));
+    }
+    const airborne=s.rideHome&&!s.rideHome.arrived;
+    if(partner)partner.visible=!airborne&&!s.shop&&!s.driving;
+    if(airborne){
+      if(cart)cart.visible=true;
+      people.visible=true;
+      shadows[0].visible=shadows[1].visible=false;
+    }else shadows[1].visible=!!cart;
+    cable(s,people,cart,camera);
     if(preview){
       camera.position.set(34-96,g(34,88)+1.32,88-64);
       // Leave the left side for the title at both wide and narrow aspect ratios.
       const frame=Math.atan2(cover.y-88,cover.x-34)-Math.atan(.31*camera.aspect);
       camera.lookAt(34-96+3*cos(frame),g(cover.x,cover.y)+.83,88-64+3*sin(frame));
       light(camera,{x:35,y:89,yaw:-.84});
-    }else light(camera,s,t);
+    }else if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
+    else light(camera,s,t);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
     updateBuildings(camera);
     updateInteriors(camera,dt);
+    showPrices(s,camera);
+    showCrates(s);
     updateRoadside(camera);
     prepareForest(camera);
     const paper=showPaper(s.mapOpen,dt,t,camera.aspect);
     arms(dt,rider,speed,bob,t,camera.aspect,s.mapOpen&&!far&&!s.driving?paper:null);
     renderer.render(scene,camera);
   }
-  draw.photo=shopPhotos(renderer,vehicles,pets);
   draw.aim=createTreeAim(camera,trees,s);
   return draw;
 }

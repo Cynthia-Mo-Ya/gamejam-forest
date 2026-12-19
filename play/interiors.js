@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {tool} from './props.js';
+import {denimSample} from './denim.js';
+import {tool,pet} from './props.js';
 import {petDisplay} from './pet-display.js';
 
 // Leave shop entrances open. The large counter and display footprints
@@ -91,33 +92,38 @@ function toolShop(r,toolModels){
   }
   r.stick(palette.cream,-4.25,9.13,2.75,-3.35,9.13,1.25,.07);
   r.stick(palette.cream,-3.35,9.13,1.25,-2.45,9.13,2.75,.07);
-  r.add(palette.oak,0,7.85,1.08,6.1,.18,1.04);r.add(palette.edge,0,8.23,1.61,6.28,.64,.42);
-  for(const u of [-2.65,2.65])r.add(palette.dark,u,7.97,.55,.22,1.28,.68);
-  shelf(r,-5.62,5.75,1.95);crate(r,-5.63,5.45);crate(r,-5.63,6.38,1.41,palette.red);
-  r.add(palette.green,4.82,7.55,1.18,1.5,1.65,.52);r.stick(palette.brass,4.45,7.25,1.12,5.15,7.25,1.12,.06);
-  for(const [i,u] of [-3,0,3].entries()){
-    const sample=tool(i+2,toolModels);sample.scale.setScalar(1.85);sample.rotation.y=-Math.PI/2;
-    sample.position.set(...r.at(u,7.65,1.18));r.g.add(sample);
+  // Eight real Forestry GLB tools, one per market id (0..7).
+  r.add(palette.dark,0,7.57,.43,11.55,.86,.88);
+  r.add(palette.oak,0,7.57,.93,11.82,.14,.98);
+  for(let i=0;i<8;i++){
+    const u=(i-3.5)*1.62;
+    const sample=tool(i,toolModels);
+    sample.userData.swing(0,0);
+    sample.rotation.y=-Math.PI/2;
+    const b=new T.Box3().setFromObject(sample);
+    const size=b.getSize(new T.Vector3());
+    sample.scale.setScalar(Math.min(1.15/size.y,1.29/size.z,1.18/size.x));
+    b.setFromObject(sample);
+    sample.position.set(...r.at(u,7.57,1.02));
+    const c=b.getCenter(new T.Vector3());
+    sample.position.sub(new T.Vector3(c.x,b.min.y,c.z));
+    r.g.add(sample);
+    r.add(palette.brass,u,7.06,.8,1.44,.06,.025);
   }
-  lamp(r,-3.9,7.6);lamp(r,3.9,7.6);
+  lamp(r,-4,6);lamp(r,4,6);
 }
 
 function garage(r){
-  // A service bay remains a broad open aisle down the middle.
-  r.add(palette.dark,0,9.55,2.0,12.4,3.2,.22);
-  for(const u of [-4.6,-2.9,2.9,4.6]){r.plate(0x20272a,u,9.25,1.23,.64);r.plate(palette.cream,u,9.15,1.23,.40);}
-  for(const u of [-5.45,5.45]){
-    r.add(palette.red,u,6.65,1.52,.42,2.94,.5);r.add(palette.brass,u,6.65,3.01,.63,.17,.65);
-    r.stick(palette.iron,u,6.65,2.84,u,8.82,1.05,.055);
+  r.add(palette.dark,0,9.76,1.83,13.3,3.44,.15);
+  for(const u of [-4.9,-3.5,3.5,4.9]){
+    r.plate(0x20272a,u,9.55,1.96,.67);r.plate(palette.cream,u,9.52,1.96,.4);
   }
-  r.add(palette.iron,0,7.85,.45,4.5,.2,1.24);r.add(palette.tan,0,7.85,1.18,4.36,.18,.7);
-  for(const u of [-1.65,-.55,.55,1.65])r.plate(0x2b3030,u,7.55,.75,.38);
-  shelf(r,-5.58,3.72,1.76);for(const h of [.8,1.72,2.58])r.plate(0x1d2526,-5.55,3.43,h,.37);
-  crate(r,5.42,4.1);r.add(palette.blue,5.45,5.4,.76,1.42,.54,.74);
-  lamp(r,-3.8,7.2);lamp(r,3.8,7.2);
+  for(const u of [-4,0,4])for(const v of [2,5.3,8.8])lamp(r,u,v);
 }
 
 function petShop(r){
+  const cat=pet('cat');cat.position.set(...r.at(-4,6,.62));cat.rotation.y=Math.PI;r.g.add(cat);
+  r.add(palette.green,-4,6,.3,1.42,.6,1.12);
   // The plinth and backdrop fit the 12 m x 1.55 m Shop_Kennels collider.
   r.add(palette.edge,0,11.14,.38,11.96,.76,1.39);
   r.add(palette.oak,0,11.12,.38,12,.57,1.38);
@@ -142,7 +148,7 @@ function petShop(r){
   lamp(r,-3,9.9);lamp(r,3,9.9);
 }
 
-function denimShop(r){
+function denimShop(r,body){
   r.add(palette.blue,0,9.52,2.05,12.2,3.14,.24);
   for(const u of [-4.5,-1.5,1.5,4.5]){
     r.stick(palette.brass,u-.86,9.20,2.62,u+.86,9.20,2.62,.04);
@@ -151,15 +157,14 @@ function denimShop(r){
       r.add(palette.cream,u+j*.52,8.96,1.08,.43,.10,.18);
     }
   }
-  // Three mannequins identify the jeans and butt-upgrade shop at a glance.
-  for(const u of [-3.55,0,3.55]){
-    r.pad(palette.dark,u,6.9,.10,.6);r.orb(0xeab083,u,6.9,2.21,.27,.32,.24);
-    r.add(palette.cream,u,6.9,1.64,.99,.65,.45);r.add(palette.dark,u,6.9,1.27,1.02,.14,.50);r.add(palette.brass,u,6.9,1.27,.18,.10,.56);for(const side of [-1,1]){
-      r.add(palette.denim,u+.26*side,6.9,.71,.45,1.07,.41);
-      r.add(0x5385a9,u+.26*side,6.9,.25,.47,.14,.44);
-      r.add(palette.tan,u+.55*side,6.9,1.61,.14,.41,.36);
-      r.add(palette.brass,u+.31*side,6.74,1.11,.16,.04,.13);
-    }
+  for(let i=0;i<4;i++){
+    const u=-4.5+i*3;
+    r.pad(palette.dark,u,6.9,.09,.57);
+    r.stick(palette.brass,u,6.9,.08,u,6.9,1.32,.048);
+    const pair=denimSample(i+1,body);
+    pair.rotation.y=-Math.PI/2;
+    pair.scale.setScalar(1.55);
+    pair.position.set(...r.at(u,6.9,1.26));r.g.add(pair);
   }
   r.add(palette.tan,-5.55,4.85,1.43,1.64,2.44,.54);r.add(palette.red,-5.55,4.55,2.39,1.72,.83,.08);
   shelf(r,5.45,5.75,1.6);for(let h of [.75,1.62,2.49])for(let u of [4.93,5.43,5.93])r.add(palette.denim,u,5.53,h,.42,.20,.44);
@@ -192,7 +197,7 @@ function prizeShop(r){
   lamp(r,-3.75,7.7);lamp(r,3.75,7.7);
 }
 
-export function dressShops(scene,layout,ground,pets,toolModels){
+export function dressShops(scene,layout,ground,pets,toolModels,body){
   // Keep ground passed in from world.js rather than importing the terrain
   // module.  It makes this renderer testable with a flat ground function.
   layout={...layout,__ground:ground};
@@ -200,10 +205,8 @@ export function dressShops(scene,layout,ground,pets,toolModels){
   const groups=[];
   let lodge,updatePets;
   for(const [kind,front,build] of specs){
-    const r=room(layout,kind,front);build(r,toolModels);const group=batchRigid(r.g,new Set(r.g.children.filter(m=>m.material?.transparent)));
-    group.name='Interior_'+kind;group.userData.anchor=new T.Vector3(...r.at(0,r.depth*.5,1.4));
-    // Attach the skinned meshes after batching. The frog has separate,
-    // untextured eyes that must keep their original bones and skin weights.
+    const r=room(layout,kind,front);build(r,kind==="denim"?body:toolModels);const group=batchRigid(r.g,new Set(r.g.children.filter(m=>m.material?.transparent)));
+    group.name='Interior_'+kind;group.userData.anchor=new T.Vector3(...r.at(0,kind==='pets'?6:5,1.4));
     if(kind==='pets'){
       lodge=group;
       updatePets=petDisplay(r,pets);

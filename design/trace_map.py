@@ -21,6 +21,44 @@ OFFSET_X, OFFSET_Y = (WIDTH - DATA["width"] * SCALE) / 2, (HEIGHT - DATA["height
 INK, FAINT, PAPER = "#171717", "#8a8a8a", "#ffffff"
 
 
+def crossing_specs():
+    """Support both current explicit records and the pre-cable tuple table."""
+    raw = DATA.get('crossings') or DATA.get('crossings_width_length_name', {})
+    defaults = {
+        'U': ('北石桥', '重货保护', 'stone'),
+        'M': ('中木桥', '直达颠簸', 'wood'),
+        'S': ('南钢桥', '摇铃引熊', 'steel'),
+    }
+    result = {}
+    for key, value in raw.items():
+        if isinstance(value, dict):
+            width, length = value.get('width', 12), value.get('length', 14)
+            name = value.get('name', defaults.get(key, (key, '', ''))[0])
+            role = value.get('role', defaults.get(key, ('', '', ''))[1])
+            style = value.get('style', defaults.get(key, ('', '', ''))[2])
+        else:
+            width, length, name = value
+            _, role, style = defaults.get(key, (name, '', 'road'))
+        result[key] = {'width': width, 'length': length, 'name': name,
+                       'role': role, 'style': style}
+    return result
+
+
+def cable_spec():
+    raw = DATA.get('cableway') or DATA.get('cable', {})
+    station = raw.get('station') or raw.get('from')
+    home = raw.get('return') or raw.get('to')
+    if isinstance(station, str) and station in DATA['nodes']:
+        station = [DATA['nodes'][station]['x'], DATA['nodes'][station]['y']]
+    if isinstance(home, str) and home in DATA['nodes']:
+        home = [DATA['nodes'][home]['x'], DATA['nodes'][home]['y']]
+    if not station and 'O' in DATA['nodes']:
+        station = [DATA['nodes']['O']['x'], DATA['nodes']['O']['y']]
+    if not home and station:
+        home = [39, 84]
+    return (tuple(home), tuple(station)) if home and station else None
+
+
 def px(point):
     """Map metres to north-up pixels. layout y increases toward the south."""
     x, y = point
@@ -219,13 +257,16 @@ def main():
         road_outline([tuple(p) for p in edge["path"]], edge["width"], edge["use"], svg, draw)
     svg.append('</g>')
 
-    # Crossings have their actual dimensions from layout and a distinct trace
-    # language: freight truss, suspension hangers and broad ford stones.
-    crossings = DATA["crossings_width_length_name"]
-    for key, (width, length, name) in crossings.items():
+    # All three crossings are driveable. Their trace language identifies the
+    # tactical choice without turning the handoff map into a HUD.
+    crossings = crossing_specs()
+    for key, spec in crossings.items():
+        if key not in DATA['nodes']:
+            continue
+        width, length = spec['width'], spec['length']
         node = DATA["nodes"][key]
         x, y = node["x"], node["y"]
-        if key == "U":
+        if spec['style'] == 'stone' or key == "U":
             bounds = [(x-length/2,y-width/2),(x+length/2,y-width/2),(x+length/2,y+width/2),(x-length/2,y+width/2)]
             for u in (-width/2+.9,width/2-.9):
                 draw.line([px((x-length/2,y+u)),px((x+length/2,y+u))],fill=(20,20,20,255),width=2)
@@ -233,18 +274,33 @@ def main():
             for dx in (-7,-3.5,0,3.5,7):
                 draw.line([px((x+dx-1.7,y-width/2+.7)),px((x+dx+1.7,y-width/2+.7))],fill=(50,50,50,200),width=1)
                 svg.append(line_svg([(x+dx-1.7,y-width/2+.7),(x+dx+1.7,y-width/2+.7)],.7,FAINT))
-        elif key == "M":
+        elif spec['style'] == 'wood' or key == "M":
             bounds = [(x-length/2,y-width/2),(x+length/2,y-width/2),(x+length/2,y+width/2),(x-length/2,y+width/2)]
             for dx in (-9,-5,-1,3,7):
                 draw.line([px((x+dx,y-width/2)),px((x+dx,y+width/2))],fill=(30,30,30,210),width=1)
                 svg.append(line_svg([(x+dx,y-width/2),(x+dx,y+width/2)],.7))
-        else:
+        else:  # steel: a broad, cross-braced, bell-equipped escape bridge
             bounds = [(x-length/2,y-width/2),(x+length/2,y-width/2),(x+length/2,y+width/2),(x-length/2,y+width/2)]
             for dx in (-7,-2.5,2.5,7):
-                draw.ellipse((px((x+dx-1,y-2))[0],px((x+dx-1,y-2))[1],px((x+dx+1,y+2))[0],px((x+dx+1,y+2))[1]),outline=(60,60,60,170),width=1)
-                svg.append(svg_tag('ellipse',cx=px((x+dx,y))[0],cy=px((x+dx,y))[1],rx=4,ry=8,fill='none',stroke=FAINT,stroke_width=.7))
+                for a,b in [((x+dx-1.8,y-width*.34),(x+dx+1.8,y+width*.34)),((x+dx+1.8,y-width*.34),(x+dx-1.8,y+width*.34))]:
+                    draw.line([px(a),px(b)],fill=(60,60,60,210),width=1)
+                    svg.append(line_svg([a,b],.7,FAINT))
+            bx,by=px((x+length/2+2,y-width*.55))
+            draw.ellipse((bx-4,by-4,bx+4,by+4),outline=(20,20,20,255),width=1)
+            svg.append(svg_tag('circle',cx=bx,cy=by,r=4,fill=PAPER,stroke=INK,stroke_width=.8))
         draw.line([px(p) for p in bounds+[bounds[0]]],fill=(15,15,15,255),width=2,joint='curve')
         svg.append(polygon_svg(bounds,fill='none',stroke=INK,stroke_width=1.25,stroke_linejoin='round'))
+
+    # A double aerial return is intentionally late in the stack. It remains
+    # visible where it crosses the upper road, yet stays subordinate to node
+    # dots and labels added below.
+    cable=cable_spec()
+    if cable:
+        home, station = cable
+        for offset in (-1.15, 1.15):
+            a=(home[0],home[1]+offset);b=(station[0],station[1]+offset)
+            draw.line([px(a),px(b)],fill=(45,45,45,220),width=2)
+            svg.append(line_svg([a,b],1.05,INK,dash='8 7',opacity=.9))
 
     # Trees on top of the roads expose actual forest density, while individual
     # crowns differ visually from their enclosing shrub masses.
@@ -285,21 +341,13 @@ def main():
             draw.text(px((cx,cy-.2)),label,font=font(15),fill=(20,20,20,255),anchor='mm')
             svg.append(text_svg(label,(cx,cy+1.2),13))
 
-    # Bear dens, marked hive trees and the rescue glade get symbols but very
-    # little text so there is still room for the hand-drawn treatment.
-    for bear in DATA["bears"]:
-        x,y=px((bear['x'],bear['y']));draw.ellipse((x-7,y-4,x+7,y+4),outline=(20,20,20,220),width=2)
-        draw.arc((x-4,y-2,x+4,y+6),180,360,fill=(20,20,20,220),width=1)
-        svg.append(svg_tag('ellipse',cx=x,cy=y,rx=7,ry=4,fill=PAPER,stroke=INK,stroke_width=1.1))
-        svg.append(svg_tag('path',d=f'M {x-4:.1f} {y+2:.1f} Q {x:.1f} {y-3:.1f} {x+4:.1f} {y+2:.1f}',fill='none',stroke=INK,stroke_width=.8))
-    for index in DATA['forest'].get('hive_tree_indices',[]):
-        tree=DATA['trees'][index];x,y=px((tree['x'],tree['y']))
-        draw.ellipse((x-2,y-2,x+2,y+2),outline=(20,20,20,200),width=1)
-        svg.append(svg_tag('circle',cx=x,cy=y,r=2,fill=PAPER,stroke=INK,stroke_width=.8))
-
-    labels=[('白桦林',(49,61)),('云杉林',(91,35)),('熊洞',(79,15)),
-            ('北货桥',(193,39)),('中吊桥',(188,82)),('南浅滩',(185,113)),
-            ('山腰收木场',(264,82)),('盘山路',(252,121)),('鹿鸣林',(80,145)),('宠物店',(330,171))]
+    # Wildlife is intentionally absent from the paper base: encounters are
+    # live, evenly distributed discoveries, not a checklist of map pins.
+    labels=[('可采伐林地',(49,61)),('云杉林 · 可采伐',(91,35)),('熊洞',(79,15)),
+            ('北石桥 · 重货保护',(193,39)),('中木桥 · 直达颠簸',(188,88)),('南钢桥 · 摇铃引熊',(185,113)),
+            ('山腰收木场',(264,82)),('盘山路',(252,121)),('南林地 · 可采伐',(80,145)),('宠物店',(330,171))]
+    if 'O' in DATA['nodes']:
+        labels.append(('双缆站 · 人车返程',(DATA['nodes']['O']['x']-4, DATA['nodes']['O']['y']-6)))
     for label,point in labels:
         x,y=px(point);draw.text((x,y),label,font=font(18),fill=(18,18,18,255),anchor='mm')
         svg.append(text_svg(label,point,16))

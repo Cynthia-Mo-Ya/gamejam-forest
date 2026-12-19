@@ -3,6 +3,16 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {petCatalog} from './pet-catalog.mjs';
 import {vehicleFiles} from './vehicle-assets.mjs';
 
+// Keep the pet-lodge's authored displays and all Ranger bear placeholders.
+// These are only the old wild encounter meshes that must not enter runtime.
+const removedWildlife=/^(Hive_|Bees_|Animal_(?:Deer|Fox|Hare|Owl)(?:_|$))/;
+function stripNonBearWildlife(scene){
+  const remove=[];
+  scene.traverse(node=>{if(removedWildlife.test(node.name))remove.push(node)});
+  for(const node of remove)node.removeFromParent();
+  return scene;
+}
+
 export async function loadAssets() {
   const loader = new GLTFLoader();
   const rig = path => loader.loadAsync(path).then(({scene,animations}) => ({scene,animations}));
@@ -18,5 +28,5 @@ export async function loadAssets() {
     Promise.all(petCatalog.map(async ({id})=>[id,await rig('./assets/pets/'+id+'.glb')])),
     loader.loadAsync('./assets/tools/forestry.glb')
   ]);
-  return {layout, model:gltf.scene, vehicles:Object.fromEntries(vehicles), bear, doudou, pets:Object.fromEntries(pets), tools:tools.scene};
+  return {layout,model:stripNonBearWildlife(gltf.scene),vehicles:Object.fromEntries(vehicles),bear,doudou,pets:Object.fromEntries(pets),tools:tools.scene};
 }

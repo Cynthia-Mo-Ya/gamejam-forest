@@ -795,7 +795,9 @@ function hangingWalk(b,f,detail,{post:half,end,length}){
 }
 
 function freightTruss(b,f,detail,{post,length}){
-  const red=0xbb3d20,lit=0xf3662e,dark=0x772b1b;
+  // South steel bridge: open trusses stay readable from the chase camera
+  // without closing either of its broad vehicle lanes.
+  const red=0x52606a,lit=0xa9bbc0,dark=0x27343a;
   // A through-span Warren truss on each edge, open above every cargo lane.
   const dx=post/3,bottom=.353,top=3.32;
   function beam(u,y,w,h,angle=0){
@@ -857,12 +859,46 @@ function freightTruss(b,f,detail,{post,length}){
   }
 }
 
-function crossing(b,names,key,plan){
-  names['Bridge_'+key].visible=false;
+function stoneBridge(b,f,detail,{post,length}){
+  const stone=0x77766d,cap=0xb5ad91,shadow=0x4d514d;
+  const bays=6,step=(post*2)/bays;
+  for(let i=0;i<=bays;i++){
+    const u=-post+i*step;
+    f.box(u,.36,0,.62,.54,.62,stone);
+    f.box(u,.67,0,.79,.12,.77,cap);
+    if(detail)for(const side of [-1,1])f.box(u,.71,side*.32,.22,.08,.12,shadow);
+  }
+  // Shallow stone parapets protect a loaded truck but keep sightlines open.
+  f.box(0,.91,0,length-.65,.26,.30,stone);
+  if(detail)for(let u=-post+.9;u<post;u+=1.8)f.box(u,1.08,0,.91,.14,.34,cap);
+}
+
+function timberBridge(b,f,detail,{post,length}){
+  const oak=0x80502f,dark=0x40281d,iron=0x394448;
+  // Cross beams deliberately repeat at the same rhythm as surface()'s
+  // raised planks. Two shallow wheel ruts are visually apparent.
+  for(let u=-post+.45;u<post;u+=1.65){
+    f.box(u,.25,0,.22,.43,.46,dark);
+    f.box(u,.47,0,.36,.10,.62,oak);
+    if(detail){
+      f.box(u,.72,0,.12,.48,.13,oak);
+      f.box(u,.97,0,.42,.08,.16,iron);
+    }
+  }
+  for(const side of [-1,1]){
+    f.box(0,.57,side*.08,length-.42,.15,.18,oak);
+    if(detail)for(let u=-post+1;u<post;u+=3.3)f.box(u,.94,side*.1,.13,.62,.14,oak);
+  }
+}
+
+function crossing(b,names,key,plan,style,hide=[]){
+  for(const name of hide)if(names[name])names[name].visible=false;
   const {x,y,width,length,end,post,rail}=plan;
-  const foot=key==='Foot',deck=b.facade(x,y,1,0),build=foot?hangingWalk:freightTruss;
+  const timber=style==='timber',stone=style==='stone';
+  const deck=b.facade(x,y,1,0);
+  const build=stone?stoneBridge:timber?timberBridge:freightTruss;
   const sides=[-1,1].map(s=>b.facade(x,y+s*rail,0,-s));
-  const count=Math.ceil(length/(foot?.5:.6)),step=length/count;
+  const count=Math.ceil(length/(timber?.5:.6)),step=length/count;
   // Split the now wider planks over stringers so the timber grain keeps
   // its original scale. The side girders carry the rails beyond the deck.
   const pieces=Math.ceil(width/4.75),span=width/pieces;
@@ -870,15 +906,17 @@ function crossing(b,names,key,plan){
     const u=(i-(pieces-1)/2)*span;
     for(let j=0;j<count;j++){
       const d=(j+.5)*step-end;
-      deck.box(u,.002,d,span-.006,.246,step-(foot?.034:.016),foot?0xd89550:0xca884e,b.wood(),0,.799+b.r()*.302);
+      const wave=timber?.10*Math.cos((d-x)*Math.PI/1.65):0;
+      const color=stone?0x918d80:timber?0xb77a47:0x55646b;
+      deck.box(u,.002+wave,d,span-.006,.246,step-(timber?.034:.016),color,b.wood(),0,.799+b.r()*.302);
     }
-    if(i)deck.box(u-span/2,-.245,0,.33,.32,length,edge);
+    if(i)deck.box(u-span/2,-.245,0,.33,.32,length,stone?0x595950:timber?edge:iron);
   }
   for(const s of [-1,1]){
-    deck.box(s*(width/2+.255),-.04,0,.61,.314,length,foot?edge:0x772b1b);
-    deck.box(s*(width/2+.068),.181,0,.139,.115,length,foot?oak:0x9e331b);
+    deck.box(s*(width/2+.255),-.04,0,.61,.314,length,stone?0x5b5b52:timber?edge:0x2e3a40);
+    deck.box(s*(width/2+.068),.181,0,.139,.115,length,stone?0xb5ad91:timber?oak:0x91a5aa);
   }
-  for(let j=-3;j<=3;j++)deck.box(0,-.347,j*post/3,2*rail+.602,.205,.266,foot?oak:iron,b.wood());
+  for(let j=-3;j<=3;j++)deck.box(0,-.347,j*post/3,2*rail+.602,.205,.266,timber?oak:iron,b.wood());
   for(const f of sides)build(b,f,false,plan);
   const low=b.count();
   for(const f of sides)build(b,f,true,plan);
@@ -888,11 +926,29 @@ function crossing(b,names,key,plan){
       const u=s*(width/2-.298);
       deck.top(u,.128,d,.086,.083,iron);
       deck.top(u,.131,d,.044,.037,brass);
-      if(!foot&&j%3!==0)deck.top(u-s*.264,.132,d,.103,step-.032,cream);
+      if(!timber&&j%3!==0)deck.top(u-s*.264,.132,d,.103,step-.032,stone?0xd8d1b2:cream);
     }
     for(let i=1;i<pieces;i++)for(const s of [-1,1]){
       deck.top(i*span-width/2+s*.103,.128,d,.061,.065,iron);
     }
+  }
+  if(timber)for(const side of [-1,1]){
+    // Two pale, worn lanes make the low-jolt wheel ruts legible before a
+    // driver commits to the shortcut. They sit on the timber rather than
+    // changing steering or vehicle speed.
+    deck.top(side*2.45,.142,0,.72,length-.46,0xd6a568,b.wood(),1.12);
+    deck.top(side*2.45,.149,0,.15,length-.52,0xf4cd86,b.wood(),1.2);
+  }
+  if(style==='steel'){
+    // A small hollow warning board and brass bell distinguish the southern
+    // bridge; pursuit reads the sound elsewhere, this is its physical cue.
+    // Keep both objects on one shoulder at the eastern mouth, entirely out
+    // of the 16 m driving deck.
+    const f=b.facade(x+end-.72,y+width/2+.65,1,0);
+    f.box(0,1.08,0,.18,.71,.16,0x394348);
+    f.box(0,1.42,.1,.52,.34,.11,0xe4b84c);
+    f.box(0,1.71,.11,.26,.22,.14,0xffd56b);
+    f.box(0,1.54,.21,.08,.10,.06,0x513c25);
   }
   return low;
 }
@@ -984,22 +1040,22 @@ export function dressBuildings(scene,layout,names){
     // The cabin and bridge meshes are already world-height geometry. Mountain
     // buildings are local shells, so use the raw pad height rather than the
     // walkable room surface, which includes its .328 m indoor floor.
-    return !p||node==='H'||node==='U'||node==='M'?0:elevation(p.x,p.y);
+    return !p||node==='H'||node==='U'||node==='M'||node==='S'?0:elevation(p.x,p.y);
   };
   function group(name,build,node){
     const b=batch(scene,name==='Cabin'?cabinLight(material,layout):material,name,232+updates.length);
     updates.push(b.finish(build(b),foundation(node)));
   }
-  // The imported lodge pets still have the original world coordinates.
-  // Resolve them from the new shop so they cannot linger on the chase route.
+  // Static lodge pets live beside the seven interactive indoor displays.
   const lodge=layout.nodes.Y,lodgeY=foundation('Y');
   for(const [name,offset] of [['Animal_Beaver',-4],['Animal_Dog',4]]){
     names[name]?.position.set(lodge.x+offset-96,lodgeY,lodge.y+2.8-64);
   }
   group('Cabin',b=>cabinDress(b,layout,names),'H');
   shops.forEach((row,i)=>group(row[1],b=>storefront(b,i,layout,names),row[2]));
-  group('Freight',b=>crossing(b,names,'Freight',bridgePlan(layout,'U')),'U');
+  group('NorthStone',b=>crossing(b,names,'NorthStone',bridgePlan(layout,'U'),'stone',['Bridge_Freight']),'U');
   group('Scale',b=>unloading(b,layout,names),'T');
-  group('Foot',b=>crossing(b,names,'Foot',bridgePlan(layout,'M')),'M');
+  group('MiddleTimber',b=>crossing(b,names,'MiddleTimber',bridgePlan(layout,'M'),'timber',['Bridge_Foot']),'M');
+  group('SouthSteel',b=>crossing(b,names,'SouthSteel',bridgePlan(layout,'S'),'steel',['Bridge_Steel']),'S');
   return camera=>{for(const update of updates)update(camera);};
 }

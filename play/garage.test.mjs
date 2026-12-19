@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
+import {collisionMap} from './collision.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {fleet,rides,showroom} from './fleet.js';
 import {vehicleFiles} from './vehicle-assets.mjs';
@@ -10,7 +11,7 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 
 
 import {Scene,Box3} from './vendor/three.module.min.js';
-import {elevation} from './mountain.js';
+import {surface} from './travel.js';
 
 const layout=await loadValleyLayout();
 const wood=()=>({integrity:100,basePrice:10,kind:'birch'});
@@ -24,7 +25,7 @@ async function loadModel(id){
   return scene;
 }
 
-test('滑板保留给玩家，盘山车行和菜单仅陈列其余四种模型',async()=>{
+test('滑板为开局坐骑，车行陈列其余四款可购买展品',async()=>{
   const ids=[3,4,5,6];
   assert.deepEqual(showroom(layout).map(d=>d.id),ids);
   assert.deepEqual(fleet.map(v=>v.id),ids);
@@ -43,7 +44,7 @@ test('滑板保留给玩家，盘山车行和菜单仅陈列其余四种模型',
   }
 });
 
-test('四款展车随山路地面放置，远离车行时隐藏',async()=>{
+test('四款展车放置在车行地板上，远离车行时隐藏',async()=>{
   const scene=new Scene(),stands=showroom(layout);
   const assets=Object.fromEntries(await Promise.all(stands.map(async({id})=>[id,await loadModel(id)])));
   const update=displayFleet(scene,assets,stands,null);
@@ -52,42 +53,27 @@ test('四款展车随山路地面放置，远离车行时隐藏',async()=>{
   update(layout.nodes.H);assert.equal(lot.visible,false);
   update(layout.nodes.V);assert.equal(lot.visible,true);
   lot.updateMatrixWorld(true);
-  stands.forEach(({x,y,id,offset,length,yaw},i)=>{
+  stands.forEach(({x,y,lift=0,id},i)=>{
     const base=lot.children[i],model=base.children.find(o=>o.name===assets[id].name);
     assert.equal(base.position.x,x-96);
     assert.equal(base.position.z,y-64);
     const floor=new Box3().setFromObject(model,true).min.y;
-    assert.ok(Math.abs(floor-elevation(x,y))<.015,'车轮与地面高度 '+id);
-    const gate=model.getObjectByName('Tailgate');
-    if(id<4)return assert.ok(!gate);
-    const rear=offset-length/2-1.8;
-    const visitor={x:x+rear*Math.cos(yaw),y:y+rear*Math.sin(yaw)};
-    update(visitor,.18);
-    assert.ok(gate.rotation.z>0&&gate.rotation.z<Math.PI/2);
-    update(visitor,.25);
-    assert.equal(gate.rotation.z,Math.PI/2);
-    update(layout.nodes.H,.4);
-    assert.equal(gate.rotation.z,0);
-    assert.equal(assets[id].getObjectByName('Tailgate').rotation.z,0);
+    assert.ok(Math.abs(floor-(surface(layout,x,y)+.004)-lift)<.015,'车轮与展示面高度 '+id);
   });
 });
 
-test('车行门前 B 查看展车，V 不会上展车，已有金币、小卡车与货物保持不变',()=>{
-  const sim=createSim({...layout,loanTruck:true}),s=sim.state;
-  const truck={...s.truck};
-  Object.assign(s,{x:layout.nodes.V.x-1,y:layout.nodes.V.y,yaw:0,coins:60,cargo:[wood()]});
-  assert.ok(sim.canWalk(s.x,s.y));
-  press(sim,'board');
-  assert.ok(!s.driving&&!s.boardAction);
-  assert.equal(s.tradeAction,'进店');
-  assert.match(s.hint,/展车/);
-  press(sim,'trade');
-  assert.equal(s.shop,'V');
-  assert.equal(s.coins,60);
-  assert.equal(s.ride,1);
-  assert.equal(s.truck.ride,5);
-  assert.deepEqual(s.truck,truck);
-  assert.deepEqual(s.cargo,[wood()]);
+test('室内四个展位各有可站近的价签，所有载具给出可驾驭参数',()=>{
+  const sim=createSim(layout),field=collisionMap(layout,sim.state.trees,sim.state);
+  const [x0,y0,x1,y1]=layout.buildings_minxy_maxxy.garage;
+  for(const stand of showroom(layout)){
+    assert.ok(Number.isFinite(stand.tagX)&&Number.isFinite(stand.tagY)&&stand.tagH>0,stand.id+' tag');
+    assert.ok(field.canStand(stand.tagX,stand.tagY),stand.id+' tag has standing room');
+    assert.ok(Math.hypot(stand.tagX-stand.x,stand.tagY-stand.y)<=1.8,stand.id+' tag reachable');
+    assert.ok(stand.x>x0&&stand.x<x1&&stand.y>y0&&stand.y<y1,stand.id+' indoors');
+  }
+  for(const ride of fleet){
+    assert.ok(ride.speed>0&&ride.launch>0&&ride.turn>0,ride.name+' driving stats');
+  }
 });
 
 test('林场借用的小卡车可手动码放三根原木，按 V 驾驶并在停稳后下车',async()=>{

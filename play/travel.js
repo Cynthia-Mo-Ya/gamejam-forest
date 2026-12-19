@@ -5,7 +5,7 @@ export const smooth=t=>(t=Math.max(0,Math.min(1,t)),t*t*(3-2*t));
 // Share the deck footprints and the shallow channel between rendering,
 // collision sampling and sound. Small simulation fixtures omit dimensions.
 const spans=new WeakMap();
-const defaults={U:[194,51,14,22],M:[188,72,7,22],S:[185,101,16,22]};
+const defaults={U:[194,51,14,22],M:[188,72,12,22],S:[185,101,16,22]};
 export function crossings(layout=defaults){
   if(!spans.has(layout)){
     const result={};
@@ -30,15 +30,14 @@ export function riverX(layout,y){
 }
 
 export function riverBed(d,y,layout){
-  const {S}=crossings(layout);
-  const ford=1-smooth((Math.abs(y-S.y)-S.halfWidth)/4);
-  return -(1-smooth((d-5.4)/2.6))*(1.56-ford*.74);
+  // The southern ford was replaced by the steel bridge.  Keep the full river
+  // bed below every deck so a player cannot accidentally cut through water.
+  return -(1-smooth((d-5.4)/2.6))*1.56;
 }
 
 export function onBridge(x,y,layout){
-  const {U,M}=crossings(layout);
-  return (Math.abs(y-U.y)<=U.halfWidth&&Math.abs(x-U.x)<=U.halfLength)||
-         (Math.abs(y-M.y)<=M.halfWidth&&Math.abs(x-M.x)<=M.halfLength);
+  return Object.values(crossings(layout)).some(span=>
+    Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
 }
 
 export function waterDepth(layout,x,y){
@@ -68,13 +67,23 @@ const {sin,cos,exp,hypot}=Math;
 const floors=new WeakMap();
 const active=(t,l,h,f)=>smooth((t-l)/f)*smooth((h-t)/f);
 export function surface(layout,x,y) {
-  if(onBridge(x,y,layout))return .13;
+  const bridge=Object.entries(crossings(layout)).find(([,span])=>
+    Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
+  if(bridge){
+    const [id,span]=bridge;
+    // North stone and south steel decks are deliberately near-flat.  The
+    // central timber shortcut has raised cross boards; choosing either wheel
+    // rut (about 2.5 m off centre) markedly reduces the chassis curvature.
+    if(id==='M'){
+      const rut=1-.82*smooth((Math.abs(y-span.y)-1.55)/.72);
+      return .13+.10*Math.cos((x-span.x)*Math.PI/1.65)*rut;
+    }
+    return .13;
+  }
   const d=Math.abs(x-riverX(layout,y));
   // The ford has a long gravel apron instead of a step at the bank.
   if(d<12){
-    const ford=1-smooth((Math.abs(y-crossings(layout).S.y)-5)/4);
-    const original=riverBed(d,y,layout);
-    return .055+original*(1-ford)-.82*ford*(1-smooth((d-2)/10));
+    return .055+riverBed(d,y,layout);
   }
   if((x>11&&x<29&&y>87&&y<103)||x>=(layout.nodes?.T?.x??Infinity)){
     if(!floors.has(layout))floors.set(layout,rooms(layout));

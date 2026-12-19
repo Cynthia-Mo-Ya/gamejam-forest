@@ -152,8 +152,7 @@ def main():
     assert all(x0 < x < x1 and y0 < y < y1 for x, y in data["interior_spawn_slots"]), "出生点不在木屋内"
     for tree in data.get("trees", []):
         assert distance((tree["x"], tree["y"]), nodes["P"]) > data["clear_glade"]["radius_m"], "树压进林间草地"
-    hive_indices = data["forest"].get("hive_tree_indices", [])
-    assert hive_indices == [15, 19, 88, 92, 201, 244] and all(0 <= i < len(data["trees"]) for i in hive_indices), "蜂窝树索引异常"
+    assert not data["forest"].get("hive_tree_indices"), "取消的蜂窝点不能进入地图"
     bears = data.get("bears", [])
     expected = {"Ranger1": "ranger", "Heavy1": "heavy", "Brush1": "brush", "River1": "river"}
     assert len(bears) == 4 and {bear["id"]: bear["kind"] for bear in bears} == expected, "四只护林熊或种类异常"
@@ -162,10 +161,10 @@ def main():
     # and all five shops sit on one continuous, downhill-readable mountain road.
     assert (data["width"], data["height"]) == (378, 176), "盘山地图尺寸异常"
     expected_nodes = {"U": (194, 51), "M": (188, 72), "S": (185, 101), "F": (224, 72), "T": (276, 82),
-                      "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54)}
+                      "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54), "O": (348, 34)}
     assert all(nodes[key] == value for key, value in expected_nodes.items()), "盘山路节点异常"
     assert all(nodes[key] == value for key, value in {"H": (27, 95), "N": (126, 51), "Q": (120, 72), "W": (65, 100), "J": (99, 101)}.items()), "西岸节点被移动"
-    assert data["crossings_width_length_name"] == {"U": [14, 22, "货桥"], "M": [7, 22, "吊桥"], "S": [16, 22, "浅滩"]}, "桥面规格异常"
+    assert data["crossings_width_length_name"] == {"U": [14, 22, "北石桥"], "M": [12, 22, "中木桥"], "S": [16, 22, "南钢桥"]}, "桥面规格异常"
     assert len(data["trees"]) == 513, "树位数量异常"
     assert all(2 <= tree["x"] <= data["width"] - 2 and 2 <= tree["y"] <= data["height"] - 2 for tree in data["trees"]), "树位越出2米边界"
     assert all(distance((a["x"], a["y"]), (b["x"], b["y"])) > 2.7 for i, a in enumerate(data["trees"]) for b in data["trees"][i + 1:]), "树间距不足2.7米"
@@ -177,7 +176,7 @@ def main():
             p = (tree["x"], tree["y"])
             assert min(segment_distance(p, a, b) for a, b in zip(path, path[1:])) > edge["width"] / 2 + 0.45
 
-    for key in ("FT", "T1", "12", "23", "34", "45"):
+    for key in ("FT", "T1", "12", "23", "34", "45", "5O"):
         path = [tuple(point) for point in edges[key]["path"]]
         for tree in data["trees"]:
             assert min(segment_distance((tree["x"], tree["y"]), a, b) for a, b in zip(path, path[1:])) >= 11, f"高速盘山路 {key} 树净空不足11米"
@@ -187,8 +186,8 @@ def main():
         m = sum(dict(net[a])[b] for a, b in zip(s, s[1:]))
         assert abs(m - route["m"]) < 0.01
     assert data["example_routes"]["北桥到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 22, "北线追逐时间不足22秒"
-    assert data["example_routes"]["南滩到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
-    assert all(y == 72 for _, y in edges["QM"]["path"]), "东林口至中吊桥必须直走"
+    assert data["example_routes"]["南桥到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
+    assert all(y == 72 for _, y in edges["QM"]["path"]), "东林口至中木桥必须直走"
     assert edges["NU"]["path"][-1] == [194.0, 51.0] and edges["JS"]["path"][-1] == [185.0, 101.0], "桥头必须摆直"
     assert max(y for _, y in edges["FT"]["path"]) == 132.0 and edges["FT"]["width"]==14 and 140<edges["FT"]["m"]<143, "FT 回头弯未经过南侧山坳"
     assert max(y for _, y in edges["23"]["path"]) == 137.0 and edges["23"]["path"][-1] == [330.0, 137.0], "2至3回头弯方向异常"
@@ -215,7 +214,7 @@ def main():
 
     print(f"{len(nodes)} 个路点，{len(edges)} 段外部道路，{len(data.get('trees', []))} 个树位")
     print("白桦林 A 至各地标的避树平地距离 " + "，".join(f"{key} {value:.1f} m" for key, value in ground.items()))
-    print("无路林地、四个出口、盘山收木场与五家沿路店、六处蜂窝树及四只护林熊检查通过")
+    print("无路林地、四个出口、盘山收木场与五家沿路店、林间物资箱及四只护林熊检查通过")
 
 
 if __name__ == "__main__":

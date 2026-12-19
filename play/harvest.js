@@ -28,10 +28,19 @@ const tools=[
   ['油锯','连锯'],['机械臂','冲压'],['有限手套','打响指'],['电锯','连锯']
 ].map(([name,action],id)=>({name,action,cycle:strokes[id]?.duration??(id===6?.68:.23)}));
 export const equipped=s=>tools[s.axe]??tools[0];
+// Store order covers every authored tool id, including the free initial hand.
+export const catalog=[
+  ['空手','初始免费 · 不用工具也能慢慢砍',0,0],
+  ['剪刀','免费 · 3 点伤害，安静利落',0,1],
+  ['短柄斧','7 点伤害',8,2],['手锯','12 点伤害，按住推拉',16,3],
+  ['油锯','32 点伤害，噪声更高',28,4],['机械臂','52 点伤害',42,5],
+  ['有限手套','响指震倒附近树木',68,6],['电锯','20 点伤害，连续锯切',22,7]
+];
 export function nextHit(s,tree){
-  const power=damageByTool[s.axe]+(s.pet==='beaver'?1:0);
+  const power=damageByTool[s.axe]+(['beaver','Woodpecker'].includes(s.pet)?1:0);
   const left=tree.wood.hp-tree.hits,damage=Math.min(left,power);
-  const noise=tree.wood.noise*3*damage/tree.wood.hp*(s.pet==='cat'?.52:1)*(s.velvet>0?.4:1);
+  const quiet=(s.pet==='cat'?.52:s.pet==='Maodie'?.5:1);
+  const noise=tree.wood.noise*3*damage/tree.wood.hp*quiet*(s.velvet>0?.4:1);
   return {hits:tree.hits+damage,remaining:power?Math.ceil(left/power):0,
     level:Math.min(1,s.noise+noise),noise};
 }

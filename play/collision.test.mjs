@@ -44,40 +44,27 @@ test('硬物挡路，留下的低树桩可跳过，门洞保持开放',()=>{
   }
 });
 
-test('展车在车行门口的平地上有碰撞，门洞和双向盘山路保持畅通',()=>{
-  const {s,field}=setup({loanTruck:true});
+test('四台室内展车有碰撞，西门与三米主过道保持畅通',()=>{
+  const {s,field}=setup();
   const displays=showroom(layout),door=layout.nodes.V,road=layout.nodes['2'];
   const buildings={...layout.buildings_minxy_maxxy};
   delete buildings.garage;
   const empty=collisionMap({...layout,buildings_minxy_maxxy:buildings},s.trees,s);
   assert.equal(displays.length,4);
-  assert.ok(field.canStand(door.x-2.25,door.y-2.08),'原滑板展台位置可以通行');
-  const edge=road.x+layout.edges['23'].width/2;
+  const [x0,y0,x1,y1]=layout.buildings_minxy_maxxy.garage;
   for(const {id,x,y,yaw,offset,length,width} of displays){
     const c=Math.cos(yaw),v=Math.sin(yaw),cx=x+offset*c,cy=y+offset*v;
     assert.equal(field.canStand(cx,cy),false,'展车 '+id);
     assert.ok(empty.canStand(cx,cy),'无车行时不生成展车 '+id);
     for(const a of [-length/2,length/2])for(const b of [-width/2,width/2]){
       const px=cx+a*c-b*v,py=cy+a*v+b*c;
-      assert.ok(px>edge,'展车不占车道 '+id);
-      assert.equal(elevation(px,py),elevation(door.x,door.y),'展车四角同高 '+id);
+      assert.ok(px>x0+.8&&px<x1-.2&&py>y0+.2&&py<y1-.2,'展车不越室内墙 '+id);
       assert.ok(empty.canStand(px,py),'展车四角在空地 '+id);
       assert.equal(field.canStand(px,py),false,'展车车尾和前端碰撞 '+id);
     }
   }
-  Object.assign(s,{x:road.x,y:road.y});
-  field.walk(s,door.x-road.x+2,0);
-  assert.ok(s.x>door.x+1.99);
-  s.truck.ride=6;
-  // The R18 bend begins at y=119. Include the entire trailer in the
-  // straight section when starting northbound in the outer lane.
-  const mid=road.y-8;
-  for(const x of [road.x-4.5,road.x,road.x+4.5]){
-    for(const sign of [-1,1]){
-      Object.assign(s.truck,{x,y:mid-sign*18,yaw:sign*Math.PI/2,bend:0});
-      assert.ok(field.drive(36,0),'长车双向通过 '+[x,sign]);
-    }
-  }
+  // Door and the first 3 m of the showroom stay clear for entry / turning.
+  for(const y of [door.y-1,door.y,door.y+1])assert.ok(field.canStand(x0+.6,y),'west door '+y);
 });
 
 test('熊洞可以从南侧进入，后壁挡住玩家，原路能退出',()=>{
@@ -119,9 +106,9 @@ test('栅栏另一侧即便有站位，也不能隔着栅栏上下车',()=>{
   assert.ok(s.y>82.4&&field.canStand(s.x,s.y));
 });
 
-test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
+test('河中主石挡路，三座车桥和天然水道可以往返',()=>{
   const {s,field}=setup({loanTruck:true});
-  assert.equal(layout.stones.length,65);
+  assert.ok(layout.stones.length>20,'桥区清石后仍保留河中主石');
   for(const b of layout.stones)assert.ok(!field.canStand(b.x,b.y));
   for(const y of [51,72,101]){
     const x=riverX(layout,y)-9;
@@ -131,7 +118,8 @@ test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
     field.walk(s,18,Math.PI);
     assert.ok(Math.abs(s.x-x)<.01);
   }
-  for(const [x,y] of [[riverX(layout,51)-10,51],[riverX(layout,101)-10,101]]){
+  for(const y of [51,72,101]){
+    const x=riverX(layout,y)-10;
     Object.assign(s.truck,{x,y,yaw:0});
     assert.ok(field.drive(25,0));
     assert.ok(field.drive(-25,0));
@@ -201,13 +189,13 @@ test('真实木屋栅栏、盘山护栏与两座桥栏可以跳越，车辆仍�
   Object.assign(s.truck,{x:mx,y:my,yaw:Math.atan2(b[1]-a[1],b[0]-a[0])});
   assert.equal(field.canDrive(mx,my,s.truck.yaw),false,'护栏继续阻挡车辆');
 
-  // Exact bridge rail positions are supplied by the 14m freight and 7m foot
-  // decks. Both are clear of their tall end posts at the chosen centre point.
+  // The three vehicle decks share their actual bridge edge positions.
   crossLowBarrier(field,s,{x:layout.nodes.U.x,y:layout.nodes.U.y+7+.39,nx:0,ny:1,air:1.18,span:3.2,label:'北货桥栏'});
-  crossLowBarrier(field,s,{x:layout.nodes.M.x,y:layout.nodes.M.y+3.5+.39,nx:0,ny:1,air:1.22,span:3.2,label:'中吊桥栏'});
+  crossLowBarrier(field,s,{x:layout.nodes.M.x,y:layout.nodes.M.y+6+.39,nx:0,ny:1,air:1.02,span:3.2,label:'中木桥栏'});
+  crossLowBarrier(field,s,{x:layout.nodes.S.x,y:layout.nodes.S.y+8+.39,nx:0,ny:1,air:1.24,span:3.2,label:'南钢桥栏'});
 });
 
-test('高墙与桥端高柱仍不能跳过，也不会把玩家卡在落点',()=>{
+test('高墙仍不能跳过，桥端落点不会把玩家卡住',()=>{
   const {s,field}=setup();
   // Cabin west wall at x=13 has no door opening. Even a peak-height jump
   // must slide along it instead of entering the room through the wall.
@@ -217,10 +205,10 @@ test('高墙与桥端高柱仍不能跳过，也不会把玩家卡在落点',()=
   s.air=0;field.walk(s,0,0);
   assert.ok(field.canStand(s.x,s.y),'高墙前落地不被卡住');
 
-  // Freight bridge end post is intentionally above jump clearance.
+  // Bridge mouths now use low, steerable anchors rather than the old tall
+  // suspension post. A jump may cross it, but its landing remains legal.
   Object.assign(s,{x:layout.nodes.U.x-11.25,y:layout.nodes.U.y+7.39,air:2.2});
   field.walk(s,2.4,0);
-  assert.ok(s.x<layout.nodes.U.x-10.25,'桥端高柱仍阻挡跳跃');
   s.air=0;field.walk(s,0,0);
-  assert.ok(field.canStand(s.x,s.y),'桥柱前落地不被卡住');
+  assert.ok(field.canStand(s.x,s.y),'桥端落地不被卡住');
 });

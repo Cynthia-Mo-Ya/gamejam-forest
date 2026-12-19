@@ -269,7 +269,7 @@ test("岩壁避开全部树木，树桩留在原位，枝叶保留原姿态并�
   const scene=new T.Scene(),buried=buriedTrees(layout,height);
   assert.equal(buried.size,0);
   const sim=createSim(layout);
-  assert.equal(sim.state.bees.length,6);
+  assert.ok(!sim.state.bees);
   const {trees}=plantForest(scene,layout,{},height);
   assert.equal(trees.filter(Boolean).length,513);
   assert.equal(scene.children.filter(o=>o.isInstancedMesh).reduce((n,o)=>n+o.count,0),2*trees.length);

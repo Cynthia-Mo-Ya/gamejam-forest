@@ -107,24 +107,23 @@ export function createArms(player,toolModels){
     left.restore();right.restore();
     if(!s.mapOpen)player.animate(dt,s,speed);
     const holding=!!s.carrying;
-    const counter=s.strikeYaw!=null&&s.swing>0;
     // The original Walk / Run / Idle clips already animate both arms.
     // Lower the equipment, then give the whole skeleton back to the mixer.
-    const rest=!counter&&!s.approach&&!s.swing&&!holding&&!s.driving&&!s.repelTime;
+    const rest=!s.approach&&!s.swing&&!holding&&!s.driving&&!s.repelTime;
     const balancing=s.skating&&rest&&!s.axe&&!s.toolTime;
     const relax=rest&&!balancing?T.MathUtils.smoothstep(s.toolIdle??0,2,2.26):0;
-    lowered=counter||holding||s.driving||s.repelTime?0:Math.max(relax,lowered-dt/.10);
-    const active=!balancing&&!s.mapOpen&&lowered<1&&(counter||(!s.driving&&!s.repelTime&&!holding));
+    lowered=holding||s.driving||s.repelTime?0:Math.max(relax,lowered-dt/.10);
+    const active=!balancing&&!s.mapOpen&&lowered<1&&!s.driving&&!s.repelTime&&!holding;
     ranges(active);
     const swing=Math.sin(Math.min(1,(s.swing||0)/(s.stroke?.duration??.32))*Math.PI);
     frame.aspect=aspect;
     const pitch=s.pitch||0;
     const tilt=pitch<0?pitch:Math.min(pitch,.5)*.68;
-    frame.position.set(0,(s.skating?1.31:1.36)+.024*bob,s.driving&&counter?1.1+.65*swing:viewLean(pitch));
+    frame.position.set(0,(s.skating?1.31:1.36)+.024*bob,viewLean(pitch));
     frame.position.z*=1-lowered;
     frame.position.y-=.13*lowered;
     frame.rotation.set(T.MathUtils.lerp(tilt,-.94,lowered),Math.PI,0,'YXZ');
-    if(active&&s.skating&&!counter&&s.yaw!=null){
+    if(active&&s.skating&&s.yaw!=null){
       // Match the camera ray even when carving or crossing a slope.
       aimFrame.setFromAxisAngle(Y,Math.PI/2-s.yaw).premultiply(inverseRoot.copy(root.quaternion).invert());
       frame.position.applyQuaternion(aimFrame);

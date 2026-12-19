@@ -25,8 +25,12 @@ async function readScene(path) {
 }
 
 // Only omit geometry that valley.js and forest.js replace at startup. Preserve
-// the original nodes, including parents of hives, and all local transforms.
+// the original nodes and all local transforms.
 const replaced = /^(Tree_|Grove_|Understory|Grass_|Flowers_|Wildflowers|Roads_Outer$|Foliage_Hedges$|Terrain_Valley$)/;
+// Bears are standalone rig assets. The valley source can keep authoring
+// helpers, but the old wild encounter meshes must not ship. Do keep the
+// pet-lodge's static pet displays: they are store dressing, not encounters.
+const removedWildlife=/^(Hive_|Bees_|Animal_(?:Deer|Fox|Hare|Owl)(?:_|$))/;
 const chunks = [], geometries = [], materials = [];
 const geometryIDs = new Map(), materialIDs = new Map();
 let offset = 0;
@@ -68,7 +72,8 @@ function materialID(material) {
 }
 function pack(node, valley) {
   const result = {name:node.name, position:node.position.toArray(), quaternion:node.quaternion.toArray(),
-    scale:node.scale.toArray(), userData:node.userData, children:node.children.map(child => pack(child, valley))};
+    scale:node.scale.toArray(), userData:node.userData,
+    children:node.children.filter(child=>!removedWildlife.test(child.name)).map(child => pack(child, valley))};
   if (node.isMesh) {
     if (!node.material.isMeshStandardMaterial || node.material.map || node.isSkinnedMesh || node.morphTargetInfluences) {
       throw Error(`Expected untextured rigid mesh: ${node.name}`);

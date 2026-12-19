@@ -197,9 +197,16 @@
  .rg-noise-label{font-size:12px;padding:4px 6px}
  .rg-noise-label span{font-size:11px}
 }
-
 /* The central point stays at the camera ray as the lock closes. */
 .rg-hud.is-locked .rg-cross{opacity:1;filter:drop-shadow(0 1px 2px #253327c9)}
 .rg-hud.is-locked .rg-cross i{position:absolute;inset:-5px;border:2px solid #ffe28c;border-radius:50%;box-shadow:0 0 0 1px #53341255}
 .rg-hud.is-approaching .rg-cross i{border-style:dashed;animation:rg-approach 2.2s linear infinite}
 @keyframes rg-approach{to{transform:rotate(1turn)}}
+.rg-hud.is-riding>:not(.rg-ride){visibility:hidden}
+.rg-ride,.rg-sunrise{position:fixed;inset:0;display:grid;justify-items:center;pointer-events:auto}
+.rg-ride{align-items:end}
+.rg-homeward{margin-bottom:7vh;font-size:clamp(14px,1.25vw,20px);font-weight:700;letter-spacing:.16em;color:#fff9e5;background:#143a32dc;border:1px solid #ffdf9570;padding:10px 22px;border-radius:32px}
+.rg-sunrise{align-content:center;background:#000;color:var(--rg-cream);gap:9px;opacity:0}
+.rg-sunrise span{font-size:14px;color:var(--rg-gold);letter-spacing:.23em}
+.rg-sunrise strong{font-size:clamp(30px,4vw,58px);font-weight:650;letter-spacing:.12em}
+.rg-actions [data-action="cable"]{background:#d56836;border:2px solid var(--rg-gold)}

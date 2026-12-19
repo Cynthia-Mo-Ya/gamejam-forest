@@ -60,7 +60,8 @@ test("放木、上下车、交易不串键，驾驶时不跳，圆台下车不�
   press("board");assert.ok(!s.driving&&s.cargo.length===1&&!s.coins);
   press("trade");assert.equal(s.coins,10);
   Object.assign(s,{x:323,y:60});press("wood");assert.equal(s.shop,"");
-  press("trade");assert.equal(s.shop,"L");
+  press("trade");assert.equal(s.shop,"");
+  Object.assign(s,{x:325,y:60});step(.05);assert.equal(s.shop,"L");assert.ok(!s.offer);
 });
 
 test("只有挥工具会砍树，牛仔招式和木材键不会触发砍伐",()=>{
@@ -87,7 +88,7 @@ test("光柱手动触发，固定指向交货点，转弯不跟随，七秒后�
   assert.equal(s.beacon,null);
 });
 
-test("小卡车斜擦货桥边缘后仍能出桥，反向倒车也能退出",()=>{
+test("小卡车斜擦北石桥边缘后仍能出桥，反向倒车也能退出",()=>{
   for(const sign of [1,-1]){
     const {state:s}=createSim({...layout,loanTruck:true}),field=collisionMap(layout,s.trees,s);
     Object.assign(s.truck,{x:194-8*sign,y:55.9,yaw:sign*.21});
@@ -132,6 +133,7 @@ test("同一只熊三次被牛仔招式命中会眩晕退场，空放无效，�
       step(.04,{attack:bump});
       if(bump){
         hit++;
+        if(jeans===1)for(let i=0;i<4;i++)step(.04);
         assert.equal(bear.bumps,hit);
         if(hit<3)assert.ok(s.chase);
       }
@@ -159,4 +161,20 @@ test('移动、准星锁定不会打断两秒收手计时，出手、换工具�
   for(let i=0;i<39;i++)step(.05);
   assert.ok(s.toolIdle>1.9&&s.toolIdle<2);
   step(.1);assert.ok(s.toolIdle>2);
+});
+
+test('空手、剪刀到电锯都不能打熊，初始 Q 在伸长后命中并让熊离地',()=>{
+  for(let axe=0;axe<=7;axe++){
+    const {state:s,step}=createSim({...layout,trees:[],encounters:[]});
+    Object.assign(s,{x:80,y:70,yaw:0,axe,chase:true});
+    const bear=s.bears[0];
+    Object.assign(bear,{x:82.5,y:70,visible:true,chasing:true,windup:.8});
+    step(.04,{strike:true,hit:null});
+    assert.equal(bear.stun,0);assert.equal(bear.bumps,0);
+    step(.05,{attack:true});assert.equal(bear.bumps,0);
+    for(let i=0;i<3;i++)step(.05);
+    assert.equal(bear.bumps,1);assert.ok(bear.launchHeight>0);
+    for(let i=0;i<8;i++)step(.05);
+    assert.equal(bear.launchHeight,0);assert.ok(bear.x>83);
+  }
 });

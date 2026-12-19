@@ -1,9 +1,9 @@
 // The server-free simulation owns the gifts. Scenery only reads their timers.
 export const favors={
-  deer:{name:"白鹿的苔绒",stat:"velvet",effect:"伐木降噪",duration:30},
-  fox:{name:"赤狐的绑带",stat:"belt",effect:"护住一次颠簸",duration:1},
-  hare:{name:"雪兔的风铃",stat:"fleet",effect:"脚步加快",duration:18},
-  owl:{name:"林鸮的飞羽",stat:"feather",effect:"闪避恢复加快",duration:25},
+  deer:{name:"静音苔绒",stat:"velvet",effect:"伐木降噪",duration:30},
+  fox:{name:"护木绑带",stat:"belt",effect:"保护车货",duration:1},
+  hare:{name:"疾跑风铃",stat:"fleet",effect:"脚步加快",duration:18},
+  owl:{name:"轻身靴",stat:"feather",effect:"闪避恢复加快",duration:25},
 };
 export function createDiscoveries(layout,s,say,cue){
   s.encounters=(layout.encounters??[]).map(item=>({...item,cooldown:0}));
@@ -22,7 +22,7 @@ export function createDiscoveries(layout,s,say,cue){
       const complete=s.stamps.size===Object.keys(favors).length;
       if(complete){s.tickets++;s.stamps.clear()}
       cue(complete?"prize":"equip");
-      say(gift.name+" · "+gift.effect+(complete?"　集齐四印，奖券 +1":"　足印 "+s.stamps.size+"/4"));
+      say(gift.name+" · "+gift.effect+(complete?"　集齐四印，奖券 +1":"　收集 "+s.stamps.size+"/4"));
     }
   };
 }

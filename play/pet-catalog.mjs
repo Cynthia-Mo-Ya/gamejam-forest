@@ -1,4 +1,4 @@
-// Preview models have no price or equipment ID. Only the market's gear can be bought.
+// The physical offers in market.js use these model ids.
 export const petCatalog = [
   {id:'Woodpecker', name:'啄木鸟', note:'悬停连啄'},
   {id:'Maodie', name:'耄耋', note:'跃起扑抓'},

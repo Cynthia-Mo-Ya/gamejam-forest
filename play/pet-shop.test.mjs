@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
+import {stock} from './market.js';
 import {petCatalog} from './pet-catalog.mjs';
 import {dressShops} from './interiors.js';
 import {entrances,rooms,surface} from './travel.js';
 
-test('宠物店四只新宠物只展示，价格未定',()=>{
-  for(const pet of petCatalog)assert.equal(pet.price,undefined,pet.name);
+test('宠物店四只新伙伴均有实物价签',()=>{
+  const offers=stock({nodes:{Y:{}}});
+  for(const pet of petCatalog)assert.ok(offers.some(o=>o.id===pet.id&&o.price>0),pet.name);
   assert.deepEqual(petCatalog.map(({id,name})=>[id,name]),[
     ['Woodpecker','啄木鸟'],['Maodie','耄耋'],['Raccoon','小浣熊'],['Naiwa','奶蛙']
   ]);

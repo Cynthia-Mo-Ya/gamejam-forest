@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {sawReleaseTime} from './harvest.js';
 import {glove} from './snap.js';
+import {denimRig} from './denim.js';
 
 // Bake a two-foot stance once in the model's frame. Keep the idle motion
 // above the waist, including the shoulder the log rests on. Local +Z is
@@ -76,9 +77,11 @@ export function logger({scene:root,animations}){
   }
   const idle=upperBody(clips.Idle),chop=upperBody(clips.Chop);
   const denim=denimEffects(root);
+  const jeans=denimRig(root);
   let active,lastRepel=0,lastImpacts=0,counter=false;
   function animate(dt,s,speed){
-    // F and Q both reveal the character, but only Q is a hip check.
+    // Q is a hip check and must keep its denim deformation rather than
+    // borrowing the ordinary bump clip used by a bear impact.
     if(s.repelTime>lastRepel)counter=s.impacts!==lastImpacts;
     lastRepel=s.repelTime;
     lastImpacts=s.impacts;
@@ -132,7 +135,7 @@ export function logger({scene:root,animations}){
       action.timeScale=(s.running?1.4:1.5)*Math.min(1,speed);
     }
     mixer.update(dt);
-    denim(s);
+    denim(s);jeans(s);
   }
   return {root,grip,color:body.material.color,animate};
 }
@@ -175,6 +178,11 @@ function denimEffects(root){
     // Local Y follows each glute out from the pelvis. Widen the pinch and
     // lengthen the spin without adding a second pair of rigid hip meshes.
     for(const bone of glutes){
+      if(state.jeans===1){
+        const squash=Math.sin(Math.PI*flex);
+        bone.scale.set(1+.14*squash,1-.11*squash,1+.08*squash);
+        continue;
+      }
       bone.scale.set(1+(state.jeans===2 ? .4 : .1)*flex,1+(state.jeans===3?1.5:.45)*flex,1+.18*flex);
     }
     const firing=state.jeans===4&&state.repelTime>0;

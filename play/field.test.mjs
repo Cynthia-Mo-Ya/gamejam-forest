@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "./sim.js";
 import {favors} from "./discovery.js";
-import {roadshowCoverage} from "./roadshow.js";
 const layout=await loadValleyLayout();
 const log={basePrice:10,integrity:100,kind:"birch"};
 
@@ -30,23 +29,25 @@ test("林地按可通行格验收到最近奇遇的距离，山路含停车点�
     const [a,b]=polygon[(i+1)%polygon.length];
     return ((b>y)!==(v>y)&&x<(a-u)*(y-v)/(b-v)+u)?!inArea:inArea;
   },false);
-  let far=0,point,n=0;
+  let far=0,point,n=0,outdoor=0;
   const polys=[layout.forest_polygon,layout.forest.south_polygon,...layout.forest.foothills];
   for(let y=1;y<layout.height;y++)for(let x=1;x<layout.width;x++){
-    if(!polys.some(p=>inside(x,y,p))||!canWalk(x,y))continue;
+    if(!canWalk(x,y))continue;
+    const indoors=Object.values(layout.buildings_minxy_maxxy).some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
+    if(!indoors&&Number.isFinite(dist[at(x,y)]))outdoor=Math.max(outdoor,dist[at(x,y)]);
+    if(!polys.some(p=>inside(x,y,p)))continue;
     if(!Number.isFinite(dist[at(x,y)]))continue; // isolated floor samples inside scenery
     n++;
     if(dist[at(x,y)]>far){far=dist[at(x,y)];point=[x,y]}
   }
-  const gaps=Array.from({length:256},(_,seed)=>roadshowCoverage(layout.edges,seed%5,seed).maxGap);
-  const longest=Math.max(...gaps);
-  t.diagnostic(n+" 个可达林地格，最远 "+point+"，距离 "+far.toFixed(1)+"m，山路 256 次最大间距 "+longest.toFixed(1)+"m");
+  t.diagnostic(n+" 个可达林地格，最远 "+point+"，距离 "+far.toFixed(1)+"m");
+  t.diagnostic("全图室外可达地面最远 "+outdoor.toFixed(1)+"m");
+  assert.ok(outdoor<=38);
   assert.ok(n>22000);
   assert.ok(far/3.8<=10);
-  assert.ok(longest/6<=10); // conservative cruising reference, under half truck speed
 });
 
-test("四种动物各送不同礼物，靠近同一只不刷奖励，四印换一张券",()=>{
+test("四种散落补给品各给不同效果，重复靠近不刷奖励，四印换一张券",()=>{
   const {step,state:s}=createSim(layout);
   for(const [kind,gift] of Object.entries(favors)){
     const p=s.encounters.find(p=>p.kind===kind);
@@ -62,13 +63,14 @@ test("滑板默认第三人称，拿图冻结主动操作，收图、换视角�
   assert.ok(s.skating&&s.thirdPerson&&!s.carrying);
   assert.match(s.hint,/W A S D.*滑板/);
   for(let i=0;i<10;i++)step(.1,{forward:1});
-  assert.match(s.hint,/Shift/);
+  assert.match(s.hint,/T .*光柱/);
+  step(.05,{locate:true});assert.ok(s.beacon);assert.match(s.hint,/Shift/);
   step(.1,{forward:1,run:true});assert.match(s.hint,/空格/);
   step(.1,{jump:true});assert.match(s.hint,/纸图/);
   step(.1,{map:true});const x=s.x;
   step(.12,{forward:1,camera:true,strike:true,reset:true});
   assert.equal(s.x,x);assert.ok(s.mapOpen&&s.thirdPerson&&!s.swing);
-  step(.05,{map:true});assert.match(s.hint,/光柱/);
+  step(.05,{map:true});assert.doesNotMatch(s.hint,/光柱/);
   step(.05,{camera:true,locate:true});assert.ok(!s.thirdPerson&&s.beacon);
   step(.05,{reset:true});assert.equal(s.hint,"");
   assert.ok(s.thirdPerson&&s.skating&&!s.truck);
@@ -89,9 +91,10 @@ test("扛木时不能顶熊，G 放木后可立即用初始牛仔裤 Q 顶开熊
   Object.assign(bear,{visible:true,chasing:true,x:86.5,y:70,windup:.8});
   step(.05,{attack:true});assert.ok(s.hint.includes("G")&&!bear.stun);
   step(.05,{drop:true});assert.equal(s.drops.length,1);
-  assert.ok(!bear.stun&&!s.carrying);
-  step(.05,{attack:true});assert.ok(bear.stun&&bear.x>87&&s.jeans===1);
-  assert.equal(bear.bumps,1);
+  step(.05,{strike:true});assert.ok(!bear.stun&&!s.carrying);
+  step(.05,{attack:true});
+  for(let i=0;i<11;i++)step(.05);
+  assert.ok(bear.stun&&bear.x>87&&s.jeans===1);
   step(.05,{dodge:true,right:-1});assert.ok(s.y<69.5&&s.dodge>0);
   for(let i=0;i<6;i++)step(.05);
   step(.05,{dodge:true});assert.equal(s.dodge,0);

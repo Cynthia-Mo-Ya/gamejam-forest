@@ -11,10 +11,10 @@ const layout = {
   bears: [{id:"Ranger1",x:32,y:95,kind:"ranger"}],
 };
 
-test("开局没有剪刀，空手左右交替捶 50 下后白桦倒地并只惊动一只熊", () => {
+test("开局空手，剪刀可免费换上，空手左右交替捶 50 下后白桦倒地并只惊动一只熊", () => {
   const sim = createSim(layout);
   assert.equal(sim.state.axe,0);
-  assert.deepEqual(sim.state.owned.L,[0]);
+  assert.deepEqual(sim.state.owned.L,[0,1]);
   sim.state.x=27; sim.state.y=95;
   for(let index=0;index<50;index++){
     assert.ok(!sim.state.trees[0].cut);
@@ -95,19 +95,19 @@ test("步行能直接下河、减速涉水再上岸，桥面保持干燥", () =>
     }
     assert.ok(s.x>139,`在 y=${y} 未能上岸`);
     assert.equal(s.wading,0);
-    if(y===51||y===72){assert.equal(deep,0);assert.ok(Math.abs(s.x-151)<1e-8)}
+    if(y===51||y===72||y===101){assert.equal(deep,0);assert.ok(Math.abs(s.x-151)<1e-8)}
     else{
-      assert.ok(y===101?deep>0&&deep<.2:deep>.8);
+      assert.ok(deep>.8);
       assert.ok(s.x<151);
     }
   }
 });
-test("车辆只能走北货桥或南浅滩，不能从中吊桥和普通水面过河",()=>{
+test("车辆能走三座桥，不能从普通水面过河",()=>{
   for(const y of [34,51,72,89,101]){
     const sim=createSim({...layout,loanTruck:true}),s=sim.state;
     Object.assign(s.truck,{x:120,y});s.driving=s.engineAlert=true;
     for(let i=0;i<37;i++)sim.step(.1,{forward:1});
-    assert.ok(y===51||y===101?s.x>139:s.x<124.3);
+    assert.ok(y===51||y===72||y===101?s.x>139:s.x<124.3);
   }
 });
 test("高价树更早惊熊，追逐时不能交货，曾惊熊且运货时开车触发追逐", () => {

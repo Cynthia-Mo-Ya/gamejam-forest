@@ -49,6 +49,24 @@ function paperTexture(layout){
     inkPath(c,route,thick+6,'#f6e4b5');inkPath(c,route,thick,'#61482f');
     if(edge.use==='road')inkPath(c,route,1.3,'#d8b475',[8,10]);
   }
+  // Two thin aerial lines distinguish the next-day return from drivable
+  // roads.  `from` is the station node; `to` is the vehicle return point.
+  const cable=layout.cableway||layout.cable||{};
+  let cableStation=cable.station||cable.from||(layout.nodes?.O?[layout.nodes.O.x,layout.nodes.O.y]:null);
+  if(typeof cableStation==='string'&&layout.nodes?.[cableStation]){
+    cableStation=[layout.nodes[cableStation].x,layout.nodes[cableStation].y];
+  }
+  let cableReturn=cable.return||cable.to||(cableStation?[39,84]:null);
+  if(typeof cableReturn==='string'&&layout.nodes?.[cableReturn]){
+    cableReturn=[layout.nodes[cableReturn].x,layout.nodes[cableReturn].y];
+  }
+  if(cableStation&&cableReturn){
+    for(const offset of [-.95,.95]){
+      const a=toMap([cableReturn[0],cableReturn[1]+offset]);
+      const b=toMap([cableStation[0],cableStation[1]+offset]);
+      inkPath(c,[a,b],4,'#f6e4b5');inkPath(c,[a,b],1.6,'#9d5d35',[8,7]);
+    }
+  }
   // Forest mass is a soft topographic hatch rather than hundreds of tree dots.
   if(layout.forest_polygon?.length){
     c.save();c.beginPath();layout.forest_polygon.map(toMap).forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();
@@ -73,6 +91,7 @@ function paperTexture(layout){
     if(pine){c.beginPath();c.moveTo(x,y-3.7);c.lineTo(x+3,y+2.6);c.lineTo(x-3,y+2.6);c.closePath();c.fill();c.stroke()}
     else {c.beginPath();c.arc(x,y,2.35,0,PI*2);c.fill();c.stroke()}
   }
+  // `pets` is both the stable scene id and the player-facing pet shop.
   const buildings={cabin:'木屋',tools:'工具',garage:'车行',pets:'宠物',denim:'牛仔',prize:'抽奖'};
   c.font='600 22px "Microsoft YaHei", sans-serif';c.textAlign='center';c.textBaseline='middle';
   for(const [kind,bounds] of Object.entries(layout.buildings_minxy_maxxy||{})){
@@ -81,12 +100,12 @@ function paperTexture(layout){
     if(buildings[kind]){c.fillStyle='#31251d';c.fillText(buildings[kind],(ax+bx)/2,(ay+by)/2)}
   }
   const node=layout.nodes||{};
-  const marks=[['白桦林','A'],['北桥','U'],['吊桥','M'],['浅滩','S'],['收木场','T']];
+  const marks=[['全林可伐','A'],['北石桥·重货','U'],['中木桥·颠簸','M'],['南钢桥·甩熊','S'],['收木场','T'],['双缆站','O']];
   c.font='600 24px "Microsoft YaHei", sans-serif';
   for(const [name,key] of marks)if(node[key]){const [x,y]=toMap([node[key].x,node[key].y]);c.fillStyle='#38281e';c.fillText(name,x,y-15)}
   if(layout.forest?.south_polygon?.length){
     const points=layout.forest.south_polygon;const cx=points.reduce((sum,p)=>sum+p[0],0)/points.length,cy=points.reduce((sum,p)=>sum+p[1],0)/points.length;
-    const [x,y]=toMap([cx,cy]);c.fillText('鹿鸣林',x,y);
+    const [x,y]=toMap([cx,cy]);c.fillText('南林地',x,y);
   }
   c.fillStyle='#35271d';c.font='700 38px "Microsoft YaHei", sans-serif';c.textAlign='left';c.fillText('响木谷',46,67);
   c.font='600 18px "Microsoft YaHei", sans-serif';c.fillText('北',w-67,68);

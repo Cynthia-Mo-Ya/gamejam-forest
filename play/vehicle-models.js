@@ -1,4 +1,3 @@
-import {elevation} from './mountain.js';
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
 import {atRear,gateAngle,gateStep} from './tailgate.js';
@@ -15,11 +14,22 @@ export function vehicleModel(vehicles,id){
     if(o.name.startsWith('Wheel_'))wheels.push({part:o,radius:o.getWorldPosition(new T.Vector3()).y});
   });
   const anchor=name=>cart.getObjectByName(name)?.getWorldPosition(new T.Vector3()).toArray();
-  const bed=anchor('Bed')||anchor('Pillion');
+  let bed=anchor('Bed')||anchor('Pillion');
   const seat=anchor('Seat')||anchor('Stand');
   const trailer=cart.getObjectByName('Trailer');
   const gate=cart.getObjectByName('Tailgate');
   if(bed&&trailer)bed[1]-=trailer.position.y;
+  if(!bed&&id===1){
+    // Skateboard's rear column is a tiny but real tie-down: the normal cargo
+    // placement path can therefore carry one log without a missing-anchor
+    // exception when this showroom item becomes the active ride.
+    const rack=new T.Group();rack.name='Skateboard_Cargo_Post';
+    const wood=new T.MeshLambertMaterial({color:0x80502e});
+    const post=new T.Mesh(new T.BoxGeometry(.09,.62,.09),wood);post.position.set(-.43,.31,0);rack.add(post);
+    const bar=new T.Mesh(new T.BoxGeometry(.36,.08,.12),wood);bar.position.set(-.43,.59,0);rack.add(bar);
+    cart.add(rack);bed=[-.28,.67,0];
+  }
+  bed??=[0,.62,0];
   cart.userData={seat,bed,deck:trailer,
     update(truck,dt){
       for(const wheel of wheels)wheel.part.rotation.z-=truck.speed*dt/wheel.radius;
@@ -34,6 +44,9 @@ export function vehicleModel(vehicles,id){
 // neither foot separates from the grip tape on a slope or during a jump.
 export function riderBoard(scene,vehicles,ground){
   const model=vehicleModel(vehicles,board.id),wheelMotion={speed:0};
+  // The active cargo board keeps its rear tie-down; the board beneath the
+  // rider stays clear so a kickflip has no false collision surface.
+  model.getObjectByName('Skateboard_Cargo_Post')?.removeFromParent();
   model.scale.setScalar(board.scale);
   model.visible=false;
   scene.add(model);
@@ -62,7 +75,7 @@ export function riderBoard(scene,vehicles,ground){
   };
 }
 
-// Painted corners mark each parking bay on the pavement.
+// Painted corners mark each parking bay on the showroom floor.
 export function displayFleet(scene,vehicles,stands,contact){
   const lot=new T.Group();
   lot.name='Garage_Forecourt';
@@ -78,7 +91,7 @@ export function displayFleet(scene,vehicles,stands,contact){
   for(const stand of stands){
     const {id,x,y,yaw,length,width,offset}=stand;
     const base=new T.Group();lot.add(base);
-    base.position.set(x-96,elevation(x,y)+.004,y-64);base.rotation.y=-yaw;
+    base.position.set(x-96,stand.base,y-64);base.rotation.y=-yaw;
     const model=vehicles[id].clone(true);
     // Lift the painted surfaces under the awning without changing the
     // material shared by the road model and the store thumbnails.

@@ -122,7 +122,7 @@ BEARS = {
 }
 
 
-def build(m, data):
+def build_bears(m, data):
     """每只熊单独设脚底枢轴，名字和类型随 GLB 传给运行端。"""
     for entry in data['bears']:
         key, x, y = entry['id'], entry['x'], entry['y']
@@ -137,6 +137,9 @@ def build(m, data):
         m.groups[name].scale=(width, width, height)
         m.groups[name].rotation_euler.z=yaw*0.01745329252
 
+def build(m, data):
+    """Legacy full wildlife build; authoring map now calls build_bears only."""
+    build_bears(m,data)
     x, y = 153, 62.8
     m.group('Animal_Beaver',(x,y,m.ground(x,y)))
     _beaver(m, x, y, m.ground(x, y))
@@ -144,3 +147,10 @@ def build(m, data):
     x, y = 161, 62.8
     m.group('Animal_Dog',(x,y,m.ground(x,y)))
     _dog(m, x, y, m.ground(x, y))
+
+def build_pets(m):
+    """The shop's two static animal mascots; no wildlife encounters."""
+    x,y=153,62.8
+    m.group('Animal_Beaver',(x,y,m.ground(x,y)));_beaver(m,x,y,m.ground(x,y))
+    x,y=161,62.8
+    m.group('Animal_Dog',(x,y,m.ground(x,y)));_dog(m,x,y,m.ground(x,y))

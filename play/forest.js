@@ -161,7 +161,7 @@ export function plantForest(scene,layout,names,ground) {
   const materials=treeMaterials(), assets=new Map(), batches=[];
   const entries=[];
   const trees=layout.trees.map((tree,index)=>{
-    const suffix=String(index).padStart(3,'0'), hive=names['Hive_'+suffix];
+    const suffix=String(index).padStart(3,'0');
     const {kind,scale,x,y,grove}=tree, rand=seeded(index*991+x*17);
     const origin=new T.Vector3(x-96,ground(x,y),y-64);
     const rotation=new T.Quaternion().setFromAxisAngle(up,rand()*PI*2);
@@ -180,7 +180,7 @@ export function plantForest(scene,layout,names,ground) {
     group.name='ForestTree_'+suffix; group.position.copy(origin);
     group.userData.treeIndex=index; group.userData.grove=grove;
     scene.add(group);
-    if(hive) group.attach(hive);
+
 
     // Every trunk has a gameplay pivot. Keep the same local transforms for
     // both the instanced woodland and its individually notched/falling trees.

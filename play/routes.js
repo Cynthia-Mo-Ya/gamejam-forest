@@ -32,7 +32,9 @@ function lane(edges,ids) {
 }
 export function freight(layout){
   const {edges={},nodes={}}=layout;
-  const north=lane(edges,['NU','UF','FT']),south=lane(edges,['HW','WJ','JS','SF','FT']);
+  const north=lane(edges,['NU','UF','FT']);
+  const middle=lane(edges,['QM','MF','FT']);
+  const south=lane(edges,['HW','WJ','JS','SF','FT']);
   const village=lane(edges,['T1','12','23','34','45']);
   const foot=lane(edges,['QM','MF','FT']);
   const shopStops=['L','V','Y','I','Z'];
@@ -46,9 +48,11 @@ export function freight(layout){
     // Aim closer through the last S bend and across the freight bridge.
     // A distant marker cuts the bend and turns the cab into the end rails.
     const nearBridge=nodes.U&&Math.abs(p.x-nodes.U.x)<42;
-    const a=north(p,nearBridge?9:15),b=south(p,15);
-    if(!a||!b||!nodes.F)return null;
-    const upper=a.edge<b.edge,route=upper?a:b;
+    const a=north(p,nearBridge?9:15),b=middle(p,15),c=south(p,15);
+    if(!a||!b||!c||!nodes.F)return null;
+    const choices=[['北石桥',a],['中木桥',b],['南钢桥',c]];
+    const [bridge,route]=choices.reduce((best,next)=>
+      next[1].edge<best[1].edge?next:best);
     const street=village(p,14);
     const off=p.x>nodes.N.x&&Math.min(route.edge,street.edge)>1;
     const climbing=p.x>=nodes.F.x-3;
@@ -57,7 +61,8 @@ export function freight(layout){
       return {...back,off,label:'沿山路下行交货',remaining:street.at};
     }
     const label=route.remaining<24?'收木场交货':off?'返回车道':
-      climbing?'盘山路 · 山腰交货':p.x>nodes.U.x+4?'山脚汇合，准备上坡':upper?'北线 · 穿过货桥':'南线 · 驶过浅滩';
+      climbing?'盘山路 · 山腰交货':p.x>nodes.U.x+4?'山脚汇合，准备上坡':
+      bridge==='北石桥'?'北石桥 · 平稳护货':bridge==='中木桥'?'中木桥 · 近路慢行':'南钢桥 · 宽面通行';
     return {...route,off,label};
   }
   function stores(p){
@@ -72,8 +77,8 @@ export function freight(layout){
     const travel=foot(p,10);
     return travel?{...travel,label:p.x<nodes.M.x?'中吊桥 · 徒步过河':'上山交货'}:null;
   }
-  const spans=Object.entries(layout.crossings_width_length_name??{U:[14],M:[7],S:[16]});
-  const crossing=(y,vehicle)=>spans.some(([id,[w]])=>nodes[id]&&(!vehicle||id!=='M')&&
+  const spans=Object.entries(layout.crossings_width_length_name??{U:[14],M:[12],S:[16]});
+  const crossing=(y,vehicle)=>spans.some(([id,[w]])=>nodes[id]&&
     Math.abs(y-nodes[id].y)<=w/2-(vehicle?1.1:.48)+1e-8);
   return {guide,crossing,safe,stores,walking};
 }

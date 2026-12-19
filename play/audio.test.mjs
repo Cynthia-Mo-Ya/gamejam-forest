@@ -111,7 +111,9 @@ test('六类载具有对应的行驶声，卡车加速提升转速，离开驾�
     const run=loops.find(a=>a[0]===key);
     assert.ok(run,key);
     if(ride>=5)assert.ok(run[2]>idle[2]);
-    assert.ok(loops.some(a=>a[0]==='swash'));
+    assert.ok(!loops.some(a=>a[0]==='swash'),'the steel deck stays dry');
+    s.driving=false;s.wading=.8;frame(.25);
+    assert.ok(loops.some(a=>a[0]==='swash'),'wading in the river');
     loops.length=0;s.driving=false;frame(0);
     assert.ok(!loops.some(a=>a[0]===key));
   }
@@ -131,6 +133,8 @@ test('四只熊按各自方位出声，预警只响一次，牛仔招式打断�
     assert.equal(warn[0][0],'bearWarn_'+b.kind);
     assert.equal(Math.sign(warn[0][3]),sign);
     sim.step(.05,{attack:true});
+    assert.ok(!ones.some(a=>a[0].startsWith('bearHit_')));
+    for(let i=0;i<3;i++)sim.step(.05);
     const hit=ones.filter(a=>a[0].startsWith('bearHit_'));
     assert.equal(hit.length,1);
     assert.equal(hit[0][0],'bearHit_'+b.kind);

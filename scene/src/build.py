@@ -6,7 +6,7 @@ from mathutils import Vector
 DIR=Path(__file__).resolve().parent
 ROOT=DIR.parent
 sys.path.insert(0,str(DIR))
-import land, woods, village, animals, vehicles
+import land, woods, village, animals, vehicles, cable_plan
 from meshkit import Model,world
 
 def camera(name,p,target,lens=30,ortho=None):
@@ -74,20 +74,21 @@ def assemble():
     land.terrain(m,data)
     m.section('02 Bridges and access')
     land.roads(m,data)
+    # Static Blender layout reference only; the live ride is authored in JS.
+    cable_plan.build(data,land.ground)
     m.section('03 Buildings')
     village.build(m,data)
-    import streets, hives as hivekit, meadow
+    import streets, meadow
     streets.build(m,data)
     woods.grow(m,data)
     if 'FT' not in data['edges']:
         woods.ridges(m)
         woods.landmarks(m)
     m.section('08 Team and guardians')
-    animals.build(m,data)
+    animals.build_bears(m,data)
+    animals.build_pets(m)
     m.section('09 Transport')
     vehicles.build(m,data)
-    m.section('10 Hives')
-    hives=hivekit.build(m,data)
     if 'FT' not in data['edges']:
         m.section('11 Meadow')
         meadow.build(m,data)
@@ -103,19 +104,21 @@ def assemble():
         for name,ob in m.groups.items():
             if name.startswith(('Vehicle_'+typ+'_','Cargo_'+typ+'_')) and ob!=parent:
                 attach(ob,parent)
-    for hive in hives:
-        i=hive['tree_index']
-        host=m.groups['Tree_%s_%03d'%(data['trees'][i]['grove'],i)]
-        attach(m.groups['Hive_%03d'%i],host)
-        host['hive']=True
     markers=bpy.data.collections.new('12 Anchors')
     sc.collection.children.link(markers)
     for key,v in data['nodes'].items():
         ob=bpy.data.objects.new('POI_'+key,None)
         x,y=v['x'],v['y']
-        ob.location=world((x,y,land.ground(x,y) if key not in 'UM' else .11))
+        ob.location=world((x,y,land.ground(x,y) if key not in 'UMS' else .11))
         ob['label']=v['name']
         ob.empty_display_size=.42
+        markers.objects.link(ob)
+    for i,event in enumerate(data.get('encounters',[])):
+        x,y=event['x'],event['y']
+        ob=bpy.data.objects.new('Encounter_%02d_%s'%(i+1,event['kind']),None)
+        ob.location=world((x,y,land.ground(x,y)))
+        ob.empty_display_type='SPHERE'
+        ob.empty_display_size=.44
         markers.objects.link(ob)
     for i,(x,y) in enumerate(data['interior_spawn_slots']):
         ob=bpy.data.objects.new('Spawn_'+str(i+1),None)
@@ -144,10 +147,6 @@ def assemble():
                (one['x'],one['y'],land.ground(one['x'],one['y'])+3),31)
         camera('MountainTown',(t['x']-14,t['y']+16,land.ground(t['x']-14,t['y']+16)+8),
                (t['x'],t['y'],land.ground(t['x'],t['y'])+2),29)
-    if hives:
-        h=hives[0]
-        x,y,z=h['x'],h['y'],h['z']
-        camera('Hive',(x+1.55,y+4.12,z-.77),(x-.16,y,z+.06),33)
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':
             sp=area.spaces.active

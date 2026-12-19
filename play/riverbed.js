@@ -21,25 +21,23 @@ export function riverStones(model,layout){
     }
   }
   const rand=rng(131),offset=rng(885);
-  const {U,M,S}=crossings(layout);
+  const spans=Object.values(crossings(layout));
   for(const [id,i] of peaks){
     if(other.has(id))continue;
     let x=p.getX(i)+model.position.x+96,y=p.getZ(i)+model.position.z+64;
-    const ford=abs(y-S.y)<5,top=p.getY(i)+model.position.y;
-    const radius=ford?.32+.24*rand():(top+.73)/.43;
-    const angle=(rand()-.5)*(ford?1.08:2.8);
-    // The baked rows still mark the narrow ford. Preserve their position
-    // across the stream as we move them out of the wider wheel path, leaving
-    // clearance for the largest vehicle even along the channel's edge.
-    for(const span of [U,M,S]){
-      const clearance=span.halfWidth+radius+(span===S?1.22:.38);
+    const top=p.getY(i)+model.position.y;
+    const radius=(top+.73)/.43;
+    const angle=(rand()-.5)*2.8;
+    // Move old source stones clear of every bridge mouth.  The GLB still
+    // contains the former ford row, but no crossing is a ford any longer.
+    for(const span of spans){
+      const clearance=span.halfWidth+radius+.55;
       if(abs(y-span.y)>=clearance)continue;
-      const ny=span.y+Math.sign(y-span.y)*(clearance+offset()*(ford?1.54:2.1));
+      const ny=span.y+(Math.sign(y-span.y)||1)*(clearance+offset()*2.1);
       if(layout)x+=riverX(layout,ny)-riverX(layout,y);
       y=ny;
     }
-    stones.push({x,y,angle,rx:radius,rz:radius*(.57+.28*rand()),ford,
-      top:ford?waterLevel+.14+.23*rand():top});
+    stones.push({x,y,angle,rx:radius,rz:radius*(.57+.28*rand()),top});
   }
   return stones;
 }
@@ -78,7 +76,7 @@ function shoreMask(stones,mobile,left,width,height){
 }
 
 export function riverbed(scene,layout,grain,mobile){
-  const banks=layout.stones??[],rand=rng(377),{S}=crossings(layout);
+  const banks=layout.stones??[],rand=rng(377),spans=Object.values(crossings(layout));
   const stones=[...banks],positions=[],colors=[],indices=[];
   // Match the diagonals of the triangulated terrain, including touch's
   // coarser north/south sampling. Small gravel hugs the slope at every vertex.
@@ -93,10 +91,10 @@ export function riverbed(scene,layout,grain,mobile){
       sample(x0+.5,y0+dz)*(u+v-1)+e*(1-v)+s*(1-u);
   }
   // Secondary cobbles gather around the original outcrops and in broken
-  // patches on the bottom. The ford's centre stays flat for wheels.
+  // patches on the bottom. Bridge mouths stay clear for wheels.
   function gravel(x,y,r){
     if(y<.2||y>layout.height-.2||abs(x-riverX(layout,y))>7.75)return;
-    if(abs(y-S.y)<S.halfWidth+.3)r=min(.10,r*.44);
+    for(const span of spans)if(abs(y-span.y)<span.halfWidth+.7)r=min(.10,r*.44);
     const floor=bed(x,y),top=floor+r*(.47+.31*rand());
     stones.push({x,y,rx:r,rz:r*(.59+.34*rand()),angle:rand()*PI,top,small:true});
   }
@@ -115,7 +113,7 @@ export function riverbed(scene,layout,grain,mobile){
   const mask=shoreMask(stones,mobile,left,right-left,layout.height);
   const uniforms={riverTime:{value:0},shore:{value:mask},grain:{value:grain},
     shoreRect:{value:new T.Vector3(left,right-left,layout.height)},
-    shallow:{value:new T.Vector2(S.y,S.halfWidth)}};
+    shallow:{value:new T.Vector2(-100,-1)}};
   const palette=[0x9f8975,0x84786c,0x728181,0xc7ae8c,0x696973,0x988470,0x857366,0xbc8054];
   const tone=new T.Color();
   const randShape=rng(205);

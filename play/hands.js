@@ -191,7 +191,7 @@ export function createHandPoses(parent,characterColor,toolModels,size=.27){
     // Keep the tool and hands at their authored size, even at point blank.
     const point=state.stroke?.hit?.point??state.swingPoint??state.aimPoint;
     tuck=0;
-    if(point&&level!==glove.level&&state.strikeYaw==null){
+    if(point&&level!==glove.level){
       root.worldToLocal(bark.copy(point));
       bark.z=Math.min(-.39,bark.z);
       tuck=1-T.MathUtils.smoothstep(-bark.z,.57,1.20);

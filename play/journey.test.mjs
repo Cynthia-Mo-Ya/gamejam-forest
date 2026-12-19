@@ -51,7 +51,8 @@ function drive(sim, x, y, note) {
   assert.fail(`${note} 未在限时内抵达，当前位置 ${sim.state.truck.x.toFixed(2)},${sim.state.truck.y.toFixed(2)}`);
 }
 
-test("从木屋砍白桦，经南浅滩和盘山公路送到山腰收木场", () => {
+test("从木屋砍白桦，经南钢桥和盘山公路送到山腰收木场", () => {
+  // Delivery is an after-purchase flow; a fresh save still starts on the skateboard.
   const sim = createSim({...layout,loanTruck:true});
   assert.deepEqual([sim.state.x, sim.state.y], [18, 97]);
   // 东门出院、林缘，再到指定可伐白桦的西侧。
@@ -81,7 +82,7 @@ test("从木屋砍白桦，经南浅滩和盘山公路送到山腰收木场", ()
   press(sim,"wood");wait(23);
   assert.equal(s.cargo[0],log,"木料应落到车斗底板上");
   press(sim,"board"); assert.equal(sim.state.driving, true, "按 V 应上车");
-  // 严格沿南路、浅滩和车场口，避免中吊桥这个徒步通道。
+  // 严格沿南路、南钢桥和车场口；中木桥也已是可选捷径。
   for (const point of [[50,100], ...["WJ","JS","SF","FT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
   assert.equal(sim.state.cargo.length, 1, `运输途中掉货 ${JSON.stringify(sim.state.drops)}`);
   // 停到收木场后交整车货。先将车速磨到可下车，再用 B 结算。
@@ -91,51 +92,26 @@ test("从木屋砍白桦，经南浅滩和盘山公路送到山腰收木场", ()
   assert.ok(sim.state.coins > 0 && sim.state.tickets === 1, `整车交货失败 ${JSON.stringify({coins:sim.state.coins,tickets:sim.state.tickets,cargo:sim.state.cargo.length,chase:sim.state.chase,truck:sim.state.truck})}`);
 });
 
-test("只追撞窝一方，攻击者离开后蜂群复位", () => {
-  const sim=createSim(layout),s=sim.state;
-  const nest=s.bees.find(b=>b.index===19);
-  const home=s.trees[nest.index];
-  assert.ok(Math.abs(Math.hypot(nest.x-home.x,nest.y-home.y)-1.5)<.01);
-  s.x=nest.x; s.y=nest.y+1.8;
-  sim.step(.1);
-  assert.equal(nest.active,false);
-  sim.step(.05,{strike:true});
-  assert.equal(nest.active,true);
-  assert.equal(nest.swarm.targetId,'player');
-  s.x=20; s.y=95;
-  sim.step(.1);
-  assert.equal(nest.active,false);
-  assert.deepEqual([nest.x,nest.y,0],nest.home);
-  for(let i=0;i<42;i++)sim.step(.1);
-  s.x=nest.x; s.y=nest.y+2;
-  const bear=s.bears[0];
-  Object.assign(bear,{x:nest.x,y:nest.y,visible:true,chasing:true});
-  sim.step(.01);
-  assert.ok(bear.stun>0);
-  assert.equal(bear.chasing,false);
-  assert.equal(s.hp,3);
-});
-
 test("回旋同时击退近身的两只熊，基础弹开只影响一只",()=>{
   for(const jeans of [1,3]){
     const sim=createSim(layout),s=sim.state;
     s.jeans=jeans; s.x=84; s.y=70;
     for(let i=0;i<2;i++)Object.assign(s.bears[i],{x:s.x+(i===0?2:-2.5),y:s.y,visible:true,chasing:true});
-    sim.step(.01,{attack:true});
+    sim.step(.01,{attack:true});sim.step(.1);sim.step(.1);
     assert.equal(s.bears.filter(b=>b.stun>0).length,jeans===1?1:2);
     if(jeans===3)assert.ok(s.bears[1].x<s.x-2.5);
   }
 });
 
-test("六栋建筑从正门步行进出，墙体阻挡，室内仍可打开对应商店",()=>{
+test("六栋建筑从正门步行进出，墙体阻挡，进门自动识别对应商店",()=>{
   for(const [id,dx,dy] of [['H',-1,0],['L',1,0],['Y',0,1],['I',1,0],['V',1,0],['Z',1,0]]){
     const {x,y}=layout.nodes[id],sim=createSim({...layout,loanTruck:true}),s=sim.state;
     const place=offset=>Object.assign(s,{x:x-2*dx+offset*dy,y:y-2*dy-offset*dx,yaw:Math.atan2(dy,dx)});
     const advance=(count,forward=1)=>{while(count--)sim.step(.1,{forward})};
     const distance=()=>(s.x-x)*dx+(s.y-y)*dy;
     place(0);advance(20);
-    assert.ok(distance()>7,id+' 进门');
-    if(id!=='H'){press(sim,"trade");assert.equal(s.shop,id);s.shop=''}
+    assert.ok(distance()>5,id+' 进门');
+    if(id!=="H")assert.equal(s.shop,id);
     advance(20,-1);
     assert.ok(distance()<-1,id+' 出门');
     place(2.5);advance(14);
@@ -148,7 +124,7 @@ test("六栋建筑从正门步行进出，墙体阻挡，室内仍可打开对�
 
 test("实际河流沿不同河段双向涉水，携带木材不丢失",()=>{
   // Leave clearance around the river boulders at y=60 and y=83.4.
-  for(const [x,y] of [[198,30],[191,62],[185,82],[185,101]]){
+  for(const [x,y] of [[198,30],[191,62],[185,82]]){
     const sim=createSim(layout),s=sim.state;
     const log={kind:'maple',integrity:100,basePrice:18};
     Object.assign(s,{x:x-8,y,yaw:0,carrying:log});

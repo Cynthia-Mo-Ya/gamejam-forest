@@ -21,6 +21,49 @@ INK, PAPER, TEAL, RED, BLUE = '#163e37', '#fff9e9', '#117d80', '#d65727', '#3864
 OUT = []
 
 
+def crossing_specs():
+    """Accept the legacy tuple table and the newer explicit crossing records.
+
+    The picture is deliberately driven by layout data: bridge art must not
+    silently disagree with a later whitebox adjustment.
+    """
+    raw = DATA.get('crossings') or DATA.get('crossings_width_length_name', {})
+    defaults = {
+        'U': ('北石桥', '重货保护', 'stone'),
+        'M': ('中木桥', '直达颠簸', 'wood'),
+        'S': ('南钢桥', '摇铃引熊', 'steel'),
+    }
+    result = {}
+    for key, value in raw.items():
+        if isinstance(value, dict):
+            width, length = value.get('width', 12), value.get('length', 14)
+            name = value.get('name', defaults.get(key, (key, '', ''))[0])
+            role = value.get('role', defaults.get(key, ('', '', ''))[1])
+            style = value.get('style', defaults.get(key, ('', '', ''))[2])
+        else:
+            width, length, name = value
+            _, role, style = defaults.get(key, (name, '', 'road'))
+        result[key] = {'width': width, 'length': length, 'name': name,
+                       'role': role, 'style': style}
+    return result
+
+
+def cable_spec():
+    """Read an optional double-cable return. Falls back cleanly on old maps."""
+    raw = DATA.get('cableway') or DATA.get('cable', {})
+    station = raw.get('station') or raw.get('from')
+    home = raw.get('return') or raw.get('to')
+    if isinstance(station, str) and station in NODES:
+        station = [NODES[station]['x'], NODES[station]['y']]
+    if isinstance(home, str) and home in NODES:
+        home = [NODES[home]['x'], NODES[home]['y']]
+    if not station and 'O' in NODES:
+        station = [NODES['O']['x'], NODES['O']['y']]
+    if not home:
+        home = [39, 84] if 'O' in NODES else None
+    return (tuple(home), tuple(station)) if home and station else None
+
+
 def p(point):
     return OX + point[0] * SCALE, OY + point[1] * SCALE
 
@@ -71,16 +114,10 @@ def main():
     add(f'<defs><clipPath id="mapclip"><rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" rx="16"/></clipPath><g id="fir"><path d="M0 -8 -6 5H6Z" stroke-width="1.5" stroke="#497766" fill="#7ca586"/><path d="M0 5V8" stroke="#497766" stroke-width="2"/></g></defs>')
     screen_text(80, 74, '响木谷', 56, INK, 'start', 900)
     screen_text(294, 75, '关卡结构图', 34, INK, 'start')
-    screen_text(80, 122, '西岸森林扩为主游玩区。砍木后任选过河，上短盘山路交货，再逛五家店。', 22, INK, 'start', 500)
-    for x, color, label, dash in [(1060, TEAL, '运木车道', ''), (1300, '#796241', '步行吊桥', 'stroke-dasharray="6 9"'), (1540, RED, '盘山追逐', ''), (1780, BLUE, '沿山商街', '')]:
+    screen_text(80, 122, '全林地树木可采伐；任选一座车桥过河，盘山交货后沿街补给，缆车带人车回木屋。', 22, INK, 'start', 500)
+    for x, color, label, dash in [(1035, TEAL, '林区车道', ''), (1250, '#7b6547', '三座车桥', ''), (1460, RED, '盘山追逐', ''), (1670, BLUE, '沿街补给', ''), (1870, '#9d5d35', '双缆返程', 'stroke-dasharray="7 7"')]:
         add(f'<path d="M{x} 94h58" stroke="{color}" stroke-width="10" stroke-linecap="round" {dash}/>')
         screen_text(x+76,100,label,22,INK,'start',600)
-    animal_colours={'deer':'#a86439','fox':'#d57635','owl':'#6658a7','hare':'#6f907c'}
-    animal_names={'deer':'鹿','fox':'狐','owl':'林鸮','hare':'雪兔'}
-    for i, kind in enumerate(('deer','fox','owl','hare')):
-        x=1070+i*185
-        add(f'<circle cx="{x}" cy="130" r="7" fill="{animal_colours[kind]}" stroke="{PAPER}" stroke-width="2"/>')
-        screen_text(x+15,136,animal_names[kind],18,INK,'start',600)
     add(f'<path d="M{CANVAS_W-74} 52l-15 42 15-10 15 10Z" fill="{INK}"/>')
     screen_text(CANVAS_W-74,40,'北',20)
     add(f'<g clip-path="url(#mapclip)"><rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" fill="#e7efd6"/>')
@@ -98,18 +135,39 @@ def main():
         else:
             color={'maple':'#cd7850','birch':'#eff3c4'}.get(tree['kind'],'#94ba71')
             add(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="{color}" stroke="#71945d" stroke-width="1.2"/>')
-    for keys, color in [('HE HW WJ NU UF JS SF',TEAL), ('QM MF','#796241'), ('FT',RED), ('T1 12 23 34 45',BLUE)]:
+    shop_keys='T1 12 23 34 45 5O'.split()
+    forest_keys=[key for key in EDGES if key not in {'FT', *shop_keys}]
+    for keys, color in [(forest_keys,TEAL), (['FT'],RED), ([key for key in shop_keys if key in EDGES],BLUE)]:
         for outer in (True,False):
-            for key in keys.split():
+            for key in keys:
                 edge=EDGES[key];foot=key in {'QM','MF'}
-                line(edge['path'], PAPER if outer else color, edge['width']*4 if outer else (7 if foot else edge['width']*2.15), 'stroke-dasharray="9 12"' if foot and not outer else '')
-    for key in 'UMS':
-        x,y=NODES[key]['x'],NODES[key]['y'];width=DATA['crossings_width_length_name'][key][0]/2
+                line(edge['path'], PAPER if outer else color, edge['width']*4 if outer else edge['width']*2.15)
+    # The cable is drawn above its crossed roads but under nodes/labels.  Two
+    # parallel dashed wires make the return route legible without reading as a
+    # fourth road.
+    cable=cable_spec()
+    if cable:
+        home,station=cable
+        for offset in (-1.25,1.25):
+            line([(home[0],home[1]+offset),(station[0],station[1]+offset)],PAPER,7)
+            line([(home[0],home[1]+offset),(station[0],station[1]+offset)],'#9d5d35',2,'stroke-dasharray="10 8"')
+    for key, spec in crossing_specs().items():
+        if key not in NODES: continue
+        x,y=NODES[key]['x'],NODES[key]['y'];width=spec['width']/2
         for d in (-width,width): line([(x-11,y+d),(x+11,y+d)],INK,3)
-        if key=='M':
+        if spec['style'] == 'stone' or key=='U':
+            for dx in (-8,-4,0,4,8):
+                dot((x+dx,y-width*.38),1.9,'#83908a',INK,1)
+                dot((x+dx,y+width*.38),1.9,'#83908a',INK,1)
+        if spec['style'] == 'wood' or key=='M':
             for dx in (-9,-5,-1,3,7): line([(x+dx,y-width),(x+dx,y+width)],'#725c3f',1.2)
-        if key=='S':
-            for dx in (-5,0,5): line([(x+dx-1,y-4),(x+dx+1,y-1),(x+dx-1,y+2),(x+dx+1,y+4)],PAPER,3)
+        if spec['style'] == 'steel' or key=='S':
+            for dx in (-7,-2,3,8):
+                line([(x+dx-2,y-width*.34),(x+dx+2,y+width*.34)],'#57666a',2)
+                line([(x+dx+2,y-width*.34),(x+dx-2,y+width*.34)],'#57666a',2)
+            # Red bell dot: ring it while driving to pull a bear off the line.
+            dot((x+12,y-width*.64),4,'#d65727',PAPER,2)
+            line([(x+12,y-width*.64-2),(x+12,y-width*.64+2)],PAPER,1.2)
     for kind,bounds in DATA['buildings_minxy_maxxy'].items():
         x0,y0,x1,y1=bounds;ax,ay=p((x0,y0));bx,by=p((x1,y1))
         add(f'<rect x="{ax}" y="{ay}" width="{bx-ax}" height="{by-ay}" rx="4" fill="#b56948" stroke="{PAPER}" stroke-width="4"/>')
@@ -117,30 +175,31 @@ def main():
     for index,key in enumerate('LVYIZ',1):
         a=(NODES[str(index)]['x'],NODES[str(index)]['y']);b=(NODES[key]['x'],NODES[key]['y'])
         line([a,b],BLUE,3,'stroke-dasharray="4 6"');dot(b,6,BLUE);dot(a,18,BLUE);text(a,str(index),20,PAPER,halo=False)
-    # Wildlife uses four outlined silhouettes so the points cannot be mistaken
-    # for the filled tree crowns that cover the forest areas.
-    for encounter in DATA.get('encounters',[]):
-        x,y=p((encounter['x'],encounter['y']));kind=encounter['kind'];color=animal_colours[kind]
-        if kind=='deer': add(f'<circle cx="{x}" cy="{y}" r="5.6" fill="{color}" stroke="{PAPER}" stroke-width="2"/>')
-        elif kind=='fox': add(f'<rect x="{x-4.8}" y="{y-4.8}" width="9.6" height="9.6" transform="rotate(45 {x} {y})" fill="{color}" stroke="{PAPER}" stroke-width="2"/>')
-        elif kind=='owl': add(f'<path d="M{x} {y-6} L{x+6} {y+5} L{x-6} {y+5}Z" fill="{color}" stroke="{PAPER}" stroke-width="2"/>')
-        else: add(f'<path d="M{x-5} {y-5} L{x+5} {y+5} M{x+5} {y-5} L{x-5} {y+5}" stroke="{color}" stroke-width="3" stroke-linecap="round"/>')
     for fraction in (.19,.48,.78):
         q=route_point(EDGES['FT']['path'],fraction);dot(q,14,PAPER,RED,3);text(q,'★',18,RED,halo=False)
     add('</g>')
     add(f'<rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" rx="16" fill="none" stroke="#95ad84" stroke-width="3"/>')
-    text((20,108),'家 · 出生点',20);text((49,62),'白桦林',22);text((90,39),'云杉林',22);text((73,15),'双熊洞',20)
-    text((80,145),'鹿鸣林',27,'#37684a');text((158,39),'北货桥 · 通车',20,TEAL);text((155,64),'中吊桥 · 只走人',18,'#705730');text((151,112),'南浅滩 · 通车',20,TEAL)
+    text((20,108),'家 · 出生点',20);text((49,62),'全林地 · 可采伐',22);text((90,39),'云杉林 · 可采伐',22);text((73,15),'双熊洞',20)
+    text((80,145),'南林地 · 可采伐',24,'#37684a')
+    # The middle label lives below the cable span; the route remains clear
+    # even when its two wires cross the river approach.
+    bridge_labels={'U':(158,39),'M':(159,87),'S':(151,112)}
+    for key,point in bridge_labels.items():
+        spec=crossing_specs().get(key)
+        if spec and key in NODES:
+            text(point,f"{spec['name']} · {spec['role']}",18,'#486d73')
     yard=(NODES['T']['x'],NODES['T']['y']);dot(yard,15,PAPER,RED,3);text(yard,'木',16,RED,halo=False)
     text((264,94),'收木场 · 交货',20,RED);text((252,125),'短盘山追逐',20,RED);text((297,25),'北回头弯',18,BLUE);text((318,123),'沿山商街',20,BLUE)
     text((331,50),'工具铺',18,BLUE);text((331,113),'车行',18,BLUE);text((347,157),'宠物店',18,BLUE)
     text((371,112),'牛仔裤店',18,BLUE,'end');text((371,44),'抽奖铺',18,BLUE,'end')
+    if 'O' in NODES:
+        text((NODES['O']['x']-3,NODES['O']['y']-7),'双缆站 · 人车返程',18,'#9d5d35')
     add('<rect x="80" y="1082" width="970" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')
-    screen_text(110,1121,'★　盘山随机演出',24,RED,'start')
-    screen_text(110,1158,'羊、牧羊犬、河狸、松鼠、鹅会沿 FT 护栏外轮换出现，不阻挡车辆与追逐。',19,INK,'start',500)
+    screen_text(110,1121,'★　全图物资箱',24,RED,'start')
+    screen_text(110,1158,'林地、河岸、山路与店铺周边会出现物资箱；可获得绑带、静音手套和轻羽靴。',19,INK,'start',500)
     add('<rect x="1080" y="1082" width="1048" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')
     screen_text(1110,1121,'地图读法',24,INK,'start',800)
-    screen_text(1110,1158,'●  鹿　　　◆  狐　　　▲  林鸮　　　×  雪兔　　　◉  收木场',19,INK,'start',600)
+    screen_text(1110,1158,'石板桥：护货　/　木桥：直达但颠簸　/　钢桥：摇铃引熊　/　双缆：次日回木屋',19,INK,'start',600)
     screen_text(80,1222,f'{W} × {H} 米　/　北向朝上　/　地标和路网按实际坐标绘制',22,INK,'start',500)
     add(f'<path d="M1800 1201v15h250v-15M1925 1205v11" fill="none" stroke="{INK}" stroke-width="3"/>')
     for x,label in [(1800,'0'),(1925,'25'),(2050,'50 米')]: screen_text(x,1240,label,17)

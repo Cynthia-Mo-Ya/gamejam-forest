@@ -1,6 +1,6 @@
+import {gates} from './tailgate.js';
 import {entrances,crossings} from './travel.js';
 import {showroom} from './fleet.js';
-import {gates} from './tailgate.js';
 
 // Metres along each storefront, relative to its door. Shared with the renderer.
 export const shopWindows={
@@ -45,12 +45,14 @@ function storefronts(layout,add){
     }
     // Keep a clear approach of 8 m or more from the doorway. Only large
     // fixtures project into the aisle. The small shelf props have no collider.
-    if(kind==="tools"||kind==="garage")box(mid,-11,kind==="garage"?3.5:4.45,1.65,"Shop_Counter");
-    if(kind==="denim")for(const u of [-2.54,0,2.54])box(mid+u,-9.66,.79,.6,"Shop_Display");
+    if(kind==='tools')box(mid,-10.6,10,1.3,'Tool_Rack');
+    // The garage is a walk-in showroom; keep its former interior counter out
+    // of the west-door aisle and let the four vehicle footprints own the room.
+    if(kind==='denim')for(const u of [-4.5,-1.5,1.5,4.5])box(mid+u,-8.28,1.3,.85,'Denim_Display');
     if(kind==="pets")box(mid,-11.2,12,1.55,"Shop_Kennels");
-    if(kind==="prize"){
-      box(mid,-8.68,1.69,1.45,"Shop_Drum");
-      box(mid,-11.2,3.9,1.7,"Shop_Counter");
+    if(kind==='prize'){
+      box(mid,-7.26,1.69,1.45,'Prize_Drum');
+      box(mid,-9.42,3.9,1.7,'Prize_Counter');
     }
     // The other three walls have inset windows. Include the projecting
     // ledges, keeping the spaces between them and all floor space open.
@@ -70,31 +72,16 @@ function storefronts(layout,add){
 }
 
 function bridges(layout,add){
-  const foot=layout.nodes?.M&&bridgePlan(layout,'M');
-  const freight=layout.nodes?.U&&bridgePlan(layout,'U');
-  for(const side of [-1,1]){
-    if(foot){
-      const {x,post,end}=foot,y=foot.y+side*foot.rail;
-      add.box(x,y-side*.01,2*post,.28,0,'Bridge_Foot_Rail');
-      for(const s of [-1,1]){
-        add.box(x+s*post,y-side*.054,.562,.653,0,'Bridge_Foot_Post');
-        add.box(x+s*(end-.13),y+side*.029,.287,.341,0,'Bridge_Foot_Anchor');
-        // Backstay from the iron shoe up to walking head height.
-        add.segment(x+s*(end-.044),y+side*.072,x+s*(end-.58),y+side*.072,.086,'Bridge_Foot_Cable');
-      }
-    }
-    if(freight){
-      const {x,post,length}=freight,y=freight.y+side*freight.rail;
-      // Keep the actual deck protected while leaving a generous funnel at
-      // both mouths.  The visual rail continues to the abutment, but a truck
-      // turning onto the bridge no longer catches an invisible squared end.
-      add.box(x,y-side*.013,length-3.25,.404,0,'Bridge_Freight_Rail');
-      for(const s of [-1,1]){
-        add.box(x+s*(post+.073),y-side*.028,.679,.627,0,'Bridge_Freight_Post');
-        // Only the exposed side of each bearing obstructs a wading player.
-        // The part under the road must never steal width from the truck.
-        add.box(x+s*post*2/3,y+side*.307,1.301,.614,0,'Bridge_Freight_Pier');
-      }
+  // One collision definition for all three vehicle bridges.  It replaces the
+  // old mixed freight/foot pair, keeps each deck at its authored clear width,
+  // and leaves both mouths open for steering into the span.
+  for(const [id,kind] of [['U','NorthStone'],['M','MiddleTimber'],['S','SouthSteel']]){
+    if(!layout.nodes?.[id])continue;
+    const {x,y,end,rail}=bridgePlan(layout,id);
+    for(const side of [-1,1]){
+      add.segment(x-end+.8,y+side*rail,x+end-.8,y+side*rail,.15,'Bridge_'+kind+'_Rail');
+      add.box(x-end+.17,y+side*rail,.54,.58,0,'Bridge_Anchor');
+      add.box(x+end-.17,y+side*rail,.54,.58,0,'Bridge_Anchor');
     }
   }
 }
@@ -113,8 +100,8 @@ export function townObstacles(layout,add){
   storefronts(layout,add);
   bridges(layout,add);
 
-  // build.py turns both lodge pets 180 degrees before export. Their tails
-  // point north. The player's following companion has no static footprint.
+  // Pet shop static pair and the seven price-tag plinths keep the entrance
+  // aisle free while matching market.js pet coordinates.
   const lodge=layout.nodes?.Y??{x:157,y:59},beaver=lodge.x-4,dog=lodge.x+4,animalY=lodge.y+2.8;
   add.segment(beaver,animalY-.15,beaver,animalY+.34,.61,'Animal_Beaver');
   add.box(beaver,animalY-.82,.58,1.1,0,'Animal_Beaver_Tail');
@@ -122,13 +109,13 @@ export function townObstacles(layout,add){
   add.circle(dog,animalY+.88,.31,'Animal_Dog_Snout');
   add.segment(dog,animalY-.61,dog,animalY-.92,.11,'Animal_Dog_Tail');
   add.segment(dog,animalY-.92,dog-.23,animalY-.8,.1,'Animal_Dog_Tail');
+  for(const [x,y,label] of [[326,154,'Cat'],[334,154,'Beaver'],[334,150.8,'Dog'],[326,150.8,'Woodpecker'],[331.5,159,'Maodie'],[328.5,159,'Raccoon'],[325.5,159,'Naiwa']])add.circle(x,y,.62,'Pet_Display_'+label);
 
   // Display vehicles share the model placements, including the trailer's
   // off-centre origin at the fifth wheel.
   if(layout.buildings_minxy_maxxy?.garage){
     for(const {id,x,y,yaw,length,width,offset} of showroom(layout)){
       add.box(x+offset*Math.cos(yaw),y+offset*Math.sin(yaw),length,width,yaw,'Showroom_'+id,id);
-      // These gates lower before the pedestrian reaches the display.
       const gate=gates[id];
       if(gate){
         const mid=gate.x-gate.length/2;

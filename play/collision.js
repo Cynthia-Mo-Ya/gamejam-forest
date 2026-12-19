@@ -30,8 +30,8 @@ const hopHeights={
   Guardrail:1.62,
   // Bridge contact shapes correspond to the actual rail timber, rods and
   // anchoring hardware. Tall supports still have to be walked around.
-  Bridge_Foot_Rail:1.12,Bridge_Foot_Anchor:.48,
-  Bridge_Freight_Rail:1.06,
+  Bridge_NorthStone_Rail:1.06,Bridge_MiddleTimber_Rail:.92,
+  Bridge_SouthSteel_Rail:1.18,Bridge_Anchor:.48,
   // The unloading rack is intentionally a small physical hurdle, so it can
   // be crossed only while jumping and still protects the parked timber.
   Cargo_Yard_RackRail:.34,Cargo_Yard_RackPost:.82
@@ -160,8 +160,8 @@ export function collisionMap(layout,standing,state){
   }
   const width=layout.width??192,height=layout.height??128;
   const hit={depth:0,nx:0,ny:0,label:''};
-  const car=state.truck&&segment(0,0,0,0,0,'Truck'),trailer=state.truck&&segment(0,0,0,0,0,'Trailer');
-  const panel=state.truck&&segment(0,0,0,0,0,'Tailgate');
+  const car=segment(0,0,0,0,0,'Truck'),trailer=segment(0,0,0,0,0,'Trailer');
+  const panel=segment(0,0,0,0,0,'Tailgate');
   const animal=segment(0,0,0,0,.58,'Bear');
 
   function placeSpine(line,yaw,lo,hi,r){
@@ -478,8 +478,11 @@ export function collisionMap(layout,standing,state){
       if(!canDrive(x,y,car.yaw,bend)){
         // A shallow scrape against a bridge rail should straighten the
         // vehicle. Check both the turn and the slide, including the trailer.
-        const u=layout.nodes?.U;
-        if(!u||abs(car.x-u.x)>15||abs(car.y-u.y)>7||abs(sin(car.yaw))>.48)return false;
+        const spans=Object.entries(layout.crossings_width_length_name??{U:[14,22],M:[12,22],S:[16,22]});
+        const near=spans.some(([id,[w,l]])=>{
+          const u=layout.nodes?.[id];return u&&abs(car.x-u.x)<(l??22)/2+4&&abs(car.y-u.y)<w/2+3;
+        });
+        if(!near||abs(sin(car.yaw))>.48)return false;
         const straight=cos(car.yaw)<0?Math.PI:0;
         const delta=Math.atan2(sin(straight-car.yaw),cos(straight-car.yaw));
         const adjust=max(-.12,min(.12,delta)),yaw=car.yaw+adjust;

@@ -16,9 +16,9 @@ export function createAudio(layout,mix=createMixer()){
     return name+(i+1);
   }
   function ui(name,level,pitch=1,delay=0){play(name,level,pitch,0,delay,'ui')}
-  let nextBird=1.6,elapsed=0,lastCrash=-1,lastDeny=-1;
+  let elapsed=0,lastCrash=-1,lastDeny=-1;
   let gait=.96,side=1,wasWet=false,lastSpeed=0,braking=false;
-  let cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,roarDuck=0;
+  let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,roarDuck=0;
   const bearSteps=new Map();
 
   function windup(tool){
@@ -68,6 +68,9 @@ export function createAudio(layout,mix=createMixer()){
         if(value>=5){play('stopMotor',.33);play('door',.4,1.05,-.24,.218)}
         else play('rattle',.21,1.14);
         break;
+      case 'ram':
+        play('crash',.38,.82);play('rattle',.24,1.04,0,.07);lastCrash=elapsed;
+        break;
       case 'impact':
         if(elapsed-lastCrash>.37&&value>1.15){
           play(value>4?'crash':'rattle',min(.64,.13+value*.052),variation());
@@ -88,13 +91,18 @@ export function createAudio(layout,mix=createMixer()){
         play('bear'+event+'_'+kind,gain*attenuation,variation(.032),pan,delay,'sfx','guardian:'+id);
         break;
       }
-      case 'counter':
-        if(value===6)break;
-        if(value===0){play('swipe',.28,1.1);play(pick('wood'),.65,.71,0,.09);break}
-        play('swipe',.29,1.19);play(pick('chop'),.62,.79,0,.073);
-        play(value===1?'snip':value===4||value===7?'chainsaw':'load',.21,1.1,0,.045);break;
-      case 'hurt': play('drop',.54,.77);ui('deny',.17,.73,.056);break;
+      case 'stretch':
+        play('swipe',.16,1.52);
+        play('repel1',.14,.68,0,.03);
+        break;
       case 'repel': {
+        if(value===1){
+          // Attack at contact, then two progressively smaller spring returns.
+          play('repel1',.70,1.16);
+          play('repel1',.32,.83,0,.135);
+          play('repel1',.16,1.58,0,.267);
+          break;
+        }
         // Spring, double snap, spinning rush and ripped denim + sputter.
         const variants=[null,['load',.23,1.42],['snip',.33,.77],['swipe',.37,.81],['rattle',.29,1.69]];
         const [accent,gain,pitch]=variants[value];
@@ -105,8 +113,14 @@ export function createAudio(layout,mix=createMixer()){
         break;
       }
       case 'dog': play('bark',.47,1.1,-.18);play('bark',.39,1.24,-.22,.121);break;
-      case 'hive': play('swipe',.24);play('wood3',.39,1.45,.11,.082);break;
-      case 'sting': play('sting',value?.27:.14,1);play('deny',value?.22:.13,.68,0,.044);break;
+      case 'bridgeBell':
+        play('rattle',.25,1.26);
+        for(const [i,p] of [1.5,1.125,1.5].entries())ui('note',.34,p,i*.19);
+        break;
+      case 'cable':
+        mix.clear();driveTime=lastSpeed=0;
+        play('door',.31,.9);ui('note',.28,1,.13);ui('note',.24,1.5,.36);
+        break;
       case 'home':
       case 'caught':
         mix.clear();lastSpeed=driveTime=0;wasWet=braking=false;gait=.96;
@@ -145,25 +159,25 @@ export function createAudio(layout,mix=createMixer()){
       if(gear===3&&ratio<.59)gear=2;
       if(gear===2&&ratio<.31)gear=1;
       const revs=(.91+ratio*[0,2.78,1.84,1.21][gear]+throttle*.17);
-      const power=(.145+.083*ratio+.036*throttle)*smooth((driveTime-.16)/.4);
+      const power=(.045+.035*ratio+.016*throttle)*smooth((driveTime-.16)/.4);
       loop(id===6?'diesel':'engine',power,revs,.035,'vehicle');
       if(s.truck.speed<-.75&&elapsed>=reverseAt){
-        play('note',.086,1.61,-.21,0,'vehicle');reverseAt=elapsed+.89;
+        play('note',.042,1.61,-.21,0,'vehicle');reverseAt=elapsed+1.85;
       }
-    }else if(id===3)loop('electric',.128*ratio,.68+ratio*1.42,0,'vehicle');
-    else if(id===2||id===4)loop('chain',.145*ratio,.47+ratio*1.22,.09,'vehicle');
+    }else if(id===3)loop('electric',.067*ratio,.68+ratio*1.42,0,'vehicle');
+    else if(id===2||id===4)loop('chain',.059*ratio,.47+ratio*1.22,.09,'vehicle');
     const rolling=min(1,dist/max(.001,dt*6));
-    loop(id===1?'roll':'wheels',rolling*(depth?.05:id===1?.17:.095),.52+.9*ratio,0,'vehicle');
-    if(speed<lastSpeed-.04&&speed>2.4&&!braking&&!depth&&elapsed-lastCrash>.37){
-      play('brake',id>=5?.23:.12,id>=5?1:1.3);braking=true;
+    loop(id===1?'roll':'wheels',rolling*(depth?.035:id===1?.06:.039),.52+.9*ratio,0,'vehicle');
+    if(c.forward<-.3&&s.truck.speed>5&&speed<lastSpeed-.06&&!braking&&!depth&&elapsed-lastCrash>.6&&elapsed-lastBrake>2.8){
+      play('brake',id>=5?.092:.055,id>=5?1:1.3);braking=true;lastBrake=elapsed;
     }
-    if(speed>lastSpeed+.02||speed<.5)braking=false;
+    if(c.forward>0||speed<.5)braking=false;
     lastSpeed=speed;
     if(rolling){
       cargoTravel+=dist;
       if(cargoTravel>4.8){
         cargoTravel%=4.8;
-        if(onBridge(s.x,s.y,layout))play(pick('wood'),.21,.77,side*.14);
+        if(onBridge(s.x,s.y,layout))play(pick('wood'),.081,.77,side*.14);
         else if(s.cargo.length&&random()<.52)play('rattle',.089*rolling,variation(.13),-.27);
       }
     }
@@ -188,16 +202,13 @@ export function createAudio(layout,mix=createMixer()){
     }
     loop('forest',(.072+.034*(1-water))*outdoors,1,-.15);
     loop('river',.181*water*outdoors,1,panTo(s,s.x+dx,s.y)*min(1,abs(dx)/8));
-    nextBird-=dt;
-    if(nextBird<0){
-      if(!cave&&!s.chase)play(pick('bird',3),.055*outdoors,variation(.12),random()*1.5-.75,0,'ambience');
-      nextBird=4.8+random()*6.9;
-    }
     if(depth>0&&!wasWet&&dist>.001)play('splash',s.driving?.49:.349,variation());
     if(!depth&&wasWet&&dist>.001&&!s.driving)play(pick('wet'),.26,1.16);
     wasWet=depth>0;
     if(depth&&dist>.002)loop('swash',s.driving?.206:.059+.052*depth,.86+dist*1.4,0,'sfx');
-    if(s.skating){
+    if(s.rideHome&&!s.rideHome.arrived){
+      loop('engine',.062*(1-s.rideHome.fade),.64,0,'vehicle');
+    }else if(s.skating){
       const roll=min(1,dist/max(.001,dt*9));
       if(roll)loop('roll',roll*(depth?.06:.17),.63+.86*roll,0,'vehicle');
     }else if(s.driving)vehicle(s,c,dt,depth,dist);
@@ -222,14 +233,6 @@ export function createAudio(layout,mix=createMixer()){
       }
       bearSteps.set(b,last);
     }
-    let loudest=0,buzzPan=0;
-    for(const b of s.bees){
-      if(!b.active&&s.trees[b.index].cut)continue;
-      const d=hypot(s.x-b.x,s.y-b.y);
-      const volume=b.active?.225*(1-smooth(d/13)):b.cooldown?0:.043*(1-smooth(d/3.8));
-      if(volume>loudest){loudest=volume;buzzPan=panTo(s,b.x,b.y)}
-    }
-    loop('bees',loudest,1+.09*sin(elapsed*8.4),buzzPan,'sfx');
     mix.finish(cave);
   }
   return {cue,update,start(){mix.start();cue('enter')},pause:mix.pause,
