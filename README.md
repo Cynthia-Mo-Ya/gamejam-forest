@@ -10,6 +10,12 @@
 
 沿盘山路经过工具铺，下一站就是车行。门前摆着滑板、电动车、三轮车、小卡车和半挂。按 B 可以查看五款展品，价格待定。运木继续用林口借来的小卡车。
 
+## 宠物店
+
+进店可以看到啄木鸟、耄耋、小浣熊和奶蛙在展台上待机。按 B 打开「新伙伴展示」，四只宠物均为价格待定，暂不出售。切到「在售伙伴」仍可购买或换上花猫、牧羊犬和河狸。
+
+[伐木动作视频](design/宠物设定/四宠物伐木动作.mp4)　·　[绑定与动作说明](tools/pets/README.md)　·　[宠物模型](assets/pets/)　·　[Blender 工程](scene/pets/rigged/)
+
 ## 先送一趟木头
 
 1. **出门**　WASD 移动，移动鼠标转身，Esc 释放鼠标，单击画面继续。Shift 跑，空格可以跳过低栏。M 展开或收起三折纸图。T 点亮目的地 7 秒，路自己选。C 切换第一人称和斜俯视。H 随时看手册。
@@ -45,7 +51,7 @@
 
 ## 模型怎么换
 
-- Three.js 负责载入和绘制。Blender 的 [场景布局](scene/valley.glb) 提供场景锚点和部分基础模型。[房屋和桥梁](play/carpentry.js)、[草垛和木桩](play/roadside.js)、[熊洞](play/den.js)、[河床和石子](play/riverbed.js)、[河面和天空](play/weather.js) 在运行时生成。山路上还会生成[木护栏和反光路牌](play/guardrails.js)、[坡地植被](play/alpine.js)与[收木场木棚](play/mill.js)。进入场景后，[树木](play/forest.js)、[工具和宠物](play/props.js) 和 [地表、草丛和光照](play/valley.js) 由代码生成。只看 Blender 文件会缺少这部分效果。
+- Three.js 负责载入和绘制。Blender 的 [场景布局](scene/valley.glb) 提供场景锚点和部分基础模型。[房屋和桥梁](play/carpentry.js)、[草垛和木桩](play/roadside.js)、[熊洞](play/den.js)、[河床和石子](play/riverbed.js)、[河面和天空](play/weather.js) 在运行时生成。山路上还会生成[木护栏和反光路牌](play/guardrails.js)、[坡地植被](play/alpine.js)与[收木场木棚](play/mill.js)。进入场景后，[树木](play/forest.js)、[工具和已装备的跟随宠物](play/props.js) 和 [地表、草丛和光照](play/valley.js) 由代码生成。只看 Blender 文件会缺少这部分效果。
 - [豆豆](assets/characters/doudou.glb) 由 [Blender 工程](scene/characters/doudou.blend) 导出，站立约 1.60 米。第一人称双手和身体共用暖黄色。[角色动画](play/logger.js) 控制待机、走路、跑步、跳跃、挥工具和臀击。右手的 `RightGrip` 是工具挂点。
 - [五款载具](assets/vehicles/) 由[独立 Blender 工程](scene/vehicles/)导出。车行展位配置见 [fleet.js](play/fleet.js)。门口展车、店内缩略图和林口借用的小卡车使用[同一组模型](play/vehicle-models.js)。
 - [四只护林熊](assets/bears/) 共用 [Blender 骨架](scene/bears/Guardian.blend)。试玩加载一份基础网格，为每只熊分别创建骨架和动画混合器，按个体调整毛色。[护林熊动画](play/bears.js) 与[空间音效](play/audio.js) 随出场、追击、挥掌和受击状态切换。
@@ -61,7 +67,7 @@
 
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js)
 - 运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 和 `python -X utf8 design/check_layout.py`。
-- 打包需 Node.js 18 以上和 npm，首次运行会在 `.work/packdeps` 安装 esbuild。执行 `python -X utf8 tools/package.py`，会更新根目录的 `TimberValley.html`，并把同一份 HTML 和静态 ZIP 输出到 `.work/dist/`。依赖的 Three.js 随包附带 [MIT 许可](play/vendor/LICENSE)。素材工作文件和队友的独立资产不放入发布包。
+- 打包需 Node.js 18 以上和 npm，首次运行会在 `.work` 下安装 esbuild 和 sharp。执行 `python -X utf8 tools/package.py`，会更新根目录的 `TimberValley.html`，并把同一份 HTML 和静态 ZIP 输出到 `.work/dist/`。依赖的 Three.js 随包附带 [MIT 许可](play/vendor/LICENSE)。素材工作文件和队友的独立资产不放入发布包。
 
 ## 交付核对
 

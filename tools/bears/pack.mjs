@@ -3,31 +3,40 @@
 import {readFileSync} from 'node:fs';
 import {ok} from 'node:assert/strict';
 
-export async function packBear(path,options){
+export function packBear(path,options){
+  return packCoatedRig(path,options,(bytes,mimeType)=>{
+    ok(mimeType==='image/jpeg','Expected one embedded bear JPEG');
+    return bytes;
+  });
+}
+
+// A single coat can share the rig with plain materials, e.g. Naiwa's eyes.
+export async function packCoatedRig(path,options,encodeJPEG){
   const {GLTFLoader,Texture}=options;
   let image;
   const loader=new GLTFLoader().register(parser=>({
-    name:'EmbeddedBearCoat',
+    name:'EmbeddedCoat',
     async loadTexture(index){
       const {textures,images,samplers}=parser.json;
       const {source,sampler}=textures[index];
       const {mimeType,bufferView,name}=images[source];
-      ok(!image&&mimeType==='image/jpeg'&&bufferView!=null,'Expected one embedded bear JPEG');
+      ok(images.length===1&&bufferView!=null,'Expected one embedded coat: '+path);
       const bytes=await parser.getDependency('bufferView',bufferView);
-      image='data:image/jpeg;base64,'+Buffer.from(bytes).toString('base64');
+      const jpeg=await encodeJPEG(Buffer.from(bytes),mimeType);
+      image='data:image/jpeg;base64,'+jpeg.toString('base64');
       const texture=new Texture();
       texture.name=name||'';
       const spec=samplers?.[sampler]||{};
-      ok((spec.wrapS??10497)===10497&&(spec.wrapT??10497)===10497,'Expected repeating bear coat');
+      ok((spec.wrapS??10497)===10497&&(spec.wrapT??10497)===10497,'Expected repeating coat: '+path);
       return texture;
     }
   }));
   const rig=await packRig(path,options,loader);
-  ok(image,'Bear needs a coat');
+  ok(image,'Missing coat: '+path);
   return {...rig,image};
 }
 
-// Only the bear has a texture. Both models share joint and track encoding.
+// All rigs share joint and track encoding, even those without a texture.
 export async function packRig(path,{GLTFLoader,geometryID,store},coatLoader){
   const glb=readFileSync(path);
   const loader=coatLoader??new GLTFLoader();
@@ -44,10 +53,15 @@ export async function packRig(path,{GLTFLoader,geometryID,store},coatLoader){
       scale:o.scale.toArray(),children:ids(o.children),bone:o.isBone};
     if(o.isMesh){
       const m=o.material;
-      ok(o.isSkinnedMesh&&m.isMeshStandardMaterial&&!!m.map===!!coatLoader&&!o.morphTargetInfluences,
+      ok(o.isSkinnedMesh&&m.isMeshStandardMaterial&&(!m.map||coatLoader)&&!o.morphTargetInfluences,
         'Unexpected skinned mesh or texture: '+path);
       const {name,side,roughness,metalness,vertexColors}=m;
       node.paint={name,side,roughness,metalness,vertexColors,color:m.color.toArray()};
+      if(m.map)node.coat=true;
+      if(m.isMeshPhysicalMaterial){
+        node.paint.specularColor=m.specularColor.toArray();
+        node.paint.specularIntensity=m.specularIntensity;
+      }
       node.geometry=geometryID(o.geometry);
       node.joints=ids(o.skeleton.bones);
       node.inverses=o.skeleton.boneInverses.map(matrix=>matrix.toArray());

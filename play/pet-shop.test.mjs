@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as T from './vendor/three.module.min.js';
+import {GLTFLoader} from './vendor/GLTFLoader.js';
+import {petCatalog} from './pet-catalog.mjs';
+import {dressShops} from './interiors.js';
+import {entrances,rooms,surface} from './travel.js';
+
+test('宠物店四只新宠物只展示，价格未定',()=>{
+  for(const pet of petCatalog)assert.equal(pet.price,undefined,pet.name);
+  assert.deepEqual(petCatalog.map(({id,name})=>[id,name]),[
+    ['Woodpecker','啄木鸟'],['Maodie','耄耋'],['Raccoon','小浣熊'],['Naiwa','奶蛙']
+  ]);
+});
+
+test('四只宠物都有待机与工作动作，店内展位可见且播放动画，远离后暂停',async()=>{
+  // Skip image decoding in Node. Use the same meshes, skins and clips as the game.
+  const loader=new GLTFLoader().register(()=>({name:'TestTexture',loadTexture:async()=>new T.Texture()}));
+  const pets={},skins=[];
+  for(const {id} of petCatalog){
+    const bytes=readFileSync(new URL(`../assets/pets/${id}.glb`,import.meta.url));
+    const glb=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+    for(const name of ['Idle','Work']){
+      const clip=T.AnimationClip.findByName(glb.animations,name);
+      assert.ok(clip?.duration>0&&clip.validate(),`${id} 缺少有效的 ${name} 动作`);
+    }
+    glb.scene.traverse(o=>{if(o.isSkinnedMesh)skins.push(o);});
+    pets[id]=glb;
+  }
+
+  const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
+  const room=rooms(layout).find(r=>r.id===entrances.pets);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,16/9,.06,620);
+  const ground=(x,y)=>surface(layout,x,y);
+  const update=dressShops(scene,layout,ground,pets);
+  const shop=scene.getObjectByName('Interior_pets');
+  const {x,y}=room.door;
+  camera.position.set(x-96,ground(x,y+.3)+1.6,y+.3-64);
+  camera.lookAt(camera.position.clone().add(new T.Vector3(0,0,1)));
+  camera.updateMatrixWorld();
+  const tick=()=>{update(camera,1/30);scene.updateMatrixWorld(true);};
+  tick();
+  const visible=new Set();
+  shop.traverseVisible(o=>{if(o.isSkinnedMesh)visible.add(o);});
+  // The frog has separately skinned eyes. Keep every part out of the rigid batches.
+  for(const skin of skins)assert.ok(visible.has(skin),skin.name+' 应保留蒙皮并显示在店内');
+  const models=petCatalog.map(({id,name})=>{
+    const stand=shop.getObjectByName('PetDisplay_'+id);
+    const mesh=stand?.getObjectByProperty('isSkinnedMesh',true);
+    assert.ok(visible.has(mesh),name+' 的蒙皮模型应在展位可见');
+    const center=new T.Box3().setFromObject(mesh,true).getCenter(new T.Vector3());
+    assert.ok(room.contains(center.x+96,center.z+64),name+' 应位于店内');
+    assert.ok(center.project(camera).toArray().every(v=>Math.abs(v)<1),name+' 应在门口视野内');
+    return mesh;
+  });
+
+  // Compare joint transforms so moving the entire stand cannot pass as animation.
+  const poses=()=>models.map(mesh=>mesh.skeleton.bones.flatMap(b=>b.matrix.toArray()));
+  const initial=poses();
+  for(let i=0;i<5;i++)tick();
+  const moving=poses();
+  petCatalog.forEach(({name},i)=>assert.notDeepEqual(moving[i],initial[i],name+' 应播放动作'));
+  camera.position.z-=100;
+  tick();
+  assert.equal(shop.visible,false);
+  for(let i=0;i<5;i++)tick();
+  assert.deepEqual(poses(),moving,'离开宠物店后应暂停所有展位的动画');
+});

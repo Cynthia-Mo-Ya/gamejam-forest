@@ -1,34 +1,18 @@
 import * as T from './vendor/three.module.min.js';
+import {copySkin} from './copy-skin.js';
 import {coatMaterial} from './bear-palette.mjs';
 import {bearProfiles, howlSeconds, swipeRecovery} from './pursuit.js';
 
 const shoulder = {ranger:2.02, heavy:2.29, brush:1.91, river:1.84};
 
-// Object3D.clone copies the mesh but normally leaves it bound to the source
-// skeleton. Reconnect every joint to this bear, sharing just immutable data.
-function copySkin(root, kind) {
-  const copy = root.clone(), nodes = new Map();
-  function pair(a,b) {
-    nodes.set(a,b);
-    a.children.forEach((child,i)=>pair(child,b.children[i]));
-  }
-  pair(root,copy);
-  for(const [source,mesh] of nodes){
-    if(!mesh.isSkinnedMesh)continue;
-    const {bones,boneInverses}=source.skeleton;
-    mesh.bind(new T.Skeleton(bones.map(b=>nodes.get(b)),boneInverses.map(m=>m.clone())),source.bindMatrix);
-    mesh.material=coatMaterial(source.material,kind);
-    mesh.castShadow=mesh.receiveShadow=true;
-    // The standing silhouette extends above the bind-pose bounds. world.js
-    // already filters inactive and distant bears before advancing the mixer.
-    mesh.frustumCulled=false;
-  }
-  return copy;
-}
-
 export function guardian(kind, {scene,animations}) {
   const size=shoulder[kind]/shoulder.ranger;
-  const root=new T.Group(), actor=copySkin(scene,kind);
+  const root=new T.Group(), actor=copySkin(scene);
+  actor.traverse(mesh=>{
+    if(!mesh.isSkinnedMesh)return;
+    mesh.material=coatMaterial(mesh.material,kind);
+    mesh.castShadow=mesh.receiveShadow=true;
+  });
   root.name='Guardian_'+kind;
   actor.rotation.y=-Math.PI/2; // The artist's +X corresponds to the valley's +Z.
   actor.scale.setScalar(size);

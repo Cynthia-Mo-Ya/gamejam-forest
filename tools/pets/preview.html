@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>响木谷 · 伐木动作</title>
+<style>
+*{box-sizing:border-box}html{--green:#184837;--muted:#62746b;--line:#274c3b26;--paper:#f6f4ec;--cream:#fffef8;--accent:#db653a;color:var(--green);background:var(--paper);font:15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+body{margin:0;min-height:360px;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow-x:hidden;--margin:clamp(16px,3vw,64px);background:radial-gradient(ellipse at 50% 38%,#fffef9 10%,#f5f3e9 69%,#e8ece0)}
+button{font:inherit;color:inherit;font-weight:600;background:none;border:0;border-radius:99px;padding:0 14px;height:40px;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;-webkit-tap-highlight-color:transparent;transition:background .18s,color .18s,box-shadow .18s;touch-action:manipulation}
+button:hover{background:#1d533f0d}button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}button[aria-pressed=true]{background:var(--green);color:white}
+svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;flex:none}header,aside,footer,nav,.brand,.actions,.views{display:flex;align-items:center}
+header{justify-content:space-between;gap:8px;margin:0 var(--margin);padding:clamp(14px,2.2vh,28px) 0;border-bottom:1px solid var(--line)}
+.brand{gap:11px;font-weight:760;letter-spacing:.075em;font-size:clamp(17px,1.5vw,25px)}.brand svg{width:38px;height:41px;stroke:none}.brand span{font-size:.72em;font-weight:550;border-left:1px solid var(--line);padding-left:12px;margin-left:2px;letter-spacing:.13em}
+.actions{gap:6px}.actions button{font-size:14px}main{position:relative;isolation:isolate;flex:1;min-height:0;margin:0 var(--margin)}
+main:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-size:22px 22px;background-image:radial-gradient(circle,#3750441f 1px,transparent 1px);mask-image:radial-gradient(ellipse at 50% 49%,#0000 37%,#0008 96%)}
+#stage{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none;user-select:none}
+#stage:active{cursor:grabbing}
+#caption{position:absolute;top:clamp(14px,4vh,52px);left:0;pointer-events:none}small{font:600 12px ui-monospace,"SF Mono",monospace;letter-spacing:.12em;color:#687a70;display:flex;align-items:center;gap:9px}
+small i{display:inline-block;width:24px;height:2px;background:var(--accent)}#index{color:var(--accent)}h1{font-size:clamp(30px,4vw,68px);letter-spacing:.03em;line-height:1.15;margin:9px 0;font-weight:800}
+#facts{color:var(--muted);font-size:14px;letter-spacing:.05em}
+aside{align-self:center;width:min(880px,100% - 2 * var(--margin));gap:16px}
+#toggle{border-radius:50%;width:38px;height:38px;color:var(--cream);background:var(--green);padding:0;flex:none}
+#toggle:hover{background:#2b604d}
+.scrub{flex:1;min-width:0;position:relative}
+input{cursor:pointer;appearance:none;-webkit-appearance:none;display:block;width:100%;background:transparent;margin:0;height:28px}
+input::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(to right,var(--green) var(--pct),#20493926 var(--pct))}
+input::-moz-range-track{height:5px;border-radius:3px;background:linear-gradient(to right,var(--green) var(--pct),#20493926 var(--pct))}
+input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;margin-top:-5px;width:15px;height:15px;border-radius:100%;background:var(--green);box-shadow:0 0 0 2px var(--cream)}
+input::-moz-range-thumb{width:15px;height:15px;border-radius:100%;background:var(--green);border:2px solid var(--cream)}
+#hits{position:absolute;top:24px;left:7.5px;right:7.5px}
+#hits button{position:absolute;padding:0;width:24px;height:20px;top:-6px;transform:translateX(-50%)}
+#hits button:before{content:"";width:7px;height:7px;border-radius:1px;transform:rotate(45deg);background:var(--accent)}
+output,#speed{font:600 13px ui-monospace,"SF Mono",monospace;white-space:nowrap}
+#speed{padding:0;width:56px;height:34px;border:1px solid var(--line)}
+.views{box-shadow:inset 0 0 0 1px var(--line);background:#ffffff80;gap:3px;border-radius:100px;padding:4px}.views button{height:35px;font-size:14px;padding:0 18px}
+footer{justify-content:center;gap:clamp(8px,1.5vw,26px);margin:clamp(14px,2.8vh,30px) 0 max(16px,env(safe-area-inset-bottom),3vh);padding:0 var(--margin)}
+nav{gap:clamp(8px,1vw,20px);max-width:880px;flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+nav button{width:100%;height:clamp(76px,10vh,107px);gap:clamp(6px,1vw,18px);padding:5px 12px;background:#fffdf6a6;border-radius:18px;box-shadow:inset 0 0 0 1px var(--line);font-size:clamp(14px,1.08vw,19px)}
+nav canvas{width:auto;min-width:0;max-height:100%;height:100%;aspect-ratio:1;object-fit:contain}nav button:hover{background:var(--cream)}
+nav button[aria-pressed=true]{background:var(--cream);color:var(--green);box-shadow:inset 0 0 0 2px var(--green),0 6px 16px #2741330c}
+footer>button{border:1px solid var(--line);padding:0;width:42px;height:42px;flex:none}
+#loading{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;text-align:center;line-height:1.65;padding:20px}
+[hidden]{display:none!important}
+@media (max-width:870px){
+ aside{gap:10px}.actions{gap:0}.actions button{padding-inline:10px}
+ nav button{padding-inline:6px;border-radius:15px;flex-direction:column;gap:1px;height:94px}nav canvas{height:56px}
+ footer>button{display:none}#facts{font-size:12px}
+}
+@media (max-width:560px){
+ .brand{font-size:16px;gap:7px}.brand span{padding-left:9px;margin-left:0;letter-spacing:.05em}.brand svg{height:31px;width:29px}
+ header{padding:11px 0}.actions button{width:36px;height:36px;padding:0}.actions span{display:none}
+ #caption{top:18px}h1{font-size:34px;margin:5px 0}small{font-size:11px}
+ .views{gap:1px;padding:3px}.views button{font-size:13px;height:35px;padding:0 clamp(9px,3vw,15px)}aside{gap:8px;display:grid;grid-template-columns:auto auto 1fr auto auto}output{font-size:11px;justify-self:end}#speed{width:48px;height:30px}.scrub{grid-column:1/-1;grid-row:1;margin-bottom:3px}#toggle{width:33px;height:33px}.views{grid-column:1/3}#toggle{grid-column:3;justify-self:center}
+ nav{gap:6px}nav button{height:88px;padding:4px;font-size:13px}nav canvas{height:52px}footer{margin-top:13px}
+}
+@media(max-height:550px){
+ header{padding:5px 0}.brand svg{height:28px;width:26px}.brand{font-size:16px}.actions button{height:34px}
+ #caption{top:10px}h1{font-size:25px;margin:3px 0}small{font-size:10px}#facts{font-size:11px}
+ footer{margin:6px 0 8px}nav{gap:6px;max-width:680px}nav button{height:44px;padding:2px 7px;border-radius:12px;flex-direction:row;font-size:13px;gap:5px}nav canvas{height:36px}
+ .views{padding:3px}.views button{height:28px;padding:0 13px;font-size:13px}
+ footer>button{display:none}
+}
+@media(max-height:550px) and (max-width:470px){nav canvas,#facts,small{display:none}nav button{height:33px}}
+@media(max-width:365px){output{font-size:10px}.views button{padding:0 7px}#speed{width:42px;font-size:12px}aside{gap:4px}}
+@media(max-height:550px){#toggle{width:30px;height:30px}#speed{height:28px}#hits{top:22px}}
+</style>
+<!--license-->
+</head>
+<body>
+<header>
+ <div class="brand">
+  <svg viewBox="0 0 40 44" aria-hidden="true"><path fill="currentColor" d="M20 1 38 8V24Q38 35 20 43 2 35 2 24V8Z"/><g fill="#fff5da"><ellipse cx="10" cy="19" rx="2.6" ry="4" transform="rotate(-22 10 19)"/><ellipse cx="16.5" cy="14" rx="2.8" ry="4"/><ellipse cx="23.5" cy="14" rx="2.8" ry="4"/><ellipse cx="30" cy="19" rx="2.6" ry="4" transform="rotate(22 30 19)"/><path d="M12 28Q12 26 16 22Q20 18 24 22Q28 26 28 28Q28 33 20 30Q12 33 12 28"/></g></svg>
+  响木谷<span>伐木动作</span>
+ </div>
+ <div class="actions">
+  <button id="tree" title="树干" aria-label="树干" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 2 5 11h3l-5 7h18l-5-7h3ZM12 18v4"/></svg><span>树干</span></button>
+  <button id="bones" title="骨架" aria-label="骨架" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="6" r="3"/><path d="m6 14 8-9m-5 13 9-9"/></svg><span>骨架</span></button>
+  <button id="reset" title="复位" aria-label="复位"><svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 7M4 4v6h6"/></svg><span>复位</span></button>
+ </div>
+</header>
+<main>
+ <canvas id="stage" aria-label="拖动旋转模型，滚轮或双指缩放"></canvas>
+ <div id="caption" hidden><small><b id="index"></b><i></i>04</small><h1></h1><span id="facts"></span></div>
+ <div id="loading" role="status">正在载入模型…</div>
+</main>
+<aside>
+ <div class="views" role="group" aria-label="动作"><button data-clip="Idle">待机</button><button data-clip="Work" aria-pressed="true">伐木</button></div>
+ <button id="toggle" title="暂停" aria-label="暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
+ <div class="scrub"><input type="range" id="time" aria-label="动作时间" value="0" min="0" max="2" step="any"><div id="hits"></div></div>
+ <output>0.00 / 2.00</output><button id="speed" aria-label="切换播放速度" title="播放速度">1×</button>
+</aside>
+<footer>
+ <button id="prev" title="上一个" aria-label="上一个"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+ <nav aria-label="选择宠物"></nav>
+ <button id="next" title="下一个" aria-label="下一个"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+</footer>
+<!--payload-->
+</body>
+</html>

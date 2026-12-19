@@ -1,11 +1,12 @@
 // Browser development entry. The offline build supplies an embedded implementation.
 import {GLTFLoader} from './vendor/GLTFLoader.js';
+import {petCatalog} from './pet-catalog.mjs';
 import {vehicleFiles} from './vehicle-assets.mjs';
 
 export async function loadAssets() {
   const loader = new GLTFLoader();
   const rig = path => loader.loadAsync(path).then(({scene,animations}) => ({scene,animations}));
-  const [layout, gltf, vehicles, bear, doudou] = await Promise.all([
+  const [layout, gltf, vehicles, bear, doudou, pets] = await Promise.all([
     fetch('./design/layout.json').then(r => r.json()),
     loader.loadAsync('./scene/valley.glb'),
     Promise.all(Object.entries(vehicleFiles).map(async ([level, name]) => {
@@ -13,7 +14,8 @@ export async function loadAssets() {
       return [level, scene];
     })),
     rig('./assets/bears/ranger.glb'),
-    rig('./assets/characters/doudou.glb')
+    rig('./assets/characters/doudou.glb'),
+    Promise.all(petCatalog.map(async ({id})=>[id,await rig('./assets/pets/'+id+'.glb')]))
   ]);
-  return {layout, model:gltf.scene, vehicles:Object.fromEntries(vehicles), bear, doudou};
+  return {layout, model:gltf.scene, vehicles:Object.fromEntries(vehicles), bear, doudou, pets:Object.fromEntries(pets)};
 }

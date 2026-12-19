@@ -13,7 +13,7 @@ async function restoreCoat(image){
   const bitmap=new Image();
   await new Promise((done,fail)=>{
     bitmap.onload=done;
-    bitmap.onerror=()=>fail(new Error('Cannot decode embedded bear coat'));
+    bitmap.onerror=()=>fail(new Error('Cannot decode embedded coat'));
     bitmap.src=image;
   });
   const map=new T.Texture(bitmap);
@@ -28,8 +28,12 @@ function restoreRig({nodes,clips},geometries,map=null){
   const objects=nodes.map(data=>{
     let o;
     if(data.paint){
-      const {color,...params}=data.paint;
-      const material=new T.MeshStandardMaterial({...params,map,color:new T.Color().fromArray(color)});
+      const {color,specularColor,...params}=data.paint;
+      const material=specularColor
+        ? new T.MeshPhysicalMaterial({...params,specularColor:new T.Color().fromArray(specularColor)})
+        : new T.MeshStandardMaterial(params);
+      material.color.fromArray(color);
+      if(data.coat)material.map=map;
       o=new T.SkinnedMesh(geometries[data.geometry],material);
     }else o=data.bone?new T.Bone():new T.Group();
     o.name=data.name;
@@ -76,7 +80,9 @@ export async function loadAssets() {
   }
   const vehicles = {};
   for (const [level, data] of Object.entries(scene.vehicles)) vehicles[level] = restore(data);
+  const pets=Object.fromEntries(await Promise.all(Object.entries(scene.pets).map(async ([id,pet])=>
+    [id,restoreRig(pet,geometries,await restoreCoat(pet.image))])));
   const bear=restoreRig(scene.bear,geometries,await restoreCoat(scene.bear.image));
   const doudou=restoreRig(scene.doudou,geometries);
-  return {layout, model:restore(scene.root), vehicles, bear, doudou};
+  return {layout, model:restore(scene.root), vehicles, pets, bear, doudou};
 }

@@ -29,6 +29,17 @@ def bundle() -> str:
         DEPS.mkdir(parents=True, exist_ok=True)
         subprocess.run([npm, '--prefix', str(DEPS), 'install', '--no-save',
                         '--no-package-lock', 'esbuild@0.25.0'], cwd=ROOT, check=True)
+    # Reuse the bear texture workflow's sharp when installed. Keep its
+    # dependencies separate from the esbuild prefix on clean checkouts.
+    pet_deps = WORK / 'pet-deps'
+    if not any((base / 'node_modules/sharp/package.json').is_file()
+               for base in (pet_deps, WORK / 'bears/variants-deps')):
+        npm = shutil.which('npm')
+        if not npm:
+            raise RuntimeError('npm is required for the initial sharp installation')
+        pet_deps.mkdir(parents=True, exist_ok=True)
+        subprocess.run([npm, '--prefix', str(pet_deps), 'install', '--no-save',
+                        '--no-package-lock', 'sharp@0.33.5'], cwd=ROOT, check=True)
     subprocess.run([node, 'tools/bundle.mjs'], cwd=ROOT, check=True)
     return (WORK / 'package-stage/game.bundle.js').read_text(encoding='utf-8')
 

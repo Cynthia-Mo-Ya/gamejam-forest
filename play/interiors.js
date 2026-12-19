@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {tool,pet} from './props.js';
+import {tool} from './props.js';
+import {petDisplay} from './pet-display.js';
 
 // Leave shop entrances open. The large counter and display footprints
 // are shared with storefronts in town-collision.js.
@@ -117,13 +118,17 @@ function garage(r){
 }
 
 function petShop(r){
-  // Back kennels, aquarium and a deliberately clear centre for a player and
-  // a purchased companion to stand together.
-  for(const u of [-4.35,0,4.35]){
-    r.add(palette.oak,u,11.38,1.26,3.55,2.18,.52);r.add(palette.cream,u,11.10,1.18,2.72,1.55,.1);
-    const animal=pet(u<0?'cat':u>0?'beaver':'dog');
-    animal.position.set(...r.at(u,10.5,.11));animal.rotation.y=Math.PI;
-    animal.scale.setScalar(1.65);r.g.add(animal);
+  // The plinth and backdrop fit the 12 m x 1.55 m Shop_Kennels collider.
+  r.add(palette.edge,0,11.14,.38,11.96,.76,1.39);
+  r.add(palette.oak,0,11.12,.38,12,.57,1.38);
+  r.add(palette.tan,0,11.07,.79,12,.12,1.32);
+  r.add(palette.dark,0,11.669,1.94,12,2.22,.05);
+  r.add(palette.oak,0,11.54,3.1,12.12,.16,.4);
+  r.add(palette.cream,0,11.47,3.01,12,.065,.21);
+  for(const u of [-5.94,-3,0,3,5.94]){
+    r.add(palette.oak,u,11.5,1.92,.12,2.17,.23);
+    r.add(palette.tan,u,11.49,2.87,.18,.17,.27);
+    r.add(palette.edge,u,10.46,.38,.12,.66,.10);
   }
   r.add(palette.iron,-5.55,6.35,1.55,.22,2.6,4.45);
   r.add(palette.water,-5.21,6.35,1.64,.12,1.95,3.12);r.add(palette.glass,-5.04,6.35,1.66,.14,2.05,3.27,.16,.15);
@@ -134,8 +139,7 @@ function petShop(r){
   }
   r.add(palette.oak,5.42,6.58,1.22,1.36,.19,4.3);r.stick(palette.tan,5.42,6.58,1.42,5.42,6.58,2.93,.08);
   for(const y of [1.48,2.02,2.55])r.orb(palette.pink,5.42,6.58,y,.25,.06,.25);
-  for(const u of [-2.2,0,2.2]){r.pad(palette.green,u,7.95,.12,.47);r.pad(palette.cream,u,7.95,.22,.4);r.orb(palette.fur,u,7.95,.30,.32,.075,.31);}
-  lamp(r,-3.8,9.2);lamp(r,3.8,9.2);
+  lamp(r,-3,9.9);lamp(r,3,9.9);
 }
 
 function denimShop(r){
@@ -188,27 +192,36 @@ function prizeShop(r){
   lamp(r,-3.75,7.7);lamp(r,3.75,7.7);
 }
 
-export function dressShops(scene,layout,ground){
+export function dressShops(scene,layout,ground,pets){
   // Keep ground passed in from world.js rather than importing the terrain
   // module.  It makes this renderer testable with a flat ground function.
   layout={...layout,__ground:ground};
   const specs=[['tools','west',toolShop],['garage','west',garage],['pets','north',petShop],['denim','west',denimShop],['prize','west',prizeShop]];
   const groups=[];
+  let lodge,updatePets;
   for(const [kind,front,build] of specs){
     const r=room(layout,kind,front);build(r);const group=batchRigid(r.g,new Set(r.g.children.filter(m=>m.material?.transparent)));
     group.name='Interior_'+kind;group.userData.anchor=new T.Vector3(...r.at(0,r.depth*.5,1.4));
+    // Attach the skinned meshes after batching. The frog has separate,
+    // untextured eyes that must keep their original bones and skin weights.
+    if(kind==='pets'){
+      lodge=group;
+      updatePets=petDisplay(r,pets);
+    }
     scene.add(group);groups.push(group);
   }
   const key=new T.PointLight(0xffd799,0,13,2);scene.add(key);
-  return camera=>{
+  return (camera,dt=0)=>{
     key.intensity=0;
     for(const group of groups){
       const d2=camera.position.distanceToSquared(group.userData.anchor);
       group.visible=d2<52*52;
+      if(group===lodge)updatePets(d2<24*24,dt);
       if(d2<18*18){
         key.position.copy(group.userData.anchor);
         key.position.y+=1.1;
-        key.intensity=10*T.MathUtils.smoothstep(18-Math.sqrt(d2),0,7);
+        if(group===lodge)key.position.z+=1.9;
+        key.intensity=(group===lodge?17:10)*T.MathUtils.smoothstep(18-Math.sqrt(d2),0,7);
       }
     }
   };

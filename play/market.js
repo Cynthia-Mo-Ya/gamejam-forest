@@ -1,9 +1,10 @@
 import {catalog} from './harvest.js';
 import {fleet} from './fleet.js';
+import {petCatalog} from './pet-catalog.mjs';
 const gear = {
   L:catalog,
   I:[["弹力牛仔裤","屁股顶开一只熊",0],["夹击牛仔裤","夹住一只熊，晕 3.4 秒",10],["回旋牛仔裤","转圈弹开附近的熊",18],["臭气牛仔裤","放屁晕住周围的熊",22]],
-  Y:[["花猫","轻声伐木",6,"cat"],["牧羊犬","用叫声引开熊",12,"dog"],["小浣熊","替你护货",14,"raccoon"],["河狸","帮你咬断树干",10,"beaver"]]
+  Y:[["花猫","轻声伐木",6,"cat"],["牧羊犬","用叫声引开熊",12,"dog"],["河狸","帮你咬断树干",10,"beaver"]]
 };
 const slot={L:'axe',I:'jeans',Y:'pet'};
 export function createMarket(s,layout,cue=()=>{},photo) {
@@ -15,7 +16,7 @@ export function createMarket(s,layout,cue=()=>{},photo) {
   menu.setAttribute('aria-modal','true');
   menu.className='modal-card';layer.append(menu);document.body.append(layer);
   const owned=s.owned??={L:[1],I:[1],Y:[]};
-  let current='',note='';
+  let current='',note='',forSale=false;
   const close=()=>{
     cue('shopClose');s.shop='';current='';
     if(layer.contains(document.activeElement))document.activeElement.blur();
@@ -23,17 +24,34 @@ export function createMarket(s,layout,cue=()=>{},photo) {
   };
   window.addEventListener('keydown',e=>{if(current&&e.key==='Escape')close()});
   function draw() {
-    const key=s.shop,showroom=key==='V';
+    const key=s.shop,petStore=key==='Y',preview=petStore&&!forSale,showroom=key==='V'||preview;
+    menu.classList.toggle('pets',petStore);
     menu.classList.toggle('garage',showroom);
     const header=el('header'),leave=el('button','×'),list=el('section');
     leave.setAttribute('aria-label','离开');
     leave.addEventListener('click',close);
-    header.append(el('b',layout.nodes[key].name),el('span',showroom?'仅展示 · 价格待定':'金币 '+s.coins+'　券 '+s.tickets),leave);
+    header.append(el('b',layout.nodes[key].name),el('span',preview?'仅展示，暂未开放购买':showroom?'仅展示 · 价格待定':'金币 '+s.coins+'　券 '+s.tickets),leave);
     menu.replaceChildren(header,list);
+    if(petStore){
+      const tabs=el('nav');
+      tabs.setAttribute('aria-label','宠物分类');
+      for(const [label,sale] of [['新伙伴展示',false],['在售伙伴',true]]){
+        const tab=el('button',label);
+        tab.setAttribute('aria-pressed',String(forSale===sale));
+        tab.addEventListener('click',()=>{
+          if(forSale===sale)return;
+          forSale=sale;note='';draw();
+          menu.querySelector('nav [aria-pressed="true"]').focus();
+        });
+        tabs.append(tab);
+      }
+      menu.insertBefore(tabs,list);
+    }
     if(showroom){
-      for(const {id,name,capacity,note} of fleet){
+      for(const {id,name,capacity,note} of preview?petCatalog:fleet){
         const item=el('article');
         item.append(photo(id),el('b',name),el('small',note+(capacity?' · '+capacity+' 根':'')));
+        if(preview)item.append(el('strong','价格待定'));
         list.append(item);
       }
       return;
@@ -66,5 +84,5 @@ export function createMarket(s,layout,cue=()=>{},photo) {
       list.append(btn);
     });
   }
-  return ()=>{if(s.shop&&current!==s.shop){current=s.shop;cue('shopOpen');note='';draw();layer.classList.add('active');layer.setAttribute('aria-hidden','false');menu.querySelector('button').focus()}return !!current};
+  return ()=>{if(s.shop&&current!==s.shop){current=s.shop;forSale=false;cue('shopOpen');note='';draw();layer.classList.add('active');layer.setAttribute('aria-hidden','false');menu.querySelector('button').focus()}return !!current};
 }

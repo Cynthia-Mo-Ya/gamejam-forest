@@ -20,14 +20,15 @@ import * as T from './vendor/three.module.min.js';
 import {tool,pet} from './props.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {showroom} from './fleet.js';
-import {vehicleModel,placeCargo,vehiclePhotos,displayFleet} from './vehicle-models.js';
+import {shopPhotos} from './shop-photos.js';
+import {vehicleModel,placeCargo,displayFleet} from './vehicle-models.js';
 
 const {cos,sin,PI,hypot}=Math;
 function block(g,color,x,y,z,w,h,d) {
   const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,2,.22*Math.min(w,h,d)),new T.MeshLambertMaterial({color}));
   mesh.position.set(x,y,z);g.add(mesh);return mesh;
 }
-export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
+export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.06,620);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
@@ -46,7 +47,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
   furnishCabin(scene,layout,g);
   const [west,north,east,south]=layout.buildings_minxy_maxxy.cabin;
   const lightTarget=destinationLight(scene,g);
-  const updateInteriors=dressShops(scene,layout,g);
+  const updateInteriors=dressShops(scene,layout,g,pets);
   const roadshow=createRoadshow(scene,layout,g);
   const showAnimals=wildlife(scene,s,g);
   const player=logger(playerAsset),people=player.root;
@@ -312,12 +313,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
     }else light(camera,s,t);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
     updateBuildings(camera);
-    updateInteriors(camera);
+    updateInteriors(camera,dt);
     updateRoadside(camera);
     prepareForest(camera);
     if(showPaper(s.mapOpen,dt,t,camera.aspect)){base.visible=false;ghost.visible=false}
     renderer.render(scene,camera);
   }
-  draw.photo=vehiclePhotos(renderer,vehicles);
+  draw.photo=shopPhotos(renderer,vehicles,pets);
   return draw;
 }
