@@ -111,8 +111,7 @@ function surface(grain){
 
 export function den(scene,layout,names,ground,grain,mobile){
   const old=names.Den_Cave;
-  if(!old)return;
-  old.visible=false;
+  if(old)old.visible=false;
   const {x:cx,y:cz}=origin(layout),base=ground(cx,cz)-.055;
   const land=(x,z)=>ground(cx+x,cz+z)-.055-base;
   const r=random(409),pos=[],idx=[],color=[],finish=[],tint=new T.Color();

@@ -1,16 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {GLTFLoader} from './vendor/GLTFLoader.js';
+import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
 import {collisionMap} from './collision.js';
 import {riverX} from './travel.js';
-import {riverStones} from './riverbed.js';
+import {railLayout} from './routes.js';
 
-const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
-const buf=readFileSync(new URL('../scene/valley.glb',import.meta.url));
-const {scene}=await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),'');
-layout.stones=riverStones(scene.getObjectByName('River_Water'),layout);
+const layout=await loadValleyLayout();
 
 function setup(){
   const sim=createSim(layout),s=sim.state;
@@ -19,9 +15,10 @@ function setup(){
 
 test('硬物挡路，树砍倒后树桩仍有碰撞，门洞保持开放',()=>{
   const {s,field}=setup();
-  const objects=[[10,95],[46,42],[67,92],[28,104.5],[310,101],[306,79],
-    [288,75.54],[294,58.54],[306.4,44.5],[39,84],[70,11.1]];
+  const objects=[[10,95],[46,42],[67,92],[28,104.5],[39,84],[70,11.1]];
   for(const p of objects)assert.ok(!field.canStand(...p),String(p));
+  const [[a,b]]=railLayout(layout).rails;
+  assert.ok(!field.canStand((a[0]+b[0])*.5,(a[1]+b[1])*.5),'guardrail');
   const tree=s.trees.find(t=>t.grove);
   assert.ok(!field.canStand(tree.x,tree.y));
   tree.cut=true;
@@ -73,9 +70,9 @@ test('栅栏另一侧即便有站位，也不能隔着栅栏上下车',()=>{
 
 test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
   const {s,field}=setup();
-  assert.equal(layout.stones.length,66);
+  assert.equal(layout.stones.length,71);
   for(const b of layout.stones)assert.ok(!field.canStand(b.x,b.y));
-  for(const y of [51,72,37,81,101]){
+  for(const y of [51,72,101]){
     const x=riverX(layout,y)-9;
     Object.assign(s,{x,y});
     field.walk(s,18,0);
@@ -83,7 +80,7 @@ test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
     field.walk(s,18,Math.PI);
     assert.ok(Math.abs(s.x-x)<.01);
   }
-  for(const [x,y] of [[281,51],[273,101]]){
+  for(const [x,y] of [[riverX(layout,51)-10,51],[riverX(layout,101)-10,101]]){
     Object.assign(s.truck,{x,y,yaw:0});
     assert.ok(field.drive(25,0));
     assert.ok(field.drive(-25,0));

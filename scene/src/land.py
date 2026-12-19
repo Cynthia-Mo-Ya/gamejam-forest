@@ -2,6 +2,7 @@
 import math, random
 from math import sin,cos,pi,exp,hypot,atan2
 from functools import lru_cache
+from mountain import elevation
 
 R=random.Random(86)
 MAP_W, MAP_H, TOWN_DX = 192, 128, 0
@@ -41,6 +42,9 @@ def river_x(y):
     return axis[-1][0]
 
 def ground(x,y):
+    # The mountain owns its absolute height map; the original valley remains
+    # untouched to the west of its foothill seam.
+    if x>=220:return elevation(x,y)
     d=abs(x-river_x(y))
     ford=active(y,93,109,4)
     if d<8:
@@ -81,14 +85,14 @@ def terrain(m,data):
         m.face([(*a,-5.2),(*b,-5.2),pts[b],pts[a]],'#866649')
     m.face([(*a,-5.2) for a in rim[::-1]],'#745039')
     m.group('River_Water')
-    for y in range(128):
+    for y in range(MAP_H):
         a,b=river_x(y),river_x(y+1)
         m.face([(a-7.18,y,-.70),(a+7.18,y,-.70),(b+7.18,y+1,-.70),(b-7.18,y+1,-.70)],'#42B7C5' if not 96<=y<106 else '#75CFC9')
         for _ in range(2):
             x=a+R.uniform(-5.6,5.6)
             m.box((x,y+.2,-.69),(R.uniform(.25,1.2),.09,.02),R.choice(['#91DACC','#B0EAD8','#66D8D7']))
     for i in range(64):
-        y=R.uniform(1,127)
+        y=R.uniform(1,MAP_H-1)
         if min(abs(y-s) for s in (51,72,101))<6:continue
         x=river_x(y)+R.choice([-1,1])*R.uniform(4.8,6.1)
         r=R.uniform(.35,1.16)
@@ -129,11 +133,12 @@ def roads(m,data):
                     m.cyl((x,y,ground(x,y)+.011),w/2,.065,'#AE875D',18)
     # Clearly readable unloading court, open access around it.
     m.group('Market_Scale')
-    m.cyl((154+town_dx,72,.017),8.45,.103,'#D5A564',36)
-    m.cyl((154+town_dx,72,.078),7.81,.022,'#E5B776',36)
+    market=data['nodes']['T']; mx,my=market['x'],market['y']; mz=ground(mx,my)
+    m.cyl((mx,my,mz+.017),8.45,.103,'#D5A564',36)
+    m.cyl((mx,my,mz+.078),7.81,.022,'#E5B776',36)
     for i in range(20):
         a=pi*i/10
-        m.box((154+town_dx+7.97*cos(a),72+7.97*sin(a),.094),(.22,1.32,.04),'#FFF0B5',i*18)
+        m.box((mx+7.97*cos(a),my+7.97*sin(a),mz+.094),(.22,1.32,.04),'#FFF0B5',i*18)
     # The road mesh follows the long chase paths. These two solid decks keep its
     # river portions drivable: cargo is 14 m clear, foot bridge is 7 m clear,
     # both have a 22 m crossing measured along X.

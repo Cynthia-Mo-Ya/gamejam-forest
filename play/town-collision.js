@@ -1,10 +1,9 @@
 import {entrances,crossings} from './travel.js';
 
-// Offsets along the shop front from its door. West-facing denim uses
-// the map's Y axis. All the others use X. The renderer shares this list.
+// Metres along each storefront, relative to its door. Shared with the renderer.
 export const shopWindows={
-  tools:[-4.3,4.4],pets:[-4,4],denim:[-3.4,3.4],
-  garage:[-4.6,4.6],prize:[-3.9,4]
+  tools:[-3.12,3.12],pets:[-4,4],denim:[-3.12,3.12],
+  garage:[-3.03,3.03],prize:[-3.12,3.12]
 };
 
 // The deck dimensions are usable space. Mount the guardrails and entrance
@@ -35,7 +34,7 @@ function storefronts(layout,add){
     for(const offset of offsets){
       const u=mid+offset;
       if(kind==='garage'){
-        box(u,.0705,4.459,.786,'Garage_Shutter');
+        box(u,.0705,2.94,.786,'Garage_Shutter');
       }else{
         box(u,.529,1.354,.512,'Shop_Planter');
         box(u,.046,1.972,.716,'Shop_Sill');
@@ -90,29 +89,14 @@ export function townObstacles(layout,add){
   storefronts(layout,add);
   bridges(layout,add);
 
-  // Only the lower ends of the tower's four tapered legs reach the player.
-  // All cross bracing and the hanging ladder clear a standing adult.
-  const town=layout.nodes?.T?.x??154,tower=town+5;
-  const base=2.6/Math.SQRT2,upper=base*(1-.48*2/8.4);
-  for(const a of [-1,1])for(const b of [-1,1]){
-    add.segment(tower+a*base,30+b*base,tower+a*upper,30+b*upper,.22,'WaterTower_Leg');
-  }
-  for(const x of [-7.6,11.6,32.2])add.circle(town+x,44.5,.11,'Utility_Pole');
-
   // build.py turns both lodge pets 180 degrees before export. Their tails
   // point north. The player's following companion has no static footprint.
-  const lodge=layout.nodes?.Y?.x??town+3,beaver=lodge-4,dog=lodge+4;
-  add.segment(beaver,62.65,beaver,63.14,.61,'Animal_Beaver');
-  add.box(beaver,61.98,.58,1.1,0,'Animal_Beaver_Tail');
-  add.segment(dog,62.4,dog,63.32,.48,'Animal_Dog');
-  add.circle(dog,63.68,.31,'Animal_Dog_Snout');
-  add.segment(dog,62.19,dog,61.88,.11,'Animal_Dog_Tail');
-  add.segment(dog,61.88,dog-.23,62,.1,'Animal_Dog_Tail');
+  const lodge=layout.nodes?.Y??{x:157,y:59},beaver=lodge.x-4,dog=lodge.x+4,animalY=lodge.y+2.8;
+  add.segment(beaver,animalY-.15,beaver,animalY+.34,.61,'Animal_Beaver');
+  add.box(beaver,animalY-.82,.58,1.1,0,'Animal_Beaver_Tail');
+  add.segment(dog,animalY-.4,dog,animalY+.52,.48,'Animal_Dog');
+  add.circle(dog,animalY+.88,.31,'Animal_Dog_Snout');
+  add.segment(dog,animalY-.61,dog,animalY-.92,.11,'Animal_Dog_Tail');
+  add.segment(dog,animalY-.92,dog-.23,animalY-.8,.1,'Animal_Dog_Tail');
 
-  // WestPark is the only visible parked pickup. The two logging trucks
-  // and the handcart in the source GLB are hidden by makeWorld.
-  const parked=town-4;
-  add.box(parked,101,5.85,2.48,0,'Vehicle_WestPark');
-  for(const x of [-1.98,1.78])add.box(parked+x,101,.78,2.69,0,'Vehicle_WestPark_Wheels');
-  for(const side of [-1,1])add.box(parked-2.98,101+side*.66,.2,.44,0,'Vehicle_WestPark_Lamp');
 }

@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "./sim.js";
 import {equipment} from "./pursuit.js";
 import {freight} from "./routes.js";
-const layout=JSON.parse(fs.readFileSync(new URL("../design/layout.json",import.meta.url),"utf8"));
+const layout=await loadValleyLayout();
 const wait=(sim,seconds)=>{for(let i=0;i<Math.round(seconds*20);i++)sim.step(.05)};
 function swing(sim){
   sim.step(.05,{strike:true});wait(sim,.25);
@@ -64,7 +64,7 @@ test("提前挥剪能短暂打断，拉开距离后熊自行撤离",()=>{
   wait(sim,5);assert.ok(!s.chase&&!s.bears.some(b=>b.visible));
 });
 for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
-  test(name+"单根小卡车从装车点起步，按方向键追弯，全程有熊到过河",t=>{
+  test(name+"单根小卡车从装车点起步，按方向键追弯，过河后熊继续追到山腰",t=>{
     const sim=createSim(layout),s=sim.state;
     const {x,y}=layout.nodes[id];
     Object.assign(s.truck,{x,y,yaw:0});
@@ -72,7 +72,7 @@ for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
     sim.step(.05,{act:true});
     assert.ok(s.chase&&s.driving);
     const roads=freight(layout);
-    let chaseTime=0,elapsed=0,close=0,off=0;
+    let chaseTime=0,elapsed=0,close=0,off=0,hill=0;
     for(let step=0;step<1100;step++){
       const p=roads.guide(s);
       if(Math.hypot(s.x-layout.nodes.T.x,s.y-layout.nodes.T.y)<3)break;
@@ -84,11 +84,12 @@ for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
       if(s.chase)chaseTime+=.05;
       if(s.danger<10)close+=.05;
       if(p.off)off+=.05;
-      if(s.x<layout.nodes[bridge].x+10)assert.ok(s.chase,"熊过早脱离");
+      if(s.x>=layout.nodes.F.x&&s.chase)hill+=.05;
+      if(s.x<308)assert.ok(s.chase,"熊过早脱离 @ "+s.x+","+s.y);
       assert.equal(s.cargo.length,1,"偏离车道或撞墙掉货 @ "+s.x+","+s.y);
     }
-    t.diagnostic("扑击 "+s.snorts+" 次，追车 "+chaseTime.toFixed(1)+"s，10m内 "+close.toFixed(1)+"s，到镇 "+elapsed.toFixed(1)+"s，离路 "+off.toFixed(1)+"s");
-    assert.ok(s.snorts>=2&&chaseTime>17&&close>chaseTime*.75&&elapsed<32&&!s.chase);
+    t.diagnostic("扑击 "+s.snorts+" 次，山路追逐 "+hill.toFixed(1)+"s，追车 "+chaseTime.toFixed(1)+"s，10m内 "+close.toFixed(1)+"s，到镇 "+elapsed.toFixed(1)+"s，离路 "+off.toFixed(1)+"s");
+    assert.ok(hill>24&&s.snorts>=3&&chaseTime>32&&close>chaseTime*.75&&elapsed<52&&!s.chase);
     sim.step(.05,{act:true});assert.equal(s.coins,14);assert.ok(!s.alerted);
   });
 }
@@ -114,4 +115,47 @@ test("驾驶时可以用剪刀反击扑车的熊，第一处颠簸只损伤木�
   sim.step(.05,{forward:1});assert.ok(s.windup&&s.cargo[0].integrity<100);
   sim.step(.05,{forward:1,strike:true});
   assert.ok(s.impacts===1&&!s.chase&&bear.stun>0&&s.driving);
+});
+
+test("沿山腰公路按顺序停靠五家店，掉头弯不会把导航跳到下一层",()=>{
+  const sim=createSim(layout),s=sim.state,roads=freight(layout);
+  const {x,y}=layout.nodes.T;
+  Object.assign(s,{x,y,driving:true,trips:1});
+  Object.assign(s.truck,{x,y,yaw:-Math.PI/2});
+  function interact(){
+    wait(sim,.25);sim.step(.05,{act:true});wait(sim,.25);
+  }
+  for(const [i,key] of [..."LVYIZ"].entries()){
+    const door=layout.nodes[key],bay=layout.nodes[String(i+1)];
+    const distanceTo=p=>Math.hypot(s.x-p.x,s.y-p.y);
+    for(let j=0;j<620;j++){
+      const near=distanceTo(bay);
+      if(near<2)break;
+      const p=roads.stores(s);
+      assert.ok(p.label.includes(door.name));
+      const diff=Math.atan2(p.y-s.y,p.x-s.x)-s.yaw;
+      const turn=Math.atan2(Math.sin(diff),Math.cos(diff));
+      sim.step(.05,{forward:Math.abs(turn)>1?.08:near<15?.36:.9,right:Math.min(1,Math.max(-1,turn*4))});
+    }
+    wait(sim,1);
+    assert.ok(distanceTo(bay)<3,key+" 停车区不可达 @ "+s.x+","+s.y);
+    interact();
+    assert.ok(!s.driving&&!s.shop);
+    const approach=(goal,limit)=>{
+      for(let i=0;i<100&&distanceTo(goal)>limit;i++)
+        sim.step(.05,{turn:Math.atan2(goal.y-s.y,goal.x-s.x)-s.yaw,forward:1});
+      assert.ok(distanceTo(goal)<=limit,key+" 步行受阻 @ "+s.x+","+s.y);
+    };
+    // Walk round the cab when the door is on the passenger's side.
+    const facing=key==="Y"?Math.PI:Math.PI/2;
+    const front={x:bay.x+4*Math.cos(facing),y:bay.y+4*Math.sin(facing)};
+    if(distanceTo(door)>11){
+      const outside={x:s.x+4*Math.cos(facing),y:s.y+4*Math.sin(facing)};
+      approach(outside,.4);approach(front,.4);
+    }
+    approach(door,3);
+    interact();assert.equal(s.shop,key);s.shop="";
+    approach(s.truck,2.8);
+    interact();assert.ok(s.driving,key+" 未能重新上车");
+  }
 });

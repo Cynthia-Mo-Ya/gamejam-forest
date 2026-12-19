@@ -1,3 +1,4 @@
+import {elevation} from './mountain.js';
 import * as T from './vendor/three.module.min.js';
 
 // The renderer and the collision hulls use the same seeded rock instances.
@@ -93,9 +94,10 @@ export function buriedTrees(layout, ground) {
           x-=96;y-=64;
           const r=scale*.41;
           if(x<box.min.x-r||x>box.max.x+r||y<box.min.z-r||y>box.max.z+r||buried.has(id))return;
-          ray.far=50-ground(x+96,y+64)-.21;
+          const base=ground(x+96,y+64);
+          ray.far=50-.21;
           for(const [u,v] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]]){
-            ray.ray.origin.set(x+u,50,y+v);
+            ray.ray.origin.set(x+u,base+50,y+v);
             hits.length=0;
             probe.raycast(ray,hits);
             if(hits.length){buried.add(id);break}
@@ -121,10 +123,13 @@ function rockPlacement(layout) {
   for(const edge of Object.values(layout.edges)) {
     for(let j=1;j<edge.path.length;j++) lane(edge.path[j-1],edge.path[j],edge.width/2);
   }
-  for(const key of 'VILYZ') {
-    const shop=nodes[key];
-    if(shop && nodes.T) lane([nodes.T.x,nodes.T.y],[shop.x,shop.y],2.15);
+  for(const [i,key] of [...'LVYIZ'].entries()) {
+    const shop=nodes[key],pad=nodes[String(i+1)];
+    if(shop&&pad)lane([pad.x,pad.y],[shop.x,shop.y],10);
   }
+  for(const [x,y,u,v] of Object.values(layout.buildings_minxy_maxxy||{}))
+    lane([x,(y+v)/2],[u,(y+v)/2],(v-y)/2+2);
+  if(nodes.T)lane([nodes.T.x,nodes.T.y],[nodes.T.x,nodes.T.y],14);
   function push(bucket,x,y,h,sx,sz,turn,tone) {
     const clearance=1.38*Math.max(sx,sz)+1.22;
     for(const s of lanes) {
@@ -152,6 +157,18 @@ function rockPlacement(layout) {
       const a = hash(x, y, j) * 6.28, d = 1.3 + hash(y, x, j) * 3.4, h = 1 + hash(j, x, y) * 3;
       push(soft, x + Math.cos(a) * d, y + Math.sin(a) * d, h * .40, 1.0 + hash(j, y) * 1.9, 1.2 + hash(x, j) * 1.8, a, .85 + hash(y, j) * .28);
       if (j < 2) push(ledges, x + Math.cos(a) * (d + .7), y + Math.sin(a) * (d + .7), h * .32, 1.5 + hash(j, 8) * 1.5, 1.2 + hash(j, 9) * 1.2, a, .84);
+    }
+  }
+  // Seat the exposed sandstone on the uphill side of the switchbacks.
+  // A shared placement pass keeps the rock collision outlines and LODs aligned.
+  if(nodes.F){
+    for(const [x,y0,y1] of [[282,51,178],[346,60,210],[402,38,172],[472,46,220],[250,28,52]]){
+      for(let y=y0;y<y1;y+=7){
+        const u=x+4*hash(x,y,7),v=y+3*hash(x,y,8),r=hash(x,y,5);
+        const sx=3.8+2.7*r,sz=4.2+3.2*hash(x,y,9),h=2+3.2*r;
+        push(hard,u,v,h,sx,sz,.42*hash(x,y,3),.86+.19*r);
+        push(soft,u-3.5,v+3,1.25+r,3.1,4.3,.27,.87+.12*r);
+      }
     }
   }
   const result={hard,soft,ledges};
@@ -212,6 +229,7 @@ export function cliffs(scene,grain,mobile,layout,terrain) {
       if(flat && r.x>0 && r.x<layout.width && r.y>0 && r.y<layout.height) {
         object.matrix.elements[13]=dy*.55;
       }
+      object.matrix.elements[13]+=elevation(r.x,r.y);
       mesh.setMatrixAt(i,object.matrix);
       mesh.setColorAt(i,color.setScalar(r.tone));
     }

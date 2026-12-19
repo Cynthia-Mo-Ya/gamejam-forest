@@ -122,3 +122,26 @@ test("从远到近跨过原切换距离时，树干和树冠几何及姿态不�
     }
   }
 });
+test("盘山路连续爬升，收木场和路边店有平整地面",()=>{
+  const n=layout.nodes;
+  assert.equal(Math.round(height(n.F.x,n.F.y)),0);
+  assert.equal(Math.round(height(n.T.x,n.T.y)),35);
+  let previous=-1;
+  for(const key of ["FT","T1","12","23","34","45"]){
+    const path=layout.edges[key].path;
+    for(let i=1;i<path.length;i++){
+      const [x,y]=path[i],[a,b]=path[i-1],h=height(x,y);
+      const grade=(h-height(a,b))/Math.hypot(x-a,y-b);
+      assert.ok(Math.abs(grade)<.47,key+" 坡度异常 "+grade);
+      assert.ok(h>previous-.55,key+" 意外下坠 @ "+x+","+y);
+      previous=h;
+    }
+  }
+  // Parking pads are centred on the road nodes. Door points sit behind a
+  // small threshold and are intentionally checked by the building tests.
+  for(const key of "12345"){
+    const {x,y}=n[key],z=height(x,y);
+    for(let dx=-2;dx<=2;dx++)for(let dy=-2;dy<=2;dy++)
+      assert.ok(Math.abs(height(x+dx,y+dy)-z)<.12,key+" 停车区起伏");
+  }
+});

@@ -1,4 +1,5 @@
-import {freight} from './routes.js';
+import {freight,railLayout} from './routes.js';
+import {slope} from './mountain.js';
 // Horizontal footprints in map metres. Only hard, body-height surfaces go
 // into the grid. A clear lane, bridge deck or cave floor has no solid volume.
 import {surface,entrances,riverX} from './travel.js';
@@ -111,6 +112,10 @@ export function collisionMap(layout,standing,state){
     townObstacles(layout,add);
     denObstacles(layout,add);
     rockObstacles(layout,add,(x,y)=>surface(layout,x,y));
+    // Guardrails use the exact same segmented path as the rendered beams.
+    // Gaps remain at all pull-outs, so a truck can enter each shop safely.
+    for(const [[x,y],[u,v]] of railLayout(layout).rails)
+      add.segment(x,y,u,v,.13,'Guardrail');
   }
   for(const b of layout.stones??[]){
     const {x,y,rx,rz,angle}=b;
@@ -186,6 +191,7 @@ export function collisionMap(layout,standing,state){
     for(let i=0;i<=intervals;i++){
       const d=lo+(hi-lo)*i/intervals,px=x+c*d,py=y+v*d;
       if(px<1||px>width-1||py<1||py>height-1)return false;
+      if(px>220&&slope(px,py)>.64)return false;
       if(abs(px-riverX(layout,py))<6.8&&!roads.crossing(py,true))return false;
       if(contact(px,py,r,true,false))return false;
     }

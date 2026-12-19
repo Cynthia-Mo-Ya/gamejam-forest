@@ -158,13 +158,14 @@ def main():
     expected = {"Ranger1": "ranger", "Heavy1": "heavy", "Brush1": "brush", "River1": "river"}
     assert len(bears) == 4 and {bear["id"]: bear["kind"] for bear in bears} == expected, "四只护林熊或种类异常"
     assert all(0 <= bear["x"] <= data["width"] and 0 <= bear["y"] <= data["height"] for bear in bears), "护林熊坐标异常"
-    # Long-pursuit extension keeps the west forest intact while moving the river
-    # town east. These checks catch accidental regression to the short map.
-    assert (data["width"], data["height"]) == (352, 128), "长追逐地图尺寸异常"
-    expected_nodes = {"U": (294, 51), "M": (288, 72), "S": (285, 101), "G": (311, 94), "T": (314, 72)}
-    assert all(nodes[key] == value for key, value in expected_nodes.items()), "东岸节点平移异常"
+    # Mountain pursuit layout: the west forest is fixed, while the timber yard
+    # and all five shops sit on one continuous, downhill-readable mountain road.
+    assert (data["width"], data["height"]) == (512, 240), "盘山地图尺寸异常"
+    expected_nodes = {"U": (194, 51), "M": (188, 72), "S": (185, 101), "F": (224, 72), "T": (320, 96),
+                      "1": (380, 68), "2": (380, 148), "3": (410, 210), "4": (440, 144), "5": (440, 61)}
+    assert all(nodes[key] == value for key, value in expected_nodes.items()), "盘山路节点异常"
     assert all(nodes[key] == value for key, value in {"H": (27, 95), "N": (126, 51), "Q": (120, 72), "W": (65, 100), "J": (99, 101)}.items()), "西岸节点被移动"
-    assert data["crossings_width_length_name"] == {"U": [14, 22, "北货桥"], "M": [7, 22, "中吊桥"], "S": [16, 22, "南浅滩"]}, "桥面规格异常"
+    assert data["crossings_width_length_name"] == {"U": [14, 22, "货桥"], "M": [7, 22, "吊桥"], "S": [16, 22, "浅滩"]}, "桥面规格异常"
     assert len(data["trees"]) == 353, "树位数量异常"
     assert all(2 <= tree["x"] <= data["width"] - 2 and 2 <= tree["y"] <= data["height"] - 2 for tree in data["trees"]), "树位越出2米边界"
     assert all(distance((a["x"], a["y"]), (b["x"], b["y"])) > 2.7 for i, a in enumerate(data["trees"]) for b in data["trees"][i + 1:]), "树间距不足2.7米"
@@ -176,18 +177,22 @@ def main():
             p = (tree["x"], tree["y"])
             assert min(segment_distance(p, a, b) for a, b in zip(path, path[1:])) > edge["width"] / 2 + 0.45
 
+    for key in ("FT", "T1", "12", "23", "34", "45"):
+        path = [tuple(point) for point in edges[key]["path"]]
+        for tree in data["trees"]:
+            assert min(segment_distance((tree["x"], tree["y"]), a, b) for a, b in zip(path, path[1:])) >= 11, f"高速盘山路 {key} 树净空不足11米"
+
     for route in data["example_routes"].values():
         s = route["nodes"]
         m = sum(dict(net[a])[b] for a, b in zip(s, s[1:]))
         assert abs(m - route["m"]) < 0.01
-    assert data["example_routes"]["北装车点到镇"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 22, "北线追逐时间不足22秒"
-    assert data["example_routes"]["南装车点到镇"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
+    assert data["example_routes"]["北桥到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 22, "北线追逐时间不足22秒"
+    assert data["example_routes"]["南滩到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
     assert all(y == 72 for _, y in edges["QM"]["path"]), "东林口至中吊桥必须直走"
-    north_path = edges["NU"]["path"]
-    assert min(y for _, y in north_path) <= 22.1 and max(abs(a[0] - b[0]) for a, b in zip(north_path, north_path[1:])) <= 6.5, "北线S弯采样或高度异常"
-    south_path = edges["JS"]["path"]
-    south_middle = [y for x, y in south_path if x >= 118]
-    assert 84.5 <= min(south_middle) and max(south_middle) <= 113.5 and south_path[-1] == [285, 101], "南线蜿蜒范围异常"
+    assert edges["NU"]["path"][-1] == [194.0, 51.0] and edges["JS"]["path"][-1] == [185.0, 101.0], "桥头必须摆直"
+    assert max(y for _, y in edges["FT"]["path"]) == 210.0, "FT 回头弯未经过南侧山坳"
+    assert max(y for _, y in edges["23"]["path"]) == 210.0 and edges["23"]["path"][-1] == [410.0, 210.0], "2至3回头弯方向异常"
+    assert edges["T1"]["path"][-1] == [380.0, 68.0] and min(y for _, y in edges["T1"]["path"]) == 24.0, "T至1上行回头弯异常"
 
     ground = grid_reach(data, {key: nodes[key] for key in "ENQJBCPRD"})
     assert all(math.isfinite(value) for value in ground.values()), f"林内无路不连通 {ground}"
@@ -199,13 +204,18 @@ def main():
         x, y = nodes[shop]
         left, top, right, bottom = data["buildings_minxy_maxxy"][building]
         assert left <= x <= right and top <= y <= bottom and (x in (left, right) or y in (top, bottom))
-        for other, rectangle in data["buildings_minxy_maxxy"].items():
-            if other != building:
-                assert not crosses_building(nodes["T"], nodes[shop], rectangle), f"收木场至 {building} 穿过 {other}"
+    expected_doors = {"L": (391, 68), "V": (391, 148), "Y": (410, 221), "I": (451, 144), "Z": (451, 61)}
+    assert {key: nodes[key] for key in expected_doors} == expected_doors, "五店门点异常"
+    for shop in "LVI Z".replace(" ", ""):
+        building = {"L": "tools", "V": "garage", "I": "denim", "Z": "prize"}[shop]
+        left, _, _, _ = data["buildings_minxy_maxxy"][building]
+        assert left == nodes[shop][0], f"{building} 未位于店门东侧"
+    left, top, _, _ = data["buildings_minxy_maxxy"]["pets"]
+    assert top == nodes["Y"][1] and left < nodes["Y"][0], "宠物店未位于店门南侧"
 
     print(f"{len(nodes)} 个路点，{len(edges)} 段外部道路，{len(data.get('trees', []))} 个树位")
     print("白桦林 A 至各地标的避树平地距离 " + "，".join(f"{key} {value:.1f} m" for key, value in ground.items()))
-    print("无路林地、四个出口、收木场和宠物店/抽奖铺、六处蜂窝树及四只护林熊检查通过")
+    print("无路林地、四个出口、盘山收木场与五家沿路店、六处蜂窝树及四只护林熊检查通过")
 
 
 if __name__ == "__main__":

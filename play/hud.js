@@ -26,6 +26,16 @@ export function createHud(canvas, layout, onSound) {
 
   // Keep sound outside the gesture layer and its action-button dispatcher.
   const sound = top.querySelector(".rg-sound");
+  const camera = top.querySelector(".rg-camera");
+  result.firstPersonChase=false;
+  camera.title="切换追逐视角"+(touch?"":"（C）");
+  camera.addEventListener("click",event=>{
+    if(!live||document.querySelector(".trader.active"))return;
+    if(event.detail)camera.blur();
+    result.firstPersonChase=!result.firstPersonChase;
+    camera.setAttribute("aria-pressed",String(result.firstPersonChase));
+    camera.firstElementChild.textContent=result.firstPersonChase?"追逐 · 第一人称":"追逐 · 俯视";
+  });
   let enabled = true;
   const showSound = () => {
     sound.setAttribute("aria-pressed", String(enabled));
@@ -43,9 +53,9 @@ export function createHud(canvas, layout, onSound) {
     toggleSound();
   });
   // With a thumb holding the joystick, a second touch gets no native click.
-  sound.addEventListener("pointerup", event => {
+  for(const button of [sound,camera])button.addEventListener("pointerup", event => {
     if (event.pointerType !== "touch" || event.isPrimary) return;
-    if (document.elementFromPoint(event.clientX, event.clientY) === sound) sound.click();
+    if (document.elementFromPoint(event.clientX, event.clientY) === button) button.click();
   });
 
   const pulse = action => { if (live) result[action] = true; };
@@ -61,11 +71,11 @@ export function createHud(canvas, layout, onSound) {
   window.addEventListener("blur",()=>{held.clear();stickId=lookId=null;resetStick()});
   window.addEventListener("keydown", event => {
     if (!live||document.querySelector(".trader.active"))return;
-    if (event.code === "KeyM") {
-      if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) toggleSound();
+    if (event.code === "KeyM" || event.code === "KeyC") {
+      if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) (event.code==="KeyM"?toggleSound():camera.click());
       return;
     }
-    if (event.target === sound && (event.code === "Space" || event.key === "Enter")) {
+    if ((event.target === sound || event.target === camera) && (event.code === "Space" || event.key === "Enter")) {
       if (event.repeat) event.preventDefault();
       return;
     }
@@ -115,7 +125,7 @@ export function createHud(canvas, layout, onSound) {
     map.strokeStyle = "#dcb472"; map.lineWidth = 4; Object.values(layout.edges || {}).forEach(edge => {
       map.beginPath(); edge.path.forEach(([x, y], i) => { const p = point(x, y); i ? map.lineTo(...p) : map.moveTo(...p); }); map.stroke();
     });
-    const dots = [["H", "#ffdc78"], ["L", "#f0ab55"], ["I", "#62b7d0"], ["V", "#77ae92"], ["Y", "#e889aa"], ["Z", "#a886d5"]];
+    const dots = [["H", "#ffdc78"], ["T", "#fff0bd"], ["L", "#f0ab55"], ["I", "#62b7d0"], ["V", "#77ae92"], ["Y", "#e889aa"], ["Z", "#a886d5"]];
     dots.forEach(([key, color]) => { const node = layout.nodes?.[key]; if (!node) return; const p = point(node.x, node.y); map.fillStyle = color; map.fillRect(p[0] - 3, p[1] - 3, 6, 6); });
     (state.bears || []).filter(bear => bear.visible).forEach(bear => { const p = point(bear.x, bear.y); map.fillStyle = bear.chasing ? "#ff6655" : "#deb175"; map.beginPath(); map.arc(...p, 5, 0, Math.PI * 2); map.fill(); });
     if (state.target) { const target = point(state.target.x, state.target.y); map.strokeStyle = "#ffda67"; map.lineWidth = 2; map.beginPath(); map.arc(...target, 7, 0, Math.PI * 2); map.stroke(); }

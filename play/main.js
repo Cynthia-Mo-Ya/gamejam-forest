@@ -26,6 +26,7 @@ async function start(){
     const c=hud.read();
     if(started&&!openMarket()&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving;
+      s.firstPersonChase=c.firstPersonChase;
       sim.step(dt,c);
       const distance=Math.hypot(s.x-x,s.y-y);
       // Ignore entering/exiting the vehicle, respawns and other teleports.

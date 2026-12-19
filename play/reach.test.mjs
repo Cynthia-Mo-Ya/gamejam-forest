@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import {loadValleyLayout} from "./test-layout.mjs";
 import { createSim } from "./sim.js";
 
-const layout = JSON.parse(fs.readFileSync(new URL("../design/layout.json", import.meta.url), "utf8"));
+const layout=await loadValleyLayout();
 const quietLayout = { ...layout, bears: [] };
 const directions = [[1,0],[-1,0],[0,1],[0,-1]];
 const key = (x, y) => `${x},${y}`;

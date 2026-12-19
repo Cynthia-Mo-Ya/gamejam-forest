@@ -89,7 +89,7 @@ export function makeWorld(canvas,layout,model,s){
   const weapon=new T.Group();people.add(weapon);weapon.position.set(-.44,.95,.22);
   const light=sunlitValley(scene,layout,names,g,renderer);
   firewood(scene,names.Home_Firewood,log());
-  const updateBuildings=dressBuildings(scene,layout,names,g);
+  const updateBuildings=dressBuildings(scene,layout,names);
   const updateRoadside=roadside(scene,layout,names,g);
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
   const bees=s.bees.map(b=>names['Bees_'+String(b.index).padStart(3,'0')]);
@@ -205,12 +205,13 @@ export function makeWorld(canvas,layout,model,s){
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
       partner.rotation.y=PI/2-s.yaw;
     }
-    // Chase alone never moves the camera. Only a successful repel has
-    // a short, eased pullback; the same simulation still drives every ride.
+    // Calm exploration remains first-person. A bear chase opens a trailing
+    // view unless the player chooses the cockpit-only chase setting.
     const striking=s.strikeYaw!==null&&s.swing>0;
-    const third=s.repelTime>0;
+    const autoChase=Boolean(s.chase&&!s.firstPersonChase);
+    const third=s.repelTime>0||autoChase;
     const cockpit=s.driving&&oldRide>=5;
-    const reveal=third?smooth(s.repelTime/.31)*smooth((.72-s.repelTime)/.17):0;
+    const reveal=autoChase?1:third?smooth(s.repelTime/.31)*smooth((.72-s.repelTime)/.17):0;
     cart.visible=!s.driving||reveal>.4;
     cab(cockpit&&reveal<.1,truck,dt);
     far=reveal;
@@ -249,7 +250,7 @@ export function makeWorld(canvas,layout,model,s){
     base.visible=!third&&!s.carrying&&!s.driving;
     base.position.set(Math.min(.49,camera.aspect*.337)-.255*swing,-.343+.126*swing+bob*.016,-.684-.16*swing);
     base.rotation.set(-.39-swing*.87,.08,.19+swing*.87);
-    const back=far*(s.driving?7.3:4.7),lift=far*(s.driving?3.6:3.15);
+    const back=far*(s.driving?(autoChase?12.6:7.3):4.7),lift=far*(s.driving?(autoChase?7.2:3.6):3.15);
     const eye=z+(cockpit?1.96:1.68)+(s.driving?0:bob*.033);
     const pitch=(s.pitch||0)+(s.driving?roadPitch*.53-.09:0);
     camera.position.set(dx-back*c,eye+lift,dz-back*v);

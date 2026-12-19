@@ -1,5 +1,6 @@
 """响木谷镇建筑。坐标与 design/layout.json 相同，+x 向东，+y 向南。"""
 from math import cos, pi, sin
+from mountain import elevation
 
 
 WOOD = "#A7653D"
@@ -240,14 +241,34 @@ def _water_tower(m, dx=0):
     m.face([(cx, cy, 12.25), (cx + 1.8, cy, 11.78), (cx, cy, 11.45)], GOLD)
 
 
+def _lift_group(m, name, z):
+    """Flush a self-contained building and place its local zero on its pullout."""
+    m.flush()
+    m.groups[name].location.z += z
+
+
 def build(m, data):
     """把全部建筑写入 m。每个建筑通过独立 group 输出。"""
     b = data["buildings_minxy_maxxy"]
     n = {key: (value["x"], value["y"]) for key, value in data["nodes"].items()}
     _cabin(m, b["cabin"], n["H"])
-    _tool_shop(m, b["tools"], n["L"])
-    _denim_shop(m, b["denim"], n["I"])
-    _garage(m, b["garage"], n["V"])
-    _pet_shop(m, b["pets"], n["Y"])
-    _prize_shop(m, b["prize"], n["Z"])
-    _water_tower(m, n['T'][0] - 154)
+    if data.get('width',192) >= 512:
+        # Each mountain shop is authored at local zero then moved to the exact
+        # elevation of its designated doorway/pullout; no floating foundations.
+        for name, fn, bounds, node in (
+            ('Building_ToolShop', _tool_shop, b['tools'], 'L'),
+            ('Building_Garage', _garage, b['garage'], 'V'),
+            ('Building_PetShop', _pet_shop, b['pets'], 'Y'),
+            ('Building_DenimShop', _denim_shop, b['denim'], 'I'),
+            ('Building_PrizeShop', _prize_shop, b['prize'], 'Z'),
+        ):
+            fn(m, bounds, n[node])
+            _lift_group(m, name, elevation(*n[node]))
+        # The former lowland water tower is intentionally omitted on the pass.
+    else:
+        _tool_shop(m, b["tools"], n["L"])
+        _denim_shop(m, b["denim"], n["I"])
+        _garage(m, b["garage"], n["V"])
+        _pet_shop(m, b["pets"], n["Y"])
+        _prize_shop(m, b["prize"], n["Z"])
+        _water_tower(m, n['T'][0] - 154)

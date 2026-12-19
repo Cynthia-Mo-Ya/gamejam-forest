@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import {loadValleyLayout} from "./test-layout.mjs";
 import { createSim } from "./sim.js";
 
-const layout = JSON.parse(fs.readFileSync(new URL("../design/layout.json", import.meta.url), "utf8"));
+const layout=await loadValleyLayout();
 const turnTo = (from, x, y) => {
   const wanted = Math.atan2(y - from.y, x - from.x);
   return Math.atan2(Math.sin(wanted - from.yaw), Math.cos(wanted - from.yaw));
@@ -49,7 +49,7 @@ function drive(sim, x, y, note) {
   assert.fail(`${note} 未在限时内抵达，当前位置 ${sim.state.truck.x.toFixed(2)},${sim.state.truck.y.toFixed(2)}`);
 }
 
-test("真实地图从木屋砍白桦，经南浅滩送到收木场", () => {
+test("从木屋砍白桦，经南浅滩和盘山公路送到山腰收木场", () => {
   const sim = createSim(layout);
   assert.deepEqual([sim.state.x, sim.state.y], [18, 97]);
   // 东门出院、林缘，再到指定可伐白桦的西侧。
@@ -61,7 +61,7 @@ test("真实地图从木屋砍白桦，经南浅滩送到收木场", () => {
   pressE(sim); assert.equal(sim.state.cargo.length, 1, "应先装车");
   pressE(sim); assert.equal(sim.state.driving, true, "第二次交互应上车");
   // 严格沿南路、浅滩和车场口，避免中吊桥这个徒步通道。
-  for (const point of [[50,100], ...["WJ","JS","SG","GT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
+  for (const point of [[50,100], ...["WJ","JS","SF","FT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
   assert.equal(sim.state.cargo.length, 1, `运输途中掉货 ${JSON.stringify(sim.state.drops)}`);
   // 停到收木场后交整车货。先将车速磨到可下车，再用 E 结算。
   for (let i = 0; i < 50; i++) sim.step(.1, { forward: 0 });
@@ -106,7 +106,7 @@ test("回旋同时击退近身的两只熊，基础弹开只影响一只",()=>{
 });
 
 test("六栋建筑从正门步行进出，墙体阻挡，室内仍可打开对应商店",()=>{
-  for(const [id,dx,dy] of [['H',-1,0],['L',0,-1],['Y',0,-1],['I',1,0],['V',0,1],['Z',0,1]]){
+  for(const [id,dx,dy] of [['H',-1,0],['L',1,0],['Y',0,1],['I',1,0],['V',1,0],['Z',1,0]]){
     const {x,y}=layout.nodes[id],sim=createSim(layout),s=sim.state;
     const place=offset=>Object.assign(s,{x:x-2*dx+offset*dy,y:y-2*dy-offset*dx,yaw:Math.atan2(dy,dx)});
     const advance=(count,forward=1)=>{while(count--)sim.step(.1,{forward})};
@@ -125,7 +125,8 @@ test("六栋建筑从正门步行进出，墙体阻挡，室内仍可打开对�
 });
 
 test("实际河流沿不同河段双向涉水，携带木材不丢失",()=>{
-  for(const [x,y] of [[298,30],[292,60],[284,84],[285,101]]){
+  // Leave clearance around the river boulders at y=60 and y=83.4.
+  for(const [x,y] of [[198,30],[191,62],[185,82],[185,101]]){
     const sim=createSim(layout),s=sim.state;
     const log={kind:'maple',integrity:100,basePrice:18};
     Object.assign(s,{x:x-8,y,yaw:0,carrying:log});

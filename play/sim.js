@@ -1,5 +1,6 @@
 import {collisionMap} from './collision.js';
 import {rooms,waterDepth} from './travel.js';
+import { elevation } from "./mountain.js";
 import { freight } from "./routes.js";
 import { createPursuit, equipment } from "./pursuit.js";
 import { sellLog, vehicleHandling, stepHive } from "../scene/logic/timber.mjs";
@@ -69,11 +70,12 @@ export function createSim(layout,cue=()=>{}) {
     if(state.driving)return;
     const inside=houses.find(h=>h.contains(state.x,state.y));
     if(inside)return inside.id==='H'?undefined:inside.id;
+    if(atTruck(3.1))return;
     return ['L','Y','I','V','Z'].find(k=>nodes[k]&&near(state,nodes[k],6.4));
   };
   const pursuit=createPursuit(state,bearBlocked,say,homeReset,roads.safe,cue);
   const surface = (x, y) => ({
-    height: (x >= 60 && x <= 90 && y < 100 ? .75 : 0) + (x >= 99 && x <= 125 && y < 101 ? .45 : 0),
+    height: elevation(x,y)+(x >= 60 && x <= 90 && y < 100 ? .75 : 0) + (x >= 99 && x <= 125 && y < 101 ? .45 : 0),
     hazard: (x >= 68 && x <= 84 && y >=94 && y < 99) || (x >= 111 && x <= 117 && y >= 97 && y < 101),
   });
   const nearest = (items, range, filter = () => true) => {
@@ -173,7 +175,7 @@ export function createSim(layout,cue=()=>{}) {
     if (state.chase) { cue("deny");say("先摆脱护林熊，才可交货"); return; }
     if (!logs.length) { cue("deny");say("没有木头可交货"); return; }
     const paid=logs.reduce((total, log) => total + sellLog(log.basePrice, log.integrity), 0);
-    cue("sale");state.alerted=false;state.noise=0;
+    cue("sale");state.alerted=false;state.noise=0;state.lastShop="";
     state.coins+=paid;state.trips=(state.trips||0)+1;
     state.cargo = []; state.carrying = null; state.tickets += 1;
     state.hint = "去工具铺升级，或回林里继续砍";
@@ -191,7 +193,7 @@ export function createSim(layout,cue=()=>{}) {
     if (nodes.T && near(state, nodes.T, 6.2) && (state.cargo.length || state.carrying)) { sell(); return; }
     const node=shopAtPlayer();
     if(node){
-      state.shop = node; say(`打开${nodes[node].name ?? node}`); return;
+      state.shop = node; state.lastShop=node; say(`打开${nodes[node].name ?? node}`); return;
     }
     if(!state.driving&&!state.carrying&&!atTruck(3.1)){
       const {tree,hive}=focus();
@@ -200,7 +202,7 @@ export function createSim(layout,cue=()=>{}) {
     if (!state.driving && atTruck(3.1)) {
       cue("board",state.ride);
       state.driving = true; state.engineAlert = true; state.yaw=truck.yaw;state.pitch=0; state.x = truck.x; state.y = truck.y;
-      if(!state.cargo.length || !pursuit.alarm(true))say(state.chase?"过河甩掉追兵！":"上车了 · 贴缓坡运木更稳");
+      if(!state.cargo.length || !pursuit.alarm(true))say(state.chase?"冲到山腰收木场甩掉追兵！":"上车了 · 贴缓坡运木更稳");
       return;
     }
     if(state.driving&&Math.abs(state.truck.speed)>=.4){cue("deny");say("松开油门，停稳后下车");return}
@@ -222,14 +224,22 @@ export function createSim(layout,cue=()=>{}) {
     const shop=shopAtPlayer();
     const nearby=atTruck(3.1), atMarket=nodes.T&&near(state,nodes.T,6.2);
     const go=(p,label)=>{if(p)state.target={x:p.x,y:p.y,label,remaining:p.remaining}};
-    if(state.carrying&&!state.driving&&state.cargo.length<state.capacity)go(state.truck,'把木材装上车');
+    if(state.carrying&&!state.driving&&!state.cargo.length&&state.x>112&&!nearby&&roads.walking(state)){
+      const target=roads.walking(state);
+      go(target,target.label);
+    }else if(state.carrying&&!state.driving&&state.cargo.length<state.capacity)go(state.truck,'把木材装上车');
     else if(state.cargo.length&&!state.driving)go(state.truck,'出发运木');
     else if(loaded&&state.driving){
       const target=roads.guide(state);
       if(target)go(target,target.label);
       else go(nodes.T,'收木场交货');
     }else if(drop)go(drop,'捡回木材');
-    else if(state.trips&&state.x>east&&!tree)go(nodes.H,'逛商店或回家');
+    else if(roads.safe(state)&&!loaded){
+      const target=roads.stores(state);
+      go(target,target?.label);
+    }else if(state.driving&&state.x>east){
+      const target=roads.guide(state);go(target,target?.label);
+    }else if(state.trips&&state.x>east&&!tree)go(nodes.H,'逛商店或回家');
     else if(t)go(t,tree?tree.wood.name+" · "+tree.hits+"/3":"砍一棵树");
     else go(nodes.H,"回木屋");
     state.action=drop&&!state.carrying&&!state.driving?'捡木':
@@ -238,7 +248,7 @@ export function createSim(layout,cue=()=>{}) {
       hive&&!state.carrying?'打蜂窝':tree&&!state.carrying?'砍树':'交互';
     state.hint=state.windup>0&&state.driving?'熊要扑车！加速转弯或按 F 反击':
       state.windup>0&&!state.driving?'熊要扑了！F 挥工具反击 · 空格弹开':
-      state.driving&&state.chase?'跟着弯道跑，过河甩掉熊 · 急弯松油门':
+      state.driving&&state.chase?'沿反光桩上山 · 到山腰收木场甩掉熊':
       state.chase&&state.danger<=equipment[state.axe].range?'按 F 用'+equipment[state.axe].name+'反击 · 空格弹熊':
       state.chase?'绕树躲藏 · 熊靠近时按 F 挥击':
       state.action==='捡木'?'E 捡回木材 · F 继续砍树':
@@ -249,13 +259,17 @@ export function createSim(layout,cue=()=>{}) {
       state.driving?'前进加速 · 左右转向 · 停车按 E 下车':
       state.carrying?'E 装车 · G 放下木材 · 也能直接扛到镇上':
       nearby?'按 E 上车 · 南浅滩和北桥通车':
-      state.x>east?'靠近店门按 E 购买 · R 回木屋':
+      roads.safe(state)?'沿盘山路逛店 · R 回木屋':
       state.x<27?'从前门出发，到林口找金色标记':'E 砍树 · 左键或 F 挥工具 · 空格弹熊';
   };
   const step = (dt, controls = {}) => {
     const {roars,snorts,impacts}=state;
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, .12);
-    if(controls.reset){homeReset("回到木屋");updateTarget();return state}
+    if(controls.reset){
+      homeReset("回到木屋");
+      if(!state.cargo.length)Object.assign(state.truck,{x:39,y:84,yaw:0});
+      updateTarget();return state;
+    }
     state.yaw += Number(controls.turn) || 0;
     state.pitch = clamp(state.pitch + (Number(controls.pitch) || 0), -.75, .75);
     if (state.driving) {
@@ -268,7 +282,10 @@ export function createSim(layout,cue=()=>{}) {
       }
       const throttle=clamp(Number(controls.forward)||0,-1,1);
       const offRoad=roads.guide(state)?.off;
-      const desired=throttle*(throttle<0?4:handling.topSpeed*(offRoad?.48:1));
+      const {x,y,yaw}=state.truck;
+      const grade=elevation(x+Math.cos(yaw),y+Math.sin(yaw))-elevation(x,y);
+      const hillFactor=clamp(1-grade*(.38+.11*state.cargo.length),.76,1.09);
+      const desired=throttle*(throttle<0?4:handling.topSpeed*(offRoad?.42:1)*hillFactor);
       const brake=Math.abs(desired)<Math.abs(state.truck.speed)||state.truck.speed*desired<0;
       const limit=dt*(brake?15/(1+.18*state.cargo.length):handling.launch);
       state.truck.speed+=clamp(desired-state.truck.speed,-limit,limit);

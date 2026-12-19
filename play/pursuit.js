@@ -37,7 +37,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
   reset();
   // All displacement, including recoil, respects trunks, buildings and water.
   const clear=(a,b,ignoreTrees=false)=>{
-    const steps=Math.ceil(distance(a,b)/.48);
+    const steps=Math.ceil(distance(a,b)/.18);
     for(let i=1;i<=steps;i++) {
       if(b===s && i===steps)break;
       const p=i/steps;
@@ -83,7 +83,17 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     }
     const next=b.path[0]||goal;
     b.yaw=heading(b,next);
+    const x=b.x,y=b.y;
     slide(b,b.yaw,Math.min(distance(b,next),speed*dt));
+    if(b.x===x&&b.y===y&&distance(b,next)>.16){
+      // A grazing ray can miss a trunk by centimetres. Step around the
+      // contact normal and recalculate instead of running in place.
+      for(const angle of [.56,-.56,1.15,-1.15,1.65,-1.65]){
+        slide(b,b.yaw+angle,Math.min(.5,speed*dt));
+        if(b.x!==x||b.y!==y)break;
+      }
+      b.repath=0;
+    }
     if(distance(b,next)<.15)b.path.shift();
   }
   function entry(b) {
@@ -95,7 +105,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
       if(blocked(pos.x,pos.y,false,true)||s.bears.some(other=>other.visible&&distance(pos,other)<5))continue;
       const behind=Math.cos(angle-s.yaw)<-.16;
       if(!clear(pos,s,true))continue;
-      candidates.push({pos,score:(behind?0:22)+(clear(pos,s)?0:13)+Math.abs(18-radius)+distance(b,pos)*.12});
+      candidates.push({pos,score:(behind?0:22)+(s.driving?9*(1+Math.cos(angle-s.yaw)):0)+(clear(pos,s)?0:13)+Math.abs(18-radius)+distance(b,pos)*.12});
     }
     return candidates.sort((a,b)=>a.score-b.score)[0]?.pos;
   }
@@ -161,8 +171,8 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     }
     for(const b of s.bears) {
       if(!b.visible)continue;
-      if(b.chasing&&b.entry&&!safe(b.entry)&&safe(s)){
-        repel(b,0,0);say("过河了！甩掉追兵，前往收木场");continue;
+      if(b.chasing&&b.entry&&safe(s)&&(s.driving||!safe(b.entry))){
+        repel(b,0,0);say("到山腰了！甩掉追兵，去圆场交货");continue;
       }
       b.walking=false;
       for(const k of ["hit","stun","cooldown","howl","repath"])b[k]=Math.max(0,b[k]-dt);

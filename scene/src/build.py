@@ -79,23 +79,27 @@ def assemble():
     import streets, hives as hivekit, meadow
     streets.build(m,data)
     woods.grow(m,data)
-    woods.ridges(m)
-    woods.landmarks(m)
+    if data.get('width',192) < 512:
+        woods.ridges(m)
+        woods.landmarks(m)
     m.section('08 Team and guardians')
     animals.build(m,data)
     m.section('09 Transport')
     vehicles.build(m,data)
     m.section('10 Hives')
     hives=hivekit.build(m,data)
-    m.section('11 Meadow')
-    meadow.build(m,data)
+    if data.get('width',192) < 512:
+        m.section('11 Meadow')
+        meadow.build(m,data)
     m.flush()
     print('GEOMETRY',m.tri,len(m.groups),flush=True)
     for k in ('Animal_Dog','Animal_Beaver'):
         m.groups[k].rotation_euler.z=math.pi
     bpy.context.view_layer.update()
     for typ in ['RedLoaded','TealHalf','WestPark','HandCart']:
-        parent=m.groups['Vehicle_'+typ+'_body']
+        parent=m.groups.get('Vehicle_'+typ+'_body')
+        if parent is None:
+            continue
         for name,ob in m.groups.items():
             if name.startswith(('Vehicle_'+typ+'_','Cargo_'+typ+'_')) and ob!=parent:
                 attach(ob,parent)
@@ -134,6 +138,12 @@ def assemble():
     camera('Load',(99,106,3.88),(111,100.2,1),36)
     camera('Forest',(47,73,land.ground(47,73)+1.67),(60,60,land.ground(60,60)+2.38),23)
     camera('Cub',(57,43,land.ground(57,43)+1.72),(55.9,35.9,land.ground(55.9,35.9)+1.67),33)
+    if width >= 512:
+        f=data['nodes']['F']; t=data['nodes']['T']; one=data['nodes']['1']
+        camera('MountainRun',(f['x']-10,f['y']+10,land.ground(f['x']-10,f['y']+10)+4),
+               (one['x'],one['y'],land.ground(one['x'],one['y'])+3),31)
+        camera('MountainTown',(t['x']-14,t['y']+16,land.ground(t['x']-14,t['y']+16)+8),
+               (t['x'],t['y'],land.ground(t['x'],t['y'])+2),29)
     if hives:
         h=hives[0]
         x,y,z=h['x'],h['y'],h['z']
@@ -141,8 +151,8 @@ def assemble():
     for area in bpy.context.screen.areas:
         if area.type=='VIEW_3D':
             sp=area.spaces.active
-            sp.region_3d.view_distance=151
-            sp.region_3d.view_location=(0,0,1.4)
+            sp.region_3d.view_distance=360
+            sp.region_3d.view_location=(160,-56,22)
             sp.region_3d.view_rotation=sc.camera.rotation_euler.to_quaternion()
             sp.region_3d.view_perspective='ORTHO'
             sp.shading.type='SOLID'

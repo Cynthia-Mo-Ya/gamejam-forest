@@ -1,10 +1,11 @@
+import {elevation} from './mountain.js';
 // Use map coordinates here so walking, the camera and rendered water agree.
 export const waterLevel=-.7;
 export const smooth=t=>(t=Math.max(0,Math.min(1,t)),t*t*(3-2*t));
 // Share the deck footprints and the shallow channel between rendering,
 // collision sampling and sound. Small simulation fixtures omit dimensions.
 const spans=new WeakMap();
-const defaults={U:[294,51,14,22],M:[288,72,7,22],S:[285,101,16,22]};
+const defaults={U:[194,51,14,22],M:[188,72,7,22],S:[185,101,16,22]};
 export function crossings(layout=defaults){
   if(!spans.has(layout)){
     const result={};
@@ -20,7 +21,7 @@ export function crossings(layout=defaults){
 
 export function riverX(layout,y){
   const banks=layout.river_axis;
-  if(!banks)return (layout.nodes?.U?.x??294)-3;
+  if(!banks)return (layout.nodes?.U?.x??194)-3;
   for(let i=1;i<banks.length;i++){
     const [x0,y0]=banks[i-1],[x1,y1]=banks[i];
     if(y<=y1)return x0+(x1-x0)*(y-y0)/(y1-y0);
@@ -70,15 +71,14 @@ export function surface(layout,x,y) {
   if(onBridge(x,y,layout))return .13;
   const d=Math.abs(x-riverX(layout,y));
   if(d<8.5)return riverBed(d,y,layout)+.055;
-  const town=layout.nodes?.T?.x??layout.width-38;
-  if((x>11&&x<29&&y>87&&y<103)||(x>town-6&&x<layout.width-4&&y>44&&y<101)){
+  if((x>11&&x<29&&y>87&&y<103)||x>=(layout.nodes?.T?.x??Infinity)){
     if(!floors.has(layout))floors.set(layout,rooms(layout));
     for(const room of floors.get(layout)){
       const floor=room.floor(x,y);
-      if(floor)return floor;
+      if(floor)return elevation(room.door.x,room.door.y)+floor;
     }
   }
-  if(x>town-12&&x<layout.width-2&&y>21&&y<114)return .08;
+  if(x>=220)return elevation(x,y)+.055;
   let h=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047);
   h+=3.95*exp(-(((x-32)/23)**2+((y-25)/17)**2))+2.2*exp(-(((x-69)/36)**2+((y-15)/12)**2));
   h*=.18+.82*smooth((hypot(x-84,y-70)-9)/10);
@@ -86,7 +86,7 @@ export function surface(layout,x,y) {
   const dy=y-(x<65?100:x<77?100-(x-65)/6:x<90?98+(x-77)*3/13:101);
   const hill=3.1*exp(-(((x-76)/6.4)**2))+.16*exp(-(((x-83)/4)**2))*sin((x-76)*2.1);
   const slope=active(x,54,96,9)*hill*(.27+.73*smooth((3.9-dy)/7.8))+active(x,111,117,3)*1.05*smooth((2.25-dy)/4.5);
-  const hills=active(x,129,267,21)*(1.95+1.55*sin(.09*x+.026*y)+.48*cos(.14*x-.05*y));
+  const hills=active(x,122,170,16)*(1.2+.93*sin(.14*x+.026*y)+.24*cos(.14*x-.05*y));
   return z+slope*active(dy,-12,13,7)+hills+.055;
 }
 
@@ -97,7 +97,7 @@ export function distances(layout){
   const roads=new Map(),cell=v=>Math.floor(v/12),stride=cell(layout.width)+4;
   const add=([x,y],[u,v],w)=>{
     const a=u-x,b=v-y,pad=w+4;
-    const segment=[x,y,a,b,1/(a*a+b*b),w];
+    const segment=[x,y,a,b,1/(a*a+b*b||1),w];
     for(let i=cell(Math.min(x,u)-pad);i<=cell(Math.max(x,u)+pad);i++)
       for(let j=cell(Math.min(y,v)-pad);j<=cell(Math.max(y,v)+pad);j++){
         const key=i+stride*j;
@@ -106,9 +106,16 @@ export function distances(layout){
       }
   };
   Object.values(layout.edges).forEach(e=>e.path.slice(1).forEach((p,i)=>add(e.path[i],p,e.width/2)));
-  for(const key of 'VILYZ'){
-    const {x,y}=layout.nodes[key];add([layout.nodes.T.x,layout.nodes.T.y],[x,y],2.15);
+  // Each storefront opens onto its own lay-by, with no paths across the cliffs.
+  for(const [i,key] of [...'LVYIZ'].entries()){
+    const p=layout.nodes[String(i+1)],door=layout.nodes[key];
+    if(p&&door){
+      add([p.x,p.y],[p.x,p.y],10);
+      add([p.x,p.y],[door.x,door.y],6);
+    }
   }
+  const t=layout.nodes.T;
+  if(t)add([t.x,t.y],[t.x,t.y],12);
   return (x,y)=>{
     let d=1e4, center=1e4;
     const segments=roads.get(cell(x)+stride*cell(y));

@@ -23,30 +23,96 @@ function lane(edges,ids) {
       const d=(x-t*s.dx)**2+(y-t*s.dy)**2;
       if(d<d2){d2=d;at=s.start+t*s.m;half=s.width/2}
     }
-    const goal=Math.min(at+lookAhead,length);
+    const goal=Math.max(0,Math.min(at+lookAhead,length));
     const s=segments.find(s=>s.start+s.m>=goal);
     if(!s)return null;
     const t=(goal-s.start)/s.m;
-    return {x:s.x+t*s.dx,y:s.y+t*s.dy,edge:Math.sqrt(d2)-half,remaining:length-at};
+    return {x:s.x+t*s.dx,y:s.y+t*s.dy,edge:Math.sqrt(d2)-half,remaining:length-at,at};
   };
 }
 export function freight(layout){
   const {edges={},nodes={}}=layout;
-  const north=lane(edges,['NU','UT']),south=lane(edges,['HW','WJ','JS','SG','GT']);
+  const north=lane(edges,['NU','UF','FT']),south=lane(edges,['HW','WJ','JS','SF','FT']);
+  const village=lane(edges,['T1','12','23','34','45']);
+  const foot=lane(edges,['QM','MF','FT']);
+  const shopStops=['L','V','Y','I','Z'];
+  const stops=nodes.F?shopStops.map((key,i)=>{
+    const pullout=nodes[String(i+1)];
+    return {key,door:nodes[key],pullout,at:village(pullout,0).at};
+  }):[];
+  const safe=p=>!!nodes.F&&(Math.hypot(p.x-nodes.T.x,p.y-nodes.T.y)<13||
+    (p.x>309&&p.y<=nodes.T.y+11)||p.x>344);
   function guide(p){
     // Aim closer through the last S bend and across the freight bridge.
     // A distant marker cuts the bend and turns the cab into the end rails.
-    const nearBridge=nodes.U&&p.x>=nodes.U.x-42;
+    const nearBridge=nodes.U&&Math.abs(p.x-nodes.U.x)<42;
     const a=north(p,nearBridge?9:15),b=south(p,15);
-    if(!a||!b)return null;
+    if(!a||!b||!nodes.F)return null;
     const upper=a.edge<b.edge,route=upper?a:b;
-    const bridge=upper?nodes.U:nodes.S;
-    const off=p.x>nodes.N.x&&p.x<bridge.x-11&&route.edge>1;
-    return {...route,off,label:route.remaining<24?'收木场交货':off?'回到车道提速':upper?'北线 · 穿过货桥':'南线 · 驶过浅滩'};
+    const street=village(p,14);
+    const off=p.x>nodes.N.x&&Math.min(route.edge,street.edge)>1;
+    const climbing=p.x>=nodes.F.x-3;
+    if(p.x>nodes.F.x&&street.edge<route.edge-1&&p.cargo?.length){
+      const back=village(p,-14);
+      return {...back,off,label:'沿山路下行交货',remaining:street.at};
+    }
+    const label=route.remaining<24?'收木场交货':off?'回到车道提速':
+      climbing?'盘山路 · 山腰交货':p.x>nodes.U.x+4?'山脚汇合，准备上坡':upper?'北线 · 穿过货桥':'南线 · 驶过浅滩';
+    return {...route,off,label};
+  }
+  function stores(p){
+    const travel=village(p,14);
+    if(!travel||!stops.length)return null;
+    const next=stops.find(k=>k.at>=travel.at-6&&p.lastShop!==k.key)||stops.at(-1);
+    const remaining=Math.max(0,next.at-travel.at);
+    if(remaining<13)return p.driving?{...next.pullout,label:next.door.name+' · 停稳下车'}:{...next.door,label:next.door.name+' · 到门口进店'};
+    return {...travel,remaining,label:'沿山路去'+next.door.name};
+  }
+  function walking(p){
+    const travel=foot(p,10);
+    return travel?{...travel,label:p.x<nodes.M.x?'中吊桥 · 徒步过河':'上山交货'}:null;
   }
   const spans=Object.entries(layout.crossings_width_length_name??{U:[14],M:[7],S:[16]});
   const crossing=(y,vehicle)=>spans.some(([id,[w]])=>nodes[id]&&(!vehicle||id!=='M')&&
     Math.abs(y-nodes[id].y)<=w/2-(vehicle?1.1:.48)+1e-8);
-  const safe=p=>p.x>(p.y<72?nodes.U?.x:nodes.S?.x)+10;
-  return {guide,crossing,safe};
+  return {guide,crossing,safe,stores,walking};
+}
+
+// Both rendered beams and vehicle contacts follow the same gaps at pullouts.
+export function railLayout(layout){
+  const posts=[],rails=[];
+  const pullouts=Array.from("12345T",k=>layout.nodes?.[k]).filter(Boolean);
+  const upper=['FT','T1','12','23','34','45'];
+  for(const key of upper){
+    const edge=layout.edges?.[key];if(!edge)continue;
+    const {path,width}=edge;
+    const line=[{x:path[0][0],y:path[0][1]}];
+    // Uniform samples also cover long straight stretches.
+    let next=3;
+    for(let j=1;j<path.length;j++){
+      const [x,y]=path[j-1],[u,v]=path[j],len=Math.hypot(u-x,v-y);
+      while(next<len){
+        line.push({x:x+(u-x)*next/len,y:y+(v-y)*next/len});
+        next+=5;
+      }
+      next-=len;
+    }
+    line.push({x:path.at(-1)[0],y:path.at(-1)[1]});
+    for(const side of [-1,1]){
+      let last=null;
+      for(let i=1;i<line.length-1;i++){
+        const {x,y}=line[i],a=line[i-1],b=line[i+1];
+        const turn=Math.atan2(b.y-a.y,b.x-a.x);
+        const d=side*(width/2+.55);
+        const px=x-d*Math.sin(turn),py=y+d*Math.cos(turn);
+        if(pullouts.some(p=>Math.hypot(p.x-px,p.y-py)<14)){last=null;continue}
+        const post=[px,py,turn];
+        posts.push(post);
+        if(last&&Math.hypot(last[0]-post[0],last[1]-post[1])<9)
+          rails.push([last,post]);
+        last=post;
+      }
+    }
+  }
+  return {posts,rails};
 }

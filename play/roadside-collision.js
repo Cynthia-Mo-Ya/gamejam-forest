@@ -2,6 +2,7 @@
 // The two new freight lanes have reflector pairs instead of isolated flags.
 export const slopeSigns=[[61,95],[89,96],[114,96]];
 export const roadFlags=[[42,86]];
+export const rackAnchor=layout=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
 
 export function bendReflectors(layout,place){
   for(const key of ['NU','JS']){
@@ -78,11 +79,11 @@ export function roadsideObstacles(layout,add){
 
   // Cargo_Yard: three logs lie inside a pair of narrow rails. The low wooden
   // sleepers finish at .309 m. No collision plane over the unloading circle.
-  const yard=(layout.nodes?.T?.x??154)-8;
-  for(const y of [78.1,79.9]){
+  const {x:yard,y:mid}=rackAnchor(layout);
+  for(const y of [mid-.9,mid+.9]){
     for(const x of [yard-2.6,yard+2.6])add.circle(x,y,.187,'Cargo_Yard_RackPost');
     add.box(yard,y,5.4,.17,0,'Cargo_Yard_RackRail');
   }
-  for(const y of [78.42,79,79.58])add.box(yard,y,4.7,.48,0,'Cargo_Rack_log');
-  add.box(yard,84.2,2.9,.29,0,'Cargo_Yard_SellWoodSign');
+  for(const y of [mid-.58,mid,mid+.58])add.box(yard,y,4.7,.48,0,'Cargo_Rack_log');
+  add.box(yard,mid+5.2,2.9,.29,0,'Cargo_Yard_SellWoodSign');
 }

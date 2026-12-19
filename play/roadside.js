@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {cutLog} from './timber.js';
-import {bendReflectors,roadFlags,slopeSigns} from './roadside-collision.js';
+import {rackAnchor,bendReflectors,roadFlags,slopeSigns} from './roadside-collision.js';
 
 const {sin,cos,PI,abs}=Math, tau=2*PI;
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -376,31 +376,31 @@ function claw(b,ground){
       b.face([p(i,width,depth),p(i+1,width,depth),p(i+1,-width,depth),p(i,-width,depth)],col);
   }
 }
-function yard(b,scene,names,cx){
+function yard(b,scene,cx,cy,height){
   const source=cutLog('pine');source.updateMatrixWorld();
-  const logs=[1,2,3].map(i=>names['Cargo_Rack_log'+i]);
+  const logs=[-.58,0,.58];
   source.traverse(part=>{
     if(!part.isMesh)return;
     const batch=new T.InstancedMesh(part.geometry,part.material,3);
     batch.name='Roadside_RackLogs';batch.castShadow=batch.receiveShadow=true;
     const transform=new T.Object3D(),m=new T.Matrix4();
     logs.forEach((log,i)=>{
-      transform.position.copy(log.position);
+      transform.position.set(cx-96,height+(i===1?.84:.55),cy+log-64);
       transform.scale.set(4.7/2.4,.24/.205,.24/.205);transform.rotation.x=i*1.6;transform.updateMatrix();
       batch.setMatrixAt(i,m.multiplyMatrices(transform.matrix,part.matrixWorld));
     });
     scene.add(batch);
   });
-  for(const y of [78.1,79.9]){
+  for(const y of [cy-.9,cy+.9]){
     for(const x of [cx-2.6,cx+2.6])fencePost(b,x,y,0,2.5);
     rail(b,cx,y,1.86,5.4,.177,.17,true,0xb67339);
   }
   for(const x of [cx-1.83,cx+1.83]){
-    rail(b,x,79,.139,2.12,.34,.38,false,0x955635);
-    rail(b,x,79,.442,.55,.301,.38,false,0x8e542e);
+    rail(b,x,cy,.139,2.12,.34,.38,false,0x955635);
+    rail(b,x,cy,.442,.55,.301,.38,false,0x8e542e);
   }
-  fencePost(b,cx,84.2,0,1.673);
-  board(b,cx,84.2,2.1,2.9,1.05,false);
+  fencePost(b,cx,cy+5.2,0,1.673);
+  board(b,cx,cy+5.2,2.1,2.9,1.05,false);
 }
 
 export function roadside(scene,layout,names,ground){
@@ -415,7 +415,8 @@ export function roadside(scene,layout,names,ground){
   const signs=make('Markers');markers(signs,ground);signs.finish();
   bendMarkers(make,layout,ground);
   const stump=make('Claw');claw(stump,ground);stump.finish();
-  const rack=make('Yard');yard(rack,scene,names,layout.nodes.T.x-8);rack.finish();
+  const rack=make('Yard'),{x,y}=rackAnchor(layout),h=ground(x,y)-.055;
+  yard(rack,scene,x,y,h);rack.finish().position.y=h;
   return camera=>{
     const p=camera.position;
     stalks.visible=(p.x+26.65)**2+(p.z-28)**2<28*28;

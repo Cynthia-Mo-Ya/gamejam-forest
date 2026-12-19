@@ -256,8 +256,7 @@ export function woodChips(scene){
 // Use the same packed timber and grain as the player's load. Instance the
 // original 4/3/2 stack so the cabin's nine logs still cost three draws.
 export function firewood(scene,original,prototype){
-  if(!original)return;
-  original.visible=false;
+  if(original)original.visible=false;
   prototype.updateMatrixWorld(true);
   const transform=new T.Object3D(),base=new T.Matrix4();
   prototype.traverse(part=>{

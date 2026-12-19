@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {bridgePlan,shopWindows} from './town-collision.js';
+import {elevation} from './mountain.js';
 
 // Map metres, with each facade drawn in its own right / up / outward frame.
 // All siding, wood grain, shutters and window trim share one local atlas.
@@ -132,13 +133,16 @@ function batch(scene,material,name,seed){
     }
     return {panel,top,box,point};
   }
-  function finish(farCount){
+  function finish(farCount,foundation=0){
     const g=new T.BufferGeometry();
     for(const [key,arr,size] of [['position',position,3],['color',color,3],['uv',uv,2]])g.setAttribute(key,new T.Float32BufferAttribute(arr,size));
     g.setIndex(index);g.computeVertexNormals();g.computeBoundingSphere();
     const mesh=new T.Mesh(g,material);
+    // The mountain shops are authored in local building coordinates.  Keep
+    // the entire shell, threshold, interior and sign on one terrain pad.
+    mesh.position.y=foundation;
     mesh.castShadow=name!=='Scale';mesh.receiveShadow=true;mesh.name='Carpentry_'+name;scene.add(mesh);
-    const {center,radius}=g.boundingSphere;
+    const {radius}=g.boundingSphere,center=g.boundingSphere.center.clone().add(mesh.position);
     return camera=>{
       const d=camera.position.distanceTo(center)-radius;
       mesh.visible=d<158;
@@ -606,32 +610,23 @@ function landmark(b,id,front,bounds){
   }
 }
 
-// The old strings ended in midair above the street. Tie the pennants to
-// matching awning corners across each alley, clear of the shop emblems.
-function pennants(b,layout,names,south){
-  const {garage,prize,pets,tools}=layout.buildings_minxy_maxxy;
-  const [west,east]=south?[garage,prize]:[pets,tools];
-  names[south?'Detail_Flags_South':'Detail_Flags_North'].visible=false;
-  const x=west[2]-.35,z=south?west[1]-1.38:west[3]+1.38;
-  const dx=east[0]+.35-x,dz=south?0:east[3]-west[3],len=hypot(dx,dz);
-  const f=b.facade(x,z,-dz/len,dx/len);
-  for(const u of [0,len]){
-    f.box(u,4.106,0,.116,1.188,.116,oak);
-    f.box(u,4.654,0,.166,.151,.166,brass);
-  }
-  const h=t=>4.53-.35*sin(t*PI);
-  cable(b,f,Array.from({length:13},(_,i)=>[len*i/12,h(i/12)]),0,.028,edge,5);
+// Mount each set on its own porch, so flags cannot span different elevations.
+function pennants(b,front,span){
+  const half=span/2-.42,depth=1.36;
+  for(const u of [-half,half])front.box(u,4.18,depth,.115,1.15,.115,oak);
+  const h=t=>4.68-.48*sin(t*PI);
+  cable(b,front,Array.from({length:13},(_,i)=>[(i/6-1)*half,h(i/12)]),depth,.028,edge,5);
   [0xe35e43,0xf2be55,0x5a9e86,0xe77d5b,0x7ab0a0].forEach((col,i)=>{
-    const t=(i+1)/6,u=len*t,d=.249/len;
-    b.quad([f.point(u-.249,h(t-d),0),f.point(u+.249,h(t+d),0),
-      f.point(u+.058,h(t)-.539,.04),f.point(u+.035,h(t)-.539,.04)],col);
+    const t=(i+1)/6,u=(2*t-1)*half,d=.25/(2*half);
+    b.quad([front.point(u-.25,h(t-d),depth),front.point(u+.25,h(t+d),depth),
+      front.point(u+.06,h(t)-.48,depth+.04),front.point(u+.03,h(t)-.48,depth+.04)],col);
   });
 }
 
 function storefront(b,id,layout,names){
   const [kind,name,node,,trim,tin]=shops[id];
   names['Building_'+name].visible=false;
-  names['Detail_'+name].visible=false;
+  if(names['Detail_'+name])names['Detail_'+name].visible=false;
   const bounds=layout.buildings_minxy_maxxy[kind];
   const [x0,z0,x1,z1]=bounds,cx=(x0+x1)/2,cz=(z0+z1)/2;
   const door=layout.nodes[node],w=x1-x0,d=z1-z0;
@@ -639,7 +634,7 @@ function storefront(b,id,layout,names){
   const front=b.facade(door.x,door.y,nx,nz),span=nx?d:w;
   const parts=shopShell(b,id,bounds,front,nx,nz);
   landmark(b,id,front,bounds);
-  if(kind==='pets'||kind==='garage')pennants(b,layout,names,kind==='garage');
+  if(kind==='pets'||kind==='prize')pennants(b,front,span);
   const low=b.count();
   const {eave,run,rise,width,end}=parts;
   for(const side of [-1,1]){
@@ -658,14 +653,14 @@ function storefront(b,id,layout,names){
   for(const offset of shopWindows[kind]){
     const u=(nz||1)*offset;
     if(id===3){
-      front.panel(u,1.721,-.289,4.239,2.59,0x968b72,planks);
-      for(const s of [-1,1])front.box(u+s*2.135,1.72,-.249,.09,2.69,.147,iron);
-      front.box(u,3.052,-.249,4.341,.121,.147,iron);
-      front.box(u,1.683,.242,4.459,2.56,.133,iron);
-      front.panel(u,1.677,.348,4.243,2.358,0xb9b299,planks);
+      front.panel(u,1.721,-.289,2.798,2.59,0x968b72,planks);
+      for(const s of [-1,1])front.box(u+s*1.41,1.72,-.249,.09,2.69,.147,iron);
+      front.box(u,3.052,-.249,2.863,.121,.147,iron);
+      front.box(u,1.683,.242,2.94,2.56,.133,iron);
+      front.panel(u,1.677,.348,2.798,2.358,0xb9b299,planks);
       for(let j=-1;j<=1;j++){
-        front.box(u+1.21*j,2.291,.389,1.151,.582,.103,iron);
-        front.panel(u+1.21*j,2.291,.452,1.076,.462,0xa7bbae,glass);
+        front.box(u+.8*j,2.291,.389,.759,.582,.103,iron);
+        front.panel(u+.8*j,2.291,.452,.710,.462,0xa7bbae,glass);
       }
       front.box(u,1.336,.389,1.449,.088,.073,iron);
       for(const side of [-1,1])front.box(u+side*.681,1.336,.435,.126,.137,.057,brass);
@@ -936,7 +931,9 @@ function cabinLight(base,layout){
 // The loading scale is a flush inlay above the GLB's original 36-sided disk.
 // The painted log stack and four inbound arrows remain below the target ring.
 function unloading(b,layout,names){
-  b.include(names.Market_Scale);
+  // The extended-map GLB already has the market scale lifted to its terrain
+  // elevation. Rebuilding it locally avoids applying that height twice.
+  if((layout.width??0)<512)b.include(names.Market_Scale);
   const low=b.count(),{x,y}=layout.nodes.T;
   const f=b.facade(x,y,-1,0);
   function ring(u,d,h,inner,outer,color,steps=36){
@@ -979,57 +976,30 @@ function unloading(b,layout,names){
   return low;
 }
 
-function tower(b,names,layout){
-  const node=names.Building_WaterTower;
-  b.include(node,(_color,h)=>h>2.84&&h<3.16);
-  const low=b.count();
-  // The local anchor includes the weather vane. Use the same tank axis as
-  // scene/src/village.py. All extra steelwork starts above head height.
-  const x=layout.nodes.T.x+5,y=30;
-  for(let j=0;j<4;j++){
-    const a=PI*j/2;
-    const face=b.facade(x,y,cos(a),sin(a));
-    face.box(0,3.09,1.521,3.53,.18,.225,edge);
-    face.box(0,7.799,1.033,2.524,.247,.271,oak);
-    for(const side of [-1,1]){
-      face.box(0,5.478,1.291+side*.041,5.25,.148,.131,oak,b.wood(),side*1.094);
-      face.box(1.526*side,3.091,1.596,.489,.36,.258,iron);
-      face.box(1.526*side,3.091,1.731,.12,.119,.048,brass);
-    }
-  }
-  for(let j=0;j<12;j++){
-    const a=PI*(j+.5)/6,face=b.facade(x,y,cos(a),sin(a));
-    face.box(0,8.031,2.386,1.913,.162,2.257,oak,b.wood());
-    face.box(0,8.039,3.493,1.885,.18,.164,iron);
-    face.box(0,9.038,3.509,1.912,.087,.092,cream);
-    face.box(0,8.561,3.491,.079,1.037,.084,iron);
-    face.box(0,10.461,2.651,1.444,.166,.134,edge);
-    face.box(0,9.244,3.054,.077,2.288,.071,iron);
-  }
-  const ladder=b.facade(x,y);
-  for(const side of [-1,1])ladder.box(.391*side,5.827,3.637,.09,6.608,.134,iron);
-  for(let j=0;j<15;j++)ladder.box(0,2.819+j*.395,3.667,.772,.072,.109,brass);
-  return low;
-}
-
 export function dressBuildings(scene,layout,names){
   const material=new T.MeshLambertMaterial({map:drawAtlas(),vertexColors:true,side:T.DoubleSide});
   const updates=[];
-  function group(name,build){
+  const foundation=(node)=>{
+    const p=layout.nodes[node];
+    // The cabin and bridge meshes are already world-height geometry. Mountain
+    // buildings are local shells, so use the raw pad height rather than the
+    // walkable room surface, which includes its .328 m indoor floor.
+    return !p||node==='H'||node==='U'||node==='M'?0:elevation(p.x,p.y);
+  };
+  function group(name,build,node){
     const b=batch(scene,name==='Cabin'?cabinLight(material,layout):material,name,232+updates.length);
-    updates.push(b.finish(build(b)));
+    updates.push(b.finish(build(b),foundation(node)));
   }
   // The imported lodge pets still have the original world coordinates.
   // Resolve them from the new shop so they cannot linger on the chase route.
-  const lodge=layout.nodes.Y;
+  const lodge=layout.nodes.Y,lodgeY=foundation('Y');
   for(const [name,offset] of [['Animal_Beaver',-4],['Animal_Dog',4]]){
-    names[name]?.position.set(lodge.x+offset-96,0,lodge.y+2.8-64);
+    names[name]?.position.set(lodge.x+offset-96,lodgeY,lodge.y+2.8-64);
   }
-  group('Cabin',b=>cabinDress(b,layout,names));
-  shops.forEach((row,i)=>group(row[1],b=>storefront(b,i,layout,names)));
-  group('Freight',b=>crossing(b,names,'Freight',bridgePlan(layout,'U')));
-  group('Scale',b=>unloading(b,layout,names));
-  group('Tower',b=>tower(b,names,layout));
-  group('Foot',b=>crossing(b,names,'Foot',bridgePlan(layout,'M')));
+  group('Cabin',b=>cabinDress(b,layout,names),'H');
+  shops.forEach((row,i)=>group(row[1],b=>storefront(b,i,layout,names),row[2]));
+  group('Freight',b=>crossing(b,names,'Freight',bridgePlan(layout,'U')),'U');
+  group('Scale',b=>unloading(b,layout,names),'T');
+  group('Foot',b=>crossing(b,names,'Foot',bridgePlan(layout,'M')),'M');
   return camera=>{for(const update of updates)update(camera);};
 }

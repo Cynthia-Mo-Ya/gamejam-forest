@@ -65,6 +65,8 @@ def main() -> None:
     with zipfile.ZipFile(OUT_ZIP) as archive:
         if archive.namelist() != ['index.html'] or archive.read('index.html') != page:
             raise RuntimeError('ZIP did not round-trip the single offline page')
+    if max(len(page), OUT_ZIP.stat().st_size) > 30_000_000:
+        raise RuntimeError('Playtest package exceeds 30 MB')
     shutil.copyfile(OUT_HTML, ROOT / OUT_HTML.name)
     print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': OUT_ZIP.stat().st_size}))
 

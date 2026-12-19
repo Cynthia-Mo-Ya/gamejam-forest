@@ -3,10 +3,12 @@ import {summerSky, weathering, river} from './weather.js';
 import {riverbed,riverBounds,rowStep} from './riverbed.js';
 import {riverX,riverBed,distances,onBridge} from './travel.js';
 import {den} from './den.js';
+import {railLayout} from "./routes.js";
+import {elevation} from './mountain.js';
 import {cliffs} from './cliffs.js';
 import * as T from './vendor/three.module.min.js';
 
-const {PI,sin,cos,abs,min,max}=Math;
+const {PI,sin,cos,abs,min,max,hypot}=Math;
 const tau=PI*2;
 const rnd=(seed)=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 const clamp=x=>min(1,max(0,x));
@@ -42,11 +44,13 @@ function field(layout,ground){
   const smooth=t=>(t=clamp(t),t*t*(3-2*t));
   return (x,y)=>{
     const d=abs(x-riverX(layout,y));
-    const town=x>layout.nodes.T.x-12&&x<layout.width-2&&y>21&&y<114;
+    const town=x>layout.nodes.T.x-12;
     const cabin=x>=13&&x<=27&&y>=89&&y<=101;
     const deck=onBridge(x,y,layout);
+    const buildingBase=blocks.some(b=>x>b[0]&&x<b[2]&&y>b[1]&&y<b[3]);
     const bed=d<8.5?riverBed(d,y,layout):
-      town||cabin||deck?0:ground(x,y)-.055;
+      buildingBase?elevation(x,y):
+      cabin||deck?0:ground(x,y)-.055;
     const wave=.25*sin(.49*x+.18*y)+.23*cos(.37*y-.15*x)+.11*sin(.86*y+.41*x)+.14*sin(1.82*x-.59*y);
     const fleck=.065*sin(x*3.52+sin(3*y))+.068*cos(4.1*y-.74*x);
     const [distance,center]=lane(x,y),edge=distance+wave*.74+fleck*2.3;
@@ -57,7 +61,7 @@ function field(layout,ground){
     const berm=smooth((d-7.4)/1.85);
     const pasture=clamp(.365+wave*.44+.16*sin(x*.11+y*.2)+fleck*.37+(y>86?.16:0)-.14*woodland);
     const body=.42+.17*sin(.71*x-.24*y)+.16*cos(.59*y+.32*x)+.1*sin(1.3*x+1.7*y)+fleck;
-    const garden=town&&x<layout.width-4&&y>43&&y<104;
+    const garden=town&&blocks.some(b=>x>b[0]-4&&x<b[2]+4&&y>b[1]-4&&y<b[3]+4);
     const wall=blocks.some(b=>x>b[0]-.72&&x<b[2]+.72&&y>b[1]-.72&&y<b[3]+.72);
     const height=(.04+.96*smooth((body-.09)*2.1))*smooth((edge+.26)/1.1)*berm*(1-litter*.99);
     grass.copy(shade).lerp(sun,smooth(pasture*1.77)).lerp(straw,smooth((pasture-.44)*1.95));
@@ -238,7 +242,7 @@ function tuft(level,mobile){
 }
 
 function meadow(scene,sample,mobile,{width,height}){
-  const r=rnd(511),tiers=[0,1,2].map(i=>tuft(i,mobile)),batches=[];
+  const tiers=[0,1,2].map(i=>tuft(i,mobile));
   const material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   const clock={value:0};
   material.customProgramCacheKey=()=> 'bent-grass';
@@ -258,9 +262,11 @@ function meadow(scene,sample,mobile,{width,height}){
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
   };
-  const size=8,side=mobile?15:19,ob=new T.Object3D(),tint=new T.Color();
-  for(let bx=0;bx<width;bx+=size)for(let by=0;by<height;by+=size){
-    const mesh=new T.InstancedMesh(tiers[0],material,side*side);
+  const size=6,side=17,ob=new T.Object3D(),tint=new T.Color();
+  const batches=new Map(),pool=[];
+  function populate(bx,by){
+    const r=rnd(511+bx*1499+by*211);
+    const mesh=pool.pop()||new T.InstancedMesh(tiers[0],material,side*side);
     let n=0;
     for(let i=0;i<side;i++)for(let j=0;j<side;j++){
       const x=bx+size*(i+r())/side,y=by+size*(j+r())/side;
@@ -274,17 +280,38 @@ function meadow(scene,sample,mobile,{width,height}){
       tint.copy(f.grass).multiplyScalar(.9+r()*.22);
       mesh.setColorAt(n,tint);n++;
     }
+    mesh.count=n;
+    mesh.receiveShadow=true;
+    mesh.visible=n>0;
+    mesh.name='Meadow_'+bx+'_'+by;
     if(n){
-      mesh.count=n;
-      mesh.receiveShadow=true;
+      mesh.instanceMatrix.needsUpdate=true;
+      mesh.instanceColor.needsUpdate=true;
       mesh.computeBoundingSphere();
-      mesh.name='Meadow_'+bx+'_'+by;
-      scene.add(mesh);batches.push(mesh);
     }
+    if(!mesh.parent)scene.add(mesh);
+    return mesh;
   }
+  // Recycle nearby 6 m patches as the camera moves. All random seeds are
+  // tied to map coordinates, so the same blades return on the downhill trip.
+  let previous=-1;
   return (camera,time)=>{
     clock.value=time;
-    for(const mesh of batches){
+    const cx=Math.floor((camera.position.x+96)/size),cy=Math.floor((camera.position.z+64)/size);
+    if(previous!==cx+cy*256){
+      previous=cx+cy*256;
+      const wanted=new Map();
+      for(let i=cx-6;i<=cx+6;i++)for(let j=cy-6;j<=cy+6;j++){
+        if(i<0||j<0||i*size>=width||j*size>=height||(cx-i)**2+(cy-j)**2>42)continue;
+        wanted.set(i+j*256,[i*size,j*size]);
+      }
+      for(const [id,mesh] of batches)if(!wanted.has(id)){
+        mesh.visible=false;batches.delete(id);pool.push(mesh);
+      }
+      for(const [id,pos] of wanted)if(!batches.has(id))batches.set(id,populate(...pos));
+    }
+    for(const mesh of batches.values()){
+      if(!mesh.count)continue;
       const c=mesh.boundingSphere.center;
       const d=(c.x-camera.position.x)**2+(c.z-camera.position.z)**2
         +Math.max(0,camera.position.y-c.y-2)**2;
@@ -292,6 +319,34 @@ function meadow(scene,sample,mobile,{width,height}){
       if(mesh.visible)mesh.geometry=tiers[d<8*8?0:d<(mobile?14:18)**2?1:2];
     }
   };
+}
+
+// Reflector pairs follow the local normal so the next bend is visible from
+// the chase camera, including the crest where the road itself falls away.
+function guidePosts(scene,layout,ground){
+  const data=railLayout(layout);
+  const at=([x,y,angle])=>[x-96,ground(x,y),y-64,angle];
+  const posts=data.posts.map(at),rails=data.rails.map(([a,b])=>[at(a),at(b)]);
+  if(rails.length){
+    const beam=new T.MeshLambertMaterial({color:0x9a603b});
+    const fence=new T.InstancedMesh(new T.BoxGeometry(1,.19,.155),beam,rails.length);
+    const rail=new T.Object3D();
+    rails.forEach(([[x,h,z],[u,k,v]],i)=>{
+      const dx=u-x,dy=k-h,dz=v-z;
+      rail.position.set((x+u)/2,(h+k)/2+.61,(z+v)/2);
+      rail.rotation.set(0,-Math.atan2(dz,dx),Math.atan2(dy,hypot(dx,dz)),'YXZ');
+      rail.scale.x=hypot(dx,dy,dz)+.05;rail.updateMatrix();fence.setMatrixAt(i,rail.matrix);
+    });
+    fence.castShadow=fence.receiveShadow=true;scene.add(fence);
+  }
+  const obj=new T.Object3D();
+  for(const [color,h,w,dy] of [[0x553425,.73,.13,.33],[0xfff6ce,.35,.17,.84],[0xef5920,.16,.18,.92]]){
+    const mesh=new T.InstancedMesh(new T.BoxGeometry(w,h,w),new T.MeshLambertMaterial({color}),posts.length);
+    posts.forEach(([x,z,y,turn],i)=>{
+      obj.position.set(x,z+dy,y);obj.rotation.y=-turn;obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
+    });
+    mesh.castShadow=true;scene.add(mesh);
+  }
 }
 
 export function sunlitValley(scene,layout,names,ground,renderer){
@@ -324,14 +379,16 @@ export function sunlitValley(scene,layout,names,ground,renderer){
   const sample=field(layout,ground);
   const visibleGround=groundMesh(names.Terrain_Valley,sample,grain,mobile,water,layout);
   cliffs(scene,grain,mobile,layout,names.Terrain_Valley);
-  if(names.Den_Cave)den(scene,layout,names,ground,grain,mobile);
+  if(layout.nodes.D&&grain)den(scene,layout,names,ground,grain,mobile);
   understory(scene,layout,sample,mobile);
   const sway=meadow(scene,sample,mobile,layout);
+  guidePosts(scene,layout,ground);
   return (camera,state,t=0)=>{
     sky.position.copy(camera.position);
     const sx=Math.round((state.x-96+cos(state.yaw)*7)*2)/2;
     const sz=Math.round((state.y-64+sin(state.yaw)*7)*2)/2;
-    sun.position.set(sx-41,49,sz+32);sun.target.position.set(sx,0,sz);
+    const sy=Math.round(ground(state.x,state.y)*2)/2;
+    sun.position.set(sx-41,sy+49,sz+32);sun.target.position.set(sx,sy,sz);
     visibleGround(camera);sway(camera,t);current(t,state);
   };
 }
