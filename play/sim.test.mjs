@@ -48,12 +48,14 @@ test("车辆只能走北货桥或南浅滩，不能从中吊桥和普通水面�
     assert.ok(y===51||y===101?s.x>139:s.x<124.3);
   }
 });
-test("高价树更早惊熊，追逐时不能交货，开车必触发追逐", () => {
+test("高价树更早惊熊，追逐时不能交货，曾惊熊且运货时开车触发追逐", () => {
   const sim=createSim(layout); sim.state.x=60; sim.state.y=50;
   sim.step(.12,{attack:true}); sim.step(.12,{}); sim.step(.12,{attack:true});
   assert.equal(sim.state.chase,true);
   sim.state.carrying={integrity:100,basePrice:10}; sim.state.x=154; sim.state.y=72; sim.step(.01,{act:true});
   assert.equal(sim.state.carrying.basePrice,10);
-  sim.state.chase=false; sim.state.bears[0].chasing=false; sim.state.driving=true; sim.state.engineAlert=false; sim.step(.1,{forward:1});
+  sim.state.chase=false; sim.state.bears[0].chasing=false; sim.state.bears[0].visible=false;
+  sim.state.cargo.push(sim.state.carrying); sim.state.carrying=null; sim.state.driving=true;
+  Object.assign(sim.state,{x:sim.state.truck.x,y:sim.state.truck.y}); sim.state.engineAlert=false; sim.step(.1,{forward:1});
   assert.equal(sim.state.chase,true);
 });

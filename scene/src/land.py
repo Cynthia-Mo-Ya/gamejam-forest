@@ -4,6 +4,7 @@ from math import sin,cos,pi,exp,hypot,atan2
 from functools import lru_cache
 
 R=random.Random(86)
+MAP_W, MAP_H, TOWN_DX = 192, 128, 0
 def smooth(t):
     v=max(0,min(1,t))
     return v*v*(3-2*v)
@@ -27,8 +28,10 @@ def bump(x,y):
     return (rise+lip)*active(d,-12,13,7)
 
 def setup(data):
-    global axis
+    global axis, MAP_W, MAP_H, TOWN_DX
     axis=data['river_axis']
+    MAP_W, MAP_H = int(data.get('width',192)), int(data.get('height',128))
+    TOWN_DX = data.get('nodes',{}).get('T',{}).get('x',154)-154
     river_x.cache_clear()
 
 @lru_cache(maxsize=None)
@@ -42,7 +45,7 @@ def ground(x,y):
     ford=active(y,93,109,4)
     if d<8:
         return -(1-smooth((d-5.4)/2.6))*(1.56-ford*.74)
-    if 142<x<190 and 21<y<114:return 0.
+    if 142+TOWN_DX<x<MAP_W-2 and 21<y<114:return 0.
     z=active(x,1,124,19)*active(y,0,82,12)
     floor=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047)
     floor+=3.95*exp(-((x-32)/23)**2-((y-25)/17)**2)
@@ -53,10 +56,10 @@ def ground(x,y):
 
 def terrain(m,data):
     setup(data)
-    m.group('Terrain_Valley',(96,64,0))
+    m.group('Terrain_Valley',(MAP_W/2,MAP_H/2,0))
     # Increase sampling on the banks and the uneven south lane.
-    xs=sorted(set(range(0,193,2))|set(range(55,151)))
-    ys=sorted(set(range(0,129,2))|set(range(88,113)))
+    xs=sorted(set(range(0,MAP_W+1,2))|set(range(55,151)))
+    ys=sorted(set(range(0,MAP_H+1,2))|set(range(88,113)))
     pts={(x,y):(x,y,ground(x,y)) for x in xs for y in ys}
     for x,xx in zip(xs,xs[1:]):
         for y,yy in zip(ys,ys[1:]):
@@ -66,13 +69,13 @@ def terrain(m,data):
             if d<7.5:colors=['#CFB87B','#D7BF85','#E5CE92']
             elif hypot(x-84,y-70)<12:colors=['#DBA747','#E1AD4E','#EEBD64']
             elif x<124 and y<77:colors=['#8A833E','#979143','#A99A42','#B9A148','#CFAC4A']
-            if 142<=x<188 and 40<=y<111:colors=['#E5C289','#EAC891','#EBCD97','#EFD19D']
+            if 142+TOWN_DX<=x<MAP_W-4 and 40<=y<111:colors=['#E5C289','#EAC891','#EBCD97','#EFD19D']
             if 9<=x<43 and 81<=y<112:colors=['#B6C866','#BCCD70','#BDD775']
             c=colors[round(max(0,min(1,(v+1)/2))*(len(colors)-1))]
             p=[pts[x,y],pts[xx,y],pts[xx,yy],pts[x,yy]]
             m.face(p[:3],c);m.face([p[0],p[2],p[3]],c)
     m.group('Terrain_Soil')
-    rim=[(x,0) for x in xs]+[(192,y) for y in ys[1:]]+[(x,128) for x in reversed(xs[:-1])]+[(0,y) for y in reversed(ys[1:-1])]
+    rim=[(x,0) for x in xs]+[(MAP_W,y) for y in ys[1:]]+[(x,MAP_H) for x in reversed(xs[:-1])]+[(0,y) for y in reversed(ys[1:-1])]
     for i,p in enumerate(rim):
         a,b=rim[i-1],p
         m.face([(*a,-5.2),(*b,-5.2),pts[b],pts[a]],'#866649')
@@ -90,16 +93,19 @@ def terrain(m,data):
         x=river_x(y)+R.choice([-1,1])*R.uniform(4.8,6.1)
         r=R.uniform(.35,1.16)
         m.ball((x,y,-.73),(r,r*.7,r*.43),'#95A091',6,3)
+    # Ford stones follow the data river rather than the former x=120 crossing.
     for i in range(17):
-        m.ball((R.uniform(119,131),R.choice([96.8,105.2]),-.61),(.5,.32,.25),'#C9BC97',6,3)
+        yy=R.choice([96.8,105.2])
+        m.ball((river_x(yy)+R.uniform(-6.8,6.8),yy,-.61),(.5,.32,.25),'#C9BC97',6,3)
 
 def roads(m,data):
+    town_dx=data.get('nodes',{}).get('T',{}).get('x',154)-154
     m.group('Roads_Outer')
     for k,e in data['edges'].items():
         w=e['width']
         for a,b in zip(e['path'],e['path'][1:]):
-            dx,dy=b[0]-a[0],b[1]-a[1]
-            length=hypot(dx,dy)
+            vx,vy=b[0]-a[0],b[1]-a[1]
+            length=hypot(vx,vy)
             segments=math.ceil(length/.6)
             slices=10
             ring=None
@@ -107,10 +113,10 @@ def roads(m,data):
                 row=[]
                 for j in range(slices+1):
                     off=(j/slices-.5)*w
-                    x=a[0]+dx*i/segments-dy*off/length
-                    y=a[1]+dy*i/segments+dx*off/length
+                    x=a[0]+vx*i/segments-vy*off/length
+                    y=a[1]+vy*i/segments+vx*off/length
                     z=ground(x,y)+.048
-                    if 118<=x<=132 and 96<=y<=106:z=min(z,-.73)
+                    if 96<=y<=106 and abs(x-river_x(y))<8:z=min(z,-.73)
                     row.append((x,y,z))
                 if ring:
                     for j in range(slices):
@@ -123,32 +129,38 @@ def roads(m,data):
                     m.cyl((x,y,ground(x,y)+.011),w/2,.065,'#AE875D',18)
     # Clearly readable unloading court, open access around it.
     m.group('Market_Scale')
-    m.cyl((154,72,.017),8.45,.103,'#D5A564',36)
-    m.cyl((154,72,.078),7.81,.022,'#E5B776',36)
+    m.cyl((154+town_dx,72,.017),8.45,.103,'#D5A564',36)
+    m.cyl((154+town_dx,72,.078),7.81,.022,'#E5B776',36)
     for i in range(20):
         a=pi*i/10
-        m.box((154+7.97*cos(a),72+7.97*sin(a),.094),(.22,1.32,.04),'#FFF0B5',i*18)
-    for x,y,w,k in [(134,51,7,'Freight'),(128,72,3.6,'Foot')]:
+        m.box((154+town_dx+7.97*cos(a),72+7.97*sin(a),.094),(.22,1.32,.04),'#FFF0B5',i*18)
+    # The road mesh follows the long chase paths. These two solid decks keep its
+    # river portions drivable: cargo is 14 m clear, foot bridge is 7 m clear,
+    # both have a 22 m crossing measured along X.
+    u=data['nodes']['U']; mid=data['nodes']['M']
+    for x,y,w,k in [(u['x'],u['y'],14,'Freight'),(mid['x'],mid['y'],7,'Foot')]:
         m.group('Bridge_'+k)
         for side in [-1,1]:
             yy=y+side*w*.5
-            m.box((x,yy,-.16),(18,.34,.44),'#77432A')
-            for j in range(7):
-                xx=x-9+3*j
+            m.box((x,yy,-.16),(22,.34,.44),'#77432A')
+            for j in range(8):
+                xx=x-11+22*j/7
                 m.cyl((xx,yy,.17),.185,2.03,'#77432A',8)
                 m.cyl((xx,yy,1.20),.205,.135,'#FFDC82',8)
                 if j<6:
                     if k=='Freight':
-                        m.box((xx+1.5,yy,.9),(3.1,.2,.21),'#A65732')
-                        m.beam((xx,yy,.22),(xx+3,yy,.94),.12,'#995134')
+                        m.box((xx+11/7,yy,.9),(22/7+.1,.2,.21),'#A65732')
+                        m.beam((xx,yy,.22),(xx+22/7,yy,.94),.12,'#995134')
                     else:
                         for t in [.6,1.04]:
-                            m.rod((xx,yy,t),(xx+1.5,yy,t-.17),.047,'#775738',6)
-                            m.rod((xx+1.5,yy,t-.17),(xx+3,yy,t),.047,'#775738',6)
-        for j in range(30):
-            m.box((x-8.7+.6*j,y,-.023),(.59,w,.255),R.choice(['#C2834E','#D59C5B','#DAA565','#D59853']))
+                            m.rod((xx,yy,t),(xx+11/7,yy,t-.17),.047,'#775738',6)
+                            m.rod((xx+11/7,yy,t-.17),(xx+22/7,yy,t),.047,'#775738',6)
+        for j in range(37):
+            m.box((x-10.7+22*j/36,y,-.023),(22/36+.03,w,.255),R.choice(['#C2834E','#D59C5B','#DAA565','#D59853']))
     m.group('Road_SlopeSigns')
-    for x,y in [(61,95),(89,96),(114,96),(117,47),(115,68),(136,68),(137,96),(42,86)]:
+    # Only roadside western markers remain here; the old east-side coordinates
+    # would now sit in the middle of the extended pursuit routes.
+    for x,y in [(61,95),(89,96),(114,96),(42,86)]:
         z=ground(x,y)
         m.cyl((x,y,z+1.55),.105,3.6,'#855230',7)
         for j in (0,1):

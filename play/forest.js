@@ -151,7 +151,7 @@ function treePart(scene,name,geometry,material,capacity,shade) {
   return {view,shadow};
 }
 
-export function plantForest(scene,layout,names,ground,buried=new Set()) {
+export function plantForest(scene,layout,names,ground) {
   for(const [name,object] of Object.entries(names)) {
     if(name.startsWith('Tree_') || name.startsWith('Grove_') || name==='Understory') object.visible=false;
   }
@@ -159,13 +159,9 @@ export function plantForest(scene,layout,names,ground,buried=new Set()) {
   const sun=scene.children.find(o=>o.isDirectionalLight && o.castShadow);
   const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
   const materials=treeMaterials(), assets=new Map(), batches=[];
-  const trees=layout.trees.map(()=>null), active=[], entries=[];
-  layout.trees.forEach((tree,index)=>{
+  const entries=[];
+  const trees=layout.trees.map((tree,index)=>{
     const suffix=String(index).padStart(3,'0'), hive=names['Hive_'+suffix];
-    if(buried.has(index)) {
-      if(hive) hive.visible=false;
-      return;
-    }
     const {kind,scale,x,y,grove}=tree, rand=seeded(index*991+x*17);
     const origin=new T.Vector3(x-96,ground(x,y),y-64);
     const rotation=new T.Quaternion().setFromAxisAngle(up,rand()*PI*2);
@@ -178,17 +174,26 @@ export function plantForest(scene,layout,names,ground,buried=new Set()) {
       assets.set(kind,[wood,leaves]); batches.push(wood,leaves);
     }
     const parts=assets.get(kind);
-    const lift=Math.max(0,(grove?2.68:2.32)-parts[1].view.geometry.boundingBox.min.y*size.y);
-    const matrix=new T.Matrix4().compose(origin,rotation,size), canopy=matrix.clone();
-    canopy.elements[13]+=lift;
-    // Variation stays fixed to the tree ID through the whole approach and fall.
+    const lift=Math.max(0,2.68-parts[1].view.geometry.boundingBox.min.y*size.y);
     const spread=kind==='pine'?.84+.29*rand():.92+.14*rand();
-    canopy.scale(new T.Vector3(spread,1,spread));
-    if(grove) {
-      // Keep the existing cut, regrowth, hive and chase-camera pivots.
-      const group=new T.Group(), near=new T.Group();
-      group.name='ForestTree_'+suffix; group.position.copy(origin);
-      group.userData.treeIndex=index; group.userData.grove=grove;
+    const group=new T.Group();
+    group.name='ForestTree_'+suffix; group.position.copy(origin);
+    group.userData.treeIndex=index; group.userData.grove=grove;
+    scene.add(group);
+    if(hive) group.attach(hive);
+
+    // Every trunk has a gameplay pivot. Keep the same local transforms for
+    // both the instanced woodland and its individually notched/falling trees.
+    const stem=new T.Matrix4().compose(new T.Vector3(),rotation,size);
+    const canopy=stem.clone().scale(new T.Vector3(spread,1,spread));
+    canopy.elements[13]=lift;
+    const entry={group,near:null,parts,local:[stem,canopy],tint};
+    entries.push(entry);
+    // The extra two meshes are only needed when the player actually hits a
+    // tree. Access from timber.js also builds them for a restored cut stump.
+    Object.defineProperty(group.userData,'near',{get(){
+      if(entry.near) return entry.near;
+      const near=new T.Group();
       near.name='near'; near.visible=false;
       near.scale.copy(size); near.quaternion.copy(rotation);
       for(const {view} of parts) {
@@ -196,31 +201,33 @@ export function plantForest(scene,layout,names,ground,buried=new Set()) {
         mesh.castShadow=mesh.receiveShadow=true;
         near.add(mesh);
       }
-      near.children[1].position.y=lift/size.y;
-      near.children[1].scale.set(spread,1,spread);
-      group.add(near); group.userData.near=near;
-      scene.add(group);
-      if(hive) group.attach(hive);
-      trees[index]=group; active.push(group);
-    }
-    for(const [k,part] of parts.entries()) {
-      const transform=k===0?matrix:canopy;
-      const bounds=part.view.geometry.boundingBox.clone().applyMatrix4(transform);
-      entries.push({part,group:trees[index],k,transform,bounds,tint:k===1?tint:null});
-    }
+      const leaves=near.children[1];
+      leaves.position.y=lift/size.y;
+      leaves.scale.set(spread,1,spread);
+      if(!grove) {
+        const original=leaves.material;
+        leaves.material=original.clone();
+        leaves.material.onBeforeCompile=original.onBeforeCompile;
+        leaves.material.color.copy(tint);
+      }
+      group.add(near);
+      return entry.near=near;
+    }});
+    return group;
   });
 
   function update(state,cam,time=0) {
-    for(const group of active) {
-      const {treeIndex,near}=group.userData, tree=state?.trees?.[treeIndex];
-      // Only a notched or falling tree needs an individual draw.
-      near.visible=!!(tree?.cut || tree?.hits);
+    for(const entry of entries) {
+      const {group}=entry, {treeIndex}=group.userData, tree=state?.trees?.[treeIndex];
+      if(tree?.cut || tree?.hits) group.userData.near.visible=true;
+      else if(entry.near) entry.near.visible=false;
       group.visible=true;
       if(!tree?.cut) group.rotation.z=Math.sin(time*.85+treeIndex)*.006;
     }
   }
 
   const viewMatrix=new T.Matrix4(), eye=new T.Frustum();
+  const bounds=new T.Box3(), matrix=new T.Matrix4();
   const ray=new T.Vector3(), footprint=new T.Box3(), p=new T.Vector3();
   function shadowInView(bounds) {
     // A tree outside the picture can still cast over a visible path. Extrude
@@ -246,26 +253,22 @@ export function plantForest(scene,layout,names,ground,buried=new Set()) {
       view.count=0;
       if(shadow) shadow.userData.casters=0;
     }
-    for(const group of active) {
-      if(group.visible && !group.userData.near.visible) group.updateMatrixWorld(true);
-    }
-    for(const {part,group,k,transform,bounds,tint} of entries) {
-      const {view,shadow}=part;
-      let matrix=transform;
-      if(group) {
-        const {near}=group.userData;
-        if(!group.visible || near.visible) continue;
-        matrix=near.children[k].matrixWorld;
+    for(const {group,near,parts,local,tint} of entries) {
+      if(!group.visible || near?.visible) continue;
+      group.updateMatrix();
+      for(let k=0;k<2;k++) {
+        const {view,shadow}=parts[k];
+        matrix.multiplyMatrices(group.matrix,local[k]);
         bounds.copy(view.geometry.boundingBox).applyMatrix4(matrix);
-      }
-      const visible=!camera || eye.intersectsBox(bounds);
-      if(visible) {
-        view.setMatrixAt(view.count,matrix);
-        if(tint) view.setColorAt(view.count,tint);
-        view.count++;
-      }
-      if(shade && shade.intersectsBox(bounds) && (visible || shadowInView(bounds))) {
-        shadow.setMatrixAt(shadow.userData.casters++,matrix);
+        const visible=!camera || eye.intersectsBox(bounds);
+        if(visible) {
+          view.setMatrixAt(view.count,matrix);
+          if(k===1) view.setColorAt(view.count,tint);
+          view.count++;
+        }
+        if(shade && shade.intersectsBox(bounds) && (visible || shadowInView(bounds))) {
+          shadow.setMatrixAt(shadow.userData.casters++,matrix);
+        }
       }
     }
     for(const {view,shadow} of batches) {

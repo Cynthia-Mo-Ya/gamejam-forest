@@ -49,7 +49,7 @@ export function createMarket(s,layout,cue=()=>{}) {
           s[slot[key]]=value;
           if(key==='V'){
             s.capacity=[1,2,2,3,3,6][i];s.truck.speed=0;
-            if(!s.driving)Object.assign(s.truck,{x:163,y:82,yaw:Math.PI});
+            if(!s.driving)Object.assign(s.truck,{x:layout.nodes.V.x,y:layout.nodes.V.y-5,yaw:Math.PI});
           }
           note='已装备「'+title+'」';
         }

@@ -132,14 +132,15 @@ export function river(scene,layout,model,water){
       uniform float riverTime;
       uniform sampler2D grain,shore;
       uniform vec3 wake[3];
-      uniform vec2 feet;
+      uniform vec2 feet,shallow;
+      uniform vec3 shoreRect;
     `+shader.fragmentShader.replace('#include <color_fragment>',`
       vec2 p=riverUv;
       vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
-      float ford=smoothstep(93.,97.,p.y)*(1.-smoothstep(105.,109.,p.y));
+      float ford=1.-smoothstep(0.,4.,abs(p.y-shallow.x)-shallow.y);
       float depth=max(0.,(1.56-.74*ford)*(1.-smoothstep(5.4,8.,abs(p.x)))-.7);
       float t=riverTime;
-      vec2 uv=vec2((riverPoint.x-108.)/40.,riverPoint.y/128.);
+      vec2 uv=(riverPoint-vec2(shoreRect.x,0.))/shoreRect.yz;
       vec2 drift=vec2(p.x,p.y-t*.46);
       vec3 a=texture2D(grain,drift*vec2(.098,.064)).rgb;
       vec3 b=texture2D(grain,p*vec2(.056,.145)+vec2(t*.008,-t*.042)+.065*a.rg).rgb;
@@ -159,7 +160,7 @@ export function river(scene,layout,model,water){
         froth+=wave*(.27+.66*b.g);
       }
       float fresnel=pow(1.-clamp(eye.y,.0,1.),3.);
-      float deep=smoothstep(.015,.88,depth);
+      float deep=smoothstep(.015,.88,depth+.23*(a.r-.5)+.14*(b.g-.5));
       float travel=clamp(.13+.71*deep+.13*(a.r-.5)-.22*swash,0.,1.);
       vec3 shallow=vec3(.086,.515,.606);
       vec3 body=mix(shallow,vec3(.006,.239,.39),travel);
@@ -167,7 +168,7 @@ export function river(scene,layout,model,water){
       diffuseColor.rgb=body;
       // Shallow water transmits the actual bottom, with more reflected skylight
       // in low-angle views. Let submerged boulders show through at their rims.
-      diffuseColor.a=clamp(.28+.40*deep+.24*fresnel-.115*swash,.17,.95);
+      diffuseColor.a=clamp(.305+.375*deep+.24*fresnel-.115*swash,.17,.95);
     `).replace('#include <opaque_fragment>',`
       vec3 refl=reflect(-eye,normalize(vec3(slope.x,1.,slope.y)));
       float skyWeight=smoothstep(.015,.52,refl.y);

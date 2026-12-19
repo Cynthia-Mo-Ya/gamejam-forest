@@ -62,6 +62,11 @@ export function createAudio(layout,mix=createMixer()){
         break;
       case 'jolt': play('rattle',.32,variation());break;
       case 'alert': play('roar',value.driving?.164:.24,variation(.11),value.pan,value.driving?.63:.16);break;
+      case 'windup': play('roar',.24,1.53);break;
+      case 'counter':
+        play('swipe',.29,1.19);play(pick('chop'),.62,.79,0,.073);
+        play(value===1?'snip':value===4?'chainsaw':'load',.21,1.1,0,.045);break;
+      case 'hurt': play('drop',.54,.77);ui('deny',.17,.73,.056);break;
       case 'repel': play('repel'+value,.52,variation());break;
       case 'dog': play('bark',.47,1.1,-.18);play('bark',.39,1.24,-.22,.121);break;
       case 'hive': play('swipe',.24);play('wood3',.39,1.45,.11,.082);break;
@@ -122,7 +127,7 @@ export function createAudio(layout,mix=createMixer()){
       cargoTravel+=dist;
       if(cargoTravel>4.8){
         cargoTravel%=4.8;
-        if(onBridge(s.x,s.y))play(pick('wood'),.21,.77,side*.14);
+        if(onBridge(s.x,s.y,layout))play(pick('wood'),.21,.77,side*.14);
         else if(s.cargo.length&&random()<.52)play('rattle',.089*rolling,variation(.13),-.27);
       }
     }
@@ -152,8 +157,8 @@ export function createAudio(layout,mix=createMixer()){
       gait+=dist*(depth?.78:.67);
       if(gait>=1){
         gait%=1;side*=-1;
-        const floor=depth?'wet':room||onBridge(s.x,s.y)?'wood':
-          cave||abs(dx)<8.9?'stone':s.x>142||lane(s.x,s.y)[0]<.1?'dirt':'grass';
+        const floor=depth?'wet':room||onBridge(s.x,s.y,layout)?'wood':
+          cave||abs(dx)<8.9?'stone':s.x>layout.nodes.T.x-12||lane(s.x,s.y)[0]<.1?'dirt':'grass';
         const level=depth?.193+.075*depth:floor==='grass'?.185:floor==='dirt'?.209:.251;
         play(pick(floor),level*variation(.083),variation(.084)*(1-depth*.135),side*(depth?.245:.105));
         if(s.carrying&&side>0)play('rustle',.106,variation(),.21,.104);

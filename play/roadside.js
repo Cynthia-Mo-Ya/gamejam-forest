@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {cutLog} from './timber.js';
+import {bendReflectors,roadFlags,slopeSigns} from './roadside-collision.js';
 
 const {sin,cos,PI,abs}=Math, tau=2*PI;
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -216,8 +217,8 @@ function rolls(b,detail,ground){
 }
 
 // Turned timber, painted collars, and cut ends use a common stepped profile.
-function post(b,x,y,h,levels,n=8){
-  const p=(i,j)=>[x+cos((i+.5)*tau/n)*levels[j][1],h+levels[j][0],y+sin((i+.5)*tau/n)*levels[j][1]];
+function post(b,x,y,h,levels,n=8,angle=0){
+  const p=(i,j)=>[x+cos(angle+(i+.5)*tau/n)*levels[j][1],h+levels[j][0],y+sin(angle+(i+.5)*tau/n)*levels[j][1]];
   const j=levels.length-1;
   for(let i=0;i<n;i++){
     for(let k=1;k<=j;k++){
@@ -309,8 +310,8 @@ function flag(b,x,y,h){
     post(b,x,y,h,[[t-.05,.119],[t,.147,brass],[t+.05,.124,cream]],8);
 }
 function markers(b,ground){
-  for(const [x,y] of [[61,95],[89,96],[114,96],[117,47],[115,68],[136,68],[137,96],[42,86]]){
-    const h=ground(x,y)-.055,grade=y>=95&&x<120,top=grade?1.84:3.33;
+  for(const point of [...slopeSigns,...roadFlags]){
+    const [x,y]=point,h=ground(x,y)-.055,grade=slopeSigns.includes(point),top=grade?1.84:3.33;
     post(b,x,y,h,[[-.19,.15],[.23,.15,0x603919],[.42,.128,0x95542c,true],[.64,.132,cream],
       [.91,.128,0x8e4e26,true],[1.14,.129,cream],[top,.115,0x99552a,true],
       [top+.03,.15,iron],[top+.13,.15,brass],[top+.205,.077,cream]]);
@@ -323,6 +324,19 @@ function markers(b,ground){
     post(b,x,y,h,[[-.14,.125],[.13,.122,0x64381f],[.447,.107,0xa85f33,true],[.48,.12,iron],
       [.536,.119,0x423a35],[.667,.12,sign<0?0xff4b19:0xffeda7],[.7,.116,iron],[.755,.088,0xffcd7d]],7);
   }
+}
+
+function bendMarkers(make,layout,ground){
+  // Keep the cream and orange bands visible from a low seat. Bake a batch
+  // for each lane so the west-side signs don't keep both runs on screen.
+  const lanes=new Map();
+  const profile=[[-.14,.12],[.11,.116,iron],[.684,.099,0xa85f33,true],
+    [.71,.119,iron],[.884,.117,cream],[1.043,.12,0xff591e],[1.087,.09,brass]];
+  bendReflectors(layout,(x,y,angle,key)=>{
+    if(!lanes.has(key))lanes.set(key,make('Bend_'+key));
+    post(lanes.get(key),x,y,ground(x,y)-.055,profile,6,angle);
+  });
+  for(const batch of lanes.values())batch.finish();
 }
 
 function claw(b,ground){
@@ -362,7 +376,7 @@ function claw(b,ground){
       b.face([p(i,width,depth),p(i+1,width,depth),p(i+1,-width,depth),p(i,-width,depth)],col);
   }
 }
-function yard(b,scene,names){
+function yard(b,scene,names,cx){
   const source=cutLog('pine');source.updateMatrixWorld();
   const logs=[1,2,3].map(i=>names['Cargo_Rack_log'+i]);
   source.traverse(part=>{
@@ -378,15 +392,15 @@ function yard(b,scene,names){
     scene.add(batch);
   });
   for(const y of [78.1,79.9]){
-    for(const x of [143.4,148.6])fencePost(b,x,y,0,2.5);
-    rail(b,146,y,1.86,5.4,.177,.17,true,0xb67339);
+    for(const x of [cx-2.6,cx+2.6])fencePost(b,x,y,0,2.5);
+    rail(b,cx,y,1.86,5.4,.177,.17,true,0xb67339);
   }
-  for(const x of [144.17,147.83]){
+  for(const x of [cx-1.83,cx+1.83]){
     rail(b,x,79,.139,2.12,.34,.38,false,0x955635);
     rail(b,x,79,.442,.55,.301,.38,false,0x8e542e);
   }
-  fencePost(b,146,84.2,0,1.673);
-  board(b,146,84.2,2.1,2.9,1.05,false);
+  fencePost(b,cx,84.2,0,1.673);
+  board(b,cx,84.2,2.1,2.9,1.05,false);
 }
 
 export function roadside(scene,layout,names,ground){
@@ -399,8 +413,9 @@ export function roadside(scene,layout,names,ground){
   const stalks=loose.finish(false);
   const home=make('Fences');fences(home);home.finish();
   const signs=make('Markers');markers(signs,ground);signs.finish();
+  bendMarkers(make,layout,ground);
   const stump=make('Claw');claw(stump,ground);stump.finish();
-  const rack=make('Yard');yard(rack,scene,names);rack.finish();
+  const rack=make('Yard');yard(rack,scene,names,layout.nodes.T.x-8);rack.finish();
   return camera=>{
     const p=camera.position;
     stalks.visible=(p.x+26.65)**2+(p.z-28)**2<28*28;

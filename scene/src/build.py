@@ -121,11 +121,14 @@ def assemble():
     cameras=bpy.data.collections.new('13 Cameras')
     sc.collection.children.link(cameras)
     lights(sc)
-    sc.camera=camera('Overview',(101,238,237),(96,63,0),ortho=215)
+    # Keep authoring cameras useful when the chase extension widens the east side.
+    width=float(data.get('width',192)); height=float(data.get('height',128))
+    town=data['nodes'].get('T',{'x':154,'y':72})
+    sc.camera=camera('Overview',(width*.53,width*1.24,237),(width*.5,height*.5,0),ortho=width+23)
     camera('Plaza',(139,105,27),(165,68,2),35)
     camera('Home',(49,116,13),(22,95,2.4),39)
     camera('TimberRun',(59,99.5,3.6),(88,99,1.75),27)
-    camera('Eye',(154,72,1.77),(157,55,2.65),22)
+    camera('Eye',(town['x'],town['y'],1.77),(town['x']+3,town['y']-17,2.65),22)
     camera('Chase',(89,79,13),(83,68,1.1),32)
     camera('Crossing',(113,54,4.6),(137,50,1.15),35)
     camera('Load',(99,106,3.88),(111,100.2,1),36)
@@ -150,7 +153,7 @@ def assemble():
             sp.overlay.show_overlays=False
             sp.clip_end=2000
     sc['time_of_day']='Day'
-    sc['size_m']='192 x 128'
+    sc['size_m']=f'{int(width)} x {int(height)}'
     bpy.context.view_layer.update()
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'valley.blend'),compress=True)
     bpy.ops.export_scene.gltf(filepath=str(ROOT/'valley.glb'),export_format='GLB',

@@ -1,6 +1,6 @@
 # 响木谷 · 伐木派对
 
-## [下载响木谷单机版 HTML，双击就能玩](https://github.com/Cynthia-Mo-Ya/gamejam-forest/releases/download/playtest-02/TimberValley.html)
+## [下载响木谷单机版 HTML，双击就能玩](https://github.com/Cynthia-Mo-Ya/gamejam-forest/raw/refs/heads/main/TimberValley.html)
 
 下载后双击 `TimberValley.html`，用 Chrome 或 Edge 打开，点击「进入响木谷」。单文件已包含场景和依赖，保存后可以离线玩。已经拉取仓库的队友，直接双击根目录的同名文件即可。
 
@@ -8,11 +8,13 @@
 
 ## 先送一趟木头
 
-1. 从木屋正门出发，靠近金色标记的树干，按 E 三次挥剪，树倒后自动扛一根木材。横屏用左摇杆移动、在右边拖动视角，电脑用 WASD 和鼠标拖动，左右方向键也可以转向。
-2. 靠近林口的车，按 E 装木，再按 E 上车。加速后留意护林熊，跑远或绕树躲藏，空格可弹开近身的熊。车辆走北货桥或南浅滩。徒步可以走中吊桥，也可以直接从河岸涉水，进入深水会减速。遇到土坡减速，冲撞可能掉货。
-3. 摆脱追兵后在东岸圆形收木场按 E 交货。按完整度折算金币，每趟结算赠券。停车下车，五家商店都能直接从正门走进空房间。门前或室内按 E 购物。可用赠券或交一根木材在抽奖铺领奖。R 回家，保留已购装备与金币。进度只在本次打开期间有效。
+1. 从木屋正门向东北走到白桦林。电脑用 WASD 移动，拖动鼠标转向，横屏触控用左摇杆移动、在右侧滑动转向。靠近任意树干，按 E、F、鼠标左键或点「挥」。初始园艺剪挥三下，树倒后自动扛木。按 G 放下，按 E 捡回。
+2. 连续砍树会累积噪声，停手片刻可以降噪。警报响起才会有熊从远处赶来。绕树断开视线，或等它脚下出现红圈，按 F、左键或点「挥」反击。提前出手可以把它打退，蓄力时命中能直接赶走它。空格或牛仔招式也能弹开近身的熊。
+3. 回到林口小卡车旁，按 E 装木，再按 E 上车。空车不会主动招熊。若本趟响过警报，载货开车会引来追兵。沿金色标记和反光桩过弯。遇到扑车可加速转弯或近身反击，过河就能摆脱追兵。
+4. 北货桥和南浅滩都能通车，中吊桥只供步行。徒步也能直接从河岸涉水，深水会减速。草地抄近道会减速。陡坡要松油门，高速碰撞和连续颠簸可能掉货。抵达东岸圆形收木场按 E 交货，按完整度结算金币，每单送一张奖券。
+5. 停车按 E 下车，五家店铺可从正门进入，在门前或室内按 E 购买。抽奖铺可以用赠券或交一根木材领奖。按 R 回家，保留本次打开期间的装备与金币。
 
-当前为单人原型。没有联机、持久存档或完整角色动画。蜂窝只追击中它的那一方，能把追来的熊引到窝旁。请优先反馈找树、装车、追逐和卖木时卡住的位置。
+当前是单人试玩版，尚未接入联机和持久存档。353 棵树均可砍伐，六处蜂窝会放出蜜蜂追击打到蜂窝的人或熊。请优先反馈转弯时看不清的路段、掉货位置和反击手感。
 
 ## 声音
 
@@ -23,7 +25,7 @@
 ## 模型怎么换
 
 - Three.js 负责载入和绘制。Blender 的 [场景布局](scene/valley.glb) 提供场景锚点和部分基础模型。[房屋和桥梁](play/carpentry.js)、[草垛和木桩](play/roadside.js)、[熊洞](play/den.js)、[河床和石子](play/riverbed.js)、[河面和天空](play/weather.js) 在运行时生成。进入场景后，[树木](play/forest.js)、[护林熊](play/bears.js)、[载具与工具](play/props.js) 和 [地表、草丛和光照](play/valley.js) 由代码生成。只看 Blender 文件会缺少这部分效果。
-- GLB 是二进制 glTF 文件。可以先用 Blender 或 Tripo 导出一只熊，再用项目里的 GLTFLoader 读入，对齐脚底原点、尺寸与正面 +Z。保持每只熊各自的动画状态，给根节点接上 `userData.animate(秒数, 是否行走, 剩余眩晕秒数)`。有动作片段的用 AnimationMixer 播放，静态模型要补绑骨和跑步动作。追逐和听觉由 [单人逻辑](play/sim.js) 处理。[地图碰撞](play/collision.js) 使用分区查询，移动时沿途检测。庭院、商店和桥梁用分段轮廓，岩壁与熊洞使用模型轮廓。零散小碎石和草丛可通行。
+- GLB 是二进制 glTF 文件。可以先用 Blender 或 Tripo 导出一只熊，再用项目里的 GLTFLoader 读入，对齐脚底原点、尺寸与正面 +Z。保持每只熊各自的动画状态，给根节点接上 `userData.animate(秒数, 是否行走, 剩余眩晕秒数)`。有动作片段的用 AnimationMixer 播放，静态模型要补绑骨和跑步动作。[追击与反击](play/pursuit.js) 和 [运木导航](play/routes.js) 接入 [单人逻辑](play/sim.js)。[地图碰撞](play/collision.js) 使用分区查询，移动时沿途检测。庭院、商店和桥梁用分段轮廓，岩壁与熊洞使用模型轮廓。零散小碎石和草丛可通行。
 - [离线打包](tools/bundle.mjs) 从开发入口追踪模块，跳过运行时会替换的部分 GLB 网格。替换资源后请检查剔除规则，重新测试横屏视角、帧率与包体。队友的独立树木文件和 Tripo 试制模型目前都不随包加载。
 
 ![响木谷关卡平面图](design/map.png)
@@ -33,7 +35,7 @@
 开发入口 `index.html` 使用浏览器模块，需要通过 HTTP 加载。在仓库根目录运行 `python -m http.server 8173 --bind 127.0.0.1`，访问 [本地试玩](http://127.0.0.1:8173/)。浏览器需支持 WebGL 2。部署静态站点时可使用发行包中的 `TimberValley.zip`。
 
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js)
-- 运行 `node --test play/sim.test.mjs play/journey.test.mjs play/collision.test.mjs play/audio.test.mjs play/art.test.mjs scene/logic/timber.test.mjs` 和 `python -X utf8 design/check_layout.py`。
+- 运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 和 `python -X utf8 design/check_layout.py`。
 - 打包需 Node.js 18 以上和 npm，首次运行会在 `.work/packdeps` 安装 esbuild。执行 `python -X utf8 tools/package.py`，会更新根目录的 `TimberValley.html`，并把同一份 HTML 和静态 ZIP 输出到 `.work/dist/`。依赖的 Three.js 随包附带 [MIT 许可](play/vendor/LICENSE)。素材工作文件和队友的独立资产不放入发布包。
 
 ## 交付核对

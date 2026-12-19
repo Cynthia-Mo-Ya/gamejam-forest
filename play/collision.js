@@ -1,3 +1,4 @@
+import {freight} from './routes.js';
 // Horizontal footprints in map metres. Only hard, body-height surfaces go
 // into the grid. A clear lane, bridge deck or cave floor has no solid volume.
 import {surface,entrances,riverX} from './travel.js';
@@ -71,7 +72,7 @@ function buildings(layout,add){
 }
 
 export function collisionMap(layout,standing,state){
-  const cells=new Map();
+  const cells=new Map(),roads=freight(layout);
   // All dynamic probes have radius <=1.03 m. Expand cell assignment once
   // so every query looks up just the bucket containing the probe centre.
   function insert(s,x0,y0,x1,y1){
@@ -124,11 +125,11 @@ export function collisionMap(layout,standing,state){
   const hit={depth:0,nx:0,ny:0,label:''};
   const car=segment(0,0,0,0,0,'Truck'),animal=segment(0,0,0,0,.58,'Bear');
 
-  function contact(x,y,r,driver,player){
+  function contact(x,y,r,driver,player,ignoreTrees=false){
     hit.depth=0;hit.label='';
     const bucket=cells.get(floor(x/4)+floor(y/4)*128);
     if(bucket)for(const s of bucket){
-      if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(!driver&&s.label==='NoParking'))continue;
+      if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(ignoreTrees&&s.tree)||(!driver&&s.label==='NoParking'))continue;
       if(s.edges)polygonContact(hit,x,y,r,s);
       else lineContact(hit,x,y,r,s);
     }
@@ -139,11 +140,17 @@ export function collisionMap(layout,standing,state){
       car.inv=1/(hi-lo)**2;car.r=radius;
       lineContact(hit,x,y,r,car);
       for(const bear of state.bears){
+        if(bear.visible===false)continue;
         animal.ax=bear.x;animal.ay=bear.y;
         lineContact(hit,x,y,r,animal);
       }
     }
     return hit.depth>1e-5?hit:null;
+  }
+  function bearBlocked(x,y,ignoreTrees=false){
+    if(x<1||x>width-1||y<1||y>height-1)return true;
+    if(abs(x-riverX(layout,y))<6.8&&!roads.crossing(y,false))return true;
+    return !!contact(x,y,.49,false,false,ignoreTrees);
   }
   function canStand(x,y){
     return x>=1&&x<=width-1&&y>=1&&y<=height-1&&!contact(x,y,foot,false,true);
@@ -179,7 +186,7 @@ export function collisionMap(layout,standing,state){
     for(let i=0;i<=intervals;i++){
       const d=lo+(hi-lo)*i/intervals,px=x+c*d,py=y+v*d;
       if(px<1||px>width-1||py<1||py>height-1)return false;
-      if(abs(py-51)>3&&abs(py-101)>4&&abs(px-riverX(layout,py))<6.8)return false;
+      if(abs(px-riverX(layout,py))<6.8&&!roads.crossing(py,true))return false;
       if(contact(px,py,r,true,false))return false;
     }
     return true;
@@ -197,5 +204,5 @@ export function collisionMap(layout,standing,state){
     }
     return true;
   }
-  return {walk,drive,canStand,canDrive,truckAccess,obstructed};
+  return {walk,drive,canStand,canDrive,truckAccess,obstructed,bearBlocked};
 }

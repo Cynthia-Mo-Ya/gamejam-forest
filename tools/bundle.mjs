@@ -19,7 +19,7 @@ if (animations.length) throw Error('Offline scene must be static');
 
 // Only omit geometry that valley.js and forest.js replace at startup. Preserve
 // the original nodes, including parents of hives, and all local transforms.
-const replaced = /^(Tree_|Grove_|Understory|Grass_|Flowers_|Wildflowers|Terrain_Valley$)/;
+const replaced = /^(Tree_|Grove_|Understory|Grass_|Flowers_|Wildflowers|Roads_Outer$|Foliage_Hedges$|Terrain_Valley$)/;
 const chunks = [];
 let offset = 0, material;
 function store(attribute) {

@@ -158,6 +158,16 @@ def main():
     expected = {"Ranger1": "ranger", "Heavy1": "heavy", "Brush1": "brush", "River1": "river"}
     assert len(bears) == 4 and {bear["id"]: bear["kind"] for bear in bears} == expected, "四只护林熊或种类异常"
     assert all(0 <= bear["x"] <= data["width"] and 0 <= bear["y"] <= data["height"] for bear in bears), "护林熊坐标异常"
+    # Long-pursuit extension keeps the west forest intact while moving the river
+    # town east. These checks catch accidental regression to the short map.
+    assert (data["width"], data["height"]) == (352, 128), "长追逐地图尺寸异常"
+    expected_nodes = {"U": (294, 51), "M": (288, 72), "S": (285, 101), "G": (311, 94), "T": (314, 72)}
+    assert all(nodes[key] == value for key, value in expected_nodes.items()), "东岸节点平移异常"
+    assert all(nodes[key] == value for key, value in {"H": (27, 95), "N": (126, 51), "Q": (120, 72), "W": (65, 100), "J": (99, 101)}.items()), "西岸节点被移动"
+    assert data["crossings_width_length_name"] == {"U": [14, 22, "北货桥"], "M": [7, 22, "中吊桥"], "S": [16, 22, "南浅滩"]}, "桥面规格异常"
+    assert len(data["trees"]) == 353, "树位数量异常"
+    assert all(2 <= tree["x"] <= data["width"] - 2 and 2 <= tree["y"] <= data["height"] - 2 for tree in data["trees"]), "树位越出2米边界"
+    assert all(distance((a["x"], a["y"]), (b["x"], b["y"])) > 2.7 for i, a in enumerate(data["trees"]) for b in data["trees"][i + 1:]), "树间距不足2.7米"
 
     for key, edge in edges.items():
         path = [tuple(point) for point in edge["path"]]
@@ -170,6 +180,14 @@ def main():
         s = route["nodes"]
         m = sum(dict(net[a])[b] for a, b in zip(s, s[1:]))
         assert abs(m - route["m"]) < 0.01
+    assert data["example_routes"]["北装车点到镇"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 22, "北线追逐时间不足22秒"
+    assert data["example_routes"]["南装车点到镇"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
+    assert all(y == 72 for _, y in edges["QM"]["path"]), "东林口至中吊桥必须直走"
+    north_path = edges["NU"]["path"]
+    assert min(y for _, y in north_path) <= 22.1 and max(abs(a[0] - b[0]) for a, b in zip(north_path, north_path[1:])) <= 6.5, "北线S弯采样或高度异常"
+    south_path = edges["JS"]["path"]
+    south_middle = [y for x, y in south_path if x >= 118]
+    assert 84.5 <= min(south_middle) and max(south_middle) <= 113.5 and south_path[-1] == [285, 101], "南线蜿蜒范围异常"
 
     ground = grid_reach(data, {key: nodes[key] for key in "ENQJBCPRD"})
     assert all(math.isfinite(value) for value in ground.values()), f"林内无路不连通 {ground}"

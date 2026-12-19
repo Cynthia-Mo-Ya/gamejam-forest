@@ -1,12 +1,12 @@
 import * as T from './vendor/three.module.min.js';
-import {riverX,riverBed,waterLevel,smooth} from './travel.js';
+import {riverX,riverBed,waterLevel,smooth,crossings} from './travel.js';
 
 const {cos,sin,PI,abs,min,max}=Math;
 const rng=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 
 // The GLB combines all the old ellipsoids, water and whitecaps into one mesh.
 // Weld just the exposed peaks to recover each original stone's x/z and height.
-export function riverStones(model){
+export function riverStones(model,layout){
   if(!model)return [];
   const {index,attributes:{position:p}}=model.geometry;
   const peaks=new Map(),other=new Set(),stones=[];
@@ -20,29 +20,50 @@ export function riverStones(model){
       else peaks.set(key(i),i);
     }
   }
-  const rand=rng(131);
+  const rand=rng(131),offset=rng(885);
+  const {U,M,S}=crossings(layout);
   for(const [id,i] of peaks){
     if(other.has(id))continue;
-    const x=p.getX(i)+model.position.x+96,y=p.getZ(i)+model.position.z+64;
-    const ford=abs(y-101)<5,top=p.getY(i)+model.position.y;
+    let x=p.getX(i)+model.position.x+96,y=p.getZ(i)+model.position.z+64;
+    const ford=abs(y-S.y)<5,top=p.getY(i)+model.position.y;
     const radius=ford?.32+.24*rand():(top+.73)/.43;
     const angle=(rand()-.5)*(ford?1.08:2.8);
+    // The baked rows still mark the narrow ford. Preserve their position
+    // across the stream as we move them out of the wider wheel path, leaving
+    // clearance for the largest vehicle even along the channel's edge.
+    for(const span of [U,M,S]){
+      const clearance=span.halfWidth+radius+(span===S?1.22:.38);
+      if(abs(y-span.y)>=clearance)continue;
+      const ny=span.y+Math.sign(y-span.y)*(clearance+offset()*(ford?1.54:2.1));
+      if(layout)x+=riverX(layout,ny)-riverX(layout,y);
+      y=ny;
+    }
     stones.push({x,y,angle,rx:radius,rz:radius*(.57+.28*rand()),ford,
       top:ford?waterLevel+.14+.23*rand():top});
   }
   return stones;
 }
 
+// Keep detailed sampling local to the river, regardless of valley width.
+// These same bounds map terrain shadows and the water's surface ripples.
+export function riverBounds(layout){
+  const xs=layout.river_axis.map(point=>point[0]);
+  return [Math.floor(min(...xs))-10,Math.ceil(max(...xs))+10];
+}
+export function rowStep(y,mobile){
+  return mobile&&(y<89||y>=113)?1:.5;
+}
+
 // Bake a shoreline mask once, shared by all stones. Red darkens the contact
 // on the riverbed, green ripples where a rock sticks through the surface.
-function shoreMask(stones,mobile){
+function shoreMask(stones,mobile,left,width,height){
   const w=mobile?256:512,h=w*4,bytes=new Uint8Array(w*h*2);
   for(const {x,y,rx,rz,angle,top} of stones){
-    const cx=(x-108)*w/40,cy=y*h/128;
-    const bound=Math.ceil(max(rx,rz)*1.68*h/128+1),c=cos(angle),s=sin(angle);
+    const cx=(x-left)*w/width,cy=y*h/height;
+    const bound=Math.ceil(max(rx,rz)*1.68*max(w/width,h/height)+1),c=cos(angle),s=sin(angle);
     for(let v=max(0,Math.floor(cy-bound));v<min(h,cy+bound);v++){
       for(let u=max(0,Math.floor(cx-bound));u<min(w,cx+bound);u++){
-        const dx=(u+.5-cx)*40/w,dz=(v+.5-cy)*128/h;
+        const dx=(u+.5-cx)*width/w,dz=(v+.5-cy)*height/h;
         const a=(dx*c+dz*s)/rx,b=(dz*c-dx*s)/rz;
         const d=Math.sqrt(a*a+b*b),i=2*(u+w*v);
         bytes[i]=max(bytes[i],255*(1-smooth((d-.61)/.98)));
@@ -57,15 +78,15 @@ function shoreMask(stones,mobile){
 }
 
 export function riverbed(scene,layout,grain,mobile){
-  const banks=layout.stones??[],rand=rng(377);
+  const banks=layout.stones??[],rand=rng(377),{S}=crossings(layout);
   const stones=[...banks],positions=[],colors=[],indices=[];
   // Match the diagonals of the triangulated terrain, including touch's
   // coarser north/south sampling. Small gravel hugs the slope at every vertex.
-  const sample=(x,y)=>riverBed(abs(x-riverX(layout,y)),y);
+  const sample=(x,y)=>riverBed(abs(x-riverX(layout,y)),y,layout);
   function bed(x,y){
-    const dz=mobile&&(y<89||y>=112.5)?1:.5;
+    const dz=rowStep(y,mobile);
     const x0=Math.floor(x*2)*.5;
-    const y0=dz===1&&y>=112.5?Math.floor(y-.5)+.5:Math.floor(y/dz)*dz;
+    const y0=Math.floor(y/dz)*dz;
     const u=(x-x0)*2,v=(y-y0)/dz;
     const e=sample(x0+.5,y0),s=sample(x0,y0+dz);
     return u+v<1 ? sample(x0,y0)*(1-u-v)+e*u+s*v:
@@ -74,7 +95,8 @@ export function riverbed(scene,layout,grain,mobile){
   // Secondary cobbles gather around the original outcrops and in broken
   // patches on the bottom. The ford's centre stays flat for wheels.
   function gravel(x,y,r){
-    if(y<.2||y>127.8||abs(x-riverX(layout,y))>7.75)return;
+    if(y<.2||y>layout.height-.2||abs(x-riverX(layout,y))>7.75)return;
+    if(abs(y-S.y)<S.halfWidth+.3)r=min(.10,r*.44);
     const floor=bed(x,y),top=floor+r*(.47+.31*rand());
     stones.push({x,y,rx:r,rz:r*(.59+.34*rand()),angle:rand()*PI,top,small:true});
   }
@@ -85,13 +107,15 @@ export function riverbed(scene,layout,grain,mobile){
     }
   }
   for(let k=0;k<175;k++){
-    const z=rand()*128,x=riverX(layout,z)+(rand()-.5)*13.6;
+    const z=rand()*layout.height,x=riverX(layout,z)+(rand()-.5)*13.6;
     for(let i=0;i<7;i++)gravel(x+(rand()-.5)*1.9,z+(rand()-.5)*2.33,
-      (.049+rand()**2*.208)*(abs(z-101)<4?.44:1));
+      .049+rand()**2*.208);
   }
-  const mask=shoreMask(stones,mobile);
-  const clock={value:0};
-  const uniforms={riverTime:clock,shore:{value:mask},grain:{value:grain}};
+  const [left,right]=riverBounds(layout);
+  const mask=shoreMask(stones,mobile,left,right-left,layout.height);
+  const uniforms={riverTime:{value:0},shore:{value:mask},grain:{value:grain},
+    shoreRect:{value:new T.Vector3(left,right-left,layout.height)},
+    shallow:{value:new T.Vector2(S.y,S.halfWidth)}};
   const palette=[0x9f8975,0x84786c,0x728181,0xc7ae8c,0x696973,0x988470,0x857366,0xbc8054];
   const tone=new T.Color();
   const randShape=rng(205);
@@ -107,7 +131,7 @@ export function riverbed(scene,layout,grain,mobile){
     const skew=rand()*.33-.17,lean=rand()*.24-.12,slope=rand()*.34-.17;
     // Deep-water outcrops flare towards the riverbed. Keep the upper
     // outline intact so the waterline still matches the collision hull.
-    const flare=small||b.ford?0:min(1.28,max(0,(top-bottom)/rx-1.19)*.65);
+    const flare=small?0:min(1.28,max(0,(top-bottom)/rx-1.19)*.65);
     const power=.60+.33*rand();
     const shape=v=>Math.sign(v)*Math.pow(abs(v),power);
     const profile=Array.from({length:n},(_,j)=>{

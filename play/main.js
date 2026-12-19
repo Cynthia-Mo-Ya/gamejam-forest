@@ -1,7 +1,6 @@
 import {loadAssets} from './assets.js';
-import {makeWorld,surface} from './world.js';
+import {makeWorld} from './world.js';
 import {riverStones} from './riverbed.js';
-import {buriedTrees} from './cliffs.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
 import {createMarket} from './market.js';
@@ -9,8 +8,7 @@ import {createAudio} from './audio.js';
 const canvas=document.querySelector('#view');
 async function start(){
   const {layout,model}=await loadAssets();
-  layout.stones=riverStones(model.getObjectByName("River_Water"));
-  layout.buried=buriedTrees(layout,(x,y)=>surface(layout,x,y));
+  layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const audio=createAudio(layout);
   const hud=createHud(canvas,layout,audio.enable),sim=createSim(layout,audio.cue),s=sim.state;
   const openMarket=createMarket(s,layout,audio.cue);

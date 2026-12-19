@@ -31,7 +31,7 @@ test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
 });
 
 test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥面不溅水',()=>{
-  for(const [x,y,wading,prefix] of [[22,95,0,'wood'],[128,72,0,'wood'],[70,15,0,'stone'],[125,92,.86,'wet'],[62,100,0,'dirt'],[70,38,0,'grass']]){
+  for(const [x,y,wading,prefix] of [[22,95,0,'wood'],[288,72,0,'wood'],[70,15,0,'stone'],[285,92,.86,'wet'],[62,100,0,'dirt'],[70,38,0,'grass']]){
     const {s,ones,frame}=probe();
     Object.assign(s,{x,y,wading});
     frame(0,1);
@@ -64,7 +64,7 @@ test('六类载具有对应的行驶声，卡车加速提升转速，离开驾�
   for(const [ride,key] of ['','roll','chain','electric','chain','engine','diesel'].entries()){
     if(!ride)continue;
     const {s,loops,frame}=probe();
-    Object.assign(s,{driving:true,ride,x:125,y:101});
+    Object.assign(s,{driving:true,ride,x:285,y:101});
     for(let k=0;k<15;k++)frame(0);
     const idle=loops.find(a=>a[0]===key);
     loops.length=0;

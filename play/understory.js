@@ -118,8 +118,9 @@ export function understory(scene,layout,sample,mobile){
     for(let i=1;i<sides-1;i++)indices.push(rim,rim+i+1,rim+i);
   }
   const patches=[];
-  for(let i=0;i<(mobile?2400:4250);i++){
-    const x=rand()*192,z=rand()*128;
+  const attempts=Math.ceil(layout.width*layout.height*(mobile?.098:.173));
+  for(let i=0;i<attempts;i++){
+    const x=rand()*layout.width,z=rand()*layout.height;
     const f=sample(x,z);
     if(f.y<-.64||f.edge>1.1||f.edge<-.85||f.root<.72)continue;
     const start=indices.length,center=new T.Vector3(x-95.75,f.y,z-63.74);
@@ -148,7 +149,8 @@ export function understory(scene,layout,sample,mobile){
       frustum.setFromProjectionMatrix(view.multiply(o.matrixWorld));
       let changed=false;
       for(const p of patches){
-        const visible=frustum.intersectsSphere(p.sphere);
+        const visible=camera.position.distanceToSquared(p.sphere.center)<(mobile?34:54)**2&&
+          frustum.intersectsSphere(p.sphere);
         if(p.visible!==visible){changed=true;p.visible=visible}
       }
       if(!changed)return;

@@ -82,11 +82,16 @@ export function makeWorld(canvas,layout,model,s){
     }
     obj.add(batchRigid(bear,moving));scene.add(obj);return obj;
   });
+  const telegraphs=units.map(()=>{
+    const m=new T.Mesh(new T.RingGeometry(.91,1,48),new T.MeshBasicMaterial({color:0xff5430,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
+    m.rotation.x=-PI/2;scene.add(m);return m;
+  });
+  const weapon=new T.Group();people.add(weapon);weapon.position.set(-.44,.95,.22);
   const light=sunlitValley(scene,layout,names,g,renderer);
   firewood(scene,names.Home_Firewood,log());
   const updateBuildings=dressBuildings(scene,layout,names,g);
   const updateRoadside=roadside(scene,layout,names,g);
-  const {trees,update,prepareForest}=plantForest(scene,layout,names,g,layout.buried);
+  const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
   const bees=s.bees.map(b=>names['Bees_'+String(b.index).padStart(3,'0')]);
   const beeHome=bees.map(o=>o.position.clone());
   const coinMat=new T.MeshBasicMaterial({color:0xffcf4d});
@@ -108,7 +113,7 @@ export function makeWorld(canvas,layout,model,s){
   const trunks=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
   return function draw(dt,controls,t,preview=false){
-    if(oldTool!==s.axe){oldTool=s.axe;base.clear();base.add(batchRigid(tool(s.axe)));base.scale.setScalar(s.axe===1?.44:.69);
+    if(oldTool!==s.axe){oldTool=s.axe;weapon.clear();weapon.add(batchRigid(tool(s.axe)));base.clear();base.add(batchRigid(tool(s.axe)));base.scale.setScalar(s.axe===1?.44:.69);
       base.children[0].traverse(o=>{o.castShadow=false});
       const hand=block(base,0xd78350,.018,-.064,.064,.213,.20,.15);hand.rotation.z=-.15;
       block(base,0x255c4d,.035,-.24,.085,.21,.24,.20);
@@ -150,8 +155,9 @@ export function makeWorld(canvas,layout,model,s){
     spare.forEach((m,i)=>m.visible=i<s.drops.length);
     update(preview?{x:34,y:88,trees:s.trees}:s,camera,t);
     trees.forEach((o,i)=>{
-      if(!o||!s.trees[i].grove)return;
+      if(!o)return;
       const tree=s.trees[i];
+      if(!tree.hits&&!tree.cut&&!trunks[i]&&!hitCounts[i])return;
       if(tree.hits!==(hitCounts[i]||0)){
         if(tree.hits)chips.trigger(o.position,tree,s);
         hitCounts[i]=tree.hits;
@@ -173,17 +179,22 @@ export function makeWorld(canvas,layout,model,s){
         trunks[i].visible=hypot(s.x-tree.x,s.y-tree.y)<58;
       }else{
         if(trunks[i]){o.position.copy(trunks[i].position);scene.remove(trunks[i]);trunks[i]=null}
-        if(s.swing&&tree.hits&&hypot(tree.x-s.x,tree.y-s.y)<3)o.rotation.z=sin(s.swing*24)*.037;
+        if(s.swing&&s.swingTree===i)o.rotation.z=sin(s.swing*24)*.037;
       }
     });
     chips.update(dt);
     units.forEach((o,i)=>{
-      const b=s.bears[i];spawn(o,b.x,b.y,-.035);
-      spawn(shadows[i+2],b.x,b.y,.07);
-      o.visible=hypot(s.x-b.x,s.y-b.y)<64;
-      if(o.visible)o.children[0].userData.animate(t+i*.67,b.chasing||b.walking,b.stun);
-      o.rotation.y=b.chasing||b.walking?PI/2-b.yaw:[.21,-.46,-.3,.68][i];
-      o.rotation.z=b.stun?.6:b.chasing?.10*sin(t*10):.017*sin(t*1.8+i);
+      const b=s.bears[i],warning=telegraphs[i];
+      o.visible=shadows[i+2].visible=b.visible&&hypot(s.x-b.x,s.y-b.y)<64;
+      warning.visible=o.visible&&b.windup>0;
+      if(!o.visible)return;
+      spawn(o,b.x,b.y,-.035);spawn(shadows[i+2],b.x,b.y,.07);
+      if(warning.visible){
+        spawn(warning,b.x,b.y,.18);warning.scale.setScalar(3.5-.46*b.windup);
+      }
+      o.children[0].userData.animate(t+i*.67,b.walking,b.stun);
+      const rear=b.windup||b.howl;
+      o.rotation.set(rear?-.36:b.hit?-.49:0,PI/2-b.yaw,b.stun?.65:b.walking?.09*sin(t*11):.021*sin(t*2+i),'YXZ');
     });
     bees.forEach((o,i)=>{
       const b=s.bees[i];o.visible=b.active||!s.trees[b.index].cut;
@@ -196,6 +207,7 @@ export function makeWorld(canvas,layout,model,s){
     }
     // Chase alone never moves the camera. Only a successful repel has
     // a short, eased pullback; the same simulation still drives every ride.
+    const striking=s.strikeYaw!==null&&s.swing>0;
     const third=s.repelTime>0;
     const cockpit=s.driving&&oldRide>=5;
     const reveal=third?smooth(s.repelTime/.31)*smooth((.72-s.repelTime)/.17):0;
@@ -205,7 +217,7 @@ export function makeWorld(canvas,layout,model,s){
     if(far<.004)far=0;
     const z=g(s.x,s.y),dx=s.x-96,dz=s.y-64;
     people.visible=far>.23&&(!s.driving||oldRide<5);
-    people.position.set(dx,z+.05+Math.abs(bob)*.12,dz);people.rotation.y=PI/2-s.yaw;
+    people.position.set(dx,z+.05+Math.abs(bob)*.12,dz);people.rotation.y=PI/2-(striking?s.strikeYaw:s.yaw);
     if(s.driving){
       const seat=cart.userData.seat||[0,.9,0];
       people.position.set(...seat);cart.localToWorld(people.position);people.position.y-=.64;
@@ -220,6 +232,19 @@ export function makeWorld(canvas,layout,model,s){
     held.visible=Boolean(s.carrying)&&people.visible;held.position.copy(people.position);held.position.y+=2.2;held.rotation.y=-s.yaw+PI/2;
     ghost.visible=!!s.carrying&&!third&&!s.driving;
     const swing=sin(Math.min(1,(s.swing||0)/.32)*PI);
+    if(striking&&s.driving){
+      if(weapon.parent!==scene)scene.add(weapon);
+      weapon.position.set(dx,z+1.5,dz);
+      weapon.rotation.set(.5+swing*.8,PI/2-s.strikeYaw,-.6+swing,'YXZ');
+      weapon.translateZ(1.55+1.2*swing);
+    }else{
+      if(weapon.parent!==people)people.add(weapon);
+      weapon.position.set(-.44,.95,.22);
+      weapon.rotation.set(.28+1.32*swing,PI-.92*swing,-.5+.95*swing,'XYZ');
+    }
+    weapon.visible=(!s.driving&&!s.carrying)||striking;
+    weapon.scale.setScalar(.9+.36*swing);
+    weapon.children[0].userData.swing?.(swing);
     base.children[0].userData.swing?.(swing);
     base.visible=!third&&!s.carrying&&!s.driving;
     base.position.set(Math.min(.49,camera.aspect*.337)-.255*swing,-.343+.126*swing+bob*.016,-.684-.16*swing);
@@ -233,7 +258,7 @@ export function makeWorld(canvas,layout,model,s){
     if(far>.01){
       // Fade nearby trees out of the tilted tracking camera's sight line.
       trees.forEach((o,i)=>{
-        if(!o||!s.trees[i].grove||s.trees[i].cut)return;
+        if(!o||s.trees[i].cut)return;
         const q=out.copy(o.position).sub(people.position),along=-q.x*c-q.z*v;
         if(along>0&&along<back+2&&Math.abs(q.x*v-q.z*c)<2.15)o.visible=false;
       });

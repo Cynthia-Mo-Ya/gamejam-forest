@@ -6,6 +6,7 @@ const surfaces=new Map();
 const colors={
   birch:['#f1dfbd','#ffdc91','#d58d4a','#8a5427'],
   pine:['#925736','#ffcf81','#ce7438','#753e20'],
+  oak:['#985732','#eec383','#aa612f','#643519'],
   maple:['#92492a','#f3b668','#ad4e2b','#532615']
 };
 function noise(seed){

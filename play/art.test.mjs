@@ -17,8 +17,12 @@ const height = (x,y) => surface(layout,x,y);
 test("草坡与草叶使用几何和顶点色，前中远景逐级简化", () => {
   const scene = new T.Scene();
   const base = new T.Mesh();
+  base.position.x=layout.width/2-96; // Blender exports the new centre as a node offset.
   const light = sunlitValley(scene, layout, {Terrain_Valley:base}, height,
     {shadowMap:{}, domElement:{clientWidth:900}});
+  base.geometry.computeBoundingBox();
+  assert.equal(base.geometry.boundingBox.min.x+base.position.x,-96);
+  assert.equal(base.geometry.boundingBox.max.x+base.position.x,layout.width-96);
   const camera = new T.PerspectiveCamera();
   camera.position.set(-56, 1.75, 16);
   light(camera, {x:40,y:80,yaw:0}, .4);
@@ -34,10 +38,12 @@ test("草坡与草叶使用几何和顶点色，前中远景逐级简化", () =>
   assert.ok(grass.every(o => o.isInstancedMesh && o.count>0 && o.instanceColor));
 });
 
-test("整片树林能生成，近景树干朝上且树冠不挡站立视角", () => {
+test("整片树林均有砍伐代理；外圈维持实例化并可同步倒下/移除", () => {
   const scene = new T.Scene();
-  const {trees} = plantForest(scene,layout,{},height);
-  const harvest = trees.filter(Boolean);
+  const {trees,update,prepareForest} = plantForest(scene,layout,{},height);
+  assert.equal(trees.length,layout.trees.length);
+  assert.ok(trees.every(Boolean));
+  const harvest = trees.filter(tree=>tree.userData.grove);
   assert.equal(harvest.length,70);
   for (const {userData:tree} of harvest) {
     const [trunk,crown] = tree.near.children;
@@ -45,6 +51,17 @@ test("整片树林能生成，近景树干朝上且树冠不挡站立视角", ()
     assert.ok(trunk.geometry.boundingBox.max.y>3);
     assert.ok((crown.geometry.boundingBox.min.y+crown.position.y)*tree.near.scale.y>2.67);
   }
+  const exterior=trees.find(tree=>!tree.userData.grove);
+  assert.ok(exterior);
+  const instances=[]; scene.traverse(o=>{if(o.isInstancedMesh)instances.push(o)});
+  assert.equal(instances.reduce((sum,o)=>sum+o.count,0),layout.trees.length*2);
+  // No duplicate mesh per outer tree: only empty gameplay proxies plus batched draw meshes.
+  assert.equal(exterior.children.length,0);
+  const camera=new T.PerspectiveCamera(); camera.position.copy(exterior.position);
+  update({trees:layout.trees.map(tree=>({...tree,cut:false}))},camera,1);
+  exterior.rotation.z=1.5;prepareForest();
+  exterior.visible=false;prepareForest();
+  assert.equal(instances.reduce((sum,o)=>sum+o.count,0),(trees.length-1)*2);
 });
 
 test("四种护林熊和开局剪刀能逐帧播放动作", () => {
@@ -66,15 +83,14 @@ test("四种护林熊和开局剪刀能逐帧播放动作", () => {
   assert.equal(poses[0],poses[2]);
 });
 
-test("剔除穿山装饰树，保留所有可砍树、蜂窝及树根切面",()=>{
+test("岩壁避开全部树木，保留可砍树、蜂窝及树根切面",()=>{
   const scene=new T.Scene(),buried=buriedTrees(layout,height);
-  assert.equal(buried.size,95);
-  assert.ok([...buried].every(i=>!layout.trees[i].grove));
-  const sim=createSim({...layout,buried});
+  assert.equal(buried.size,0);
+  const sim=createSim(layout);
   assert.equal(sim.state.bees.length,6);
-  const {trees}=plantForest(scene,layout,{},height,buried);
-  assert.equal(trees.filter(Boolean).length,70);
-  assert.equal(scene.children.filter(o=>o.isInstancedMesh).reduce((n,o)=>n+o.count,0),2*(trees.length-buried.size));
+  const {trees}=plantForest(scene,layout,{},height);
+  assert.equal(trees.filter(Boolean).length,353);
+  assert.equal(scene.children.filter(o=>o.isInstancedMesh).reduce((n,o)=>n+o.count,0),2*trees.length);
   trees.forEach((obj,i)=>{
     if(!obj)return;
     const near=obj.userData.near, stump=stumpFrom(sim.state.trees[i],near);

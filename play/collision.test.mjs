@@ -4,26 +4,23 @@ import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {createSim} from './sim.js';
 import {collisionMap} from './collision.js';
-import {surface,riverX} from './travel.js';
-import {buriedTrees} from './cliffs.js';
+import {riverX} from './travel.js';
 import {riverStones} from './riverbed.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const buf=readFileSync(new URL('../scene/valley.glb',import.meta.url));
 const {scene}=await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),'');
-layout.stones=riverStones(scene.getObjectByName('River_Water'));
-layout.buried=buriedTrees(layout,(x,y)=>surface(layout,x,y));
+layout.stones=riverStones(scene.getObjectByName('River_Water'),layout);
 
 function setup(){
   const sim=createSim(layout),s=sim.state;
-  const trees=s.trees.filter(t=>!layout.buried.has(t.index));
-  return {s,sim,field:collisionMap(layout,trees,s)};
+  return {s,sim,field:collisionMap(layout,s.trees,s)};
 }
 
 test('硬物挡路，树砍倒后树桩仍有碰撞，门洞保持开放',()=>{
   const {s,field}=setup();
-  const objects=[[10,95],[46,42],[67,92],[28,104.5],[150,101],[146,79],
-    [128,73.84],[134,54.54],[146.4,44.5],[39,84],[70,11.1]];
+  const objects=[[10,95],[46,42],[67,92],[28,104.5],[310,101],[306,79],
+    [288,75.54],[294,58.54],[306.4,44.5],[39,84],[70,11.1]];
   for(const p of objects)assert.ok(!field.canStand(...p),String(p));
   const tree=s.trees.find(t=>t.grove);
   assert.ok(!field.canStand(tree.x,tree.y));
@@ -76,9 +73,9 @@ test('栅栏另一侧即便有站位，也不能隔着栅栏上下车',()=>{
 
 test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
   const {s,field}=setup();
-  assert.equal(layout.stones.length,65);
+  assert.equal(layout.stones.length,66);
   for(const b of layout.stones)assert.ok(!field.canStand(b.x,b.y));
-  for(const y of [51,72,79,92,101]){
+  for(const y of [51,72,37,81,101]){
     const x=riverX(layout,y)-9;
     Object.assign(s,{x,y});
     field.walk(s,18,0);
@@ -86,7 +83,7 @@ test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
     field.walk(s,18,Math.PI);
     assert.ok(Math.abs(s.x-x)<.01);
   }
-  for(const [x,y] of [[121,51],[113,101]]){
+  for(const [x,y] of [[281,51],[273,101]]){
     Object.assign(s.truck,{x,y,yaw:0});
     assert.ok(field.drive(25,0));
     assert.ok(field.drive(-25,0));
@@ -96,8 +93,8 @@ test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
 test('隔墙不能抓人，持续受阻的熊会放弃追逐',()=>{
   const {s,sim}=setup(),bear=s.bears[0];
   Object.assign(s,{x:13.55,y:95});
-  Object.assign(bear,{x:12.31,y:95,chasing:true});
-  for(let i=0;i<22;i++)sim.step(.1);
+  Object.assign(bear,{x:12.31,y:95,visible:true,chasing:true});
+  for(let i=0;i<28;i++)sim.step(.1);
   assert.equal(s.x,13.55);
   assert.equal(bear.chasing,false);
 });

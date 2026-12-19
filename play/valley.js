@@ -1,29 +1,29 @@
 import {understory} from './understory.js';
 import {summerSky, weathering, river} from './weather.js';
-import {riverbed} from './riverbed.js';
-import {riverX,riverBed,distances} from './travel.js';
+import {riverbed,riverBounds,rowStep} from './riverbed.js';
+import {riverX,riverBed,distances,onBridge} from './travel.js';
 import {den} from './den.js';
 import {cliffs} from './cliffs.js';
 import * as T from './vendor/three.module.min.js';
 
-const {PI,sin,cos,hypot,abs,min,max}=Math;
+const {PI,sin,cos,abs,min,max}=Math;
 const tau=PI*2;
 const rnd=(seed)=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 const clamp=x=>min(1,max(0,x));
 // Local proximity for contact darkening and forest-floor clearings. Rendering
 // samples only the 3x3 neighbouring cells, never the full list of trees.
 function roots(layout){
-  const cells=new Map();
+  const cells=new Map(),stride=Math.ceil(layout.width/4)+3;
   for(const tree of layout.trees){
     const ix=tree.x>>2,iy=tree.y>>2;
     for(let a=ix-1;a<=ix+1;a++)for(let b=iy-1;b<=iy+1;b++){
-      const key=a+b*64;
+      const key=a+b*stride;
       if(!cells.has(key))cells.set(key,[]);
       cells.get(key).push(tree);
     }
   }
   return (x,y)=>{
-    const near=cells.get((x>>2)+64*(y>>2));
+    const near=cells.get((x>>2)+stride*(y>>2));
     let dist=16;
     if(near)for(const tree of near){
       const r=((tree.x-x)**2+(tree.y-y)**2)/tree.scale**2;
@@ -42,10 +42,11 @@ function field(layout,ground){
   const smooth=t=>(t=clamp(t),t*t*(3-2*t));
   return (x,y)=>{
     const d=abs(x-riverX(layout,y));
-    const town=x>142&&x<190&&y>21&&y<114;
+    const town=x>layout.nodes.T.x-12&&x<layout.width-2&&y>21&&y<114;
     const cabin=x>=13&&x<=27&&y>=89&&y<=101;
-    const bed=d<8.5?riverBed(d,y):
-      town||cabin?0:ground(x,y)-.055;
+    const deck=onBridge(x,y,layout);
+    const bed=d<8.5?riverBed(d,y,layout):
+      town||cabin||deck?0:ground(x,y)-.055;
     const wave=.25*sin(.49*x+.18*y)+.23*cos(.37*y-.15*x)+.11*sin(.86*y+.41*x)+.14*sin(1.82*x-.59*y);
     const fleck=.065*sin(x*3.52+sin(3*y))+.068*cos(4.1*y-.74*x);
     const [distance,center]=lane(x,y),edge=distance+wave*.74+fleck*2.3;
@@ -56,7 +57,7 @@ function field(layout,ground){
     const berm=smooth((d-7.4)/1.85);
     const pasture=clamp(.365+wave*.44+.16*sin(x*.11+y*.2)+fleck*.37+(y>86?.16:0)-.14*woodland);
     const body=.42+.17*sin(.71*x-.24*y)+.16*cos(.59*y+.32*x)+.1*sin(1.3*x+1.7*y)+fleck;
-    const garden=town&&x<188&&y>43&&y<104;
+    const garden=town&&x<layout.width-4&&y>43&&y<104;
     const wall=blocks.some(b=>x>b[0]-.72&&x<b[2]+.72&&y>b[1]-.72&&y<b[3]+.72);
     const height=(.04+.96*smooth((body-.09)*2.1))*smooth((edge+.26)/1.1)*berm*(1-litter*.99);
     grass.copy(shade).lerp(sun,smooth(pasture*1.77)).lerp(straw,smooth((pasture-.44)*1.95));
@@ -69,7 +70,7 @@ function field(layout,ground){
     soil.multiplyScalar((.45+.55*smooth(root/1.55))*(1-.3*litter));
     soil.multiplyScalar(1+.07*wave+fleck*.43-.29*height*verge);
     sample.y=bed;
-    sample.cover=wall||garden||d<7.75?0:height;
+    sample.cover=wall||garden||deck||d<7.75?0:height;
     if(abs(x-70)<4&&y>11&&y<23)sample.cover*=smooth((y-20)/3);
     sample.edge=edge;sample.center=center;sample.root=root;
     return sample;
@@ -120,12 +121,12 @@ function groundVisibility(mesh,nx,ny) {
   };
 }
 
-function groundMesh(terrain,sample,grain,mobile,water){
+function groundMesh(terrain,sample,grain,mobile,water,layout){
   // Keep half-metre relief at the river and over the southern ramps on phones.
-  const xs=[],ys=[];
-  for(let x=0;x<=192;x+=mobile&&(x<110||x>146)?1:.5)xs.push(x);
-  for(let y=0;y<=128;y+=mobile&&(y<89||y>112)?1:.5)ys.push(y);
-  const geo=new T.PlaneGeometry(192,128,xs.length-1,ys.length-1).rotateX(-PI/2);
+  const xs=[],ys=[],{width,height}=layout,[left,right]=riverBounds(layout);
+  for(let x=0;x<=width;x+=mobile&&(x<left||x>=right)?1:.5)xs.push(x);
+  for(let y=0;y<=height;y+=rowStep(y,mobile))ys.push(y);
+  const geo=new T.PlaneGeometry(width,height,xs.length-1,ys.length-1);
   const pos=geo.attributes.position,colors=new Float32Array(pos.count*3);
   const path=new Float32Array(pos.count*2);
   for(let i=0;i<pos.count;i++){
@@ -139,14 +140,19 @@ function groundMesh(terrain,sample,grain,mobile,water){
   geo.setAttribute('trail',new T.BufferAttribute(path,2));
   geo.deleteAttribute('uv');
   geo.computeVertexNormals();
+  // Geometry is already in world coordinates. Blender centres the base mesh
+  // at the new valley midpoint, while the game retains its original origin.
+  terrain.position.set(0,0,0);
+  terrain.geometry.dispose();
   terrain.geometry=geo;
   const m=new T.MeshLambertMaterial({vertexColors:true});
   m.customProgramCacheKey=()=> 'ochre';
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,water??{shore:{value:grain},riverTime:{value:0},grain:{value:grain}});
+    Object.assign(s.uniforms,water??{shore:{value:grain},riverTime:{value:0},grain:{value:grain},
+      shoreRect:{value:new T.Vector3(left,right-left,height)}});
     s.vertexShader='attribute vec2 trail;varying vec4 soil;varying float bedY;\n'+s.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nsoil=vec4(position.xz,trail);bedY=position.y;');
-    s.fragmentShader='uniform sampler2D grain,shore;uniform float riverTime;varying float bedY;varying vec4 soil;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader='uniform sampler2D grain,shore;uniform vec3 shoreRect;uniform float riverTime;varying float bedY;varying vec4 soil;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec2 p=soil.xy;
       vec4 a=texture2D(grain,p*.084);
@@ -161,8 +167,8 @@ function groundMesh(terrain,sample,grain,mobile,water){
       diffuseColor.rgb+=vec3(.15,.1,.07)*smoothstep(.68,.74,b.b)*smoothstep(.41,.64,a.g);
       if(bedY<-.35){
         vec2 point=p+vec2(96.,64.);
-        float pool=smoothstep(.55,1.54,-bedY);
-        float ao=texture2D(shore,(point-vec2(108.,0.))/vec2(40.,128.)).r;
+        float pool=smoothstep(.47,1.45,-bedY+.34*(a.r-.5)+.18*(b.g-.5));
+        float ao=texture2D(shore,(point-vec2(shoreRect.x,0.))/shoreRect.yz).r;
         vec2 phase=vec2(.013,.028)*riverTime;
         float u=texture2D(grain,p*.195+phase).g;
         float v=texture2D(grain,p*.137-phase.yx+vec2(.064*u,.0)).g;
@@ -231,7 +237,7 @@ function tuft(level,mobile){
   return geometry;
 }
 
-function meadow(scene,sample,mobile){
+function meadow(scene,sample,mobile,{width,height}){
   const r=rnd(511),tiers=[0,1,2].map(i=>tuft(i,mobile)),batches=[];
   const material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   const clock={value:0};
@@ -253,12 +259,12 @@ function meadow(scene,sample,mobile){
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
   };
   const size=8,side=mobile?15:19,ob=new T.Object3D(),tint=new T.Color();
-  for(let bx=0;bx<192;bx+=size)for(let by=0;by<128;by+=size){
+  for(let bx=0;bx<width;bx+=size)for(let by=0;by<height;by+=size){
     const mesh=new T.InstancedMesh(tiers[0],material,side*side);
     let n=0;
     for(let i=0;i<side;i++)for(let j=0;j<side;j++){
       const x=bx+size*(i+r())/side,y=by+size*(j+r())/side;
-      if(y>128)continue;
+      if(x>width||y>height)continue;
       const f=sample(x,y);
       if(f.cover<.09||r()>Math.min(1,.62+f.cover))continue;
       const sx=(.81+r()*.48)*(mobile?1.19:1);
@@ -315,13 +321,12 @@ export function sunlitValley(scene,layout,names,ground,renderer){
     if(/^(Building_|Bridge_|Detail_|Den_|Home_|Claw_|Vehicle_|Hive_|Market_|Road_)/.test(name))o.castShadow=true;
     o.receiveShadow=true;
   }
-  const cover=layout.buried?{...layout,trees:layout.trees.filter((_,i)=>!layout.buried.has(i))}:layout;
-  const sample=field(cover,ground);
-  const visibleGround=groundMesh(names.Terrain_Valley,sample,grain,mobile,water);
-  cliffs(scene,grain,mobile);
+  const sample=field(layout,ground);
+  const visibleGround=groundMesh(names.Terrain_Valley,sample,grain,mobile,water,layout);
+  cliffs(scene,grain,mobile,layout,names.Terrain_Valley);
   if(names.Den_Cave)den(scene,layout,names,ground,grain,mobile);
-  understory(scene,cover,sample,mobile);
-  const sway=meadow(scene,sample,mobile);
+  understory(scene,layout,sample,mobile);
+  const sway=meadow(scene,sample,mobile,layout);
   return (camera,state,t=0)=>{
     sky.position.copy(camera.position);
     const sx=Math.round((state.x-96+cos(state.yaw)*7)*2)/2;

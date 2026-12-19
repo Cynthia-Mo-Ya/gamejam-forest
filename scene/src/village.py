@@ -224,9 +224,9 @@ def _prize_shop(m, b, door):
         m.box((x0 + 1.8 + i * 2.25, y0 + 2.3, 1.1), (1.55, .55, 1.4), [RED, GOLD, TEAL, CREAM][i])
 
 
-def _water_tower(m):
+def _water_tower(m, dx=0):
     m.group("Building_WaterTower")
-    cx, cy = 159, 30
+    cx, cy = 159 + dx, 30
     for angle in (45, 135, 225, 315):
         dx, dy = cos(angle * pi / 180) * 2.6, sin(angle * pi / 180) * 2.6
         m.rod((cx + dx, cy + dy, .1), (cx + dx * .52, cy + dy * .52, 8.5), .22, INK, n=6)
@@ -250,4 +250,4 @@ def build(m, data):
     _garage(m, b["garage"], n["V"])
     _pet_shop(m, b["pets"], n["Y"])
     _prize_shop(m, b["prize"], n["Z"])
-    _water_tower(m)
+    _water_tower(m, n['T'][0] - 154)

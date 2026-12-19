@@ -7,6 +7,8 @@ export function createHud(canvas, layout, onSound) {
   const top = root.querySelector(".rg-top");
   const mission = root.querySelector(".rg-mission");
   const mini = root.querySelector(".rg-mini");
+  mini.height=Math.round(mini.width*layout.height/layout.width);
+  const alert=root.querySelector(".rg-alert");
   const center = root.querySelector(".rg-center");
   const carry = root.querySelector(".rg-carry");
   const controls = root.querySelector(".rg-controls");
@@ -15,11 +17,11 @@ export function createHud(canvas, layout, onSound) {
     coin: top.querySelector(".rg-coin"), ticket: top.querySelector(".rg-ticket"), heart: top.querySelector(".rg-heart"),
     title: mission.querySelector("strong"), distance: mission.querySelector("em"), toast: center.querySelector(".rg-toast"),
     hint: center.querySelector(".rg-hint"), cargo: carry.querySelector(".rg-cargo b"), cargoFill: carry.querySelector(".rg-cargo u"),
-    gear: carry.querySelectorAll(".rg-gear b"), cargoNote: carry.querySelector(".rg-cargo em"), action: controls.querySelector('[data-action="act"] small'), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"),
+    gear: carry.querySelectorAll(".rg-gear b"), cargoNote: carry.querySelector(".rg-cargo em"), action: controls.querySelector('[data-action="act"] small'), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"), drop: controls.querySelector('[data-action="drop"]'),
   };
-  const result = { forward: 0, right: 0, turn: 0, pitch: 0, act: false, attack: false, reset: false };
+  const result = { forward: 0, right: 0, turn: 0, pitch: 0, act: false, attack: false, strike: false, drop: false, reset: false };
   const held = new Set();
-  let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null;
+  let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
   let stick = { x: 0, y: 0 };
 
   // Keep sound outside the gesture layer and its action-button dispatcher.
@@ -70,21 +72,25 @@ export function createHud(canvas, layout, onSound) {
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
     if (event.code === "KeyE") pulse("act");
     if (event.code === "Space") pulse("attack");
+    if (event.code === "KeyF") pulse("strike");
+    if (event.code === "KeyG") pulse("drop");
     if (event.code === "KeyR") pulse("reset");
     held.add(event.code);
   });
   window.addEventListener("keyup", event => held.delete(event.code));
   canvas.addEventListener("pointerdown", event => {
     if (!live || event.pointerType === "touch") return;
-    lookId = event.pointerId; lookAt = { x: event.clientX, y: event.clientY }; canvas.setPointerCapture?.(event.pointerId);
+    lookId = event.pointerId; lookAt = { x: event.clientX, y: event.clientY }; mouseStart = lookAt; mouseMoved = false; canvas.setPointerCapture?.(event.pointerId);
   });
   canvas.addEventListener("pointermove", event => {
-    if (event.pointerId !== lookId || !lookAt) return;
-    result.turn += (event.clientX - lookAt.x) * .006;
-    result.pitch += (lookAt.y - event.clientY) * .004;
+    if (event.pointerId !== lookId || !lookAt || !mouseStart) return;
+    const dx = event.clientX - lookAt.x, dy = event.clientY - lookAt.y;
+    if (Math.hypot(event.clientX - mouseStart.x, event.clientY - mouseStart.y) > 7) mouseMoved = true;
+    result.turn += dx * .006;
+    result.pitch += -dy * .004;
     lookAt = { x: event.clientX, y: event.clientY };
   });
-  canvas.addEventListener("pointerup", event => { if (event.pointerId === lookId) lookId = null; });
+  canvas.addEventListener("pointerup", event => { if (event.pointerId === lookId) { if (!mouseMoved && event.button === 0) pulse("strike"); lookId = null; mouseStart = null; } });
   refs.stick.addEventListener("pointerdown", event => { if (live) { stickId = event.pointerId; refs.stick.setPointerCapture(event.pointerId); setStick(event); } });
   refs.stick.addEventListener("pointermove", event => { if (event.pointerId === stickId) setStick(event); });
   refs.stick.addEventListener("pointerup", event => { if (event.pointerId === stickId) { stickId = null; resetStick(); } });
@@ -111,7 +117,7 @@ export function createHud(canvas, layout, onSound) {
     });
     const dots = [["H", "#ffdc78"], ["L", "#f0ab55"], ["I", "#62b7d0"], ["V", "#77ae92"], ["Y", "#e889aa"], ["Z", "#a886d5"]];
     dots.forEach(([key, color]) => { const node = layout.nodes?.[key]; if (!node) return; const p = point(node.x, node.y); map.fillStyle = color; map.fillRect(p[0] - 3, p[1] - 3, 6, 6); });
-    (state.bears || []).forEach(bear => { const p = point(bear.x, bear.y); map.fillStyle = bear.chasing ? "#ff6655" : "#deb175"; map.beginPath(); map.arc(...p, 5, 0, Math.PI * 2); map.fill(); });
+    (state.bears || []).filter(bear => bear.visible).forEach(bear => { const p = point(bear.x, bear.y); map.fillStyle = bear.chasing ? "#ff6655" : "#deb175"; map.beginPath(); map.arc(...p, 5, 0, Math.PI * 2); map.fill(); });
     if (state.target) { const target = point(state.target.x, state.target.y); map.strokeStyle = "#ffda67"; map.lineWidth = 2; map.beginPath(); map.arc(...target, 7, 0, Math.PI * 2); map.stroke(); }
     if (state.truck) { const truck = point(state.truck.x, state.truck.y); map.fillStyle = "#ee7a39"; map.fillRect(truck[0] - 4, truck[1] - 4, 8, 8); }
     const p = point(state.driving ? state.truck?.x : state.x, state.driving ? state.truck?.y : state.y); const yaw = state.driving ? state.truck?.yaw : state.yaw;
@@ -125,7 +131,7 @@ export function createHud(canvas, layout, onSound) {
       const right = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0) + stick.x;
       result.forward = clamp(forward, -1, 1); result.right = clamp(right, -1, 1);
       result.turn += ((held.has("ArrowRight") ? 1 : 0) - (held.has("ArrowLeft") ? 1 : 0)) * .045;
-      const copy = { ...result }; result.turn = 0; result.pitch = 0; result.act = result.attack = result.reset = false; return copy;
+      const copy = { ...result }; result.turn = 0; result.pitch = 0; result.act = result.attack = result.strike = result.drop = result.reset = false; return copy;
     },
     update(state = {}) {
       refs.coin.textContent = `◎ ${Math.max(0, state.coins || 0)}`; refs.ticket.textContent = `✦ ${Math.max(0, state.tickets || 0)}`;
@@ -134,15 +140,24 @@ export function createHud(canvas, layout, onSound) {
       const tools = ["剪刀", "斧头", "手锯", "油锯", "机械臂", "能量手套"], vehicles = ["滑板", "自行车", "电驴", "三轮车", "小卡车", "半挂"];
       refs.gear[0].textContent = tools[Math.max(0, (state.axe || 1) - 1)] || tools[0];
       refs.gear[1].textContent = state.vehicleName || vehicles[Math.max(0, (state.ride || 5) - 1)] || "借用小卡车";
-      const noise = Math.round((state.noise ?? 0) * 10); refs.gear[2].textContent = "▮".repeat(clamp(noise, 0, 10)) || "·";
+      refs.gear[2].parentNode.firstChild.textContent=state.driving?"时速":"噪声";
+      refs.gear[2].textContent=state.driving?Math.round(Math.abs(state.truck.speed)*3.6)+" km/h":Math.round(state.noise*100)+"%";
       const integrity = state.carrying ? state.carrying.integrity : cargo ? Math.round(state.cargo.reduce((sum, log) => sum + (log.integrity ?? 100), 0) / cargo) : 0; refs.cargoNote.textContent = (cargo||state.carrying) ? `完整度 ${integrity}%` : "完整度 —";
       refs.action.textContent = state.action || "交互";
+      refs.drop.hidden = !(state.carrying && !state.driving);
       top.querySelector("i").textContent=1+(state.trips||0);
+      controls.querySelector('[data-action="strike"] small').textContent=state.chase?"反击":"挥工具";
       controls.querySelector('[data-action="attack"] small').textContent = ["弹开","弹开","夹击","回旋","臭气"][state.jeans||0];
       refs.title.textContent = state.target?.label || (state.driving ? "满载运送中" : "探索林间");
-      if (state.target) refs.distance.textContent = `${Math.round(Math.hypot(state.target.x - (state.x || 0), state.target.y - (state.y || 0)))} 米`;
-      const hint=state.hint || "沿路去白桦林";
-      refs.hint.textContent = touch ? hint.replace(/按 E |E /g, "点").replace("按空格弹开","点弹开").replace("空格弹熊","点弹开驱熊").replace("R 回木屋","点回家") : hint;
+      if (state.target) refs.distance.textContent = `${Math.round(state.target.remaining??Math.hypot(state.target.x - (state.x || 0), state.target.y - (state.y || 0)))} 米`;
+      const hint=state.hint||"WASD 移动 · 鼠标拖拽转向 · E 交互";
+      refs.hint.textContent=touch?hint.replace(/左键或 F |按 F |F /g,"点「挥」").replace(/空格/g,"点").replace(/按 E |E /g,"点").replace("G ","点").replace("R ","点"):hint;
+      const danger = Number.isFinite(state.danger) ? state.danger : Infinity;
+      const windup = Math.max(0, state.windup || 0);
+      const alarm = state.chase ? clamp(1 - danger / 42, .38, 1) : clamp(state.noise ?? 0, 0, 1);
+      alert.classList.toggle("is-hot", Boolean(state.chase)); alert.classList.toggle("is-windup", windup > 0);
+      refs.alertFill.style.width = `${Math.round(alarm * 100)}%`;
+      refs.alertText.textContent = windup > 0 ? `熊蓄力 ${windup.toFixed(1)} 秒` : state.chase ? (danger < 4 ? "危险，立刻躲避！" : `追击中 · ${Math.round(danger)} 米`) : (state.noise > .55 ? "动静太大" : "安静");
       if(!state.toast)refs.toast.dataset.value="";
       if (state.toast && state.toast !== refs.toast.dataset.value) { refs.toast.dataset.value = state.toast; refs.toast.textContent = state.toast; toastUntil = performance.now() + 2200; }
       refs.toast.classList.toggle("show", performance.now() < toastUntil); root.classList.toggle("is-chase", Boolean(state.chase)); root.classList.toggle("is-swing", (state.swing || 0) > 0); paintMap(state);

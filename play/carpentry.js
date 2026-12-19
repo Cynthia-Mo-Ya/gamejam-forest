@@ -1,14 +1,15 @@
 import * as T from './vendor/three.module.min.js';
+import {bridgePlan,shopWindows} from './town-collision.js';
 
 // Map metres, with each facade drawn in its own right / up / outward frame.
 // All siding, wood grain, shutters and window trim share one local atlas.
 const cream=0xffe5ad, iron=0x433831, oak=0x86502e, edge=0x623824, brass=0xeead54;
 const shops=[
-  ['tools','ToolShop','L',0xd68c37,0xb6371f,0x77372b,[172.7,181.4]],
-  ['pets','PetShop','Y',0xd98063,0x9a392a,0x6b5548,[153,161]],
-  ['denim','DenimShop','I',0x6393a3,0x264455,0x425b61,[68.6,75.4]],
-  ['garage','Garage','V',0x56907a,0x214c43,0x3c544c,[158.4,167.6]],
-  ['prize','PrizeShop','Z',0xb48691,0x743644,0x80473d,[176.1,184]]
+  ['tools','ToolShop','L',0xd68c37,0xb6371f,0x77372b],
+  ['pets','PetShop','Y',0xd98063,0x9a392a,0x6b5548],
+  ['denim','DenimShop','I',0x6393a3,0x264455,0x425b61],
+  ['garage','Garage','V',0x56907a,0x214c43,0x3c544c],
+  ['prize','PrizeShop','Z',0xb48691,0x743644,0x80473d]
 ];
 const white=[956,980,1,1], glass=[532,525,196,202], cloth=[754,522,248,219];
 const planks=[774,771,44,234];
@@ -349,14 +350,13 @@ function cabinDress(b,layout,names){
 
 // Leave an uninterrupted floor between the door and every wall. The frames
 // and clerestories are part of the shell. Sun can reach the floor through them.
-function shellWall(b,id,bounds,nx,nz,face,eave,street,width){
-  const [x0,z0,x1,z1]=bounds;
-  const [,,,paint,trim,,windows]=shops[id];
+function shellWall(b,id,nx,nz,face,eave,street,width){
+  const [kind,,,paint,trim]=shops[id];
   const openings=[];
   if(street){
     openings.push([0,2.4,.29,2.82]);
-    if(id!==3)for(const pos of windows){
-      const u=nz?nz*(pos-(x0+x1)/2):pos-(z0+z1)/2;
+    if(id!==3)for(const offset of shopWindows[kind]){
+      const u=(nz||1)*offset;
       openings.push([u,1.52,1.39,2.71]);
     }
   }else if(nx){
@@ -452,7 +452,7 @@ function shopShell(b,id,bounds,front,nx,nz){
   front.box(0,.16,-depth/2,span+.7,.32,depth+.7,edge);
   for(const [x,z,sx,sz,len] of [[cx,z0,0,-1,w],[cx,z1,0,1,w],[x0,cz,-1,0,d],[x1,cz,1,0,d]]){
     const f=b.facade(x,z,sx,sz),street=sx===nx&&sz===nz;
-    shellWall(b,id,bounds,sx,sz,f,eave,street,len);
+    shellWall(b,id,sx,sz,f,eave,street,len);
     if(!sx)continue;
     const gable=id===1?0x954f34:trim;
     b.quad([f.point(-run,eave-.07,.167),f.point(run,eave-.07,.167),f.point(.01,eave+rise,.167),f.point(-.01,eave+rise,.167)],gable);
@@ -606,8 +606,30 @@ function landmark(b,id,front,bounds){
   }
 }
 
+// The old strings ended in midair above the street. Tie the pennants to
+// matching awning corners across each alley, clear of the shop emblems.
+function pennants(b,layout,names,south){
+  const {garage,prize,pets,tools}=layout.buildings_minxy_maxxy;
+  const [west,east]=south?[garage,prize]:[pets,tools];
+  names[south?'Detail_Flags_South':'Detail_Flags_North'].visible=false;
+  const x=west[2]-.35,z=south?west[1]-1.38:west[3]+1.38;
+  const dx=east[0]+.35-x,dz=south?0:east[3]-west[3],len=hypot(dx,dz);
+  const f=b.facade(x,z,-dz/len,dx/len);
+  for(const u of [0,len]){
+    f.box(u,4.106,0,.116,1.188,.116,oak);
+    f.box(u,4.654,0,.166,.151,.166,brass);
+  }
+  const h=t=>4.53-.35*sin(t*PI);
+  cable(b,f,Array.from({length:13},(_,i)=>[len*i/12,h(i/12)]),0,.028,edge,5);
+  [0xe35e43,0xf2be55,0x5a9e86,0xe77d5b,0x7ab0a0].forEach((col,i)=>{
+    const t=(i+1)/6,u=len*t,d=.249/len;
+    b.quad([f.point(u-.249,h(t-d),0),f.point(u+.249,h(t+d),0),
+      f.point(u+.058,h(t)-.539,.04),f.point(u+.035,h(t)-.539,.04)],col);
+  });
+}
+
 function storefront(b,id,layout,names){
-  const [kind,name,node,,trim,tin,windows]=shops[id];
+  const [kind,name,node,,trim,tin]=shops[id];
   names['Building_'+name].visible=false;
   names['Detail_'+name].visible=false;
   const bounds=layout.buildings_minxy_maxxy[kind];
@@ -617,6 +639,7 @@ function storefront(b,id,layout,names){
   const front=b.facade(door.x,door.y,nx,nz),span=nx?d:w;
   const parts=shopShell(b,id,bounds,front,nx,nz);
   landmark(b,id,front,bounds);
+  if(kind==='pets'||kind==='garage')pennants(b,layout,names,kind==='garage');
   const low=b.count();
   const {eave,run,rise,width,end}=parts;
   for(const side of [-1,1]){
@@ -632,8 +655,8 @@ function storefront(b,id,layout,names){
     f.box(0,eave+.827,.388,1.26,.877,.104,cream);
     f.panel(0,eave+.827,.466,1.06,.734,trim,planks);
   }
-  for(const pos of windows){
-    const u=nz?(pos-cx)*nz:pos-cz;
+  for(const offset of shopWindows[kind]){
+    const u=(nz||1)*offset;
     if(id===3){
       front.panel(u,1.721,-.289,4.239,2.59,0x968b72,planks);
       for(const s of [-1,1])front.box(u+s*2.135,1.72,-.249,.09,2.69,.147,iron);
@@ -701,23 +724,23 @@ function cable(b,f,path,d,r,col,sides=6){
   }
 }
 
-function hangingWalk(b,f,detail){
+function hangingWalk(b,f,detail,{post:half,end,length}){
   const flax=0xd29a59,hemp=0x946337;
-  const half=7.68;
+  const bay=half/6;
   // The suspension line is high at the timber saddles, with twelve equal
   // hanger bays. The walking surface stays horizontal as in the simulation.
   const sag=u=>1.592+3.061*(u/half)**2;
   const main=[];
-  for(let i=-12;i<=12;i++)main.push([i*.64,sag(i*.64)]);
+  for(let i=-12;i<=12;i++)main.push([i*bay/2,sag(i*bay/2)]);
   if(!detail){
-    f.box(0,-.195,0,18,.327,.289,edge,b.wood());
-    f.box(0,.139,0,18,.188,.246,oak,b.wood());
+    f.box(0,-.195,0,length,.327,.289,edge,b.wood());
+    f.box(0,.139,0,length,.188,.246,oak,b.wood());
     cable(b,f,main,-.031,.099,hemp,8);
     for(const s of [-1,1]){
       const u=s*half;
       // The short backstay ends at its own iron shoe beside the walkway.
-      cable(b,f,[[u,4.65],[8.956*s,.359]],-.072,.086,hemp);
-      f.box(s*8.87,.217,-.029,.287,.544,.341,iron);
+      cable(b,f,[[u,4.65],[(end-.044)*s,.359]],-.072,.086,hemp);
+      f.box(s*(end-.13),.217,-.029,.287,.544,.341,iron);
       f.box(u,1.938,0,6.069,.479,.479,0xb36a36,b.wood(),PI/2);
       f.box(u,4.971,0,.603,.227,.592,edge,b.wood());
       f.box(u,5.126,0,.501,.108,.501,0xf3b05c);
@@ -725,7 +748,7 @@ function hangingWalk(b,f,detail){
       for(const y of [.315,1.297,4.404,4.772])f.box(u,y,0,.541,.155,.541,iron);
     }
     for(let j=-6;j<=6;j++){
-      const u=j*1.28;
+      const u=j*bay;
       if(abs(j)<6){
         cable(b,f,[[u,.045],[u,sag(u)]],-.031,.039,flax);
         f.box(u,sag(u),-.031,.111,.247,.232,iron);
@@ -733,7 +756,7 @@ function hangingWalk(b,f,detail){
       }
       if(j<6&&j%2===0)for(const h of [.646,1.208]){
         const line=[];
-        for(let k=0;k<=4;k++)line.push([u+k*.64,h-.093*sin(k*PI/4)]);
+        for(let k=0;k<=4;k++)line.push([u+k*bay/2,h-.093*sin(k*PI/4)]);
         cable(b,f,line,.059,h>1?.057:.037,h>1?flax:hemp);
       }
     }
@@ -763,7 +786,7 @@ function hangingWalk(b,f,detail){
     f.box(u,2.799,.395,.245,.035,.021,iron);
   }
   for(let j=-5;j<=5;j++){
-    const u=j*1.28,even=j%2===0;
+    const u=j*bay,even=j%2===0;
     if(even){
       f.box(u,1.294,0,.247,.119,.247,edge);
       f.box(u,1.355,0,.189,.026,.186,brass);
@@ -776,10 +799,10 @@ function hangingWalk(b,f,detail){
   }
 }
 
-function freightTruss(b,f,detail){
+function freightTruss(b,f,detail,{post,length}){
   const red=0xbb3d20,lit=0xf3662e,dark=0x772b1b;
   // A through-span Warren truss on each edge, open above every cargo lane.
-  const dx=2.88,bottom=.353,top=3.32;
+  const dx=post/3,bottom=.353,top=3.32;
   function beam(u,y,w,h,angle=0){
     f.box(u,y,0,w,h,.188,red,white,angle);
     for(const k of [-1,1]){
@@ -788,11 +811,11 @@ function freightTruss(b,f,detail){
     }
   }
   if(!detail){
-    f.box(0,-.174,0,18,.437,.36,dark);
-    beam(0,bottom,17.827,.297);
+    f.box(0,-.174,0,length,.437,.36,dark);
+    beam(0,bottom,length-.173,.297);
     beam(0,top,dx*4+.319,.348);
-    f.box(0,1.019,.139,17.563,.131,.108,red);
-    f.box(0,1.103,.142,17.576,.051,.146,cream);
+    f.box(0,1.019,.139,length-.437,.131,.108,red);
+    f.box(0,1.103,.142,length-.424,.051,.146,cream);
     for(let j=-3;j<=3;j++){
       const u=j*dx,y=j%2?bottom:top;
       if(abs(j)<3)f.box(u,(top+bottom)/2,-.118,.148,top-bottom,.141,dark);
@@ -800,7 +823,7 @@ function freightTruss(b,f,detail){
       f.box(u,y,0,.571,.519,.371,red);
     }
     for(const s of [-1,1]){
-      const u=8.658*s;
+      const u=(post+.018)*s;
       f.box(u,.768,0,.568,1.593,.5,red);
       f.box(u,1.58,0,.642,.131,.571,iron);
       f.box(u,1.733,0,.313,.211,.283,0xffaf26,white,0,1.86);
@@ -827,7 +850,7 @@ function freightTruss(b,f,detail){
   }
   for(const s of [-1,1]){
     // Slashes are clipped to the yellow plate, facing traffic at either end.
-    const u=8.658*s;
+    const u=(post+.018)*s;
     f.box(u+s*.304,.921,0,.087,1.181,.568,iron);
     f.box(u+s*.361,.921,0,.051,1.089,.486,0xffc73a,white,0,1.31);
     for(let i=0;i<3;i++){
@@ -839,32 +862,41 @@ function freightTruss(b,f,detail){
   }
 }
 
-function crossing(b,names,key,{x,y:z},width){
-  // Rebuild over the existing 18 m span. Nothing crosses overhead, and the
-  // raised rails stay outside the 2.8 m foot / 6 m driving corridors.
+function crossing(b,names,key,plan){
   names['Bridge_'+key].visible=false;
-  const foot=key==='Foot',deck=b.facade(x,z,1,0),build=foot?hangingWalk:freightTruss;
-  const sides=[-1,1].map(s=>b.facade(x,z+s*(width*.5+.043),0,-s));
-  const count=foot?36:30,step=18/count;
-  for(let j=0;j<count;j++){
-    const d=(j+.5)*step-9;
-    deck.box(0,.002,d,width,.246,step-(foot?.034:.016),foot?0xd89550:0xca884e,b.wood(),0,.799+b.r()*.302);
+  const {x,y,width,length,end,post,rail}=plan;
+  const foot=key==='Foot',deck=b.facade(x,y,1,0),build=foot?hangingWalk:freightTruss;
+  const sides=[-1,1].map(s=>b.facade(x,y+s*rail,0,-s));
+  const count=Math.ceil(length/(foot?.5:.6)),step=length/count;
+  // Split the now wider planks over stringers so the timber grain keeps
+  // its original scale. The side girders carry the rails beyond the deck.
+  const pieces=Math.ceil(width/4.75),span=width/pieces;
+  for(let i=0;i<pieces;i++){
+    const u=(i-(pieces-1)/2)*span;
+    for(let j=0;j<count;j++){
+      const d=(j+.5)*step-end;
+      deck.box(u,.002,d,span-.006,.246,step-(foot?.034:.016),foot?0xd89550:0xca884e,b.wood(),0,.799+b.r()*.302);
+    }
+    if(i)deck.box(u-span/2,-.245,0,.33,.32,length,edge);
   }
   for(const s of [-1,1]){
-    deck.box(s*width*.293,-.267,0,.196,.288,18,edge);
-    deck.box(s*(width/2-.101),.181,0,.139,.115,18,foot?oak:0x9e331b);
+    deck.box(s*(width/2+.255),-.04,0,.61,.314,length,foot?edge:0x772b1b);
+    deck.box(s*(width/2+.068),.181,0,.139,.115,length,foot?oak:0x9e331b);
   }
-  for(let j=-3;j<=3;j++)deck.box(0,-.347,j*(foot?2.56:2.88),width+.678,.205,.266,foot?oak:iron,b.wood());
-  for(const f of sides)build(b,f,false);
+  for(let j=-3;j<=3;j++)deck.box(0,-.347,j*post/3,2*rail+.602,.205,.266,foot?oak:iron,b.wood());
+  for(const f of sides)build(b,f,false,plan);
   const low=b.count();
-  for(const f of sides)build(b,f,true);
+  for(const f of sides)build(b,f,true,plan);
   for(let j=0;j<count;j++){
-    const d=(j+.5)*step-9;
+    const d=(j+.5)*step-end;
     for(const s of [-1,1]){
       const u=s*(width/2-.298);
       deck.top(u,.128,d,.086,.083,iron);
       deck.top(u,.131,d,.044,.037,brass);
       if(!foot&&j%3!==0)deck.top(u-s*.264,.132,d,.103,step-.032,cream);
+    }
+    for(let i=1;i<pieces;i++)for(const s of [-1,1]){
+      deck.top(i*span-width/2+s*.103,.128,d,.061,.065,iron);
     }
   }
   return low;
@@ -947,13 +979,13 @@ function unloading(b,layout,names){
   return low;
 }
 
-function tower(b,names){
+function tower(b,names,layout){
   const node=names.Building_WaterTower;
   b.include(node,(_color,h)=>h>2.84&&h<3.16);
   const low=b.count();
   // The local anchor includes the weather vane. Use the same tank axis as
   // scene/src/village.py. All extra steelwork starts above head height.
-  const x=159,y=30;
+  const x=layout.nodes.T.x+5,y=30;
   for(let j=0;j<4;j++){
     const a=PI*j/2;
     const face=b.facade(x,y,cos(a),sin(a));
@@ -987,11 +1019,17 @@ export function dressBuildings(scene,layout,names){
     const b=batch(scene,name==='Cabin'?cabinLight(material,layout):material,name,232+updates.length);
     updates.push(b.finish(build(b)));
   }
+  // The imported lodge pets still have the original world coordinates.
+  // Resolve them from the new shop so they cannot linger on the chase route.
+  const lodge=layout.nodes.Y;
+  for(const [name,offset] of [['Animal_Beaver',-4],['Animal_Dog',4]]){
+    names[name]?.position.set(lodge.x+offset-96,0,lodge.y+2.8-64);
+  }
   group('Cabin',b=>cabinDress(b,layout,names));
   shops.forEach((row,i)=>group(row[1],b=>storefront(b,i,layout,names)));
-  group('Freight',b=>crossing(b,names,'Freight',layout.nodes.U,7));
+  group('Freight',b=>crossing(b,names,'Freight',bridgePlan(layout,'U')));
   group('Scale',b=>unloading(b,layout,names));
-  group('Tower',b=>tower(b,names));
-  group('Foot',b=>crossing(b,names,'Foot',layout.nodes.M,3.6));
+  group('Tower',b=>tower(b,names,layout));
+  group('Foot',b=>crossing(b,names,'Foot',bridgePlan(layout,'M')));
   return camera=>{for(const update of updates)update(camera);};
 }

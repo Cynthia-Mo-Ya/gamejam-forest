@@ -62,16 +62,25 @@ function addBody(stamp,points,seams) {
   }
 }
 
+// Static rock contours depend only on the immutable layout and render
+// tier. A new play session still receives its own collision grid and actors.
+const contours=[new WeakMap(),new WeakMap()];
 export function rockObstacles(layout,add,ground) {
-  const rocks=new T.Group(), transform=new T.Matrix4();
   const mobile=typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches;
-  cliffs(rocks,null,mobile);
+  const cache=contours[mobile?1:0];
+  if(!cache.has(layout)) cache.set(layout,projectRocks(layout,ground,mobile));
+  for(const hull of cache.get(layout)) add.polygon(hull,'rock');
+}
+
+function projectRocks(layout,ground,mobile) {
+  const rocks=new T.Group(), transform=new T.Matrix4(), polygons=[];
+  cliffs(rocks,null,mobile,layout);
   const {width=192,height=128}=layout;
   const bounds=new T.Box3();
   const stamp=hull=>{
     if(hull.length<3 || hull.every(p=>p[0]<0) || hull.every(p=>p[1]<0)
       || hull.every(p=>p[0]>width) || hull.every(p=>p[1]>height)) return;
-    add.polygon(hull.map(([x,y])=>[x,y]),'rock');
+    polygons.push(hull.map(([x,y])=>[x,y]));
   };
   for(const wall of rocks.children) {
     const {geometry}=wall,{position}=geometry.attributes, index=geometry.index.array;
@@ -120,4 +129,5 @@ export function rockObstacles(layout,add,ground) {
       addBody(stamp,points,seams);
     }
   }
+  return polygons;
 }

@@ -1,3 +1,35 @@
+// The remaining markers authored in scene/src/land.py are in the west.
+// The two new freight lanes have reflector pairs instead of isolated flags.
+export const slopeSigns=[[61,95],[89,96],[114,96]];
+export const roadFlags=[[42,86]];
+
+export function bendReflectors(layout,place){
+  for(const key of ['NU','JS']){
+    const road=layout.edges?.[key];
+    if(!road)continue;
+    const {path,width}=road;
+    for(let i=1;i<path.length-2;i+=2){
+      const [x,y]=path[i],[a,b]=path[i-1],[u,v]=path[i+1];
+      if(x>path.at(-1)[0]-14)break;
+      const angle=Math.atan2(v-b,u-a);
+      // Give a truck following the route a little more room to cut across
+      // tight inside corners. Measure the bend against the next post pair.
+      const [ax,ay]=path[Math.max(i-2,0)],[bx,by]=path[i+2];
+      const curve=((x-ax)*(by-ay)-(bx-ax)*(y-ay))/(Math.hypot(bx-ax,by-ay)||1);
+      for(const side of [-1,1]){
+        const nx=-Math.sin(angle)*side,ny=Math.cos(angle)*side;
+        const offset=width/2+.62+Math.max(0,side*curve-2.65);
+        let px=x+nx*offset,py=y+ny*offset;
+        // Keep the first southern bend's marker clear of the grade board.
+        if(slopeSigns.some(([sx,sy])=>Math.abs(sx-px)<.4&&Math.abs(sy-py)<1.25)){
+          px+=nx*.62;py+=ny*.62;
+        }
+        place(px,py,angle,key);
+      }
+    }
+  }
+}
+
 // All dimensions are hard surfaces in map metres. The movement solver adds
 // the actor radius once. Rooms already supply the cabin walls and doorway.
 export function roadsideObstacles(layout,add){
@@ -40,15 +72,17 @@ export function roadsideObstacles(layout,add){
     const y=x<65?100:x<77?100-(x-65)/6:x<90?98+(x-77)*3/13:101;
     for(const s of [-1,1])add.circle(x,y+s*3.7,.122,'Road_Reflector');
   }
-  for(const [x,y] of [[61,95],[89,96],[114,96]])add.box(x,y,.29,1.85,0,'Road_SlopeSigns');
-  for(const [x,y] of [[117,47],[115,68],[136,68],[137,96],[42,86]])add.circle(x,y,.15,'Road_Flag');
+  for(const [x,y] of slopeSigns)add.box(x,y,.29,1.85,0,'Road_SlopeSigns');
+  for(const [x,y] of roadFlags)add.circle(x,y,.15,'Road_Flag');
+  bendReflectors(layout,(x,y)=>add.circle(x,y,.12,'Road_Reflector'));
 
   // Cargo_Yard: three logs lie inside a pair of narrow rails. The low wooden
   // sleepers finish at .309 m. No collision plane over the unloading circle.
+  const yard=(layout.nodes?.T?.x??154)-8;
   for(const y of [78.1,79.9]){
-    for(const x of [143.4,148.6])add.circle(x,y,.187,'Cargo_Yard_RackPost');
-    add.box(146,y,5.4,.17,0,'Cargo_Yard_RackRail');
+    for(const x of [yard-2.6,yard+2.6])add.circle(x,y,.187,'Cargo_Yard_RackPost');
+    add.box(yard,y,5.4,.17,0,'Cargo_Yard_RackRail');
   }
-  for(const y of [78.42,79,79.58])add.box(146,y,4.7,.48,0,'Cargo_Rack_log');
-  add.box(146,84.2,2.9,.29,0,'Cargo_Yard_SellWoodSign');
+  for(const y of [78.42,79,79.58])add.box(yard,y,4.7,.48,0,'Cargo_Rack_log');
+  add.box(yard,84.2,2.9,.29,0,'Cargo_Yard_SellWoodSign');
 }
