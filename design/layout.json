@@ -1,0 +1,3570 @@
+{
+  "first_chase": {
+    "trigger": "pickup at A",
+    "bear_start": "R",
+    "carrier_path": "APQMT",
+    "bear_path": "RAPQMT",
+    "predicted_s": 8.81,
+    "from_A_m": 35.23
+  },
+  "units": "m",
+  "width": 192,
+  "height": 128,
+  "origin": "NW",
+  "x": "east",
+  "y": "south",
+  "blender_xyz": "[x-96, 64-y, height_m]",
+  "nodes": {
+    "H": {
+      "x": 27,
+      "y": 95,
+      "name": "木屋前门"
+    },
+    "A": {
+      "x": 49,
+      "y": 66,
+      "name": "白桦林"
+    },
+    "R": {
+      "x": 49,
+      "y": 43,
+      "name": "爪痕桩"
+    },
+    "C": {
+      "x": 33,
+      "y": 25,
+      "name": "红枫坡"
+    },
+    "K": {
+      "x": 65,
+      "y": 36,
+      "name": "熊径岔口"
+    },
+    "D": {
+      "x": 70,
+      "y": 15,
+      "name": "双熊洞"
+    },
+    "B": {
+      "x": 91,
+      "y": 40,
+      "name": "云杉林"
+    },
+    "P": {
+      "x": 84,
+      "y": 70,
+      "name": "弹跳坪"
+    },
+    "Q": {
+      "x": 105,
+      "y": 72,
+      "name": "桥头岔口"
+    },
+    "N": {
+      "x": 110,
+      "y": 51,
+      "name": "风旗坡"
+    },
+    "U": {
+      "x": 134,
+      "y": 51,
+      "name": "北货桥"
+    },
+    "M": {
+      "x": 128,
+      "y": 72,
+      "name": "中吊桥"
+    },
+    "S": {
+      "x": 125,
+      "y": 101,
+      "name": "南浅滩"
+    },
+    "W": {
+      "x": 65,
+      "y": 100,
+      "name": "草垛弯"
+    },
+    "J": {
+      "x": 99,
+      "y": 101,
+      "name": "南岸路标"
+    },
+    "G": {
+      "x": 151,
+      "y": 94,
+      "name": "车场口"
+    },
+    "T": {
+      "x": 154,
+      "y": 72,
+      "name": "收木场"
+    },
+    "L": {
+      "x": 157,
+      "y": 60,
+      "name": "工具铺"
+    },
+    "I": {
+      "x": 171,
+      "y": 72,
+      "name": "牛仔裤店"
+    },
+    "V": {
+      "x": 169,
+      "y": 88,
+      "name": "车行"
+    }
+  },
+  "edges": {
+    "HA": {
+      "path": [
+        [
+          27,
+          95
+        ],
+        [
+          34,
+          91
+        ],
+        [
+          39,
+          81
+        ],
+        [
+          46,
+          75
+        ],
+        [
+          49,
+          66
+        ]
+      ],
+      "width": 6,
+      "use": "road",
+      "m": 37.949
+    },
+    "HW": {
+      "path": [
+        [
+          27,
+          95
+        ],
+        [
+          36,
+          95
+        ],
+        [
+          50,
+          100
+        ],
+        [
+          65,
+          100
+        ]
+      ],
+      "width": 6,
+      "use": "road",
+      "m": 38.866
+    },
+    "AW": {
+      "path": [
+        [
+          49,
+          66
+        ],
+        [
+          51,
+          77
+        ],
+        [
+          59,
+          88
+        ],
+        [
+          65,
+          100
+        ]
+      ],
+      "width": 6,
+      "use": "road",
+      "m": 38.198
+    },
+    "AR": {
+      "path": [
+        [
+          49,
+          66
+        ],
+        [
+          52,
+          56
+        ],
+        [
+          49,
+          43
+        ]
+      ],
+      "width": 5,
+      "use": "road",
+      "m": 23.782
+    },
+    "RC": {
+      "path": [
+        [
+          49,
+          43
+        ],
+        [
+          39,
+          37
+        ],
+        [
+          33,
+          25
+        ]
+      ],
+      "width": 5,
+      "use": "road",
+      "m": 25.078
+    },
+    "CK": {
+      "path": [
+        [
+          33,
+          25
+        ],
+        [
+          45,
+          23
+        ],
+        [
+          56,
+          30
+        ],
+        [
+          65,
+          36
+        ]
+      ],
+      "width": 5,
+      "use": "road",
+      "m": 36.021
+    },
+    "RK": {
+      "path": [
+        [
+          49,
+          43
+        ],
+        [
+          65,
+          36
+        ]
+      ],
+      "width": 4,
+      "use": "trail",
+      "m": 17.464
+    },
+    "DK": {
+      "path": [
+        [
+          70,
+          15
+        ],
+        [
+          66,
+          25
+        ],
+        [
+          65,
+          36
+        ]
+      ],
+      "width": 4,
+      "use": "bear",
+      "m": 21.816
+    },
+    "DB": {
+      "path": [
+        [
+          70,
+          15
+        ],
+        [
+          84,
+          24
+        ],
+        [
+          91,
+          40
+        ]
+      ],
+      "width": 4,
+      "use": "bear",
+      "m": 34.108
+    },
+    "KB": {
+      "path": [
+        [
+          65,
+          36
+        ],
+        [
+          77,
+          38
+        ],
+        [
+          91,
+          40
+        ]
+      ],
+      "width": 5,
+      "use": "road",
+      "m": 26.308
+    },
+    "AP": {
+      "path": [
+        [
+          49,
+          66
+        ],
+        [
+          60,
+          65
+        ],
+        [
+          72,
+          69
+        ],
+        [
+          84,
+          70
+        ]
+      ],
+      "width": 6,
+      "use": "road",
+      "m": 35.736
+    },
+    "BP": {
+      "path": [
+        [
+          91,
+          40
+        ],
+        [
+          88,
+          51
+        ],
+        [
+          89,
+          59
+        ],
+        [
+          84,
+          70
+        ]
+      ],
+      "width": 6,
+      "use": "road",
+      "m": 31.547
+    },
+    "BN": {
+      "path": [
+        [
+          91,
+          40
+        ],
+        [
+          102,
+          43
+        ],
+        [
+          110,
+          51
+        ]
+      ],
+      "width": 6,
+      "use": "road",
+      "m": 22.715
+    },
+    "PQ": {
+      "path": [
+        [
+          84,
+          70
+        ],
+        [
+          105,
+          72
+        ]
+      ],
+      "width": 7,
+      "use": "road",
+      "m": 21.095
+    },
+    "QN": {
+      "path": [
+        [
+          105,
+          72
+        ],
+        [
+          105,
+          61
+        ],
+        [
+          110,
+          51
+        ]
+      ],
+      "width": 6,
+      "use": "road",
+      "m": 22.18
+    },
+    "NU": {
+      "path": [
+        [
+          110,
+          51
+        ],
+        [
+          121,
+          51
+        ],
+        [
+          134,
+          51
+        ]
+      ],
+      "width": 7,
+      "use": "road",
+      "m": 24.0
+    },
+    "UT": {
+      "path": [
+        [
+          134,
+          51
+        ],
+        [
+          144,
+          51
+        ],
+        [
+          146,
+          62
+        ],
+        [
+          154,
+          72
+        ]
+      ],
+      "width": 7,
+      "use": "road",
+      "m": 33.987
+    },
+    "QM": {
+      "path": [
+        [
+          105,
+          72
+        ],
+        [
+          128,
+          72
+        ]
+      ],
+      "width": 3.6,
+      "use": "trail",
+      "m": 23.0
+    },
+    "MT": {
+      "path": [
+        [
+          128,
+          72
+        ],
+        [
+          154,
+          72
+        ]
+      ],
+      "width": 3.6,
+      "use": "trail",
+      "m": 26.0
+    },
+    "QJ": {
+      "path": [
+        [
+          105,
+          72
+        ],
+        [
+          104,
+          83
+        ],
+        [
+          99,
+          93
+        ],
+        [
+          99,
+          101
+        ]
+      ],
+      "width": 6,
+      "use": "road",
+      "m": 30.226
+    },
+    "WJ": {
+      "path": [
+        [
+          65,
+          100
+        ],
+        [
+          77,
+          98
+        ],
+        [
+          90,
+          101
+        ],
+        [
+          99,
+          101
+        ]
+      ],
+      "width": 7,
+      "use": "road",
+      "m": 34.507
+    },
+    "JS": {
+      "path": [
+        [
+          99,
+          101
+        ],
+        [
+          111,
+          101
+        ],
+        [
+          125,
+          101
+        ]
+      ],
+      "width": 7,
+      "use": "road",
+      "m": 26.0
+    },
+    "SG": {
+      "path": [
+        [
+          125,
+          101
+        ],
+        [
+          143,
+          101
+        ],
+        [
+          151,
+          94
+        ]
+      ],
+      "width": 7,
+      "use": "road",
+      "m": 28.63
+    },
+    "GT": {
+      "path": [
+        [
+          151,
+          94
+        ],
+        [
+          152,
+          84
+        ],
+        [
+          154,
+          72
+        ]
+      ],
+      "width": 7,
+      "use": "road",
+      "m": 22.215
+    },
+    "TL": {
+      "path": [
+        [
+          154,
+          72
+        ],
+        [
+          157,
+          60
+        ]
+      ],
+      "width": 5,
+      "use": "town",
+      "m": 12.369
+    },
+    "TI": {
+      "path": [
+        [
+          154,
+          72
+        ],
+        [
+          171,
+          72
+        ]
+      ],
+      "width": 5,
+      "use": "town",
+      "m": 17.0
+    },
+    "TV": {
+      "path": [
+        [
+          154,
+          72
+        ],
+        [
+          162,
+          84
+        ],
+        [
+          169,
+          88
+        ]
+      ],
+      "width": 5,
+      "use": "town",
+      "m": 22.484
+    }
+  },
+  "forest_polygon": [
+    [
+      9,
+      16
+    ],
+    [
+      30,
+      7
+    ],
+    [
+      80,
+      6
+    ],
+    [
+      114,
+      13
+    ],
+    [
+      124,
+      36
+    ],
+    [
+      121,
+      56
+    ],
+    [
+      116,
+      82
+    ],
+    [
+      94,
+      94
+    ],
+    [
+      66,
+      90
+    ],
+    [
+      43,
+      78
+    ],
+    [
+      20,
+      74
+    ],
+    [
+      9,
+      52
+    ]
+  ],
+  "forest_gross_area_m2": 8233.5,
+  "river_axis": [
+    [
+      131,
+      -6
+    ],
+    [
+      131,
+      9
+    ],
+    [
+      137,
+      19
+    ],
+    [
+      138,
+      30
+    ],
+    [
+      134,
+      43
+    ],
+    [
+      134,
+      51
+    ],
+    [
+      132,
+      60
+    ],
+    [
+      128,
+      68
+    ],
+    [
+      128,
+      76
+    ],
+    [
+      124,
+      84
+    ],
+    [
+      125,
+      95
+    ],
+    [
+      125,
+      105
+    ],
+    [
+      118,
+      118
+    ],
+    [
+      116,
+      134
+    ]
+  ],
+  "river_width": 12,
+  "buildings_minxy_maxxy": {
+    "cabin": [
+      13,
+      89,
+      27,
+      101
+    ],
+    "tools": [
+      150,
+      50,
+      164,
+      60
+    ],
+    "denim": [
+      171,
+      66,
+      183,
+      78
+    ],
+    "garage": [
+      160,
+      88,
+      178,
+      100
+    ]
+  },
+  "home_yard_minxy_maxxy": [
+    9,
+    80,
+    43,
+    112
+  ],
+  "town_minxy_maxxy": [
+    141,
+    43,
+    188,
+    111
+  ],
+  "interior_spawn_slots": [
+    [
+      18,
+      93
+    ],
+    [
+      22,
+      93
+    ],
+    [
+      18,
+      97
+    ],
+    [
+      22,
+      97
+    ]
+  ],
+  "clear_circle": {
+    "node": "P",
+    "radius_m": 12
+  },
+  "crossings_width_length_name": {
+    "U": [
+      7,
+      18,
+      "货桥"
+    ],
+    "M": [
+      3.6,
+      18,
+      "步桥"
+    ],
+    "S": [
+      9,
+      18,
+      "浅滩"
+    ]
+  },
+  "example_routes": {
+    "出门": {
+      "nodes": "HA",
+      "m": 37.949
+    },
+    "首趟背木": {
+      "nodes": "APQMT",
+      "m": 105.831
+    },
+    "北桥驾车": {
+      "nodes": "APQNUT",
+      "m": 136.998
+    },
+    "南滩驾车": {
+      "nodes": "AWJSGT",
+      "m": 149.551
+    },
+    "空手回家": {
+      "nodes": "TGSJWH",
+      "m": 150.219
+    },
+    "云杉北桥": {
+      "nodes": "BNUT",
+      "m": 80.702
+    },
+    "红枫北桥": {
+      "nodes": "CKBNUT",
+      "m": 143.03
+    },
+    "红枫中桥": {
+      "nodes": "CRAPQMT",
+      "m": 154.691
+    },
+    "林内救援": {
+      "nodes": "ARCKBPA",
+      "m": 178.472
+    },
+    "回避中桥": {
+      "nodes": "APQJSGT",
+      "m": 163.902
+    },
+    "云杉进林": {
+      "nodes": "HAPB",
+      "m": 105.232
+    },
+    "红枫进林": {
+      "nodes": "HARC",
+      "m": 86.809
+    },
+    "轻熊巡逻": {
+      "nodes": "DKRAPBKD",
+      "m": 178.468
+    },
+    "重熊巡逻": {
+      "nodes": "DBNQPBKD",
+      "m": 179.769
+    }
+  },
+  "assumed_speed_mps": {
+    "running": 5,
+    "carrying": 4,
+    "vehicle": 7,
+    "pursuit": 6.7
+  },
+  "trees": [
+    {
+      "kind": "pine",
+      "x": 120.05,
+      "y": 41.84,
+      "scale": 1.28,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 8.58,
+      "y": 11.31,
+      "scale": 0.9,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 43.26,
+      "y": 126.82,
+      "scale": 0.94,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 191.08,
+      "y": 36.62,
+      "scale": 1.29,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 65.05,
+      "y": 80.68,
+      "scale": 1.13,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 59.88,
+      "y": 8.79,
+      "scale": 1.17,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 98.87,
+      "y": 62.9,
+      "scale": 0.74,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 57.59,
+      "y": 71.93,
+      "scale": 1.03,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 40.35,
+      "y": 125.16,
+      "scale": 0.85,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 5.76,
+      "y": 8.72,
+      "scale": 0.94,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 25.51,
+      "y": 68.96,
+      "scale": 0.88,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 52.92,
+      "y": 10.25,
+      "scale": 0.8,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 187.36,
+      "y": 33.4,
+      "scale": 1.16,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 99.76,
+      "y": 126.26,
+      "scale": 1.27,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 49.78,
+      "y": 84.9,
+      "scale": 1.07,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 54.51,
+      "y": 19.74,
+      "scale": 1.25,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 96.01,
+      "y": 114.3,
+      "scale": 1.0,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 66.81,
+      "y": 112.33,
+      "scale": 1.18,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 0.49,
+      "y": 86.93,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 100.93,
+      "y": 26.61,
+      "scale": 0.92,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 147.01,
+      "y": 113.72,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 19.09,
+      "y": 66.2,
+      "scale": 1.16,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 21.31,
+      "y": 34.32,
+      "scale": 1.25,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 163.32,
+      "y": 119.11,
+      "scale": 1.08,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 40.43,
+      "y": 70.86,
+      "scale": 1.26,
+      "grove": "A"
+    },
+    {
+      "kind": "maple",
+      "x": 19.42,
+      "y": 28.99,
+      "scale": 1.12,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 16.18,
+      "y": 121.55,
+      "scale": 1.03,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 118.43,
+      "y": 59.43,
+      "scale": 0.94,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 146.8,
+      "y": 37.57,
+      "scale": 1.12,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 72.79,
+      "y": 31.63,
+      "scale": 1.13,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 188.09,
+      "y": 117.82,
+      "scale": 1.27,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 47.59,
+      "y": 34.09,
+      "scale": 0.83,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 120.33,
+      "y": 19.23,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 173.49,
+      "y": 7.81,
+      "scale": 1.06,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 89.84,
+      "y": 18.38,
+      "scale": 0.87,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 147.44,
+      "y": 18.47,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 83.37,
+      "y": 10.41,
+      "scale": 0.96,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 31.23,
+      "y": 67.61,
+      "scale": 1.17,
+      "grove": "A"
+    },
+    {
+      "kind": "birch",
+      "x": 28.82,
+      "y": 53.86,
+      "scale": 1.11,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 191.61,
+      "y": 27.79,
+      "scale": 0.97,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 87.01,
+      "y": 9.34,
+      "scale": 0.95,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 153.58,
+      "y": 122.15,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 155.27,
+      "y": 127.34,
+      "scale": 1.02,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 68.56,
+      "y": 74.59,
+      "scale": 1.2,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 78.97,
+      "y": 109.98,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 99.42,
+      "y": 16.01,
+      "scale": 0.96,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 54.02,
+      "y": 92.76,
+      "scale": 1.19,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 5.65,
+      "y": 55.64,
+      "scale": 0.87,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 82.79,
+      "y": 92.13,
+      "scale": 1.14,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 72.85,
+      "y": 53.89,
+      "scale": 1.01,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 1.68,
+      "y": 25.91,
+      "scale": 1.26,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 51.42,
+      "y": 14.65,
+      "scale": 1.2,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 128.37,
+      "y": 25.72,
+      "scale": 0.82,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 23.78,
+      "y": 72.58,
+      "scale": 1.0,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 49.4,
+      "y": 123.59,
+      "scale": 1.16,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 43.07,
+      "y": 54.04,
+      "scale": 1.06,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 32.9,
+      "y": 6.1,
+      "scale": 0.99,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 190.85,
+      "y": 13.3,
+      "scale": 1.01,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 92.84,
+      "y": 24.73,
+      "scale": 0.97,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 81.43,
+      "y": 126.71,
+      "scale": 1.17,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 59.92,
+      "y": 47.88,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 166.22,
+      "y": 11.69,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 16.15,
+      "y": 25.85,
+      "scale": 0.9,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 15.41,
+      "y": 127.15,
+      "scale": 1.14,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 4.44,
+      "y": 105.61,
+      "scale": 1.26,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 73.09,
+      "y": 83.5,
+      "scale": 0.95,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 174.64,
+      "y": 37.59,
+      "scale": 0.77,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 4.67,
+      "y": 49.14,
+      "scale": 1.03,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 111.36,
+      "y": 8.33,
+      "scale": 1.25,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 191.25,
+      "y": 112.01,
+      "scale": 0.88,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 60.47,
+      "y": 52.03,
+      "scale": 0.95,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 5.11,
+      "y": 39.21,
+      "scale": 1.01,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 68.0,
+      "y": 126.98,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 100.39,
+      "y": 8.33,
+      "scale": 1.2,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 150.77,
+      "y": 39.98,
+      "scale": 1.15,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 14.89,
+      "y": 63.44,
+      "scale": 0.9,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 23.19,
+      "y": 119.69,
+      "scale": 0.93,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 116.28,
+      "y": 38.78,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 19.84,
+      "y": 54.41,
+      "scale": 0.77,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 48.62,
+      "y": 116.45,
+      "scale": 1.1,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 130.67,
+      "y": 125.19,
+      "scale": 1.08,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 90.65,
+      "y": 84.82,
+      "scale": 0.87,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 9.31,
+      "y": 7.57,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 10.42,
+      "y": 46.66,
+      "scale": 1.08,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 113.5,
+      "y": 18.23,
+      "scale": 0.8,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 84.31,
+      "y": 111.75,
+      "scale": 0.82,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 101.43,
+      "y": 113.75,
+      "scale": 1.11,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 162.45,
+      "y": 127.68,
+      "scale": 0.72,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 166.58,
+      "y": 34.36,
+      "scale": 1.17,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 32.95,
+      "y": 63.75,
+      "scale": 1.06,
+      "grove": "A"
+    },
+    {
+      "kind": "birch",
+      "x": 25.71,
+      "y": 78.29,
+      "scale": 0.76,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 136.4,
+      "y": 107.56,
+      "scale": 1.22,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 63.48,
+      "y": 43.74,
+      "scale": 0.76,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 67.66,
+      "y": 60.02,
+      "scale": 0.86,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 8.99,
+      "y": 53.7,
+      "scale": 1.15,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 110.85,
+      "y": 40.44,
+      "scale": 0.94,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 46.14,
+      "y": 6.25,
+      "scale": 0.93,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 54.64,
+      "y": 106.93,
+      "scale": 0.73,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 95.07,
+      "y": 119.73,
+      "scale": 1.06,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 4.33,
+      "y": 121.37,
+      "scale": 0.8,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 38.98,
+      "y": 63.88,
+      "scale": 0.89,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 117.68,
+      "y": 29.44,
+      "scale": 0.86,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 80.43,
+      "y": 46.34,
+      "scale": 1.18,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 153.75,
+      "y": 36.58,
+      "scale": 0.92,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 5.69,
+      "y": 116.2,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 24.77,
+      "y": 12.78,
+      "scale": 1.27,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 37.15,
+      "y": 41.45,
+      "scale": 1.06,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 1.59,
+      "y": 7.45,
+      "scale": 1.1,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 107.76,
+      "y": 12.43,
+      "scale": 0.99,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 122.69,
+      "y": 45.66,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 2.84,
+      "y": 72.93,
+      "scale": 0.73,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 40.12,
+      "y": 118.58,
+      "scale": 1.21,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 20.09,
+      "y": 8.79,
+      "scale": 1.29,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 145.82,
+      "y": 127.65,
+      "scale": 1.17,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 101.35,
+      "y": 50.79,
+      "scale": 0.9,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 22.61,
+      "y": 44.16,
+      "scale": 0.97,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 9.95,
+      "y": 38.66,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 169.15,
+      "y": 29.13,
+      "scale": 1.12,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 18.07,
+      "y": 51.7,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 52.87,
+      "y": 119.4,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 60.17,
+      "y": 79.09,
+      "scale": 1.01,
+      "grove": "A"
+    },
+    {
+      "kind": "oak",
+      "x": 140.02,
+      "y": 123.26,
+      "scale": 1.05,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 21.23,
+      "y": 22.22,
+      "scale": 0.94,
+      "grove": "C"
+    },
+    {
+      "kind": "birch",
+      "x": 16.05,
+      "y": 73.02,
+      "scale": 1.17,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 172.76,
+      "y": 40.6,
+      "scale": 0.98,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 146.38,
+      "y": 9.62,
+      "scale": 1.23,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 12.32,
+      "y": 24.28,
+      "scale": 0.83,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 4.55,
+      "y": 43.5,
+      "scale": 0.73,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 191.18,
+      "y": 58.99,
+      "scale": 0.76,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 86.37,
+      "y": 107.24,
+      "scale": 0.98,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 108.01,
+      "y": 29.28,
+      "scale": 0.99,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 157.15,
+      "y": 124.04,
+      "scale": 1.02,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 162.43,
+      "y": 16.34,
+      "scale": 0.98,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 191.43,
+      "y": 24.28,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 35.52,
+      "y": 127.12,
+      "scale": 1.02,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 84.32,
+      "y": 85.81,
+      "scale": 1.18,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 71.46,
+      "y": 47.96,
+      "scale": 1.18,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 107.95,
+      "y": 119.2,
+      "scale": 0.86,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 56.65,
+      "y": 46.78,
+      "scale": 0.92,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 81.34,
+      "y": 53.96,
+      "scale": 1.11,
+      "grove": "B"
+    },
+    {
+      "kind": "birch",
+      "x": 25.22,
+      "y": 59.99,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 100.99,
+      "y": 30.81,
+      "scale": 1.13,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 103.4,
+      "y": 18.09,
+      "scale": 0.92,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 4.34,
+      "y": 77.85,
+      "scale": 0.92,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 2.71,
+      "y": 15.86,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 5.03,
+      "y": 100.88,
+      "scale": 1.12,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 4.04,
+      "y": 127.55,
+      "scale": 1.05,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 65.12,
+      "y": 87.69,
+      "scale": 1.08,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 157.34,
+      "y": 40.31,
+      "scale": 1.08,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 79.85,
+      "y": 85.63,
+      "scale": 1.18,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 13.88,
+      "y": 53.86,
+      "scale": 1.05,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 94.36,
+      "y": 27.88,
+      "scale": 0.75,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 191.16,
+      "y": 65.53,
+      "scale": 1.11,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 27.41,
+      "y": 35.74,
+      "scale": 0.72,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 114.48,
+      "y": 57.36,
+      "scale": 1.23,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 122.84,
+      "y": 37.2,
+      "scale": 1.26,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 171.94,
+      "y": 125.49,
+      "scale": 0.93,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 89.01,
+      "y": 122.82,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 178.97,
+      "y": 33.94,
+      "scale": 0.74,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 169.25,
+      "y": 114.95,
+      "scale": 0.91,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 175.12,
+      "y": 29.41,
+      "scale": 0.8,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 29.32,
+      "y": 76.66,
+      "scale": 1.05,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 135.76,
+      "y": 86.55,
+      "scale": 1.28,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 88.15,
+      "y": 22.7,
+      "scale": 0.94,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 115.06,
+      "y": 13.25,
+      "scale": 1.01,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 175.74,
+      "y": 114.48,
+      "scale": 0.74,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 71.69,
+      "y": 125.31,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 139.54,
+      "y": 117.89,
+      "scale": 0.86,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 71.37,
+      "y": 109.28,
+      "scale": 1.0,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 114.43,
+      "y": 24.06,
+      "scale": 0.76,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 135.77,
+      "y": 111.54,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 158.81,
+      "y": 114.83,
+      "scale": 1.27,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 32.82,
+      "y": 38.51,
+      "scale": 1.27,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 178.72,
+      "y": 118.83,
+      "scale": 0.98,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 111.34,
+      "y": 82.37,
+      "scale": 0.99,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 95.79,
+      "y": 123.83,
+      "scale": 0.88,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 171.69,
+      "y": 118.43,
+      "scale": 1.04,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 20.04,
+      "y": 18.14,
+      "scale": 1.23,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 98.89,
+      "y": 80.26,
+      "scale": 0.91,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 126.82,
+      "y": 125.02,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 56.93,
+      "y": 77.3,
+      "scale": 0.76,
+      "grove": "A"
+    },
+    {
+      "kind": "oak",
+      "x": 151.35,
+      "y": 26.16,
+      "scale": 1.21,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 105.28,
+      "y": 37.89,
+      "scale": 0.89,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 10.04,
+      "y": 58.52,
+      "scale": 1.27,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 35.16,
+      "y": 68.44,
+      "scale": 0.8,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 38.67,
+      "y": 45.23,
+      "scale": 1.06,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 183.07,
+      "y": 35.04,
+      "scale": 1.24,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 84.15,
+      "y": 17.55,
+      "scale": 1.15,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 113.02,
+      "y": 63.2,
+      "scale": 0.96,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 90.21,
+      "y": 12.05,
+      "scale": 1.19,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 8.14,
+      "y": 74.77,
+      "scale": 1.01,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 22.03,
+      "y": 48.23,
+      "scale": 0.87,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 0.95,
+      "y": 54.09,
+      "scale": 0.8,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 81.76,
+      "y": 115.01,
+      "scale": 1.16,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 36.72,
+      "y": 55.33,
+      "scale": 1.24,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 148.01,
+      "y": 118.01,
+      "scale": 0.74,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 13.24,
+      "y": 17.22,
+      "scale": 0.73,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 26.03,
+      "y": 39.01,
+      "scale": 1.09,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 31.27,
+      "y": 45.38,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 177.67,
+      "y": 36.42,
+      "scale": 0.73,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 75.59,
+      "y": 122.89,
+      "scale": 0.9,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 154.68,
+      "y": 118.47,
+      "scale": 0.94,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 91.98,
+      "y": 117.22,
+      "scale": 1.01,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 87.49,
+      "y": 92.1,
+      "scale": 0.98,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 1.5,
+      "y": 113.33,
+      "scale": 1.14,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 125.53,
+      "y": 19.34,
+      "scale": 1.09,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 100.7,
+      "y": 12.76,
+      "scale": 0.92,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 95.0,
+      "y": 82.76,
+      "scale": 1.16,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 7.9,
+      "y": 26.41,
+      "scale": 1.21,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 99.75,
+      "y": 57.33,
+      "scale": 0.86,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 113.18,
+      "y": 88.12,
+      "scale": 1.16,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 113.53,
+      "y": 68.04,
+      "scale": 1.01,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 165.24,
+      "y": 38.67,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 157.66,
+      "y": 16.53,
+      "scale": 0.95,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 34.85,
+      "y": 121.98,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 40.07,
+      "y": 17.74,
+      "scale": 0.97,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 76.95,
+      "y": 115.09,
+      "scale": 0.94,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 107.07,
+      "y": 20.64,
+      "scale": 1.14,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 60.52,
+      "y": 44.86,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 1.62,
+      "y": 34.87,
+      "scale": 0.94,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 113.91,
+      "y": 93.3,
+      "scale": 1.22,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 113.25,
+      "y": 44.44,
+      "scale": 0.8,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 147.88,
+      "y": 23.02,
+      "scale": 1.24,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 77.99,
+      "y": 6.84,
+      "scale": 1.01,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 56.48,
+      "y": 52.85,
+      "scale": 0.98,
+      "grove": "A"
+    },
+    {
+      "kind": "maple",
+      "x": 51.42,
+      "y": 34.84,
+      "scale": 1.04,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 154.01,
+      "y": 115.1,
+      "scale": 0.81,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 191.18,
+      "y": 103.57,
+      "scale": 1.25,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 185.81,
+      "y": 38.22,
+      "scale": 0.99,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 113.69,
+      "y": 37.5,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 113.38,
+      "y": 31.32,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 147.1,
+      "y": 122.02,
+      "scale": 0.97,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 20.2,
+      "y": 60.72,
+      "scale": 1.22,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 183.42,
+      "y": 7.72,
+      "scale": 0.96,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 92.54,
+      "y": 90.8,
+      "scale": 0.77,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 77.21,
+      "y": 30.05,
+      "scale": 0.99,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 190.27,
+      "y": 82.58,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 127.19,
+      "y": 121.62,
+      "scale": 0.76,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 1.28,
+      "y": 47.61,
+      "scale": 0.95,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 191.69,
+      "y": 46.41,
+      "scale": 1.28,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 31.37,
+      "y": 49.87,
+      "scale": 1.15,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 26.82,
+      "y": 115.47,
+      "scale": 0.85,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 85.01,
+      "y": 124.9,
+      "scale": 0.81,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 111.03,
+      "y": 34.59,
+      "scale": 1.04,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 168.88,
+      "y": 123.19,
+      "scale": 0.88,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 133.18,
+      "y": 119.36,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 118.08,
+      "y": 22.0,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 186.99,
+      "y": 28.88,
+      "scale": 1.04,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 57.17,
+      "y": 23.54,
+      "scale": 0.87,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 117.8,
+      "y": 33.16,
+      "scale": 0.91,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 30.73,
+      "y": 115.87,
+      "scale": 0.84,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 4.89,
+      "y": 66.2,
+      "scale": 0.93,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 15.57,
+      "y": 117.63,
+      "scale": 0.85,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 33.73,
+      "y": 74.36,
+      "scale": 0.85,
+      "grove": "A"
+    },
+    {
+      "kind": "oak",
+      "x": 136.76,
+      "y": 82.71,
+      "scale": 0.82,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 0.76,
+      "y": 69.17,
+      "scale": 1.18,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 148.68,
+      "y": 32.14,
+      "scale": 0.97,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 15.83,
+      "y": 14.24,
+      "scale": 0.83,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 191.2,
+      "y": 19.78,
+      "scale": 1.03,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 31.96,
+      "y": 58.74,
+      "scale": 1.19,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 105.13,
+      "y": 124.37,
+      "scale": 1.19,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 182.26,
+      "y": 115.51,
+      "scale": 1.23,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 13.04,
+      "y": 27.97,
+      "scale": 0.78,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 174.71,
+      "y": 120.19,
+      "scale": 0.82,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 136.57,
+      "y": 115.31,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 48.55,
+      "y": 31.08,
+      "scale": 0.81,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 138.92,
+      "y": 76.31,
+      "scale": 0.82,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 44.86,
+      "y": 30.32,
+      "scale": 0.89,
+      "grove": "C"
+    },
+    {
+      "kind": "maple",
+      "x": 47.3,
+      "y": 18.28,
+      "scale": 0.87,
+      "grove": "C"
+    },
+    {
+      "kind": "oak",
+      "x": 55.27,
+      "y": 15.17,
+      "scale": 0.84,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 35.52,
+      "y": 117.82,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 118.27,
+      "y": 7.26,
+      "scale": 1.08,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 113.76,
+      "y": 28.01,
+      "scale": 0.95,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 29.98,
+      "y": 42.02,
+      "scale": 0.86,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 172.42,
+      "y": 113.38,
+      "scale": 0.87,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 27.18,
+      "y": 47.36,
+      "scale": 1.21,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 91.56,
+      "y": 120.97,
+      "scale": 0.85,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 34.83,
+      "y": 9.1,
+      "scale": 0.74,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 155.38,
+      "y": 7.73,
+      "scale": 0.93,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 37.59,
+      "y": 7.56,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 135.0,
+      "y": 123.97,
+      "scale": 1.15,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 23.21,
+      "y": 53.43,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 5.62,
+      "y": 110.26,
+      "scale": 1.19,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 78.75,
+      "y": 42.51,
+      "scale": 0.75,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 58.18,
+      "y": 120.42,
+      "scale": 1.06,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 162.46,
+      "y": 6.11,
+      "scale": 1.25,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 72.41,
+      "y": 43.85,
+      "scale": 0.99,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 78.49,
+      "y": 119.91,
+      "scale": 1.23,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 176.83,
+      "y": 124.82,
+      "scale": 0.98,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 165.61,
+      "y": 21.07,
+      "scale": 1.27,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 131.22,
+      "y": 116.03,
+      "scale": 1.09,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 45.22,
+      "y": 14.37,
+      "scale": 1.02,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 77.76,
+      "y": 25.19,
+      "scale": 0.98,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 74.54,
+      "y": 90.74,
+      "scale": 1.09,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 28.47,
+      "y": 7.84,
+      "scale": 0.88,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 165.51,
+      "y": 123.56,
+      "scale": 0.73,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 148.19,
+      "y": 14.97,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 86.44,
+      "y": 121.23,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 46.25,
+      "y": 121.08,
+      "scale": 0.8,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 62.49,
+      "y": 75.41,
+      "scale": 1.05,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 4.4,
+      "y": 94.87,
+      "scale": 0.86,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 191.5,
+      "y": 41.51,
+      "scale": 1.23,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 121.21,
+      "y": 11.0,
+      "scale": 1.09,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 0.41,
+      "y": 107.11,
+      "scale": 1.05,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 191.45,
+      "y": 76.17,
+      "scale": 1.03,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 21.22,
+      "y": 127.14,
+      "scale": 0.92,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 59.49,
+      "y": 19.37,
+      "scale": 0.94,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 78.88,
+      "y": 50.51,
+      "scale": 1.1,
+      "grove": "B"
+    },
+    {
+      "kind": "oak",
+      "x": 149.58,
+      "y": 127.75,
+      "scale": 0.8,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 54.78,
+      "y": 6.82,
+      "scale": 0.99,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 103.97,
+      "y": 24.88,
+      "scale": 0.91,
+      "grove": "B"
+    },
+    {
+      "kind": "maple",
+      "x": 14.28,
+      "y": 34.7,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 12.33,
+      "y": 69.84,
+      "scale": 0.83,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 14.57,
+      "y": 49.47,
+      "scale": 0.9,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 27.5,
+      "y": 126.0,
+      "scale": 1.26,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 92.54,
+      "y": 6.17,
+      "scale": 0.9,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 18.68,
+      "y": 41.08,
+      "scale": 1.11,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 108.89,
+      "y": 15.82,
+      "scale": 0.87,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 87.44,
+      "y": 14.67,
+      "scale": 0.74,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 64.63,
+      "y": 51.28,
+      "scale": 1.13,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 11.35,
+      "y": 116.35,
+      "scale": 0.99,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 136.67,
+      "y": 93.01,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 138.8,
+      "y": 95.17,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 34.88,
+      "y": 12.86,
+      "scale": 0.88,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 66.71,
+      "y": 56.75,
+      "scale": 0.76,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 116.94,
+      "y": 64.8,
+      "scale": 0.74,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 19.57,
+      "y": 117.29,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 35.45,
+      "y": 51.14,
+      "scale": 0.95,
+      "grove": "A"
+    },
+    {
+      "kind": "birch",
+      "x": 15.06,
+      "y": 58.64,
+      "scale": 1.29,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 92.64,
+      "y": 31.57,
+      "scale": 0.74,
+      "grove": "B"
+    },
+    {
+      "kind": "birch",
+      "x": 61.7,
+      "y": 71.55,
+      "scale": 0.79,
+      "grove": "A"
+    },
+    {
+      "kind": "oak",
+      "x": 191.88,
+      "y": 90.4,
+      "scale": 0.89,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 169.95,
+      "y": 10.08,
+      "scale": 1.17,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 30.37,
+      "y": 33.35,
+      "scale": 0.89,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 123.09,
+      "y": 22.66,
+      "scale": 0.98,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 181.37,
+      "y": 39.68,
+      "scale": 1.1,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 139.9,
+      "y": 113.39,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 39.52,
+      "y": 13.47,
+      "scale": 1.27,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 94.24,
+      "y": 58.7,
+      "scale": 1.06,
+      "grove": "B"
+    },
+    {
+      "kind": "pine",
+      "x": 104.93,
+      "y": 8.72,
+      "scale": 0.84,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 73.28,
+      "y": 119.91,
+      "scale": 0.98,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 151.66,
+      "y": 124.79,
+      "scale": 0.9,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 153.22,
+      "y": 14.99,
+      "scale": 1.26,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 20.56,
+      "y": 75.72,
+      "scale": 0.73,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 74.49,
+      "y": 24.7,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 43.29,
+      "y": 58.6,
+      "scale": 1.13,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 103.82,
+      "y": 117.35,
+      "scale": 0.85,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 15.4,
+      "y": 67.34,
+      "scale": 0.76,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 100.98,
+      "y": 120.61,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 71.77,
+      "y": 116.34,
+      "scale": 0.76,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 68.96,
+      "y": 121.03,
+      "scale": 1.06,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 20.11,
+      "y": 71.21,
+      "scale": 1.07,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 191.35,
+      "y": 97.92,
+      "scale": 1.09,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 15.12,
+      "y": 77.87,
+      "scale": 0.99,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 7.07,
+      "y": 69.35,
+      "scale": 0.85,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 88.3,
+      "y": 126.92,
+      "scale": 0.88,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 26.34,
+      "y": 32.81,
+      "scale": 0.82,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 126.08,
+      "y": 32.52,
+      "scale": 1.28,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 31.68,
+      "y": 15.34,
+      "scale": 0.92,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 97.39,
+      "y": 11.27,
+      "scale": 0.73,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 1.48,
+      "y": 90.42,
+      "scale": 1.09,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 187.9,
+      "y": 24.92,
+      "scale": 0.79,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 82.88,
+      "y": 120.81,
+      "scale": 0.95,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 105.46,
+      "y": 33.66,
+      "scale": 1.05,
+      "grove": "B"
+    },
+    {
+      "kind": "birch",
+      "x": 64.35,
+      "y": 60.66,
+      "scale": 0.8,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 14.03,
+      "y": 41.71,
+      "scale": 0.95,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 15.94,
+      "y": 20.36,
+      "scale": 1.28,
+      "grove": "C"
+    },
+    {
+      "kind": "oak",
+      "x": 162.0,
+      "y": 123.23,
+      "scale": 1.1,
+      "grove": null
+    },
+    {
+      "kind": "maple",
+      "x": 24.95,
+      "y": 21.53,
+      "scale": 0.88,
+      "grove": "C"
+    },
+    {
+      "kind": "pine",
+      "x": 122.37,
+      "y": 28.49,
+      "scale": 1.29,
+      "grove": null
+    },
+    {
+      "kind": "birch",
+      "x": 32.64,
+      "y": 53.41,
+      "scale": 0.83,
+      "grove": "A"
+    },
+    {
+      "kind": "birch",
+      "x": 34.36,
+      "y": 77.52,
+      "scale": 0.75,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 49.19,
+      "y": 8.2,
+      "scale": 0.97,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 191.48,
+      "y": 54.11,
+      "scale": 0.78,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 167.17,
+      "y": 15.57,
+      "scale": 0.93,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 1.08,
+      "y": 118.66,
+      "scale": 0.74,
+      "grove": null
+    },
+    {
+      "kind": "oak",
+      "x": 71.26,
+      "y": 61.36,
+      "scale": 0.92,
+      "grove": null
+    },
+    {
+      "kind": "pine",
+      "x": 101.21,
+      "y": 22.28,
+      "scale": 0.99,
+      "grove": "B"
+    },
+    {
+      "kind": "birch",
+      "x": 45.5,
+      "y": 65.3,
+      "scale": 0.92,
+      "grove": "A"
+    },
+    {
+      "kind": "pine",
+      "x": 93.8,
+      "y": 37.0,
+      "scale": 0.95,
+      "grove": "B"
+    },
+    {
+      "kind": "maple",
+      "x": 29.4,
+      "y": 25,
+      "scale": 0.97,
+      "grove": "C"
+    }
+  ]
+}
