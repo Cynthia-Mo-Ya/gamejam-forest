@@ -302,7 +302,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
           // overshoot.  Regular grabs require a closer hit than before so the
           // player cannot be body-locked by a turning bear or truck camera.
           const reach=b.pouncing?3.08:2.66;
-          const dodging=!s.driving&&((s.dodge??0)>0||(s.air??0)>.65);
+          const dodging=!s.driving&&((s.dodge??0)>0||!s.onBed&&(s.air??0)>.65);
           if(dodging){
             if((s.dodge??0)>0)s.dodge=0;
             slide(b,b.yaw,Math.min(1.7,Math.max(.5,d-1.1)));
@@ -310,7 +310,7 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
             say("闪开了扑击！快拉开距离");
           }else if(seen&&distance(b,s)<reach&&!s.invulnerable){
             s.invulnerable=1.45;
-            cue("hurt");s.hp--;s.truck.speed*=.38;
+            cue("hurt");s.hp--;if(s.truck)s.truck.speed*=.38;
             if(s.hp<=0){respawn("被护林熊抓住，回到木屋复活");return}
             slide(b,heading(s,b),1.85);
             say("挨了一掌！还剩 "+s.hp+" 颗心");

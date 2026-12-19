@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {PerspectiveCamera,Vector3} from './vendor/three.module.min.js';
 import {logger} from './logger.js';
+import {armLength,carryTarget,gripOffset} from './carry.js';
 import {strokes} from './harvest.js';
 import {createArms,viewLean} from './arms.js';
 
@@ -92,7 +93,7 @@ test('扛木时展开右臂托住树干，放下后恢复双手',async()=>{
   for(const radius of [.19,.32]){
     pose({carrying:{radius}});
     const point=root.worldToLocal(wrist.getWorldPosition(new Vector3()));
-    assert.ok(point.x<-.34&&point.y>.95&&point.y<1.08&&point.z>.15);
+    assert.ok(point.x<-.34&&point.y>.95&&point.y<1.1&&point.z>.045);
     assert.equal(frame.children[0].visible,false);
     assert.equal(body.geometry.drawRange.count,body.geometry.index.count);
   }
@@ -168,5 +169,26 @@ test('锯条持续接触树干时肩膀跟着推拉或振动，切换视角不�
     assert.ok(working.elements.some((n,i)=>Math.abs(n-start.elements[i])>1e-5),'肩膀停在命中帧 '+axe);
     pose({thirdPerson:true},0);
     assert.ok(working.elements.every((n,i)=>Math.abs(n-shoulder.matrixWorld.elements[i])<1e-6));
+  }
+});
+
+test('托木时腕关节按骨长活动，手掌始终能托住升降极限的树皮',async()=>{
+  const {body,root,pose}=await fixture();
+  const upper=body.skeleton.getBoneByName('RightUpperArm'),fore=body.skeleton.getBoneByName('RightForeArm');
+  const wrist=body.skeleton.getBoneByName('RightHand'),grip=body.skeleton.getBoneByName('RightGrip');
+  assert.ok(Math.abs(fore.position.length()+wrist.position.length()-armLength)<.0001);
+  assert.ok(Math.abs(grip.position.length()-gripOffset)<.0001);
+  for(const radius of [.19,.32])for(const angle of [0,-.8,Math.PI/2])for(const reach of [0,3])for(const lift of [-5,0,5]){
+    const {front,right,height}=carryTarget({angle,reach,lift},radius);
+    const axis={x:Math.cos(angle),z:Math.sin(angle),y:0};
+    const carrying={radius,x:front,y:right,height:root.position.y+.05+height,axis,rotation:true};
+    pose({x:0,y:0,yaw:0,carrying},.15);
+    const palm=root.worldToLocal(grip.getWorldPosition(new Vector3()));
+    const across=(right+palm.x)*axis.x-(front-palm.z)*axis.z;
+    const distance=Math.hypot(across,height+.05-palm.y);
+    assert.ok(Math.abs(distance-radius)<.025,'掌心离开树皮 '+(distance-radius));
+    assert.ok(wrist.getWorldPosition(new Vector3()).distanceTo(upper.getWorldPosition(new Vector3()))<=armLength+.0001);
+    assert.ok(Math.abs(upper.scale.y-1)<1e-6);
+    assert.ok(Math.abs(fore.scale.y-1)<1e-6);
   }
 });

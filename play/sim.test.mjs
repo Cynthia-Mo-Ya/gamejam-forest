@@ -86,7 +86,7 @@ test("交货会给金币与一次免费抽奖", () => {
 });
 test("步行能直接下河、减速涉水再上岸，桥面保持干燥", () => {
   for(const y of [34,51,72,89,101]){
-    const sim=createSim(layout),s=sim.state;
+    const sim=createSim({...layout,loanTruck:true}),s=sim.state;
     s.x=121;s.y=y;s.yaw=0;
     let deep=0;
     for(let i=0;i<60;i++){
@@ -104,14 +104,14 @@ test("步行能直接下河、减速涉水再上岸，桥面保持干燥", () =>
 });
 test("车辆只能走北货桥或南浅滩，不能从中吊桥和普通水面过河",()=>{
   for(const y of [34,51,72,89,101]){
-    const sim=createSim(layout),s=sim.state;
+    const sim=createSim({...layout,loanTruck:true}),s=sim.state;
     Object.assign(s.truck,{x:120,y});s.driving=s.engineAlert=true;
     for(let i=0;i<37;i++)sim.step(.1,{forward:1});
     assert.ok(y===51||y===101?s.x>139:s.x<124.3);
   }
 });
 test("高价树更早惊熊，追逐时不能交货，曾惊熊且运货时开车触发追逐", () => {
-  const sim=createSim(layout); sim.state.x=60; sim.state.y=50;sim.state.axe=5;
+  const sim=createSim({...layout,loanTruck:true}); sim.state.x=60; sim.state.y=50;sim.state.axe=5;
   for(let i=0;i<2;i++){sim.step(.12,{strike:true});sim.step(.12);sim.step(.12)}
   assert.ok(!sim.state.chase);
   sim.step(.12,{strike:true});sim.step(.12);

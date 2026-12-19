@@ -53,6 +53,8 @@ export function createAudio(layout,mix=createMixer()){
       }
       case 'swipe': play('swipe',.23,variation(),.2);break;
       case 'pickup': play('lift',.51,variation(),.12);break;
+      case 'pop': play('tick',.23,1.12);play('swipe',.14,1.36,0,.11);break;
+      case 'land': play('rattle',.23,1.34);play('tick',.13,.73,0,.034);break;
       case 'load': play('load',.63,variation(),.08);play('rattle',.15,1,0,.06);break;
       case 'drop': play('drop',.62,variation(),-.26,.08);break;
       case 'board':
@@ -195,7 +197,10 @@ export function createAudio(layout,mix=createMixer()){
     if(!depth&&wasWet&&dist>.001&&!s.driving)play(pick('wet'),.26,1.16);
     wasWet=depth>0;
     if(depth&&dist>.002)loop('swash',s.driving?.206:.059+.052*depth,.86+dist*1.4,0,'sfx');
-    if(s.driving)vehicle(s,c,dt,depth,dist);
+    if(s.skating){
+      const roll=min(1,dist/max(.001,dt*9));
+      if(roll)loop('roll',roll*(depth?.06:.17),.63+.86*roll,0,'vehicle');
+    }else if(s.driving)vehicle(s,c,dt,depth,dist);
     else if(dist>.0001){
       gait+=dist*(depth?.78:.67);
       if(gait>=1){

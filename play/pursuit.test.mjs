@@ -11,13 +11,13 @@ function swing(sim){
   for(let i=0;i<8;i++)sim.step(.05,{strike:true});
   wait(sim,.2);
 }
-function clearing(){
-  const sim=createSim({...layout,trees:[{kind:"birch",x:82,y:70,grove:"A"}]});
+function clearing(options){
+  const sim=createSim({...layout,...options,trees:[{kind:"birch",x:82,y:70,grove:"A"}]});
   Object.assign(sim.state,{x:80,y:70,yaw:0,axe:7});
   return sim;
 }
 test("开局探林或空车都无熊，慢砍不触发警报，木材可放下捡回",()=>{
-  const sim=clearing(),s=sim.state;
+  const sim=clearing({loanTruck:true}),s=sim.state;
   wait(sim,8);
   for(let i=0;i<3;i++){swing(sim);wait(sim,3.5)}
   assert.equal(s.carrying,null);
@@ -164,7 +164,7 @@ test("提前挥剪能短暂打断，拉开距离后熊自行撤离",()=>{
 });
 for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
   test(name+"单根小卡车从装车点起步，按方向键追弯，过河后熊继续追到山腰",t=>{
-    const sim=createSim(layout),s=sim.state;
+    const sim=createSim({...layout,loanTruck:true}),s=sim.state;
     const {x,y}=layout.nodes[id];
     Object.assign(s.truck,{x,y,yaw:0});
     Object.assign(s,{x,y,alerted:true,cargo:[{basePrice:14,integrity:100}]});
@@ -194,7 +194,7 @@ for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
 }
 test("货桥两侧和浅滩边缘通车，中吊桥只允许徒步",()=>{
   for(const [key,offset] of [["U",5.6],["S",6.7],["M",0]]){
-    const sim=createSim(layout),s=sim.state,n=layout.nodes[key];
+    const sim=createSim({...layout,loanTruck:true}),s=sim.state,n=layout.nodes[key];
     for(const sign of [-1,1]){
       s.driving=true;
       assert.equal(sim.canWalk(n.x,n.y+sign*offset),key!=="M");
@@ -206,7 +206,7 @@ test("货桥两侧和浅滩边缘通车，中吊桥只允许徒步",()=>{
 });
 
 test("驾驶时可以用剪刀反击扑车的熊，第一处颠簸只损伤木材",()=>{
-  const sim=createSim(layout),s=sim.state;
+  const sim=createSim({...layout,loanTruck:true}),s=sim.state;
   Object.assign(s,{axe:1,x:114,y:99,driving:true,engineAlert:true,cargo:[{integrity:100,basePrice:10}]});
   Object.assign(s.truck,{x:s.x,y:s.y,yaw:0,speed:10});
   const bear=s.bears[0];
@@ -217,7 +217,7 @@ test("驾驶时可以用剪刀反击扑车的熊，第一处颠簸只损伤木�
 });
 
 test("沿山腰公路按顺序停靠五家店，掉头弯不会把导航跳到下一层",()=>{
-  const sim=createSim(layout),s=sim.state,roads=freight(layout);
+  const sim=createSim({...layout,loanTruck:true}),s=sim.state,roads=freight(layout);
   const {x,y}=layout.nodes.T;
   Object.assign(s,{x,y,driving:true,trips:1});
   Object.assign(s.truck,{x,y,yaw:-Math.PI/2});

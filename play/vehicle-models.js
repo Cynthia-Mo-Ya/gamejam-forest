@@ -2,6 +2,7 @@ import {elevation} from './mountain.js';
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
 import {atRear,gateAngle,gateStep} from './tailgate.js';
+import {board,deckHeight} from './fleet.js';
 
 const {PI,cos,sin}=Math;
 export function vehicleModel(vehicles,id){
@@ -29,26 +30,53 @@ export function vehicleModel(vehicles,id){
   return cart;
 }
 
+// The board faces +X, the logger faces +Z. Share a single tilted stance so
+// neither foot separates from the grip tape on a slope or during a jump.
+export function riderBoard(scene,vehicles,ground){
+  const model=vehicleModel(vehicles,board.id),wheelMotion={speed:0};
+  model.scale.setScalar(board.scale);
+  model.visible=false;
+  scene.add(model);
+  return (s,person,dt)=>{
+    model.visible=s.skating&&person.visible;
+    if(!model.visible)return;
+    const {x,y,riderYaw:yaw}=s,c=cos(yaw)*.34,v=sin(yaw)*.34;
+    const slope=(dx,dz)=>s.air?0:T.MathUtils.clamp(
+      Math.atan2(ground(x+dx,y+dz)-ground(x-dx,y-dz),.68),-.18,.18);
+    model.rotation.set(slope(v,-c),-yaw,slope(c,v),'YXZ');
+    person.position.set(x-96,ground(x,y)+s.air+deckHeight,y-64);
+    person.quaternion.copy(model.quaternion);
+    person.rotateY(PI/2);
+    model.position.copy(person.position);
+    // Flick the deck only, around its long axis just below the grip tape.
+    // The feet clear the rails before the roll and catch them before landing.
+    if(s.flip){
+      const turn=T.MathUtils.smoothstep(s.flip,.18,.75);
+      const gap=.09*sin(PI*T.MathUtils.clamp((s.flip-.1)/.73,0,1));
+      model.translateY(-.035-gap);
+      model.rotateX(-2*PI*turn);
+      model.translateY(.035-deckHeight);
+    }else model.translateY(-deckHeight);
+    wheelMotion.speed=s.skateSpeed*cos(s.skateYaw-yaw)/board.scale;
+    model.userData.update(wheelMotion,dt);
+  };
+}
 
-
-// A low wooden counter keeps the skateboard visible at eye level. The other
-// four exhibits sit on the pavement, with painted corners instead of walls.
+// Painted corners mark each parking bay on the pavement.
 export function displayFleet(scene,vehicles,stands,contact){
   const lot=new T.Group();
   lot.name='Garage_Forecourt';
   scene.add(lot);
-  const cube=new T.BoxGeometry(),materials=new Map();
-  function piece(parent,color,x,y,z,w,h,d){
-    if(!materials.has(color))materials.set(color,new T.MeshLambertMaterial({color}));
-    const o=new T.Mesh(cube,materials.get(color));o.position.set(x,y,z);
-    o.scale.set(w,h,d);o.castShadow=h>.04;o.receiveShadow=true;parent.add(o);
-    return o;
+  const cube=new T.BoxGeometry(),paint=new T.MeshLambertMaterial({color:0xffe3a0});
+  function stripe(parent,x,z,w,d){
+    const o=new T.Mesh(cube,paint);o.position.set(x,.003,z);
+    o.scale.set(w,.007,d);o.receiveShadow=true;parent.add(o);
   }
   const shade=new T.MeshBasicMaterial({map:contact,color:0x291604,transparent:true,opacity:.69,depthWrite:false});
   const plane=new T.PlaneGeometry(1,1);
   const finishes=new Map(),panels=[];
   for(const stand of stands){
-    const {id,x,y,yaw,length,width,offset,lift=0}=stand;
+    const {id,x,y,yaw,length,width,offset}=stand;
     const base=new T.Group();lot.add(base);
     base.position.set(x-96,elevation(x,y)+.004,y-64);base.rotation.y=-yaw;
     const model=vehicles[id].clone(true);
@@ -67,27 +95,16 @@ export function displayFleet(scene,vehicles,stands,contact){
       }
       o.material=finishes.get(o.material);
     });
-    model.position.y=lift;base.add(model);
+    base.add(model);
     const panel=model.getObjectByName('Tailgate');
     if(panel)panels.push({stand,panel,progress:0});
     const shadow=new T.Mesh(plane,shade);shadow.rotation.x=-PI/2;
     shadow.position.set(offset,.005,0);shadow.scale.set(length*1.33,width*1.85,1);base.add(shadow);
     const trim=new T.Group();base.add(trim);
-    if(lift){
-      piece(trim,0x604332,0,.35,0,1.1,.64,.52);
-      for(const side of [-1,1]){
-        for(let i=0;i<4;i++)piece(trim,i%2?0xb36b3c:0xc58145,0,.133+i*.15,side*.26,1.05,.142,.032);
-        for(const end of [-1,1])piece(trim,0x225343,.54*end,.34,.243*side,.08,.68,.086);
-      }
-      piece(trim,0x225343,0,.058,0,1.23,.10,.61);
-      piece(trim,0xedb961,0,.662,0,1.25,.046,.64);
-      piece(trim,0x245749,0,.707,0,1.26,.046,.64);
-      batchRigid(trim);continue;
-    }
     for(const end of [-1,1])for(const side of [-1,1]){
       const a=offset+end*(length/2+.16),b=side*(width/2+.19);
-      piece(trim,0xffe3a0,a-end*.20,.003,b,.47,.007,.07);
-      piece(trim,0xffe3a0,a,.003,b-side*.16,.07,.007,.26);
+      stripe(trim,a-end*.20,b,.47,.07);
+      stripe(trim,a,b-side*.16,.07,.26);
     }
     batchRigid(trim);
   }
@@ -95,7 +112,7 @@ export function displayFleet(scene,vehicles,stands,contact){
     lot.visible=Math.hypot(s.x-stands[0].x,s.y-stands[0].y)<78;
     for(const door of panels){
       const {stand,panel}=door;
-      door.progress=gateStep(door.progress,atRear(s,stand,stand.id),dt);
+      door.progress=s.displayBeds?.[stand.id]?.tailgate??gateStep(door.progress,atRear(s,stand,stand.id),dt);
       panel.rotation.z=gateAngle(door.progress);
     }
   };

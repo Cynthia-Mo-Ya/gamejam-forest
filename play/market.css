@@ -12,7 +12,7 @@
 @media(max-width:540px){.trader section{grid-template-columns:repeat(2,1fr)}}
 
 .trader .garage{width:min(1060px,95vw);box-sizing:border-box;max-height:94dvh;padding:20px 24px;background:linear-gradient(135deg,#184a3c,#0f362e);box-shadow:0 20px 70px #051a1666}
-.garage section{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.garage section{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .garage article{padding:8px;border-radius:16px;background:#fff4d8;color:#15382e;display:flex;flex-direction:column;gap:6px}
 .garage canvas{width:100%;height:auto;transform:scaleY(-1)}
 .garage article b,.garage article small{padding:0 5px}
@@ -34,12 +34,10 @@
 .pets nav button{background:transparent;color:#f9edcd;padding:9px 16px;border-radius:99px;font-size:14px}
 .pets nav button[aria-pressed=true]{background:#f5c36d;color:#17382b}
 .pets nav button:hover{box-shadow:inset 0 0 0 1px #f5c36d}
-.pets.garage section{grid-template-columns:repeat(4,minmax(0,1fr))}
 .pets article{align-items:center;padding-bottom:15px;gap:4px}
 .pets article small{margin-bottom:4px}
 .pets article strong{font-size:14px;color:#91521b}
 @media(max-width:635px){
-  .pets.garage section{grid-template-columns:repeat(2,minmax(0,1fr))}
   .pets header{gap:6px}.pets header span{font-size:12px}
   .pets article{padding-bottom:8px;gap:1px}
   .pets article strong{font-size:12px}

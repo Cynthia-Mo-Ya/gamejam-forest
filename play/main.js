@@ -39,8 +39,8 @@ async function start(){
       if(wasReading!==s.mapOpen)audio.pause(s.mapOpen);
       const distance=Math.hypot(s.x-x,s.y-y);
       // Ignore entering/exiting the vehicle, respawns and other teleports.
-      const movement=driving===s.driving&&!c.reset&&distance<=dt*(driving?16:8.1)+.01?distance:0;
-      if(!s.mapOpen)audio.update(s,c,dt,s.air>0?0:movement);
+      const movement=driving===s.driving&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
+      if(!s.mapOpen)audio.update(s,c,dt,s.air>0&&!s.onBed?0:movement);
       openMarket();hud.update(s);draw(dt,c,now/1000);
     }
     requestAnimationFrame(animate);

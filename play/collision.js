@@ -1,5 +1,6 @@
 import {stumpHeight} from './harvest.js';
-import {gates} from './tailgate.js';
+import {logHalf} from './carry.js';
+import {gates,gateAngle,truckBase,truckPitch,decks} from './tailgate.js';
 import {freight,railLayout} from './routes.js';
 import {slope} from './mountain.js';
 // Horizontal footprints in map metres. Only hard, body-height surfaces go
@@ -15,8 +16,8 @@ const step=.17,foot=.34;
 // A jump is deliberately useful in the woods.  Values are the actual top
 // height above the walking surface in metres.  The movement solver keeps low
 // rails solid while grounded, then lets the player clear them when their feet
-// are over the top.  Cars, bears and all high walls continue to use the full
-// horizontal footprint.
+// are over the top.  Bears and high walls retain their full footprint. The parked
+// loan truck has separate surfaces for its bed, side rails and cab.
 const hopHeights={
   River_Cobbles:.30,Road_Reflector:.18,Road_Flag:.18,
   Home_Bucket:.26,Home_Clothesline:.12,Cargo_Rack_log:.48,
@@ -124,17 +125,17 @@ export function collisionMap(layout,standing,state){
       return shape;
     },
     circle(x,y,r,label){return this.segment(x,y,x,y,r,label)},
-    polygon(points,label){
+    polygon(points,label,stand){
       const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
       let area=0;
       for(let i=0,j=xs.length-1;i<xs.length;j=i++)area+=xs[j]*ys[i]-ys[j]*xs[i];
       if(area<0)points=points.slice().reverse();
       const edges=points.map((a,i)=>segment(...a,...points[(i+1)%points.length],0,label));
-      insert({edges,label,hop:hopHeights[label]??Infinity},min(...xs),min(...ys),max(...xs),max(...ys));
+      insert({edges,label,stand,hop:hopHeights[label]??Infinity},min(...xs),min(...ys),max(...xs),max(...ys));
     },
-    box(x,y,w,d,yaw=0,label){
+    box(x,y,w,d,yaw=0,label,displayId){
       const c=cos(yaw)*.5,s=sin(yaw)*.5;
-      this.polygon([[w,d],[-w,d],[-w,-d],[w,-d]].map(([u,v])=>[x+u*c-v*s,y+v*c+u*s]),label);
+      this.polygon([[w,d],[-w,d],[-w,-d],[w,-d]].map(([u,v])=>[x+u*c-v*s,y+v*c+u*s]),label,state.displayBeds?.[displayId]);
     }
   };
   buildings(layout,add);
@@ -159,8 +160,8 @@ export function collisionMap(layout,standing,state){
   }
   const width=layout.width??192,height=layout.height??128;
   const hit={depth:0,nx:0,ny:0,label:''};
-  const car=segment(0,0,0,0,0,'Truck'),trailer=segment(0,0,0,0,0,'Trailer');
-  const panel=segment(0,0,0,0,0,'Tailgate');
+  const car=state.truck&&segment(0,0,0,0,0,'Truck'),trailer=state.truck&&segment(0,0,0,0,0,'Trailer');
+  const panel=state.truck&&segment(0,0,0,0,0,'Tailgate');
   const animal=segment(0,0,0,0,.58,'Bear');
 
   function placeSpine(line,yaw,lo,hi,r){
@@ -169,9 +170,96 @@ export function collisionMap(layout,standing,state){
     line.dx=(hi-lo)*c;line.dy=(hi-lo)*v;line.inv=1/(hi-lo)**2;line.r=r;
   }
   function parkedSpines(){
-    const {ride,truck}=state,[r,lo,hi]=vehicles[ride];
+    const {truck}=state,{ride}=truck,[r,lo,hi]=vehicles[ride];
     placeSpine(car,truck.yaw,ride===semi?0:lo,hi,r);
     if(ride===semi)placeSpine(trailer,truck.yaw-(truck.bend||0),lo,0,r);
+  }
+
+  // The loan vehicle pitches with the road. Display beds are level.
+  const stands=Object.values(state.displayBeds??{});
+  const semiStand=state.displayBeds?.[semi];
+  const rail=segment(0,0,0,0,.045,'BedRail');
+  let parked;
+  function bedFrame(x,y){
+    const t=state.truck;
+    if(t?.ride!==5||state.driving||abs(x-t.x)>5||abs(y-t.y)>5)return;
+    if(!parked||parked.x!==t.x||parked.y!==t.y||parked.yaw!==t.yaw){
+      const pitch=truckPitch(layout,t);
+      parked={x:t.x,y:t.y,yaw:t.yaw,c:cos(t.yaw),v:sin(t.yaw),
+        base:truckBase(layout,t),up:cos(pitch),rise:sin(pitch)};
+    }
+    return parked;
+  }
+  function bedHeight(x,y){
+    const truck=bedFrame(x,y);
+    if(truck){
+      const h=support(truck,x,y);
+      if(h)return h;
+    }
+    for(const stand of stands){
+      if(abs(x-stand.x)>11||abs(y-stand.y)>11)continue;
+      const h=support(stand,x,y);
+      if(h)return h;
+    }
+    return 0;
+  }
+  function support(f,x,y){
+    const id=f.id??5,deck=decks[id],gate=gates[id];
+    const side=abs((y-f.y)*f.c-(x-f.x)*f.v);
+    if(side>(gate?.width??deck.width+.08))return 0;
+    const a=(x-f.x)*f.c+(y-f.y)*f.v;
+    const local=(a+f.rise*deck.top)/f.up;
+    if(!gate){
+      // Either foot can take weight on the narrow seat.
+      if(local<deck.rear-.08||local>deck.seatFront)return 0;
+      return f.base+(local>deck.front?deck.seatTop:deck.top)-surface(layout,x,y);
+    }
+    if(local>deck.front)return 0;
+    const shelf=local<gate.x;
+    if(shelf&&((f.tailgate??state.truck?.tailgate??0)<.99||local<gate.x-gate.length))return 0;
+    const top=shelf?deck.lip:deck.top;
+    return max(0,f.base+(top+f.rise*a)/f.up-surface(layout,x,y));
+  }
+  function aboveChassis(x,y,r,height,stand){
+    if(!height)return false;
+    const f=stand??bedFrame(x,y);
+    if(!f)return false;
+    const id=f.id??5,deck=decks[id],gate=gates[id];
+    const a=(x-f.x)*f.c+(y-f.y)*f.v;
+    const z=f.up*(surface(layout,x,y)+height-f.base)-a*f.rise;
+    // Allow a small step between the two cushions or across the gate hinge.
+    if(z<(deck.seatTop??deck.top)-.10)return false;
+    const local=(a+f.rise*deck.top)/f.up;
+    if(!gate){
+      if(z<1.24){
+        if(local>=.27)return false;
+        barrier(.27,.27,-.21,.42);
+      }
+      return true;
+    }
+    // Never enter the cab on foot, even at the apex of a jump.
+    if(local>=deck.front){
+      if(stand)return false;
+      placeSpine(car,f.yaw,1.10,1.25,.93);
+      lineContact(hit,x,y,r,car);
+      return true;
+    }
+    function barrier(start,end,side,width){
+      const front=start*f.up-f.rise*deck.top;
+      rail.ax=f.x+front*f.c-side*f.v;rail.ay=f.y+front*f.v+side*f.c;
+      const length=(end-start)*f.up;
+      rail.dx=length*f.c-width*f.v;rail.dy=length*f.v+width*f.c;
+      rail.inv=1/(length*length+width*width);
+      lineContact(hit,x,y,r,rail);
+    }
+    barrier(deck.front,deck.front,-gate.width,2*gate.width);
+    if(z<deck.rail){
+      for(const side of [-gate.width,gate.width])barrier(gate.x,deck.front,side,0);
+    }
+    const progress=f.tailgate??state.truck?.tailgate??0;
+    if(progress<.99&&z<deck.top+gate.length*cos(gateAngle(progress)))
+      barrier(gate.x,gate.x,-gate.width,2*gate.width);
+    return true;
   }
 
   function contact(x,y,r,driver,player,query){
@@ -183,26 +271,32 @@ export function collisionMap(layout,standing,state){
       // Flexible marker posts give way under the tires. Solid bridge posts,
       // bridge rails and mountain guardrails still stop all traffic.
       if(driver&&(s.label==='Road_Reflector'||s.label==='Road_Flag'))continue;
+      if(s.stand&&s.stand===query?.inside)continue;
       if(query?.overStumps&&s.tree?.cut)continue;
       if(player&&(query?.height??state.air??0)>=(s.tree?.cut?stumpHeight(s.tree):s.hop))continue;
+      if(s.stand&&player&&!query&&aboveChassis(x,y,r,state.air,s.stand))continue;
       if(s.edges)polygonContact(hit,x,y,r,s);
       else lineContact(hit,x,y,r,s);
     }
     if(player){
-      parkedSpines();
-      lineContact(hit,x,y,r,car);
-      if(state.ride===semi)lineContact(hit,x,y,r,trailer);
-      // Reserve the swing path as soon as the gate starts to lower. A
-      // moving obstruction would otherwise shove a walking player sideways.
-      const gate=gates[state.ride],progress=state.truck.tailgate;
-      if(gate&&progress>0){
-        const angle=state.truck.yaw-(state.ride===semi?state.truck.bend||0:0);
-        const half=gate.length/2;
-        const c=cos(angle),v=sin(angle),edge=gate.width-half;
-        panel.ax=state.truck.x+(gate.x-half)*c+edge*v;
-        panel.ay=state.truck.y+(gate.x-half)*v-edge*c;
-        panel.dx=-2*edge*v;panel.dy=2*edge*c;panel.inv=1/(4*edge*edge);panel.r=half;
-        lineContact(hit,x,y,r,panel);
+      // Only foot movement gets a walkable deck. Tool sweeps must still
+      // reject an obstructed strike through the truck.
+      if(state.truck&&(query||!aboveChassis(x,y,r,state.air))){
+        parkedSpines();
+        lineContact(hit,x,y,r,car);
+        if(state.truck.ride===semi)lineContact(hit,x,y,r,trailer);
+        // Reserve the swing path as soon as the gate starts to lower. A
+        // moving obstruction would otherwise shove a walking player sideways.
+        const gate=gates[state.truck.ride],progress=state.truck.tailgate;
+        if(gate&&progress>0){
+          const angle=state.truck.yaw-(state.truck.ride===semi?state.truck.bend||0:0);
+          const half=gate.length/2;
+          const c=cos(angle),v=sin(angle),edge=gate.width-half;
+          panel.ax=state.truck.x+(gate.x-half)*c+edge*v;
+          panel.ay=state.truck.y+(gate.x-half)*v-edge*c;
+          panel.dx=-2*edge*v;panel.dy=2*edge*c;panel.inv=1/(4*edge*edge);panel.r=half;
+          lineContact(hit,x,y,r,panel);
+        }
       }
       for(const bear of state.bears){
         if(bear.visible===false)continue;
@@ -245,21 +339,28 @@ export function collisionMap(layout,standing,state){
     return true;
   }
   function accessPoint(x,y){
-    if(state.ride!==semi)return state.truck;
+    if(state.truck.ride!==semi)return state.truck;
     parkedSpines();
     const a=along(x,y,car),b=along(x,y,trailer);
     const cx=car.ax+a*car.dx,cy=car.ay+a*car.dy;
     const tx=trailer.ax+b*trailer.dx,ty=trailer.ay+b*trailer.dy;
     return (cx-x)**2+(cy-y)**2<(tx-x)**2+(ty-y)**2?{x:cx,y:cy}:{x:tx,y:ty};
   }
-  const truckAccess=(x,y)=>clearPath(accessPoint(x,y),{x,y},foot);
+  const truckAccess=(x,y)=>!!state.truck&&clearPath(accessPoint(x,y),{x,y},foot);
   function nearTruck(r){
+    if(!state.truck)return false;
     const p=accessPoint(state.x,state.y);
-    const extra=state.ride===5&&state.truck.tailgate>0?.45:0;
+    const extra=state.truck.ride===5&&state.truck.tailgate>0?.45:0;
     return hypot(p.x-state.x,p.y-state.y)<=r+extra&&clearPath(p,state,foot);
   }
   // A standing player can reach over the low cut surface.
-  const obstructed=(a,b)=>!clearPath(a,b,.24,{overStumps:true});
+  function obstructed(a,b){
+    // The showroom footprint isn't a wall between a player and a log
+    // resting on the very same bed. Other decks and the cab stay solid.
+    const stand=state.onBed&&state.displayBeds?.[state.displayId];
+    const inside=stand&&support(stand,b.x,b.y)?stand:null;
+    return !clearPath(a,b,.24,{overStumps:true,inside});
+  }
   let lastSafe={x:state.x,y:state.y};
   function safeLanding(x,y){
     const wasAir=state.air;
@@ -284,10 +385,32 @@ export function collisionMap(layout,standing,state){
     }
     state.x=lastSafe.x;state.y=lastSafe.y;return true;
   }
+  // A shoulder log can slide under the semi's horizontal gate. Limit
+  // only forward movement until the jump lifts the wood clear. This does
+  // not push the player sideways or change contacts on the rigid body.
+  function blockedAdvance(dx,dy,log){
+    const f=semiStand,gate=gates[semi],advance=dx*f.c+dy*f.v;
+    if(advance<=0)return 0;
+    const back=gate.x-gate.length-(state.x-f.x)*f.c-(state.y-f.y)*f.v;
+    if(back<=0||back>3+advance)return 0;
+    if(log.height-log.radius-logHalf*abs(log.axis.y)>=f.base+decks[semi].lip+.02)return 0;
+    const dot=log.axis.x*f.c+log.axis.z*f.v;
+    const tip=logHalf*abs(dot)+log.radius*sqrt(max(0,1-dot*dot));
+    const ahead=(log.x-state.x)*f.c+(log.y-state.y)*f.v;
+    const side=(log.y-f.y)*f.c-(log.x-f.x)*f.v;
+    if(abs(side)>gate.width+log.radius)return 0;
+    return max(0,advance-max(0,back-tip-max(.04,ahead)-.10));
+  }
   function walk(actor,amount,yaw){
     const player=actor===state,r=player?foot:.49;
     if(player&&(state.air??0)<.04)recoverPlayer();
-    const n=max(1,ceil(abs(amount)/step)),dx=amount*cos(yaw)/n,dy=amount*sin(yaw)/n;
+    const n=max(1,ceil(abs(amount)/step));
+    let dx=amount*cos(yaw),dy=amount*sin(yaw);
+    if(player&&semiStand&&state.carrying?.axis&&!state.onBed){
+      const stop=blockedAdvance(dx,dy,state.carrying);
+      dx-=semiStand.c*stop;dy-=semiStand.v*stop;
+    }
+    dx/=n;dy/=n;
     for(let j=0;j<n;j++){
       let x=max(1,min(width-1,actor.x+dx)),y=max(1,min(height-1,actor.y+dy));
       for(let i=0;i<4;i++){
@@ -324,14 +447,16 @@ export function collisionMap(layout,standing,state){
     }
     return true;
   }
-  function canDrive(x,y,yaw,bend=state.truck.bend||0){
-    const [r,lo,hi]=vehicles[state.ride];
-    if(state.ride!==semi)return clearSpine(x,y,yaw,r,lo,hi);
+  function canDrive(x,y,yaw,bend=state.truck?.bend||0){
+    if(!state.truck)return false;
+    const [r,lo,hi]=vehicles[state.truck.ride];
+    if(state.truck.ride!==semi)return clearSpine(x,y,yaw,r,lo,hi);
     return clearSpine(x,y,yaw,r,0,hi)&&clearSpine(x,y,yaw-bend,r,lo,0);
   }
   function drive(amount,turn){
-    const car=state.truck,articulated=state.ride===semi;
-    const [,lo,hi]=vehicles[state.ride];
+    if(!state.truck)return false;
+    const car=state.truck,articulated=state.truck.ride===semi;
+    const [,lo,hi]=vehicles[state.truck.ride];
     // The tail sweeps sideways as the drawbar straightens. Subdivide its
     // motion too, so a large turn cannot skip a fence post.
     const n=max(1,ceil(((articulated?2:1)*abs(amount)+max(-lo,hi)*abs(turn))/step));
@@ -372,5 +497,5 @@ export function collisionMap(layout,standing,state){
     return true;
   }
   const obstacles=(x,y)=>cells.get(floor(x/4)+floor(y/4)*128)??[];
-  return {obstacles,walk,drive,canStand,canStrikeTree,canDrive,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
+  return {obstacles,walk,drive,bedHeight,canStand,canStrikeTree,canDrive,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }

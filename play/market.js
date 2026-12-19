@@ -73,9 +73,9 @@ export function createMarket(s,layout,cue=()=>{},photo) {
       btn.addEventListener('click',()=>{
         if(key==='Z'){
           if(!i&&!s.tickets){note='还没有券，先去收木场交一趟货';cue('deny');return draw()}
-          const byCar=Math.hypot(s.x-s.truck.x,s.y-s.truck.y)<8;
-          if(i&&!s.carrying&&!(byCar&&s.cargo.length)){note='请扛一根木材过来，或将货车开到店门口';cue('deny');return draw()}
-          if(!i)s.tickets--;else if(s.carrying){s.carrying=null;s.loading=false}else s.cargo.pop();
+          const byCar=s.truck&&Math.hypot(s.x-s.truck.x,s.y-s.truck.y)<8;
+          if(i&&!s.carrying&&!(byCar&&s.cargo.length)){note='请扛一根木材过来';cue('deny');return draw()}
+          if(!i)s.tickets--;else if(s.carrying)s.carrying=null;else s.cargo.pop();
           cue('prize');const r=Math.random();
           if(r<.28){s.belt=(s.belt||0)+2;note='抽到两条绑带，颠簸时自动护住木头'}
           else{const n=r<.4?26:r<.72?12:7;s.coins+=n;note='抽到 '+n+' 枚金币！'}

@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {createHandPoses} from './hands.js';
+import {palmPoint,shoulderSide,gripOffset} from './carry.js';
 
 const Y=new T.Vector3(0,1,0);
 
@@ -44,11 +45,14 @@ function arm(root,side){
     axis.copy(Y).applyQuaternion(base);
     bone.quaternion.setFromUnitVectors(axis,target).multiply(base);
   }
-  function solve(target,fingers){
+  function solve(target,fingers,elastic=true){
     posed=true;
     saved[0].copy(upper.quaternion);saved[1].copy(fore.quaternion);saved[2].copy(hand.quaternion);
     upper.parent.worldToLocal(wrist.copy(target)).sub(upper.position);
-    const length=Math.max(.001,wrist.length()),stretch=Math.max(1,length/(a+b)*1.03);
+    // A carried object can lag or hit a rail. Reach towards it without
+    // stretching either bone or carrying the correction into other poses.
+    if(!elastic)wrist.clampLength(Math.abs(a-b)+.0001,a+b-.0001);
+    const length=Math.max(.001,wrist.length()),stretch=elastic?Math.max(1,length/(a+b)*1.03):1;
     direction.copy(wrist).divideScalar(length);
     upper.parent.getWorldQuaternion(inverse).invert().multiply(root.quaternion);
     pole.set(-side*.63,-1,-.48).applyQuaternion(inverse);
@@ -92,6 +96,7 @@ export function createArms(player,toolModels){
   const frame=new T.Group();frame.name='HandPoses';root.add(frame);
   const pose=createHandPoses(frame,color,toolModels,.68);
   const target=new T.Vector3(),fingers=new T.Vector3(),inverseRoot=new T.Quaternion();
+  const aimFrame=new T.Quaternion();
   let lowered=0;
   function follow(joint,mitten){
     if(mitten.children[0].morphTargetInfluences)target.set(.021,-.165,0);
@@ -106,18 +111,25 @@ export function createArms(player,toolModels){
     // The original Walk / Run / Idle clips already animate both arms.
     // Lower the equipment, then give the whole skeleton back to the mixer.
     const rest=!counter&&!s.approach&&!s.swing&&!holding&&!s.driving&&!s.repelTime;
-    const relax=rest?T.MathUtils.smoothstep(s.toolIdle??0,2,2.26):0;
+    const balancing=s.skating&&rest&&!s.axe&&!s.toolTime;
+    const relax=rest&&!balancing?T.MathUtils.smoothstep(s.toolIdle??0,2,2.26):0;
     lowered=counter||holding||s.driving||s.repelTime?0:Math.max(relax,lowered-dt/.10);
-    const active=!s.mapOpen&&lowered<1&&(counter||(!s.driving&&!s.repelTime&&!holding));
+    const active=!balancing&&!s.mapOpen&&lowered<1&&(counter||(!s.driving&&!s.repelTime&&!holding));
     ranges(active);
     const swing=Math.sin(Math.min(1,(s.swing||0)/(s.stroke?.duration??.32))*Math.PI);
     frame.aspect=aspect;
     const pitch=s.pitch||0;
     const tilt=pitch<0?pitch:Math.min(pitch,.5)*.68;
-    frame.position.set(0,1.36+.024*bob,s.driving&&counter?1.1+.65*swing:viewLean(pitch));
+    frame.position.set(0,(s.skating?1.31:1.36)+.024*bob,s.driving&&counter?1.1+.65*swing:viewLean(pitch));
     frame.position.z*=1-lowered;
     frame.position.y-=.13*lowered;
     frame.rotation.set(T.MathUtils.lerp(tilt,-.94,lowered),Math.PI,0,'YXZ');
+    if(active&&s.skating&&!counter&&s.yaw!=null){
+      // Match the camera ray even when carving or crossing a slope.
+      aimFrame.setFromAxisAngle(Y,Math.PI/2-s.yaw).premultiply(inverseRoot.copy(root.quaternion).invert());
+      frame.position.applyQuaternion(aimFrame);
+      frame.quaternion.premultiply(aimFrame);
+    }
     const hands=pose(s,swing,bob,time,active);
     if(paper){
       // Hold the two lower corners with the same skinned mittens.
@@ -138,34 +150,42 @@ export function createArms(player,toolModels){
         fingers.applyQuaternion(inverseRoot.copy(root.quaternion).invert());
         right.solve(target,fingers);
       }
+    }else if(s.skating&&rest){
+      // Relax at a stop, open the arms at speed and counter the turn.
+      const spread=Math.max(T.MathUtils.smoothstep(s.skateSpeed??0,0,7),Math.sin(Math.PI*(s.flip||0)));
+      const tilt=.08*spread*Math.sin(s.carve||0);
+      const sway=.022*Math.sin(time*2.6);
+      left.solve(root.localToWorld(target.set(.49+.12*spread,.75+.21*spread+tilt+sway,.045+.10*spread)),null,false);
+      right.solve(root.localToWorld(target.set(-.46-.13*spread,.76+.17*spread-tilt-sway,.02-.11*spread)),null,false);
     }else if(holding&&!s.driving&&!s.repelTime){
-      // Bring the wrist up under the bark, and cup the outside of the log.
-      const side=.34+.8*(s.carrying.radius||.205);
-      target.set(-side-.025,1.018,.234);
-      fingers.set(-.8,.48,.4);
-      // Follow the bark, then rotate the palm onto the trailing cut end.
-      const log=s.carrying;
-      if(log.rotation){
-        const c=Math.cos(s.yaw),v=Math.sin(s.yaw);
-        const x=log.x-s.x,z=log.y-s.y,forward=c*x+v*z;
-        const height=log.height-root.position.y-log.radius;
-        if(s.loading){
-          const along=c*log.axis.x+v*log.axis.z;
-          const end=forward-1.2*Math.abs(along);
-          const push=T.MathUtils.smoothstep(end,.07,.42);
-          const offset=c*z-v*x-1.2*Math.sign(along)*(c*log.axis.z-v*log.axis.x);
-          target.set(T.MathUtils.clamp(-offset,-.72,.44),
-            height-.045+push*(log.radius-.045),T.MathUtils.clamp(end-.095,.23,.87));
-          fingers.set(-.72*(1-push),.48+.5*push,.4-.22*push);
-        }else{
-          const reach=T.MathUtils.smoothstep(forward,.18,1.12);
-          target.x-=T.MathUtils.clamp(c*z-v*x-side,-.12,.12);
-          target.y+=T.MathUtils.clamp(height-1.06,-.17,.18);
-          target.lerp(fingers.set(-.23,T.MathUtils.clamp(height,.66,1.62),.58),reach);
-          fingers.set(-.8+reach*.95,.48,.4+reach);
-        }
+      const log=s.carrying,r=log.radius||.205;
+      if(s.skating){
+        // Counterbalance the log with the free arm, keeping both feet planted.
+        const reach=T.MathUtils.smoothstep(s.skateSpeed??0,0,7);
+        left.solve(root.localToWorld(target.set(.59+.035*reach,.87+.10*reach,.075)),null,false);
       }
-      right.solve(root.localToWorld(target),fingers);
+      const yaw=s.riderYaw??s.yaw;
+      let front=.04,side=shoulderSide(r),height=1.06+r,angle=0;
+      if(log.rotation){
+        const c=Math.cos(yaw),v=Math.sin(yaw),x=log.x-s.x,z=log.y-s.y;
+        front=c*x+v*z;side=c*z-v*x;
+        height=log.height-root.position.y;
+        if(log.axis)angle=Math.atan2(log.axis.z,log.axis.x)-yaw;
+      }
+      // Let the palm slide along the bark as the shoulder leans forward
+      // or back on a slope. Leave some room for the folded elbow.
+      const slide=s.skating&&log.rotation?
+        .06+target.copy(Y).applyQuaternion(root.quaternion).applyAxisAngle(Y,yaw-Math.PI/2).z:0;
+      const palm=palmPoint(r,front-slide,side,Math.cos(angle),Math.sin(angle));
+      fingers.set(-.8,.48,.4).normalize();
+      target.set(-palm.right,height-palm.below+palm.along*(log.axis?.y||0),palm.front+slide);
+      target.addScaledVector(fingers,-gripOffset);
+      // The deck follows the hillside. The physical log stays horizontal.
+      if(s.skating&&log.rotation){
+        target.applyAxisAngle(Y,Math.PI/2-yaw).add(root.position);
+        fingers.applyAxisAngle(Y,Math.PI/2-yaw).applyQuaternion(inverseRoot.copy(root.quaternion).invert());
+      }else root.localToWorld(target);
+      right.solve(target,fingers,false);
     }
   };
 }

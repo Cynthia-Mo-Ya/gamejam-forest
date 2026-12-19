@@ -47,15 +47,37 @@ test('低头捡起不同粗细的原木，平视和小幅俯仰时沿朝向扛�
   }
 });
 
-test('抬头可推出木头，回正再次肩扛，手动旋转、升降和滚轮推拉可独立操作',()=>{
+test('抬头小幅前伸，回正再肩扛，转木、升降和推拉不会越过臂长',()=>{
   const {s,log,tick,position,onShoulder}=pickup();
   tick(60);
-  s.pitch=.5;tick(60);
-  close(position().front,1.95);assert.ok(position().height>2.4);
+  s.pitch=.75;tick(60);
+  assert.ok(position().front>.3&&position().height>1.45&&position().height<1.63);
   s.pitch=0;tick(60);onShoulder();
   tick(1,{rotate:true});tick(60);close(Math.abs(log.axis.x),Math.SQRT1_2);
   tick(29,{twist:1});tick(60);close(log.axis.x,0);
-  tick(30,{lift:1});tick(60);close(position().height,2.26);
-  tick(4,{reach:.25});tick(60);close(position().front,2.95);
+  tick(60,{lift:1});tick(60);
+  const high=position();
+  assert.ok(high.height>1.52&&high.height<1.63);close(high.front,.04);
+  tick(4,{reach:.25});tick(60);
+  assert.ok(position().front>.25&&position().front<.44);
   tick(10,{reach:-.25});tick(60);onShoulder();
+});
+
+test('持续升降到极限后立即反向，站在车斗和地面时相对肩高相同',()=>{
+  for(const fps of [30,60,120])for(const radius of [.19,.32]){
+    const {s,tick,position}=pickup(.34,radius,fps);
+    tick(fps);s.pitch=0;
+    const initial=position();
+    for(const sign of [1,-1]){
+      tick(fps*2,{lift:sign});
+      const stop=position();
+      assert.ok((stop.height-initial.height)*sign>.2);
+      assert.ok(Math.abs(stop.height-initial.height)<.32);
+      close(stop.front,initial.front);close(stop.right,initial.right);
+      s.onBed=true;s.air=.77;s.pitch=.75;
+      tick(fps,{lift:sign});close(position().height,stop.height);
+      tick(Math.round(fps*.1),{lift:-sign});
+      assert.ok((stop.height-position().height)*sign>.03);
+    }
+  }
 });

@@ -6,10 +6,10 @@ import {createTreeAim} from './tree-aim.js';
 import {plantForest} from './forest.js';
 import {damageByTool,strokes} from './harvest.js';
 
-function clearing(coords=[[84,70]]){
+function clearing(coords=[[84,70]],options){
   const events=[];
   const layout={width:192,height:128,trees:coords.map(([x,y])=>({x,y,kind:'birch',scale:1}))};
-  const sim=createSim(layout,name=>events.push(name)),s=sim.state;
+  const sim=createSim({...layout,...options},name=>events.push(name)),s=sim.state;
   Object.assign(s,{x:80,y:70,yaw:0,axe:2});
   const camera=new T.PerspectiveCamera(70,16/9,.04,620);
   const {trees}=plantForest(new T.Scene(),layout,{},()=>0);
@@ -29,9 +29,9 @@ test('准心优先选择对准的树干，近边缘可锁定，背后、远处�
   assert.equal(aim({x:-.8,y:0}),null);
 });
 
-test('只瞄准不移动，出手后走近并保留命中点，刃口接触时才扣一次耐久',()=>{
+test('第一人称只瞄准不移动，出手后走近并保留命中点，刃口接触时才扣一次耐久',()=>{
   for(const tool of [2,3,7,4,5]){
-    const {s,aim,step,events,wait}=clearing();
+    const {s,aim,step,events,wait}=clearing([[84,70]],{loanTruck:true});
     s.axe=tool;
     const tree=s.trees[0],hit=aim({x:0,y:.15});
     step(.1,{lock:0});
@@ -69,7 +69,7 @@ test('只瞄准不移动，出手后走近并保留命中点，刃口接触时�
 
 test('树或停放车辆挡路时不穿越，主动操作、切工具、树倒均清除待执行攻击',()=>{
   for(const action of ['truck','tree','change','cut','turn','move','cancel','reset']){
-    const {s,step,aim,wait}=clearing(action==='tree'?[[84,70],[82,70]]:[[84,70]]);
+    const {s,step,aim,wait}=clearing(action==='tree'?[[84,70],[82,70]]:[[84,70]],{loanTruck:action==='truck'});
     if(action==='truck')Object.assign(s.truck,{x:82,y:70,yaw:Math.PI/2});
     const hit={...aim(),index:0};
     step(.02,{hit,strike:true});wait(4);
@@ -86,7 +86,7 @@ test('树或停放车辆挡路时不穿越，主动操作、切工具、树倒�
 
 test('近砍只忽略目标树本身，另一棵树、车身和起手后移入的车辆仍会挡住刃口',()=>{
   for(const blocker of ['tree','truck','late']){
-    const {s,step,aim,wait}=clearing(blocker==='tree'?[[81.1,70],[80.71,70]]:[[81.1,70]]);
+    const {s,step,aim,wait}=clearing(blocker==='tree'?[[81.1,70],[80.71,70]]:[[81.1,70]],{loanTruck:blocker!=='tree'});
     const hit={...aim(),index:0,point:{x:81.1-96-.24,y:1.31,z:6}};
     const park=()=>Object.assign(s.truck,{x:80.55,y:70,yaw:Math.PI/2});
     if(blocker==='truck')park();
@@ -99,7 +99,7 @@ test('近砍只忽略目标树本身，另一棵树、车身和起手后移入�
 
 test('驾驶、搬木和有限手套不自动向前，单独按住移动键也不会触发靠近',()=>{
   for(const state of [{driving:true},{carrying:{kind:'oak'}},{axe:6}]){
-    const {s,step,aim}=clearing(),hit=aim();
+    const {s,step,aim}=clearing([[84,70]],{loanTruck:!!state.driving}),hit=aim();
     Object.assign(s,state);
     step(.02,{hit,strike:true});
     assert.equal(s.approach,null);

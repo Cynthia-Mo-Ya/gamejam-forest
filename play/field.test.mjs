@@ -57,19 +57,26 @@ test("四种动物各送不同礼物，靠近同一只不刷奖励，四印换�
   assert.equal(s.tickets,1);assert.equal(s.stamps.size,0);
 });
 
-test("拿图冻结主动操作，收图、换视角和一次性教学互不冲突",()=>{
+test("滑板默认第三人称，拿图冻结主动操作，收图、换视角和一次性教学互不冲突",()=>{
   const {step,state:s}=createSim(layout);
-  assert.match(s.hint,/W A S D/);
+  assert.ok(s.skating&&s.thirdPerson&&!s.carrying);
+  assert.match(s.hint,/W A S D.*滑板/);
   for(let i=0;i<10;i++)step(.1,{forward:1});
   assert.match(s.hint,/Shift/);
   step(.1,{forward:1,run:true});assert.match(s.hint,/空格/);
   step(.1,{jump:true});assert.match(s.hint,/纸图/);
   step(.1,{map:true});const x=s.x;
   step(.12,{forward:1,camera:true,strike:true,reset:true});
-  assert.equal(s.x,x);assert.ok(s.mapOpen&&!s.thirdPerson&&!s.swing);
+  assert.equal(s.x,x);assert.ok(s.mapOpen&&s.thirdPerson&&!s.swing);
   step(.05,{map:true});assert.match(s.hint,/光柱/);
-  step(.05,{camera:true,locate:true});assert.ok(s.thirdPerson&&s.beacon);
+  step(.05,{camera:true,locate:true});assert.ok(!s.thirdPerson&&s.beacon);
   step(.05,{reset:true});assert.equal(s.hint,"");
+  assert.ok(s.thirdPerson&&s.skating&&!s.truck);
+});
+
+test("步行切换到驾驶时自动进入第三人称，仍能切回第一人称",()=>{
+  const {step,state:s}=createSim({...layout,loanTruck:true});
+  assert.ok(!s.thirdPerson&&!s.skating);
   Object.assign(s,{x:39,y:82});
   step(.05,{board:true});assert.ok(s.thirdPerson&&s.driving);
   step(.05,{camera:true});assert.ok(!s.thirdPerson&&s.driving);
@@ -93,7 +100,7 @@ test("扛木时不能顶熊，G 放木后可立即用初始牛仔裤 Q 顶开熊
 
 test("相同油门同车巡航一致，实际坑洼高速损货，慢行或换平稳一侧可保护木材",()=>{
   const across=(x,speed,load)=>{
-    const {state:s,step}=createSim({...layout,bears:[]});
+    const {state:s,step}=createSim({...layout,loanTruck:true,bears:[]});
     Object.assign(s,{x,y:86,driving:true,engineAlert:true,cargo:Array.from({length:load},()=>({...log}))});
     Object.assign(s.truck,{x,y:86,yaw:Math.PI/2,speed});
     for(let i=0;i<190&&s.y<107;i++){

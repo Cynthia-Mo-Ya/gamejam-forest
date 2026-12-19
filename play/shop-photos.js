@@ -7,7 +7,7 @@ const {PI,cos,sin}=Math;
 // Preserve the valley canvas and use a small fixed-size offscreen buffer.
 export function shopPhotos(renderer,vehicles,pets){
   const photos=new Map();
-  const angles={1:[-26,17],3:[-17,15],4:[-33,19],5:[-36,23],6:[24,17]};
+  const angles={3:[-17,15],4:[-33,19],5:[-36,23],6:[24,17]};
   return function get(id){
     if(photos.has(id))return photos.get(id);
     const pet=pets?.[id];

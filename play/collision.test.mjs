@@ -11,13 +11,24 @@ import {millSite} from './town-collision.js';
 
 const layout=await loadValleyLayout();
 
-function setup(){
-  const sim=createSim(layout),s=sim.state;
-  return {s,sim,field:collisionMap(layout,s.trees,s)};
+function setup(options){
+  const map={...layout,...options};
+  const sim=createSim(map),s=sim.state;
+  return {s,sim,field:collisionMap(map,s.trees,s)};
 }
 
+test('默认林口没有停放车辆或残留碰撞，经过原车位不提示上车',()=>{
+  const {s,sim,field}=setup();
+  assert.equal(s.truck,null);
+  assert.ok(field.canStand(39,84));
+  Object.assign(s,{x:39,y:84});
+  sim.step(.05,{board:true});
+  assert.ok(!s.driving&&!s.boardAction&&s.skating);
+  assert.equal(s.truck,null);
+});
+
 test('硬物挡路，留下的低树桩可跳过，门洞保持开放',()=>{
-  const {s,field}=setup();
+  const {s,field}=setup({loanTruck:true});
   const objects=[[10,95],[46,42],[67,92],[28,104.5],[39,84],[70,11.1]];
   for(const p of objects)assert.ok(!field.canStand(...p),String(p));
   const [[a,b]]=railLayout(layout).rails;
@@ -34,12 +45,13 @@ test('硬物挡路，留下的低树桩可跳过，门洞保持开放',()=>{
 });
 
 test('展车在车行门口的平地上有碰撞，门洞和双向盘山路保持畅通',()=>{
-  const {s,field}=setup();
+  const {s,field}=setup({loanTruck:true});
   const displays=showroom(layout),door=layout.nodes.V,road=layout.nodes['2'];
   const buildings={...layout.buildings_minxy_maxxy};
   delete buildings.garage;
   const empty=collisionMap({...layout,buildings_minxy_maxxy:buildings},s.trees,s);
-  assert.equal(displays.length,5);
+  assert.equal(displays.length,4);
+  assert.ok(field.canStand(door.x-2.25,door.y-2.08),'原滑板展台位置可以通行');
   const edge=road.x+layout.edges['23'].width/2;
   for(const {id,x,y,yaw,offset,length,width} of displays){
     const c=Math.cos(yaw),v=Math.sin(yaw),cx=x+offset*c,cy=y+offset*v;
@@ -56,7 +68,7 @@ test('展车在车行门口的平地上有碰撞，门洞和双向盘山路保�
   Object.assign(s,{x:road.x,y:road.y});
   field.walk(s,door.x-road.x+2,0);
   assert.ok(s.x>door.x+1.99);
-  s.ride=6;
+  s.truck.ride=6;
   // The R18 bend begins at y=119. Include the entire trailer in the
   // straight section when starting northbound in the outer lane.
   const mid=road.y-8;
@@ -79,7 +91,7 @@ test('熊洞可以从南侧进入，后壁挡住玩家，原路能退出',()=>{
 });
 
 test('斜向贴栏能滑动，长步长不会穿过栏杆和车身',()=>{
-  const {s,field}=setup();
+  const {s,field}=setup({loanTruck:true});
   Object.assign(s,{x:12,y:92});
   field.walk(s,8,3*Math.PI/4);
   assert.ok(s.x>10.4&&s.x<10.6&&s.y>97);
@@ -94,7 +106,7 @@ test('斜向贴栏能滑动，长步长不会穿过栏杆和车身',()=>{
 });
 
 test('栅栏另一侧即便有站位，也不能隔着栅栏上下车',()=>{
-  const {s,sim,field}=setup();
+  const {s,sim,field}=setup({loanTruck:true});
   Object.assign(s.truck,{x:16,y:82.4,yaw:Math.PI});
   Object.assign(s,{x:16,y:80.1});
   assert.ok(field.canStand(s.x,s.y));
@@ -108,7 +120,7 @@ test('栅栏另一侧即便有站位，也不能隔着栅栏上下车',()=>{
 });
 
 test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
-  const {s,field}=setup();
+  const {s,field}=setup({loanTruck:true});
   assert.equal(layout.stones.length,65);
   for(const b of layout.stones)assert.ok(!field.canStand(b.x,b.y));
   for(const y of [51,72,101]){
@@ -127,7 +139,7 @@ test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
 });
 
 test('北货桥入口允许载货车带一点转向通过，桥栏仍封住边缘',()=>{
-  const {s,field}=setup();
+  const {s,field}=setup({loanTruck:true});
   Object.assign(s.truck,{x:166,y:55.8,yaw:-.15});
   assert.ok(field.drive(31,.12),'bridge mouth has a steering funnel');
   assert.ok(s.truck.x>196&&s.truck.y>51&&s.truck.y<55);
@@ -175,7 +187,7 @@ function crossLowBarrier(field,s,{x,y,nx,ny,air=1.85,span=2.7,label}){
 }
 
 test('真实木屋栅栏、盘山护栏与两座桥栏可以跳越，车辆仍被护栏拦住',()=>{
-  const {s,field}=setup();
+  const {s,field}=setup({loanTruck:true});
   // Wood fence, map coordinate (20,81). This midpoint is deliberately away
   // from the actual 1.57m fence posts.
   crossLowBarrier(field,s,{x:20,y:81,nx:0,ny:1,air:1.22,label:'木屋栅栏'});

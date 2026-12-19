@@ -6,7 +6,7 @@ import {createAudio} from './audio.js';
 import {clips,sampleRate} from './sound-bank.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
-function probe(){
+function probe(options){
   const events=[],ones=[],loops=[];
   const mixer={
     play(...a){assert.ok(clips[a[0]],a[0]);ones.push(a)},
@@ -14,7 +14,7 @@ function probe(){
     finish(){}, clear(){}, volume(){}
   };
   const audio=createAudio(layout,mixer);
-  const sim=createSim(layout,(name,v)=>{events.push(name);audio.cue(name,v)});
+  const sim=createSim({...layout,...options},(name,v)=>{events.push(name);audio.cue(name,v)});
   const frame=(travel,forward=0)=>audio.update(sim.state,{forward},.05,travel);
   return {events,ones,loops,frame,sim,s:sim.state};
 }
@@ -32,7 +32,7 @@ test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
 
 test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥面不溅水',()=>{
   for(const [x,y,wading,prefix] of [[22,95,0,'wood'],[188,72,0,'wood'],[70,15,0,'stone'],[185,92,.86,'wet'],[62,100,0,'dirt'],[70,38,0,'grass']]){
-    const {s,ones,frame}=probe();
+    const {s,ones,frame}=probe({loanTruck:true});
     Object.assign(s,{x,y,wading});
     frame(0,1);
     assert.equal(ones.length,0);
@@ -47,7 +47,7 @@ test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥�
 });
 
 test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上车各触发一次',()=>{
-  const {sim,s,events,ones}=probe();
+  const {sim,s,events,ones}=probe({loanTruck:true});
   Object.assign(s,{x:38.8,y:75.46,yaw:0,pet:'cat'});
   const wait=n=>{for(let i=0;i<n;i++)sim.step(.05)};
   function press(key="strike"){sim.step(.1,{[key]:true});wait(4)}
@@ -58,10 +58,27 @@ test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上�
   assert.equal(ones.filter(e=>e[0]==='fell').length,1);
   assert.equal(ones.filter(e=>e[0]==='lift').length,0);
   wait(25);
-  Object.assign(s,{x:42.25,y:74,yaw:Math.PI/2,pitch:.54});press("wood");
+  const log=s.drops[0];
+  function approach(x,y){
+    const stride=(s.carrying?3.8:5)*.05;
+    for(let i=0;i<90;i++){
+      const dx=x-s.x,dy=y-s.y,d=Math.hypot(dx,dy);
+      if(d<.01)return;
+      sim.step(.05,{forward:dx/Math.max(stride,d),right:dy/Math.max(stride,d)});
+    }
+    assert.fail(`走不到 ${x}, ${y}`);
+  }
+  approach(38.8,74);approach(log.x,74);press("wood");
   assert.equal(ones.filter(e=>e[0]==='lift').length,1);
   wait(16);
-  Object.assign(s,{x:38.38,y:82.05});wait(45);
+  // Walk to the tailgate, then land on the floor with the log still held.
+  approach(35.4,74);approach(35.4,84);
+  wait(10);
+  assert.equal(s.truck.tailgate,1);
+  sim.step(.05,{jump:true,forward:1});approach(38.36,84);
+  wait(15);
+  assert.ok(s.onBed&&s.carrying===log);
+  assert.equal(events.filter(e=>e==='load').length,0);
   press("wood");
   assert.equal(events.filter(e=>e==='load').length,0);
   wait(24);press("board");
@@ -84,8 +101,9 @@ test('响指和成片倒树声只播放一次，冷却期间不会触发普通�
 test('六类载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
   for(const [ride,key] of ['','roll','chain','electric','chain','engine','diesel'].entries()){
     if(!ride)continue;
-    const {s,loops,frame}=probe();
-    Object.assign(s,{driving:true,ride,x:185,y:101});
+    const {s,loops,frame}=probe({loanTruck:true});
+    Object.assign(s,{driving:true,x:185,y:101});
+    s.truck.ride=ride;
     for(let k=0;k<15;k++)frame(0);
     const idle=loops.find(a=>a[0]===key);
     loops.length=0;
@@ -165,3 +183,23 @@ test('手锯和两种动力锯音随持续按压播放，松手当帧即停止�
     assert.ok(!loops.some(e=>e[0]===saw));
   }
 });
+
+for(const carrying of [null,{integrity:100}]){
+  test((carrying?'扛木':'空手')+'踩滑板按滚动距离发声，跳起时没有脚步或滚轮声，接地恢复',()=>{
+    const {sim,s,frame,loops,events,ones}=probe();
+    Object.assign(s,{x:92,y:72,yaw:0,carrying});
+    assert.ok(s.skating&&!s.driving);
+    frame(0,1);
+    assert.ok(!loops.some(a=>a[0]==='roll'));
+    for(let i=0;i<18;i++){sim.step(.05,{forward:1});frame(s.skateSpeed*.05,1)}
+    assert.ok(loops.some(a=>a[0]==='roll'));
+    assert.ok(!ones.some(([name])=>/^(wood|grass|dirt|stone)\d/.test(name)));
+    loops.length=0;
+    sim.step(.05,{forward:1,jump:true});
+    while(s.air){frame(0,1);sim.step(.05,{forward:1})}
+    assert.deepEqual(events.filter(k=>k==='pop'||k==='land'),['pop','land']);
+    assert.ok(!loops.some(a=>a[0]==='roll'));
+    frame(.32,1);
+    assert.ok(loops.some(a=>a[0]==='roll'));
+  });
+}

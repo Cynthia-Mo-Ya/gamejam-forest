@@ -2,6 +2,62 @@ import * as T from './vendor/three.module.min.js';
 import {sawReleaseTime} from './harvest.js';
 import {glove} from './snap.js';
 
+// Bake a two-foot stance once in the model's frame. Keep the idle motion
+// above the waist, including the shoulder the log rests on. Local +Z is
+// the nose of the board, and the Stand socket is level with the soles.
+function skateLegs(root){
+  const tracks=[];
+  const hips=root.getObjectByName('Hips'),up=new T.Vector3(0,1,0);
+  const crouch=.065;
+  // The imported Root bone maps local Z to model-space Y.
+  const position=hips.position.clone();
+  position.z-=crouch;
+  tracks.push(new T.VectorKeyframeTrack('Hips.position',[0],position.toArray()));
+  const orientation=bone=>bone.getWorldQuaternion(new T.Quaternion());
+  function leg(side,stance,keys){
+    const thigh=root.getObjectByName(side+'UpperLeg'),shin=root.getObjectByName(side+'LowerLeg');
+    const foot=root.getObjectByName(side+'Foot');
+    const hip=thigh.getWorldPosition(new T.Vector3());
+    hip.y-=crouch;
+    const base=foot.getWorldPosition(new T.Vector3()).y;
+    const a=shin.position.length(),b=foot.position.length();
+    const times=[],upperKeys=[],lowerKeys=[],footKeys=[];
+    // Both feet are planted at the beginning and end of a kickflip.
+    for(const [t,x,y,z,yaw] of [[0,...stance],...keys,[.85,...stance],[1,...stance]]){
+      // Bend the knee toward the toes without stretching either leg.
+      const ankle=new T.Vector3(x,base+y,z);
+      const axis=ankle.clone().sub(hip),d=axis.length();
+      const along=(d*d+a*a-b*b)/(2*d);
+      axis.normalize();
+      const turn=new T.Quaternion().setFromAxisAngle(up,yaw);
+      const pole=new T.Vector3(0,0,1).applyQuaternion(turn).projectOnPlane(axis).normalize();
+      const knee=hip.clone().addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(a*a-along*along));
+      function aim(bone,direction){
+        const q=orientation(bone).premultiply(turn);
+        return new T.Quaternion().setFromUnitVectors(up.clone().applyQuaternion(q),direction.normalize()).multiply(q);
+      }
+      const upper=aim(thigh,knee.clone().sub(hip)),lower=aim(shin,ankle.sub(knee));
+      times.push(t);
+      upperKeys.push(...orientation(hips).invert().multiply(upper).toArray());
+      lowerKeys.push(...upper.invert().multiply(lower).toArray());
+      footKeys.push(...lower.invert().multiply(turn).multiply(orientation(foot)).toArray());
+    }
+    for(const [bone,values] of [[thigh,upperKeys],[shin,lowerKeys],[foot,footKeys]])
+      tracks.push(new T.QuaternionKeyframeTrack(bone.name+'.quaternion',times,values));
+  }
+  // Phase, ankle X, sole lift, ankle Z, toe angle. Flick the front foot
+  // past the edge, tuck both knees, then catch the deck before landing.
+  leg('Left',[.04,0,.18,-.65],[
+    [.07,.07,.035,.25,-.51],[.14,.15,.08,.32,-.29],[.23,.27,.16,.33,-.12],
+    [.37,.20,.22,.26,-.28],[.49,.14,.235,.22,-.47],[.65,.07,.18,.19,-.60],[.75,.04,.10,.18,-.65],
+  ]);
+  leg('Right',[-.01,0,-.21,-1.24],[
+    [.07,-.01,.025,-.225,-1.24],[.16,-.016,.145,-.225,-1.16],[.26,-.024,.23,-.21,-1.20],
+    [.46,-.028,.27,-.19,-1.28],[.65,-.014,.21,-.21,-1.24],[.75,-.01,.12,-.21,-1.24],
+  ]);
+  return new T.AnimationClip('SkateLegs',1,tracks);
+}
+
 // One player per world. Keep the mesh, skin, and sockets in the same hierarchy.
 // The authored GLB faces +Z, has its origin between the feet, and is in metres.
 export function logger({scene:root,animations}){
@@ -11,6 +67,14 @@ export function logger({scene:root,animations}){
   body.frustumCulled=false;
   const mixer=new T.AnimationMixer(root);
   const clips=Object.fromEntries(animations.map(c=>[c.name,mixer.clipAction(c)]));
+  const legs=mixer.clipAction(skateLegs(root));
+  // The torso can cut and recover while the stance or flip keeps playing.
+  function upperBody(action){
+    const clip=action.getClip();
+    const upper=clip.tracks.filter(t=>!/^Hips\.|(Leg|Foot)\./.test(t.name));
+    return mixer.clipAction(new T.AnimationClip('Skate'+clip.name,clip.duration,upper));
+  }
+  const idle=upperBody(clips.Idle),chop=upperBody(clips.Chop);
   const denim=denimEffects(root);
   let active,lastRepel=0,lastImpacts=0,counter=false;
   function animate(dt,s,speed){
@@ -20,11 +84,12 @@ export function logger({scene:root,animations}){
     lastImpacts=s.impacts;
     let action,phase;
     if(s.driving)action=clips.Idle;
+    else if(s.skating&&(!s.swing||!s.axe||s.carrying))action=idle;
     else if(s.repelTime>0&&!counter){
       action=clips.Bump;
       phase=1-s.repelTime/.72;
     }else if(s.swing>0&&s.axe!==0){
-      action=clips.Chop;
+      action=s.skating?chop:clips.Chop;
       const p=1-s.swing/(s.snapTime ? glove.duration : s.stroke?.duration??.32);
       // Match the torso's peak to the contact phase of the shared hand rig.
       const contact=s.snapTime?glove.contact/glove.duration:s.stroke?.contact??.5;
@@ -40,17 +105,26 @@ export function logger({scene:root,animations}){
       }
       else if(s.axe===5||s.axe===6)phase=p<contact?.5*(p/contact)**3:arc;
       else phase=arc;
-    }else if(s.air>0){
+    }else if(s.air>0&&!s.onBed){
       action=clips.Jump;
       // Vertical velocity reaches zero at the apex, including loaded jumps.
       phase=.5-.5*s.vertical/(s.jumpVelocity||(s.carrying ? 8.7 : 9.4));
     }else if(speed>.02)action=s.running?clips.Run:clips.Walk;
     else action=clips.Idle;
+    const skating=action===idle||action===chop;
     if(active!==action){
+      // The board appears immediately, even in the middle of a running
+      // stride. No weight from a fading step may lift a foot off the deck.
+      const wasSkating=active===idle||active===chop;
+      if(skating&&!wasSkating){
+        mixer.stopAllAction();active=null;
+        legs.reset().play();legs.paused=true;
+      }else if(!skating&&wasSkating)legs.fadeOut(.09);
       action.reset().play();
-      if(active)action.crossFadeFrom(active,action===clips.Chop ? .045 : .09,false);
+      if(active)action.crossFadeFrom(active,action===clips.Chop||action===chop ? .045 : .09,false);
       active=action;
     }
+    if(skating)legs.time=s.flip||0;
     if(phase!=null){
       action.paused=true;
       action.time=T.MathUtils.clamp(phase,0,1)*action.getClip().duration;

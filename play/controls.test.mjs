@@ -8,11 +8,11 @@ const layout=await loadValleyLayout();
 const log={basePrice:10,integrity:100,kind:"birch"};
 
 test("木屋直行能出门，按住跑比走快，斜跑不额外加速，跳跃最高点和落点正常",()=>{
-  const sim=createSim(layout),s=sim.state;
+  const sim=createSim({...layout,loanTruck:true}),s=sim.state;
   for(let i=0;i<34;i++)sim.step(.05,{forward:1,run:true});
   assert.ok(s.x>30);
   const walk=(run,right=0)=>{
-    const {step,state:t}=createSim(layout);
+    const {step,state:t}=createSim({...layout,loanTruck:true});
     step(.1,{forward:1,run,right});
     return Math.hypot(t.x-18,t.y-97);
   };
@@ -27,8 +27,27 @@ test("木屋直行能出门，按住跑比走快，斜跑不额外加速，跳�
   assert.equal(s.air,0);assert.equal(s.vertical,0);
 });
 
-test("装车、上下车、交易不串键，车上不跳，圆台下车不误卖",()=>{
-  const {state:s,step}=createSim(layout);
+test("扛木靠近只开栏，跳进车斗仍需手动放下",()=>{
+  for(const key of ["wood","drop"]){
+    const {state:s,step}=createSim({...layout,loanTruck:true}),wood={...log};
+    Object.assign(s,{x:35.3,y:84,yaw:0,carrying:wood});
+    for(let i=0;i<10;i++)step(.05);
+    assert.equal(s.truck.tailgate,1);
+    assert.equal(s.woodAction,"放下");
+    assert.match(s.hint,/空格/);
+    for(let i=0;i<20;i++)step(.05,{forward:i<12?1:0,jump:i===0});
+    assert.ok(s.onBed&&s.air>0&&!s.driving);
+    assert.equal(s.carrying,wood);
+    assert.equal(s.cargo.length,0);
+    assert.match(s.hint,/转木.*升降.*放下/);
+    step(.05,{[key]:true});
+    assert.equal(s.carrying,null);
+    assert.ok(s.drops.includes(wood));
+  }
+});
+
+test("放木、上下车、交易不串键，驾驶时不跳，圆台下车不误卖",()=>{
+  const {state:s,step}=createSim({...layout,loanTruck:true});
   const press=key=>{step(.04,{[key]:true});step(.12);step(.12)};
   Object.assign(s,{x:39,y:82.35,carrying:{...log}});
   press("board");press("trade");assert.ok(s.carrying&&!s.driving);
@@ -55,7 +74,7 @@ test("只有挥工具会砍树，牛仔招式和木材键不会触发砍伐",()=
 });
 
 test("光柱手动触发，固定指向交货点，转弯不跟随，七秒后消失",()=>{
-  const {state:s,step}=createSim(layout);
+  const {state:s,step}=createSim({...layout,loanTruck:true});
   Object.assign(s,{driving:true,cargo:[{...log}]});
   Object.assign(s.truck,{x:126,y:51,yaw:0});
   step(.1);
@@ -70,7 +89,7 @@ test("光柱手动触发，固定指向交货点，转弯不跟随，七秒后�
 
 test("小卡车斜擦货桥边缘后仍能出桥，反向倒车也能退出",()=>{
   for(const sign of [1,-1]){
-    const {state:s}=createSim(layout),field=collisionMap(layout,s.trees,s);
+    const {state:s}=createSim({...layout,loanTruck:true}),field=collisionMap(layout,s.trees,s);
     Object.assign(s.truck,{x:194-8*sign,y:55.9,yaw:sign*.21});
     for(let i=0;i<60;i++)assert.ok(field.drive(.4*sign,0),"卡在 "+s.truck.x+","+s.truck.y);
     assert.ok(sign*(s.truck.x-194)>12);
@@ -79,7 +98,7 @@ test("小卡车斜擦货桥边缘后仍能出桥，反向倒车也能退出",()=
 });
 
 test("鼠标环视跟随步行，开车左右看不会转动车头，停车观察与行驶回正",()=>{
-  const {state:s,step}=createSim(layout);
+  const {state:s,step}=createSim({...layout,loanTruck:true});
   const yaw=s.yaw;
   step(.04,{look:.37,pitch:.18});
   assert.equal(s.yaw,yaw+.37);assert.equal(s.pitch,.18);
@@ -102,7 +121,7 @@ test("真实起跳越过木屋北栏，落地可行走，扛木亦能跳",()=>{
 });
 test("同一只熊三次被牛仔招式命中会眩晕退场，空放无效，开车不会立即召回",()=>{
   for(const jeans of [1,2,3,4]){
-    const {state:s,step}=createSim({...layout,trees:[],encounters:[]});
+    const {state:s,step}=createSim({...layout,loanTruck:true,trees:[],encounters:[]});
     const bear=s.bears[0];
     Object.assign(s,{x:80,y:70,yaw:0,jeans,chase:true,alerted:true});
     Object.assign(bear,{x:88,y:70,visible:true,chasing:true,entry:{x:99,y:70}});

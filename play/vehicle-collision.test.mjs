@@ -32,7 +32,7 @@ test('展车碰撞框覆盖行人高度内的真实车身，车轮不伸进车�
 });
 
 function fixture(ride=6,trees=[]){
-  const s={ride,x:40,y:40,bears:[],truck:{x:40,y:40,yaw:0,bend:0}};
+  const s={x:40,y:40,bears:[],truck:{ride,x:40,y:40,yaw:0,bend:0}};
   return {s,field:collisionMap({},trees,s)};
 }
 
@@ -79,7 +79,7 @@ test('半挂可从车尾上车，隔树不可上车，普通车辆按车心检�
     assert.ok(field.canStand(s.x,s.y));
     assert.equal(field.nearTruck(3.1),!blocked);
     assert.equal(field.truckAccess(s.x,s.y),!blocked);
-    s.ride=5;
+    s.truck.ride=5;
     assert.equal(field.nearTruck(3.1),false);
   }
 });

@@ -52,7 +52,7 @@ function drive(sim, x, y, note) {
 }
 
 test("从木屋砍白桦，经南浅滩和盘山公路送到山腰收木场", () => {
-  const sim = createSim(layout);
+  const sim = createSim({...layout,loanTruck:true});
   assert.deepEqual([sim.state.x, sim.state.y], [18, 97]);
   // 东门出院、林缘，再到指定可伐白桦的西侧。
   for (const point of [[27,95], [34,91], [38,85], [42,82], [38.8,75.46]]) walk(sim, ...point, "徒步去白桦");
@@ -67,20 +67,17 @@ test("从木屋砍白桦，经南浅滩和盘山公路送到山腰收木场", ()
   walk(sim,log.x,log.y,"走到地面原木旁");
   press(sim,"wood");
   assert.equal(s.carrying,log);
-  // Approach from the north, lift above the rail and turn the log parallel to the bed.
-  sim.step(.1,{pitch:.5});
-  walk(sim,38.38,81,"带木返回小卡车");
-  sim.step(.1,{turn:Math.PI/2-s.yaw});
-  for(let i=0;i<35;i++){
-    sim.step(.05,{right:Math.max(-1,Math.min(1,(s.x-38.38)/.19)),forward:Math.max(-1,Math.min(1,(82.05-s.y)/.19))});
+  // Circle the stump and carry the log down the west side to the open gate.
+  walk(sim,35.4,74,"带木绕过树桩");
+  sim.step(.05,{turn:-s.yaw});
+  const steer=d=>Math.max(-1,Math.min(1,d/.19));
+  for(let i=0;i<70;i++){
+    sim.step(.05,{forward:steer(35.4-s.x),right:steer(84-s.y)});
   }
-  wait(18);
-  let delta=-Math.atan2(log.axis.z,log.axis.x);
-  while(Math.abs(delta)>.001){
-    const twist=Math.max(-1,Math.min(1,delta/(.05*1.65)));
-    sim.step(.05,{twist});delta-=twist*.05*1.65;
-  }
-  wait(23);
+  assert.equal(s.truck.tailgate,1);
+  for(let i=0;i<16;i++)sim.step(.05,{forward:1,jump:i===0});
+  wait(20);
+  assert.ok(s.onBed&&s.carrying===log&&s.cargo.length===0);
   press(sim,"wood");wait(23);
   assert.equal(s.cargo[0],log,"木料应落到车斗底板上");
   press(sim,"board"); assert.equal(sim.state.driving, true, "按 V 应上车");
@@ -132,7 +129,7 @@ test("回旋同时击退近身的两只熊，基础弹开只影响一只",()=>{
 
 test("六栋建筑从正门步行进出，墙体阻挡，室内仍可打开对应商店",()=>{
   for(const [id,dx,dy] of [['H',-1,0],['L',1,0],['Y',0,1],['I',1,0],['V',1,0],['Z',1,0]]){
-    const {x,y}=layout.nodes[id],sim=createSim(layout),s=sim.state;
+    const {x,y}=layout.nodes[id],sim=createSim({...layout,loanTruck:true}),s=sim.state;
     const place=offset=>Object.assign(s,{x:x-2*dx+offset*dy,y:y-2*dy-offset*dx,yaw:Math.atan2(dy,dx)});
     const advance=(count,forward=1)=>{while(count--)sim.step(.1,{forward})};
     const distance=()=>(s.x-x)*dx+(s.y-y)*dy;

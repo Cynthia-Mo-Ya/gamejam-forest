@@ -2,21 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
-import {logPhysics} from './log-physics.js';
-import {isSaw,stumpHeight} from './harvest.js';
+import {isSaw,stumpHeight,timber} from './harvest.js';
 import {surface} from './travel.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const tree={kind:'birch',x:36.9,y:79.6,scale:1};
-function setup(kind='birch'){
-  const {state:s,step,resetTimber}=createSim({...layout,bears:[],trees:[{...tree,kind}]});
+function setup(kind='birch',options){
+  const {state:s,step,resetTimber}=createSim({...layout,...options,bears:[],trees:[{...tree,kind}]});
   Object.assign(s,{x:tree.x-1.5,y:tree.y,yaw:0,axe:5});
   const wait=(n,c={})=>{for(let i=0;i<n;i++)step(.05,c)};
   return {s,step,wait,resetTimber,t:s.trees[0]};
 }
 
 test('空手走到车尾也开栏，挡板拦住脚步，离开或上车后收起',()=>{
-  const sim=createSim({...layout,trees:[],bears:[]}),s=sim.state;
+  const sim=createSim({...layout,loanTruck:true,trees:[],bears:[]}),s=sim.state;
   Object.assign(s,{x:35.4,y:84,yaw:0});
   sim.step(.1);assert.ok(s.truck.tailgate>0&&s.truck.tailgate<1);
   for(let n=0;n<15;n++)sim.step(.05,{forward:1});
@@ -33,9 +32,9 @@ test('空手走到车尾也开栏，挡板拦住脚步，离开或上车后收�
   assert.ok(s.driving&&!s.truck.tailgate);
 });
 
-test('从肩上将原木推过打开的后栏，落稳后计货，G 仍可在车尾放下',()=>{
+test('靠近开栏仍保持肩扛，E 和 G 都在原位松手，车外木头不进车斗',()=>{
   for(const drop of [false,true]){
-    const {state:s,step}=createSim({...layout,trees:[{...tree,x:32,y:84}],bears:[]});
+    const {state:s,step}=createSim({...layout,loanTruck:true,trees:[{...tree,x:32,y:84}],bears:[]});
     const wait=n=>{for(let i=0;i<n;i++)step(1/60)};
     Object.assign(s,{x:30.5,y:84,yaw:0,axe:5});
     step(.05,{strike:true});wait(180);
@@ -44,52 +43,89 @@ test('从肩上将原木推过打开的后栏，落稳后计货，G 仍可在车
     step(.05,{wood:true});wait(60);
     for(let i=0;i<48;i++)step(1/60,{forward:1});
     wait(15);
-    assert.equal(s.woodAction,'装车');
+    assert.equal(s.woodAction,'放下');
     assert.equal(s.truck.tailgate,1);
-    const shoulder=log.height,start=log.x;
+    wait(120);
+    assert.equal(s.carrying,log);
+    assert.ok(Math.abs(log.x-s.x)<.1);
+    const pose=()=>[log.x,log.height,log.y,...log.rotation],start=pose();
     step(0,drop?{drop:true}:{wood:true});
-    assert.equal(log.x,start);
-    assert.equal(s.loading,!drop);
-    if(drop){
-      wait(90);assert.equal(s.drops[0],log);assert.equal(s.cargo.length,0);continue;
-    }
-    let crossed=false;
-    for(let n=0;n<105;n++){
-      step(1/60);
-      if(log.x>s.truck.x-2.1)crossed=true;
-      if(!crossed)assert.equal(s.cargo.length,0);
-      assert.ok(log.height<shoulder+.1);
-    }
-    assert.ok(crossed&&!s.carrying&&!s.loading);
-    assert.equal(s.cargo[0],log);
-    step(.05,{board:true});wait(24);
-    assert.ok(s.driving&&!s.truck.tailgate&&s.cargo[0]===log);
+    assert.deepEqual(pose(),start);
+    assert.equal(s.carrying,null);
+    wait(90);
+    assert.equal(s.drops[0],log);
+    assert.equal(s.cargo.length,0);
+    assert.ok(log.x<s.truck.x-2.1);
   }
 });
 
-test('斜停的小卡车从后方连续装三根木头，细木并排，粗木可叠放',()=>{
-  const map={width:192,height:128},yaw=.8,c=Math.cos(yaw),v=Math.sin(yaw);
+// Walk to a world-space point with the current facing, including backing
+// up into the bed to put a right-shoulder log on the left side.
+function walkTo(s,step,{x,y},jump=false){
+  const c=Math.cos(s.yaw),v=Math.sin(s.yaw);
+  for(let i=0;i<140;i++){
+    const dx=x-s.x,dy=y-s.y,d=Math.hypot(dx,dy);
+    if(d<.01)return;
+    const stride=Math.max(d,(s.carrying?3.8:5)/30);
+    step(1/30,{forward:(dx*c+dy*v)/stride,right:(dy*c-dx*v)/stride,jump:jump&&i===0});
+  }
+  assert.fail(`走不到 ${x}, ${y}`);
+}
+
+test('斜停的小卡车手动旋转升降和推拉原木，松手落稳后计货，三根可叠放',()=>{
+  const yaw=.8,c=Math.cos(yaw),v=Math.sin(yaw);
   const point=(x,z)=>({x:48+x*c-z*v,y:85+x*v+z*c});
+  const along=log=>(log.x-48)*c+(log.y-85)*v;
+  const sides=[0,-4,4];
   for(const radius of [.235,.272,.32]){
-    const s={air:0,yaw,pitch:0,ride:5,capacity:3,truck:{...point(0,0),yaw},drops:[],cargo:[]};
-    const physics=logPhysics(map,s,()=>[],()=>{});
-    const tick=n=>{for(let i=0;i<n;i++)physics.tick(1/30,{})};
-    for(const side of [0,-4,4]){
-      Object.assign(s,point(-9,side));
-      physics.fell({...point(-7.5,side),wood:{hp:1,radius,value:8}});
-      tick(90);
-      const log=s.drops[0];
-      assert.ok(physics.pick(log));
-      Object.assign(s,point(-6,side));tick(30);
-      for(let n=1;n<=30;n++){
-        Object.assign(s,point(-6+2.4*n/30,side*(1-n/30)));tick(1);
+    const trees=sides.map(z=>({...point(-7.5,z),kind:'birch',scale:radius/timber.birch.radius}));
+    const {state:s,step}=createSim({...layout,loanTruck:true,trees,bears:[]});
+    Object.assign(s.truck,point(0,0),{yaw});
+    Object.assign(s,point(-9,0),{yaw,axe:5});
+    const tick=(n,input={})=>{for(let i=0;i<n;i++)step(1/30,input)};
+    const move=(x,z,jump)=>walkTo(s,step,point(x,z),jump);
+    for(const [i,side] of sides.entries()){
+      if(i){
+        step(.05,{turn:yaw-s.yaw});
+        move(-6,0);move(-6,side+1.35);move(-9,side+1.35);move(-9,side);
       }
-      tick(15);assert.ok(physics.load());tick(65);
+      tick(1,{strike:true});tick(90);
+      const log=s.drops[0];
+      assert.ok(Math.abs(log.radius-radius)<1e-6);
+      move(-9,side+1.35);move(-6,side+1.35);
+      tick(1,{wood:true});tick(30);
+      assert.equal(s.carrying,log);
+      tick(1,{rotate:true});tick(15);
+      assert.ok(Math.abs(log.axis.x*c+log.axis.z*v)<.85);
+      tick(14,{twist:-1});tick(20);
+      const low=log.height;
+      tick(6,{lift:1});tick(20);
+      assert.ok(log.height>low+.1);
+      move(-6,0);
+      if(i===1){tick(25,{turn:Math.PI/25});tick(15)}
+      move(-3.55,0);tick(18);
+      assert.equal(s.truck.tailgate,1);
+      move(-.62,0,true);tick(20);
+      assert.ok(s.onBed);
+      const rest=along(log);
+      tick(5,{reach:.042});tick(25);
+      assert.ok(Math.abs(along(log)-rest)>.15);
+      tick(5,{reach:-.042});tick(25);
+      assert.ok(Math.abs(along(log)-rest)<.04);
+      assert.equal(s.carrying,log);
+      assert.ok(!s.cargo.includes(log));
+      const start=[log.x,log.height,log.y];
+      step(0,{wood:true});
+      assert.deepEqual([log.x,log.height,log.y],start);
+      assert.ok(!s.cargo.includes(log));
+      tick(65);
       assert.ok(s.cargo.includes(log));
     }
-    s.driving=true;tick(30);
+    step(.05,{board:true});tick(35);
+    assert.ok(s.driving);
     assert.equal(s.cargo.length,3);
-    assert.ok(s.cargo.every(log=>Math.abs((log.x-48)*c+(log.y-85)*v+.62)<.32));
+    assert.ok(s.cargo.every(log=>Math.abs(along(log)+.62)<.32));
+    assert.ok(s.cargo[2].height>s.cargo[0].height+radius);
   }
 });
 
@@ -148,23 +184,26 @@ test('原木倒伏后树冠才消退，原木静止在地面，抬起和松手�
   assert.ok(!t.cut&&!t.hits&&!s.drops.length&&!s.cargo.length);
 });
 
-test('在车边松手不会自动装车，抬过栏板后可调整位置，装好仍能再抬起',()=>{
-  const {s,wait,step}=setup();
+test('在车边松手不会自动装车，跳进车斗后可调整位置，装好仍能再抬起',()=>{
+  const {s,wait,step}=setup('birch',{loanTruck:true});
   wait(1,{strike:true});wait(60);
   const log=s.drops[0];
-  Object.assign(s,{x:38.38,y:78,yaw:Math.PI/2,pitch:.48});
+  const move=(x,y,jump)=>walkTo(s,step,{x,y},jump);
+  move(35.4,81);move(38.38,81);
   wait(1,{wood:true});wait(20);
-  wait(15,{forward:1});wait(14);
-  wait(1,{reach:-.49});wait(14);
+  assert.equal(s.carrying,log);
   assert.ok(Math.hypot(s.x-s.truck.x,s.y-s.truck.y)<3.4);
   step(0,{wood:true});wait(30);
   assert.equal(s.cargo.length,0);assert.equal(s.drops[0],log);
   assert.ok(log.y<s.truck.y-1);
   wait(1,{wood:true});wait(20);
-  wait(6,{forward:1});wait(20);
-  const y=log.y;
+  move(35.4,81);move(35.4,84);wait(10);
+  assert.equal(s.truck.tailgate,1);
+  move(38.01,84,true);wait(20);
+  assert.ok(s.onBed&&s.carrying===log&&!s.cargo.length);
+  const x=log.x;
   wait(1,{reach:.32});wait(20);
-  assert.ok(log.y>y+.23);
+  assert.ok(log.x>x+.23);
   const held=log.height;
   step(0,{drop:true});
   assert.equal(log.height,held);assert.equal(s.cargo.length,0);
