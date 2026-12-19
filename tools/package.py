@@ -30,7 +30,7 @@ MAX_BYTES = 30 * 1024 * 1024
 
 RUNTIME_FILES = (
     'index.html',
-    'play/main.js', 'play/hud.js', 'play/sim.js', 'play/market.js', 'play/props.js', 'play/world.js',
+    'play/main.js', 'play/hud.js', 'play/sim.js', 'play/pursuit.js', 'play/routes.js', 'play/market.js', 'play/props.js', 'play/world.js',
     'play/hud.css', 'play/market.css', 'play/bears.js', 'play/forest.js', 'play/valley.js', 'play/cliffs.js', 'play/vendor/RoundedBoxGeometry.js',
     'play/vendor/three.core.min.js', 'play/vendor/three.module.min.js',
     'play/vendor/BufferGeometryUtils.js', 'play/vendor/GLTFLoader.js', 'play/vendor/LICENSE',

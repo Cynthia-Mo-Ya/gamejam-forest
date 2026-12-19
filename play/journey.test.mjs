@@ -40,8 +40,8 @@ function drive(sim, x, y, note) {
     const distance = Math.hypot(x - vehicle.x, y - vehicle.y);
     if (distance < 2.3) return;
     const before = { x: vehicle.x, y: vehicle.y };
-    const forward = distance < 3.2 ? 0.16 : 0.35; // Slow route is intentional: no artificial cargo-loss from sharp turns.
-    sim.step(.1, { forward, turn: turnTo(vehicle, x, y) });
+    const forward = x>=65&&x<120 ? .38 : .90;
+    sim.step(.1, { forward, turn: turnTo(vehicle, x, y)/.7 });
     const moved = Math.hypot(vehicle.x - before.x, vehicle.y - before.y);
     still = moved < .01 ? still + 1 : 0;
     if (still > 16) assert.fail(`${note} 车辆被碰撞阻断，当前位置 ${vehicle.x.toFixed(2)},${vehicle.y.toFixed(2)}`);
@@ -51,7 +51,7 @@ function drive(sim, x, y, note) {
 
 test("真实地图从木屋砍白桦，经南浅滩送到收木场", () => {
   const sim = createSim(layout);
-  assert.deepEqual([sim.state.x, sim.state.y], [22, 95]);
+  assert.deepEqual([sim.state.x, sim.state.y], [18, 97]);
   // 东门出院、林缘，再到指定可伐白桦的西侧。
   for (const point of [[27,95], [34,91], [38,85], [42,82], [38.8,75.46]]) walk(sim, ...point, "徒步去白桦");
   pressE(sim); pressE(sim); pressE(sim);
@@ -61,7 +61,7 @@ test("真实地图从木屋砍白桦，经南浅滩送到收木场", () => {
   pressE(sim); assert.equal(sim.state.cargo.length, 1, "应先装车");
   pressE(sim); assert.equal(sim.state.driving, true, "第二次交互应上车");
   // 严格沿南路、浅滩和车场口，避免中吊桥这个徒步通道。
-  for (const point of [[50,100], [65,100], [77,98], [90,101], [99,101], [111,101], [125,101], [143,101], [151,94], [154,72]]) drive(sim, ...point, "南路送货");
+  for (const point of [[50,100], ...["WJ","JS","SG","GT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
   assert.equal(sim.state.cargo.length, 1, `运输途中掉货 ${JSON.stringify(sim.state.drops)}`);
   // 停到收木场后交整车货。先将车速磨到可下车，再用 E 结算。
   for (let i = 0; i < 50; i++) sim.step(.1, { forward: 0 });
@@ -87,7 +87,7 @@ test("只追撞窝一方，攻击者离开后蜂群复位", () => {
   for(let i=0;i<42;i++)sim.step(.1);
   s.x=nest.x; s.y=nest.y+2;
   const bear=s.bears[0];
-  Object.assign(bear,{x:nest.x,y:nest.y,chasing:true});
+  Object.assign(bear,{x:nest.x,y:nest.y,visible:true,chasing:true});
   sim.step(.01);
   assert.ok(bear.stun>0);
   assert.equal(bear.chasing,false);
@@ -98,7 +98,7 @@ test("回旋同时击退近身的两只熊，基础弹开只影响一只",()=>{
   for(const jeans of [1,3]){
     const sim=createSim(layout),s=sim.state;
     s.jeans=jeans; s.x=84; s.y=70;
-    for(let i=0;i<2;i++)Object.assign(s.bears[i],{x:s.x+(i===0?2:-2.5),y:s.y,chasing:true});
+    for(let i=0;i<2;i++)Object.assign(s.bears[i],{x:s.x+(i===0?2:-2.5),y:s.y,visible:true,chasing:true});
     sim.step(.01,{attack:true});
     assert.equal(s.bears.filter(b=>b.stun>0).length,jeans===1?1:2);
     if(jeans===3)assert.ok(s.bears[1].x<s.x-2.5);

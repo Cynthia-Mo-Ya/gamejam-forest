@@ -238,18 +238,19 @@ function addCuttableTree(scene, layoutTree, index, names, ground) {
   return group;
 }
 
-function addOuterForest(scene, layout, ground) {
+function addOuterForest(scene, layout, ground, trees) {
   const root=new T.Group(); root.name='ForestInstancedOuter';
   const kinds=['pine','birch','maple','oak'];
+  const batches=[];
   for(const kind of kinds) {
     // A single valley-sized bound sends every offscreen spruce to the GPU
     // twice (colour and shadow passes). Split the shared geometry by grove.
     const tiles=new Map();
     layout.trees.forEach((tree,index)=>{
       if(tree.grove||tree.kind!==kind)return;
-      const key=Math.floor(tree.x/38)+6*Math.floor(tree.y/32);
+      const key=Math.floor(tree.x/38)+Math.ceil(layout.width/38)*Math.floor(tree.y/32);
       if(!tiles.has(key))tiles.set(key,[]);
-      tiles.get(key).push({tree,index});
+      tiles.get(key).push({tree,index,proxy:trees[index]});
     });
     if(!tiles.size)continue;
     const base=makeTree(kind,276,false);
@@ -258,20 +259,43 @@ function addOuterForest(scene, layout, ground) {
       const trunk=new T.InstancedMesh(base.trunk.geometry,base.trunk.material,set.length);
       const leaves=new T.InstancedMesh(base.leaves.geometry,base.leaves.material,set.length);
       trunk.castShadow=leaves.castShadow=trunk.receiveShadow=leaves.receiveShadow=true;
+      const leafLift=Math.max(0,2.55-base.leaves.geometry.boundingBox.min.y);
       for(let i=0;i<set.length;i++){
-        const {tree,index}=set[i],random=seeded(index*991+tree.x*17),s=tree.scale;
-        tmpQ.setFromAxisAngle(new T.Vector3(0,1,0),random()*6.28);
-        tmpM.compose(new T.Vector3(tree.x-96,ground(tree.x,tree.y)-.06,tree.y-64), tmpQ,new T.Vector3(s,s*(.88+random()*.30),s));
+        const {tree,index,proxy}=set[i],random=seeded(index*991+tree.x*17),s=tree.scale;
+        // Empty scene proxy: gameplay mutates this, sync copies it to the instance.
+        proxy.position.set(tree.x-96,ground(tree.x,tree.y)-.06,tree.y-64);
+        proxy.rotation.y=random()*6.28;
+        proxy.scale.set(s,s*(.88+random()*.30),s);
+        proxy.userData.treeIndex=index;
+        proxy.userData.grove=tree.grove;
+        proxy.userData.instanced=true;
+        tmpQ.setFromAxisAngle(new T.Vector3(0,1,0),proxy.rotation.y);
+        tmpM.compose(proxy.position,tmpQ,proxy.scale);
         trunk.setMatrixAt(i,tmpM);
-        tmpM.elements[13]+=Math.max(0,2.55-base.leaves.geometry.boundingBox.min.y*tmpM.elements[5]);
+        tmpM.elements[13]+=leafLift*s;
         leaves.setMatrixAt(i,tmpM);
         leaves.setColorAt(i,new T.Color(1.12,1,.81).multiplyScalar(.74+random()*.53));
       }
-      root.add(trunk,leaves);
+      root.add(trunk,leaves); batches.push({set,trunk,leaves,leafLift});
     }
   }
   scene.add(root);
-  return root;
+  const hidden=new T.Matrix4().makeScale(0,0,0), leafOffset=new T.Matrix4();
+  function sync() {
+    for(const {set,trunk,leaves,leafLift} of batches) {
+      for(let i=0;i<set.length;i++) {
+        const proxy=set[i].proxy;
+        proxy.updateMatrixWorld(true);
+        if(!proxy.visible) { trunk.setMatrixAt(i,hidden); leaves.setMatrixAt(i,hidden); continue; }
+        trunk.setMatrixAt(i,proxy.matrixWorld);
+        leafOffset.makeTranslation(0,leafLift,0);
+        tmpM.multiplyMatrices(proxy.matrixWorld,leafOffset);
+        leaves.setMatrixAt(i,tmpM);
+      }
+      trunk.instanceMatrix.needsUpdate=true; leaves.instanceMatrix.needsUpdate=true;
+    }
+  }
+  return {root,sync};
 }
 
 export function plantForest(scene,layout,names,ground) {
@@ -280,23 +304,28 @@ export function plantForest(scene,layout,names,ground) {
     if(name.startsWith('Tree_') || name.startsWith('Grove_') || name==='Understory') object.visible=false;
   }
   scene.updateMatrixWorld(true);
-  const trees=layout.trees.map((tree,index)=>tree.grove ? addCuttableTree(scene,tree,index,names,ground) : null);
-  const exterior=addOuterForest(scene,layout,ground);
+  const trees=layout.trees.map((tree,index)=>{
+    if(tree.grove) return addCuttableTree(scene,tree,index,names,ground);
+    const proxy=new T.Group();
+    proxy.name='ForestTree_'+String(index).padStart(3,'0');
+    scene.add(proxy);
+    return proxy;
+  });
+  const exterior=addOuterForest(scene,layout,ground,trees);
   const cameraPos=new T.Vector3();
   function update(state,cam,time=0) {
     if(!cam) return;
     cam.getWorldPosition(cameraPos);
     for(const group of trees) {
-      if(!group) continue;
       const distance=group.position.distanceTo(cameraPos);
       group.visible=distance<155;
-      group.userData.near.visible=distance<24;
-      group.userData.mid.visible=distance>=24 && distance<125;
+      if(group.userData.near) group.userData.near.visible=distance<24;
+      if(group.userData.mid) group.userData.mid.visible=distance>=24 && distance<125;
       // A tiny sway is only for standing trees. Callers can override rotation for felling.
       const tree=state?.trees?.[group.userData.treeIndex];
       if(!tree?.cut && distance<75) group.rotation.z=Math.sin(time*.85+group.userData.treeIndex)*.007;
     }
-    exterior.visible=cameraPos.length()<260;
+
   }
-  return {trees,update};
+  return {trees,update,sync:exterior.sync};
 }

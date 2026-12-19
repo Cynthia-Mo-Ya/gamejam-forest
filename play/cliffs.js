@@ -32,24 +32,28 @@ function rockGeometry(seed, hard = true) {
  * Three instanced layers provide hard faces, softer shoulder rocks, and thin
  * strata ledges with only three material draws.
  */
-export function cliffs(scene) {
+export function cliffs(scene,layout,lane) {
   const hardGeo = rockGeometry(71, true), softGeo = rockGeometry(181, false);
   const ledgeGeo = rockGeometry(106, false).scale(1,.28,1);
   const hard = [], soft = [], ledges = [];
   const object = new T.Object3D(), color = new T.Color();
-  const push = (bucket, x, y, h, sx, sz, turn, tone) => bucket.push({ x, y, h, sx, sz, turn, tone });
-  // Same perimeter placement as the old cliffs. Nothing is added across roads.
-  for (let i = 0; i < 68; i++) {
-    const north = i < 23;
-    const x = north ? i * 9 : i < 36 ? -6 : i < 50 ? 198 : (i - 50) * 12;
-    const y = north ? -4 : i < 36 ? (i - 23) * 10 : i < 50 ? (i - 36) * 10 : 135;
+  const push = (bucket, x, y, h, sx, sz, turn, tone) => {
+    const clearance=Math.max(sx,sz)*1.3+1;
+    if(lane(x,y)<clearance||layout.trees.some(t=>Math.hypot(t.x-x,t.y-y)<clearance))return;
+    bucket.push({ x, y, h, sx, sz, turn, tone });
+  };
+  const rim=[];
+  for(let x=-12;x<layout.width+18;x+=10)rim.push([x,-15],[x,layout.height+15]);
+  for(let y=0;y<layout.height+8;y+=10)rim.push([-15,y],[layout.width+15,y]);
+  for (let i = 0; i < rim.length; i++) {
+    const [x,y]=rim[i];
     const r = hash(i, 2), h = 9 + 15 * r + 5 * Math.sin(i * .58);
     push(hard, x, y, h * .31, 7 + 6 * hash(i, 3), 7 + 7 * hash(i, 4), hash(i, 5) * 6.28, .78 + hash(i, 6) * .32);
     push(soft, x + (hash(i, 7) - .5) * 11, y + (hash(i, 8) - .5) * 9, h * .17, 4 + 5 * hash(i, 9), 4 + 5 * hash(i, 10), hash(i, 11) * 6.28, .9 + hash(i, 12) * .28);
     for (let layer = 0; layer < 2; layer++) push(ledges, x + (hash(i, 14 + layer) - .5) * 5, y + (hash(i, 16 + layer) - .5) * 4, h * (.27 + layer * .24), 6 + hash(i, 18 + layer) * 4, 6 + hash(i, 20 + layer) * 4, hash(i, 22 + layer) * 6.28, .72 + hash(i, 24 + layer) * .32);
   }
-  // Existing interior cluster locations only. These frame spaces without closing paths.
-  for (const [x, y] of [[17,77],[70,9],[61,87],[88,10],[99,17],[114,26],[123,38],[182,29],[69,115],[98,114],[116,85],[32,112],[57,109],[6,56]]) {
+  // Clear the tree approaches as well as the driveable width of each curve.
+  for (const [x, y] of [[17,77],[70,9],[61,87],[88,10],[99,17],[114,26],[123,38],[layout.width-10,29],[160,62],[198,11],[242,62],[180,121],[225,119],[69,115],[98,114],[116,85],[32,112],[57,109],[6,56]]) {
     for (let j = 0; j < 4; j++) {
       const a = hash(x, y, j) * 6.28, d = 1.3 + hash(y, x, j) * 3.4, h = 1 + hash(j, x, y) * 3;
       push(soft, x + Math.cos(a) * d, y + Math.sin(a) * d, h * .40, 1.0 + hash(j, y) * 1.9, 1.2 + hash(x, j) * 1.8, a, .85 + hash(y, j) * .28);

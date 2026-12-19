@@ -5,13 +5,13 @@ import {createHud} from './hud.js';
 import {createMarket} from './market.js';
 const canvas=document.querySelector('#view');
 let audio;
-function sound(bear=false){
+function sound(bear=false,short=false){
   if(!audio)return;
   const time=audio.currentTime;
   for(let i=0;i<(bear?4:2);i++){
     const o=audio.createOscillator(),g=audio.createGain();
     o.type=bear?'sawtooth':'triangle';
-    const at=time+i*.028,d=bear?.95:.13;
+    const at=time+i*.028,d=short?.29:bear?.95:.13;
     o.frequency.setValueAtTime(bear?68+i*8:220+i*300,at);
     o.frequency.exponentialRampToValueAtTime(bear?118+i*5:89,at+d*.22);
     o.frequency.exponentialRampToValueAtTime(bear?37+i:61,at+d);
@@ -36,9 +36,12 @@ async function start(){
     const dt=Math.min(.06,(now-last)/1000);last=now;
     const c=hud.read();
     if(started&&!openMarket()&&!document.hidden){
-      const was=s.chase,swing=s.swing;
+      const {roars,snorts,impacts,swing}=s;
       sim.step(dt,c);
-      if(!was&&s.chase)sound(true);else if(swing<s.swing)sound();
+      if(s.roars>roars)sound(true);
+      else if(s.snorts>snorts)sound(true,true);
+      else if(s.impacts>impacts)sound(false,true);
+      else if(swing<s.swing)sound();
       openMarket();hud.update(s);draw(dt,c,now/1000);
     }
     requestAnimationFrame(animate);

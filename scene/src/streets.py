@@ -126,10 +126,10 @@ def _home_life(m, data):
     m.rod((x1 + 1.45, y1 - 1.15, gz + .6), (x1 + 2.05, y1 - 1.15, gz + .6), .035, INK, n=5)
 
 
-def _wires(m):
+def _wires(m, dx=0):
     """镇边电线杆，电线位于屋脊附近，镜头下不会横切店门。"""
     m.group('Detail_UtilityWires')
-    poles = ((146.4, 44.5), (165.6, 44.5), (186.2, 44.5))
+    poles = tuple((x + dx, y) for x, y in ((146.4, 44.5), (165.6, 44.5), (186.2, 44.5)))
     tops = []
     for x, y in poles:
         z = m.ground(x, y)
@@ -149,12 +149,13 @@ def build(m, data):
     """添加五间店、木屋与镇边的生活化静态装饰。"""
     b = data['buildings_minxy_maxxy']
     n = {key: (value['x'], value['y']) for key, value in data['nodes'].items()}
-    _shop_front(m, 'ToolShop', b['tools'], n['L'], 'south', (172.7, 181.4))
-    _shop_front(m, 'PetShop', b['pets'], n['Y'], 'south', (153.0, 161.0))
-    _shop_front(m, 'DenimShop', b['denim'], n['I'], 'west', (68.6, 75.4))
-    _shop_front(m, 'Garage', b['garage'], n['V'], 'north', (158.4, 167.6))
-    _shop_front(m, 'PrizeShop', b['prize'], n['Z'], 'north', (176.1, 184.0))
-    _flag_string(m, 'Flags_North', (164.5, 62.5), (186.2, 62.5), 5.4)
-    _flag_string(m, 'Flags_South', (154.5, 84.3), (185.6, 84.3), 5.35)
+    dx = n['T'][0] - 154
+    _shop_front(m, 'ToolShop', b['tools'], n['L'], 'south', (172.7 + dx, 181.4 + dx))
+    _shop_front(m, 'PetShop', b['pets'], n['Y'], 'south', (153.0 + dx, 161.0 + dx))
+    _shop_front(m, 'DenimShop', b['denim'], n['I'], 'west', (68.6 + dx, 75.4 + dx))
+    _shop_front(m, 'Garage', b['garage'], n['V'], 'north', (158.4 + dx, 167.6 + dx))
+    _shop_front(m, 'PrizeShop', b['prize'], n['Z'], 'north', (176.1 + dx, 184.0 + dx))
+    _flag_string(m, 'Flags_North', (164.5 + dx, 62.5), (186.2 + dx, 62.5), 5.4)
+    _flag_string(m, 'Flags_South', (154.5 + dx, 84.3), (185.6 + dx, 84.3), 5.35)
     _home_life(m, data)
-    _wires(m)
+    _wires(m, dx)

@@ -17,8 +17,8 @@ export function surface(layout,x,y) {
   }
   const d=Math.abs(x-mid);
   if (x>=13&&x<=27&&y>=89&&y<=101) return .29;
-  if(d<8.5) return Math.abs(y-51)<4||Math.abs(y-72)<2.5?.11:-.75*(1-smooth((d-5.4)/2.6));
-  if(x>142&&x<190&&y>21&&y<114)return .08;
+  if(d<8.5) return Math.abs(y-51)<=7||Math.abs(y-72)<=3.5?.11:-.75*(1-smooth((d-5.4)/2.6));
+  if(x>layout.nodes.T.x-12&&x<layout.width-2&&y>21&&y<114)return .08;
   let h=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047);
   h+=3.95*exp(-(((x-32)/23)**2+((y-25)/17)**2))+2.2*exp(-(((x-69)/36)**2+((y-15)/12)**2));
   h*=.18+.82*smooth((hypot(x-84,y-70)-9)/10);
@@ -26,7 +26,8 @@ export function surface(layout,x,y) {
   const dy=y-(x<65?100:x<77?100-(x-65)/6:x<90?98+(x-77)*3/13:101);
   const hill=3.1*exp(-(((x-76)/6.4)**2))+.16*exp(-(((x-83)/4)**2))*sin((x-76)*2.1);
   const slope=active(x,54,96,9)*hill*(.27+.73*smooth((3.9-dy)/7.8))+active(x,111,117,3)*1.05*smooth((2.25-dy)/4.5);
-  return z+slope*active(dy,-12,13,7)+.055;
+  const hills=active(x,129,267,21)*(1.95+1.55*sin(.09*x+.026*y)+.48*cos(.14*x-.05*y));
+  return z+slope*active(dy,-12,13,7)+hills+.055;
 }
 
 function block(g,color,x,y,z,w,h,d) {
@@ -91,8 +92,13 @@ export function makeWorld(canvas,layout,model,s){
     names['Animal_'+b.id].visible=false;
     const obj=new T.Group();obj.add(guardian(b.kind));scene.add(obj);return obj;
   });
+  const telegraphs=units.map(()=>{
+    const m=new T.Mesh(new T.RingGeometry(.91,1,48),new T.MeshBasicMaterial({color:0xff5430,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
+    m.rotation.x=-PI/2;scene.add(m);return m;
+  });
+  const weapon=new T.Group();people.add(weapon);weapon.position.set(-.44,.95,.22);
   const light=sunlitValley(scene,layout,names,g,renderer);
-  const {trees,update}=plantForest(scene,layout,names,g);
+  const {trees,update,sync}=plantForest(scene,layout,names,g);
   const bees=s.bees.map(b=>names['Bees_'+String(b.index).padStart(3,'0')]);
   const beeHome=bees.map(o=>o.position.clone());
   const coinMat=new T.MeshBasicMaterial({color:0xffcf4d});
@@ -113,7 +119,7 @@ export function makeWorld(canvas,layout,model,s){
   const trunks=[];
   const aim=new T.Vector3(),out=new T.Vector3();
   return function draw(dt,controls,t,preview=false){
-    if(oldTool!==s.axe){oldTool=s.axe;base.clear();base.add(tool(s.axe));base.scale.setScalar(s.axe===1?.55:.78);
+    if(oldTool!==s.axe){oldTool=s.axe;weapon.clear();weapon.add(tool(s.axe));base.clear();base.add(tool(s.axe));base.scale.setScalar(s.axe===1?.55:.78);
       const hand=block(base,0xd78350,.018,-.064,.064,.213,.20,.15);hand.rotation.z=-.15;
       block(base,0x255c4d,.035,-.24,.085,.21,.24,.20);
       if(s.axe===1){
@@ -147,7 +153,7 @@ export function makeWorld(canvas,layout,model,s){
     spare.forEach((m,i)=>m.visible=i<s.drops.length);
     update(s,camera,t);
     trees.forEach((o,i)=>{
-      if(!o||!s.trees[i].grove)return;
+      if(!o)return;
       const tree=s.trees[i];
       if(tree.cut){
         if(!trunks[i]){trunks[i]=stump.clone();spawn(trunks[i],tree.x,tree.y,.14);scene.add(trunks[i]);tree.fall=0}
@@ -155,16 +161,21 @@ export function makeWorld(canvas,layout,model,s){
         o.rotation.z=tree.fall**2*1.5;o.visible=tree.fall<1;
       }else{
         if(trunks[i]){scene.remove(trunks[i]);trunks[i]=null}
-        if(s.swing&&tree.hits&&hypot(tree.x-s.x,tree.y-s.y)<3)o.rotation.z=sin(s.swing*24)*.037;
+        if(s.swing&&s.swingTree===i)o.rotation.z=sin(s.swing*24)*.037;
       }
     });
     units.forEach((o,i)=>{
-      const b=s.bears[i];spawn(o,b.x,b.y,-.035);
-      spawn(shadows[i+2],b.x,b.y,.07);
-      o.visible=hypot(s.x-b.x,s.y-b.y)<64;
-      if(o.visible)o.children[0].userData.animate(t+i*.67,b.chasing||b.walking,b.stun);
-      o.rotation.y=b.chasing||b.walking?PI/2-b.yaw:[.21,-.46,-.3,.68][i];
-      o.rotation.z=b.stun?.6:b.chasing?.10*sin(t*10):.017*sin(t*1.8+i);
+      const b=s.bears[i],warning=telegraphs[i];
+      o.visible=shadows[i+2].visible=b.visible&&hypot(s.x-b.x,s.y-b.y)<64;
+      warning.visible=o.visible&&b.windup>0;
+      if(!o.visible)return;
+      spawn(o,b.x,b.y,-.035);spawn(shadows[i+2],b.x,b.y,.07);
+      if(warning.visible){
+        spawn(warning,b.x,b.y,.18);warning.scale.setScalar(3.5-.46*b.windup);
+      }
+      o.children[0].userData.animate(t+i*.67,b.walking,b.stun);
+      const rear=b.windup||b.howl;
+      o.rotation.set(rear?-.36:b.hit?-.49:0,PI/2-b.yaw,b.stun?.65:b.walking?.09*sin(t*11):.021*sin(t*2+i),'YXZ');
     });
     bees.forEach((o,i)=>{
       const b=s.bees[i];o.visible=b.active||!s.trees[b.index].cut;
@@ -175,12 +186,13 @@ export function makeWorld(canvas,layout,model,s){
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
       partner.rotation.y=PI/2-s.yaw;
     }
-    const third=s.driving||s.chase;
+    const striking=s.strikeYaw!==null&&s.swing>0;
+    const third=s.driving||s.chase||striking;
     far+=(Number(third)-far)*(1-exp(-dt*7));
     if(far<.004)far=0;
     const z=g(s.x,s.y),dx=s.x-96,dz=s.y-64;
     people.visible=far>.23&&(!s.driving||oldRide<5);
-    people.position.set(dx,z+.05+Math.abs(bob)*.12,dz);people.rotation.y=PI/2-s.yaw;
+    people.position.set(dx,z+.05+Math.abs(bob)*.12,dz);people.rotation.y=PI/2-(striking?s.strikeYaw:s.yaw);
     if(s.driving){
       const seat=cart.userData.seat||[0,.9,0];
       people.position.set(...seat);cart.localToWorld(people.position);people.position.y-=.64;
@@ -189,18 +201,31 @@ export function makeWorld(canvas,layout,model,s){
     held.visible=Boolean(s.carrying)&&people.visible;held.position.copy(people.position);held.position.y+=2.2;held.rotation.y=-s.yaw+PI/2;
     ghost.visible=!!s.carrying&&!third;
     const swing=sin(Math.min(1,(s.swing||0)/.32)*PI);
+    if(striking&&s.driving){
+      if(weapon.parent!==scene)scene.add(weapon);
+      weapon.position.set(dx,z+1.5,dz);
+      weapon.rotation.set(.5+swing*.8,PI/2-s.strikeYaw,-.6+swing,'YXZ');
+      weapon.translateZ(1.55+1.2*swing);
+    }else{
+      if(weapon.parent!==people)people.add(weapon);
+      weapon.position.set(-.44,.95,.22);
+      weapon.rotation.set(.28+1.32*swing,PI-.92*swing,-.5+.95*swing,'XYZ');
+    }
+    weapon.visible=(!s.driving&&!s.carrying)||striking;
+    weapon.scale.setScalar(.9+.36*swing);
+    weapon.children[0].userData.swing?.(swing);
     base.children[0].userData.swing?.(swing);
     base.visible=!third&&!s.carrying&&far<.3;
     base.position.set(.46-.23*swing,-.291+.054*swing+bob*.022,-.67-.25*swing);
     base.rotation.set(-.39-swing*.87,.08,.29+swing*.87);
-    const back=far*(s.driving?8.8:6.5),lift=far*(s.driving?4.75:7);
+    const back=far*(s.driving?13:10),lift=far*(s.driving?9.2:9);
     camera.position.set(dx-back*c,z+1.68+lift+bob*.035,dz-back*v);
-    aim.set(dx+c*(4+far*.5),z+1.68+Math.tan(s.pitch||0)*4*(1-far)-far,dz+v*(4+far*.5));
+    aim.set(dx+c*(4-far*2.65),z+1.68+Math.tan(s.pitch||0)*4*(1-far)-far,dz+v*(4-far*2.65));
     camera.lookAt(aim);
     if(far>.01){
       // Fade nearby trees out of the tilted tracking camera's sight line.
       trees.forEach((o,i)=>{
-        if(!o||!s.trees[i].grove||s.trees[i].cut)return;
+        if(!o||s.trees[i].cut)return;
         const q=out.copy(o.position).sub(people.position),along=-q.x*c-q.z*v;
         if(along>0&&along<back+2&&Math.abs(q.x*v-q.z*c)<2.15)o.visible=false;
       });
@@ -211,6 +236,7 @@ export function makeWorld(canvas,layout,model,s){
       cartLabel.visible=base.visible=arrow.visible=ring.visible=false;
       light(camera,{x:35,y:89,yaw:-.84});
     }else light(camera,s,t);
+    sync();
     renderer.render(scene,camera);
   };
 }

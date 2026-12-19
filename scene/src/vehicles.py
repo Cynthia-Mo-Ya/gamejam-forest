@@ -93,10 +93,10 @@ def _pickup(m, name, cx, cy, color, loaded=0):
             m.box((cx-1.48,y+side*.27,z+.014),(.13,.07,.56),"#F9B931")
 
 
-def _empty_west_pickup(m):
+def _empty_west_pickup(m, dx=0):
     """A parked empty pickup facing west. Build east-facing, then mirror x."""
     # Explicit construction keeps wheel and headlight groups meaningful after mirroring.
-    cx, cy, name, color = 150.0, 101.0, "WestPark", "#E0A84D"
+    cx, cy, name, color = 150.0 + dx, 101.0, "WestPark", "#E0A84D"
     z = _ground(m, cx, cy)
     m.group("Vehicle_" + name + "_body")
     m.box((cx, cy, z + 0.66), (5.85, 2.48, 0.66), color, rot=180)
@@ -141,21 +141,21 @@ def _hand_cart(m):
     _cargo_log(m, name + "_log2", cx - 0.98, cx + 0.92, cy + 0.27, z + 1.03, 0.22)
 
 
-def _timber_yard(m):
+def _timber_yard(m, dx=0):
     # Props stay outside T's 6 m clear radius. Rack centre distance is 10.6 m.
-    cx, cy = 146.0, 79.0
+    cx, cy = 146.0 + dx, 79.0
     z = _ground(m, cx, cy)
-    for x, y, suffix in ((143.4, 78.1, "nw"), (148.6, 78.1, "ne"),
-                         (143.4, 79.9, "sw"), (148.6, 79.9, "se")):
+    for x, y, suffix in ((143.4 + dx, 78.1, "nw"), (148.6 + dx, 78.1, "ne"),
+                         (143.4 + dx, 79.9, "sw"), (148.6 + dx, 79.9, "se")):
         m.group("Cargo_Yard_RackPost_" + suffix)
         m.cyl((x, y, _ground(m, x, y) + 1.25), 0.13, 2.5, "#5D412B", n=8)
     for y, suffix in ((78.1, "north"), (79.9, "south")):
         m.group("Cargo_Yard_RackRail_" + suffix)
-        m.beam((143.3, y, z + 1.86), (148.7, y, z + 1.86), 0.15, "#704B30")
+        m.beam((143.3 + dx, y, z + 1.86), (148.7 + dx, y, z + 1.86), 0.15, "#704B30")
     for i, (y, height) in enumerate(((78.42, 0.55), (79.0, 0.84), (79.58, 0.55))):
-        _cargo_log(m, "Rack_log" + str(i + 1), 143.65, 148.35, y, z + height, 0.24)
+        _cargo_log(m, "Rack_log" + str(i + 1), 143.65 + dx, 148.35 + dx, y, z + height, 0.24)
     # A sign faces the incoming south road. Three bars avoid text/font dependence.
-    sx, sy = 146.0, 84.2
+    sx, sy = 146.0 + dx, 84.2
     sz = _ground(m, sx, sy)
     m.group("Cargo_Yard_SellWoodSign_post")
     m.rod((sx, sy, sz), (sx, sy, sz + 2.5), 0.12, "#754829", n=8)
@@ -174,5 +174,6 @@ def build(m, data):
     _pickup(m, "RedLoaded", 120.0, 51.0, "#C94A3F", loaded=3)
     _pickup(m, "TealHalf", 108.0, 101.0, "#2A9B92", loaded=2)
     _hand_cart(m)
-    _empty_west_pickup(m)
-    _timber_yard(m)
+    dx=data.get('nodes',{}).get('T',{}).get('x',154)-154
+    _empty_west_pickup(m, dx)
+    _timber_yard(m, dx)

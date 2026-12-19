@@ -7,18 +7,26 @@ const rnd=(seed)=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 const clamp=x=>min(1,max(0,x));
 const mix=(a,b,t)=>a+(b-a)*t;
 function distances(layout){
-  const roads=[];
+  const roads=new Map();
+  const cell=v=>Math.floor(v/12);
   const add=([x,y],[u,v],w)=>{
     const a=u-x,b=v-y;
-    roads.push([x,y,a,b,1/(a*a+b*b),w]);
+    const pad=w+4;
+    const segment=[x,y,a,b,1/(a*a+b*b),w];
+    for(let i=cell(min(x,u)-pad);i<=cell(max(x,u)+pad);i++)
+      for(let j=cell(min(y,v)-pad);j<=cell(max(y,v)+pad);j++){
+        const k=i+64*j;
+        if(!roads.has(k))roads.set(k,[]);
+        roads.get(k).push(segment);
+      }
   };
   Object.values(layout.edges).forEach(e=>e.path.slice(1).forEach((p,i)=>add(e.path[i],p,e.width/2)));
   for(const key of 'VILYZ'){
-    const {x,y}=layout.nodes[key];add([154,72],[x,y],2.15);
+    const {x,y}=layout.nodes[key];add([layout.nodes.T.x,layout.nodes.T.y],[x,y],2.15);
   }
   return (x,y)=>{
     let d=1e4;
-    for(const [a,b,dx,dy,t,r] of roads){
+    for(const [a,b,dx,dy,t,r] of roads.get(cell(x)+64*cell(y))||[]){
       const u=x-a,v=y-b,l=clamp((u*dx+v*dy)*t);
       d=min(d,Math.sqrt((u-dx*l)**2+(v-dy*l)**2)-r);
     }
@@ -50,7 +58,7 @@ function field(layout,ground){
     }
     const d=abs(x-mid);
     const ford=smooth((y-93)/4)*smooth((109-y)/4);
-    const town=x>142&&x<190&&y>21&&y<114;
+    const town=x>layout.nodes.T.x-12&&x<layout.width-2&&y>21&&y<114;
     const cabin=x>=13&&x<=27&&y>=89&&y<=101;
     const bed=d<8.5?-(1-smooth((d-5.4)/2.6))*(1.56-ford*.74):
       town||cabin?0:ground(x,y)-.055;
@@ -61,7 +69,7 @@ function field(layout,ground){
     const berm=smooth((d-7.4)/1.85);
     const pasture=clamp(.39+wave*.77+.17*sin(x*.11+y*.2)+fleck*.37+(y>86?.12:0));
     const body=.42+.17*sin(.71*x-.24*y)+.16*cos(.59*y+.32*x)+.1*sin(1.3*x+1.7*y)+fleck;
-    const garden=town&&x<188&&y>43&&y<104;
+    const garden=town&&x<layout.width-4&&y>43&&y<104;
     const wall=blocks.some(b=>x>b[0]-.72&&x<b[2]+.72&&y>b[1]-.72&&y<b[3]+.72);
     const height=(.18+.80*smooth((body+.05)*1.65))*smooth((edge+.25)/1.08)*berm;
     grass.copy(shade).lerp(sun,smooth(pasture*1.77)).lerp(straw,smooth((pasture-.44)*1.95));
@@ -78,9 +86,9 @@ function field(layout,ground){
   };
 }
 
-function groundMesh(terrain,sample){
+function groundMesh(terrain,sample,{width,height}){
   // Half-metre samples give round road shoulders without projected textures.
-  const geo=new T.PlaneGeometry(192,128,384,256).rotateX(-PI/2);
+  const geo=new T.PlaneGeometry(width,height,width*2,height*2).rotateX(-PI/2).translate(width/2-96,0,height/2-64);
   const pos=geo.attributes.position,colors=new Float32Array(pos.count*3);
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i)+96,y=pos.getZ(i)+64;
@@ -91,6 +99,10 @@ function groundMesh(terrain,sample){
   geo.setAttribute('color',new T.BufferAttribute(colors,3));
   geo.deleteAttribute('uv');
   geo.computeVertexNormals();
+  // Geometry is already in world coordinates. Blender centres the base mesh
+  // at the new valley midpoint, while the game retains its original origin.
+  terrain.position.set(0,0,0);
+  terrain.geometry.dispose();
   terrain.geometry=geo;
   terrain.material=new T.MeshLambertMaterial({vertexColors:true});
   terrain.receiveShadow=true;
@@ -147,7 +159,7 @@ function tuft(level){
   return geometry;
 }
 
-function meadow(scene,sample){
+function meadow(scene,sample,{width,height}){
   const r=rnd(511),tiers=[tuft(0),tuft(1),tuft(2)],batches=[];
   const material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   const clock={value:0};
@@ -168,12 +180,12 @@ function meadow(scene,sample){
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
   };
   const size=6,side=17,ob=new T.Object3D(),tint=new T.Color();
-  for(let bx=0;bx<192;bx+=size)for(let by=0;by<128;by+=size){
+  for(let bx=0;bx<width;bx+=size)for(let by=0;by<height;by+=size){
     const mesh=new T.InstancedMesh(tiers[0],material,side*side);
     let n=0;
     for(let i=0;i<side;i++)for(let j=0;j<side;j++){
       const x=bx+size*(i+r())/side,y=by+size*(j+r())/side;
-      if(y>128)continue;
+      if(x>width||y>height)continue;
       const f=sample(x,y);
       if(f.cover<.09||r()>Math.min(1,.62+f.cover))continue;
       const sx=.77+r()*.44;
@@ -203,6 +215,33 @@ function meadow(scene,sample){
   };
 }
 
+// Reflector pairs follow the local normal so the next bend is visible from
+// the chase camera, including the crest where the road itself falls away.
+function guidePosts(scene,layout,ground){
+  const posts=[];
+  for(const key of ['NU','JS']){
+    const {path,width}=layout.edges[key];
+    for(let i=1;i<path.length-2;i+=2){
+      const [x,y]=path[i],[a,b]=path[i-1],[u,v]=path[i+1];
+      if(x>path.at(-1)[0]-14)break;
+      const turn=Math.atan2(v-b,u-a);
+      for(const side of [-1,1]){
+        const d=side*(width/2+.62);
+        const px=x-d*sin(turn),py=y+d*cos(turn);
+        posts.push([px-96,ground(px,py),py-64,turn]);
+      }
+    }
+  }
+  const obj=new T.Object3D();
+  for(const [color,h,w,dy] of [[0x553425,.73,.13,.33],[0xfff6ce,.35,.17,.84],[0xef5920,.16,.18,.92]]){
+    const mesh=new T.InstancedMesh(new T.BoxGeometry(w,h,w),new T.MeshLambertMaterial({color}),posts.length);
+    posts.forEach(([x,z,y,turn],i)=>{
+      obj.position.set(x,z+dy,y);obj.rotation.y=-turn;obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
+    });
+    mesh.castShadow=true;scene.add(mesh);
+  }
+}
+
 export function sunlitValley(scene,layout,names,ground,renderer){
   const sky=gradientSky(scene);
   scene.fog=new T.FogExp2(0xffe4c5,.0092);
@@ -225,9 +264,10 @@ export function sunlitValley(scene,layout,names,ground,renderer){
     o.receiveShadow=true;
   }
   const sample=field(layout,ground);
-  groundMesh(names.Terrain_Valley,sample);
-  cliffs(scene);
-  const sway=meadow(scene,sample);
+  groundMesh(names.Terrain_Valley,sample,layout);
+  cliffs(scene,layout,distances(layout));
+  guidePosts(scene,layout,ground);
+  const sway=meadow(scene,sample,layout);
   return (camera,state,t=0)=>{
     sky.position.copy(camera.position);
     const sx=Math.round((state.x-96+cos(state.yaw)*5)*4)/4;
