@@ -7,17 +7,22 @@ import {freight} from "./routes.js";
 const layout=await loadValleyLayout();
 const wait=(sim,seconds)=>{for(let i=0;i<Math.round(seconds*20);i++)sim.step(.05)};
 function swing(sim){
-  sim.step(.05,{strike:true});wait(sim,.25);
+  if(sim.state.axe!==7){sim.step(.05,{strike:true});wait(sim,.25);return}
+  for(let i=0;i<8;i++)sim.step(.05,{strike:true});
+  wait(sim,.2);
 }
 function clearing(){
   const sim=createSim({...layout,trees:[{kind:"birch",x:82,y:70,grove:"A"}]});
-  Object.assign(sim.state,{x:80,y:70,yaw:0});
+  Object.assign(sim.state,{x:80,y:70,yaw:0,axe:7});
   return sim;
 }
 test("开局探林或空车都无熊，慢砍不触发警报，木材可放下捡回",()=>{
   const sim=clearing(),s=sim.state;
   wait(sim,8);
   for(let i=0;i<3;i++){swing(sim);wait(sim,3.5)}
+  assert.equal(s.carrying,null);
+  Object.assign(s,{x:s.drops[0].x-1.6,y:s.drops[0].y});
+  sim.step(.05,{wood:true});wait(sim,.6);
   assert.ok(s.carrying);
   assert.ok(!s.alerted&&!s.chase&&!s.bears.some(b=>b.visible));
   sim.step(.05,{drop:true});assert.equal(s.drops.length,1);
@@ -39,8 +44,8 @@ test("噪声满先吼叫再从远处接近，连续挨掌回家复活并清警�
   assert.ok(!s.chase&&!s.alerted&&!s.bears.some(b=>b.visible));
   assert.deepEqual([s.x,s.y],[18,97]);
 });
-test("全部六种工具可以造成硬直、击退，抓住蓄力窗口一击解围",()=>{
-  for(let i=1;i<equipment.length;i++){
+test("空手和七种工具可以造成硬直、击退，抓住蓄力窗口一击解围",()=>{
+  for(let i=0;i<equipment.length;i++){
     const sim=clearing(),s=sim.state;
     swing(sim);swing(sim);swing(sim);
     s.axe=i;
@@ -56,7 +61,8 @@ test("全部六种工具可以造成硬直、击退，抓住蓄力窗口一击�
 });
 test("提前挥剪能短暂打断，拉开距离后熊自行撤离",()=>{
   const sim=clearing(),s=sim.state;
-  swing(sim);swing(sim);swing(sim);
+  s.axe=1;
+  for(let i=0;i<16;i++)swing(sim);
   for(let j=0;j<130&&s.danger>3.52;j++)sim.step(.035);
   sim.step(.035,{strike:true});
   assert.ok(s.impacts&&s.bears.some(b=>b.chasing&&b.stun>0));
@@ -108,6 +114,7 @@ test("货桥两侧和浅滩边缘通车，中吊桥只允许徒步",()=>{
 
 test("驾驶时可以用剪刀反击扑车的熊，第一处颠簸只损伤木材",()=>{
   const sim=createSim(layout),s=sim.state;
+  s.axe=1;
   Object.assign(s,{x:70,y:98,driving:true,engineAlert:true,cargo:[{integrity:100,basePrice:10}]});
   Object.assign(s.truck,{x:s.x,y:s.y,yaw:0,speed:10});
   const bear=s.bears[0];

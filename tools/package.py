@@ -44,7 +44,8 @@ def inline_html(script: str) -> bytes:
     tag = '<script type="module" src="./play/main.js"></script>'
     if source.count(tag) != 1 or re.search(r'</script\b', script, re.I):
         raise RuntimeError('Unexpected script tag in the entry page or browser bundle')
-    license_text = (ROOT / 'play/vendor/LICENSE').read_text(encoding='utf-8')
+    license_text = '\n'.join((ROOT / 'play/vendor' / name).read_text(encoding='utf-8')
+                             for name in ('LICENSE', 'LICENSE.cannon-es'))
     html = source.replace(tag, f'<!--\n{license_text}\n-->\n<script>\n{script}\n</script>')
     if re.search(r'https?://|\b(?:fetch|eval)\s*\(|\bXMLHttpRequest\b|<script\b[^>]*\bsrc=', html, re.I):
         raise RuntimeError('Offline page contains an external reference or unsupported API')

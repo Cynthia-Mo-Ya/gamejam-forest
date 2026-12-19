@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSim } from "./sim.js";
+import {glove,snapTrees} from "./snap.js";
 
 const layout = {
   width: 192, height: 128,
@@ -10,13 +11,74 @@ const layout = {
   bears: [{id:"Ranger1",x:32,y:95,kind:"ranger"}],
 };
 
-test("砍三次树会扛起木头并只惊动一只熊", () => {
+test("开局没有剪刀，空手左右交替捶 50 下后白桦倒地并只惊动一只熊", () => {
   const sim = createSim(layout);
+  assert.equal(sim.state.axe,0);
+  assert.deepEqual(sim.state.owned.L,[0]);
   sim.state.x=27; sim.state.y=95;
-  for(let i=0;i<3;i++){sim.step(.12,{strike:true});sim.step(.12,{})}
-  assert.equal(sim.state.carrying.basePrice, 10);
+  for(let index=0;index<50;index++){
+    assert.ok(!sim.state.trees[0].cut);
+    const side=index%2?-1:1;
+    sim.step(.12,{strike:true});
+    assert.equal(sim.state.punchSide,side);
+    assert.equal(sim.state.trees[0].hits,index+1);
+    sim.step(.12,{});
+  }
+  assert.equal(sim.state.carrying,null);
+  assert.equal(sim.state.drops[0].basePrice,10);
   assert.equal(sim.state.bears.filter(b=>b.chasing).length, 1);
 });
+test("有限手套只抽取半径内仍站立的树，含边界、奇数向上取整且不重复",()=>{
+  const trees=[{x:2,y:1,cut:true},{x:0,y:-glove.radius},{x:glove.radius+.01,y:0},
+    {x:1,y:3},{x:-2,y:0},{x:0,y:4},{x:4,y:-1}];
+  const center={x:0,y:0};
+  assert.deepEqual(snapTrees(trees.slice(0,3),center),[trees[1]]);
+  for(const random of [()=>0,()=>.9999]){
+    const chosen=snapTrees(trees,center,random);
+    assert.equal(new Set(chosen).size,3);
+    assert.ok(!chosen.includes(trees[0])&&!chosen.includes(trees[2]));
+  }
+});
+
+test("响指在接触时生效，木材能捡回，切换装备和回家不刷新冷却",()=>{
+  const trees=[{x:80,y:71,kind:"birch"},{x:81,y:70,kind:"oak"},{x:96,y:70,kind:"pine"}];
+  const {state,step}=createSim({...layout,trees,bears:[]});
+  Object.assign(state,{axe:glove.level,x:80,y:70});
+  step(.12,{strike:true});
+  assert.equal(state.drops.length,0);
+  step(.12);
+  assert.equal(state.drops.length,1);
+  assert.equal(state.trees.filter(tree=>tree.cut&&tree.hits===tree.wood.hp).length,1);
+  assert.ok(!state.trees[2].cut);
+  assert.equal(state.drops[0].kind,state.trees.find(tree=>tree.cut).kind);
+  step(.11,{wood:true});
+  assert.equal(state.carrying,null);
+  for(let i=0;i<11;i++)step(.1);
+  Object.assign(state,{x:state.drops[0].x-1,y:state.drops[0].y});
+  step(.11,{wood:true});
+  assert.equal(state.drops.length,0);
+  assert.ok(state.carrying&&state.carrying.integrity===100);
+  step(.1,{drop:true});
+  state.axe=2;step(.1,{reset:true});
+  Object.assign(state,{axe:glove.level,x:80,y:70});
+  for(let index=0;index<10;index++)step(.1,{strike:true});
+  assert.equal(state.trees.filter(tree=>tree.cut).length,1);
+  assert.ok(state.snapCooldown>glove.cooldown-3);
+  for(let index=0;index<glove.cooldown*10;index++)step(.1);
+  assert.equal(state.snapCooldown,0);
+  step(.12,{strike:true});step(.12);
+  assert.equal(state.trees.filter(tree=>tree.cut).length,2);
+});
+
+test("附近没有树时打响指不消耗冷却",()=>{
+  const {state,step}=createSim({...layout,trees:[],bears:[]});
+  state.axe=glove.level;
+  step(.1,{strike:true});
+  assert.equal(state.snapCooldown,0);
+  assert.equal(state.snapTime,0);
+  assert.match(state.toast,/没有可伐/);
+});
+
 test("交货会给金币与一次免费抽奖", () => {
   const sim = createSim(layout); sim.state.carrying={integrity:100,basePrice:10};
   sim.state.x=154; sim.state.y=72; sim.step(.01,{trade:true});
@@ -49,8 +111,10 @@ test("车辆只能走北货桥或南浅滩，不能从中吊桥和普通水面�
   }
 });
 test("高价树更早惊熊，追逐时不能交货，曾惊熊且运货时开车触发追逐", () => {
-  const sim=createSim(layout); sim.state.x=60; sim.state.y=50;
-  sim.step(.12,{strike:true}); sim.step(.12,{}); sim.step(.12,{strike:true});
+  const sim=createSim(layout); sim.state.x=60; sim.state.y=50;sim.state.axe=5;
+  for(let i=0;i<2;i++){sim.step(.12,{strike:true});sim.step(.12);sim.step(.12)}
+  assert.ok(!sim.state.chase);
+  sim.step(.12,{strike:true});sim.step(.12);
   assert.equal(sim.state.chase,true);
   sim.state.carrying={integrity:100,basePrice:10}; sim.state.x=154; sim.state.y=72; sim.step(.01,{trade:true});
   assert.equal(sim.state.carrying.basePrice,10);

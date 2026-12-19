@@ -1,3 +1,4 @@
+import {glove} from './snap.js';
 // Sound summons a ranger. Until the first alarm there are no actors on the map.
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const heading = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
@@ -11,13 +12,14 @@ export const bearProfiles = {
   river:  {speed:5.15, delay:.87, guard:3},
 };
 export const equipment = [
-  null,
-  {name:"园艺剪",range:3.6,force:1,push:2.3,stun:1.15},
+  {name:"空手",range:3.1,force:1,push:1.9,stun:1},
+  {name:"剪刀",range:3.6,force:1,push:2.3,stun:1.15},
   {name:"短柄斧",range:3.7,force:2,push:3.5,stun:1.3},
   {name:"手锯",range:4,force:2,push:2.5,stun:1.75},
   {name:"油锯",range:4,force:2,push:3.5,stun:1.6,area:true},
   {name:"机械臂",range:5,force:3,push:6,stun:1.8},
-  {name:"能量手套",range:5.5,force:4,push:5,stun:2,area:true},
+  {name:glove.name,range:5.5,force:4,push:5,stun:2,area:true},
+  {name:"电锯",range:3.9,force:2,push:2.5,stun:1.6},
 ];
 
 export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {

@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import { createSim } from "./sim.js";
+import {PerspectiveCamera,Scene} from "./vendor/three.module.min.js";
+import {plantForest} from "./forest.js";
+import {surface} from "./travel.js";
+import {createTreeAim} from "./tree-aim.js";
+import {strokes,damageByTool} from "./harvest.js";
 
 const layout=await loadValleyLayout();
 const quietLayout = { ...layout, bears: [] };
@@ -10,10 +15,41 @@ const key = (x, y) => `${x},${y}`;
 const strike = sim => {
   sim.step(.12, { strike: true });
   sim.step(.12, {});
-  sim.step(.06, {}); // 0.30 seconds between swings, above the input cooldown.
+  sim.step(.12, {}); // Allow the wrist blade to finish its follow-through.
 };
 
-test("真实 sim 从出生网格可达并可三击砍倒全部 353 棵树", () => {
+test("全林逐棵用准星近砍，粗树自身的走路碰撞范围不会挡住斧头",()=>{
+  const sim=createSim(quietLayout),s=sim.state;
+  const ground=(x,y)=>surface(layout,x,y);
+  const {trees}=plantForest(new Scene(),layout,{},ground);
+  const camera=new PerspectiveCamera(70,16/9,.04,620);
+  const aim=createTreeAim(camera,trees,s);
+  s.axe=2;
+  for(const tree of s.trees){
+    const distance=tree.wood.radius*tree.scale+strokes[s.axe].reach;
+    let hit;
+    for(const [dx,dy] of directions){
+      const x=tree.x-distance*dx,y=tree.y-distance*dy;
+      if(!sim.canWalk(x,y))continue;
+      Object.assign(s,{x,y,yaw:Math.atan2(dy,dx)});
+      const eye=ground(x,y)+1.31;
+      camera.position.set(x-96,eye,y-64);
+      camera.lookAt(tree.x-96,eye,tree.y-64);
+      camera.updateMatrixWorld(true);
+      hit=aim();
+      if(hit?.index===tree.index)break;
+    }
+    assert.equal(hit?.index,tree.index);
+    const start=[s.x,s.y];
+    sim.step(.05,{strike:true,lock:tree.index,hit});
+    for(let n=0;n<10;n++)sim.step(.05);
+    assert.equal(tree.hits,damageByTool[2],tree.kind+' '+tree.index+' '+s.toast);
+    assert.deepEqual([s.x,s.y],start);
+    assert.ok(!sim.canWalk(tree.x,tree.y));
+  }
+});
+
+test("真实 sim 从出生网格可达并可砍倒全部 353 棵树", () => {
   const navigation = createSim(quietLayout);
   const start = [Math.round(navigation.state.x), Math.round(navigation.state.y)];
   const reachable = new Set([key(...start)]), queue = [start];
@@ -41,8 +77,9 @@ test("真实 sim 从出生网格可达并可三击砍倒全部 353 棵树", () =
     if (!stance) { failures.push({ index, reason: "没有可达且可锁定的砍伐站位" }); continue; }
     const sim = createSim(quietLayout);
     sim.state.x = stance[0]; sim.state.y = stance[1]; sim.state.yaw = Math.atan2(tree.y - stance[1], tree.x - stance[0]);
-    strike(sim); strike(sim); strike(sim);
-    if (!sim.state.trees[index].cut || !sim.state.carrying) failures.push({ index, stance, hits: sim.state.trees[index].hits, swingTree: sim.state.swingTree });
+    sim.state.axe=5;
+    for(let n=0;n<5&&!sim.state.trees[index].cut;n++)strike(sim);
+    if (!sim.state.trees[index].cut || sim.state.carrying || sim.state.drops.length!==1) failures.push({ index, stance, hits: sim.state.trees[index].hits, swingTree: sim.state.swingTree });
   }
   assert.equal(layout.trees.length, 353, "树总数变化，请同步可砍验收基线");
   assert.deepEqual(failures, [], `不可砍树 ${JSON.stringify(failures)}`);

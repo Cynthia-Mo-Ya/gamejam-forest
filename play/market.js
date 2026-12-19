@@ -1,6 +1,14 @@
 import {fleet} from './fleet.js';
+import {glove} from './snap.js';
+import {damageByTool,timber,isSaw} from './harvest.js';
+const tool=(id,name,price)=>{
+  const damage=damageByTool[id],count=Math.ceil(timber.birch.hp/damage);
+  if(isSaw(id))return [name,"按住连续锯切，每次造成 "+damage+" 点伤害",price,id];
+  return [name,damage+" 点伤害，"+count+" 下砍倒白桦",price,id];
+};
 const gear = {
-  L:[["园艺剪","轻手轻脚，适合白桦林",0],["短柄斧","两次劈开白桦",8],["手锯","快速锯断树干",16],["油锯","大功率高速切割",28],["机械臂","强力拆木",42],["能量手套","蓄力一击",68]],
+  L:[tool(1,"剪刀",0),tool(2,"短柄斧",8),tool(3,"手锯",16),tool(7,"电锯",22),tool(4,"油锯",28),tool(5,"机械臂",42),
+    [glove.name,`响指震倒${glove.radius}米内一半树木，冷却${glove.cooldown}秒`,68,glove.level],tool(0,"空手",0)],
   I:[["弹力牛仔裤","近身弹开熊",0],["夹击牛仔裤","夹住追兵，短暂定身",10],["回旋牛仔裤","转圈扫开周围的熊",18],["臭气牛仔裤","放屁驱散追兵",22]],
   Y:[["花猫","轻声伐木",6,"cat"],["牧羊犬","帮你扑开熊",12,"dog"],["小浣熊","替你护货",14,"raccoon"],["河狸","帮你咬断树干",10,"beaver"]]
 };
@@ -13,7 +21,7 @@ export function createMarket(s,layout,cue=()=>{},photo) {
   menu.setAttribute('role','dialog');
   menu.setAttribute('aria-modal','true');
   menu.className='modal-card';layer.append(menu);document.body.append(layer);
-  const owned=s.owned??={L:[1],I:[1],Y:[]};
+  const owned=s.owned;
   let current='',note='';
   const close=()=>{
     cue('shopClose');s.shop='';current='';
@@ -40,9 +48,9 @@ export function createMarket(s,layout,cue=()=>{},photo) {
     const cards=key==='Z'?[['免费奖券','卖木后赠送 · 抽一次'],['交一根木材','消耗木材，抽一次']]:gear[key];
     menu.append(el('footer',note||(key==='Z'?'每次必得金币或护木绑带 · 只用局内物品':'点选购买并装备，已拥有的物品可以免费切换')));
     cards.forEach(([title,desc,price,kind],i)=>{
-      const value=kind||i+1, mine=owned[key]?.includes(value);
+      const value=kind??i+1, mine=owned[key]?.includes(value);
       const active=s[slot[key]]===value, btn=document.createElement('button');
-      btn.append(el('b',title),el('small',desc),el('strong',key==='Z'?'抽一次':active?'已装备':mine?'换上':price+' 金币'));
+      btn.append(el('b',title),el('small',desc),el('strong',key==='Z'?'抽一次':active?'已装备':mine?'换上':price?price+' 金币':'免费领取'));
       btn.disabled=active;
       btn.addEventListener('click',()=>{
         if(key==='Z'){

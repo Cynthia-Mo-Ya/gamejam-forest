@@ -32,7 +32,9 @@ test("装车、上下车、交易不串键，车上不跳，圆台下车不误�
   const press=key=>{step(.04,{[key]:true});step(.12);step(.12)};
   Object.assign(s,{x:39,y:82.35,carrying:{...log}});
   press("board");press("trade");assert.ok(s.carrying&&!s.driving);
-  press("wood");press("wood");assert.equal(s.cargo.length,1);assert.ok(!s.driving);
+  press("wood");assert.equal(s.cargo.length,0);assert.ok(!s.driving&&!s.carrying);
+  // A separate, already loaded truck exercises the board/trade input boundary.
+  s.cargo.push({...log});
   press("board");assert.ok(s.driving);
   press("jump");assert.equal(s.air,0);
   Object.assign(s.truck,{x:320,y:96,yaw:-Math.PI/2});
@@ -73,4 +75,20 @@ test("小卡车斜擦货桥边缘后仍能出桥，反向倒车也能退出",()=
     assert.ok(sign*(s.truck.x-194)>12);
     assert.ok(s.truck.y<57.1);
   }
+});
+
+test('移动、准星锁定不会打断两秒收手计时，出手、换工具或持续按锯会重新计时',()=>{
+  const {state:s,step}=createSim({width:192,height:128,trees:[]});
+  step(.05,{strike:true,hit:null});
+  for(let i=0;i<41;i++)step(.05,{right:1,lock:0});
+  assert.ok(s.toolIdle>2);
+  step(.05,{strike:true,hit:null});
+  assert.equal(s.toolIdle,0);
+  for(let i=0;i<50;i++)step(.05);
+  s.axe=3;step(.05);assert.equal(s.toolIdle,0);
+  for(let i=0;i<50;i++)step(.05,{strike:true,holding:true,hit:null});
+  assert.equal(s.toolIdle,0);
+  for(let i=0;i<39;i++)step(.05);
+  assert.ok(s.toolIdle>1.9&&s.toolIdle<2);
+  step(.1);assert.ok(s.toolIdle>2);
 });

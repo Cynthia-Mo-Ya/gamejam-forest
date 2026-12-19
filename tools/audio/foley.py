@@ -161,4 +161,11 @@ def make(rate):
         if k=='sting':x+=1.1*noise(t,1600,7900)*env(t,.002,.029)
         layer(x,0,knock(370,.35,.37)*.43)
         put(k,x)
+    t=time(.18)
+    snap=noise(t,2280,9700)*env(t,.00016,.003)
+    palm=(noise(t,670,2600)+.7*np.sin(tau*(1310*t+2.15*(1-np.exp(-360*t))))) * env(t,.00032,.013)
+    layer(snap,.0035,palm*1.26)
+    layer(snap,.006,noise(t,300,880)*env(t,.00045,.018)*.37)
+    layer(snap,.036,palm*.1)
+    put('snap',snap)
     return bank

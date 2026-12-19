@@ -1,0 +1,22 @@
+from kit import *
+# Each script defines build() with no parameters. No need to reset, return or export.
+# All inputs WORLD in meters even for parented parts! +X driver forward, +Y camera side, +Z up.
+# Color = sRGB hex string with or without #, e.g. 'f8deb7'. r=bevel radius, seg=bevel segments.
+# Default look: flat faceted with subtly softened bevels and weighted normals.
+group(name, pos=(0,0,0), parent=None)  # returns bpy empty. Global Root already supplied if parent is None
+box(name, pos, size, color, r=0, seg=1, rot=(0,0,0), parent=None) # full sizes, rot Euler radians
+cyl(name, pos, radius, depth, color, axis='Y', n=20, r=0, seg=1, parent=None) # X Y Z
+bar(name, a, b, radius, color, n=8, parent=None) # circular cylinder link
+beam(name, a, b, width, color, r=0, parent=None) # square section bar between points
+mesh(name, verts, faces, color, r=0, seg=1, parent=None) # normals auto corrected, points absolute
+profile(name, points, lo, hi, color, axis='Y', r=0, seg=1, parent=None) # extrude 2D polygon between lo and hi. axis='Y' accepts (x,z), 'X' accepts (y,z), 'Z' accepts (x,y)
+ring(name, pos, outer, inner, depth, color, axis='Y', n=20, r=0, seg=1, parent=None) # washer/tire no cap
+anchor(name, pos, parent=None) # named marker empty
+# every function returns a bpy object. parent is bpy object, world coords preserved, never rebase.
+# wheels must be group('Wheel_FL', (x,y,z)) or similar, with their own meshes as children. Include Wheel_ prefix and avoid periods. +Y = driver left.
+# tailgate use group('Tailgate', (x,0,z)) hinged, trailer group('Trailer', (x,0,z)); for body no parent or optional groups at will.
+# Provide anchor('Seat', (x,0,z)), anchor('Bed', (x,0,z)) deck floor center if applicable. 
+# use module-level variable camera=(azimuth_deg, elevation_deg) e.g. (-28, 24) rear view or (25, 18) front, defaults (0,18). +azimuth is from +Y towards +X.
+# preview in workspace root using:
+# /Applications/Blender.app/Contents/MacOS/Blender -b -t 4 -noaudio --factory-startup --python-exit-code 1 -P tools/vehicles/build.py -- scooter --test
+# substitute scooter, truck or semirig for your module; preview will be .work/vehicles/scooter.png etc

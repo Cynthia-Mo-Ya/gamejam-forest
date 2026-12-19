@@ -87,6 +87,7 @@
 
 .rg-actions button[hidden]{display:none}
 .rg-actions .rg-strike{font-weight:800}
+.rg-actions .rg-strike.cooling{background:#304a43ed!important;color:#ffd986}
 @media(pointer:coarse){
   .rg-actions{grid-template-columns:repeat(3,50px);direction:rtl}
   .rg-actions button{direction:ltr}
@@ -145,3 +146,9 @@
 }
 
 .rg-manual .current b{color:#a64017;border-bottom:2px solid #e8955e}
+
+/* The central point stays at the camera ray as the lock closes. */
+.rg-hud.is-locked .rg-cross{opacity:1;filter:drop-shadow(0 1px 2px #253327c9)}
+.rg-hud.is-locked .rg-cross i{position:absolute;inset:-5px;border:2px solid #ffe28c;border-radius:50%;box-shadow:0 0 0 1px #53341255}
+.rg-hud.is-approaching .rg-cross i{border-style:dashed;animation:rg-approach 2.2s linear infinite}
+@keyframes rg-approach{to{transform:rotate(1turn)}}

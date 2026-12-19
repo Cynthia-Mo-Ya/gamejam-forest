@@ -16,7 +16,7 @@ function setup(){
   return {s,sim,field:collisionMap(layout,s.trees,s)};
 }
 
-test('硬物挡路，树砍倒后树桩仍有碰撞，门洞保持开放',()=>{
+test('硬物挡路，留下的低树桩可跳过，门洞保持开放',()=>{
   const {s,field}=setup();
   const objects=[[10,95],[46,42],[67,92],[28,104.5],[39,84],[70,11.1]];
   for(const p of objects)assert.ok(!field.canStand(...p),String(p));
@@ -26,6 +26,7 @@ test('硬物挡路，树砍倒后树桩仍有碰撞，门洞保持开放',()=>{
   assert.ok(!field.canStand(tree.x,tree.y));
   tree.cut=true;
   assert.ok(!field.canStand(tree.x,tree.y));
+  s.air=.5;assert.ok(field.canStand(tree.x,tree.y));s.air=0;
   for(const id of ['H','L','V','Y','Z','I','D']){
     const {x,y}=layout.nodes[id];
     assert.ok(field.canStand(x,y),id);
@@ -146,15 +147,15 @@ test('收木场棚阻挡通行，门前圆台可以停车交货',()=>{
   assert.ok(field.canStand(pad.x,pad.y));
 });
 
-test('跳跃能越过树桩，落地会回到安全站位，护栏仍然阻挡',()=>{
+test('跳跃能越过已砍伐的树桩，落地会回到安全站位，护栏仍然阻挡',()=>{
   const {s,field}=setup();
   const stump=s.trees[0];
   stump.cut=true;
   // This tree has clear ground on its east and west sides.  Start on the
-  // west and cross its low cut stump with a jump-height clearance.
+  // west and cross the stump with a jump-height clearance.
   Object.assign(s,{x:stump.x-1.2,y:stump.y,air:.55});
   field.walk(s,2.4,0);
-  assert.ok(s.x>stump.x+.7,'jump clears stump');
+  assert.ok(s.x>stump.x+.7,'jump clears gap');
   s.air=0;
   field.walk(s,0,0);
   assert.ok(field.canStand(s.x,s.y),'landing is resolved onto legal ground');

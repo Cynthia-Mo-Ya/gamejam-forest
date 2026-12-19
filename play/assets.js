@@ -4,14 +4,17 @@ import {vehicleFiles} from './vehicle-assets.mjs';
 
 export async function loadAssets() {
   const loader = new GLTFLoader();
-  const [layout, gltf, vehicles, bear] = await Promise.all([
+  const rig = path => loader.loadAsync(path).then(({scene,animations}) => ({scene,animations}));
+  const [layout, gltf, vehicles, bear, doudou, tools] = await Promise.all([
     fetch('./design/layout.json').then(r => r.json()),
     loader.loadAsync('./scene/valley.glb'),
     Promise.all(Object.entries(vehicleFiles).map(async ([level, name]) => {
       const {scene} = await loader.loadAsync(`./assets/vehicles/${name}.glb`);
       return [level, scene];
     })),
-    loader.loadAsync('./assets/bears/ranger.glb').then(({scene,animations}) => ({scene,animations}))
+    rig('./assets/bears/ranger.glb'),
+    rig('./assets/characters/doudou.glb'),
+    loader.loadAsync('./assets/tools/forestry.glb')
   ]);
-  return {layout, model:gltf.scene, vehicles:Object.fromEntries(vehicles), bear};
+  return {layout, model:gltf.scene, vehicles:Object.fromEntries(vehicles), bear, doudou, tools:tools.scene};
 }

@@ -46,18 +46,39 @@ test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥�
   }
 });
 
-test('每次砍树都发声，倒树与抬木只在最后一击触发，装车上车事件各一次',()=>{
+test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上车各触发一次',()=>{
   const {sim,s,events,ones}=probe();
-  Object.assign(s,{x:38.8,y:75.46});
-  function press(key="strike"){sim.step(.1,{[key]:true});sim.step(.1);sim.step(.1);sim.step(.1)}
-  press();press();press();
-  assert.equal(events.filter(e=>e==='chop').length,3);
+  Object.assign(s,{x:38.8,y:75.46,yaw:0,pet:'cat'});
+  const wait=n=>{for(let i=0;i<n;i++)sim.step(.05)};
+  function press(key="strike"){sim.step(.1,{[key]:true});wait(4)}
+  for(let i=0;i<50;i++)press();
+  assert.equal(events.filter(e=>e==='chop').length,50);
+  assert.equal(ones.filter(([name])=>name==='snip').length,0);
+  assert.equal(ones.filter(([name])=>name.startsWith('wood')).length,50);
   assert.equal(ones.filter(e=>e[0]==='fell').length,1);
+  assert.equal(ones.filter(e=>e[0]==='lift').length,0);
+  wait(25);
+  Object.assign(s,{x:42.25,y:74,yaw:Math.PI/2,pitch:.54});press("wood");
   assert.equal(ones.filter(e=>e[0]==='lift').length,1);
-  Object.assign(s,{x:39,y:82.4});press("wood");press("board");
+  wait(16);
+  Object.assign(s,{x:38.38,y:82.05});wait(45);
+  press("wood");
+  assert.equal(events.filter(e=>e==='load').length,0);
+  wait(24);press("board");
   assert.ok(s.driving);
   assert.equal(events.filter(e=>e==='load').length,1);
   assert.equal(events.filter(e=>e==='board').length,1);
+});
+
+test('响指和成片倒树声只播放一次，冷却期间不会触发普通劈砍',()=>{
+  const {sim,s,ones}=probe();
+  Object.assign(s,{axe:6,x:45,y:74});
+  sim.step(.1,{strike:true});
+  assert.ok(!ones.some(([name])=>name==='snap'));
+  for(let index=0;index<12;index++)sim.step(.1,{strike:true});
+  assert.equal(ones.filter(([name])=>name==='snap').length,1);
+  assert.ok(ones.some(([name])=>name==='fell'));
+  assert.ok(!ones.some(([name])=>name.startsWith('chop')||name==='charge'));
 });
 
 test('六类载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
@@ -108,11 +129,25 @@ test('四只熊按各自方位出声，预警只响一次，反击打断同一�
 
 test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
   const {sim,s,ones}=probe();
-  Object.assign(s,{x:38.8,y:75.46});
-  for(let i=0;i<3;i++){
-    sim.step(.1,{strike:true});sim.step(.1);sim.step(.1);sim.step(.1);
-  }
+  Object.assign(s,{x:38.8,y:75.46,axe:7});
+  for(let i=0;i<26;i++)sim.step(.05,{strike:true});
   const b=s.bears.find(actor=>actor.visible);
   assert.ok(b);
   assert.deepEqual(ones.filter(a=>a[0].startsWith('bearRoar_')).map(a=>a[0]),['bearRoar_'+b.kind]);
+});
+
+test('手锯和两种动力锯音随持续按压播放，松手当帧即停止续播',()=>{
+  for(const axe of [3,7,4]){
+    const {sim,s,loops,frame}=probe();
+    Object.assign(s,{x:38.8,y:75.46,axe});
+    const saw=axe===3?'saw':'chainsaw';
+    for(let n=0;n<8;n++){
+      sim.step(.05,{strike:true,holding:true});
+      frame(0);
+    }
+    assert.ok(loops.filter(e=>e[0]===saw).length>1);
+    loops.length=0;
+    sim.step(.05,{holding:false});frame(0);
+    assert.ok(!loops.some(e=>e[0]===saw));
+  }
 });

@@ -40,7 +40,8 @@ function drive(sim, x, y, note) {
     const distance = Math.hypot(x - vehicle.x, y - vehicle.y);
     if (distance < 2.3) return;
     const before = { x: vehicle.x, y: vehicle.y };
-    const forward = x>=65&&x<120 ? .38 : .90;
+    // Slow down on the bumps and at the lip of the ford so unsecured logs stay in the bed.
+    const forward = (x>=65&&x<120||x>=171&&x<=201) ? .38 : .90;
     sim.step(.1, { forward, turn: turnTo(vehicle, x, y)/.7 });
     const moved = Math.hypot(vehicle.x - before.x, vehicle.y - before.y);
     still = moved < .01 ? still + 1 : 0;
@@ -54,11 +55,33 @@ test("从木屋砍白桦，经南浅滩和盘山公路送到山腰收木场", ()
   assert.deepEqual([sim.state.x, sim.state.y], [18, 97]);
   // 东门出院、林缘，再到指定可伐白桦的西侧。
   for (const point of [[27,95], [34,91], [38,85], [42,82], [38.8,75.46]]) walk(sim, ...point, "徒步去白桦");
-  press(sim,"strike"); press(sim,"strike"); press(sim,"strike");
-  assert.ok(sim.state.carrying, "三次挥击后应扛起白桦木");
-  // 从北侧接近车身，在车旁装车上车。
-  for (const point of [[42,82], [39,82.35]]) walk(sim, ...point, "带木返回小卡车");
-  press(sim,"wood"); assert.equal(sim.state.cargo.length, 1, "应先装车");
+  const s=sim.state,wait=n=>{for(let i=0;i<n;i++)sim.step(.05)};
+  for(let i=0;i<50;i++){
+    if(i===25)wait(62);
+    press(sim,"strike");
+  }
+  assert.equal(s.carrying,null);
+  wait(48);
+  const log=s.drops[0];
+  walk(sim,log.x,log.y,"走到地面原木旁");
+  press(sim,"wood");
+  assert.equal(s.carrying,log);
+  // Approach from the north, lift above the rail and turn the log parallel to the bed.
+  sim.step(.1,{pitch:.5});
+  walk(sim,38.38,81,"带木返回小卡车");
+  sim.step(.1,{turn:Math.PI/2-s.yaw});
+  for(let i=0;i<35;i++){
+    sim.step(.05,{right:Math.max(-1,Math.min(1,(s.x-38.38)/.19)),forward:Math.max(-1,Math.min(1,(82.05-s.y)/.19))});
+  }
+  wait(18);
+  let delta=-Math.atan2(log.axis.z,log.axis.x);
+  while(Math.abs(delta)>.001){
+    const twist=Math.max(-1,Math.min(1,delta/(.05*1.65)));
+    sim.step(.05,{twist});delta-=twist*.05*1.65;
+  }
+  wait(23);
+  press(sim,"wood");wait(23);
+  assert.equal(s.cargo[0],log,"木料应落到车斗底板上");
   press(sim,"board"); assert.equal(sim.state.driving, true, "按 V 应上车");
   // 严格沿南路、浅滩和车场口，避免中吊桥这个徒步通道。
   for (const point of [[50,100], ...["WJ","JS","SF","FT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
