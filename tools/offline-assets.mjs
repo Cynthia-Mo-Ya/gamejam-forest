@@ -9,7 +9,7 @@ function attribute([offset, length, width, size, normalized, uint32]) {
   return new T.BufferAttribute(new Type(bytes.buffer, bytes.byteOffset + offset, length), size, normalized);
 }
 
-async function restoreBear({nodes,clips,image},geometries){
+async function restoreCoat(image){
   const bitmap=new Image();
   await new Promise((done,fail)=>{
     bitmap.onload=done;
@@ -21,6 +21,10 @@ async function restoreBear({nodes,clips,image},geometries){
   map.flipY=false;
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.needsUpdate=true;
+  return map;
+}
+
+function restoreRig({nodes,clips},geometries,map=null){
   const objects=nodes.map(data=>{
     let o;
     if(data.paint){
@@ -72,6 +76,7 @@ export async function loadAssets() {
   }
   const vehicles = {};
   for (const [level, data] of Object.entries(scene.vehicles)) vehicles[level] = restore(data);
-  const bear=await restoreBear(scene.bear,geometries);
-  return {layout, model:restore(scene.root), vehicles, bear};
+  const bear=restoreRig(scene.bear,geometries,await restoreCoat(scene.bear.image));
+  const doudou=restoreRig(scene.doudou,geometries);
+  return {layout, model:restore(scene.root), vehicles, bear, doudou};
 }

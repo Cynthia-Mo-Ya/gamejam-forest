@@ -103,14 +103,14 @@ function texturePanels(base,customImage){
   });
 }
 
-function hand(side){
-  const group=new T.Group(),skin=material(0xf1a26e),skinHi=material(0xffc08a),green=material(0x245b4d),cuff=material(0x1a4038);
+function hand(side,color){
+  const group=new T.Group(),skin=material(color),green=material(0x245b4d),cuff=material(0x1a4038);
   const sleeve=new T.Mesh(new T.CylinderGeometry(.10,.15,.38,9),green);sleeve.rotation.z=side*.58;sleeve.position.set(side*.08,-.15,0);sleeve.scale.setScalar(.42);group.add(sleeve);
   const rim=new T.Mesh(new T.TorusGeometry(.11,.024,6,10),cuff);rim.rotation.x=PI/2;rim.position.set(side*.18,-.27,.045);group.add(rim);
   const palm=new T.Mesh(new RoundedBoxGeometry(.34,.29,.14,4,.055),skin);palm.position.set(side*.25,-.24,-.015);palm.rotation.z=side*.18;group.add(palm);
-  const thumb=new T.Mesh(new RoundedBoxGeometry(.11,.17,.10,3,.035),skinHi);thumb.position.set(side*.41,-.16,.005);thumb.rotation.z=-side*.58;group.add(thumb);
+  const thumb=new T.Mesh(new RoundedBoxGeometry(.11,.17,.10,3,.035),skin);thumb.position.set(side*.41,-.16,.005);thumb.rotation.z=-side*.58;group.add(thumb);
   for(let i=0;i<4;i++){
-    const finger=new T.Mesh(new RoundedBoxGeometry(.052,.15-(i===3?.026:0),.078,3,.025),skinHi);
+    const finger=new T.Mesh(new RoundedBoxGeometry(.052,.15-(i===3?.026:0),.078,3,.025),skin);
     finger.position.set(side*(.105+i*.06),-.39,.018);finger.rotation.z=side*(.05+(i-1.5)*.035);group.add(finger);
   }
   return batchRigid(group);
@@ -124,7 +124,7 @@ function hand(side){
  * crop.  Returned updater needs no lights because paper and hands use
  * camera-readable basic materials.
  */
-export function createPaper(camera,layout,customImage=null){
+export function createPaper(camera,layout,customImage=null,handColor=0xffde34){
   const root=new T.Group();root.name='FoldedPaperMap';camera.add(root);
   root.position.set(0,-.04,-1.16);root.renderOrder=20;
   const base=paperTexture(layout),textures=texturePanels(base,customImage);
@@ -140,7 +140,7 @@ export function createPaper(camera,layout,customImage=null){
   for(const side of [-1,1]){
     const crease=new T.Mesh(new T.BoxGeometry(.018,PAPER_H,.045),creaseMat);crease.position.set(side*PANEL_W/2,0,.037);root.add(crease);
   }
-  const left=hand(-1),right=hand(1);root.add(left,right);
+  const left=hand(-1,handColor),right=hand(1,handColor);root.add(left,right);
   let amount=0;
   return (open,dt,time,aspect=16/9)=>{
     const target=open?1:0;amount+=(target-amount)*min(dt*6.6,1);const p=eased(amount);

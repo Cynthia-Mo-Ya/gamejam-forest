@@ -27,7 +27,7 @@ function block(g,color,x,y,z,w,h,d) {
   const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,2,.22*Math.min(w,h,d)),new T.MeshLambertMaterial({color}));
   mesh.position.set(x,y,z);g.add(mesh);return mesh;
 }
-export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
+export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.06,620);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
@@ -44,18 +44,20 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
   furnishCabin(scene,layout,g);
+  const [west,north,east,south]=layout.buildings_minxy_maxxy.cabin;
   const lightTarget=destinationLight(scene,g);
   const updateInteriors=dressShops(scene,layout,g);
   const roadshow=createRoadshow(scene,layout,g);
   const showAnimals=wildlife(scene,s,g);
-  const showPaper=createPaper(camera,layout,layout.paperArt);
+  const player=logger(playerAsset),people=player.root;
+  const showPaper=createPaper(camera,layout,layout.paperArt,player.color);
   const cab=driverView(camera);
   const logs=new Map();
   function log(kind='pine'){
     if(!logs.has(kind))logs.set(kind,cutLog(kind));
     return logs.get(kind).clone();
   }
-  const people=batchRigid(logger()),held=new T.Group(),ghost=new T.Group();
+  const held=new T.Group(),ghost=new T.Group();
   scene.add(people,held);camera.add(ghost);ghost.scale.setScalar(.34);ghost.position.set(.38,-.318,-.59);ghost.rotation.y=1.15;
   const base=new T.Group();camera.add(base);
   const spawn=(o,x,y,h=0)=>o.position.set(x-96,g(x,y)+h,y-64);
@@ -68,7 +70,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
     const m=new T.Mesh(new T.RingGeometry(.91,1,48),new T.MeshBasicMaterial({color:0xff5430,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
     m.rotation.x=-PI/2;scene.add(m);return m;
   });
-  const weapon=new T.Group();people.add(weapon);weapon.position.set(-.44,.95,.22);
+  const weapon=new T.Group();player.grip.add(weapon);
   const light=sunlitValley(scene,layout,names,g,renderer);
   firewood(scene,names.Home_Firewood,log());
   const updateBuildings=dressBuildings(scene,layout,names);
@@ -95,11 +97,11 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
   function draw(dt,controls,t,preview=false){
     if(oldTool!==s.axe){oldTool=s.axe;weapon.clear();weapon.add(batchRigid(tool(s.axe)));base.clear();base.add(batchRigid(tool(s.axe)));base.scale.setScalar(s.axe===1?.44:.69);
       base.children[0].traverse(o=>{o.castShadow=false});
-      const hand=block(base,0xd78350,.018,-.064,.064,.213,.20,.15);hand.rotation.z=-.15;
+      const hand=block(base,player.color,.018,-.064,.064,.213,.20,.15);hand.rotation.z=-.15;
       block(base,0x255c4d,.035,-.24,.085,.21,.24,.20);
       if(s.axe===1){
-        const thumb=block(base,0xf3ac72,.095,.03,.096,.096,.19,.115);thumb.rotation.z=-.5;
-        for(let i=0;i<3;i++)block(base,0xe99660,-.072,-.083+.052*i,.111,.133,.055,.077);
+        const thumb=block(base,player.color,.095,.03,.096,.096,.19,.115);thumb.rotation.z=-.5;
+        for(let i=0;i<3;i++)block(base,player.color,-.072,-.083+.052*i,.111,.133,.055,.077);
       }}
     if(oldRide!==(s.ride||1)){
       oldRide=s.ride||1;
@@ -199,8 +201,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
     if(far<.004)far=0;
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
     people.visible=far>.23&&(!s.driving||oldRide<5);
-    people.position.set(dx,z+.024+Math.abs(bob)*.036,dz);people.rotation.y=PI/2-s.yaw;
-    people.userData.animate(t,speed,s.driving,s.air,s.running,s);
+    people.position.set(dx,z-.05,dz);
+    people.rotation.set(0,PI/2-s.yaw,0,'YXZ');
+    if(!s.mapOpen)player.animate(dt,s,speed);
     const lunge=sin(PI*s.dodge/.32);
     if(s.dodge>0){
       people.rotation.z+=.48*sin(s.dodgeYaw-s.yaw)*lunge;
@@ -215,27 +218,37 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
     }
     if(s.driving){
       const seat=cart.userData.seat||[0,.9,0];
-      people.position.set(...seat);cart.localToWorld(people.position);people.position.y-=.64;
+      people.position.set(...seat);cart.localToWorld(people.position);if(oldRide!==1)people.position.y-=.64;
     }
-    spawn(shadows[0],s.x,s.y,.057);shadows[0].visible=!s.driving;
+    spawn(shadows[0],s.x,s.y,-.042);shadows[0].visible=!s.driving;
     if(s.carrying&&(!ghost.children.length||ghost.userData.kind!==s.carrying.kind)){
       ghost.userData.kind=s.carrying.kind;
       ghost.clear();held.clear();
       const timber=log(s.carrying.kind);held.add(timber);
       const carried=timber.clone();carried.traverse(o=>{o.castShadow=false});ghost.add(carried);
     }
-    held.visible=Boolean(s.carrying)&&people.visible;held.position.copy(people.position);held.position.y+=1.33;
-    held.position.x-=v*.51;held.position.z+=c*.51;
+    held.visible=Boolean(s.carrying)&&people.visible;
+    if(held.visible){
+      player.grip.getWorldPosition(held.position);
+      held.position.y+=.19;
+    }
     held.rotation.set(0,-s.yaw,.085+bob*.025,"YXZ");
     ghost.visible=!!s.carrying&&!third&&!s.driving&&!s.mapOpen;
     const swing=sin(Math.min(1,(s.swing||0)/.32)*PI);
     const usingTool=s.toolTime>0||s.canCut&&!s.chase;
     toolLift+=((usingTool?1:0)-toolLift)*(1-Math.exp(-dt*(usingTool?21:7)));
-    weapon.position.set(-.46,.95,.22);
-    weapon.rotation.set(.28+1.32*swing,PI-.92*swing,-.5+.95*swing,'XYZ');
+    // The grip's local Z faces back. Pitch forward as the wrist turns.
+    weapon.position.set(0,0,0);
+    weapon.rotation.set(-1.16-1.38*swing,.26+.16*swing,.22,'YXZ');
     weapon.visible=!s.driving&&!s.carrying&&toolLift>.28&&!s.repelTime;
-    weapon.scale.setScalar(.9+.36*swing);
+    weapon.scale.setScalar(.69);
     weapon.children[0].userData.swing?.(swing);
+    if(!s.driving&&s.axe===1){
+      // Follow the centre of the moving handle, not the gap between the loops.
+      const angle=-(1-swing)*.34;
+      weapon.position.set(-.083*cos(angle)+.153*sin(angle),.19-.083*sin(angle)-.153*cos(angle),-.026)
+        .multiplyScalar(-weapon.scale.x).applyQuaternion(weapon.quaternion);
+    }
     base.children[0].userData.swing?.(swing);
     base.visible=!third&&!s.repelTime&&!s.carrying&&!s.driving&&!s.mapOpen&&toolLift>.015;
     base.position.set(Math.min(.49,camera.aspect*.337)-.255*swing,-.343+.126*swing+bob*.016-.78*(1-toolLift),-.684-.16*swing);
@@ -256,6 +269,13 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset){
     const checking=s.driving&&third&&s.beacon&&hypot(s.beacon.x-s.x,s.beacon.y-s.y)>30;
     lookUp+=((checking?1:0)-lookUp)*(1-Math.exp(-dt*7));
     aim.y+=4.1*lookUp;
+    // Keep the third-person view below the cabin roof at spawn.
+    if(far&&!s.driving&&s.x>west&&s.x<east&&s.y>north&&s.y<south){
+      const boom=2.9*far,clamp=T.MathUtils.clamp;
+      camera.position.set(clamp(s.x-boom*c,west+.4,east-.4)-96,
+        Math.min(eye+.62*far,g(s.x,s.y)+2.6),clamp(s.y-boom*v,north+.4,south-.4)-64);
+      aim.set(dx+c*(1-far),eye-.77*far,dz+v*(1-far));
+    }
     camera.lookAt(aim);
     if(!third&&!s.driving)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
     if(far>.01){

@@ -30,7 +30,8 @@
 
 ## 模型怎么换
 
-- Three.js 负责载入和绘制。Blender 的 [场景布局](scene/valley.glb) 提供场景锚点和部分基础模型。[房屋和桥梁](play/carpentry.js)、[草垛和木桩](play/roadside.js)、[熊洞](play/den.js)、[河床和石子](play/riverbed.js)、[河面和天空](play/weather.js) 在运行时生成。山路上还会生成[木护栏和反光路牌](play/guardrails.js)、[坡地植被](play/alpine.js)与[收木场木棚](play/mill.js)。进入场景后，[伐木工](play/logger.js)、[树木](play/forest.js)、[工具和宠物](play/props.js) 和 [地表、草丛和光照](play/valley.js) 由代码生成。只看 Blender 文件会缺少这部分效果。
+- Three.js 负责载入和绘制。Blender 的 [场景布局](scene/valley.glb) 提供场景锚点和部分基础模型。[房屋和桥梁](play/carpentry.js)、[草垛和木桩](play/roadside.js)、[熊洞](play/den.js)、[河床和石子](play/riverbed.js)、[河面和天空](play/weather.js) 在运行时生成。山路上还会生成[木护栏和反光路牌](play/guardrails.js)、[坡地植被](play/alpine.js)与[收木场木棚](play/mill.js)。进入场景后，[树木](play/forest.js)、[工具和宠物](play/props.js) 和 [地表、草丛和光照](play/valley.js) 由代码生成。只看 Blender 文件会缺少这部分效果。
+- [豆豆](assets/characters/doudou.glb) 由 [Blender 工程](scene/characters/doudou.blend) 导出，站立约 1.60 米。第一人称双手和身体共用暖黄色。[角色动画](play/logger.js) 控制待机、走路、跑步、跳跃、挥工具和臀击。右手的 `RightGrip` 是工具挂点。
 - [五款载具](assets/vehicles/) 由[独立 Blender 工程](scene/vehicles/)导出。车行展位配置见 [fleet.js](play/fleet.js)。门口展车、店内缩略图和林口借用的小卡车使用[同一组模型](play/vehicle-models.js)。
 - [四只护林熊](assets/bears/) 共用 [Blender 骨架](scene/bears/Guardian.blend)。试玩加载一份基础网格，为每只熊分别创建骨架和动画混合器，按个体调整毛色。[护林熊动画](play/bears.js) 与[空间音效](play/audio.js) 随出场、追击、挥掌和受击状态切换。
 - [追击与躲避](play/pursuit.js) 和 [运木导航](play/routes.js) 接入 [单人逻辑](play/sim.js)。[地图碰撞](play/collision.js) 使用分区查询，移动时沿途检测。庭院、商店和桥梁用分段轮廓，岩壁与熊洞使用模型轮廓。零散小碎石和草丛可通行。

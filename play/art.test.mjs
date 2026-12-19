@@ -10,8 +10,6 @@ import {plantForest} from "./forest.js";
 import {surface} from "./world.js";
 import {guardian} from "./bears.js";
 import {vehicleModel} from "./vehicle-models.js";
-import {logger} from "./logger.js";
-import {batchRigid} from "./batch.js";
 import {guardrails} from "./guardrails.js";
 import {railLayout} from "./routes.js";
 import {weighStation} from "./mill.js";
@@ -170,15 +168,10 @@ test("盘山路连续爬升，收木场和路边店有平整地面",()=>{
   }
 });
 
-test("伐木工步态和卡车轮轴在合批后仍可活动，倒车方向正确",async()=>{
-  const person=batchRigid(logger());
+test("卡车轮轴可活动，倒车方向正确",async()=>{
   const glb=readFileSync(new URL("../assets/vehicles/truck.glb",import.meta.url));
   const {scene}=await new GLTFLoader().parseAsync(glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),'');
   const truck=vehicleModel({5:scene},5);
-  person.userData.animate(.17,1,false);
-  assert.notEqual(person.rotation.z,0);
-  person.userData.animate(.17,1,true);
-  assert.equal(Math.abs(person.rotation.z),0);
   const wheels=[];
   truck.traverse(part=>{if(part.isMesh&&part.name.startsWith('Wheel_'))wheels.push(part)});
   assert.ok(wheels.length>=4);

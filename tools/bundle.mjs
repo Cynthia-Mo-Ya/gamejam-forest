@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import esbuild from '../.work/packdeps/node_modules/esbuild/lib/main.js';
 import {pathToFileURL} from 'node:url';
 import {vehicleFiles} from '../play/vehicle-assets.mjs';
-import {packBear} from './bears/pack.mjs';
+import {packBear,packRig} from './bears/pack.mjs';
 
 const stage = '.work/package-stage';
 mkdirSync(stage, {recursive:true});
@@ -82,8 +82,10 @@ const vehicles = {};
 for (const [level, name] of Object.entries(vehicleFiles)) {
   vehicles[level] = pack(await readScene(`assets/vehicles/${name}.glb`), false);
 }
-const bear=await packBear('assets/bears/ranger.glb',{GLTFLoader,Texture,geometryID,store});
-writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, bear}));
+const rigOptions={GLTFLoader,Texture,geometryID,store};
+const bear=await packBear('assets/bears/ranger.glb',rigOptions);
+const doudou=await packRig('assets/characters/doudou.glb',rigOptions);
+writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, bear, doudou}));
 writeFileSync(`${stage}/geometry.bin`, Buffer.concat(chunks));
 
 await esbuild.build({

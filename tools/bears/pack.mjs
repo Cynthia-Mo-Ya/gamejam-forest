@@ -3,8 +3,8 @@
 import {readFileSync} from 'node:fs';
 import {ok} from 'node:assert/strict';
 
-export async function packBear(path,{GLTFLoader,Texture,geometryID,store}){
-  const glb=readFileSync(path);
+export async function packBear(path,options){
+  const {GLTFLoader,Texture}=options;
   let image;
   const loader=new GLTFLoader().register(parser=>({
     name:'EmbeddedBearCoat',
@@ -22,12 +22,21 @@ export async function packBear(path,{GLTFLoader,Texture,geometryID,store}){
       return texture;
     }
   }));
+  const rig=await packRig(path,options,loader);
+  ok(image,'Bear needs a coat');
+  return {...rig,image};
+}
+
+// Only the bear has a texture. Both models share joint and track encoding.
+export async function packRig(path,{GLTFLoader,geometryID,store},coatLoader){
+  const glb=readFileSync(path);
+  const loader=coatLoader??new GLTFLoader();
   const {scene,animations}=await loader.parseAsync(
     glb.buffer.slice(glb.byteOffset,glb.byteOffset+glb.byteLength),'');
   const byNode=new Map();
   scene.traverse(o=>byNode.set(o,byNode.size));
   const ids=items=>items.map(o=>{
-    ok(byNode.has(o),'Bear joint is outside the active scene');
+    ok(byNode.has(o),'Rig joint is outside the active scene: '+path);
     return byNode.get(o);
   });
   const nodes=[...byNode.keys()].map(o=>{
@@ -35,8 +44,8 @@ export async function packBear(path,{GLTFLoader,Texture,geometryID,store}){
       scale:o.scale.toArray(),children:ids(o.children),bone:o.isBone};
     if(o.isMesh){
       const m=o.material;
-      ok(o.isSkinnedMesh&&m.isMeshStandardMaterial&&m.map&&!o.morphTargetInfluences,
-        'Expected a textured skeletal bear mesh');
+      ok(o.isSkinnedMesh&&m.isMeshStandardMaterial&&!!m.map===!!coatLoader&&!o.morphTargetInfluences,
+        'Unexpected skinned mesh or texture: '+path);
       const {name,side,roughness,metalness,vertexColors}=m;
       node.paint={name,side,roughness,metalness,vertexColors,color:m.color.toArray()};
       node.geometry=geometryID(o.geometry);
@@ -46,7 +55,7 @@ export async function packBear(path,{GLTFLoader,Texture,geometryID,store}){
     }
     return node;
   });
-  ok(image&&nodes.some(o=>o.joints?.length)&&animations.length,'Bear needs a coat, skin and animation');
+  ok(nodes.some(o=>o.joints?.length)&&animations.length,'Missing skin or animation: '+path);
   const arrays=new Map();
   function samples(array){
     if(!arrays.has(array))arrays.set(array,store({array,itemSize:1,normalized:false}));
@@ -56,9 +65,9 @@ export async function packBear(path,{GLTFLoader,Texture,geometryID,store}){
     name,duration,tracks:tracks.map(track=>{
       const type=track.ValueTypeName;
       ok((type==='quaternion'||type==='vector')&&!track.createInterpolant.isInterpolantFactoryMethodGLTFCubicSpline,
-        'Unsupported bear track '+track.name);
+        'Unsupported rig track '+track.name);
       return [track.name,type,samples(track.times),samples(track.values),track.getInterpolation()];
     })
   }));
-  return {nodes,clips,image};
+  return {nodes,clips};
 }
