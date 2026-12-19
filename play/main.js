@@ -10,7 +10,7 @@ async function start(){
   const {layout,model}=await loadAssets();
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const audio=createAudio(layout);
-  const hud=createHud(canvas,layout,audio.enable),sim=createSim(layout,audio.cue),s=sim.state;
+  const hud=createHud(canvas,audio.enable),sim=createSim(layout,audio.cue),s=sim.state;
   const openMarket=createMarket(s,layout,audio.cue);
   const draw=makeWorld(canvas,layout,model,s);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;

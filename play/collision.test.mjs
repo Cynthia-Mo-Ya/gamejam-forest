@@ -5,6 +5,7 @@ import {createSim} from './sim.js';
 import {collisionMap} from './collision.js';
 import {riverX} from './travel.js';
 import {railLayout} from './routes.js';
+import {millSite} from './town-collision.js';
 
 const layout=await loadValleyLayout();
 
@@ -94,4 +95,10 @@ test('隔墙不能抓人，持续受阻的熊会放弃追逐',()=>{
   for(let i=0;i<28;i++)sim.step(.1);
   assert.equal(s.x,13.55);
   assert.equal(bear.chasing,false);
+});
+
+test('收木场棚阻挡通行，门前圆台可以停车交货',()=>{
+  const {field}=setup(),site=millSite(layout),pad=layout.nodes.T;
+  assert.ok(!field.canStand(site.x,site.y));
+  assert.ok(field.canStand(pad.x,pad.y));
 });

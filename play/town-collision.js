@@ -85,7 +85,17 @@ function bridges(layout,add){
   }
 }
 
+// The weigh station occupies the east side of the level unloading pad.
+export function millSite(layout){
+  const t=layout.nodes.T;
+  return {x:t.x+11,y:t.y,width:10.5,depth:4};
+}
+
 export function townObstacles(layout,add){
+  if(layout.nodes.F){
+    const {x,y,width,depth}=millSite(layout);
+    add.box(x,y,depth,width,0,'Timber_Mill');
+  }
   storefronts(layout,add);
   bridges(layout,add);
 

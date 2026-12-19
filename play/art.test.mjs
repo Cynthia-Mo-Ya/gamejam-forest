@@ -9,7 +9,13 @@ import {sunlitValley} from "./valley.js";
 import {plantForest} from "./forest.js";
 import {surface} from "./world.js";
 import {guardian} from "./bears.js";
-import {tool} from "./props.js";
+import {tool,vehicle} from "./props.js";
+import {logger} from "./logger.js";
+import {batchRigid} from "./batch.js";
+import {guardrails} from "./guardrails.js";
+import {railLayout} from "./routes.js";
+import {weighStation} from "./mill.js";
+import {millSite} from "./town-collision.js";
 
 const layout = JSON.parse(readFileSync(new URL("../design/layout.json", import.meta.url), "utf8"));
 const height = (x,y) => surface(layout,x,y);
@@ -144,4 +150,35 @@ test("盘山路连续爬升，收木场和路边店有平整地面",()=>{
     for(let dx=-2;dx<=2;dx++)for(let dy=-2;dy<=2;dy++)
       assert.ok(Math.abs(height(x+dx,y+dy)-z)<.12,key+" 停车区起伏");
   }
+});
+
+test("伐木工步态和卡车轮轴在合批后仍可活动，倒车方向正确",()=>{
+  const person=batchRigid(logger()),truck=batchRigid(vehicle(5));
+  person.userData.animate(.17,1,false);
+  assert.notEqual(person.rotation.z,0);
+  person.userData.animate(.17,1,true);
+  assert.equal(Math.abs(person.rotation.z),0);
+  truck.scale.setScalar(1.28);
+  const axles=truck.children.filter(part=>part.isGroup);
+  assert.equal(axles.length,2);
+  truck.userData.roll(1);
+  for(const axle of axles)assert.ok(axle.rotation.z<0 && axle.children.length);
+  truck.userData.roll(-1);
+  for(const axle of axles)assert.equal(axle.rotation.z,0);
+});
+
+test("公路木护栏按碰撞线布置，收木场棚与路旁占地对齐",()=>{
+  const scene=new T.Scene(),{posts,rails}=railLayout(layout);
+  guardrails(scene,layout,height);
+  assert.equal(scene.getObjectByName("MountainRail_FacetedPosts").count,posts.length);
+  assert.equal(scene.getObjectByName("MountainRail_WarmRails").count,rails.length*2);
+  for(const mesh of scene.children){
+    assert.ok(mesh.count>0&&mesh.count<=mesh.instanceMatrix.count,mesh.name);
+    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite),mesh.name);
+  }
+  const mill=weighStation(layout),site=millSite(layout);
+  assert.equal(mill.position.x+96,site.x);
+  assert.equal(mill.position.z+64,site.y);
+  const bounds=new T.Box3().setFromObject(mill);
+  assert.ok(bounds.min.x+96>layout.nodes.T.x+7);
 });

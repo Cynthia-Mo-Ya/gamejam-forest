@@ -76,6 +76,33 @@ const wheel = (g, x, z, r = .23) => {
   cyl(g,x,r,z+(z<0?-.205:.205),r*.17,.215,palette.orange,12,[Math.PI/2,0,0]);
   for(let i=0;i<6;i++){const a=i*Math.PI/3;beam(g,[x,r,z+(z<0?-.215:.215)],[x+Math.cos(a)*r*.42,r+Math.sin(a)*r*.42,z+(z<0?-.219:.219)],.023,0xe8e0c8);}
 };
+// Both wheels on an axle share a pivot, so the tread, spokes and fasteners
+// can be batched together without losing the spin.
+const truckWheel = (g,z,r) => {
+  const rubber=shiny(0x17201e,.02,.57), sidewall=shiny(0x26332d,.03,.44);
+  const rim=shiny(0xc7d5d0,.72,.21), hub=shiny(0xe16a35,.48,.25), bolt=shiny(0xf2d9a2,.7,.18);
+  cyl(g,0,0,z,r,.285,rubber,20,[Math.PI/2,0,0]);
+  for(const side of [-1,1]){
+    const face=z+side*.153;
+    add(g,new T.TorusGeometry(r*.79,r*.047,8,20),sidewall,0,0,face);
+    cyl(g,0,0,face+side*.014,r*.55,.046,rim,16,[Math.PI/2,0,0]);
+    cyl(g,0,0,face+side*.045,r*.18,.068,hub,12,[Math.PI/2,0,0]);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3,ex=Math.cos(a)*r*.43,ey=Math.sin(a)*r*.43;
+      beam(g,[0,0,face+side*.052],[ex,ey,face+side*.052],.021,rim);
+      sphere(g,ex,ey,face+side*.062,.026,.026,.018,bolt);
+    }
+  }
+  // Chunky alternating tread reads in the rear chase camera without texture maps.
+  for(let i=0;i<14;i++){
+    const a=i*Math.PI*2/14,yy=Math.sin(a)*(r+.012);
+    const tread=rbox(g,Math.cos(a)*(r+.012),yy,z,.153,.069,.32,rubber,.014,1);
+    tread.rotation.z=a+Math.PI/2;
+  }
+};
+const fender = (g,x,z) => {
+  add(g,new T.TorusGeometry(.49,.057,8,20,Math.PI),shiny(0xf6e7c7,.12,.29),x,.41,z);
+};
 const bed = (g, x, y, z, l, w) => {
   rbox(g,x,y,z,l,.14,w,palette.bark,.035,2);
   for (let i = -3; i <= 3; i++) { box(g,x+i*l/7,y+.10,z,l/36,.12,w+.06,palette.pale); }
@@ -102,6 +129,10 @@ export function vehicle(level = 1) {
     // the runtime's log rack; trim and windows are separate low-cost meshes.
     const cream=0xf6e7c7, orange=0xe65b31, teal=0x123f45, chrome=0xc7d5d0, black=0x182321;
     const glass=shiny(teal,.42,.12), paint=shiny(cream,.12,.28), stripe=shiny(orange,.18,.25);
+    // A compact 4x4 work truck. Body panels stay separate from its low dark
+    // chassis, giving the undercarriage and wheel arches clear depth.
+    rbox(g,-.10,.38,0,3.48,.22,1.16,black,.08,3);
+    rbox(g,-.12,.49,0,3.42,.22,1.28,0x89513b,.08,3);
     mesh(g,new RoundedBoxGeometry(3.35,.48,1.30,4,.13),paint,-.10,.57,0);
     rbox(g,.76,.99,0,1.18,.72,1.20,cream,.13,4);
     rbox(g,.69,1.62,0,1.47,.115,1.42,cream,.05,3);
@@ -113,8 +144,11 @@ export function vehicle(level = 1) {
       beam(g,[1.12,1.21,side*.64],[1.22,1.31,side*.78],.026,black);
       rbox(g,1.22,1.36,side*.797,.09,.21,.13,chrome,.026,2);
       for(const a of [-1.25,.72])rbox(g,a,.75,side*.69,.91,.08,.17,cream,.036,2);
+      for(const a of [-1.25,.72])fender(g,a,side*.705);
+      // Raised side steps and door pull handles make the approach side legible.
+      rbox(g,.10,.49,side*.748,.82,.075,.16,0x33413d,.025,2);
+      rbox(g,.26,1.01,side*.683,.23,.043,.06,chrome,.018,2);
     }
-    // round cab
     // Windshield, rear window and two door windows with a pale gradient-like highlight.
     mesh(g,new T.PlaneGeometry(.80,.43),glass,1.365,1.16,0,[0,Math.PI/2,0]);
     mesh(g,new T.PlaneGeometry(.45,.42),glass,.80,1.28,-.645,[0,Math.PI,0]);
@@ -140,6 +174,12 @@ export function vehicle(level = 1) {
       for(const x of [-1.54,-1.12,-.70]) beam(g,[x,1.05,z],[x,1.43,z],.035,palette.bark);
     }
     rbox(g,-1.90,1.17,0,.08,.52,1.10,palette.bark,.02,2);
+    // Tailgate joinery, latches and horizontal timber courses.
+    for(const y of [.98,1.14,1.30])rbox(g,-1.952,y,0,.055,.073,1.08,palette.pale,.012,1);
+    for(const z of [-.45,.45]){
+      rbox(g,-1.983,1.26,z,.055,.16,.105,chrome,.012,1);
+      sphere(g,-2.015,1.27,z,.026,.026,.026,0xf5c557);
+    }
     for(const z of [-.39,.39]) add(g,new T.TorusGeometry(.07,.017,6,10),chrome,-1.68,1.08,z,[0,Math.PI/2,0]);
     // Front fascia: bumper, grille, paired round lamps, mirrors and wipers.
     rbox(g,1.61,.48,0,.12,.19,1.28,black,.035,2);
@@ -151,16 +191,30 @@ export function vehicle(level = 1) {
       sphere(g,.82,1.28,z*1.24,.08,.055,.06,chrome);
     }
     for(const z of [-.22,.22]) beam(g,[1.38,1.11,z],[1.38,1.28,z+.09*(z<0?-1:1)],.017,black);
-    // Tail lamps, plate and body seams make it read at first-person distance.
+    // Tail lamps, plate, recovery hooks and body seams make it read at first-person distance.
     for(const z of [-.43,.43]) sphere(g,-1.94,.70,z,.055,.10,.10,0xd94331);
     rbox(g,-1.95,.60,0,.035,.18,.34,chrome,.01,2); rbox(g,-1.97,.60,0,.02,.10,.22,0x263a35,.004,1);
+    rbox(g,-2.02,.43,0,.17,.10,1.38,black,.035,2);
+    for(const z of [-.48,.48]){
+      add(g,new T.TorusGeometry(.065,.018,6,10),chrome,-2.04,.35,z,[0,Math.PI/2,0]);
+      rbox(g,-1.76,.38,z,.34,.10,.06,chrome,.016,1);
+    }
     for(const x of [-1.23,.12,.92]) rbox(g,x,.61,-.666,.025,.33,.018,chrome,.006,1);
-    for (const x of [-1.25,.72]) for (const z of [-.68,.68]) wheel(g,x,z,.40);
+    const radius=.40;
+    const axles=[-1.25,.72].map(x=>{
+      const axle=new T.Group();
+      axle.position.set(x,radius,0);
+      for(const z of [-.68,.68])truckWheel(axle,z,radius);
+      g.add(axle);
+      return axle;
+    });
     // Interior seat and steering wheel, used by world.js through userData.seat.
     rbox(g,.56,.94,0,.38,.18,.70,0x9b523b,.05,2);
     beam(g,[.96,1.01,0],[1.08,1.25,0],.028,black);
     add(g,new T.TorusGeometry(.14,.025,6,12),black,1.08,1.28,0,[0,Math.PI/2,0]);
-    g.userData = { bed: [-1.10, 1.18, 0], seat: [.55, 1.18, 0] };
+    g.userData = { bed: [-1.10, 1.18, 0], seat: [.55, 1.18, 0], roll(distance){
+      for(const axle of axles)axle.rotation.z-=distance/((radius+.045)*g.scale.x);
+    }};
   } else {
     box(g, -1.5, .62, 0, 5.2, .68, 1.28, palette.bark); box(g, 2.05, 1.15, 0, 1.15, .95, 1.22, palette.red); for (const x of [-3.15, -1.45, 1.55, 2.52]) for (const z of [-.64, .64]) wheel(g, x, z, .42);
     bed(g, -1.45, 1.04, 0, 3.7, 1.08); for (const z of [-.61, .61]) beam(g, [-3.15, 1.05, z], [.25, 1.05, z], .07, palette.pale);

@@ -1,8 +1,10 @@
+import {logger} from './logger.js';
 import {cutLog,stumpFrom,notch,woodChips,firewood} from './timber.js';
 import {roadside} from './roadside.js';
 export {surface} from './travel.js';
 import {smooth,surface} from './travel.js';
 import {dressBuildings} from './carpentry.js';
+import {weighStation} from './mill.js';
 import {batchRigid} from './batch.js';
 import {driverView} from './cab.js';
 import {guardian} from './bears.js';
@@ -16,23 +18,6 @@ const {cos,sin,PI,hypot}=Math;
 function block(g,color,x,y,z,w,h,d) {
   const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,2,.22*Math.min(w,h,d)),new T.MeshLambertMaterial({color}));
   mesh.position.set(x,y,z);g.add(mesh);return mesh;
-}
-function hero() {
-  const g=new T.Group(),shirt=0xe25b30,blue=0x244d69,skin=0xe8a778;
-  block(g,shirt,0,1.10,0,.62,.73,.4);
-  block(g,blue,0,.77,-.12,.58,.22,.23);
-  for (let i of [-1,1]) {
-    block(g,blue,i*.17,.42,0,.26,.62,.29);
-    block(g,0x46302b,i*.17,.13,.06,.29,.24,.43);
-    block(g,shirt,i*.40,1.12,0,.19,.52,.27);
-    block(g,skin,i*.40,.82,.04,.18,.19,.22);
-    block(g,blue,i*.19,1.17,-.20,.075,.56,.05);
-  }
-  block(g,skin,0,1.65,0,.54,.52,.52);
-  block(g,0x543128,0,1.73,-.18,.58,.39,.24);
-  block(g,0x148784,0,1.96,0,.65,.24,.63);
-  block(g,0x115d59,0,1.86,.39,.64,.07,.33);
-  return g;
 }
 function label(text,primary) {
   const c=document.createElement('canvas'); c.width=384;c.height=96;
@@ -66,7 +51,7 @@ export function makeWorld(canvas,layout,model,s){
     if(!logs.has(kind))logs.set(kind,cutLog(kind));
     return logs.get(kind).clone();
   }
-  const people=batchRigid(hero()),held=new T.Group(),ghost=new T.Group();
+  const people=batchRigid(logger()),held=new T.Group(),ghost=new T.Group();
   scene.add(people,held);camera.add(ghost);ghost.scale.setScalar(.34);ghost.position.set(.38,-.318,-.59);ghost.rotation.y=1.15;
   const base=new T.Group();camera.add(base);
   const spawn=(o,x,y,h=0)=>o.position.set(x-96,g(x,y)+h,y-64);
@@ -90,6 +75,7 @@ export function makeWorld(canvas,layout,model,s){
   const light=sunlitValley(scene,layout,names,g,renderer);
   firewood(scene,names.Home_Firewood,log());
   const updateBuildings=dressBuildings(scene,layout,names);
+  const station=weighStation(layout);scene.add(station);
   const updateRoadside=roadside(scene,layout,names,g);
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
   const bees=s.bees.map(b=>names['Bees_'+String(b.index).padStart(3,'0')]);
@@ -133,6 +119,7 @@ export function makeWorld(canvas,layout,model,s){
     const range=hypot(s.x-highlight.x,s.y-highlight.y);
     arrow.visible=range<34&&range>2.45;ring.visible=range<23&&range>1.8;
     spawn(cart,truck.x,truck.y,-.035);
+    if(s.driving)cart.userData.roll?.(truck.speed*dt);
     const roadPitch=Math.atan2(g(truck.x+cos(truck.yaw),truck.y+sin(truck.yaw))-g(truck.x-cos(truck.yaw),truck.y-sin(truck.yaw)),2);
     cart.rotation.set(0,-truck.yaw,roadPitch,'YXZ');spawn(shadows[1],truck.x,truck.y,.065);
     const toTruck=hypot(truck.x-s.x,truck.y-s.y);
@@ -218,7 +205,8 @@ export function makeWorld(canvas,layout,model,s){
     if(far<.004)far=0;
     const z=g(s.x,s.y),dx=s.x-96,dz=s.y-64;
     people.visible=far>.23&&(!s.driving||oldRide<5);
-    people.position.set(dx,z+.05+Math.abs(bob)*.12,dz);people.rotation.y=PI/2-(striking?s.strikeYaw:s.yaw);
+    people.position.set(dx,z+.024+Math.abs(bob)*.036,dz);people.rotation.y=PI/2-(striking?s.strikeYaw:s.yaw);
+    people.userData.animate(t,speed,s.driving);
     if(s.driving){
       const seat=cart.userData.seat||[0,.9,0];
       people.position.set(...seat);cart.localToWorld(people.position);people.position.y-=.64;
@@ -270,6 +258,7 @@ export function makeWorld(canvas,layout,model,s){
       cartLabel.visible=base.visible=arrow.visible=ring.visible=false;
       light(camera,{x:35,y:89,yaw:-.84});
     }else light(camera,s,t);
+    station.visible=camera.position.distanceToSquared(station.position)<155**2;
     updateBuildings(camera);
     updateRoadside(camera);
     prepareForest(camera);

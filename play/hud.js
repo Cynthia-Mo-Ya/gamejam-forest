@@ -1,13 +1,11 @@
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
-export function createHud(canvas, layout, onSound) {
+export function createHud(canvas, onSound) {
   const root = document.querySelector(".rg-hud");
   const touch = matchMedia("(pointer:coarse)").matches;
   const load = root.querySelector(".rg-load");
   const top = root.querySelector(".rg-top");
   const mission = root.querySelector(".rg-mission");
-  const mini = root.querySelector(".rg-mini");
-  mini.height=Math.round(mini.width*layout.height/layout.width);
   const alert=root.querySelector(".rg-alert");
   const center = root.querySelector(".rg-center");
   const carry = root.querySelector(".rg-carry");
@@ -15,7 +13,7 @@ export function createHud(canvas, layout, onSound) {
   const refs = {
     enter: load.querySelector("button"), loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), ticket: top.querySelector(".rg-ticket"), heart: top.querySelector(".rg-heart"),
-    title: mission.querySelector("strong"), distance: mission.querySelector("em"), toast: center.querySelector(".rg-toast"),
+    title: mission.querySelector("strong"), direction: mission.querySelector("em svg"), distance: mission.querySelector("em span"), toast: center.querySelector(".rg-toast"),
     hint: center.querySelector(".rg-hint"), cargo: carry.querySelector(".rg-cargo b"), cargoFill: carry.querySelector(".rg-cargo u"),
     gear: carry.querySelectorAll(".rg-gear b"), cargoNote: carry.querySelector(".rg-cargo em"), action: controls.querySelector('[data-action="act"] small'), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"), drop: controls.querySelector('[data-action="drop"]'),
   };
@@ -114,26 +112,6 @@ export function createHud(canvas, layout, onSound) {
 
   refs.stick.addEventListener('pointercancel',()=>{stickId=null;resetStick()});
   window.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=null});
-  const map = mini.getContext("2d");
-  const point = (x, y) => { const scale = mini.width / (layout.width || 192); return [x * scale, (mini.height - (layout.height || 128) * scale) / 2 + y * scale]; };
-  const paintMap = state => {
-    map.clearRect(0, 0, 360, 360); map.fillStyle = "#163b35"; map.fillRect(0, 0, 360, 360);
-    map.fillStyle = "#4f8a58"; const forest = layout.forest_polygon || [];
-    if (forest.length) { map.beginPath(); forest.forEach(([x, y], i) => { const p = point(x, y); i ? map.lineTo(...p) : map.moveTo(...p); }); map.fill(); }
-    const river = layout.river_axis || []; map.strokeStyle = "#4da9bb"; map.lineWidth = 16; map.lineCap = "round";
-    if (river.length) { map.beginPath(); river.forEach(([x, y], i) => { const p = point(x, y); i ? map.lineTo(...p) : map.moveTo(...p); }); map.stroke(); }
-    map.strokeStyle = "#dcb472"; map.lineWidth = 4; Object.values(layout.edges || {}).forEach(edge => {
-      map.beginPath(); edge.path.forEach(([x, y], i) => { const p = point(x, y); i ? map.lineTo(...p) : map.moveTo(...p); }); map.stroke();
-    });
-    const dots = [["H", "#ffdc78"], ["T", "#fff0bd"], ["L", "#f0ab55"], ["I", "#62b7d0"], ["V", "#77ae92"], ["Y", "#e889aa"], ["Z", "#a886d5"]];
-    dots.forEach(([key, color]) => { const node = layout.nodes?.[key]; if (!node) return; const p = point(node.x, node.y); map.fillStyle = color; map.fillRect(p[0] - 3, p[1] - 3, 6, 6); });
-    (state.bears || []).filter(bear => bear.visible).forEach(bear => { const p = point(bear.x, bear.y); map.fillStyle = bear.chasing ? "#ff6655" : "#deb175"; map.beginPath(); map.arc(...p, 5, 0, Math.PI * 2); map.fill(); });
-    if (state.target) { const target = point(state.target.x, state.target.y); map.strokeStyle = "#ffda67"; map.lineWidth = 2; map.beginPath(); map.arc(...target, 7, 0, Math.PI * 2); map.stroke(); }
-    if (state.truck) { const truck = point(state.truck.x, state.truck.y); map.fillStyle = "#ee7a39"; map.fillRect(truck[0] - 4, truck[1] - 4, 8, 8); }
-    const p = point(state.driving ? state.truck?.x : state.x, state.driving ? state.truck?.y : state.y); const yaw = state.driving ? state.truck?.yaw : state.yaw;
-    map.save(); map.translate(...p); map.rotate(yaw || 0); map.fillStyle = "#fff7cd"; map.beginPath(); map.moveTo(9, 0); map.lineTo(-6, 5); map.lineTo(-3, 0); map.lineTo(-6, -5); map.closePath(); map.fill(); map.restore();
-  };
-
   return {
     ready() { refs.enter.disabled = false; refs.enter.textContent = "进入响木谷"; refs.loadcopy.textContent = "出门取木 · 躲避护林熊 · 平安交货"; load.classList.add("ready"); },
     read() {
@@ -159,9 +137,16 @@ export function createHud(canvas, layout, onSound) {
       controls.querySelector('[data-action="strike"] small').textContent=state.chase?"反击":"挥工具";
       controls.querySelector('[data-action="attack"] small').textContent = ["弹开","弹开","夹击","回旋","臭气"][state.jeans||0];
       refs.title.textContent = state.target?.label || (state.driving ? "满载运送中" : "探索林间");
-      if (state.target) refs.distance.textContent = `${Math.round(state.target.remaining??Math.hypot(state.target.x - (state.x || 0), state.target.y - (state.y || 0)))} 米`;
+      refs.distance.parentElement.hidden=!state.target;
+      if(state.target){
+        const dx=state.target.x-state.x, dy=state.target.y-state.y;
+        const distance=Math.hypot(dx,dy);
+        refs.distance.textContent=Math.round(state.target.remaining??distance)+" 米";
+        refs.direction.style.visibility=distance<1.5?"hidden":"visible";
+        refs.direction.style.transform="rotate("+(Math.atan2(dy,dx)-state.yaw)+"rad)";
+      }
       const hint=state.hint||"WASD 移动 · 鼠标拖拽转向 · E 交互";
-      refs.hint.textContent=touch?hint.replace(/左键或 F |按 F |F /g,"点「挥」").replace(/空格/g,"点").replace(/按 E |E /g,"点").replace("G ","点").replace("R ","点"):hint;
+      refs.hint.textContent=touch?hint.replace(/左键或 F |按 F |F /g,state.chase?"点「反击」":"点「挥工具」").replace(/空格/g,"点").replace(/按 E |E /g,"点").replace("G ","点").replace("R ","点"):hint;
       const danger = Number.isFinite(state.danger) ? state.danger : Infinity;
       const windup = Math.max(0, state.windup || 0);
       const alarm = state.chase ? clamp(1 - danger / 42, .38, 1) : clamp(state.noise ?? 0, 0, 1);
@@ -170,7 +155,7 @@ export function createHud(canvas, layout, onSound) {
       refs.alertText.textContent = windup > 0 ? `熊蓄力 ${windup.toFixed(1)} 秒` : state.chase ? (danger < 4 ? "危险，立刻躲避！" : `追击中 · ${Math.round(danger)} 米`) : (state.noise > .55 ? "动静太大" : "安静");
       if(!state.toast)refs.toast.dataset.value="";
       if (state.toast && state.toast !== refs.toast.dataset.value) { refs.toast.dataset.value = state.toast; refs.toast.textContent = state.toast; toastUntil = performance.now() + 2200; }
-      refs.toast.classList.toggle("show", performance.now() < toastUntil); root.classList.toggle("is-chase", Boolean(state.chase)); root.classList.toggle("is-swing", (state.swing || 0) > 0); paintMap(state);
+      refs.toast.classList.toggle("show", performance.now() < toastUntil); root.classList.toggle("is-chase", Boolean(state.chase)); root.classList.toggle("is-swing", (state.swing || 0) > 0);
     },
   };
 }

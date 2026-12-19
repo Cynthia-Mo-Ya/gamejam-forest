@@ -3,12 +3,13 @@ import {summerSky, weathering, river} from './weather.js';
 import {riverbed,riverBounds,rowStep} from './riverbed.js';
 import {riverX,riverBed,distances,onBridge} from './travel.js';
 import {den} from './den.js';
-import {railLayout} from "./routes.js";
+import {guardrails} from './guardrails.js';
+import {alpine} from './alpine.js';
 import {elevation} from './mountain.js';
 import {cliffs} from './cliffs.js';
 import * as T from './vendor/three.module.min.js';
 
-const {PI,sin,cos,abs,min,max,hypot}=Math;
+const {PI,sin,cos,abs,min,max}=Math;
 const tau=PI*2;
 const rnd=(seed)=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 const clamp=x=>min(1,max(0,x));
@@ -321,34 +322,6 @@ function meadow(scene,sample,mobile,{width,height}){
   };
 }
 
-// Reflector pairs follow the local normal so the next bend is visible from
-// the chase camera, including the crest where the road itself falls away.
-function guidePosts(scene,layout,ground){
-  const data=railLayout(layout);
-  const at=([x,y,angle])=>[x-96,ground(x,y),y-64,angle];
-  const posts=data.posts.map(at),rails=data.rails.map(([a,b])=>[at(a),at(b)]);
-  if(rails.length){
-    const beam=new T.MeshLambertMaterial({color:0x9a603b});
-    const fence=new T.InstancedMesh(new T.BoxGeometry(1,.19,.155),beam,rails.length);
-    const rail=new T.Object3D();
-    rails.forEach(([[x,h,z],[u,k,v]],i)=>{
-      const dx=u-x,dy=k-h,dz=v-z;
-      rail.position.set((x+u)/2,(h+k)/2+.61,(z+v)/2);
-      rail.rotation.set(0,-Math.atan2(dz,dx),Math.atan2(dy,hypot(dx,dz)),'YXZ');
-      rail.scale.x=hypot(dx,dy,dz)+.05;rail.updateMatrix();fence.setMatrixAt(i,rail.matrix);
-    });
-    fence.castShadow=fence.receiveShadow=true;scene.add(fence);
-  }
-  const obj=new T.Object3D();
-  for(const [color,h,w,dy] of [[0x553425,.73,.13,.33],[0xfff6ce,.35,.17,.84],[0xef5920,.16,.18,.92]]){
-    const mesh=new T.InstancedMesh(new T.BoxGeometry(w,h,w),new T.MeshLambertMaterial({color}),posts.length);
-    posts.forEach(([x,z,y,turn],i)=>{
-      obj.position.set(x,z+dy,y);obj.rotation.y=-turn;obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);
-    });
-    mesh.castShadow=true;scene.add(mesh);
-  }
-}
-
 export function sunlitValley(scene,layout,names,ground,renderer){
   const mobile=typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches;
   const grain=weathering();
@@ -382,13 +355,14 @@ export function sunlitValley(scene,layout,names,ground,renderer){
   if(layout.nodes.D&&grain)den(scene,layout,names,ground,grain,mobile);
   understory(scene,layout,sample,mobile);
   const sway=meadow(scene,sample,mobile,layout);
-  guidePosts(scene,layout,ground);
+  guardrails(scene,layout,ground);
+  const wildflowers=alpine(scene,layout,ground);
   return (camera,state,t=0)=>{
     sky.position.copy(camera.position);
     const sx=Math.round((state.x-96+cos(state.yaw)*7)*2)/2;
     const sz=Math.round((state.y-64+sin(state.yaw)*7)*2)/2;
     const sy=Math.round(ground(state.x,state.y)*2)/2;
     sun.position.set(sx-41,sy+49,sz+32);sun.target.position.set(sx,sy,sz);
-    visibleGround(camera);sway(camera,t);current(t,state);
+    visibleGround(camera);sway(camera,t);wildflowers(camera);current(t,state);
   };
 }
