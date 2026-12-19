@@ -67,7 +67,7 @@ async function fixture(){
   return {root,board,pose,planted,s,arms,show};
 }
 
-test('滑板停在林口，步行和扛木不会挪动它，上下板复用同一辆滑板与贴地阴影',async()=>{
+test('滑板停在路边，步行和扛木不会挪动它，上下板复用同一辆滑板与贴地阴影',async()=>{
   const {root,board,pose,planted,s,show}=await fixture();
   const scene=board.parent,shadow=scene.getObjectByName('Skateboard_Shadow');
   const marker=scene.getObjectByName('Skateboard_Marker');

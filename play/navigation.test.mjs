@@ -49,8 +49,8 @@ test('首趟只引导当前动作，亮柱以后让路给视野，交货后停�
 });
 
 test('第一人称按 Q、上板、碰树、跳跃、下板后仍保留视角和板的位置',()=>{
-  const {state:s,step}=createSim({trees:[{x:42,y:84,kind:'birch',scale:1}]});
-  Object.assign(s,{x:38.5,y:84,yaw:0,pitch:-.21});
+  const {state:s,step}=createSim({trees:[{x:39,y:96,kind:'birch',scale:1}]});
+  Object.assign(s,{x:33.5,y:96,yaw:0,pitch:-.21});
   step(.05,{camera:true});
   assert.equal(s.thirdPerson,false);
   step(.05,{attack:true});
@@ -62,10 +62,10 @@ test('第一人称按 Q、上板、碰树、跳跃、下板后仍保留视角和
     step(.05,{forward:1,run:true,jump:i===30});
     assert.ok(s.skating&&!s.thirdPerson);
   }
-  assert.ok(s.x<42&&s.blocked>.5);
+  assert.ok(s.x<39&&s.blocked>.5);
   step(.05,{board:true});
   assert.ok(!s.skating&&!s.thirdPerson);
-  assert.ok(Math.abs(s.skateboard.x-42)<1.5);
+  assert.ok(Math.abs(s.skateboard.x-39)<1.5);
 });
 
 test('斜向上下板并转身时，第三人称只缓动前后距离，镜头和准星始终居中',()=>{

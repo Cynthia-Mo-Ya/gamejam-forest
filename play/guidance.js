@@ -32,7 +32,7 @@ export function objective(s,touch){
   if(s.carrying){
     if(s.woodAction==='装车')return;
     if(s.boardAction==='上板')return show('带着木头上滑板','按 V 上板','点「上板」');
-    if(s.target.board)return find('去林口拿滑板','滑板');
+    if(s.target.board)return find('扛着木头去找滑板','滑板');
     return find('把木头送到山腰','收木场');
   }
   if(stage===2){

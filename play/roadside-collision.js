@@ -1,7 +1,8 @@
 // The remaining markers authored in scene/src/land.py are in the west.
 // The two new freight lanes have reflector pairs instead of isolated flags.
 export const slopeSigns=[[61,95],[89,96],[114,96]];
-export const roadFlags=[[42,86]];
+// Mark the outer approach, clear of the returning vehicle and its sling.
+export const roadFlags=[[31.6,89.8]];
 export const rackAnchor=layout=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
 
 export function bendReflectors(layout,place){

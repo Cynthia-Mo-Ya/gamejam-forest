@@ -49,3 +49,29 @@ test('初始短裤和豆豆共用伸缩位移，达峰后回弹，其他裤型�
   dress({jeans:1,repelTime:0});assert.equal(body.morphTargetInfluences[0],0);
   dress({jeans:2,repelTime:.52});assert.equal(body.morphTargetInfluences[0],0);
 });
+
+test('弹出和回弹时只遮住四款裤子共有的内侧，不切掉手、脚和腰部',async()=>{
+  const {scene}=await realDoudou(),dress=denimRig(scene);
+  const body=scene.getObjectByName('DoudouBody');
+  const {denimInset:inset,position:p,skinIndex}=body.geometry.attributes;
+  const spring=body.geometry.morphAttributes.position[0];
+  const cuts=[1,2,3,4].map(level=>new Set(scene.getObjectByName('Denim_Level_'+level).geometry.index.array));
+  let moving=0;
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i),bone=body.skeleton.bones[skinIndex.getX(i)].name;
+    if(inset.getX(i)>0){
+      assert.ok(cuts.every(c=>c.has(i)),bone);
+      assert.doesNotMatch(bone,/Arm|Hand|Shoulder|Grip/);
+      assert.ok(y>.474&&y<.953);
+    }
+    if(spring.getZ(i)<-.1){
+      assert.ok(inset.getX(i)>0,'受力面必须完全在裤内');
+      moving++;
+    }
+  }
+  assert.ok(moving>50);
+  for(const seconds of [.68,.52,.49,.4,.3,.19,.08,0]){
+    dress({jeans:1,repelTime:seconds,springReach:2.05});
+    assert.equal(body.geometry.attributes.denimInset,inset);
+  }
+});

@@ -101,8 +101,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   }
   // The title is a separate pose. Never inherit the live rider's mount
   // status or move the real parked board while framing the cover.
-  const cover={...s,x:36.55,y:86.15,yaw:1.52,riderYaw:1.52,toolIdle:3,
-    skating:false,skateboard:{x:35.64,y:86.02,yaw:1.12}};
+  const cover={...s,x:34.3,y:96,yaw:.56,riderYaw:.56,toolIdle:3,
+    skating:false,skateboard:{x:35,y:96,yaw:-.88}};
   const followFrame=cameraFollow();
   let cart,partner,oldRide,oldPet,phase=0;
 
@@ -328,11 +328,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }else shadows[1].visible=!!cart;
     cable(s,people,cart,camera);
     if(preview){
-      camera.position.set(34-96,g(34,88)+1.32,88-64);
-      // Leave the left side for the title at both wide and narrow aspect ratios.
-      const frame=Math.atan2(cover.y-88,cover.x-34)-Math.atan(.31*camera.aspect);
-      camera.lookAt(34-96+3*cos(frame),g(cover.x,cover.y)+.83,88-64+3*sin(frame));
-      light(camera,{x:35,y:89,yaw:-.84});
+      // Stay on the cabin side of the new terminal and frame the rider and
+      // their parked board, without looking through the station posts.
+      camera.position.set(37-96,g(37,98.1)+1.37,98.1-64);
+      const frame=Math.atan2(cover.y-98.1,cover.x-37)-Math.atan(.28*camera.aspect);
+      camera.lookAt(37-96+3.3*cos(frame),g(cover.x,cover.y)+.79,98.1-64+3.3*sin(frame));
+      light(camera,{x:35,y:96,yaw:-.84});
     }else if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;

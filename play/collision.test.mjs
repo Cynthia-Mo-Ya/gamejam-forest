@@ -17,13 +17,13 @@ function setup(options){
   return {s,sim,field:collisionMap(map,s.trees,s)};
 }
 
-test('林口原车位只停滑板，步行能靠近，按键前不会自动上板',()=>{
+test('木屋路边停放滑板，步行能靠近，按键前不会自动上板',()=>{
   const {s,sim,field}=setup();
   assert.equal(s.truck,null);
-  assert.deepEqual([s.skateboard.x,s.skateboard.y,s.skateboard.yaw],[39,84,0]);
-  assert.ok(field.canStand(39,84));
-  assert.equal(field.bedHeight(39,84),0);
-  Object.assign(s,{x:36.5,y:84,yaw:0});
+  assert.deepEqual([s.skateboard.x,s.skateboard.y,s.skateboard.yaw],[35,96,.35]);
+  assert.ok(field.canStand(35,96));
+  assert.equal(field.bedHeight(35,96),0);
+  Object.assign(s,{x:32.5,y:96,yaw:0});
   sim.step(.05);
   assert.ok(!s.boardAction&&!s.skating);
   sim.step(.05,{forward:1});

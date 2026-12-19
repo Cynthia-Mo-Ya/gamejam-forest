@@ -7,6 +7,7 @@ import {guardrails} from './guardrails.js';
 import {alpine} from './alpine.js';
 import {elevation} from './mountain.js';
 import {cliffs} from './cliffs.js';
+import {cableStops,terminal} from './cable-plan.js';
 import * as T from './vendor/three.module.min.js';
 
 const {PI,sin,cos,abs,min,max}=Math;
@@ -37,6 +38,7 @@ function roots(layout){
 }
 
 function field(layout,ground){
+  const stops=layout.cable?cableStops(layout):[];
   const rootDist=roots(layout),lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
   // Keep the forecourt clear under both trucks, beyond the shop walls.
   const garage=layout.nodes.V;
@@ -78,9 +80,10 @@ function field(layout,ground){
     soil.multiplyScalar((.45+.55*smooth(root/1.55))*(1-.3*litter));
     soil.multiplyScalar(1+.07*wave+fleck*.43-.29*height*verge);
     sample.y=bed;
-    sample.cover=wall||garden||deck||d<7.75?0:height;
+    const platform=stops.some(p=>abs(x-p.x)<terminal.halfWidth+.48&&abs(y-p.y)<terminal.halfDepth+.48);
+    sample.cover=wall||garden||deck||platform||d<7.75?0:height;
     if(abs(x-70)<4&&y>11&&y<23)sample.cover*=smooth((y-20)/3);
-    sample.edge=edge;sample.center=center;sample.root=root;
+    sample.edge=platform?-2:edge;sample.center=center;sample.root=root;
     return sample;
   };
 }

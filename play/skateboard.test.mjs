@@ -138,7 +138,7 @@ test('下板后滑板留在原地，隔远不能召回，携木再上板，回�
   const move=(n,controls)=>{while(n--)step(.05,controls)};
   step(.05,{board:true});move(4);
   assert.ok(!s.skating&&!s.boardAction&&!s.driving);
-  Object.assign(s,{x:37,y:84,yaw:0});
+  Object.assign(s,{x:33,y:96,yaw:0});
   step(.05,{board:true});move(20,{forward:1});move(10);
   const parked={...s.skateboard};
   assert.ok(s.skating&&parked.x>initial.x+4);
@@ -165,7 +165,7 @@ test('下板后滑板留在原地，隔远不能召回，携木再上板，回�
 
 test('步行时只有普通跳跃，空手上板后可以做花式，半空不能上下板',()=>{
   const {state:s,step}=createSim({trees:[]});
-  Object.assign(s,{x:38,y:84});
+  Object.assign(s,{x:34,y:96});
   for(let i=0;i<22;i++)step(.05,{jump:i===0,board:i===5});
   assert.ok(!s.skating&&!s.flip&&s.boardAction==='上板');
   step(.05,{board:true});
@@ -180,18 +180,18 @@ test('步行时只有普通跳跃，空手上板后可以做花式，半空不�
 });
 
 test('隔着树即使足够近也不能直接穿过去上板',()=>{
-  const {state:s,step}=createSim({trees:[{x:38,y:84,kind:'birch',scale:1}]});
-  Object.assign(s,{x:37,y:84,yaw:0});
+  const {state:s,step}=createSim({trees:[{x:34,y:96,kind:'birch',scale:1}]});
+  Object.assign(s,{x:33,y:96,yaw:0});
   step(.05,{board:true});
   assert.ok(!s.skating&&!s.boardAction);
-  assert.equal(s.x,37);
+  assert.equal(s.x,33);
 });
 
 test('扛木时每次起跳只出一招，半空再按不会重启，落地前接板，放木后仍能滑行',()=>{
   for(const fps of [20,60,120]){
     const events=[],{state:s,step}=createSim({trees:[]},e=>events.push(e));
     const dt=1/fps,log=wood();
-    Object.assign(s,{x:38,y:84,yaw:0,carrying:log});
+    Object.assign(s,{x:34,y:96,yaw:0,carrying:log});
     step(dt,{board:true});
     for(let i=0;i<fps;i++)step(dt,{forward:1,run:true});
     assert.ok(Math.abs(s.skateSpeed-board.speed)<.01);

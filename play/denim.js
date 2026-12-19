@@ -18,6 +18,28 @@ function legCut(id,y,x,z){
   return .017+gather*(.064+.006*Math.sin(9*Math.atan2(z,Math.abs(x)-.11)));
 }
 
+// A normal offset alone cannot keep the body behind a tightly folded pair
+// of shorts. Mark only the area covered by every cut. The signed clearance
+// interpolates on the same skinned triangles as the garment, even at a fold.
+function concealSeat(body){
+  const {position:p,skinIndex}=body.geometry.attributes;
+  const waist=Math.min(...cuts.map(c=>c.waist)),hem=Math.max(...cuts.map(c=>c.cuff));
+  const inset=new Float32Array(p.count);
+  for(let i=0;i<p.count;i++){
+    if(/Arm|Hand|Grip|Shoulder/.test(body.skeleton.bones[skinIndex.getX(i)].name))continue;
+    const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i);
+    inset[i]=Math.min(waist-.12*z*z-y,y-hem-.105*Math.max(0,x-.1));
+  }
+  body.geometry.setAttribute('denimInset',new T.BufferAttribute(inset,1));
+  body.material.customProgramCacheKey=()=> 'doudou-denim-inset';
+  body.material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float denimInset; varying float covered;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\ncovered=denimInset;');
+    shader.fragmentShader='varying float covered;\n'+shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(covered>0.)discard;');
+  };
+}
+
 function tailor(body,id){
   const {dye,hip,waist,cuff}=cuts[id-1];
   const source=body.geometry,indices=source.index.array;
@@ -84,7 +106,9 @@ function tailor(body,id){
         if(pocket<.0)diffuseColor.rgb=base*(1.17+thread);
         line=min(line,abs(pocket));`:''}
       }
-      float stitch=1.-smoothstep(.0014,.0014+aa,line);
+      // Stretched stitches should still be thread-width on screen.
+      float width=min(.0014,fwidth(line)*.65);
+      float stitch=1.-smoothstep(width,width+min(aa,width+.0001),line);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58,.36,.14),stitch*min(.77,.0035/aa));
     `);
   };
@@ -154,6 +178,7 @@ export function denimRig(root){
     body.parent.add(mesh);
     return mesh;
   });
+  concealSeat(body);
   const stretch=seatShape(body,wardrobe[0]);
   return s=>{
     const level=s.jeans||1;

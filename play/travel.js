@@ -1,4 +1,5 @@
 import {elevation} from './mountain.js';
+import {terminal} from './cable-plan.js';
 // Use map coordinates here so walking, the camera and rendered water agree.
 export const waterLevel=-.7;
 export const smooth=t=>(t=Math.max(0,Math.min(1,t)),t*t*(3-2*t));
@@ -96,8 +97,12 @@ export function surface(layout,x,y) {
   let h=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047);
   h+=3.95*exp(-(((x-32)/23)**2+((y-25)/17)**2))+2.2*exp(-(((x-69)/36)**2+((y-15)/12)**2));
   h*=.18+.82*smooth((hypot(x-84,y-70)-9)/10);
-  const z=h*active(x,1,124,19)*active(y,0,82,12)*smooth((d-8)/7)
+  let z=h*active(x,1,124,19)*active(y,0,82,12)*smooth((d-8)/7)
     +active(y,111,176,14)*active(x,0,166,19)*(1.65+.85*sin(x*.09+y*.13)+.46*cos(x*.16-y*.08));
+  // Ease the northern grass bank down to the level planks and wheel tracks.
+  const home=layout.cable?.to;
+  if(home&&y<82&&Math.abs(x-home[0])<9&&Math.abs(y-home[1])<9)
+    z*=smooth((Math.max(Math.abs(x-home[0])-terminal.halfWidth,Math.abs(y-home[1])-terminal.halfDepth)-.35)/2);
   const dy=y-(x<65?100:x<77?100-(x-65)/6:x<90?98+(x-77)*3/13:101);
   const hill=3.1*exp(-(((x-76)/6.4)**2))+.16*exp(-(((x-83)/4)**2))*sin((x-76)*2.1);
   const slope=active(x,54,96,9)*hill*(.27+.73*smooth((3.9-dy)/7.8))+active(x,110,118,4)*1.02*smooth((.6-dy)/3.6);

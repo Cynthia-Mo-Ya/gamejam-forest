@@ -72,7 +72,10 @@ test("双缆同发，黑屏下换天，回木屋保留钱、装备和货物，�
   s.trees[0].hits=3;s.trees[0].cut=true;s.trees[1].hits=1;
   s.cargo[0].integrity=67;
   step(.05,{cable:true});
-  for(let i=0;i<105;i++)step(.1,{map:true,reset:true,trade:true,forward:1,board:true,cable:true});
+  for(let i=0;i<105;i++){
+    step(.1,{map:true,reset:true,trade:true,forward:1,board:true,cable:true});
+    if(i===100)assert.deepEqual([s.rideHome.progress,s.rideHome.fade,s.day],[1,0,1]);
+  }
   assert.ok(!s.driving&&!s.mapOpen&&!s.shop&&s.rideHome.fade>0);
   assert.equal(s.day,1);
   for(let i=0;i<8;i++)step(.1);
@@ -115,12 +118,34 @@ test("中路从装车点到收木场可以正常驾驶并交货",t=>{
 
 test("滑板首日可单独搭缆车回家，次日仍只有滑板和已买装备",()=>{
   const {state:s,step}=createSim(layout);
-  Object.assign(s,{x:348,y:34,coins:10,jeans:2});
+  const board={...s.skateboard};
+  Object.assign(s,{x:348,y:34,coins:10,jeans:2,skating:true});
   step(.05);step(.05,{cable:true});
-  assert.ok(s.rideHome);
+  assert.ok(s.rideHome&&!s.skating&&!s.flip);
   for(let i=0;i<280;i++)step(.05);
-  assert.ok(!s.rideHome&&s.day===2&&s.x===18&&!s.skating&&s.skateboard.x===39&&s.skateboard.y===84);
+  assert.ok(!s.rideHome&&s.day===2&&s.x===18&&!s.skating);
+  assert.deepEqual(s.skateboard,board);
   assert.equal(s.truck,null);
   assert.equal(s.jeans,2);
   assert.equal(s.coins,10);
+});
+
+test("带车返程和重置时，滑板始终回到木屋路边，车辆留在站台",()=>{
+  const {state:s,step}=createSim(layout);
+  const start={...s.skateboard};
+  s.truck={ride:5,x:348,y:34,yaw:0,speed:0,tailgate:0};
+  Object.assign(s,{x:348,y:34,driving:true});
+  Object.assign(s.skateboard,{x:64,y:92});
+  step(.05,{cable:true});
+  for(let i=0;i<280;i++)step(.05);
+  assert.equal(s.day,2);
+  for(const reset of [false,true]){
+    if(reset){
+      Object.assign(s.skateboard,{x:310,y:80});
+      step(.05,{reset:true});
+    }
+    assert.deepEqual(s.skateboard,start);
+    assert.deepEqual([s.truck.x,s.truck.y],layout.cable.to);
+    assert.ok(Math.hypot(start.x-s.truck.x,start.y-s.truck.y)>10);
+  }
 });

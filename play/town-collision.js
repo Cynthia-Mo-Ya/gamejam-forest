@@ -1,6 +1,7 @@
 import {gates} from './tailgate.js';
 import {entrances,crossings} from './travel.js';
 import {showroom} from './fleet.js';
+import {cableStops,stationPosts,terminal} from './cable-plan.js';
 
 // Metres along each storefront, relative to its door. Shared with the renderer.
 export const shopWindows={
@@ -93,6 +94,9 @@ export function millSite(layout){
 }
 
 export function townObstacles(layout,add){
+  if(layout.cable)for(const stop of cableStops(layout)){
+    stationPosts((x,z)=>add.box(stop.x+x,stop.y+z,terminal.foot,terminal.foot,0,'Cable_Post'));
+  }
   if(layout.nodes.F){
     const {x,y,width,depth}=millSite(layout);
     add.box(x,y,depth,width,0,'Timber_Mill');

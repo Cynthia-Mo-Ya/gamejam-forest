@@ -46,7 +46,8 @@ export function boardLift(layout,s,say,cue){
   }
   if(s.truck)s.truck.speed=s.truck.bounce=0;
   s.air=s.vertical=s.dodge=s.repelTime=s.firstAlarm=0;
-  s.beacon=null;s.toast=s.hint='';s.running=s.driving=false;s.thirdPerson=true;
+  s.beacon=null;s.toast=s.hint='';s.running=s.driving=s.skating=false;s.thirdPerson=true;
+  s.skateSpeed=s.carve=0;s.trick=null;
   s.rideHome={elapsed:0,progress:0,fade:0,arrived:false,day:s.day+1};
   cue('cable');
   return true;
@@ -55,9 +56,9 @@ export function boardLift(layout,s,say,cue){
 export function rideStep(s,dt,arrive){
   const r=s.rideHome;
   r.elapsed+=dt;
-  // Finish the descent out of sight. The day changes once, under full black.
-  r.progress=smooth(r.elapsed/11);
-  r.fade=smooth((r.elapsed-9.6)/1.4)*(1-smooth((r.elapsed-12.2)/.95));
+  // Show the docked cabins before the existing 11-second day change.
+  r.progress=smooth(r.elapsed/10);
+  r.fade=smooth((r.elapsed-10.2)/.8)*(1-smooth((r.elapsed-12.2)/.95));
   if(!r.arrived&&r.elapsed>=11){
     r.arrived=true;
     s.day=r.day;

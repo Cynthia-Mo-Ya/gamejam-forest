@@ -110,9 +110,10 @@ export function riderBoard(scene,vehicles,ground,contact=null){
   let phase=0;
   return (s,person,dt,allowMarker=true)=>{
     const mounted=!!s.skating;
-    shadow.visible=!mounted&&!!s.skateboard;
+    const onboard=s.rideHome&&!s.rideHome.arrived;
+    shadow.visible=!onboard&&!mounted&&!!s.skateboard;
     marker.visible=false;
-    model.visible=mounted?person.visible:shadow.visible;
+    model.visible=!onboard&&(mounted?person.visible:shadow.visible);
     if(!model.visible)return;
     const {x,y}=mounted?s:s.skateboard;
     const yaw=mounted?s.riderYaw:s.skateboard.yaw,c=cos(yaw)*.34,v=sin(yaw)*.34;

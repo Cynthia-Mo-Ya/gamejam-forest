@@ -2,6 +2,7 @@ import {timber,equipped,nextHit,quietDelay,cooling,redLine,lockRange,strokes,isS
 import {logPhysics} from './log-physics.js';
 import {stock,lookAtStock,verb,transact} from './market.js';
 import {passBridge,nearLift,liftPrompt,boardLift,rideStep} from './commute.js';
+import {cableStops} from './cable-plan.js';
 import {atRear,displayBeds,displayDistance} from './tailgate.js';
 import {board as skateboard,deckHeight,rides} from './fleet.js';
 import {trickPicker} from './skate-tricks.js';
@@ -20,7 +21,10 @@ const near = (a, b, r) => d2(a, b) <= r;
 /** A deliberately small, renderer-agnostic first playable simulation. */
 export function createSim(layout,cue=()=>{}) {
   const nodes = layout.nodes ?? {};
-  const parking={x:39,y:84,yaw:0};
+  // The cable platform stays clear for its arriving carrier. The board waits
+  // beside the cabin's outbound road, visible as soon as the player leaves.
+  const truckParking={...cableStops(layout)[1],yaw:0};
+  const boardParking={x:35,y:96,yaw:.35};
   const pickTrick=trickPicker();
   const home = { x: 18, y: 97, yaw:Math.atan2(-2,9) };
   const trees = (layout.trees ?? []).map((tree,index)=>{
@@ -34,9 +38,9 @@ export function createSim(layout,cue=()=>{}) {
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
     thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 1, pet: "", belt: 0, shop: "", driving: false, engineAlert: false,
-    truck:layout.loanTruck?{ride:5,...parking,speed:0,tailgate:0}:null, cargo: [],
+    truck:layout.loanTruck?{ride:5,...truckParking,speed:0,tailgate:0}:null, cargo: [],
     // The same vehicle stays at its last stop when the rider steps off.
-    skateboard:layout.loanTruck?null:{...parking},skating:false,
+    skateboard:layout.loanTruck?null:{...boardParking},skating:false,
     get ride(){return this.driving?this.truck.ride:skateboard.id},
     get capacity(){return rides[this.ride].capacity},
     skateSpeed:0,skateYaw:0,carve:0,trick:null,
@@ -641,9 +645,8 @@ export function createSim(layout,cue=()=>{}) {
     const held=state.carrying;
     state.carrying=null;
     homeReset("回到木屋");
-    const [x,y]=layout.cable?.to??[39,84];
-    if(state.truck)Object.assign(state.truck,{x,y,yaw:0,speed:0,bounce:0,bend:0});
-    if(state.skateboard)Object.assign(state.skateboard,{...parking,x:state.truck?parking.x-4:parking.x});
+    if(state.truck)Object.assign(state.truck,truckParking,{speed:0,bounce:0,bend:0});
+    if(state.skateboard)Object.assign(state.skateboard,boardParking);
     Object.assign(state,{carrying:held,thirdPerson:!!state.skateboard,lastShop:"",shock:0,
       ramLost:false,crossed:"",braced:false,fleet:0,velvet:0,feather:0,swingTree:-1,toast:""});
     physics.nextDay();
@@ -689,8 +692,8 @@ export function createSim(layout,cue=()=>{}) {
     if(state.snapCooldown<1e-8)state.snapCooldown=0;
     if(controls.reset){
       homeReset("回到木屋");
-      if(state.skateboard)Object.assign(state.skateboard,{...parking,x:state.truck?parking.x-4:parking.x});
-      if(state.truck&&!state.cargo.length)Object.assign(state.truck,parking);
+      if(state.skateboard)Object.assign(state.skateboard,boardParking);
+      if(state.truck&&!state.cargo.length)Object.assign(state.truck,truckParking);
       updateTarget();return state;
     }
     // Use simulation time. Simply walking, looking or locking a tree does not
