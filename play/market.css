@@ -1,0 +1,9 @@
+.trader{width:min(660px,88vw);max-height:84dvh;border:1px solid #a9c3a04d;background:#133a32;color:#fff6d9;border-radius:22px;padding:18px 22px;font:600 16px system-ui,sans-serif}
+.trader::backdrop{background:#071c1980;backdrop-filter:blur(4px)}
+.trader header{display:flex;align-items:center;gap:16px;margin-bottom:12px}.trader header b{font-size:24px}.trader header span{margin-left:auto;color:#f5c36d}
+.trader button{border:none;background:#f9edcd;color:#17382b;border-radius:12px;cursor:pointer;padding:12px;font:inherit}
+.trader header button{font-size:24px;padding:0 10px;background:#ffffff21;color:white}
+.trader section{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.trader section button{display:grid;gap:6px;text-align:left}
+.trader section button:hover{background:#ffe6a4}.trader small{font-weight:500}.trader strong{color:#ac441c}.trader button:disabled{opacity:.68}.trader footer{padding:12px 0 0;font-size:14px}
+@media(max-height:510px){.trader{font-size:14px;padding:12px}.trader section button{padding:8px;gap:2px}.trader header b{font-size:18px}}
+@media(max-width:540px){.trader section{grid-template-columns:repeat(2,1fr)}}

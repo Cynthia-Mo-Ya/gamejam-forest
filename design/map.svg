@@ -4865,7 +4865,7 @@
 <rect x="90" y="100" width="10" height="11.4" rx="1" fill="#F49173" stroke="#153D36" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="100" y="100" width="10" height="11.4" rx="1" fill="#FFFAE6" stroke="#153D36" stroke-width="0.8" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<g id="casino" transform="translate(1740 870) rotate(0) scale(1)">
+<g id="prize" transform="translate(1740 870) rotate(0) scale(1)">
 <rect x="4.8" y="7.7" width="123.8" height="124.2" rx="5.5" fill="#6D593E" opacity="0.31"/>
 <rect x="0" y="0" width="120" height="120" rx="3.5" fill="#774472" stroke="#153D36" stroke-width="2.9" stroke-linejoin="round" stroke-linecap="round"/>
 <polygon points="1.4,1.5 118.6,1.5 118.6,60 1.4,60" fill="#B776A8"/>
@@ -4902,10 +4902,71 @@
 <ellipse cx="3.7" cy="-8.7" rx="3" ry="4" fill="#954932"/>
 <ellipse cx="10" cy="-2.8" rx="3" ry="4" fill="#954932"/>
 </g>
-<g id="casino-log" transform="translate(1800 930) rotate(0) scale(1)">
-<ellipse cx="0" cy="0" rx="24.2" ry="24.2" fill="#FFCA58" stroke="#6D4132" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
-<ellipse cx="0" cy="0" rx="18.5" ry="18.5" fill="none" stroke="#C27738" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
-<polygon points="0,-14.6 10.4,0 0,14.6 -10.4,0" fill="#8D4C2D"/>
+<g id="prize-ticket" transform="translate(1800 930) rotate(0) scale(1)">
+<rect x="-22.8" y="-14.3" width="45.6" height="28.6" rx="2.8" fill="#FFCA58" stroke="#6D4132" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4.8,-14.3 -4.8,14.3" fill="none" stroke="#C27738" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="10.2,-9.1 15.5,0 10.2,9.1 4.9,0" fill="#8D4C2D"/>
+<ellipse cx="-12.5" cy="0" rx="4.8" ry="4.8" fill="#E9593C" stroke="#6D4132" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="hive-35.6-37.73" transform="translate(362.2 362.8) rotate(0) scale(1)">
+<ellipse cx="0" cy="0" rx="5.2" ry="6.8" fill="#E8B13F" stroke="#714628" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,-2.7 4,-2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,0 4,0" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,2.7 4,2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-7.8" cy="-1.5" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-8.5,-1.5 -7.1,-1.5" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="7.8" cy="-2.6" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="7.1,-2.6 8.5,-2.6" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="hive-39.98-65.55" transform="translate(406 641) rotate(0) scale(1)">
+<ellipse cx="0" cy="0" rx="5.2" ry="6.8" fill="#E8B13F" stroke="#714628" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,-2.7 4,-2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,0 4,0" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,2.7 4,2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-7.8" cy="-1.5" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-8.5,-1.5 -7.1,-1.5" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="7.8" cy="-2.6" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="7.1,-2.6 8.5,-2.6" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="hive-109.1-43.35" transform="translate(1097.2 419) rotate(0) scale(1)">
+<ellipse cx="0" cy="0" rx="5.2" ry="6.8" fill="#E8B13F" stroke="#714628" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,-2.7 4,-2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,0 4,0" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,2.7 4,2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-7.8" cy="-1.5" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-8.5,-1.5 -7.1,-1.5" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="7.8" cy="-2.6" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="7.1,-2.6 8.5,-2.6" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="hive-49.48-29.89" transform="translate(501 284.4) rotate(0) scale(1)">
+<ellipse cx="0" cy="0" rx="5.2" ry="6.8" fill="#E8B13F" stroke="#714628" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,-2.7 4,-2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,0 4,0" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,2.7 4,2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-7.8" cy="-1.5" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-8.5,-1.5 -7.1,-1.5" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="7.8" cy="-2.6" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="7.1,-2.6 8.5,-2.6" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="hive-74.79-53.26" transform="translate(754.1 518.1) rotate(0) scale(1)">
+<ellipse cx="0" cy="0" rx="5.2" ry="6.8" fill="#E8B13F" stroke="#714628" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,-2.7 4,-2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,0 4,0" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,2.7 4,2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-7.8" cy="-1.5" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-8.5,-1.5 -7.1,-1.5" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="7.8" cy="-2.6" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="7.1,-2.6 8.5,-2.6" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="hive-63.53-60.38" transform="translate(641.5 589.3) rotate(0) scale(1)">
+<ellipse cx="0" cy="0" rx="5.2" ry="6.8" fill="#E8B13F" stroke="#714628" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,-2.7 4,-2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,0 4,0" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,2.7 4,2.7" fill="none" stroke="#9B662C" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-7.8" cy="-1.5" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-8.5,-1.5 -7.1,-1.5" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="7.8" cy="-2.6" rx="1.7" ry="1" fill="#F6D65E" stroke="#714628" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="7.1,-2.6 8.5,-2.6" fill="none" stroke="#714628" stroke-width="0.4" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 <g transform="translate(1460 783) rotate(5) scale(0.89)">
 <rect x="-25" y="-9.9" width="51" height="9.1" rx="4" fill="#B16838" stroke="#77462F" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
@@ -5111,6 +5172,24 @@
 <polyline points="0,8.4 0,-14" fill="none" stroke="#7F512D" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
 <polygon points="-17,-17.5 11.5,-17.5 19.7,-9.2 11.5,-1 -17,-1" fill="#FFD868" stroke="#73472B" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
+<g id="south-road-slope" transform="translate(750 942.5) rotate(0) scale(1)">
+<polygon points="-110,-12 -86.5,-12 -98.2,-26.5" fill="#B66F3C" stroke="#7B5130" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-98.2,-7.8 -98.2,8.5" fill="none" stroke="#7B5130" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="-60,-12 -36.5,-12 -48.2,-26.5" fill="#B66F3C" stroke="#7B5130" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-48.2,-7.8 -48.2,8.5" fill="none" stroke="#7B5130" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="-10,-12 13.5,-12 1.8,-26.5" fill="#B66F3C" stroke="#7B5130" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="1.8,-7.8 1.8,8.5" fill="none" stroke="#7B5130" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="40,-12 63.5,-12 51.8,-26.5" fill="#B66F3C" stroke="#7B5130" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="51.8,-7.8 51.8,8.5" fill="none" stroke="#7B5130" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="90,-12 113.5,-12 101.8,-26.5" fill="#B66F3C" stroke="#7B5130" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="101.8,-7.8 101.8,8.5" fill="none" stroke="#7B5130" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<g id="south-bank-ramp" transform="translate(1080 970) rotate(0) scale(1)">
+<polygon points="-36,-7 -25,-7 -30.5,-17.2" fill="#B66F3C" stroke="#7B5130" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="-12,-7 -1,-7 -6.5,-17.2" fill="#B66F3C" stroke="#7B5130" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="12,-7 23,-7 17.5,-17.2" fill="#B66F3C" stroke="#7B5130" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="36,-7 47,-7 41.5,-17.2" fill="#B66F3C" stroke="#7B5130" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
 <ellipse cx="674" cy="921" rx="16" ry="12.4" fill="#D39F36" stroke="#906027" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
 <polyline points="674,911 674,931" fill="none" stroke="#FFF3AA" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
 <ellipse cx="693.6" cy="921" rx="16" ry="12.4" fill="#D39F36" stroke="#906027" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
@@ -5195,34 +5274,80 @@
 </g>
 </g>
 <g id="07-护林熊">
-<g transform="translate(559 359) rotate(0) scale(1.34)">
-<ellipse cx="-14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#C07843" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
-<ellipse cx="-14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#FFE0A2"/>
-<ellipse cx="14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#C07843" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
-<ellipse cx="14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#FFE0A2"/>
-<ellipse cx="0" cy="0" rx="21.2" ry="19" fill="#C07843" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
-<ellipse cx="0" cy="6.9" rx="12.2" ry="9" fill="#FFE0A2"/>
+<g transform="translate(559 359) rotate(0) scale(1.02)">
+<ellipse cx="-14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#B96843" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#FFE1A6"/>
+<ellipse cx="14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#B96843" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#FFE1A6"/>
+<ellipse cx="0" cy="0" rx="21.2" ry="19" fill="#B96843" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="6.9" rx="12.2" ry="9" fill="#FFE1A6"/>
 <ellipse cx="-9.2" cy="-3.3" rx="2.35" ry="2.35" fill="#153D36"/>
 <ellipse cx="-9.6" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
 <ellipse cx="9.2" cy="-3.3" rx="2.35" ry="2.35" fill="#153D36"/>
 <ellipse cx="8.8" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
 <ellipse cx="0" cy="3.3" rx="5" ry="2.9" fill="#153D36"/>
 <polyline points="-4.1,9.2 0,7.2 4.1,9.2" fill="none" stroke="#153D36" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="-21.6" rx="17.2" ry="3.8" fill="#795133" stroke="#153D36" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="-6.8,-21.3 -4.4,-30.3 4.4,-30.3 6.8,-21.3" fill="#A8743C" stroke="#153D36" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
-<g transform="translate(850 265) rotate(0) scale(1.55)">
-<ellipse cx="-14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#5B5245" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
-<ellipse cx="-14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#F2CE91"/>
-<ellipse cx="14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#5B5245" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
-<ellipse cx="14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#F2CE91"/>
-<ellipse cx="0" cy="0" rx="21.2" ry="19" fill="#5B5245" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
-<ellipse cx="0" cy="6.9" rx="12.2" ry="9" fill="#F2CE91"/>
+<text x="545" y="395.46" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="13.5" fill="#153D36">松针</text>
+<g transform="translate(850 265) rotate(0) scale(1.15)">
+<ellipse cx="-14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#6D7580" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#E5C79E"/>
+<ellipse cx="14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#6D7580" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#E5C79E"/>
+<ellipse cx="0" cy="0" rx="21.2" ry="19" fill="#6D7580" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="6.9" rx="12.2" ry="9" fill="#E5C79E"/>
 <ellipse cx="-9.2" cy="-3.3" rx="2.35" ry="2.35" fill="#153D36"/>
 <ellipse cx="-9.6" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
 <ellipse cx="9.2" cy="-3.3" rx="2.35" ry="2.35" fill="#153D36"/>
 <ellipse cx="8.8" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
 <ellipse cx="0" cy="3.3" rx="5" ry="2.9" fill="#153D36"/>
 <polyline points="-4.1,9.2 0,7.2 4.1,9.2" fill="none" stroke="#153D36" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="-21.7,-5.6 -12.1,-17.4 -2.3,-19.8 -3.7,-7.3 -10.8,0.4" fill="#849184" stroke="#153D36" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="3.7,-7.3 2.3,-19.8 12.1,-17.4 21.7,-5.6 10.8,0.4" fill="#9CA68B" stroke="#153D36" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
+<text x="836" y="301.46" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="13.5" fill="#153D36">岩背</text>
+<g transform="translate(650 560) rotate(0) scale(1.02)">
+<ellipse cx="-14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#65844B" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#E8D29C"/>
+<ellipse cx="14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#65844B" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#E8D29C"/>
+<ellipse cx="0" cy="0" rx="21.2" ry="19" fill="#65844B" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="6.9" rx="12.2" ry="9" fill="#E8D29C"/>
+<ellipse cx="-9.2" cy="-3.3" rx="2.35" ry="2.35" fill="#153D36"/>
+<ellipse cx="-9.6" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
+<ellipse cx="9.2" cy="-3.3" rx="2.35" ry="2.35" fill="#153D36"/>
+<ellipse cx="8.8" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
+<ellipse cx="0" cy="3.3" rx="5" ry="2.9" fill="#153D36"/>
+<polyline points="-4.1,9.2 0,7.2 4.1,9.2" fill="none" stroke="#153D36" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-13.5" cy="-18.5" rx="7.8" ry="5.8" fill="#5F8D4C" stroke="#153D36" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-16.9,-17.5 -10.5,-20.9" fill="none" stroke="#B3C766" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="-23.4" rx="7.8" ry="5.8" fill="#5F8D4C" stroke="#153D36" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-3.4,-22.4 3,-25.8" fill="none" stroke="#B3C766" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="13.5" cy="-18.5" rx="7.8" ry="5.8" fill="#5F8D4C" stroke="#153D36" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="10.1,-17.5 16.5,-20.9" fill="none" stroke="#B3C766" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<text x="636" y="596.46" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="13.5" fill="#153D36">苔球</text>
+<g transform="translate(1110 880) rotate(0) scale(1.02)">
+<ellipse cx="-14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#4D91A4" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#FFE0AA"/>
+<ellipse cx="14.9" cy="-13.4" rx="7.8" ry="7.8" fill="#4D91A4" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="14.9" cy="-13.4" rx="4.1" ry="4.1" fill="#FFE0AA"/>
+<ellipse cx="0" cy="0" rx="21.2" ry="19" fill="#4D91A4" stroke="#153D36" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="6.9" rx="12.2" ry="9" fill="#FFE0AA"/>
+<ellipse cx="-9.2" cy="-3.3" rx="2.35" ry="2.35" fill="#153D36"/>
+<ellipse cx="-9.6" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
+<ellipse cx="9.2" cy="-3.3" rx="2.35" ry="2.35" fill="#153D36"/>
+<ellipse cx="8.8" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
+<ellipse cx="0" cy="3.3" rx="5" ry="2.9" fill="#153D36"/>
+<polyline points="-4.1,9.2 0,7.2 4.1,9.2" fill="none" stroke="#153D36" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="8.3" rx="16.6" ry="7.2" fill="#F0B13A" stroke="#153D36" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="8.3" rx="9.2" ry="3.2" fill="#4D91A4" stroke="#153D36" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="-13.2" y="4.8" width="3.4" height="7" rx="0" fill="#F9E7B3"/>
+<rect x="9.8" y="4.8" width="3.4" height="7" rx="0" fill="#F9E7B3"/>
+</g>
+<text x="1096" y="916.46" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="13.5" fill="#153D36">浪头</text>
 </g>
 <g id="08-林缘出入口">
 <g transform="translate(350.38 894.43) rotate(-56.3) scale(1.08)">
@@ -5319,11 +5444,11 @@
 <text x="-33" y="6.81" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="21.7" fill="#153D36">爪痕桩</text>
 </g>
 <g transform="translate(840 648) rotate(0) scale(1)">
-<rect x="-70.55" y="-19.55" width="143.5" height="45.5" rx="9.8" fill="#1A342D" opacity="0.28"/>
-<rect x="-71.75" y="-22.75" width="143.5" height="45.5" rx="9.8" fill="#153D36" stroke="#FFFAE6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
-<ellipse cx="-46.75" cy="0" rx="17" ry="17" fill="#FFD168"/>
-<text x="-53.75" y="6.94" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="21.5" fill="#153D36">P</text>
-<text x="-17.3" y="8.07" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="25.2" fill="#FFFAE6">弹跳坪</text>
+<rect x="-83.05" y="-19.55" width="168.5" height="45.5" rx="9.8" fill="#1A342D" opacity="0.28"/>
+<rect x="-84.25" y="-22.75" width="168.5" height="45.5" rx="9.8" fill="#153D36" stroke="#FFFAE6" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="-59.25" cy="0" rx="17" ry="17" fill="#FFD168"/>
+<text x="-66.25" y="6.94" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="21.5" fill="#153D36">P</text>
+<text x="-29.8" y="8.07" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="25.2" fill="#FFFAE6">林间草地</text>
 </g>
 <text x="792" y="754.13" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="19.8" fill="#153D36">直径 24 m</text>
 <g transform="translate(1099 775) rotate(0) scale(1)">
@@ -5408,9 +5533,19 @@
 <text x="-24" y="7.75" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="24.3" fill="#153D36">车行</text>
 </g>
 <g transform="translate(1787 1039) rotate(0) scale(1)">
-<rect x="-37.3" y="-19.55" width="77" height="45.5" rx="9.8" fill="#1A342D" opacity="0.28"/>
-<rect x="-38.5" y="-22.75" width="77" height="45.5" rx="9.8" fill="#FFFAE6" stroke="#6E3961" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="-25" y="7.86" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="24.6" fill="#6E3961">赌场</text>
+<rect x="-49.8" y="-19.55" width="102" height="45.5" rx="9.8" fill="#1A342D" opacity="0.28"/>
+<rect x="-51" y="-22.75" width="102" height="45.5" rx="9.8" fill="#FFFAE6" stroke="#9A5A25" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="-37.5" y="7.86" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="24.6" fill="#9A5A25">抽奖铺</text>
+</g>
+<g transform="translate(750 910) rotate(0) scale(1)">
+<rect x="-84.3" y="-16.3" width="171" height="39" rx="9.8" fill="#1A342D" opacity="0.28"/>
+<rect x="-85.5" y="-19.5" width="171" height="39" rx="9.8" fill="#FFFAE6" stroke="#8A532C" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="-72" y="5.41" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="17.8" fill="#8A532C">北坡陡 · 满载缓行</text>
+</g>
+<g transform="translate(1090 940.5) rotate(0) scale(1)">
+<rect x="-89.8" y="-16.3" width="182" height="39" rx="9.8" fill="#1A342D" opacity="0.28"/>
+<rect x="-91" y="-19.5" width="182" height="39" rx="9.8" fill="#FFFAE6" stroke="#8A532C" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="-77.5" y="4.4" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#8A532C">J→S 前短陡坡 · 靠南绕</text>
 </g>
 <g transform="translate(1590 360) rotate(0) scale(1)">
 <rect x="-51.3" y="-19.55" width="105" height="45.5" rx="9.8" fill="#1A342D" opacity="0.28"/>
@@ -5534,6 +5669,8 @@
 <ellipse cx="8.8" cy="-4" rx="0.68" ry="0.68" fill="#FFFAE6"/>
 <ellipse cx="0" cy="3.3" rx="5" ry="2.9" fill="#153D36"/>
 <polyline points="-4.1,9.2 0,7.2 4.1,9.2" fill="none" stroke="#153D36" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+<ellipse cx="0" cy="-21.6" rx="17.2" ry="3.8" fill="#795133" stroke="#153D36" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="-6.8,-21.3 -4.4,-30.3 4.4,-30.3 6.8,-21.3" fill="#A8743C" stroke="#153D36" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 <text x="1350" y="-58.3" font-weight="700" font-family="Microsoft YaHei, sans-serif" font-size="23.6" fill="#153D36">护林熊</text>
 <g transform="translate(1560 -66) rotate(0) scale(0.9)">

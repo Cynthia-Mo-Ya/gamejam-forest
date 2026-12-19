@@ -1,0 +1,86 @@
+import * as T from './vendor/three.module.min.js';
+
+const palette = { wood: 0x9a5835, pale: 0xe5b46c, bark: 0x5b3828, leaf: 0x4d8251, ink: 0x263a35, steel: 0xa7c5c2, orange: 0xe87539, gold: 0xf5c557, blue: 0x4f91b5, red: 0xcf5a43, cream: 0xffe6af, tire: 0x293631 };
+const mat = (color, roughness = .8) => new T.MeshStandardMaterial({ color, roughness, flatShading: true });
+const add = (group, geometry, color, x = 0, y = 0, z = 0, rotation = []) => {
+  const mesh = new T.Mesh(geometry, mat(color)); mesh.position.set(x, y, z); if(rotation.length) mesh.rotation.set(...rotation); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh;
+};
+const box = (g, x, y, z, a, b, c, color, r = []) => add(g, new T.BoxGeometry(a, b, c), color, x, y, z, r);
+const cyl = (g, x, y, z, radius, height, color, segments = 8, r = []) => add(g, new T.CylinderGeometry(radius, radius, height, segments), color, x, y, z, r);
+const sphere = (g, x, y, z, a, b, c, color) => add(g, new T.SphereGeometry(1, 8, 5), color, x, y, z, []).scale.set(a, b, c);
+const beam = (g, a, b, width, color) => {
+  const delta = new T.Vector3(...b).sub(new T.Vector3(...a)), mid = new T.Vector3(...a).add(new T.Vector3(...b)).multiplyScalar(.5);
+  const mesh = add(g, new T.CylinderGeometry(width, width, delta.length(), 6), color, ...mid); mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), delta.normalize()); return mesh;
+};
+
+export function tool(level = 1) {
+  const g = new T.Group(); g.name = `Tool_${level}`;
+  const handle = () => { cyl(g, 0, .23, 0, .045, .46, palette.wood, 8); box(g, 0, .10, 0, .09, .13, .09, palette.ink); };
+  if (level === 1) {
+    for(const side of [-1,1]){
+      add(g,new T.TorusGeometry(.068,.026,7,15),palette.orange,side*.076,.015,0);
+      beam(g,[side*.074,.07,0],[0,.20,0],.029,palette.ink);
+      box(g,-side*.065,.38,.015*side,.063,.39,.027,palette.steel,[0,0,side*.35]);
+    }
+    cyl(g,0,.20,0,.044,.087,palette.gold,8,[Math.PI/2,0,0]);
+  } else if (level === 2) {
+    handle(); box(g, -.13, .55, 0, .32, .13, .08, palette.steel); box(g, -.23, .55, 0, .08, .23, .10, palette.steel);
+  } else if (level === 3) {
+    box(g, 0, .25, 0, .10, .46, .065, palette.wood); box(g, -.08, .57, 0, .32, .085, .07, palette.steel);
+    for (let i = 0; i < 7; i++) box(g, -.20 + i * .045, .53, .045, .035, .04, .035, palette.cream);
+  } else if (level === 4) {
+    box(g, 0, .26, 0, .13, .42, .12, palette.ink); box(g, -.14, .56, 0, .38, .20, .17, palette.orange); box(g, -.36, .57, 0, .20, .09, .09, palette.steel);
+    cyl(g, .12, .61, .11, .06, .11, palette.ink, 8, [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 6; i++) box(g, -.43 + i * .05, .57, .05, .035, .035, .05, palette.cream);
+  } else if (level === 5) {
+    cyl(g, 0, .14, 0, .09, .25, palette.ink, 8); beam(g, [0, .25, 0], [.12, .55, 0], .065, palette.orange); beam(g, [.12, .55, 0], [-.15, .69, 0], .055, palette.steel);
+    cyl(g, -.15, .70, 0, .09, .18, palette.steel, 8, [0, 0, Math.PI / 2]); box(g, -.27, .70, 0, .10, .11, .10, palette.gold);
+  } else {
+    sphere(g, 0, .19, 0, .15, .18, .13, palette.gold); for (let i = -2; i <= 2; i++) beam(g, [i * .045, .28, 0], [i * .075, .61, -.015], .028, palette.gold);
+    sphere(g, -.18, .49, -.02, .05, .08, .05, palette.cream); sphere(g, .15, .53, .03, .05, .08, .05, palette.cream);
+  }
+  g.userData.grip = [0, 0, 0]; return g;
+}
+
+const wheel = (g, x, z, r = .23) => { cyl(g, x, r, z, r, .13, palette.tire, 10, [Math.PI / 2, 0, 0]); cyl(g, x, r, z + .071, r * .42, .14, palette.cream, 8, [Math.PI / 2, 0, 0]); };
+const bed = (g, x, y, z, l, w) => { box(g, x, y, z, l, .13, w, palette.bark); for (let i = -2; i <= 2; i++) box(g, x + i * l / 5, y + .11, z, .065, .13, w + .08, palette.pale); };
+
+export function vehicle(level = 1) {
+  const g = new T.Group(); g.name = `Vehicle_${level}`;
+  if (level === 1) {
+    box(g, 0, .10, 0, 1.7, .14, .48, palette.wood); box(g, -.05, .18, 0, 1.2, .07, .36, palette.orange); cyl(g, -.38, .11, 0, .09, .22, palette.ink, 8, [0, 0, Math.PI / 2]);
+    g.userData = { bed: [-.10, .29, 0], seat: [.22, .28, 0] };
+  } else if (level === 2) {
+    beam(g, [-.55, .35, 0], [.42, .43, 0], .045, palette.blue); beam(g, [.42, .43, 0], [.75, .76, 0], .04, palette.blue);
+    for (const x of [-.56, .62]) wheel(g, x, 0, .30); box(g, -.12, .62, 0, .42, .08, .17, palette.ink); cyl(g, .75, .80, 0, .05, .47, palette.ink, 8, [0, 0, -.38]);
+    g.userData = { bed: [-.45, .68, 0], seat: [-.10, .73, 0] };
+  } else if (level === 3) {
+    box(g, -.12, .45, 0, 1.45, .42, .62, palette.blue); box(g, .42, .70, 0, .43, .35, .60, palette.cream); for (const x of [-.55, .55]) wheel(g, x, 0, .31);
+    cyl(g, .72, .77, 0, .05, .56, palette.ink, 8, [0, 0, -.42]); box(g, -.55, .77, 0, .52, .08, .48, palette.bark);
+    g.userData = { bed: [-.55, .84, 0], seat: [-.05, .78, 0] };
+  } else if (level === 4) {
+    box(g, -.25, .49, 0, 1.75, .45, 1.05, palette.orange); box(g, .48, .80, 0, .44, .45, 1.0, palette.cream); for (const x of [-.65, .45]) wheel(g, x, -.52, .34); for (const x of [-.65, .45]) wheel(g, x, .52, .34);
+    bed(g, -.72, .80, 0, .72, .86); cyl(g, .78, .91, 0, .05, .65, palette.ink, 8, [0, 0, -.5]); g.userData = { bed: [-.72, .96, 0], seat: [-.03, .91, 0] };
+  } else if (level === 5) {
+    box(g, -.18, .55, 0, 2.9, .55, 1.18, palette.red); box(g, .78, .98, 0, .76, .65, 1.10, palette.cream); for (const x of [-1.12, .50]) for (const z of [-.58, .58]) wheel(g, x, z, .39);
+    bed(g, -1.15, .94, 0, 1.25, .98); box(g, -.45, .98, 0, .08, .55, 1.10, palette.pale); cyl(g, 1.18, 1.12, 0, .06, .74, palette.ink, 8, [0, 0, -.45]);
+    g.userData = { bed: [-1.15, 1.10, 0], seat: [.46, 1.12, 0] };
+  } else {
+    box(g, -1.5, .62, 0, 5.2, .68, 1.28, palette.bark); box(g, 2.05, 1.15, 0, 1.15, .95, 1.22, palette.red); for (const x of [-3.15, -1.45, 1.55, 2.52]) for (const z of [-.64, .64]) wheel(g, x, z, .42);
+    bed(g, -1.45, 1.04, 0, 3.7, 1.08); for (const z of [-.61, .61]) beam(g, [-3.15, 1.05, z], [.25, 1.05, z], .07, palette.pale);
+    cyl(g, 2.64, 1.58, 0, .06, .88, palette.ink, 8, [0, 0, -.4]); g.userData = { bed: [-1.45, 1.20, 0], seat: [1.76, 1.55, 0] };
+  }
+  return g;
+}
+
+export function pet(kind = 'dog') {
+  const g = new T.Group(); g.name = `Pet_${kind}`;
+  const colors = { cat: [0xd49a51, 0xffd28a], dog: [0xd98a4d, 0xffe2b2], raccoon: [0x7b786d, 0x31393a], beaver: [0x8d5339, 0xf1c18b] }[kind] || [0xd98a4d, 0xffe2b2];
+  const [fur, accent] = colors; sphere(g, 0, .38, 0, .30, .34, .28, fur); sphere(g, 0, .67, .18, .26, .25, .25, fur);
+  for (const x of [-.17, .17]) { sphere(g, x, .13, -.05, .10, .12, .12, fur); sphere(g, x, .75, .16, .055, .055, .055, palette.ink); }
+  if (kind === 'cat') { for (const x of [-.17, .17]) box(g, x, .91, .13, .15, .20, .08, fur, [0, 0, x < 0 ? -.3 : .3]); beam(g, [-.22, .40, -.12], [-.42, .55, -.15], .035, fur); }
+  if (kind === 'dog') { for (const x of [-.23, .23]) sphere(g, x, .74, .10, .09, .17, .08, accent); sphere(g, 0, .58, .41, .10, .07, .08, accent); }
+  if (kind === 'raccoon') { box(g, 0, .72, .39, .38, .12, .055, accent); for (let i = 0; i < 3; i++) box(g, -.04 - i * .11, .43, -.31, .08, .11, .09, accent); }
+  if (kind === 'beaver') { box(g, 0, .27, -.34, .34, .08, .25, accent, [0, .25, 0]); for (const x of [-.08, .08]) box(g, x, .56, .39, .08, .11, .035, accent); }
+  return g;
+}

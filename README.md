@@ -1,16 +1,24 @@
-# 森林伐木派对
+# 响木谷 · 伐木派对
 
-白天从木屋出门，在没有道路的森林里自由选树。斧声会招来护林熊，队友可以掩护、救人，或在林口接货。进镇后可直接卖木，或留木材去赌场。两处都结算局内金币，可购买工具、车辆、牛仔裤和随行宠物。回家能换装、捏脸，复活也从屋内开始。
+[下载队内单机试玩](https://github.com/Cynthia-Mo-Ya/gamejam-forest/releases)　·　[关卡说明](design/field-guide.pdf)　·　[分层地图](design/map.svg)　·　[场景坐标](design/layout.json)　·　[Blender 工程](scene/valley.blend)
 
-## 响木谷
+## 先送一趟木头
 
-[三页关卡说明](design/field-guide.pdf) · [分层矢量图](design/map.svg) · [路网和树位](design/layout.json) · [坐标与复算](design/README.md)
+下载最新发行版中的 TimberValley.html，保存到本机后用 Chrome 或 Edge 打开。TimberValley.zip 给静态站点用，解压后以 HTTP 方式打开。开发时可以在仓库根目录执行 `python -m http.server 8173 --bind 127.0.0.1`，访问 [本地试玩](http://127.0.0.1:8173/)。需要 WebGL 2。
+
+1. 从木屋正门出发，靠近金色标记的树干，按 E 三次挥剪，树倒后自动扛一根木材。横屏用左摇杆移动、在右边拖动视角，电脑用 WASD 和鼠标拖动，左右方向键也可以转向。
+2. 靠近林口的车，按 E 装木，再按 E 上车。加速后留意护林熊，跑远或绕树躲藏，空格可弹开近身的熊。车走北货桥或南浅滩，徒步还可以走中吊桥。遇到土坡减速，冲撞可能掉货。
+3. 摆脱追兵后在东岸圆形收木场按 E 交货。按完整度折算金币，每趟结算赠券。停车下车，靠近商店按 E。可用赠券或交一根木材在抽奖铺领奖。R 回家，保留已购装备与金币。进度只在本次打开期间有效。
+
+当前为单人原型。场景先使用低多边形占位模型，优先反馈找树、装车、追逐和卖木过程中卡住的位置。没有联机、持久存档或完整角色动画。
 
 ![响木谷关卡平面图](design/map.png)
 
 ## 团队开发
 
-先跑通一趟「出门 → 砍树 → 遇熊 → 卖木 → 升级 → 回家」。开发资料与浏览器发布包分开，打包时只带运行所需文件。角色、场景与地名采用原创设计。
+- [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js)
+- 运行 `node --test play/sim.test.mjs scene/logic/timber.test.mjs` 和 `python -X utf8 design/check_layout.py`。
+- 打包用 `python -X utf8 tools/package.py`，单文件和静态 ZIP 位于 `.work/dist/`。依赖的 Three.js 随包附带 [MIT 许可](play/vendor/LICENSE)。素材工作文件和队友的独立资产不放入发布包。
 
 ## 交付核对
 

@@ -151,7 +151,13 @@ def main():
     x0, y0, x1, y1 = data["buildings_minxy_maxxy"]["cabin"]
     assert all(x0 < x < x1 and y0 < y < y1 for x, y in data["interior_spawn_slots"]), "出生点不在木屋内"
     for tree in data.get("trees", []):
-        assert distance((tree["x"], tree["y"]), nodes["P"]) > data["clear_circle"]["radius_m"], "树压进弹跳坪"
+        assert distance((tree["x"], tree["y"]), nodes["P"]) > data["clear_glade"]["radius_m"], "树压进林间草地"
+    hive_indices = data["forest"].get("hive_tree_indices", [])
+    assert hive_indices == [15, 19, 88, 92, 201, 244] and all(0 <= i < len(data["trees"]) for i in hive_indices), "蜂窝树索引异常"
+    bears = data.get("bears", [])
+    expected = {"Ranger1": "ranger", "Heavy1": "heavy", "Brush1": "brush", "River1": "river"}
+    assert len(bears) == 4 and {bear["id"]: bear["kind"] for bear in bears} == expected, "四只护林熊或种类异常"
+    assert all(0 <= bear["x"] <= data["width"] and 0 <= bear["y"] <= data["height"] for bear in bears), "护林熊坐标异常"
 
     for key, edge in edges.items():
         path = [tuple(point) for point in edge["path"]]
@@ -169,7 +175,7 @@ def main():
     assert all(math.isfinite(value) for value in ground.values()), f"林内无路不连通 {ground}"
     from_t = shortest(net, "T")
     assert all(key in from_t for key in "ENQJ"), "出口不能沿外路到收木场"
-    shops = (("L", "tools"), ("I", "denim"), ("V", "garage"), ("Y", "pets"), ("Z", "casino"))
+    shops = (("L", "tools"), ("I", "denim"), ("V", "garage"), ("Y", "pets"), ("Z", "prize"))
     for shop, building in shops:
         assert shop in nodes and building in data["buildings_minxy_maxxy"], f"缺少 {building}"
         x, y = nodes[shop]
@@ -181,7 +187,7 @@ def main():
 
     print(f"{len(nodes)} 个路点，{len(edges)} 段外部道路，{len(data.get('trees', []))} 个树位")
     print("白桦林 A 至各地标的避树平地距离 " + "，".join(f"{key} {value:.1f} m" for key, value in ground.items()))
-    print("无路林地、四个出口、收木场和宠物店/赌场接入检查通过")
+    print("无路林地、四个出口、收木场和宠物店/抽奖铺、六处蜂窝树及四只护林熊检查通过")
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@
     "P": {
       "x": 84,
       "y": 70,
-      "name": "弹跳坪"
+      "name": "林间草地"
     },
     "Q": {
       "x": 120,
@@ -115,7 +115,7 @@
     "Z": {
       "x": 180,
       "y": 87,
-      "name": "赌场"
+      "name": "抽奖铺"
     }
   },
   "edges": {
@@ -455,7 +455,7 @@
       164,
       60
     ],
-    "casino": [
+    "prize": [
       174,
       87,
       186,
@@ -492,9 +492,11 @@
       97
     ]
   ],
-  "clear_circle": {
+  "clear_glade": {
     "node": "P",
-    "radius_m": 12
+    "radius_m": 12,
+    "surface": "普通草地",
+    "purpose": "回旋、救援和短暂拉开护林熊"
   },
   "crossings_width_length_name": {
     "U": [
@@ -556,7 +558,16 @@
     ],
     "bear_den": "D",
     "warning_stump": "R",
-    "rescue_glade": "P"
+    "rescue_glade": "P",
+    "hive_tree_indices": [
+      15,
+      19,
+      88,
+      92,
+      201,
+      244
+    ],
+    "hive_rule": "只有蜂窝被击中时，中立蜂群才出动，优先追击肇事玩家或熊。"
   },
   "town": {
     "drop_off": "T",
@@ -566,8 +577,50 @@
       "tools": "L",
       "garage": "V",
       "denim": "I",
-      "casino": "Z"
+      "prize": "Z"
     }
+  },
+  "terrain_notes": {
+    "south_route_WJ": {
+      "x_range_m": [
+        60,
+        90
+      ],
+      "north_side": "坡陡",
+      "south_side": "缓坡",
+      "driving_advice": "载货车减速，优先走南侧缓坡",
+      "north_bridge_U": "平稳，适合满载进镇"
+    },
+    "south_route_JS": {
+      "x_range_m": [
+        111,
+        117
+      ],
+      "peak_x_m": 114,
+      "hint": "过浅滩前北侧起伏，靠南可绕开"
+    }
+  },
+  "economy": {
+    "currency": "局内金币",
+    "fixed_sale": "T",
+    "sale_rule": "卖木保底结算。木材完整度越高，售价越高。",
+    "first_delivery_ticket": "每趟首次交货赠送一张免费奖券",
+    "prize_shop": "Z",
+    "prizes": [
+      "额外局内金币",
+      "绑带"
+    ],
+    "loss_rule": "抽奖不押注、不扣木材、不充值、不提现",
+    "purchases": [
+      "L",
+      "Y",
+      "V",
+      "I"
+    ]
+  },
+  "vehicle_handling": {
+    "load_effect": "载重越高，加速与极速越低",
+    "damage_risk": "颠簸和碰撞会损毁木材，提高掉落风险"
   },
   "pets": [
     {
@@ -3052,17 +3105,38 @@
       "grove": "C"
     }
   ],
-  "economy": {
-    "currency": "局内金币",
-    "fixed_sale": "T",
-    "casino": "Z",
-    "stake": "未出售的木材",
-    "payout": "局内金币",
-    "purchases": [
-      "L",
-      "Y",
-      "V",
-      "I"
-    ]
-  }
+  "bears": [
+    {
+      "id": "Ranger1",
+      "kind": "ranger",
+      "variant": 0,
+      "name": "松针",
+      "x": 55.9,
+      "y": 35.9
+    },
+    {
+      "id": "Heavy1",
+      "kind": "heavy",
+      "variant": 0,
+      "name": "岩背",
+      "x": 85.0,
+      "y": 26.5
+    },
+    {
+      "id": "Brush1",
+      "kind": "brush",
+      "variant": 0,
+      "name": "苔球",
+      "x": 65.0,
+      "y": 56.0
+    },
+    {
+      "id": "River1",
+      "kind": "river",
+      "variant": 0,
+      "name": "浪头",
+      "x": 111.0,
+      "y": 88.0
+    }
+  ]
 }
