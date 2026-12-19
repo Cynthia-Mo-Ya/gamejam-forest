@@ -1,3 +1,5 @@
+import {stumpHeight} from './harvest.js';
+import {gates} from './tailgate.js';
 import {freight,railLayout} from './routes.js';
 import {slope} from './mountain.js';
 // Horizontal footprints in map metres. Only hard, body-height surfaces go
@@ -16,7 +18,7 @@ const step=.17,foot=.34;
 // are over the top.  Cars, bears and all high walls continue to use the full
 // horizontal footprint.
 const hopHeights={
-  River_Cobbles:.30,Stump:.46,Road_Reflector:.18,Road_Flag:.18,
+  River_Cobbles:.30,Road_Reflector:.18,Road_Flag:.18,
   Home_Bucket:.26,Home_Clothesline:.12,Cargo_Rack_log:.48,
   // Wood fence posts are 1.57 m tall and their upper rail is 1.12 m. The
   // margin keeps an ordinary jump from snagging on an invisible cap.
@@ -47,14 +49,14 @@ function along(x,y,line){
   return max(0,min(1,((x-line.ax)*line.dx+(y-line.ay)*line.dy)*line.inv));
 }
 function lineContact(hit,x,y,r,line){
-  const {ax,ay,dx,dy,tree}=line;
-  const radius=r+(tree?.cut?line.r*.88:line.r);
+  const {ax,ay,dx,dy}=line;
+  const radius=r+line.r;
   const t=along(x,y,line);
   const u=x-ax-t*dx,v=y-ay-t*dy,d=u*u+v*v;
   if(d>=radius*radius)return;
   const length=sqrt(d);
   if(radius-length>hit.depth){
-    hit.depth=radius-length;hit.label=tree?.cut?'Stump':line.label;
+    hit.depth=radius-length;hit.label=line.label;
     hit.nx=length?u/length:1;hit.ny=length?v/length:0;
   }
 }
@@ -158,6 +160,7 @@ export function collisionMap(layout,standing,state){
   const width=layout.width??192,height=layout.height??128;
   const hit={depth:0,nx:0,ny:0,label:''};
   const car=segment(0,0,0,0,0,'Truck'),trailer=segment(0,0,0,0,0,'Trailer');
+  const panel=segment(0,0,0,0,0,'Tailgate');
   const animal=segment(0,0,0,0,.58,'Bear');
 
   function placeSpine(line,yaw,lo,hi,r){
@@ -171,15 +174,17 @@ export function collisionMap(layout,standing,state){
     if(ride===semi)placeSpine(trailer,truck.yaw-(truck.bend||0),lo,0,r);
   }
 
-  function contact(x,y,r,driver,player,ignoreTrees=false){
+  function contact(x,y,r,driver,player,query){
     hit.depth=0;hit.label='';
     const bucket=cells.get(floor(x/4)+floor(y/4)*128);
     if(bucket)for(const s of bucket){
-      if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(ignoreTrees&&s.tree)||(!driver&&s.label==='NoParking'))continue;
+      if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(!driver&&s.label==='NoParking'))continue;
+      if(s.tree&&(query?.ignoreTrees||s.tree===query?.target))continue;
       // Flexible marker posts give way under the tires. Solid bridge posts,
       // bridge rails and mountain guardrails still stop all traffic.
       if(driver&&(s.label==='Road_Reflector'||s.label==='Road_Flag'))continue;
-      if(player&&(state.air??0)>=(s.tree?.cut?hopHeights.Stump:s.hop))continue;
+      if(query?.overStumps&&s.tree?.cut)continue;
+      if(player&&(query?.height??state.air??0)>=(s.tree?.cut?stumpHeight(s.tree):s.hop))continue;
       if(s.edges)polygonContact(hit,x,y,r,s);
       else lineContact(hit,x,y,r,s);
     }
@@ -187,6 +192,18 @@ export function collisionMap(layout,standing,state){
       parkedSpines();
       lineContact(hit,x,y,r,car);
       if(state.ride===semi)lineContact(hit,x,y,r,trailer);
+      // Reserve the swing path as soon as the gate starts to lower. A
+      // moving obstruction would otherwise shove a walking player sideways.
+      const gate=gates[state.ride],progress=state.truck.tailgate;
+      if(gate&&progress>0){
+        const angle=state.truck.yaw-(state.ride===semi?state.truck.bend||0:0);
+        const half=gate.length/2;
+        const c=cos(angle),v=sin(angle),edge=gate.width-half;
+        panel.ax=state.truck.x+(gate.x-half)*c+edge*v;
+        panel.ay=state.truck.y+(gate.x-half)*v-edge*c;
+        panel.dx=-2*edge*v;panel.dy=2*edge*c;panel.inv=1/(4*edge*edge);panel.r=half;
+        lineContact(hit,x,y,r,panel);
+      }
       for(const bear of state.bears){
         if(bear.visible===false)continue;
         animal.ax=bear.x;animal.ay=bear.y;
@@ -198,17 +215,32 @@ export function collisionMap(layout,standing,state){
   function bearBlocked(x,y,ignoreTrees=false){
     if(x<1||x>width-1||y<1||y>height-1)return true;
     if(abs(x-riverX(layout,y))<6.8&&!roads.crossing(y,false))return true;
-    return !!contact(x,y,.49,false,false,ignoreTrees);
+    return !!contact(x,y,.49,false,false,ignoreTrees?{ignoreTrees}:undefined);
   }
   function canStand(x,y){
     return x>=1&&x<=width-1&&y>=1&&y<=height-1&&!contact(x,y,foot,false,true);
   }
+  // Trace a narrow tool path to the selected spot on the bark. The target's
+  // own walking collider includes its flared base and must not shield it.
+  function canStrikeTree(tree,point){
+    const dx=(point?point.x+96:tree.x)-state.x,dy=(point?point.z+64:tree.y)-state.y;
+    const n=max(1,ceil(hypot(dx,dy)/step));
+    const start=1.15+(state.air??0);
+    const end=point?point.y-surface(layout,tree.x,tree.y):start;
+    const query={target:tree,height:start};
+    for(let i=1;i<=n;i++){
+      const t=i/n;
+      query.height=start+(end-start)*t;
+      if(contact(state.x+dx*t,state.y+dy*t,.065,false,true,query))return false;
+    }
+    return true;
+  }
   // A valid endpoint alone could teleport someone through a fence. Sweep
   // against scenery, ignoring the occupants and the vehicle itself.
-  function clearPath(a,b,r){
+  function clearPath(a,b,r,query){
     const dx=b.x-a.x,dy=b.y-a.y,n=ceil(hypot(dx,dy)/step);
     for(let i=1;i<n;i++){
-      if(contact(a.x+dx*i/n,a.y+dy*i/n,r,false,false))return false;
+      if(contact(a.x+dx*i/n,a.y+dy*i/n,r,false,false,query))return false;
     }
     return true;
   }
@@ -223,9 +255,11 @@ export function collisionMap(layout,standing,state){
   const truckAccess=(x,y)=>clearPath(accessPoint(x,y),{x,y},foot);
   function nearTruck(r){
     const p=accessPoint(state.x,state.y);
-    return hypot(p.x-state.x,p.y-state.y)<=r&&clearPath(p,state,foot);
+    const extra=state.ride===5&&state.truck.tailgate>0?.45:0;
+    return hypot(p.x-state.x,p.y-state.y)<=r+extra&&clearPath(p,state,foot);
   }
-  const obstructed=(a,b)=>!clearPath(a,b,.24);
+  // A standing player can reach over the low cut surface.
+  const obstructed=(a,b)=>!clearPath(a,b,.24,{overStumps:true});
   let lastSafe={x:state.x,y:state.y};
   function safeLanding(x,y){
     const wasAir=state.air;
@@ -337,5 +371,6 @@ export function collisionMap(layout,standing,state){
     }
     return true;
   }
-  return {walk,drive,canStand,canDrive,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
+  const obstacles=(x,y)=>cells.get(floor(x/4)+floor(y/4)*128)??[];
+  return {obstacles,walk,drive,canStand,canStrikeTree,canDrive,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }

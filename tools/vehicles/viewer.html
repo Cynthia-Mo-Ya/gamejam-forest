@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>响木谷 · 载具模型对照</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#242e2b;background:#f8f6f1;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+body{margin:0;min-height:100dvh;display:flex;flex-flow:column;padding:clamp(12px,2vw,34px);gap:16px}
+h1,p,figure{margin:0}
+header,footer,nav,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font-size:clamp(20px,1.6vw,28px);letter-spacing:.03em;display:flex;gap:14px;align-items:baseline}
+h1 span{font-size:12px;color:#9d5534;letter-spacing:.15em}
+button{font:inherit;font-weight:500;cursor:pointer;background:transparent;color:inherit;border:1px solid #c9cec7;font-size:14px;padding:9px 14px;border-radius:8px;white-space:nowrap}
+button:hover{border-color:#426451;background:#ecefe9}
+button[aria-pressed=true]{background:#244938;color:#fff;border-color:#244938}
+button:focus-visible{outline:3px solid #cf6c3b}
+nav{flex-wrap:nowrap;gap:6px}nav button{border-color:transparent}
+main{border-radius:16px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#fff;flex:1;min-height:360px;position:relative}
+main.solo{grid-template-columns:1fr}main.solo figure:first-child{display:none}
+figure{position:relative;min-width:0;overflow:hidden;display:grid;place-items:center;background:#e8dedb}
+figcaption{position:absolute;top:15px;left:16px;z-index:2;font-size:12px;letter-spacing:.07em;color:#504744;display:flex;gap:7px;align-items:center;pointer-events:none;font-weight:600}
+figcaption:before{content:"";width:6px;height:6px;background:#948173;border-radius:50%}
+figure+figure figcaption:before{background:#2b7859}
+#ref,canvas{position:absolute;width:100%;height:100%;object-fit:contain;max-width:100%;display:block}
+#ref{mix-blend-mode:normal}
+#stage{background:radial-gradient(ellipse at 57% 53%,#f6eee9 10%,#e8deda 80%)}
+canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#controls{justify-content:flex-end;gap:6px}
+footer p{font-size:13px;color:#5a625e;line-height:1.7}footer b{font-size:17px;color:#223a30;margin-right:14px}
+#tips{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:12px;color:#6e625d;pointer-events:none}
+@media(max-width:760px){body{padding:12px;gap:10px}nav{gap:2px;width:100%;justify-content:space-between}button{font-size:13px;padding:8px 10px}
+header{gap:10px}h1{width:100%;justify-content:space-between}main{grid-template-columns:1fr;grid-template-rows:1fr 1fr;min-height:460px}
+main.solo{grid-template-rows:1fr}footer{gap:8px}#controls{justify-content:start;gap:4px}#controls button{padding:8px}
+figcaption{font-size:11px;left:10px;top:8px}#tips{bottom:5px;font-size:11px}}
+@media(orientation:landscape) and (max-height:570px){body{padding:7px;gap:6px}main{grid-template-columns:1fr 1fr;grid-template-rows:1fr;min-height:200px}
+header,footer{gap:5px}nav,h1{width:auto}h1{font-size:17px}h1 span,#tips,footer p{display:none}button{font-size:12px;padding:6px 9px}footer{justify-content:center}}
+</style>
+<header><h1>响木谷 · 载具模型<span>模型对照</span></h1><nav aria-label="选择载具"></nav></header>
+<main>
+<figure><figcaption>参考图</figcaption><img id="ref" alt="载具设计原图"></figure>
+<figure id="stage"><figcaption id="live">实时模型</figcaption><canvas aria-label="拖动旋转，滚轮或双指缩放"></canvas><span id="tips">拖动旋转　·　滚轮或双指缩放</span></figure>
+</main>
+<footer>
+<p aria-live="polite"><b></b><span id="caption"></span></p>
+<div class="actions" id="controls">
+<button id="solo" aria-pressed="false">只看模型</button>
+<button id="top">俯视</button>
+<button id="gate" hidden aria-pressed="false">打开尾门</button>
+<button id="turn" hidden aria-pressed="false">挂车转向</button>
+<button id="reset">复位</button>
+</div>
+</footer>
+<!--THREE_LICENSE-->
+<!--MODEL_DATA-->
+<!--VIEWER-->
+</html>

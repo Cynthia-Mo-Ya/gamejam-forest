@@ -1,10 +1,17 @@
-import {catalog} from './harvest.js';
-import {fleet} from './fleet.js';
 import {petCatalog} from './pet-catalog.mjs';
+import {fleet} from './fleet.js';
+import {glove} from './snap.js';
+import {damageByTool,timber,isSaw} from './harvest.js';
+const tool=(id,name,price)=>{
+  const damage=damageByTool[id],count=Math.ceil(timber.birch.hp/damage);
+  if(isSaw(id))return [name,"按住连续锯切，每次造成 "+damage+" 点伤害",price,id];
+  return [name,damage+" 点伤害，"+count+" 下砍倒白桦",price,id];
+};
 const gear = {
-  L:catalog,
-  I:[["弹力牛仔裤","屁股顶开一只熊",0],["夹击牛仔裤","夹住一只熊，晕 3.4 秒",10],["回旋牛仔裤","转圈弹开附近的熊",18],["臭气牛仔裤","放屁晕住周围的熊",22]],
-  Y:[["花猫","轻声伐木",6,"cat"],["牧羊犬","用叫声引开熊",12,"dog"],["河狸","帮你咬断树干",10,"beaver"]]
+  L:[tool(1,"剪刀",0),tool(2,"短柄斧",8),tool(3,"手锯",16),tool(7,"电锯",22),tool(4,"油锯",28),tool(5,"机械臂",42),
+    [glove.name,`响指震倒${glove.radius}米内一半树木，冷却${glove.cooldown}秒`,68,glove.level],tool(0,"空手",0)],
+  I:[["弹力牛仔裤","近身弹开熊",0],["夹击牛仔裤","夹住追兵，短暂定身",10],["回旋牛仔裤","转圈扫开周围的熊",18],["臭气牛仔裤","放屁驱散追兵",22]],
+  Y:[["花猫","轻声伐木",6,"cat"],["牧羊犬","用叫声引开熊",12,"dog"],["小浣熊","替你护货",14,"raccoon"],["河狸","帮你咬断树干",10,"beaver"]]
 };
 const slot={L:'axe',I:'jeans',Y:'pet'};
 export function createMarket(s,layout,cue=()=>{},photo) {
@@ -15,7 +22,7 @@ export function createMarket(s,layout,cue=()=>{},photo) {
   menu.setAttribute('role','dialog');
   menu.setAttribute('aria-modal','true');
   menu.className='modal-card';layer.append(menu);document.body.append(layer);
-  const owned=s.owned??={L:[1],I:[1],Y:[]};
+  const owned=s.owned??={L:[0],I:[1],Y:[]};
   let current='',note='',forSale=false;
   const close=()=>{
     cue('shopClose');s.shop='';current='';
@@ -59,16 +66,16 @@ export function createMarket(s,layout,cue=()=>{},photo) {
     const cards=key==='Z'?[['免费奖券','卖木后赠送 · 抽一次'],['交一根木材','消耗木材，抽一次']]:gear[key];
     menu.append(el('footer',note||(key==='Z'?'每次必得金币或护木绑带 · 只用局内物品':key==='L'?'以白桦为准 · 进红区先停手，噪声满格会引来熊':'点选购买并装备，已拥有的物品可以免费切换')));
     cards.forEach(([title,desc,price,kind],i)=>{
-      const value=kind||i+1, mine=owned[key]?.includes(value);
+      const value=kind??i+1, mine=owned[key]?.includes(value);
       const active=s[slot[key]]===value, btn=document.createElement('button');
-      btn.append(el('b',title),el('small',desc),el('strong',key==='Z'?'抽一次':active?'已装备':mine?'换上':price+' 金币'));
+      btn.append(el('b',title),el('small',desc),el('strong',key==='Z'?'抽一次':active?'已装备':mine?'换上':price?price+' 金币':'免费领取'));
       btn.disabled=active;
       btn.addEventListener('click',()=>{
         if(key==='Z'){
           if(!i&&!s.tickets){note='还没有券，先去收木场交一趟货';cue('deny');return draw()}
           const byCar=Math.hypot(s.x-s.truck.x,s.y-s.truck.y)<8;
           if(i&&!s.carrying&&!(byCar&&s.cargo.length)){note='请扛一根木材过来，或将货车开到店门口';cue('deny');return draw()}
-          if(!i)s.tickets--;else if(s.carrying)s.carrying=null;else s.cargo.pop();
+          if(!i)s.tickets--;else if(s.carrying){s.carrying=null;s.loading=false}else s.cargo.pop();
           cue('prize');const r=Math.random();
           if(r<.28){s.belt=(s.belt||0)+2;note='抽到两条绑带，颠簸时自动护住木头'}
           else{const n=r<.4?26:r<.72?12:7;s.coins+=n;note='抽到 '+n+' 枚金币！'}

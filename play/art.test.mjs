@@ -1,6 +1,6 @@
-import {batchRigid} from "./batch.js";
 import {buriedTrees} from "./cliffs.js";
-import {stumpFrom} from "./timber.js";
+import {stumpHeight} from "./harvest.js";
+import {stumpFrom,fallingCrown,cutLog} from "./timber.js";
 import {createSim} from "./sim.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
@@ -17,6 +17,165 @@ import {weighStation} from "./mill.js";
 import {millSite} from "./town-collision.js";
 import {GLTFLoader} from "./vendor/GLTFLoader.js";
 import {tool} from "./props.js";
+import {createHandPoses} from './hands.js';
+import {glove,snapPose} from './snap.js';
+
+const toolBytes=readFileSync(new URL('../assets/tools/forestry.glb',import.meta.url));
+const {scene:toolModels}=await new GLTFLoader().parseAsync(
+  toolBytes.buffer.slice(toolBytes.byteOffset,toolBytes.byteOffset+toolBytes.byteLength),'');
+
+test('空手和握持时拇指与掌面连成一体，指尖不封成环',()=>{
+  const camera=new T.PerspectiveCamera(),draw=createHandPoses(camera,new T.Color(),toolModels);
+  for(const axe of [0,1,2,4]){
+    draw({axe},0,0,0,true);
+    const hand=camera.getObjectByName('RightHand');
+    assert.equal(hand.children.length,1);
+    const geometry=hand.children[0].geometry,indices=geometry.index.array;
+    const neighbors=Array.from({length:geometry.attributes.position.count},()=>new Set());
+    for(let offset=0;offset<indices.length;offset+=3){
+      for(let corner=0;corner<3;corner++){
+        const start=indices[offset+corner],end=indices[offset+(corner+1)%3];
+        assert.ok(!neighbors[start].has(end));
+        neighbors[start].add(end);
+      }
+    }
+    const connected=new Set([0]);
+    for(const vertex of connected){
+      for(const next of neighbors[vertex]){
+        assert.ok(neighbors[next].has(vertex),'网格存在开边');
+        connected.add(next);
+      }
+    }
+    assert.equal(connected.size,neighbors.length);
+    const edges=indices.length/2,faces=indices.length/3;
+    assert.equal(connected.size-edges+faces,2,'指尖与拇指之间不能形成贯穿孔');
+  }
+});
+
+test('空手出拳时仅击打侧握拳前伸，收手后恢复原姿态',()=>{
+  const camera=new T.PerspectiveCamera(70,16/9,.04,280);
+  const draw=createHandPoses(camera,new T.Color(),toolModels);
+  for(const punchSide of [1,-1]){
+    const pose={axe:0,punchSide};
+    draw(pose,0,0,0,true);
+    const hand=camera.getObjectByName(punchSide===1?'RightHand':'LeftHand');
+    const other=camera.getObjectByName(punchSide===1?'LeftHand':'RightHand');
+    const origin=hand.position.clone();
+    assert.equal(camera.getObjectByName('Shears'),undefined);
+    draw(pose,1,0,0,true);
+    assert.equal(hand.children[0].morphTargetInfluences[0],1);
+    assert.equal(other.children[0].morphTargetInfluences[0],0);
+    assert.ok(hand.position.z<origin.z&&Math.abs(hand.position.x)<.08);
+    draw(pose,0,0,0,true);
+    assert.equal(hand.children[0].morphTargetInfluences[0],0);
+    assert.deepEqual(hand.position,origin);
+  }
+});
+
+test('平视时手腕在下沿，低头能看到完整双手，七件工具随视角移动',()=>{
+  const camera=new T.PerspectiveCamera(70,16/9,.04,280);
+  const draw=createHandPoses(camera,new T.Color(),toolModels);
+  const bounds=(axe,pitch)=>{
+    draw({axe,pitch},0,0,0,true);
+    camera.updateMatrixWorld();
+    const object=camera.getObjectByName(axe?'Tool_'+axe:'RightHand');
+    const extent=new T.Box3(),point=new T.Vector3();
+    object.traverseVisible(part=>{
+      if(!part.isMesh||part.isInstancedMesh)return;
+      const positions=part.geometry.attributes.position;
+      for(let index=0;index<positions.count;index++){
+        point.fromBufferAttribute(positions,index).applyMatrix4(part.matrixWorld).project(camera);
+        extent.expandByPoint(point);
+      }
+    });
+    return extent;
+  };
+  for(let axe=0;axe<=7;axe++){
+    const up=bounds(axe,.35),flat=bounds(axe,0),down=bounds(axe,-.5);
+    assert.ok(up.max.y<flat.max.y&&flat.max.y<down.max.y);
+    assert.ok(down.min.y> -1&&flat.max.y<0);
+    if(!axe)assert.ok(flat.min.y< -1&&flat.max.y<-.5);
+  }
+});
+
+test('第一人称双手跟随角色颜色，剪刀握点随铰链运动，换装可复用',()=>{
+  const camera=new T.PerspectiveCamera(70,16/9,.04,280),color=new T.Color(0x1648ff);
+  const draw=createHandPoses(camera,color,toolModels),root=camera.children[0];
+  const pose=(axe,swing=0)=>{
+    draw({axe},swing,0,0,true);
+    const hands=[];
+    root.traverseVisible(part=>{if(part.name.endsWith('Hand'))hands.push(part)});
+    const replacesHand=axe===5||axe===6;
+    assert.equal(hands.length,replacesHand?1:2);
+    assert.ok(hands.some(hand=>hand.name==='LeftHand'));
+    assert.equal(hands.some(hand=>hand.name==='RightHand'),!replacesHand);
+    for(const hand of hands){
+      assert.equal(hand.children[0].material.color,color);
+      assert.ok(hand.children[0].geometry.attributes.position.count>100);
+    }
+    return hands;
+  };
+  const loops=pose(1),distance=()=>loops[0].getWorldPosition(new T.Vector3()).distanceTo(loops[1].getWorldPosition(new T.Vector3()));
+  const opened=distance();pose(1,1);assert.ok(distance()<opened);
+  color.set(0x118855);
+  for(const level of [0,2,3,7,4,5,6]){pose(level);pose(level,1)}
+  assert.equal(pose(1)[0],loops[0]);
+  draw({axe:1},0,0,0,false);assert.equal(root.visible,false);
+});
+
+test('有限手套先捏指再弹开，铠甲与宝石使用哑光材质',()=>{
+  const camera=new T.PerspectiveCamera(),draw=createHandPoses(camera,new T.Color(),toolModels);
+  const pose=elapsed=>draw({axe:glove.level,snapTime:glove.duration-elapsed},0,0,elapsed,true);
+  pose(.17);
+  const armor=camera.getObjectByName('Gauntlet'),model=armor.getObjectByName('Forestry6');
+  assert.deepEqual(model.morphTargetInfluences,[1,0]);
+  assert.ok(model.material.roughness>=.7&&model.material.map);
+  assert.equal(armor.children.filter(part=>part.name==='Socket').length,6);
+  armor.traverse(part=>{
+    if(part.isMesh)assert.equal(part.material.emissive.getHex(),0);
+  });
+  assert.ok(snapPose(glove.duration-glove.contact).release>.5);
+  pose(.30);
+  assert.deepEqual(model.morphTargetInfluences,[0,1]);
+  pose(glove.duration);
+  assert.deepEqual(model.morphTargetInfluences,[0,0]);
+});
+
+test('机械腕刀伸出，独立手甲收拢并复位，两把动力锯的双手握住把手且链条随动作走动',()=>{
+  const camera=new T.PerspectiveCamera(),draw=createHandPoses(camera,new T.Color(),toolModels);
+  for(const axe of [5,6,4,7]){
+    const pose=(amount,time)=>draw({axe},amount,0,time,true);
+    pose(0,0);
+    const item=camera.getObjectByName('Tool_'+axe);
+    const model=item.getObjectByName('Forestry'+axe);
+    assert.ok(model.geometry.hasAttribute('color')&&model.material.vertexColors);
+    if(axe===4||axe===7){
+      assert.equal(item.getObjectByName('LeftHand').parent.name,'FrontGrip');
+      assert.equal(item.getObjectByName('RightHand').parent.name,'RearGrip');
+    }
+    let tip=0,base=0;
+    const positions=model.geometry.attributes.position;
+    for(let index=1;index<positions.count;index++){
+      if(positions.getY(index)>positions.getY(tip))tip=index;
+      if(positions.getY(index)<positions.getY(base))base=index;
+    }
+    const sample=()=>{
+      if(axe===5)return [item.getObjectByName('WristBlade').position.y];
+      if(axe===6){
+        assert.equal(model.getVertexPosition(base,new T.Vector3()).y,positions.getY(base));
+        return [model.morphTargetInfluences[0],model.getVertexPosition(tip,new T.Vector3()).z];
+      }
+      const links=item.getObjectByName('Chain').children[0];
+      assert.ok(links.isInstancedMesh);
+      return [links.instanceMatrix.array[12]];
+    };
+    const start=sample();
+    pose(1,.1);
+    sample().forEach((value,index)=>assert.notEqual(value,start[index]));
+    pose(0,.2);
+    assert.deepEqual(sample(),start);
+  }
+});
 
 const layout = JSON.parse(readFileSync(new URL("../design/layout.json", import.meta.url), "utf8"));
 const height = (x,y) => surface(layout,x,y);
@@ -71,7 +230,7 @@ test("整片树林均有砍伐代理；外圈维持实例化并可同步倒下/�
   assert.equal(instances.reduce((sum,o)=>sum+o.count,0),(trees.length-1)*2);
 });
 
-test("四种护林熊共享网格，独立绑骨，和开局剪刀能逐帧播放动作", async () => {
+test("四种护林熊共享网格，独立绑骨，和剪刀能逐帧播放动作", async () => {
   const glb=readFileSync(new URL("../assets/bears/ranger.glb",import.meta.url));
   // Node has no image decoder. Only stub out the image, not the skin or animation.
   const loader=new GLTFLoader().register(()=>({name:'TestCoat',loadTexture:async()=>new T.Texture()}));
@@ -106,7 +265,7 @@ test("四种护林熊共享网格，独立绑骨，和开局剪刀能逐帧播�
   assert.equal(poses[0],poses[2]);
 });
 
-test("岩壁避开全部树木，保留可砍树、蜂窝及树根切面",()=>{
+test("岩壁避开全部树木，树桩留在原位，枝叶保留原姿态并渐隐下沉",()=>{
   const scene=new T.Scene(),buried=buriedTrees(layout,height);
   assert.equal(buried.size,0);
   const sim=createSim(layout);
@@ -116,14 +275,31 @@ test("岩壁避开全部树木，保留可砍树、蜂窝及树根切面",()=>{
   assert.equal(scene.children.filter(o=>o.isInstancedMesh).reduce((n,o)=>n+o.count,0),2*trees.length);
   trees.forEach((obj,i)=>{
     if(!obj)return;
-    const near=obj.userData.near, stump=stumpFrom(sim.state.trees[i],near);
-    const bark=stump.getObjectByName('RootBark'),cap=stump.getObjectByName('EndGrain');
-    assert.equal(bark.material,near.children[0].material);
-    assert.ok(stump.scale.equals(near.scale)&&stump.quaternion.equals(near.quaternion));
-    for(const m of [bark,cap]){
-      assert.ok(m.castShadow&&m.receiveShadow&&m.geometry.index.count>60);
+    const tree=sim.state.trees[i],base=stumpHeight(tree);
+    const near=obj.userData.near,crown=fallingCrown(near,base);
+    const stump=stumpFrom(tree,near);
+    assert.ok(stump.position.equals(obj.position)&&stump.quaternion.equals(near.quaternion));
+    const stumpBark=stump.getObjectByName('RootBark'),rings=stump.getObjectByName('EndGrain');
+    stumpBark.geometry.computeBoundingBox();
+    assert.ok(Math.abs(stumpBark.geometry.boundingBox.max.y*stump.scale.y-base)<.001);
+    const top=crown.group.children[0],bark=top.getObjectByName('UpperStem');
+    assert.ok(top.scale.equals(near.scale)&&top.quaternion.equals(near.quaternion));
+    assert.equal(top.children[1].geometry,near.children[1].geometry);
+    bark.geometry.computeBoundingBox();
+    assert.ok(bark.geometry.boundingBox.min.y*near.scale.y>2.35+base);
+    const log={x:94,y:62,height:.24,axis:{x:1,y:0,z:0},rotation:[0,0,0,1]};
+    crown.update({log,fade:0});
+    assert.equal(top.children[1].material.opacity,1);
+    crown.update({log,fade:.5});
+    assert.equal(top.children[1].material.opacity,.5);
+    assert.ok(crown.group.position.y<0);
+    assert.equal(near.children[1].material.opacity,1);
+    const cap=cutLog(layout.trees[i].kind).getObjectByName('EndGrain');
+    for(const m of [bark,cap,stumpBark,rings]){
+      assert.ok(m.geometry.index.count>60);
       for(const key of ['position','color','normal','uv'])assert.ok(m.geometry.attributes[key].array.every(Number.isFinite));
     }
+    crown.dispose();
   });
 });
 
@@ -199,17 +375,20 @@ test("公路木护栏按碰撞线布置，收木场棚与路旁占地对齐",()=
   assert.ok(bounds.min.x+96>layout.nodes.T.x+7);
 });
 
-test("六件合批后的手持工具都能从预备、接触到收势，节点和缩放有效",()=>{
-  for(let i=1;i<=6;i++){
-    const object=batchRigid(tool(i));
+test("七件工具通过手部动画从预备到接触并收势，合批后节点和缩放有效",()=>{
+  const camera=new T.PerspectiveCamera(70,16/9,.04,620);
+  const draw=createHandPoses(camera,new T.Color(0xffde34),toolModels);
+  for(let axe=1;axe<=7;axe++){
     const samples=[0,.22,.45,.73,1].map(p=>{
-      object.userData.pose(p);
-      object.updateMatrixWorld(true);
+      const amount=Math.sin(Math.PI*p),seconds=p*.32;
+      const {item}=draw({axe,pitch:0,swing:.32-seconds},amount,0,seconds,true);
+      camera.updateMatrixWorld(true);
       const data=[];
-      object.traverse(n=>{if(n.isMesh)data.push(...n.matrixWorld.elements)});
-      assert.ok(data.length&&data.every(Number.isFinite));
+      item.traverse(n=>{if(n.isMesh)data.push(...n.matrixWorld.elements)});
+      assert.ok(data.length&&data.every(Number.isFinite),'工具 '+axe);
       return data;
     });
     assert.notDeepEqual(samples[0],samples[2]);
+    assert.notDeepEqual(samples[2],samples[4]);
   }
 });

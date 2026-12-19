@@ -87,7 +87,8 @@ const rigOptions={GLTFLoader,Texture,geometryID,store};
 const pets=await packPets(rigOptions);
 const bear=await packBear('assets/bears/ranger.glb',rigOptions);
 const doudou=await packRig('assets/characters/doudou.glb',rigOptions);
-writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, pets, bear, doudou}));
+const tools=pack(await readScene('assets/tools/forestry.glb'),false);
+writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, pets, bear, doudou, tools}));
 writeFileSync(`${stage}/geometry.bin`, Buffer.concat(chunks));
 
 await esbuild.build({

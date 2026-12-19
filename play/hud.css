@@ -87,6 +87,7 @@
 
 .rg-actions button[hidden]{display:none}
 .rg-actions .rg-strike{font-weight:800}
+.rg-actions .rg-strike.cooling{background:#304a43ed!important;color:#ffd986}
 @media(pointer:coarse){
   .rg-actions{grid-template-columns:repeat(3,50px);direction:rtl}
   .rg-actions button{direction:ltr}
@@ -124,7 +125,7 @@
 .rg-manual footer{font-size:13px;color:#b1f6ff}
 .rg-stick.running:before{border:2px solid #9ffae0}
 .rg-stick.running:after{content:"奔跑";position:absolute;top:-22px;left:0;width:100%;text-align:center;font-size:12px;font-weight:700}
-.rg-cross{pointer-events:none}
+.rg-cross{pointer-events:none;position:relative}
 .driving .rg-cross{visibility:hidden}
 @media(pointer:coarse){
   .rg-help{margin:0 0 0 6px;padding-inline:10px}
@@ -193,3 +194,9 @@
  .rg-noise-label{font-size:12px;padding:4px 6px}
  .rg-noise-label span{font-size:11px}
 }
+
+/* The central point stays at the camera ray as the lock closes. */
+.rg-hud.is-locked .rg-cross{opacity:1;filter:drop-shadow(0 1px 2px #253327c9)}
+.rg-hud.is-locked .rg-cross i{position:absolute;inset:-5px;border:2px solid #ffe28c;border-radius:50%;box-shadow:0 0 0 1px #53341255}
+.rg-hud.is-approaching .rg-cross i{border-style:dashed;animation:rg-approach 2.2s linear infinite}
+@keyframes rg-approach{to{transform:rotate(1turn)}}

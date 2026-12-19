@@ -1,6 +1,5 @@
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {batchRigid} from './batch.js';
 
 // A camera-space folded map.  It never reads player state, so the map offers
 // geography and routes without becoming a minimap or a follow-me indicator.
@@ -103,28 +102,7 @@ function texturePanels(base,customImage){
   });
 }
 
-function hand(side,color){
-  const group=new T.Group(),skin=material(color),green=material(0x245b4d),cuff=material(0x1a4038);
-  const sleeve=new T.Mesh(new T.CylinderGeometry(.10,.15,.38,9),green);sleeve.rotation.z=side*.58;sleeve.position.set(side*.08,-.15,0);sleeve.scale.setScalar(.42);group.add(sleeve);
-  const rim=new T.Mesh(new T.TorusGeometry(.11,.024,6,10),cuff);rim.rotation.x=PI/2;rim.position.set(side*.18,-.27,.045);group.add(rim);
-  const palm=new T.Mesh(new RoundedBoxGeometry(.34,.29,.14,4,.055),skin);palm.position.set(side*.25,-.24,-.015);palm.rotation.z=side*.18;group.add(palm);
-  const thumb=new T.Mesh(new RoundedBoxGeometry(.11,.17,.10,3,.035),skin);thumb.position.set(side*.41,-.16,.005);thumb.rotation.z=-side*.58;group.add(thumb);
-  for(let i=0;i<4;i++){
-    const finger=new T.Mesh(new RoundedBoxGeometry(.052,.15-(i===3?.026:0),.078,3,.025),skin);
-    finger.position.set(side*(.105+i*.06),-.39,.018);finger.rotation.z=side*(.05+(i-1.5)*.035);group.add(finger);
-  }
-  return batchRigid(group);
-}
-
-/**
- * Attaches an animated folded paper map to a camera.
- *
- * customImage can be an already-loaded HTMLImageElement, canvas or video. It
- * replaces the procedural map while retaining the three-panel fold and page
- * crop.  Returned updater needs no lights because paper and hands use
- * camera-readable basic materials.
- */
-export function createPaper(camera,layout,customImage=null,handColor=0xffde34){
+export function createPaper(camera,layout,customImage=null){
   const root=new T.Group();root.name='FoldedPaperMap';camera.add(root);
   root.position.set(0,-.04,-1.16);root.renderOrder=20;
   const base=paperTexture(layout),textures=texturePanels(base,customImage);
@@ -140,7 +118,6 @@ export function createPaper(camera,layout,customImage=null,handColor=0xffde34){
   for(const side of [-1,1]){
     const crease=new T.Mesh(new T.BoxGeometry(.018,PAPER_H,.045),creaseMat);crease.position.set(side*PANEL_W/2,0,.037);root.add(crease);
   }
-  const left=hand(-1,handColor),right=hand(1,handColor);root.add(left,right);
   let amount=0;
   return (open,dt,time,aspect=16/9)=>{
     amount=open?min(1,amount+dt*3.4):max(0,amount-dt*6.6);
@@ -154,16 +131,12 @@ export function createPaper(camera,layout,customImage=null,handColor=0xffde34){
     pages[0].rotation.z=-flutter;pages[1].rotation.z=flutter*.4;pages[2].rotation.z=-flutter;
     root.position.y=-.19+(p*.15)+sin(time*1.7)*p*.007;
     root.rotation.x=(1-p)*.55;root.rotation.y=sin(time*.9)*p*.012;
-    // Keep palms inside the lower corners. Earlier placement pushed them out
-    // of frame, leaving only the green sleeves visible in the game camera.
-    const span=.36+.40*p,handY=-.02+.08*p;
-    for(const [side,handGroup] of [[-1,left],[1,right]]){
-      // Hands sit just in front of the sheet so their fingertips visibly grip
-      // the lower corners instead of disappearing behind the page.
-      handGroup.position.set(side*(span-.18),handY,.11);
-      handGroup.rotation.set(-.19-.12*p,side*(.45-.29*p),side*(.17-.12*p));
-    }
-    const fit=min(1, max(.78,aspect/1.45));root.scale.setScalar(fit);
-    return root.visible;
+    // Use a real arm's reach while retaining the map's angular size.
+    root.userData.halfGrip=.46+.53*p;
+    root.position.z=-1.16;
+    root.position.multiplyScalar(.48);
+    root.scale.setScalar(.48*min(1,max(.78,aspect/1.45)));
+    root.updateWorldMatrix(true,false);
+    return root;
   };
 }

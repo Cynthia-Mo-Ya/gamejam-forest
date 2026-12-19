@@ -75,15 +75,16 @@ test("拿图冻结主动操作，收图、换视角和一次性教学互不冲�
   step(.05,{camera:true});assert.ok(!s.thirdPerson&&s.driving);
 });
 
-test("丢木提速，工具不能晕熊，初始牛仔裤顶开熊，X 方向闪避有冷却",()=>{
+test("扛木时不能顶熊，G 放木后可立即用初始牛仔裤 Q 顶开熊，X 方向闪避有冷却",()=>{
   const {step,state:s}=createSim(layout);
   Object.assign(s,{x:84,y:70,yaw:0,carrying:{...log}});
   const bear=s.bears[0];
   Object.assign(bear,{visible:true,chasing:true,x:86.5,y:70,windup:.8});
   step(.05,{attack:true});assert.ok(s.hint.includes("G")&&!bear.stun);
   step(.05,{drop:true});assert.equal(s.drops.length,1);
-  step(.05,{strike:true});assert.ok(!bear.stun&&!s.carrying);
+  assert.ok(!bear.stun&&!s.carrying);
   step(.05,{attack:true});assert.ok(bear.stun&&bear.x>87&&s.jeans===1);
+  assert.equal(bear.bumps,1);
   step(.05,{dodge:true,right:-1});assert.ok(s.y<69.5&&s.dodge>0);
   for(let i=0;i<6;i++)step(.05);
   step(.05,{dodge:true});assert.equal(s.dodge,0);

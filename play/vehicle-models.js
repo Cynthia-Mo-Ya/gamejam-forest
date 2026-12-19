@@ -1,6 +1,7 @@
 import {elevation} from './mountain.js';
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
+import {atRear,gateAngle,gateStep} from './tailgate.js';
 
 const {PI,cos,sin}=Math;
 export function vehicleModel(vehicles,id){
@@ -19,31 +20,16 @@ export function vehicleModel(vehicles,id){
   const gate=cart.getObjectByName('Tailgate');
   if(bed&&trailer)bed[1]-=trailer.position.y;
   cart.userData={seat,bed,deck:trailer,
-    update(truck,dt,loaded){
+    update(truck,dt){
       for(const wheel of wheels)wheel.part.rotation.z-=truck.speed*dt/wheel.radius;
       if(trailer)trailer.rotation.y=truck.bend||0;
-      if(gate&&id===4)gate.rotation.z=loaded?PI/2:0;
+      if(gate)gate.rotation.z=gateAngle(truck.tailgate||0);
     }
   };
   return cart;
 }
 
-// Place the logs in the actual open well, or across the rear cushion.
-// These poses are visual only, preserving the demo's cargo accounting.
-export function placeCargo(o,cart,id,i){
-  const [x,y,z]=cart.userData.bed;
-  o.scale.setScalar(.8);
-  const side=i%2?.185:-.185;
-  o.position.set(x,y+.175+.344*Math.floor(i/2),z+side);
-  if(id===3){
-    o.rotation.y=PI/2;
-    o.position.set(x,y+.17+i*.33,z);
-  }else if(id===4)o.position.x-=.295;
-  else if(id===6){
-    o.position.x+=i<2?2.25:i<4?0:-2.25;
-    o.position.y=y+.17;
-  }
-}
+
 
 // A low wooden counter keeps the skateboard visible at eye level. The other
 // four exhibits sit on the pavement, with painted corners instead of walls.
@@ -60,8 +46,9 @@ export function displayFleet(scene,vehicles,stands,contact){
   }
   const shade=new T.MeshBasicMaterial({map:contact,color:0x291604,transparent:true,opacity:.69,depthWrite:false});
   const plane=new T.PlaneGeometry(1,1);
-  const finishes=new Map();
-  for(const {id,x,y,yaw,length,width,offset,lift=0} of stands){
+  const finishes=new Map(),panels=[];
+  for(const stand of stands){
+    const {id,x,y,yaw,length,width,offset,lift=0}=stand;
     const base=new T.Group();lot.add(base);
     base.position.set(x-96,elevation(x,y)+.004,y-64);base.rotation.y=-yaw;
     const model=vehicles[id].clone(true);
@@ -81,6 +68,8 @@ export function displayFleet(scene,vehicles,stands,contact){
       o.material=finishes.get(o.material);
     });
     model.position.y=lift;base.add(model);
+    const panel=model.getObjectByName('Tailgate');
+    if(panel)panels.push({stand,panel,progress:0});
     const shadow=new T.Mesh(plane,shade);shadow.rotation.x=-PI/2;
     shadow.position.set(offset,.005,0);shadow.scale.set(length*1.33,width*1.85,1);base.add(shadow);
     const trim=new T.Group();base.add(trim);
@@ -102,5 +91,12 @@ export function displayFleet(scene,vehicles,stands,contact){
     }
     batchRigid(trim);
   }
-  return s=>{lot.visible=Math.hypot(s.x-stands[0].x,s.y-stands[0].y)<78};
+  return (s,dt=0)=>{
+    lot.visible=Math.hypot(s.x-stands[0].x,s.y-stands[0].y)<78;
+    for(const door of panels){
+      const {stand,panel}=door;
+      door.progress=gateStep(door.progress,atRear(s,stand,stand.id),dt);
+      panel.rotation.z=gateAngle(door.progress);
+    }
+  };
 }

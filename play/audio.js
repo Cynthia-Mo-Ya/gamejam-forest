@@ -21,20 +21,32 @@ export function createAudio(layout,mix=createMixer()){
   let cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,roarDuck=0;
   const bearSteps=new Map();
 
+  function windup(tool){
+    play('swipe',tool===2?.34:.185,variation(),.18);
+    const accent=tool===1?'snip':tool===5?'servo':null;
+    if(accent)play(accent,tool===1?.21:.36,variation(.035),.17,tool===1?.051:0);
+  }
   function cue(name,value){
     switch(name){
       case 'enter': ui('note',.19,.75);ui('note',.15,1.125,.085);break;
+      case 'snap':
+        play('snap',.94,variation(.018),.14);
+        if(value>0){
+          play('fell',.55,.96,-.17,.096);
+          if(value>1)play('fell',.32,1.09,.35,.23);
+          play('rustle',.24,.86,.22,.45);
+        }
+        break;
+      case 'toolWindup': windup(value);break;
       case 'chop': {
         const {tool,last,kind}=value;
-        play('swipe',tool===2?.34:.185,variation(),.18);
-        const accent=['','snip','','saw','chainsaw','servo','charge'][tool];
-        if(accent)play(accent,tool===1?.21:.36,variation(.035),.17,tool===1?.051:0);
+        if(tool<2)windup(tool);
         const pitch=kind==='birch'?1.12:kind==='pine'?.96:.85;
-        play(pick('chop'),.77,pitch*variation(),.04,.105);
+        if(tool===0)play(pick('wood'),.82,pitch*.83*variation(),.04,.105);
+        else play(pick('chop'),.77,pitch*variation(),.04,tool===1?.105:0);
         if(last){
-          // The visual fall takes .625 s. The trunk impact in fell is at .45 s.
-          play('fell',.51,1,-.19,.168);
-          play('lift',.425,1.04,.26,.322);
+          // The timber starts tipping now. Only a manual lift plays the pickup cue.
+          play('fell',.51,1,-.19,.33);
           play('rustle',.164,.86,.31,.792);
         }
         break;
@@ -74,6 +86,11 @@ export function createAudio(layout,mix=createMixer()){
         play('bear'+event+'_'+kind,gain*attenuation,variation(.032),pan,delay,'sfx','guardian:'+id);
         break;
       }
+      case 'counter':
+        if(value===6)break;
+        if(value===0){play('swipe',.28,1.1);play(pick('wood'),.65,.71,0,.09);break}
+        play('swipe',.29,1.19);play(pick('chop'),.62,.79,0,.073);
+        play(value===1?'snip':value===4||value===7?'chainsaw':'load',.21,1.1,0,.045);break;
       case 'hurt': play('drop',.54,.77);ui('deny',.17,.73,.056);break;
       case 'repel': {
         // Spring, double snap, spinning rush and ripped denim + sputter.
@@ -163,6 +180,10 @@ export function createAudio(layout,mix=createMixer()){
     const outdoors=room||cave?.26:s.driving?.58:1;
     const water=1-smooth((abs(dx)-4)/21);
     const depth=s.driving?waterDepth(layout,s.x,s.y):s.wading;
+    if(s.stroke?.saw&&!s.stroke.ending){
+      const hand=s.stroke.tool===3;
+      loop(hand?'saw':'chainsaw',s.stroke.landed?.34:.21,hand?1:s.axe===7?1.16:.92,.16,'sfx');
+    }
     loop('forest',(.072+.034*(1-water))*outdoors,1,-.15);
     loop('river',.181*water*outdoors,1,panTo(s,s.x+dx,s.y)*min(1,abs(dx)/8));
     nextBird-=dt;

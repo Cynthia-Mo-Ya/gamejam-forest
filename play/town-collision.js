@@ -1,5 +1,6 @@
 import {entrances,crossings} from './travel.js';
 import {showroom} from './fleet.js';
+import {gates} from './tailgate.js';
 
 // Metres along each storefront, relative to its door. Shared with the renderer.
 export const shopWindows={
@@ -127,6 +128,12 @@ export function townObstacles(layout,add){
   if(layout.buildings_minxy_maxxy?.garage){
     for(const {id,x,y,yaw,length,width,offset} of showroom(layout)){
       add.box(x+offset*Math.cos(yaw),y+offset*Math.sin(yaw),length,width,yaw,'Showroom_'+id);
+      // These gates lower before the pedestrian reaches the display.
+      const gate=gates[id];
+      if(gate){
+        const mid=gate.x-gate.length/2;
+        add.box(x+mid*Math.cos(yaw),y+mid*Math.sin(yaw),gate.length,2*gate.width,yaw,'ShowroomGate_'+id);
+      }
     }
   }
 }

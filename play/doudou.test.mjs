@@ -63,9 +63,9 @@ test('豆豆六个动作均可驱动骨架，脚底接地且跳跃能收腿',asy
   }
 });
 
-test('豆豆随玩家步行，上车停步，伐木和臀击使用不同动作',async()=>{
+test('豆豆随玩家步行，上车停步，工具反击和臀击使用不同动作',async()=>{
   const player=logger(await loadDoudou());
-  const state={driving:false,swing:0,air:0,repelTime:0,jeans:1,axe:1};
+  const state={driving:false,swing:0,air:0,repelTime:0,impacts:0,axe:1};
   function pose(dt,speed){
     player.animate(dt,state,speed);
     player.root.updateMatrixWorld(true);
@@ -75,7 +75,7 @@ test('豆豆随玩家步行，上车停步，伐木和臀击使用不同动作',
   assert.ok(pose(.14,1).distanceTo(idle)>.04);
   state.driving=true;
   assert.ok(pose(.14,1).distanceTo(idle)<.04);
-  Object.assign(state,{driving:false,swing:.16});
+  Object.assign(state,{driving:false,swing:.16,impacts:1,repelTime:.56});
   const strike=pose(.1,0);
   assert.ok(strike.z>idle.z+.08);
   state.swing=state.repelTime=0;

@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {stumpHeight} from './harvest.js';
 import {barkTexture} from './needles.js';
 
 const {sin,cos,PI}=Math, tau=PI*2;
@@ -117,14 +118,11 @@ function top(group,kind,outline,level,seed,stump=true){
   return mesh(group,'EndGrain',geometry(pos,uv,color,index),crosscut(kind));
 }
 
-// Intersect the actual near trunk with the cut plane. This retains every root,
-// the bark UVs and the original tree's taper, rotation and contact shading.
-export function stumpFrom(tree,near) {
-  const group=new T.Group();group.name='Stump_'+tree.index;
-  group.quaternion.copy(near.quaternion);group.scale.copy(near.scale);
-  const trunk=near.children[0], g=trunk.geometry;
-  const height=.48+.088*sin(tree.index*13);
-  const pos=[],uv=[],color=[],idx=[],normals=[],edge=[];
+// Clip the original trunk at each end of the free log. Keep the bark UVs
+// and normals. Only the main trunk contributes to the ring of exposed wood.
+function clippedStem(g,height,outline=null){
+  const pos=[],uv=[],color=[],idx=[],normals=[];
+  const inside=y=>outline?y<=height:y>=height;
   const vertex=i=>{
     const j=g.index.getX(i);
     return ['position','normal','color','uv'].flatMap(k=>{
@@ -132,15 +130,15 @@ export function stumpFrom(tree,near) {
     });
   };
   for(let i=0;i<g.index.count;i+=3){
-    if([0,1,2].every(j=>g.attributes.position.getY(g.index.getX(i+j))>height))continue;
+    if(![0,1,2].some(j=>inside(g.attributes.position.getY(g.index.getX(i+j)))))continue;
     const face=[vertex(i),vertex(i+1),vertex(i+2)],out=[];
     for(let j=0;j<3;j++){
       const a=face[j],b=face[(j+1)%3];
-      if(a[1]<=height)out.push(a);
-      if((a[1]<=height)!==(b[1]<=height)){
+      if(inside(a[1]))out.push(a);
+      if(inside(a[1])!==inside(b[1])){
         const t=(height-a[1])/(b[1]-a[1]),v=a.map((x,k)=>x+t*(b[k]-x));
         out.push(v);
-        if(i<(g.userData.stemIndexCount??Infinity))edge.push([v[0],v[2]]);
+        if(outline&&i<g.userData.stemIndexCount)outline.push([v[0],v[2]]);
       }
     }
     const start=pos.length/3;
@@ -150,14 +148,54 @@ export function stumpFrom(tree,near) {
     }
     for(let j=2;j<out.length;j++)idx.push(start,start+j-1,start+j);
   }
-  mesh(group,'RootBark',geometry(pos,uv,color,idx,normals),trunk.material);
-  // Exclude the buried ends of lateral roots, then order the cut by azimuth.
-  const maxR=Math.max(...edge.map(([x,z])=>Math.hypot(x,z)));
-  const outline=edge.filter(([x,z])=>Math.hypot(x,z)>.79*maxR)
-    .sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]))
+  return geometry(pos,uv,color,idx,normals);
+}
+
+export function stumpFrom(tree,near){
+  const group=new T.Group(),outline=[],stem=near.children[0];
+  group.name='Stump_'+tree.index;
+  group.scale.copy(near.scale);group.quaternion.copy(near.quaternion);
+  group.position.copy(near.parent.position);
+  const height=stumpHeight(tree)/near.scale.y;
+  mesh(group,'RootBark',clippedStem(stem.geometry,height,outline),stem.material);
+  const rim=outline.sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]))
     .filter(([x,z],i,a)=>!i||Math.hypot(x-a[i-1][0],z-a[i-1][1])>.003);
-  top(group,tree.kind,outline,height,tree.index+7);
+  top(group,tree.kind,rim,height,tree.index+7);
   return group;
+}
+
+export function fallingCrown(near,base=0){
+  const group=new T.Group(),upper=new T.Group();
+  group.add(upper);upper.scale.copy(near.scale);upper.quaternion.copy(near.quaternion);
+  upper.position.y=-base;
+  const [stem,leaves]=near.children;
+  const crownStem=clippedStem(stem.geometry,(base+2.36)/near.scale.y);
+  const wood=mesh(upper,'UpperStem',crownStem,stem.material.clone());
+  const crown=leaves.clone();
+  crown.material=leaves.material.clone();crown.material.onBeforeCompile=leaves.material.onBeforeCompile;
+  upper.add(crown);
+  const align=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-PI/2);
+  return {
+    group,
+    update(fall){
+      const {x,y,height,rotation,axis}=fall.pose||fall.log;
+      const t=fall.fade,fade=t*t*(3-2*t);
+      group.position.set(x-96-1.2*axis.x,height-1.2*axis.y-2.65*t*t,y-64-1.2*axis.z);
+      group.quaternion.fromArray(rotation).multiply(align);
+      for(const part of [wood,crown]){
+        const m=part.material;
+        if(t>0&&!m.transparent){
+          m.transparent=true;m.depthWrite=false;m.needsUpdate=true;
+        }
+        part.castShadow=fade<.25;
+        m.opacity=1-fade;
+        if(part===crown)m.alphaTest=leaves.material.alphaTest*m.opacity;
+      }
+    },
+    dispose(){
+      group.removeFromParent();wood.geometry.dispose();wood.material.dispose();crown.material.dispose();
+    }
+  };
 }
 
 export function cutLog(kind='pine') {
@@ -185,38 +223,47 @@ export function cutLog(kind='pine') {
   return log;
 }
 
-// Cut marks belong to the tree, independent of target selection. A second hit
-// opens more of the pale wedge, with an amber edge where bark peeled away.
-export function notch(tree,near,player){
-  const trunk=near.children[0];
-  const direction=new T.Vector3(player.x-tree.x,0,player.y-tree.y).normalize()
-    .applyQuaternion(near.quaternion.clone().invert());
-  const level=.48+.088*sin(tree.index*13);
-  const m=trunk.material.clone(),amount={value:tree.hits};
+// Every scar has a centre on the actual mesh in trunk-local coordinates.
+// Nearby hits widen one wedge. A cut on the back cannot show through the front.
+export function notch(near){
+  const trunk=near.children[0],bark=trunk.material,m=bark.clone();
+  const marks=Array.from({length:12},()=>new T.Vector4(0,0,0,0));
   m.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{chopAxis:{value:direction},cutLevel:{value:level},damage:amount});
+    shader.uniforms.scars={value:marks};
     shader.vertexShader='varying vec3 branch;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nbranch=position;');
-    shader.fragmentShader='varying vec3 branch;uniform vec3 chopAxis;uniform float cutLevel,damage;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec3 branch;uniform vec4 scars[12];\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
-        float along=dot(branch.xz,chopAxis.xz);
-        float across=dot(branch.xz,vec2(chopAxis.z,-chopAxis.x));
-        float span=along-.16+.067*(damage-1.);
-        float cut=branch.y-cutLevel-.15+.14*across+.009*sin(across*39.);
-        float inside=span*(.37+.11*damage)-abs(cut);
-        if(inside>-.021&&span>0.){
-          vec3 sap=mix(vec3(.62,.246,.053),vec3(1.,.72,.26),smoothstep(.00,.075,abs(cut)));
-          sap*=.91+.07*sin(215.*cut+across*31.);
-          diffuseColor.rgb=inside<.0?vec3(.215,.059,.018):sap;
-          totalEmissiveRadiance+=sap*.12;
+        for(int i=0;i<12;i++){
+          vec4 scar=scars[i];
+          if(scar.w<=0.) break;
+          vec3 d=branch-scar.xyz;
+          float across=dot(d.xz,normalize(vec2(scar.z,-scar.x)+vec2(.0001)));
+          float cut=d.y+.14*across+.005*sin(across*53.);
+          float inside=(.155+.14*scar.w-length(d.xz))*(.23+.18*scar.w)-abs(cut);
+          if(inside>-.012){
+            vec3 sap=mix(vec3(.54,.18,.042),vec3(1.,.72,.26),smoothstep(.0,.063,abs(cut)));
+            sap*=.91+.07*sin(215.*cut+across*31.);
+            diffuseColor.rgb=inside<.0?vec3(.165,.04,.01):sap;
+            totalEmissiveRadiance+=sap*.09;
+            break;
+          }
         }
       `);
   };
   m.customProgramCacheKey=()=> 'split-bark';
-  const bark=trunk.material;
   trunk.material=m;
-  return {amount,remove(){trunk.material=bark;m.dispose()}};
+  return {
+    update(tree){
+      marks.forEach((v,i)=>{
+        const p=tree.marks.at(-1-i);
+        if(p)v.set(p.x,p.y,p.z,Math.sqrt(p.damage/tree.wood.hp));
+        else v.w=0;
+      });
+    },
+    remove(){trunk.material=bark;m.dispose()}
+  };
 }
 
 export function woodChips(scene){
@@ -233,15 +280,15 @@ export function woodChips(scene){
   return {
     trigger(origin,tree,s){
       angle=Math.atan2(s.y-tree.y,s.x-tree.x);
-      pieces.position.copy(origin);pieces.position.y+=.68;
-      pieces.count=tree.cut?count:14;age=-.09;
+      pieces.position.copy(origin);
+      pieces.count=tree.cut?count:14;age=s.stroke?0:-.09;
     },
     update(dt){
       age+=dt;
       pieces.visible=age>=0&&age<.63;
       if(!pieces.visible)return;
       for(let i=0;i<pieces.count;i++){
-        const {a,v,rise,size}=chips[i],r=.28+v*age;
+        const {a,v,rise,size}=chips[i],r=v*age;
         shape.position.set(cos(angle+a)*r,age*(rise-6.4*age),sin(angle+a)*r);
         shape.rotation.set(age*14+a,age*20+i,a+age*7);
         const k=size*Math.min(1,(.63-age)*5);

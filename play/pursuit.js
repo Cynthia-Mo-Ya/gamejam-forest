@@ -1,3 +1,4 @@
+import {glove} from './snap.js';
 // Sound summons a ranger. Until the first alarm there are no actors on the map.
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const heading = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
@@ -12,6 +13,17 @@ export const bearProfiles = {
   brush:  {speed:5.85, delay:.72},
   river:  {speed:5.15, delay:.87},
 };
+export const equipment = [
+  {name:"空手",range:3.1,push:1.9,stun:1},
+  {name:"剪刀",range:3.6,push:2.3,stun:1.15},
+  {name:"短柄斧",range:3.7,push:3.5,stun:1.3},
+  {name:"手锯",range:4,push:2.5,stun:1.75},
+  {name:"油锯",range:4,push:3.5,stun:1.6,area:true},
+  {name:"机械臂",range:5,push:6,stun:1.8},
+  {name:glove.name,range:5.5,push:5,stun:2,area:true},
+  {name:"电锯",range:3.9,push:2.5,stun:1.6},
+];
+
 export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
   const profile=b=>bearProfiles[b.kind]||bearProfiles.ranger;
   function hide(b) {
@@ -171,6 +183,24 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     b.chasing=false;b.retreat=Math.max(4,stun+2.2);
     b.entry=point(b.homeX,b.homeY);
   }
+  function strike(){
+    const gear=equipment[s.axe];
+    const victims=s.bears.filter(b=>b.visible&&b.chasing&&distance(s,b)<=gear.range&&clear(b,s))
+      .sort((a,b)=>(b.windup>0)-(a.windup>0)||distance(s,a)-distance(s,b));
+    if(!victims.length)return false;
+    if(!gear.area)victims.length=1;
+    const first=victims[0],counter=first.windup>0;
+    s.strikeYaw=heading(s,first);
+    for(const b of victims){
+      const parry=b.windup>0;
+      repel(b,gear.push+(parry?2:0),gear.stun);
+      b.hit=.3;
+      if(parry)withdraw(b);
+    }
+    say(gear.name+(counter?"反击成功！熊退走了":"击晕了"+first.name+"，快撤！"));
+    s.impacts=(s.impacts||0)+1;
+    return true;
+  }
   function tick(dt) {
     s.invulnerable=Math.max(0,s.invulnerable-dt);
     s.alarm=Math.max(0,s.alarm-dt);
@@ -312,5 +342,5 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     }
     s.chase=s.danger<Infinity;
   }
-  return {alarm,repel,withdraw,beeDistraction,tick,reset,status};
+  return {alarm,strike,repel,withdraw,beeDistraction,tick,reset,status};
 }

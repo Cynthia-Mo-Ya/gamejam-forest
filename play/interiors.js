@@ -79,7 +79,7 @@ function lamp(r,u,v){
   r.orb(0xffed9d,u,v,2.62,.13,.14,.13);
 }
 
-function toolShop(r){
+function toolShop(r,toolModels){
   // Back saw wall and low sales counter.  Hand tools make the function legible
   // even when the shop is viewed from its doorway.
   r.add(palette.dark,0,9.56,2.05,12.15,2.94,.20);
@@ -96,7 +96,7 @@ function toolShop(r){
   shelf(r,-5.62,5.75,1.95);crate(r,-5.63,5.45);crate(r,-5.63,6.38,1.41,palette.red);
   r.add(palette.green,4.82,7.55,1.18,1.5,1.65,.52);r.stick(palette.brass,4.45,7.25,1.12,5.15,7.25,1.12,.06);
   for(const [i,u] of [-3,0,3].entries()){
-    const sample=tool(i+2);sample.scale.setScalar(1.85);sample.rotation.y=-Math.PI/2;
+    const sample=tool(i+2,toolModels);sample.scale.setScalar(1.85);sample.rotation.y=-Math.PI/2;
     sample.position.set(...r.at(u,7.65,1.18));r.g.add(sample);
   }
   lamp(r,-3.9,7.6);lamp(r,3.9,7.6);
@@ -192,7 +192,7 @@ function prizeShop(r){
   lamp(r,-3.75,7.7);lamp(r,3.75,7.7);
 }
 
-export function dressShops(scene,layout,ground,pets){
+export function dressShops(scene,layout,ground,pets,toolModels){
   // Keep ground passed in from world.js rather than importing the terrain
   // module.  It makes this renderer testable with a flat ground function.
   layout={...layout,__ground:ground};
@@ -200,7 +200,7 @@ export function dressShops(scene,layout,ground,pets){
   const groups=[];
   let lodge,updatePets;
   for(const [kind,front,build] of specs){
-    const r=room(layout,kind,front);build(r);const group=batchRigid(r.g,new Set(r.g.children.filter(m=>m.material?.transparent)));
+    const r=room(layout,kind,front);build(r,toolModels);const group=batchRigid(r.g,new Set(r.g.children.filter(m=>m.material?.transparent)));
     group.name='Interior_'+kind;group.userData.anchor=new T.Vector3(...r.at(0,r.depth*.5,1.4));
     // Attach the skinned meshes after batching. The frog has separate,
     // untextured eyes that must keep their original bones and skin weights.

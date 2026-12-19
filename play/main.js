@@ -1,3 +1,4 @@
+import {glove} from './snap.js';
 import {loadAssets} from './assets.js';
 import {makeWorld} from './world.js';
 import {riverStones} from './riverbed.js';
@@ -7,14 +8,14 @@ import {createMarket} from './market.js';
 import {createAudio} from './audio.js';
 const canvas=document.querySelector('#view');
 async function start(){
-  const {layout,model,vehicles,bear,doudou,pets}=await loadAssets();
+  const {layout,model,vehicles,bear,doudou,pets,tools}=await loadAssets();
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const audio=createAudio(layout);
   const hud=createHud(canvas,audio.enable),sim=createSim(layout,audio.cue),s=sim.state;
-  const draw=makeWorld(canvas,layout,model,s,vehicles,bear,doudou,pets);
+  const draw=makeWorld(canvas,layout,model,s,vehicles,bear,doudou,pets,tools);
   const openMarket=createMarket(s,layout,audio.cue,draw.photo);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
-  let last=performance.now(),started=false;
+  let last=performance.now(),started=false,paused=false;
   document.querySelector('.rg-enter').addEventListener('click',()=>{
     started=true;
     audio.start();
@@ -24,9 +25,16 @@ async function start(){
   function animate(now){
     const dt=Math.min(.06,(now-last)/1000);last=now;
     const c=hud.read();
+    if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
     if(started&&!c.paused&&!openMarket()&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving;
       const wasReading=s.mapOpen;
+      if(!wasReading&&!c.map&&!s.driving&&!s.carrying&&s.axe!==glove.level){
+        const center=draw.aim();
+        c.lock=center?.index??-1;
+        c.aimPoint=center?.point;
+        if(c.strike||c.holding)c.hit=c.aim?draw.aim(c.aim):center;
+      }else c.lock=-1;
       sim.step(dt,c);
       if(wasReading!==s.mapOpen)audio.pause(s.mapOpen);
       const distance=Math.hypot(s.x-x,s.y-y);

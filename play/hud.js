@@ -1,4 +1,5 @@
-import {equipped,redLine} from './harvest.js';
+import {equipped,redLine,isSaw} from './harvest.js';
+import {glove} from './snap.js';
 import {rides} from './fleet.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
@@ -39,7 +40,7 @@ export function createHud(canvas, onSound) {
   };
   const result = { look:0, forward: 0, right: 0, turn: 0, pitch: 0, run:false };
   const held = new Set();
-  const keys={KeyF:"strike",KeyG:"drop",KeyE:"wood",KeyV:"board",KeyB:"trade",KeyQ:"attack",KeyR:"reset",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyC:"camera",KeyM:"map"};
+  const keys={Escape:"cancel",KeyF:"strike",KeyG:"drop",KeyE:"wood",KeyV:"board",KeyB:"trade",KeyQ:"attack",KeyR:"reset",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyC:"camera",KeyM:"map"};
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
   const help=top.querySelector(".rg-help"),manual=root.querySelector(".rg-manual");
   const paper=top.querySelector(".rg-paper"),favors=root.querySelector(".rg-favors");
@@ -55,9 +56,9 @@ export function createHud(canvas, onSound) {
     }
   }
   const lessons=[
-    ["走进森林",touch?"左摇杆推满跑，右侧滑动转身。按住采伐，竖条到顶会惊熊。":"W A S D 移动，鼠标转身，Esc 释放。Shift 跑，空格跳。按住 F 连砍，噪声满格惊熊。"],
-    ["先躲再跑",touch?"丢木提速，摇杆选方向闪避。顶中同一只熊三次，它就会撤退。":"G 丢木，X 闪避。空手按 Q 顶开，同一只熊被顶三次就会撤退。"],
-    ["运木过河",touch?"车旁装木，上车后走北桥或南滩。颠簸时松油门。":"E 装木或捡回，V 上下车。走北桥或南滩，过坎松油门。"],
+    ["走进森林",touch?"左摇杆推满跑，右侧滑动转身。点树干靠近攻击，锯类按住连续锯。噪声满格会惊熊。":"W A S D 移动，鼠标转身，Esc 释放。Shift 跑，空格跳。瞄准树干按住左键或 F 连砍，噪声满格会惊熊。"],
+    ["扛木装车",touch?"原木落地后点「抬起」。走近车尾自动开栏，面朝车斗点「装车」。可点「转木」调方向。":"E 扛木。靠近车尾自动开栏，面朝车斗按 E 推入，G 放下。手动调整可用 ↑↓ 升降、Z/X 转木、滚轮推拉。"],
+    ["躲熊过河",touch?"放下木头，推摇杆选方向闪避。顶中同一只熊三次，它就会撤退。点「上车」，过桥或走南滩。":"放下木头后 X 闪避，Q 顶开。同一只熊被顶三次就会撤退。V 上下车，走北桥或南滩。"],
     ["卖木换装",touch?"红顶棚前交货，店门口进店。牛仔裤能换招式。":"B 在红顶棚前交货或到店购物。牛仔裤能换招式，R 回家。"]
   ];
   for(const [title,desc] of lessons){
@@ -71,7 +72,7 @@ export function createHud(canvas, onSound) {
   help.onclick=()=>{
     if(!live||reading||document.querySelector(".trader.active"))return;
     if(manual.open){manual.close();return}
-    releaseMouse();held.clear();toolPointer=stickId=lookId=null;resetStick();manual.showModal();
+    releaseMouse();stopInput();manual.showModal();
   };
   manual.querySelector(".rg-resume").onclick=()=>{manual.close();captureMouse()};
   manual.addEventListener("close",()=>{help.blur();canvas.focus()});
@@ -84,7 +85,7 @@ export function createHud(canvas, onSound) {
   const sound = top.querySelector(".rg-sound");
   const camera = top.querySelector(".rg-camera");
   caption(camera.firstElementChild,touch?"视角":"C 视角");
-  camera.title="切换第一人称和斜俯视";
+  camera.title="切换第一和第三人称";
   camera.onclick=()=>{if(!reading)pulse("camera");camera.blur()};
   paper.onclick=()=>{pulse("map");paper.blur()};
   let enabled = true;
@@ -110,11 +111,11 @@ export function createHud(canvas, onSound) {
   });
 
   const pulse = action => { if (live&&!manual.open&&(!reading||action==="map")) result[action] = true; };
-  let toolPointer=null;
+  let toolPointer=null,holdSaw=false,mouseHeld=false;
   const releaseTool=event=>{if(event.pointerId===toolPointer)toolPointer=null};
   window.addEventListener("pointerup",releaseTool);
   window.addEventListener("pointercancel",releaseTool);
-  actions.strike.addEventListener("lostpointercapture",releaseTool);
+  window.addEventListener("lostpointercapture",releaseTool);
   const resetStick = () => { stick = { x: 0, y: 0 }; refs.stickCap.style.transform = "translate(-50%, -50%)"; };
   const setStick = event => {
     const box = refs.stick.getBoundingClientRect();
@@ -124,13 +125,22 @@ export function createHud(canvas, onSound) {
     refs.stickCap.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   };
 
-  window.addEventListener("blur",()=>{held.clear();toolPointer=stickId=lookId=null;resetStick()});
+  function stopInput(){
+    held.clear();stickId=lookId=toolPointer=mouseStart=lookAt=null;mouseHeld=false;resetStick();
+    result.look=result.pitch=result.turn=result.reach=0;
+    result.aim=null;
+    for(const action of Object.values(keys))result[action]=false;
+    result.cancel=true;
+  }
+  window.addEventListener("blur",stopInput);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopInput()});
   window.addEventListener("keydown", event => {
     if (!live||document.querySelector(".trader.active")||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
     if(reading){
       if(!event.repeat&&(event.code==="KeyM"||event.code==="Escape"))pulse("map");
       return;
     }
+    if(event.code==="Escape")stopInput();
     if(event.code==="KeyH"){
       if(!event.repeat)help.click();
       return;
@@ -141,7 +151,8 @@ export function createHud(canvas, onSound) {
       return;
     }
     if(event.code==="Space"||event.code.startsWith("Arrow"))event.preventDefault();
-    const action=keys[event.code];
+    if(event.code==="KeyF"&&event.repeat)return;
+    const action=event.code==="KeyX"&&!refs.drop.hidden?null:keys[event.code];
     if(action&&!event.repeat)pulse(action);
     held.add(event.code);
   });
@@ -167,46 +178,69 @@ export function createHud(canvas, onSound) {
   document.addEventListener("pointerlockerror",()=>{fallback=true});
   document.addEventListener("pointerlockchange",()=>{
     mouseStart=lookAt=lookId=null;
-    result.look=result.pitch=0;
+    mouseHeld=false;result.look=result.pitch=0;
     if(locked())fallback=false;
   });
   document.addEventListener("mousemove",event=>{
     if(locked()&&playing())onLook(event.movementX,event.movementY);
   });
+  const screenPoint=(x,y)=>{
+    const box=canvas.getBoundingClientRect();
+    return {x:2*(x-box.left)/box.width-1,y:1-2*(y-box.top)/box.height};
+  };
+  // While locked, the centre ray owns the entire stroke. A touch or a
+  // free-pointer click instead selects the point on the visible trunk.
   canvas.addEventListener("mousedown",event=>{
-    if(locked()&&playing()&&event.button===0)pulse("strike");
+    if(locked()&&playing()&&event.button===0){mouseHeld=true;pulse("strike")}
   });
-  canvas.addEventListener("pointerdown",event=>{
-    if(!playing()||event.pointerType==="touch"||locked())return;
+  window.addEventListener("mouseup",event=>{if(event.button===0)mouseHeld=false});
+  function beginLook(event){
+    if(!playing()||locked())return;
     lookId=event.pointerId;
     lookAt=mouseStart={x:event.clientX,y:event.clientY};
     mouseMoved=false;
-    canvas.setPointerCapture?.(event.pointerId);
-  });
-  canvas.addEventListener("pointermove",event=>{
-    if(!playing()||event.pointerType==="touch"||locked())return;
-    if(fallback&&!mouseStart){onLook(event.movementX,event.movementY);return}
+    if(event.button===0&&holdSaw&&(event.pointerType==="touch"||fallback))toolPointer=lookId;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  }
+  function moveLook(event){
+    if(!playing()||locked())return;
+    const drag=event.pointerType==="touch";
+    if(fallback&&!drag&&!mouseStart){onLook(event.movementX,event.movementY);return}
     if(event.pointerId!==lookId||!lookAt||!mouseStart)return;
     if(Math.hypot(event.clientX-mouseStart.x,event.clientY-mouseStart.y)>6)mouseMoved=true;
-    onLook(event.clientX-lookAt.x,event.clientY-lookAt.y);
+    if(toolPointer===lookId){
+      if(!mouseMoved)return;
+      toolPointer=null;
+    }
+    const dx=event.clientX-lookAt.x,dy=event.clientY-lookAt.y;
+    if(drag){result.look+=dx*.008;result.pitch-=dy*.005}
+    else onLook(dx,dy);
     lookAt={x:event.clientX,y:event.clientY};
-  });
-  canvas.addEventListener("pointerup",event=>{
+  }
+  function endLook(event){
     if(locked()||event.pointerId!==lookId||!mouseStart)return;
-    if(!mouseMoved&&event.button===0){
-      if(fallback)pulse("strike");else captureMouse();
+    if(!mouseMoved&&event.button===0&&toolPointer!==lookId){
+      if(event.pointerType==="touch"||fallback){
+        result.aim=screenPoint(event.clientX,event.clientY);pulse("strike");
+      }else captureMouse();
     }
     lookId=mouseStart=lookAt=null;
-  });
+  }
+  for(const area of [canvas,refs.look]){
+    area.addEventListener("pointerdown",beginLook);
+    area.addEventListener("pointermove",moveLook);
+    area.addEventListener("pointerup",endLook);
+  }
+  canvas.addEventListener("wheel",event=>{
+    if(!playing()||refs.drop.hidden)return;
+    event.preventDefault();
+    result.reach=(result.reach||0)-clamp(event.deltaY*.003,-.26,.26);
+  },{passive:false});
   refs.stick.addEventListener("pointerdown", event => { if (live) { stickId = event.pointerId; refs.stick.setPointerCapture(event.pointerId); setStick(event); } });
   refs.stick.addEventListener("pointermove", event => { if (event.pointerId === stickId) setStick(event); });
   refs.stick.addEventListener("pointerup", event => { if (event.pointerId === stickId) { stickId = null; resetStick(); } });
-  refs.look.addEventListener("pointerdown", event => { if (live) { lookId = event.pointerId; lookAt = { x: event.clientX, y: event.clientY }; refs.look.setPointerCapture(event.pointerId); } });
-  refs.look.addEventListener("pointermove", event => {
-    if (event.pointerId === lookId && lookAt) { result.look += (event.clientX - lookAt.x) * .008; result.pitch += (lookAt.y - event.clientY) * .005; lookAt = { x: event.clientX, y: event.clientY }; }
-  });
-  refs.look.addEventListener("pointerup", event => { if (event.pointerId === lookId) lookId = null; });
   controls.querySelectorAll("button").forEach(button => button.addEventListener("pointerdown", event => { event.preventDefault();
+    if(button===actions.strike&&!refs.drop.hidden){pulse("rotate");return}
     if(button===actions.strike){
       toolPointer=event.pointerId;
       button.setPointerCapture?.(event.pointerId);
@@ -215,20 +249,29 @@ export function createHud(canvas, onSound) {
   refs.enter.addEventListener("click", () => { if (refs.enter.disabled) return; live = true; root.classList.remove("is-loading"); root.classList.add("is-live"); captureMouse(); });
 
   refs.stick.addEventListener('pointercancel',()=>{stickId=null;resetStick()});
-  window.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=null});
+  window.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=mouseStart=lookAt=null});
   return {
     ready() { refs.enter.disabled = false; refs.enter.textContent = "进入响木谷"; refs.loadcopy.textContent = touch?"出门取木 · 躲避护林熊 · 平安交货":"鼠标转向 · Esc 释放鼠标 · 点击画面继续"; load.classList.add("ready"); },
     read() {
       if(locked()&&document.querySelector(".trader.active"))releaseMouse();
-      const forward = (held.has("KeyW") || held.has("ArrowUp") ? 1 : 0) - (held.has("KeyS") || held.has("ArrowDown") ? 1 : 0) + stick.y;
+      const carrying=!refs.drop.hidden;
+      const forward = Number(held.has("KeyW")||!carrying&&held.has("ArrowUp"))
+        -Number(held.has("KeyS")||!carrying&&held.has("ArrowDown"))+stick.y;
       const right = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0) + stick.x;
       result.forward = clamp(forward, -1, 1); result.right = clamp(right, -1, 1);
       result.turn += ((held.has("ArrowRight") ? 1 : 0) - (held.has("ArrowLeft") ? 1 : 0)) * .045;
       result.run=held.has("ShiftLeft")||held.has("ShiftRight")||Math.hypot(stick.x,stick.y)>.85;
-      const copy={...result,paused:manual.open,holdStrike:held.has("KeyF")||toolPointer!==null};
+      result.twist=carrying?Number(held.has("KeyX"))-Number(held.has("KeyZ")):0;
+      result.lift=carrying?Number(held.has("ArrowUp"))-Number(held.has("ArrowDown")):0;
       if(document.querySelector(".trader.active")||manual.open||reading){
-        held.delete("KeyF");toolPointer=null;copy.holdStrike=false;
+        held.delete("KeyF");toolPointer=null;mouseHeld=false;
       }
+      const holding=held.has("KeyF")||toolPointer!==null||mouseHeld;
+      const copy={...result,paused:manual.open,holding,holdStrike:holding};
+      // Keep the initial press distinct from a hold. The simulation repeats
+      // on the same tree only and can interrupt a hold after an alarm.
+      if(toolPointer!==null&&toolPointer===lookId&&mouseStart)copy.aim=screenPoint(mouseStart.x,mouseStart.y);
+      result.reach=0;result.aim=null;result.rotate=false;
       result.look=result.turn=result.pitch=0;
       for(const action of Object.values(keys))result[action]=false;
       return copy;
@@ -237,28 +280,31 @@ export function createHud(canvas, onSound) {
       if(reading!==state.mapOpen){
         reading=state.mapOpen;
         root.classList.toggle("is-reading",reading);
-        held.clear();toolPointer=lookId=stickId=null;resetStick();
+        stopInput();
       }
       caption(paper,(touch?"":"M ")+(reading?"收起":"地图"));
       paper.setAttribute("aria-pressed",String(!!reading));
       camera.setAttribute("aria-pressed",String(!!state.thirdPerson));
-      if(locked()&&state.shop)releaseMouse();
+      if(locked()&&state.shop){releaseMouse();stopInput()}
       if(reading)return;
       const boosts=[];
       for(const [key,label] of [["velvet","降噪"],["fleet","疾跑"],["feather","快闪"]])
         if(state[key]>0)boosts.push(label+" "+Math.ceil(state[key])+"秒");
       if(state.belt)boosts.push("护木带 ×"+state.belt);
       favors.textContent=boosts.join("　");
-      carry.hidden=!state.driving&&!state.carrying&&!state.cargo?.length&&!state.canCut;
+      const snapping=state.axe===glove.level,seconds=Math.ceil(state.snapCooldown||0);
+      holdSaw=isSaw(state.axe)&&!state.driving&&!state.carrying;
+      carry.hidden=!state.driving&&!state.carrying&&!state.cargo?.length&&!state.canCut&&!snapping&&!state.approach&&!(state.lockedTree>=0);
       alert.hidden=!state.chase;
       readNoise(state);
       mission.hidden=!state.target||(!state.beacon&&!!state.trips&&!state.cargo?.length&&!state.carrying);
 
       refs.coin.textContent = `◎ ${Math.max(0, state.coins || 0)}`; refs.ticket.textContent = `✦ ${Math.max(0, state.tickets || 0)}`;
       refs.heart.textContent = "♥".repeat(clamp(state.hp ?? 3, 0, 3)) + "♡".repeat(3 - clamp(state.hp ?? 3, 0, 3));
-      const cargo = state.cargo?.length || 0, capacity = state.capacity || 0; refs.cargo.textContent = `${cargo} / ${capacity}`; refs.cargoFill.style.width = `${capacity ? cargo / capacity * 100 : 0}%`;
+      const cargo = state.cargo?.length || 0, capacity = state.capacity || 0; refs.cargo.textContent = `${cargo} / ${capacity}`; refs.cargoFill.style.width = `${capacity ? Math.min(1,cargo / capacity) * 100 : 0}%`;
       const tool=equipped(state);
-      refs.gear[0].textContent=tool.name;
+      refs.gear[0].parentNode.firstChild.textContent=snapping?(seconds?seconds+" 秒":"响指就绪"):"工具";
+      refs.gear[0].textContent=snapping?glove.name:tool.name;
       refs.gear[1].textContent = state.vehicleName || rides[state.ride]?.name || "借用小卡车";
       refs.gear[2].parentNode.firstChild.textContent=state.driving?"时速":"每击";
       refs.gear[2].textContent=state.driving?Math.round(Math.abs(state.truck.speed)*3.6)+" km/h":tool.cycle.toFixed(2)+"秒";
@@ -271,26 +317,35 @@ export function createHud(canvas, onSound) {
       actions.jump.hidden=state.driving;
       actions.dodge.hidden=state.driving;
       actions.dodge.disabled=state.dodgeReady>0;
-      actions.strike.hidden=!state.canCut;
+      actions.strike.hidden=!!state.loading||(state.driving&&!state.chase);
+      camera.hidden=!!state.driving;
       actions.attack.hidden=state.driving||!!state.carrying||!state.chase;
       actions.attack.disabled=state.denimReady>0;
       refs.stick.classList.toggle("running",state.running);
       root.classList.toggle("driving",state.driving);
       refs.drop.hidden = !(state.carrying && !state.driving);
       top.querySelector("i").textContent=1+(state.trips||0);
-      actions.strike.firstElementChild.textContent=tool.action;
+      actions.strike.firstElementChild.textContent=state.carrying?"转木":snapping?(seconds?seconds+"秒":"打响指"):state.chase&&state.danger<4?"反击":holdSaw?"按住锯":tool.action;
+      actions.strike.classList.toggle("cooling",snapping&&seconds>0);
       controls.querySelector('[data-action="attack"] small').textContent = ["顶开","顶开","夹晕","回旋","臭气"][state.jeans||0];
       refs.title.textContent = state.chase&&!state.driving&&state.carrying?"甩开护林熊":state.target?.label || (state.driving ? "满载运送中" : "探索林间");
       const stage=state.target?.stage||1;
       refs.stage.textContent=state.trips||stage>4?"目的地":"首趟任务　"+stage+" / 4";
       refs.locate.classList.toggle("active",!!state.beacon);
       caption(refs.locate.querySelector("span"),state.beacon?"光柱 "+Math.ceil(state.beacon.time)+" 秒":touch?"光柱":"T 光柱");
+      root.classList.toggle("is-locked",!!state.approach||state.lockedTree>=0);
+      root.classList.toggle("is-approaching",!!state.approach);
       let hint=state.hint||"";
       if(touch){
-        hint=hint.replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
+        hint=hint.replace("按住左键或 F 锯切","按住树干连续锯切").replace("按住树干或 F","按住树干")
+          .replace("点击树干或按 F 自动","点树干自动").replace("左键或 F 靠近并攻击","点树干靠近并攻击").replace("左键或 F 攻击","点树干攻击").replace("移动或转向取消","移动或滑动取消")
+          .replace("左键或 F 打响指","点「打响指」").replace("左键或 F ","点").replace("F 反击","点反击")
+          .replace("W 加速 · S 倒车 · A / D 转向","左摇杆控制前进、倒车和转向").replace("S 倒车 · A / D 调整车头","摇杆向后倒车 · 左右调整车头")
+          .replace("Shift 跑开","推满摇杆跑开").replace("空格跳过","点跳跃越过")
+          .replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
           .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点「地图」")
           .replace("T 看目的地光柱","点「光柱」看目的地").replace("W 起步","向上推摇杆起步")
-          .replace("S 倒车","向下推摇杆倒车").replace("按 Q 顶开","点「顶开」").replace("X 朝移动方向闪避","推摇杆并点闪避").replace(/^F /,"按住").replace(/^[XQEVBG] /,"点");
+          .replace("S 倒车","向下推摇杆倒车").replace("按 Q 顶开","点「顶开」").replace("X 朝移动方向闪避","推摇杆并点闪避").replace(/^F /,"按住").replace(/(?:按 )?[XQEVBGR] /g,"点");
       }
       if(refs.hint.dataset.caption!==hint){
         caption(refs.hint,hint);

@@ -33,7 +33,9 @@ test('四只宠物都有待机与工作动作，店内展位可见且播放动�
   const room=rooms(layout).find(r=>r.id===entrances.pets);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,16/9,.06,620);
   const ground=(x,y)=>surface(layout,x,y);
-  const update=dressShops(scene,layout,ground,pets);
+  const tools=readFileSync(new URL('../assets/tools/forestry.glb',import.meta.url));
+  const {scene:toolModels}=await loader.parseAsync(tools.buffer.slice(tools.byteOffset,tools.byteOffset+tools.byteLength),'');
+  const update=dressShops(scene,layout,ground,pets,toolModels);
   const shop=scene.getObjectByName('Interior_pets');
   const {x,y}=room.door;
   camera.position.set(x-96,ground(x,y+.3)+1.6,y+.3-64);

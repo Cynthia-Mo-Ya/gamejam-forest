@@ -1,4 +1,6 @@
 import * as T from './vendor/three.module.min.js';
+import {sawReleaseTime} from './harvest.js';
+import {glove} from './snap.js';
 
 // One player per world. Keep the mesh, skin, and sockets in the same hierarchy.
 // The authored GLB faces +Z, has its origin between the feet, and is in metres.
@@ -9,46 +11,50 @@ export function logger({scene:root,animations}){
   body.frustumCulled=false;
   const mixer=new T.AnimationMixer(root);
   const clips=Object.fromEntries(animations.map(c=>[c.name,mixer.clipAction(c)]));
-  // Leave the carrying arm in its authored rest pose while the legs and
-  // torso keep moving. The log follows the right grip under its own centre.
-  const loaded=Object.fromEntries(animations.map(c=>{
-    const tracks=c.tracks.filter(track=>!track.name.startsWith('RightShoulder.')&&
-      !track.name.startsWith('RightUpperArm.')&&!track.name.startsWith('RightForeArm.')&&!track.name.startsWith('RightHand.'));
-    return [c.name,mixer.clipAction(new T.AnimationClip(c.name+'Loaded',c.duration,tracks))];
-  }));
   const denim=denimEffects(root);
-  let active;
+  let active,lastRepel=0,lastImpacts=0,counter=false;
   function animate(dt,s,speed){
-    const poses=s.carrying&&!s.swing?loaded:clips;
+    // F and Q both reveal the character, but only Q is a hip check.
+    if(s.repelTime>lastRepel)counter=s.impacts!==lastImpacts;
+    lastRepel=s.repelTime;
+    lastImpacts=s.impacts;
     let action,phase;
-    if(s.driving)action=poses.Idle;
-    else if(s.repelTime>0){
-      action=poses.Bump;
+    if(s.driving)action=clips.Idle;
+    else if(s.repelTime>0&&!counter){
+      action=clips.Bump;
       phase=1-s.repelTime/.72;
-    }else if(s.swing>0){
-      action=poses.Chop;
-      const p=1-s.swing/(s.swingDuration||.32);
-      // Retiming the rig keeps the shoulder, grip and moving jaws in sync.
-      const arc=p<.45?p/.9:.5+(p-.45)/1.1;
-      if(s.axe===3)phase=.48-.21*Math.sin(3*Math.PI*p);
-      else if(s.axe===4)phase=.48-.07*Math.sin(16*Math.PI*p);
-      else if(s.axe===5||s.axe===6)phase=p<.45?.5*(p/.45)**3:arc;
+    }else if(s.swing>0&&s.axe!==0){
+      action=clips.Chop;
+      const p=1-s.swing/(s.snapTime ? glove.duration : s.stroke?.duration??.32);
+      // Match the torso's peak to the contact phase of the shared hand rig.
+      const contact=s.snapTime?glove.contact/glove.duration:s.stroke?.contact??.5;
+      const arc=p<contact?.5*p/contact:.5+.5*(p-contact)/(1-contact);
+      if(s.stroke?.saw){
+        // During a continuous cut the swing timer stays at contact. Follow
+        // the blade's running clock so the shoulders keep working too.
+        const {landed,cutTime,duration,ending,frozen}=s.stroke;
+        const pull=s.axe===3;
+        const work=landed?.5-(pull?.21:.07)*Math.sin(pull?2*Math.PI*cutTime/duration:89*cutTime)
+          :.5*(ending?frozen:p)/contact;
+        phase=ending?T.MathUtils.lerp(1,work,s.swing/sawReleaseTime):work;
+      }
+      else if(s.axe===5||s.axe===6)phase=p<contact?.5*(p/contact)**3:arc;
       else phase=arc;
     }else if(s.air>0){
-      action=poses.Jump;
+      action=clips.Jump;
       // Vertical velocity reaches zero at the apex, including loaded jumps.
-      phase=.5-.5*s.vertical/(s.jumpVelocity||(s.carrying?8.7:9.4));
-    }else if(speed>.02)action=s.running?poses.Run:poses.Walk;
-    else action=poses.Idle;
+      phase=.5-.5*s.vertical/(s.jumpVelocity||(s.carrying ? 8.7 : 9.4));
+    }else if(speed>.02)action=s.running?clips.Run:clips.Walk;
+    else action=clips.Idle;
     if(active!==action){
       action.reset().play();
-      if(active)action.crossFadeFrom(active,action===poses.Chop ? .045 : .09,false);
+      if(active)action.crossFadeFrom(active,action===clips.Chop ? .045 : .09,false);
       active=action;
     }
     if(phase!=null){
       action.paused=true;
       action.time=T.MathUtils.clamp(phase,0,1)*action.getClip().duration;
-    }else if(action===poses.Walk||action===poses.Run){
+    }else if(action===clips.Walk||action===clips.Run){
       action.timeScale=(s.running?1.4:1.5)*Math.min(1,speed);
     }
     mixer.update(dt);
