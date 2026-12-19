@@ -27,9 +27,9 @@ function walk(sim, x, y, note) {
   assert.fail(`${note} 被碰撞阻断，当前位置 ${sim.state.x.toFixed(2)},${sim.state.y.toFixed(2)}`);
 }
 
-function pressE(sim) {
+function press(sim,key) {
   sim.step(.1, {});
-  sim.step(.1, { act: true });
+  sim.step(.1, { [key]: true });
   sim.step(.1, {});
 }
 
@@ -54,18 +54,18 @@ test("从木屋砍白桦，经南浅滩和盘山公路送到山腰收木场", ()
   assert.deepEqual([sim.state.x, sim.state.y], [18, 97]);
   // 东门出院、林缘，再到指定可伐白桦的西侧。
   for (const point of [[27,95], [34,91], [38,85], [42,82], [38.8,75.46]]) walk(sim, ...point, "徒步去白桦");
-  pressE(sim); pressE(sim); pressE(sim);
-  assert.ok(sim.state.carrying, "三次交互后应扛起白桦木");
+  press(sim,"strike"); press(sim,"strike"); press(sim,"strike");
+  assert.ok(sim.state.carrying, "三次挥击后应扛起白桦木");
   // 从北侧接近车身，在车旁装车上车。
   for (const point of [[42,82], [39,82.35]]) walk(sim, ...point, "带木返回小卡车");
-  pressE(sim); assert.equal(sim.state.cargo.length, 1, "应先装车");
-  pressE(sim); assert.equal(sim.state.driving, true, "第二次交互应上车");
+  press(sim,"wood"); assert.equal(sim.state.cargo.length, 1, "应先装车");
+  press(sim,"board"); assert.equal(sim.state.driving, true, "按 V 应上车");
   // 严格沿南路、浅滩和车场口，避免中吊桥这个徒步通道。
   for (const point of [[50,100], ...["WJ","JS","SF","FT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
   assert.equal(sim.state.cargo.length, 1, `运输途中掉货 ${JSON.stringify(sim.state.drops)}`);
-  // 停到收木场后交整车货。先将车速磨到可下车，再用 E 结算。
+  // 停到收木场后交整车货。先将车速磨到可下车，再用 B 结算。
   for (let i = 0; i < 50; i++) sim.step(.1, { forward: 0 });
-  pressE(sim);
+  press(sim,"trade");
   assert.equal(sim.state.cargo.length, 0, "收木场应清空车货");
   assert.ok(sim.state.coins > 0 && sim.state.tickets === 1, `整车交货失败 ${JSON.stringify({coins:sim.state.coins,tickets:sim.state.tickets,cargo:sim.state.cargo.length,chase:sim.state.chase,truck:sim.state.truck})}`);
 });
@@ -78,7 +78,7 @@ test("只追撞窝一方，攻击者离开后蜂群复位", () => {
   s.x=nest.x; s.y=nest.y+1.8;
   sim.step(.1);
   assert.equal(nest.active,false);
-  sim.step(.05,{act:true});
+  sim.step(.05,{strike:true});
   assert.equal(nest.swarm.targetId,'player');
   s.x=20; s.y=95;
   sim.step(.1);
@@ -113,7 +113,7 @@ test("六栋建筑从正门步行进出，墙体阻挡，室内仍可打开对�
     const distance=()=>(s.x-x)*dx+(s.y-y)*dy;
     place(0);advance(20);
     assert.ok(distance()>7,id+' 进门');
-    if(id!=='H'){pressE(sim);assert.equal(s.shop,id);s.shop=''}
+    if(id!=='H'){press(sim,"trade");assert.equal(s.shop,id);s.shop=''}
     advance(20,-1);
     assert.ok(distance()<-1,id+' 出门');
     place(2.5);advance(14);

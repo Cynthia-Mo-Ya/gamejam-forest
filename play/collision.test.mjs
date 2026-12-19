@@ -60,11 +60,11 @@ test('栅栏另一侧即便有站位，也不能隔着栅栏上下车',()=>{
   Object.assign(s.truck,{x:16,y:82.4,yaw:Math.PI});
   Object.assign(s,{x:16,y:80.1});
   assert.ok(field.canStand(s.x,s.y));
-  sim.step(.1,{act:true});
+  sim.step(.1,{board:true});
   assert.equal(s.driving,false);
   Object.assign(s,{driving:true,engineAlert:true});
   sim.step(.1);
-  sim.step(.1,{act:true});
+  sim.step(.1,{board:true});
   assert.equal(s.driving,false);
   assert.ok(s.y>82.4&&field.canStand(s.x,s.y));
 });
@@ -88,6 +88,15 @@ test('河中主石挡路，两桥、浅滩和天然水道可以往返',()=>{
   }
 });
 
+test('北货桥入口允许载货车带一点转向通过，桥栏仍封住边缘',()=>{
+  const {s,field}=setup();
+  Object.assign(s.truck,{x:166,y:55.8,yaw:-.15});
+  assert.ok(field.drive(31,.12),'bridge mouth has a steering funnel');
+  assert.ok(s.truck.x>196&&s.truck.y>51&&s.truck.y<55);
+  const {x,y}=layout.nodes.U;
+  assert.equal(field.canDrive(x,y+6.8,0),false,'edge rail blocks a truck');
+});
+
 test('隔墙不能抓人，持续受阻的熊会放弃追逐',()=>{
   const {s,sim}=setup(),bear=s.bears[0];
   Object.assign(s,{x:13.55,y:95});
@@ -101,4 +110,28 @@ test('收木场棚阻挡通行，门前圆台可以停车交货',()=>{
   const {field}=setup(),site=millSite(layout),pad=layout.nodes.T;
   assert.ok(!field.canStand(site.x,site.y));
   assert.ok(field.canStand(pad.x,pad.y));
+});
+
+test('跳跃能越过树桩，落地会回到安全站位，护栏仍然阻挡',()=>{
+  const {s,field}=setup();
+  const stump=s.trees[0];
+  stump.cut=true;
+  // This tree has clear ground on its east and west sides.  Start on the
+  // west and cross its low cut stump with a jump-height clearance.
+  Object.assign(s,{x:stump.x-1.2,y:stump.y,air:.55});
+  field.walk(s,2.4,0);
+  assert.ok(s.x>stump.x+.7,'jump clears stump');
+  s.air=0;
+  field.walk(s,0,0);
+  assert.ok(field.canStand(s.x,s.y),'landing is resolved onto legal ground');
+
+  const [[a,b]]=railLayout(layout).rails;
+  const mx=(a[0]+b[0])*.5,my=(a[1]+b[1])*.5;
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const nx=-(b[1]-a[1])/length,ny=(b[0]-a[0])/length;
+  const side=field.canStand(mx+nx*1.1,my+ny*1.1)?1:-1;
+  Object.assign(s,{x:mx+side*nx*1.1,y:my+side*ny*1.1,air:2});
+  field.walk(s,2.2,Math.atan2(-side*ny,-side*nx));
+  assert.ok(field.canStand(s.x,s.y));
+  assert.ok(((s.x-mx)*nx+(s.y-my)*ny)*side>.42,'jump never clears guardrail');
 });

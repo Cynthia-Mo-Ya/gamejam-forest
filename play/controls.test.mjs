@@ -1,0 +1,76 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {loadValleyLayout} from "./test-layout.mjs";
+import {createSim} from "./sim.js";
+import {collisionMap} from "./collision.js";
+
+const layout=await loadValleyLayout();
+const log={basePrice:10,integrity:100,kind:"birch"};
+
+test("木屋直行能出门，按住跑比走快，斜跑不额外加速，跳跃最高点和落点正常",()=>{
+  const sim=createSim(layout),s=sim.state;
+  for(let i=0;i<34;i++)sim.step(.05,{forward:1,run:true});
+  assert.ok(s.x>30);
+  const walk=(run,right=0)=>{
+    const {step,state:t}=createSim(layout);
+    step(.1,{forward:1,run,right});
+    return Math.hypot(t.x-18,t.y-97);
+  };
+  assert.ok(walk(true)>walk(false)*1.5);
+  assert.ok(Math.abs(walk(true,1)-walk(true))<.001);
+  sim.step(.05,{jump:true});let peak=0;
+  for(let i=0;i<18;i++){
+    sim.step(.05,{jump:i===4});
+    peak=Math.max(s.air,peak);
+  }
+  assert.ok(peak>1.1&&peak<1.4);
+  assert.equal(s.air,0);assert.equal(s.vertical,0);
+});
+
+test("装车、上下车、交易不串键，车上不跳，圆台下车不误卖",()=>{
+  const {state:s,step}=createSim(layout);
+  const press=key=>{step(.04,{[key]:true});step(.12);step(.12)};
+  Object.assign(s,{x:39,y:82.35,carrying:{...log}});
+  press("board");press("trade");assert.ok(s.carrying&&!s.driving);
+  press("wood");press("wood");assert.equal(s.cargo.length,1);assert.ok(!s.driving);
+  press("board");assert.ok(s.driving);
+  press("jump");assert.equal(s.air,0);
+  Object.assign(s.truck,{x:320,y:96,yaw:-Math.PI/2});
+  press("board");assert.ok(!s.driving&&s.cargo.length===1&&!s.coins);
+  press("trade");assert.equal(s.coins,10);
+  Object.assign(s,{x:391,y:68});press("wood");assert.equal(s.shop,"");
+  press("trade");assert.equal(s.shop,"L");
+});
+
+test("只有挥工具会砍树，牛仔招式和木材键不会触发砍伐",()=>{
+  const {state:s,step}=createSim(layout);
+  const tree=s.trees[0];
+  Object.assign(s,{x:tree.x-1.5,y:tree.y,yaw:0});
+  step(.1,{wood:true});step(.1,{attack:true});step(.12);step(.12);
+  assert.equal(tree.hits,0);
+  step(.1,{strike:true});assert.equal(tree.hits,1);
+});
+
+test("光柱手动触发，固定指向交货点，转弯不跟随，七秒后消失",()=>{
+  const {state:s,step}=createSim(layout);
+  Object.assign(s,{driving:true,cargo:[{...log}]});
+  Object.assign(s.truck,{x:126,y:51,yaw:0});
+  step(.1);
+  assert.equal(s.beacon,null);
+  step(.1,{locate:true});
+  for(let i=0;i<60;i++)step(.1,{forward:1});
+  assert.deepEqual([s.beacon.x,s.beacon.y],[320,96]);
+  assert.ok(s.x>160);
+  for(let i=0;i<11;i++)step(.1);
+  assert.equal(s.beacon,null);
+});
+
+test("小卡车斜擦货桥边缘后仍能出桥，反向倒车也能退出",()=>{
+  for(const sign of [1,-1]){
+    const {state:s}=createSim(layout),field=collisionMap(layout,s.trees,s);
+    Object.assign(s.truck,{x:194-8*sign,y:55.9,yaw:sign*.21});
+    for(let i=0;i<60;i++)assert.ok(field.drive(.4*sign,0),"卡在 "+s.truck.x+","+s.truck.y);
+    assert.ok(sign*(s.truck.x-194)>12);
+    assert.ok(s.truck.y<57.1);
+  }
+});

@@ -49,12 +49,12 @@ test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥�
 test('每次砍树都发声，倒树与抬木只在最后一击触发，装车上车事件各一次',()=>{
   const {sim,s,events,ones}=probe();
   Object.assign(s,{x:38.8,y:75.46});
-  function press(){sim.step(.1,{act:true});sim.step(.1);sim.step(.1);sim.step(.1)}
+  function press(key="strike"){sim.step(.1,{[key]:true});sim.step(.1);sim.step(.1);sim.step(.1)}
   press();press();press();
   assert.equal(events.filter(e=>e==='chop').length,3);
   assert.equal(ones.filter(e=>e[0]==='fell').length,1);
   assert.equal(ones.filter(e=>e[0]==='lift').length,1);
-  Object.assign(s,{x:39,y:82.4});press();press();
+  Object.assign(s,{x:39,y:82.4});press("wood");press("board");
   assert.ok(s.driving);
   assert.equal(events.filter(e=>e==='load').length,1);
   assert.equal(events.filter(e=>e==='board').length,1);

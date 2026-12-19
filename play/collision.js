@@ -10,6 +10,13 @@ import {denObstacles} from './den.js';
 
 const {abs,cos,sin,min,max,sqrt,ceil,hypot,floor}=Math;
 const step=.17,foot=.34;
+// A jump is deliberately useful in the woods.  These are ankle-high props,
+// not an invisible wall from the broad collision grid.  Trees, rails, bridge
+// hardware and buildings are deliberately absent from this list.
+const hopHeights={
+  River_Cobbles:.30,Stump:.46,Road_Reflector:.18,Road_Flag:.18,
+  Home_Bucket:.26,Home_Clothesline:.12,Cargo_Rack_log:.48
+};
 // Half-width and endpoints of each vehicle's rounded longitudinal spine.
 const vehicles=[null,[.25,-.6,.6],[.27,-.58,.63],[.35,-.5,.5],[.59,-.58,.43],
   [.93,-1.45,1.25],[1.03,-3.12,1.88]];
@@ -89,6 +96,7 @@ export function collisionMap(layout,standing,state){
   const add={
     segment(ax,ay,bx,by,r,label){
       const shape=segment(ax,ay,bx,by,r,label);
+      shape.hop=hopHeights[label]??Infinity;
       insert(shape,min(ax,bx)-r,min(ay,by)-r,max(ax,bx)+r,max(ay,by)+r);
       return shape;
     },
@@ -99,7 +107,7 @@ export function collisionMap(layout,standing,state){
       for(let i=0,j=xs.length-1;i<xs.length;j=i++)area+=xs[j]*ys[i]-ys[j]*xs[i];
       if(area<0)points=points.slice().reverse();
       const edges=points.map((a,i)=>segment(...a,...points[(i+1)%points.length],0,label));
-      insert({edges,label},min(...xs),min(...ys),max(...xs),max(...ys));
+      insert({edges,label,hop:hopHeights[label]??Infinity},min(...xs),min(...ys),max(...xs),max(...ys));
     },
     box(x,y,w,d,yaw=0,label){
       const c=cos(yaw)*.5,s=sin(yaw)*.5;
@@ -135,6 +143,10 @@ export function collisionMap(layout,standing,state){
     const bucket=cells.get(floor(x/4)+floor(y/4)*128);
     if(bucket)for(const s of bucket){
       if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(ignoreTrees&&s.tree)||(!driver&&s.label==='NoParking'))continue;
+      // Flexible marker posts give way under the tires. Solid bridge posts,
+      // bridge rails and mountain guardrails still stop all traffic.
+      if(driver&&(s.label==='Road_Reflector'||s.label==='Road_Flag'))continue;
+      if(player&&(state.air??0)>=(s.tree?.cut?hopHeights.Stump:s.hop))continue;
       if(s.edges)polygonContact(hit,x,y,r,s);
       else lineContact(hit,x,y,r,s);
     }
@@ -171,8 +183,33 @@ export function collisionMap(layout,standing,state){
   }
   const truckAccess=(x,y)=>clearPath(state.truck,{x,y},foot);
   const obstructed=(a,b)=>!clearPath(a,b,.24);
+  let lastSafe={x:state.x,y:state.y};
+  function safeLanding(x,y){
+    const wasAir=state.air;
+    state.air=0;
+    const blocked=x<1||y<1||x>width-1||y>height-1||!!contact(x,y,foot,false,true);
+    state.air=wasAir;
+    return !blocked;
+  }
+  function recoverPlayer(){
+    if(safeLanding(state.x,state.y)){
+      lastSafe={x:state.x,y:state.y};return false;
+    }
+    // A low prop can be crossed during the jump arc.  If the player lands in
+    // it, look for the nearest legal ground before falling back to the last
+    // known safe position.  This prevents a later collision from trapping the
+    // player in a stump or cobble.
+    for(let radius=.24;radius<=2.2;radius+=.24){
+      for(let k=0;k<16;k++){
+        const a=k*Math.PI/8,x=state.x+Math.cos(a)*radius,y=state.y+Math.sin(a)*radius;
+        if(safeLanding(x,y)){state.x=x;state.y=y;lastSafe={x,y};return true;}
+      }
+    }
+    state.x=lastSafe.x;state.y=lastSafe.y;return true;
+  }
   function walk(actor,amount,yaw){
     const player=actor===state,r=player?foot:.49;
+    if(player&&(state.air??0)<.04)recoverPlayer();
     const n=max(1,ceil(abs(amount)/step)),dx=amount*cos(yaw)/n,dy=amount*sin(yaw)/n;
     for(let j=0;j<n;j++){
       let x=max(1,min(width-1,actor.x+dx)),y=max(1,min(height-1,actor.y+dy));
@@ -181,8 +218,21 @@ export function collisionMap(layout,standing,state){
         if(!h)break;
         x+=h.nx*(h.depth+.0001);y+=h.ny*(h.depth+.0001);
       }
-      if(contact(x,y,r,false,player)||x<1||x>width-1||y<1||y>height-1)break;
+      if(contact(x,y,r,false,player)||x<1||x>width-1||y<1||y>height-1){
+        // Resolve a diagonal into the longer free axis.  It gives the player
+        // a predictable wall slide at bridge mouths and shop corners instead
+        // of stopping them on an almost invisible contact.
+        const tryAxis=(ax,ay)=>{
+          const qx=max(1,min(width-1,actor.x+ax)),qy=max(1,min(height-1,actor.y+ay));
+          return !contact(qx,qy,r,false,player)&&{x:qx,y:qy};
+        };
+        const first=abs(dx)>=abs(dy)?tryAxis(dx,0):tryAxis(0,dy);
+        const second=first||(abs(dx)>=abs(dy)?tryAxis(0,dy):tryAxis(dx,0));
+        if(!second)break;
+        x=second.x;y=second.y;
+      }
       actor.x=x;actor.y=y;
+      if(player&&(state.air??0)<.04)lastSafe={x,y};
     }
   }
   function canDrive(x,y,yaw){
@@ -205,10 +255,22 @@ export function collisionMap(layout,standing,state){
       if(turn&&canDrive(car.x,car.y,car.yaw+turn/n))car.yaw+=turn/n;
       if(!amount)continue;
       const x=car.x+cos(car.yaw)*amount/n,y=car.y+sin(car.yaw)*amount/n;
-      if(!canDrive(x,y,car.yaw))return false;
+      if(!canDrive(x,y,car.yaw)){
+        // A shallow scrape against a bridge rail should straighten the
+        // vehicle. Check each rotation and translation, never jump a post.
+        const u=layout.nodes?.U;
+        if(!u||abs(car.x-u.x)>15||abs(car.y-u.y)>7||abs(sin(car.yaw))>.48)return false;
+        const straight=cos(car.yaw)<0?Math.PI:0;
+        const angle=Math.atan2(sin(straight-car.yaw),cos(straight-car.yaw));
+        const yaw=car.yaw+max(-.12,min(.12,angle));
+        const nx=car.x+cos(yaw)*amount/n;
+        if(!canDrive(car.x,car.y,yaw)||!canDrive(nx,car.y,yaw))return false;
+        car.yaw=yaw;car.x=nx;
+        continue;
+      }
       car.x=x;car.y=y;
     }
     return true;
   }
-  return {walk,drive,canStand,canDrive,truckAccess,obstructed,bearBlocked};
+  return {walk,drive,canStand,canDrive,truckAccess,obstructed,bearBlocked,recoverPlayer};
 }

@@ -65,8 +65,8 @@ export function freight(layout){
     if(!travel||!stops.length)return null;
     const next=stops.find(k=>k.at>=travel.at-6&&p.lastShop!==k.key)||stops.at(-1);
     const remaining=Math.max(0,next.at-travel.at);
-    if(remaining<13)return p.driving?{...next.pullout,label:next.door.name+' · 停稳下车'}:{...next.door,label:next.door.name+' · 到门口进店'};
-    return {...travel,remaining,label:'沿山路去'+next.door.name};
+    if(remaining<13)return p.driving?{...next.pullout,destination:next.door,label:next.door.name+' · 停稳下车'}:{...next.door,destination:next.door,label:next.door.name+' · 到门口进店'};
+    return {...travel,destination:next.door,remaining,label:'沿山路去'+next.door.name};
   }
   function walking(p){
     const travel=foot(p,10);

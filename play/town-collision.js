@@ -41,6 +41,15 @@ function storefronts(layout,add){
         for(const s of [-1,1])box(u+s*1.08,.236,.395,.073,'Shop_Shutter');
       }
     }
+    // Keep a clear approach of 8 m or more from the doorway. Only large
+    // fixtures project into the aisle. The small shelf props have no collider.
+    if(kind==="tools"||kind==="garage")box(mid,-11,kind==="garage"?3.5:4.45,1.65,"Shop_Counter");
+    if(kind==="denim")for(const u of [-2.54,0,2.54])box(mid+u,-9.66,.79,.6,"Shop_Display");
+    if(kind==="pets")box(mid,-11.2,12,1.55,"Shop_Kennels");
+    if(kind==="prize"){
+      box(mid,-8.68,1.69,1.45,"Shop_Drum");
+      box(mid,-11.2,3.9,1.7,"Shop_Counter");
+    }
     // The other three walls have inset windows. Include the projecting
     // ledges, keeping the spaces between them and all floor space open.
     for(const x of [x0,x1])if(door.x!==x){
@@ -74,7 +83,10 @@ function bridges(layout,add){
     }
     if(freight){
       const {x,post,length}=freight,y=freight.y+side*freight.rail;
-      add.box(x,y-side*.013,length-.17,.404,0,'Bridge_Freight_Rail');
+      // Keep the actual deck protected while leaving a generous funnel at
+      // both mouths.  The visual rail continues to the abutment, but a truck
+      // turning onto the bridge no longer catches an invisible squared end.
+      add.box(x,y-side*.013,length-3.25,.404,0,'Bridge_Freight_Rail');
       for(const s of [-1,1]){
         add.box(x+s*(post+.073),y-side*.028,.679,.627,0,'Bridge_Freight_Post');
         // Only the exposed side of each bearing obstructs a wading player.

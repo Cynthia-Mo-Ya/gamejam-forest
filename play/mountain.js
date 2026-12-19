@@ -20,7 +20,7 @@ export function elevation(x,y){
   const c=48+.085*(flatten(flatten(max(54,min(y,180)),68),148)-68);
   const d=66+.09*(144-flatten(flatten(max(61,min(y,180)),61),144));
   const turn=ramp(173,205,y);
-  let h=a*ramp(220,256,x)+(b-a)*blend(x-260,turn)
+  let h=a*ramp(220,256,x)+(b-a)*blend(x-260,ramp(137,169,y))
     +(c-b)*blend(x-320,1-ramp(27,60,y))+(d-c)*blend(x-380,turn);
   for(const p of pads){
     const dist=max(abs(x-p[0]),abs(y-p[1]));

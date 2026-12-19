@@ -101,14 +101,22 @@ export function logger(){
   rounded(g,colors.brass,0,2.12,.335,.075,.075,.026,.008);
 
   const clamp=v=>Math.max(0,Math.min(1,Number(v)||0));
-  g.userData.animate=(time=0,moving=0,driving=false)=>{
-    const speed=driving?0:clamp(moving),stride=Math.sin(time*(4.8+speed*7.2))*speed;
+  g.userData.animate=(time=0,moving=0,driving=false,air=0,running=false)=>{
+    const speed=driving?0:clamp(moving);
+    const stride=Math.sin(time*(4.8+speed*(running?10.2:7.2)))*speed*(running?1.26:1);
     const lift=Math.abs(stride)*.035;
     leftLeg.rotation.x=stride*.72;rightLeg.rotation.x=-stride*.72;
     leftArm.rotation.x=-stride*.66;rightArm.rotation.x=stride*.66;
     leftArm.rotation.z=-.075-stride*.08;rightArm.rotation.z=.075+stride*.08;
     leftLeg.position.y=.69+lift;rightLeg.position.y=.69+lift;
-    g.rotation.z=Math.sin(time*(4.8+speed*7.2))*speed*.018;
+    g.rotation.z=stride*.018;
+    g.rotation.x=running?.12:0;
+    if(air>.05){
+      leftLeg.rotation.x=-.85;rightLeg.rotation.x=.56;
+      leftArm.rotation.x=.72;rightArm.rotation.x=-.95;
+      leftArm.rotation.z=-.65;rightArm.rotation.z=.65;
+      leftLeg.position.y+=.12;
+    }
   };
   return g;
 }

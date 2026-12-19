@@ -21,13 +21,33 @@
       <path class="rg-muted" d="m16.5 9.4 5.2 5.2m0-5.2-5.2 5.2"/>
     </g>
   </svg></button>
-  <button class="rg-camera" type="button" aria-label="追逐时使用第一人称" aria-pressed="false" aria-keyshortcuts="C"><span>追逐 · 俯视</span></button>
+  <button class="rg-camera" type="button" aria-label="步行追逐时使用第一人称" aria-pressed="false" aria-keyshortcuts="C"><span>徒步追逐 · 俯视</span></button>
+  <button type="button" class="rg-help" aria-keyshortcuts="H" aria-label="打开操作手册">玩法</button>
   <div class="rg-stats"><span class="rg-coin">◎ 0</span><span class="rg-ticket">✦ 0</span><span class="rg-heart">♥♥♥</span></div></header>
-  <div class="rg-mission"><small>目的地</small><strong>探索林间</strong><em><svg aria-hidden="true" viewBox="0 0 18 18" width="15" height="15"><path d="M9 1 16 16 9 12 2 16Z" fill="currentColor"/></svg><span>—</span></em></div>
+  <div class="rg-mission"><small>第一趟</small><strong>去白桦林</strong>
+    <button class="rg-locate" aria-keyshortcuts="T" type="button"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M4 9a6 2 0 1 0 6 0M5 2l1 9m2 0 1-9M7 3V0"/></svg><span>按 T 看光柱</span></button>
+  </div>
   <div class="rg-alert"><div><b>林区警戒</b><span class="rg-alert-text">安静</span></div><i><u></u></i></div>
   <div class="rg-center"><div class="rg-cross"><i></i></div><div class="rg-toast"></div><div class="rg-hint"></div></div>
   <div class="rg-carry"><div class="rg-cargo"><span>木料 <em>完整度 —</em></span><b>0 / 0</b><i><u></u></i></div><div class="rg-gear"><span>工具 <b>剪刀</b></span><span>载具 <b>借用小卡车</b></span><span>噪声 <b>·</b></span></div></div>
-  <div class="rg-controls"><div class="rg-stick rg-move"><i></i></div><div class="rg-look" aria-label="转动视角"></div><div class="rg-actions"><button class="rg-strike" data-action="strike"><small>挥工具</small></button><button data-action="attack"><small>弹开</small></button><button data-action="act"><small>交互</small></button><button class="rg-drop" data-action="drop" hidden><small>放下</small></button><button data-action="reset"><small>回家</small></button></div></div>
+  <div class="rg-controls">
+    <div class="rg-stick rg-move"><i></i></div><div class="rg-look" aria-label="转动视角"></div>
+    <div class="rg-actions">
+      <button class="rg-strike" data-action="strike"><small>挥工具</small></button>
+      <button data-action="jump"><small>跳跃</small></button>
+      <button data-action="attack"><small>弹开</small></button>
+      <button data-action="board" hidden><small>上车</small></button>
+      <button data-action="wood" hidden><small>装车</small></button>
+      <button data-action="trade" hidden><small>交易</small></button>
+      <button data-action="drop" hidden><small>放下</small></button>
+      <button data-action="reset"><small>回家</small></button>
+    </div>
+  </div>
+  <dialog class="rg-manual" aria-labelledby="manual-title">
+    <header><div><small>响木谷　 /　林场手册</small><h2 id="manual-title">送出第一车木头</h2></div><button type="button" class="rg-resume">继续游戏</button></header>
+    <ol></ol>
+    <footer></footer>
+  </dialog>
 </div>
 <div class="rg-error" role="alert" hidden><p></p></div>
 <script type="module" src="./play/main.js"></script>

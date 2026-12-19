@@ -21,11 +21,11 @@ test("开局探林或空车都无熊，慢砍不触发警报，木材可放下�
   assert.ok(s.carrying);
   assert.ok(!s.alerted&&!s.chase&&!s.bears.some(b=>b.visible));
   sim.step(.05,{drop:true});assert.equal(s.drops.length,1);
-  sim.step(.05,{act:true});assert.equal(s.carrying.basePrice,10);
+  sim.step(.05,{wood:true});assert.equal(s.carrying.basePrice,10);
   sim.step(.05,{reset:true});
   wait(sim,.2);
   Object.assign(s,{x:s.truck.x,y:s.truck.y});
-  sim.step(.05,{act:true});wait(sim,4);
+  sim.step(.05,{board:true});wait(sim,4);
   assert.ok(s.driving&&!s.bears.some(b=>b.visible));
 });
 test("噪声满先吼叫再从远处接近，连续挨掌回家复活并清警报",()=>{
@@ -69,7 +69,7 @@ for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
     const {x,y}=layout.nodes[id];
     Object.assign(s.truck,{x,y,yaw:0});
     Object.assign(s,{x,y,alerted:true,cargo:[{basePrice:14,integrity:100}]});
-    sim.step(.05,{act:true});
+    sim.step(.05,{board:true});
     assert.ok(s.chase&&s.driving);
     const roads=freight(layout);
     let chaseTime=0,elapsed=0,close=0,off=0,hill=0;
@@ -89,8 +89,8 @@ for(const [id,bridge,name] of [["N","U","北货桥"],["J","S","南浅滩"]]){
       assert.equal(s.cargo.length,1,"偏离车道或撞墙掉货 @ "+s.x+","+s.y);
     }
     t.diagnostic("扑击 "+s.snorts+" 次，山路追逐 "+hill.toFixed(1)+"s，追车 "+chaseTime.toFixed(1)+"s，10m内 "+close.toFixed(1)+"s，到镇 "+elapsed.toFixed(1)+"s，离路 "+off.toFixed(1)+"s");
-    assert.ok(hill>24&&s.snorts>=3&&chaseTime>32&&close>chaseTime*.75&&elapsed<52&&!s.chase);
-    sim.step(.05,{act:true});assert.equal(s.coins,14);assert.ok(!s.alerted);
+    assert.ok(hill>18&&hill<23&&s.snorts>=3&&chaseTime>27&&close>chaseTime*.75&&elapsed<36&&!s.chase);
+    sim.step(.05,{trade:true});assert.equal(s.coins,14);assert.ok(!s.alerted);
   });
 }
 test("货桥两侧和浅滩边缘通车，中吊桥只允许徒步",()=>{
@@ -122,8 +122,8 @@ test("沿山腰公路按顺序停靠五家店，掉头弯不会把导航跳到�
   const {x,y}=layout.nodes.T;
   Object.assign(s,{x,y,driving:true,trips:1});
   Object.assign(s.truck,{x,y,yaw:-Math.PI/2});
-  function interact(){
-    wait(sim,.25);sim.step(.05,{act:true});wait(sim,.25);
+  function interact(key="board"){
+    wait(sim,.25);sim.step(.05,{[key]:true});wait(sim,.25);
   }
   for(const [i,key] of [..."LVYIZ"].entries()){
     const door=layout.nodes[key],bay=layout.nodes[String(i+1)];
@@ -154,7 +154,7 @@ test("沿山腰公路按顺序停靠五家店，掉头弯不会把导航跳到�
       approach(outside,.4);approach(front,.4);
     }
     approach(door,3);
-    interact();assert.equal(s.shop,key);s.shop="";
+    interact("trade");assert.equal(s.shop,key);s.shop="";
     approach(s.truck,2.8);
     interact();assert.ok(s.driving,key+" 未能重新上车");
   }

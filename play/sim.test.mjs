@@ -13,13 +13,13 @@ const layout = {
 test("砍三次树会扛起木头并只惊动一只熊", () => {
   const sim = createSim(layout);
   sim.state.x=27; sim.state.y=95;
-  for(let i=0;i<3;i++){sim.step(.12,{attack:true});sim.step(.12,{})}
+  for(let i=0;i<3;i++){sim.step(.12,{strike:true});sim.step(.12,{})}
   assert.equal(sim.state.carrying.basePrice, 10);
   assert.equal(sim.state.bears.filter(b=>b.chasing).length, 1);
 });
 test("交货会给金币与一次免费抽奖", () => {
   const sim = createSim(layout); sim.state.carrying={integrity:100,basePrice:10};
-  sim.state.x=154; sim.state.y=72; sim.step(.01,{act:true});
+  sim.state.x=154; sim.state.y=72; sim.step(.01,{trade:true});
   assert.equal(sim.state.coins,10); assert.equal(sim.state.tickets,1); assert.equal(sim.state.carrying,null);
 });
 test("步行能直接下河、减速涉水再上岸，桥面保持干燥", () => {
@@ -50,9 +50,9 @@ test("车辆只能走北货桥或南浅滩，不能从中吊桥和普通水面�
 });
 test("高价树更早惊熊，追逐时不能交货，曾惊熊且运货时开车触发追逐", () => {
   const sim=createSim(layout); sim.state.x=60; sim.state.y=50;
-  sim.step(.12,{attack:true}); sim.step(.12,{}); sim.step(.12,{attack:true});
+  sim.step(.12,{strike:true}); sim.step(.12,{}); sim.step(.12,{strike:true});
   assert.equal(sim.state.chase,true);
-  sim.state.carrying={integrity:100,basePrice:10}; sim.state.x=154; sim.state.y=72; sim.step(.01,{act:true});
+  sim.state.carrying={integrity:100,basePrice:10}; sim.state.x=154; sim.state.y=72; sim.step(.01,{trade:true});
   assert.equal(sim.state.carrying.basePrice,10);
   sim.state.chase=false; sim.state.bears[0].chasing=false; sim.state.bears[0].visible=false;
   sim.state.cargo.push(sim.state.carrying); sim.state.carrying=null; sim.state.driving=true;

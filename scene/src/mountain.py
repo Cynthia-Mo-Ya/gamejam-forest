@@ -23,7 +23,7 @@ def elevation(x,y):
     c=48+0.085*(flatten(max(54,min(y,180)),(68,148))-68)
     d=66+0.09*(144-flatten(max(61,min(y,180)),(61,144)))
     h=a*smooth(220,256,x)
-    for left, low, high, bend in [(260,a,b,smooth(173,205,y)),(320,b,c,1-smooth(27,60,y)),(380,c,d,smooth(173,205,y))]:
+    for left, low, high, bend in [(260,a,b,smooth(137,169,y)),(320,b,c,1-smooth(27,60,y)),(380,c,d,smooth(173,205,y))]:
         u=x-left
         t=smooth(12,48,u)*(1-bend)+smooth(-8,68,u)*bend
         h+=(high-low)*t

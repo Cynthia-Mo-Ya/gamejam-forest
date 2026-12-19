@@ -24,14 +24,14 @@ async function start(){
   function animate(now){
     const dt=Math.min(.06,(now-last)/1000);last=now;
     const c=hud.read();
-    if(started&&!openMarket()&&!document.hidden&&warning.hidden){
+    if(started&&!c.paused&&!openMarket()&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving;
       s.firstPersonChase=c.firstPersonChase;
       sim.step(dt,c);
       const distance=Math.hypot(s.x-x,s.y-y);
       // Ignore entering/exiting the vehicle, respawns and other teleports.
-      const movement=driving===s.driving&&!c.reset&&distance<=dt*(driving?16:5.1)+.01?distance:0;
-      audio.update(s,c,dt,movement);
+      const movement=driving===s.driving&&!c.reset&&distance<=dt*(driving?16:8.1)+.01?distance:0;
+      audio.update(s,c,dt,s.air>0?0:movement);
       openMarket();hud.update(s);draw(dt,c,now/1000);
     }
     requestAnimationFrame(animate);

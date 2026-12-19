@@ -190,7 +190,7 @@ def main():
     assert data["example_routes"]["南滩到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
     assert all(y == 72 for _, y in edges["QM"]["path"]), "东林口至中吊桥必须直走"
     assert edges["NU"]["path"][-1] == [194.0, 51.0] and edges["JS"]["path"][-1] == [185.0, 101.0], "桥头必须摆直"
-    assert max(y for _, y in edges["FT"]["path"]) == 210.0, "FT 回头弯未经过南侧山坳"
+    assert max(y for _, y in edges["FT"]["path"]) == 174.0 and edges["FT"]["width"]==14 and 239<edges["FT"]["m"]<241, "FT 回头弯未经过南侧山坳"
     assert max(y for _, y in edges["23"]["path"]) == 210.0 and edges["23"]["path"][-1] == [410.0, 210.0], "2至3回头弯方向异常"
     assert edges["T1"]["path"][-1] == [380.0, 68.0] and min(y for _, y in edges["T1"]["path"]) == 24.0, "T至1上行回头弯异常"
 

@@ -6,7 +6,9 @@ import {smooth,surface} from './travel.js';
 import {dressBuildings} from './carpentry.js';
 import {weighStation} from './mill.js';
 import {batchRigid} from './batch.js';
-import {driverView} from './cab.js';
+import {destinationLight} from './beacon.js';
+import {dressShops} from './interiors.js';
+import {createRoadshow} from './roadshow.js';
 import {guardian} from './bears.js';
 import {plantForest} from './forest.js';
 import {sunlitValley} from './valley.js';
@@ -19,18 +21,8 @@ function block(g,color,x,y,z,w,h,d) {
   const mesh=new T.Mesh(new RoundedBoxGeometry(w,h,d,2,.22*Math.min(w,h,d)),new T.MeshLambertMaterial({color}));
   mesh.position.set(x,y,z);g.add(mesh);return mesh;
 }
-function label(text,primary) {
-  const c=document.createElement('canvas'); c.width=384;c.height=96;
-  const ctx=c.getContext('2d');ctx.beginPath();if(ctx.roundRect)ctx.roundRect(6,6,372,84,20);else ctx.rect(6,6,372,84);
-  ctx.fillStyle=primary?'#f6af36':'#123c36eb';ctx.fill();
-  ctx.fillStyle=primary?'#1e3028':'#fff4db';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='bold 46px "Microsoft YaHei",sans-serif';ctx.fillText(text,192,48);
-  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
-  const m=new T.Sprite(new T.SpriteMaterial({map:tex,depthWrite:false,transparent:true}));
-  m.scale.set(4.5,1.125,1);return m;
-}
 export function makeWorld(canvas,layout,model,s){
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,280);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.06,620);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
   const resize=()=>{
@@ -45,7 +37,9 @@ export function makeWorld(canvas,layout,model,s){
   model.traverse(o=>{names[o.name]=o;
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
-  const cab=driverView(camera);
+  const lightTarget=destinationLight(scene,g);
+  const updateInteriors=dressShops(scene,layout,g);
+  const roadshow=createRoadshow(scene,layout,g);
   const logs=new Map();
   function log(kind='pine'){
     if(!logs.has(kind))logs.set(kind,cutLog(kind));
@@ -80,9 +74,6 @@ export function makeWorld(canvas,layout,model,s){
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
   const bees=s.bees.map(b=>names['Bees_'+String(b.index).padStart(3,'0')]);
   const beeHome=bees.map(o=>o.position.clone());
-  const coinMat=new T.MeshBasicMaterial({color:0xffcf4d});
-  const ring=new T.Mesh(new T.RingGeometry(.69,.74,48),coinMat);ring.rotation.x=-PI/2;scene.add(ring);
-  const arrow=new T.Mesh(new T.ConeGeometry(.24,.43,5),coinMat);arrow.rotation.z=PI;scene.add(arrow);
   const shadows=[];
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
@@ -93,8 +84,7 @@ export function makeWorld(canvas,layout,model,s){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
   }
-  const cartLabel=label('我的车',true);cartLabel.scale.set(1.78,.45,1);scene.add(cartLabel);
-  let cart,partner,oldTool,oldRide,oldPet,phase=0,bag=[],spare=[],far=0;
+  let cart,partner,oldTool,oldRide,oldPet,phase=0,bag=[],spare=[],far=0,lookUp=0;
 
   const trunks=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
@@ -112,19 +102,14 @@ export function makeWorld(canvas,layout,model,s){
     }
     if(oldPet!==s.pet){oldPet=s.pet;if(partner)scene.remove(partner);partner=s.pet?pet(s.pet):null;if(partner)scene.add(partner)}
     const speed=hypot(controls.forward||0,controls.right||0),bob=sin(phase)*Math.min(1,speed);
-    phase+=dt*10*speed;
+    phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
-    const highlight=s.target??layout.nodes.E;
-    spawn(ring,highlight.x,highlight.y,.10);spawn(arrow,highlight.x,highlight.y,2.7+.18*sin(3*t));
-    const range=hypot(s.x-highlight.x,s.y-highlight.y);
-    arrow.visible=range<34&&range>2.45;ring.visible=range<23&&range>1.8;
+    lightTarget(s,t);
+    roadshow.update(s,dt);
     spawn(cart,truck.x,truck.y,-.035);
     if(s.driving)cart.userData.roll?.(truck.speed*dt);
     const roadPitch=Math.atan2(g(truck.x+cos(truck.yaw),truck.y+sin(truck.yaw))-g(truck.x-cos(truck.yaw),truck.y-sin(truck.yaw)),2);
     cart.rotation.set(0,-truck.yaw,roadPitch,'YXZ');spawn(shadows[1],truck.x,truck.y,.065);
-    const toTruck=hypot(truck.x-s.x,truck.y-s.y);
-    cartLabel.visible=!s.driving&&toTruck<32&&toTruck>3;
-    spawn(cartLabel,truck.x,truck.y,2.74);
     const bed=cart.userData.bed||[-.6,.9,0];
     const rack=(pool,parent,index,kind)=>{
       if(!pool[index]||pool[index].userData.kind!==kind){
@@ -192,21 +177,19 @@ export function makeWorld(canvas,layout,model,s){
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
       partner.rotation.y=PI/2-s.yaw;
     }
-    // Calm exploration remains first-person. A bear chase opens a trailing
-    // view unless the player chooses the cockpit-only chase setting.
+    // Driving always keeps the load and both verges in sight.
     const striking=s.strikeYaw!==null&&s.swing>0;
-    const autoChase=Boolean(s.chase&&!s.firstPersonChase);
+    const autoChase=Boolean(s.driving||(s.chase&&!s.firstPersonChase));
     const third=s.repelTime>0||autoChase;
-    const cockpit=s.driving&&oldRide>=5;
     const reveal=autoChase?1:third?smooth(s.repelTime/.31)*smooth((.72-s.repelTime)/.17):0;
     cart.visible=!s.driving||reveal>.4;
-    cab(cockpit&&reveal<.1,truck,dt);
+
     far=reveal;
     if(far<.004)far=0;
-    const z=g(s.x,s.y),dx=s.x-96,dz=s.y-64;
+    const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
     people.visible=far>.23&&(!s.driving||oldRide<5);
     people.position.set(dx,z+.024+Math.abs(bob)*.036,dz);people.rotation.y=PI/2-(striking?s.strikeYaw:s.yaw);
-    people.userData.animate(t,speed,s.driving);
+    people.userData.animate(t,speed,s.driving,s.air,s.running);
     if(s.driving){
       const seat=cart.userData.seat||[0,.9,0];
       people.position.set(...seat);cart.localToWorld(people.position);people.position.y-=.64;
@@ -237,12 +220,23 @@ export function makeWorld(canvas,layout,model,s){
     base.children[0].userData.swing?.(swing);
     base.visible=!third&&!s.carrying&&!s.driving;
     base.position.set(Math.min(.49,camera.aspect*.337)-.255*swing,-.343+.126*swing+bob*.016,-.684-.16*swing);
-    base.rotation.set(-.39-swing*.87,.08,.19+swing*.87);
-    const back=far*(s.driving?(autoChase?12.6:7.3):4.7),lift=far*(s.driving?(autoChase?7.2:3.6):3.15);
-    const eye=z+(cockpit?1.96:1.68)+(s.driving?0:bob*.033);
+    base.rotation.set(-.39-swing*.87-.14*s.air,.08,.19+swing*.87);
+    if(s.running){base.position.x+=.043*bob;base.position.y-=.045; base.rotation.z+=.11*bob}
+    if(s.air)base.position.y-=.007*s.vertical;
+    const back=far*(s.driving?12.6:4.7),lift=far*(s.driving?7.2:3.15);
+    const eye=z+(s.driving?1.96:1.68+bob*(s.running?.061:.033));
     const pitch=(s.pitch||0)+(s.driving?roadPitch*.53-.09:0);
     camera.position.set(dx-back*c,eye+lift,dz-back*v);
+    if(s.driving){
+      // Raise the boom when the player backs up a slope.
+      camera.position.y=Math.max(camera.position.y,g(s.x-back*c,s.y-back*v)+4.5);
+    }
     aim.set(dx+c*4,eye+Math.tan(pitch)*4*(1-far)-far,dz+v*4);
+    // Open the horizon a little while looking for a distant column. Do
+    // not turn toward it: steering and route choice stay with the player.
+    const checking=s.driving&&s.beacon&&hypot(s.beacon.x-s.x,s.beacon.y-s.y)>30;
+    lookUp+=((checking?1:0)-lookUp)*(1-Math.exp(-dt*7));
+    aim.y+=4.1*lookUp;
     camera.lookAt(aim);
     if(far>.01){
       // Fade nearby trees out of the tilted tracking camera's sight line.
@@ -255,11 +249,12 @@ export function makeWorld(canvas,layout,model,s){
     if(preview){
       camera.position.set(34-96,g(34,88)+1.55,88-64);
       camera.lookAt(37.2-96,1.5,83-64);
-      cartLabel.visible=base.visible=arrow.visible=ring.visible=false;
+      base.visible=false;
       light(camera,{x:35,y:89,yaw:-.84});
     }else light(camera,s,t);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
     updateBuildings(camera);
+    updateInteriors(camera);
     updateRoadside(camera);
     prepareForest(camera);
     renderer.render(scene,camera);

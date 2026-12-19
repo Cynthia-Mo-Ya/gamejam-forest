@@ -13,12 +13,37 @@ export function createHud(canvas, onSound) {
   const refs = {
     enter: load.querySelector("button"), loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), ticket: top.querySelector(".rg-ticket"), heart: top.querySelector(".rg-heart"),
-    title: mission.querySelector("strong"), direction: mission.querySelector("em svg"), distance: mission.querySelector("em span"), toast: center.querySelector(".rg-toast"),
+    title: mission.querySelector("strong"), stage: mission.querySelector("small"), locate: mission.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"),
     hint: center.querySelector(".rg-hint"), cargo: carry.querySelector(".rg-cargo b"), cargoFill: carry.querySelector(".rg-cargo u"),
-    gear: carry.querySelectorAll(".rg-gear b"), cargoNote: carry.querySelector(".rg-cargo em"), action: controls.querySelector('[data-action="act"] small'), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"), drop: controls.querySelector('[data-action="drop"]'),
+    gear: carry.querySelectorAll(".rg-gear b"), cargoNote: carry.querySelector(".rg-cargo em"), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"), drop: controls.querySelector('[data-action="drop"]'),
   };
-  const result = { forward: 0, right: 0, turn: 0, pitch: 0, act: false, attack: false, strike: false, drop: false, reset: false };
+  const result = { forward: 0, right: 0, turn: 0, pitch: 0, run:false };
   const held = new Set();
+  const keys={KeyF:"strike",KeyG:"drop",KeyE:"wood",KeyV:"board",KeyB:"trade",KeyQ:"attack",KeyR:"reset",KeyT:"locate",Space:"jump"};
+  const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
+  const help=top.querySelector(".rg-help"),manual=root.querySelector(".rg-manual");
+  const lessons=[
+    ["出门砍树",touch?"左摇杆推到底跑，右手滑动转向。靠近树干，点三次「挥工具」。":"WASD 移动，拖鼠标转身。按住 Shift 跑，空格跳。靠近树干，左键或 F 挥三下。"],
+    ["避熊装车",touch?"警戒条快满时停手。熊脚下亮红圈时点「反击」。树倒自动扛木，回到车旁点「装车」。":"警戒条快满时停手。红圈亮时按 F 反击，Q 弹熊。树倒自动扛木，E 装车或捡木，G 放下。"],
+    ["过河上山",touch?"点「上车」，左摇杆开车。走北桥或南浅滩，过河找上山路牌。中吊桥只能走人。":"V 上下车，W 加速，S 倒车，A / D 转向。北桥、南浅滩能通车，中吊桥只通人。过河看上山路牌。"],
+    ["收木换钱",touch?"在红顶木棚前的圆台点「交货」。继续上山，停稳下车，到店门口点「进店」。":"开到红顶木棚前的圆台，按 B 交货。沿山路继续逛店，停稳下车，到店门按 B 选购。R 回家。"]
+  ];
+  for(const [title,desc] of lessons){
+    const row=document.createElement("li"),head=document.createElement("b"),body=document.createElement("p");
+    head.textContent=title;body.textContent=desc;row.append(head,body);manual.querySelector("ol").append(row);
+  }
+  const steps=[...manual.querySelectorAll("li")];
+  manual.querySelector("footer").textContent=(touch?"点左上角「看光柱」":"按 T 看光柱，H 打开手册")+"　·　蓝色光柱只标目的地，持续 7 秒。";
+  help.textContent=touch?"玩法":"H  玩法";
+  help.onclick=()=>{
+    if(!live||document.querySelector(".trader.active"))return;
+    if(manual.open){manual.close();return}
+    held.clear();stickId=lookId=null;resetStick();manual.showModal();
+  };
+  manual.querySelector(".rg-resume").onclick=()=>manual.close();
+  manual.addEventListener("close",()=>{help.blur();canvas.focus()});
+  refs.locate.onclick=()=>{pulse("locate");refs.locate.blur()};
+  refs.locate.querySelector("span").textContent=touch?"看光柱":"T  看光柱";
   let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
   let stick = { x: 0, y: 0 };
 
@@ -26,13 +51,13 @@ export function createHud(canvas, onSound) {
   const sound = top.querySelector(".rg-sound");
   const camera = top.querySelector(".rg-camera");
   result.firstPersonChase=false;
-  camera.title="切换追逐视角"+(touch?"":"（C）");
+  camera.title="切换步行追逐视角"+(touch?"":"（C）");
   camera.addEventListener("click",event=>{
-    if(!live||document.querySelector(".trader.active"))return;
+    if(!live||camera.hidden||document.querySelector(".trader.active"))return;
     if(event.detail)camera.blur();
     result.firstPersonChase=!result.firstPersonChase;
     camera.setAttribute("aria-pressed",String(result.firstPersonChase));
-    camera.firstElementChild.textContent=result.firstPersonChase?"追逐 · 第一人称":"追逐 · 俯视";
+    camera.firstElementChild.textContent=result.firstPersonChase?"徒步追逐 · 主视角":"徒步追逐 · 俯视";
   });
   let enabled = true;
   const showSound = () => {
@@ -51,12 +76,12 @@ export function createHud(canvas, onSound) {
     toggleSound();
   });
   // With a thumb holding the joystick, a second touch gets no native click.
-  for(const button of [sound,camera])button.addEventListener("pointerup", event => {
+  for(const button of [sound,camera,help,refs.locate])button.addEventListener("pointerup", event => {
     if (event.pointerType !== "touch" || event.isPrimary) return;
-    if (document.elementFromPoint(event.clientX, event.clientY) === button) button.click();
+    if (button.contains(document.elementFromPoint(event.clientX, event.clientY))) button.click();
   });
 
-  const pulse = action => { if (live) result[action] = true; };
+  const pulse = action => { if (live&&!manual.open) result[action] = true; };
   const resetStick = () => { stick = { x: 0, y: 0 }; refs.stickCap.style.transform = "translate(-50%, -50%)"; };
   const setStick = event => {
     const box = refs.stick.getBoundingClientRect();
@@ -68,21 +93,19 @@ export function createHud(canvas, onSound) {
 
   window.addEventListener("blur",()=>{held.clear();stickId=lookId=null;resetStick()});
   window.addEventListener("keydown", event => {
-    if (!live||document.querySelector(".trader.active"))return;
-    if (event.code === "KeyM" || event.code === "KeyC") {
-      if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) (event.code==="KeyM"?toggleSound():camera.click());
+    if (!live||document.querySelector(".trader.active")||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    if(event.code==="KeyH"){
+      if(!event.repeat)help.click();
       return;
     }
-    if ((event.target === sound || event.target === camera) && (event.code === "Space" || event.key === "Enter")) {
-      if (event.repeat) event.preventDefault();
+    if(manual.open)return;
+    if (event.code==="KeyM"||event.code==="KeyC"){
+      if(!event.repeat)(event.code==="KeyM"?toggleSound():camera.click());
       return;
     }
-    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
-    if (event.code === "KeyE") pulse("act");
-    if (event.code === "Space") pulse("attack");
-    if (event.code === "KeyF") pulse("strike");
-    if (event.code === "KeyG") pulse("drop");
-    if (event.code === "KeyR") pulse("reset");
+    if(event.code==="Space"||event.code.startsWith("Arrow"))event.preventDefault();
+    const action=keys[event.code];
+    if(action&&(!event.repeat||action==="strike"))pulse(action);
     held.add(event.code);
   });
   window.addEventListener("keyup", event => held.delete(event.code));
@@ -119,7 +142,11 @@ export function createHud(canvas, onSound) {
       const right = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0) + stick.x;
       result.forward = clamp(forward, -1, 1); result.right = clamp(right, -1, 1);
       result.turn += ((held.has("ArrowRight") ? 1 : 0) - (held.has("ArrowLeft") ? 1 : 0)) * .045;
-      const copy = { ...result }; result.turn = 0; result.pitch = 0; result.act = result.attack = result.strike = result.drop = result.reset = false; return copy;
+      result.run=held.has("ShiftLeft")||held.has("ShiftRight")||Math.hypot(stick.x,stick.y)>.85;
+      const copy={...result,paused:manual.open};
+      result.turn=result.pitch=0;
+      for(const action of Object.values(keys))result[action]=false;
+      return copy;
     },
     update(state = {}) {
       refs.coin.textContent = `◎ ${Math.max(0, state.coins || 0)}`; refs.ticket.textContent = `✦ ${Math.max(0, state.tickets || 0)}`;
@@ -131,22 +158,41 @@ export function createHud(canvas, onSound) {
       refs.gear[2].parentNode.firstChild.textContent=state.driving?"时速":"噪声";
       refs.gear[2].textContent=state.driving?Math.round(Math.abs(state.truck.speed)*3.6)+" km/h":Math.round(state.noise*100)+"%";
       const integrity = state.carrying ? state.carrying.integrity : cargo ? Math.round(state.cargo.reduce((sum, log) => sum + (log.integrity ?? 100), 0) / cargo) : 0; refs.cargoNote.textContent = (cargo||state.carrying) ? `完整度 ${integrity}%` : "完整度 —";
-      refs.action.textContent = state.action || "交互";
+      for(const name of ["board","wood","trade"]){
+        const label=state[name+"Action"];
+        actions[name].hidden=!label;
+        if(label)actions[name].firstElementChild.textContent=label;
+      }
+      actions.jump.hidden=state.driving;
+      actions.strike.hidden=state.driving&&!state.chase;
+      actions.attack.hidden=state.driving&&!state.chase;
+      camera.hidden=state.driving;
+      refs.stick.classList.toggle("running",state.running);
+      root.classList.toggle("driving",state.driving);
       refs.drop.hidden = !(state.carrying && !state.driving);
       top.querySelector("i").textContent=1+(state.trips||0);
       controls.querySelector('[data-action="strike"] small').textContent=state.chase?"反击":"挥工具";
       controls.querySelector('[data-action="attack"] small').textContent = ["弹开","弹开","夹击","回旋","臭气"][state.jeans||0];
       refs.title.textContent = state.target?.label || (state.driving ? "满载运送中" : "探索林间");
-      refs.distance.parentElement.hidden=!state.target;
-      if(state.target){
-        const dx=state.target.x-state.x, dy=state.target.y-state.y;
-        const distance=Math.hypot(dx,dy);
-        refs.distance.textContent=Math.round(state.target.remaining??distance)+" 米";
-        refs.direction.style.visibility=distance<1.5?"hidden":"visible";
-        refs.direction.style.transform="rotate("+(Math.atan2(dy,dx)-state.yaw)+"rad)";
+      const stage=state.target?.stage||1;
+      refs.stage.textContent=state.trips||stage>4?"目的地":"首趟任务　"+stage+" / 4";
+      refs.locate.classList.toggle("active",!!state.beacon);
+      refs.locate.querySelector("span").textContent=state.beacon?"光柱 "+Math.ceil(state.beacon.time)+" 秒":touch?"看光柱":"T  看光柱";
+      let hint=state.hint||"H 查看玩法";
+      if(touch)hint=hint.replace("WASD 移动 · 拖动鼠标转身 · Shift 跑 · 空格跳","左摇杆推满跑 · 右滑转身 · 点跳跃")
+        .replace("W 加速 · S 倒车 · A / D 转向","左摇杆控制前进、倒车和转向")
+        .replace("S 倒车 · A / D 调整车头","摇杆向后倒车 · 左右调整车头")
+        .replace("Shift 跑开","推满摇杆跑开").replace("空格跳过","点跳跃越过")
+        .replace("按 F 挥三下","点三次挥工具").replace("左键或 F 砍树","点挥工具砍树")
+        .replace("F 工具反击","点反击").replace("Q 牛仔招式","点牛仔招式").replace("Q 弹开","点弹开")
+        .replace("按 F","点反击").replace("点反击 反击","点反击").replace(/(?:按 )?[EFGVBR] /g,"点").replace("W 起步","推摇杆起步")
+        .replace("按点","点").replace("点到店选购","到店点进店");
+      refs.hint.textContent=hint;
+      // A touch player can pause and read the same contextual steps.
+      const progress=state.trips?5:stage;
+      for(const [i,item] of steps.entries()){
+        item.classList.toggle("current",i===progress-1);
       }
-      const hint=state.hint||"WASD 移动 · 鼠标拖拽转向 · E 交互";
-      refs.hint.textContent=touch?hint.replace(/左键或 F |按 F |F /g,state.chase?"点「反击」":"点「挥工具」").replace(/空格/g,"点").replace(/按 E |E /g,"点").replace("G ","点").replace("R ","点"):hint;
       const danger = Number.isFinite(state.danger) ? state.danger : Infinity;
       const windup = Math.max(0, state.windup || 0);
       const alarm = state.chase ? clamp(1 - danger / 42, .38, 1) : clamp(state.noise ?? 0, 0, 1);
