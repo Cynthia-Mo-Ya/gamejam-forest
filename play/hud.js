@@ -1,30 +1,15 @@
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
-const el = (tag, cls, text = "") => {
-  const node = document.createElement(tag);
-  node.className = cls;
-  node.textContent = text;
-  return node;
-};
 
-export function createHud(canvas, layout) {
-  const root = el("div", "rg-hud is-loading");
-  const load = el("div", "rg-load");
-  load.innerHTML = `<div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">TIMBER VALLEY</p><h1>响木谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div><button class="rg-enter" type="button" disabled>准备中</button>`;
-  const top = el("header", "rg-top");
-  top.innerHTML = `<div class="rg-brand"><b>响木谷</b><span>护林日 · 第 <i>1</i> 趟</span></div><div class="rg-stats"><span class="rg-coin">◎ 0</span><span class="rg-ticket">✦ 0</span><span class="rg-heart">♥♥♥</span></div>`;
-  const mission = el("div", "rg-mission");
-  mission.innerHTML = `<small>当前去向</small><strong>探索林间</strong><em>—</em>`;
-  const mini = el("canvas", "rg-mini");
-  mini.width=360; mini.height=240;
-  const center = el("div", "rg-center");
-  center.innerHTML = `<div class="rg-cross"><i></i></div><div class="rg-toast"></div><div class="rg-hint"></div>`;
-  const carry = el("div", "rg-carry");
-  carry.innerHTML = `<div class="rg-cargo"><span>木料 <em>完整度 —</em></span><b>0 / 0</b><i><u></u></i></div><div class="rg-gear"><span>工具 <b>剪刀</b></span><span>载具 <b>借用小卡车</b></span><span>噪声 <b>·</b></span></div>`;
-  const controls = el("div", "rg-controls");
-  controls.innerHTML = `<div class="rg-stick rg-move"><i></i></div><div class="rg-look"></div><div class="rg-actions"><button data-action="attack"><b>Space</b><small>弹开</small></button><button data-action="act"><b>E</b><small>交互</small></button><button data-action="reset"><b>R</b><small>回家</small></button></div>`;
-  root.append(load, top, mission, mini, center, carry, controls);
-  document.body.append(root);
-
+export function createHud(canvas, layout, onSound) {
+  const root = document.querySelector(".rg-hud");
+  const touch = matchMedia("(pointer:coarse)").matches;
+  const load = root.querySelector(".rg-load");
+  const top = root.querySelector(".rg-top");
+  const mission = root.querySelector(".rg-mission");
+  const mini = root.querySelector(".rg-mini");
+  const center = root.querySelector(".rg-center");
+  const carry = root.querySelector(".rg-carry");
+  const controls = root.querySelector(".rg-controls");
   const refs = {
     enter: load.querySelector("button"), loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), ticket: top.querySelector(".rg-ticket"), heart: top.querySelector(".rg-heart"),
@@ -36,6 +21,30 @@ export function createHud(canvas, layout) {
   const held = new Set();
   let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null;
   let stick = { x: 0, y: 0 };
+
+  // Keep sound outside the gesture layer and its action-button dispatcher.
+  const sound = top.querySelector(".rg-sound");
+  let enabled = true;
+  const showSound = () => {
+    sound.setAttribute("aria-pressed", String(enabled));
+    sound.title = (enabled ? "静音" : "恢复声音") + (touch ? "" : "（M）");
+  };
+  showSound();
+  const toggleSound = () => {
+    enabled = !enabled;
+    showSound();
+    onSound?.(enabled);
+  };
+  sound.addEventListener("click", event => {
+    if (!live || document.querySelector(".trader.active")) return;
+    if (event.detail) sound.blur();
+    toggleSound();
+  });
+  // With a thumb holding the joystick, a second touch gets no native click.
+  sound.addEventListener("pointerup", event => {
+    if (event.pointerType !== "touch" || event.isPrimary) return;
+    if (document.elementFromPoint(event.clientX, event.clientY) === sound) sound.click();
+  });
 
   const pulse = action => { if (live) result[action] = true; };
   const resetStick = () => { stick = { x: 0, y: 0 }; refs.stickCap.style.transform = "translate(-50%, -50%)"; };
@@ -49,7 +58,15 @@ export function createHud(canvas, layout) {
 
   window.addEventListener("blur",()=>{held.clear();stickId=lookId=null;resetStick()});
   window.addEventListener("keydown", event => {
-    if (!live||document.querySelector("dialog[open]"))return;
+    if (!live||document.querySelector(".trader.active"))return;
+    if (event.code === "KeyM") {
+      if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) toggleSound();
+      return;
+    }
+    if (event.target === sound && (event.code === "Space" || event.key === "Enter")) {
+      if (event.repeat) event.preventDefault();
+      return;
+    }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
     if (event.code === "KeyE") pulse("act");
     if (event.code === "Space") pulse("attack");
@@ -79,7 +96,8 @@ export function createHud(canvas, layout) {
   controls.querySelectorAll("button").forEach(button => button.addEventListener("pointerdown", event => { event.preventDefault(); pulse(button.dataset.action); }));
   refs.enter.addEventListener("click", () => { if (refs.enter.disabled) return; live = true; root.classList.remove("is-loading"); root.classList.add("is-live"); });
 
-  refs.stick.addEventListener('pointercancel',resetStick);
+  refs.stick.addEventListener('pointercancel',()=>{stickId=null;resetStick()});
+  window.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=null});
   const map = mini.getContext("2d");
   const point = (x, y) => { const scale = mini.width / (layout.width || 192); return [x * scale, (mini.height - (layout.height || 128) * scale) / 2 + y * scale]; };
   const paintMap = state => {
@@ -122,8 +140,9 @@ export function createHud(canvas, layout) {
       top.querySelector("i").textContent=1+(state.trips||0);
       controls.querySelector('[data-action="attack"] small').textContent = ["弹开","弹开","夹击","回旋","臭气"][state.jeans||0];
       refs.title.textContent = state.target?.label || (state.driving ? "满载运送中" : "探索林间");
-      if (state.target) refs.distance.textContent = `${Math.round(Math.hypot(state.target.x - (state.x || 0), state.target.y - (state.y || 0)))} m`;
-      refs.hint.textContent = state.hint || (state.chase ? "熊正在靠近，按 Space 弹开！" : "WASD 移动 · 鼠标拖拽转向 · E 交互");
+      if (state.target) refs.distance.textContent = `${Math.round(Math.hypot(state.target.x - (state.x || 0), state.target.y - (state.y || 0)))} 米`;
+      const hint=state.hint || "沿路去白桦林";
+      refs.hint.textContent = touch ? hint.replace(/按 E |E /g, "点").replace("按空格弹开","点弹开").replace("空格弹熊","点弹开驱熊").replace("R 回木屋","点回家") : hint;
       if(!state.toast)refs.toast.dataset.value="";
       if (state.toast && state.toast !== refs.toast.dataset.value) { refs.toast.dataset.value = state.toast; refs.toast.textContent = state.toast; toastUntil = performance.now() + 2200; }
       refs.toast.classList.toggle("show", performance.now() < toastUntil); root.classList.toggle("is-chase", Boolean(state.chase)); root.classList.toggle("is-swing", (state.swing || 0) > 0); paintMap(state);

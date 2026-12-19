@@ -1,53 +1,57 @@
-import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {makeWorld} from './world.js';
+import {loadAssets} from './assets.js';
+import {makeWorld,surface} from './world.js';
+import {riverStones} from './riverbed.js';
+import {buriedTrees} from './cliffs.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
 import {createMarket} from './market.js';
+import {createAudio} from './audio.js';
 const canvas=document.querySelector('#view');
-let audio;
-function sound(bear=false){
-  if(!audio)return;
-  const time=audio.currentTime;
-  for(let i=0;i<(bear?4:2);i++){
-    const o=audio.createOscillator(),g=audio.createGain();
-    o.type=bear?'sawtooth':'triangle';
-    const at=time+i*.028,d=bear?.95:.13;
-    o.frequency.setValueAtTime(bear?68+i*8:220+i*300,at);
-    o.frequency.exponentialRampToValueAtTime(bear?118+i*5:89,at+d*.22);
-    o.frequency.exponentialRampToValueAtTime(bear?37+i:61,at+d);
-    g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(bear?.048:.21,at+.012);
-    g.gain.exponentialRampToValueAtTime(.0001,at+d);
-    o.connect(g);g.connect(audio.destination);o.start(at);o.stop(at+d+.02);
-  }
-}
 async function start(){
-  const layout=await fetch('./design/layout.json').then(r=>r.json());
-  const hud=createHud(canvas,layout),sim=createSim(layout),s=sim.state;
-  const openMarket=createMarket(s,layout);
-  const model=await new GLTFLoader().loadAsync('./scene/valley.glb');
-  const draw=makeWorld(canvas,layout,model.scene,s);
+  const {layout,model}=await loadAssets();
+  layout.stones=riverStones(model.getObjectByName("River_Water"));
+  layout.buried=buriedTrees(layout,(x,y)=>surface(layout,x,y));
+  const audio=createAudio(layout);
+  const hud=createHud(canvas,layout,audio.enable),sim=createSim(layout,audio.cue),s=sim.state;
+  const openMarket=createMarket(s,layout,audio.cue);
+  const draw=makeWorld(canvas,layout,model,s);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   let last=performance.now(),started=false;
   document.querySelector('.rg-enter').addEventListener('click',()=>{
     started=true;
-    try{audio=new AudioContext();audio.resume()}catch{}
+    audio.start();
   });
+  canvas.addEventListener('webglcontextlost',()=>audio.pause(true));
+  canvas.addEventListener('webglcontextrestored',()=>audio.pause(false));
   function animate(now){
     const dt=Math.min(.06,(now-last)/1000);last=now;
     const c=hud.read();
-    if(started&&!openMarket()&&!document.hidden){
-      const was=s.chase,swing=s.swing;
+    if(started&&!openMarket()&&!document.hidden&&warning.hidden){
+      const x=s.x,y=s.y,driving=s.driving;
       sim.step(dt,c);
-      if(!was&&s.chase)sound(true);else if(swing<s.swing)sound();
+      const distance=Math.hypot(s.x-x,s.y-y);
+      // Ignore entering/exiting the vehicle, respawns and other teleports.
+      const movement=driving===s.driving&&!c.reset&&distance<=dt*(driving?16:5.1)+.01?distance:0;
+      audio.update(s,c,dt,movement);
       openMarket();hud.update(s);draw(dt,c,now/1000);
     }
     requestAnimationFrame(animate);
   }
+  window.addEventListener('resize',()=>{if(!started||s.shop)draw(0,{},0,!started)});
   draw(0,{},0,true);hud.update(s);hud.ready();requestAnimationFrame(animate);
 }
-start().catch(e=>{
-  console.error(e);
-  const p=document.createElement('div');p.style='position:fixed;inset:30% 10% auto;padding:24px;background:#122b24;color:white;z-index:1000';
-  p.textContent='加载失败，请用本地启动器打开，并确认浏览器已启用 WebGL 2。 '+e.message;
-  document.body.append(p);
+const warning=document.querySelector('.rg-error');
+const warn=text=>{
+  warning.querySelector('p').textContent=text;
+  warning.hidden=false;
+};
+window.addEventListener('error',()=>warn('画面遇到了问题，请重新打开响木谷。'));
+canvas.addEventListener('webglcontextlost',event=>{
+  event.preventDefault();
+  warn('画面恢复中，请稍候。');
+});
+canvas.addEventListener('webglcontextrestored',()=>{warning.hidden=true;window.dispatchEvent(new Event('resize'))});
+start().catch(error=>{
+  console.error(error);
+  warn('林场载入失败，请重新打开，或换用支持三维图形的浏览器。');
 });

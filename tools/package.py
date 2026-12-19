@@ -1,184 +1,73 @@
-"""Build offline HTML and static ZIP playtest packages for 响木谷.
-
-Only the explicitly allow-listed runtime files are copied into the ZIP. The
-single-file build bundles the browser modules with local esbuild, inlines CSS,
-and changes the layout fetch plus GLB loader URL to self-contained data/Blob
-URLs so that the HTML can be opened directly from a file manager.
-"""
+"""Build a self-contained 响木谷 HTML and a ZIP with that page as its sole entry."""
 
 from __future__ import annotations
 
-import base64
 import json
-import os
 import re
 import shutil
 import subprocess
-import sys
 import zipfile
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / '.work'
 DEPS = WORK / 'packdeps'
-STAGE = WORK / 'package-stage'
 DIST = WORK / 'dist'
 OUT_HTML = DIST / 'TimberValley.html'
 OUT_ZIP = DIST / 'TimberValley.zip'
-MAX_BYTES = 30 * 1024 * 1024
-
-RUNTIME_FILES = (
-    'index.html',
-    'play/main.js', 'play/hud.js', 'play/sim.js', 'play/market.js', 'play/props.js', 'play/world.js',
-    'play/hud.css', 'play/market.css', 'play/bears.js', 'play/forest.js', 'play/valley.js', 'play/cliffs.js', 'play/vendor/RoundedBoxGeometry.js',
-    'play/vendor/three.core.min.js', 'play/vendor/three.module.min.js',
-    'play/vendor/BufferGeometryUtils.js', 'play/vendor/GLTFLoader.js', 'play/vendor/LICENSE',
-    'design/layout.json', 'scene/logic/timber.mjs', 'scene/valley.glb',
-)
 
 
-def fail(message: str) -> None:
-    raise RuntimeError(message)
-
-
-def run(command: list[str], cwd: Path = ROOT) -> None:
-    print('+', subprocess.list2cmdline(command))
-    subprocess.run(command, cwd=cwd, check=True)
-
-
-def require_sources() -> list[Path]:
-    files = [ROOT / item for item in RUNTIME_FILES]
-    missing = [str(path.relative_to(ROOT)) for path in files if not path.is_file()]
-    if missing:
-        fail('Missing runtime files: ' + ', '.join(missing))
-    return files
-
-
-def esbuild_command() -> list[str]:
-    command = shutil.which('npm')
-    if not command:
-        fail('npm is required to install local esbuild')
-    package = DEPS / 'node_modules' / 'esbuild' / 'bin' / 'esbuild'
+def bundle() -> str:
     node = shutil.which('node')
     if not node:
-        fail('node is required to run local esbuild')
-    if package.exists():
-        # On Windows this is a JavaScript launcher without an executable suffix.
-        # Invoke it through node instead of asking CreateProcess to run it.
-        return [node, str(package)]
-    DEPS.mkdir(parents=True, exist_ok=True)
-    run([command, '--prefix', str(DEPS), 'install', '--no-save', '--no-package-lock', 'esbuild@0.25.0'])
-    if package.exists():
-        return [node, str(package)]
-    fail('Local esbuild install did not provide a runnable binary')
+        raise RuntimeError('Node.js 18+ is required to build the offline page')
+    # Use the JS API on every OS. The bin/esbuild launcher may be a native binary.
+    if not (DEPS / 'node_modules/esbuild/lib/main.js').is_file():
+        npm = shutil.which('npm')
+        if not npm:
+            raise RuntimeError('npm is required for the initial esbuild installation')
+        DEPS.mkdir(parents=True, exist_ok=True)
+        subprocess.run([npm, '--prefix', str(DEPS), 'install', '--no-save',
+                        '--no-package-lock', 'esbuild@0.25.0'], cwd=ROOT, check=True)
+    subprocess.run([node, 'tools/bundle.mjs'], cwd=ROOT, check=True)
+    return (WORK / 'package-stage/game.bundle.js').read_text(encoding='utf-8')
 
 
-def bundle(esbuild: list[str]) -> str:
-    STAGE.mkdir(parents=True, exist_ok=True)
-    bundle_path = STAGE / 'game.bundle.js'
-    run(esbuild + [
-        'play/main.js', '--bundle', '--format=iife', '--platform=browser', '--target=es2020',
-        '--charset=utf8', '--outfile=' + str(bundle_path),
-    ])
-    text = bundle_path.read_text(encoding='utf-8')
-    # Keep this replacement strict. A source refactor must update the packager
-    # instead of silently shipping an HTML that still tries file:// fetch.
-    text, layout_hits = re.subn(
-        r"fetch\((['\"])\./design/layout\.json\1\)",
-        'fetch(window.__TIMBER_PACK_ASSETS__.layoutUrl)', text, count=1,
-    )
-    text, model_hits = re.subn(
-        r"loadAsync\((['\"])\./scene/valley\.glb\1\)",
-        'loadAsync(window.__TIMBER_PACK_ASSETS__.modelUrl)', text, count=1,
-    )
-    if layout_hits != 1 or model_hits != 1:
-        fail('Expected exactly one layout fetch and one valley GLB loadAsync in the bundle')
-    return text
-
-
-def base64_chunks(path: Path, size: int = 96_000) -> str:
-    encoded = base64.b64encode(path.read_bytes()).decode('ascii')
-    chunks = [encoded[i:i + size] for i in range(0, len(encoded), size)]
-    return json.dumps(chunks, separators=(',', ':'))
-
-
-def inline_html(script: str) -> str:
+def inline_html(script: str) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
-    hud_css = (ROOT / 'play/hud.css').read_text(encoding='utf-8')
-    market_css = (ROOT / 'play/market.css').read_text(encoding='utf-8')
-    source = re.sub(r'\s*<link rel="stylesheet" href="\./play/(?:hud|market)\.css">', '', source)
-    source = re.sub(r'\s*<script type="module" src="\./play/main\.js"></script>', '', source)
-    if '<canvas id="view"' not in source:
-        fail('index.html no longer has the #view canvas')
-    layout_data = (ROOT / 'design/layout.json').read_bytes()
-    layout_url = 'data:application/json;base64,' + base64.b64encode(layout_data).decode('ascii')
-    glb_chunks = base64_chunks(ROOT / 'scene/valley.glb')
-    bootstrap = f'''<script>
-/* Generated by tools/package.py. All assets below are local and self-contained. */
-window.__TIMBER_PACK_ASSETS__ = (() => {{
-  const base64 = {glb_chunks}.join('');
-  const raw = atob(base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return {{
-    layoutUrl: {json.dumps(layout_url, ensure_ascii=False)},
-    modelUrl: URL.createObjectURL(new Blob([bytes], {{type: 'model/gltf-binary'}})),
-  }};
-}})();
-</script>'''
-    style = '<style>\n' + hud_css + '\n' + market_css + '\n</style>'
-    source = source.replace('</head>', style + '\n</head>')
-    source = source.replace('</body>', bootstrap + '\n<script>\n' + script + '\n</script>\n</body>')
-    return source
-
-
-def static_zip(files: list[Path]) -> None:
-    STAGE.mkdir(parents=True, exist_ok=True)
-    for source in files:
-        rel = source.relative_to(ROOT)
-        destination = STAGE / rel
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
-    with zipfile.ZipFile(OUT_ZIP, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-        for source in files:
-            rel = source.relative_to(ROOT).as_posix()
-            archive.write(source, rel)
-
-
-def validate() -> dict[str, int]:
-    if not OUT_HTML.is_file() or not OUT_ZIP.is_file():
-        fail('Expected build outputs were not created')
-    sizes = {'html_bytes': OUT_HTML.stat().st_size, 'zip_bytes': OUT_ZIP.stat().st_size}
-    for name, size in sizes.items():
-        if size > MAX_BYTES:
-            fail(f'{name} exceeds the 30 MiB limit: {size} bytes')
-    with zipfile.ZipFile(OUT_ZIP) as archive:
-        names = set(archive.namelist())
-    required = set(RUNTIME_FILES)
-    if names != required:
-        fail('ZIP manifest differs from the approved runtime allow-list')
-    text = OUT_HTML.read_text(encoding='utf-8')
-    if 'window.__TIMBER_PACK_ASSETS__' not in text or 'loadAsync(window.__TIMBER_PACK_ASSETS__.modelUrl)' not in text:
-        fail('Single-file data/Blob URL rewrite is missing')
-    return sizes
+    for name in ('hud', 'market'):
+        css = (ROOT / f'play/{name}.css').read_text(encoding='utf-8')
+        tag = f'<link rel="stylesheet" href="./play/{name}.css">'
+        if source.count(tag) != 1:
+            raise RuntimeError(f'Expected one stylesheet tag for {name}')
+        source = source.replace(tag, f'<style>\n{css}\n</style>')
+    tag = '<script type="module" src="./play/main.js"></script>'
+    if source.count(tag) != 1 or re.search(r'</script\b', script, re.I):
+        raise RuntimeError('Unexpected script tag in the entry page or browser bundle')
+    license_text = (ROOT / 'play/vendor/LICENSE').read_text(encoding='utf-8')
+    html = source.replace(tag, f'<!--\n{license_text}\n-->\n<script>\n{script}\n</script>')
+    if re.search(r'https?://|\b(?:fetch|eval)\s*\(|\bXMLHttpRequest\b|<script\b[^>]*\bsrc=', html, re.I):
+        raise RuntimeError('Offline page contains an external reference or unsupported API')
+    return html.encode('utf-8')
 
 
 def main() -> None:
-    files = require_sources()
-    DIST.mkdir(parents=True, exist_ok=True)
-    script = bundle(esbuild_command())
-    OUT_HTML.write_text(inline_html(script), encoding='utf-8', newline='\n')
-    static_zip(files)
-    sizes = validate()
-    # A checkout should be playable with a double-click, without a dev server.
+    page = inline_html(bundle())
+    offline = DIST / 'offline'
+    offline.mkdir(parents=True, exist_ok=True)
+    (offline / 'index.html').write_bytes(page)
+    OUT_HTML.write_bytes(page)
+    with zipfile.ZipFile(OUT_ZIP, 'w') as archive:
+        entry = zipfile.ZipInfo('index.html', date_time=(1980, 1, 1, 0, 0, 0))
+        entry.create_system = 3
+        entry.external_attr = 0o100644 << 16
+        archive.writestr(entry, page, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    with zipfile.ZipFile(OUT_ZIP) as archive:
+        if archive.namelist() != ['index.html'] or archive.read('index.html') != page:
+            raise RuntimeError('ZIP did not round-trip the single offline page')
     shutil.copyfile(OUT_HTML, ROOT / OUT_HTML.name)
-    print('PACKAGE ' + json.dumps(sizes, ensure_ascii=False, sort_keys=True))
+    print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': OUT_ZIP.stat().st_size}))
 
 
 if __name__ == '__main__':
-    try:
-        main()
-    except Exception as error:
-        print('PACKAGE FAILED:', error, file=sys.stderr)
-        raise
+    main()

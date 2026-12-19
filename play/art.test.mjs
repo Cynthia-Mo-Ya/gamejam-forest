@@ -1,3 +1,6 @@
+import {buriedTrees} from "./cliffs.js";
+import {stumpFrom} from "./timber.js";
+import {createSim} from "./sim.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -61,4 +64,45 @@ test("四种护林熊和开局剪刀能逐帧播放动作", () => {
   }
   assert.ok(poses[1]<poses[0]);
   assert.equal(poses[0],poses[2]);
+});
+
+test("剔除穿山装饰树，保留所有可砍树、蜂窝及树根切面",()=>{
+  const scene=new T.Scene(),buried=buriedTrees(layout,height);
+  assert.equal(buried.size,95);
+  assert.ok([...buried].every(i=>!layout.trees[i].grove));
+  const sim=createSim({...layout,buried});
+  assert.equal(sim.state.bees.length,6);
+  const {trees}=plantForest(scene,layout,{},height,buried);
+  assert.equal(trees.filter(Boolean).length,70);
+  assert.equal(scene.children.filter(o=>o.isInstancedMesh).reduce((n,o)=>n+o.count,0),2*(trees.length-buried.size));
+  trees.forEach((obj,i)=>{
+    if(!obj)return;
+    const near=obj.userData.near, stump=stumpFrom(sim.state.trees[i],near);
+    const bark=stump.getObjectByName('RootBark'),cap=stump.getObjectByName('EndGrain');
+    assert.equal(bark.material,near.children[0].material);
+    assert.ok(stump.scale.equals(near.scale)&&stump.quaternion.equals(near.quaternion));
+    for(const m of [bark,cap]){
+      assert.ok(m.castShadow&&m.receiveShadow&&m.geometry.index.count>60);
+      for(const key of ['position','color','normal','uv'])assert.ok(m.geometry.attributes[key].array.every(Number.isFinite));
+    }
+  });
+});
+
+test("从远到近跨过原切换距离时，树干和树冠几何及姿态不跳变",()=>{
+  for(const kind of ['pine','birch','oak','maple']){
+    const tree=layout.trees.find(t=>t.kind===kind);
+    const scene=new T.Scene(),cam=new T.PerspectiveCamera(70,1.8,.04,280);
+    const {update,prepareForest}=plantForest(scene,{trees:[tree]},{},height);
+    const ground=height(tree.x,tree.y);
+    let prior;
+    for(const d of [85,49,47,46,20,18,17,15,14,13,9,2]){
+      cam.position.set(tree.x-96,ground+1.68,tree.y-64+d);
+      cam.lookAt(tree.x-96,ground+3.6,tree.y-64);
+      update({x:tree.x,y:tree.y+d,trees:[tree]},cam,1);prepareForest(cam);
+      const next=scene.children.filter(o=>o.isInstancedMesh&&o.count).map(o=>[o.geometry.uuid,...o.instanceMatrix.array]);
+      assert.equal(next.length,2);
+      if(prior)assert.deepEqual(next,prior);
+      prior=next;
+    }
+  }
 });

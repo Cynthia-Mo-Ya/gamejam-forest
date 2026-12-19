@@ -1,302 +1,286 @@
 import * as T from './vendor/three.module.min.js';
+import {broadCrown} from './broadleaf.js';
+import {treeMaterials} from './needles.js';
 
-/* High-density trees for close play, with instanced outer woodland for phones. */
-function softCushion(segments = 9, rings = 5) {
-  /* A lumpy, soft canopy volume. It avoids both sphere clumps and flat cards. */
-  const positions = [], indices = [];
-  for (let row = 0; row <= rings; row++) {
-    const v = row / rings, phi = -Math.PI / 2 + Math.PI * v;
-    for (let col = 0; col < segments; col++) {
-      const a = col / segments * Math.PI * 2;
-      const ripple = 1 + .09 * Math.sin(a * 3 + row * 1.7) + .045 * Math.cos(a * 5 - row);
-      const belly = Math.cos(phi) * ripple;
-      positions.push(Math.cos(a) * belly, Math.sin(a) * belly, Math.sin(phi) * (1 + .07 * Math.sin(a * 2)*Math.cos(phi)));
-    }
-  }
-  for (let row = 0; row < rings; row++) for (let col = 0; col < segments; col++) {
-    const a = row * segments + col, b = row * segments + (col + 1) % segments;
-    indices.push(a, b, a + segments, b, b + segments, a + segments);
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  g.setIndex(indices); g.computeVertexNormals();
-  return g.toNonIndexed();
-}
-
-function leafTip() {
-  /* Biconvex miniature leaf, solid in all directions and deliberately not a plane. */
-  const p = [0,0,.12, .5,0,0, 0,.18,0, -.5,0,0, 0,-.18,0, 0,0,-.12];
-  const f = [0,1,2, 0,2,3, 0,3,4, 0,4,1, 5,2,1, 5,3,2, 5,4,3, 5,1,4];
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
-  g.setIndex(f); g.computeVertexNormals();
-  return g.toNonIndexed();
-}
-
-const GEO = {
-  // Join.mesh performs the z-up to Three.js y-up conversion after merging.
-  // Cylinders are Y-axis primitives; rods are authored along Z before the final conversion.
-  trunk: new T.CylinderGeometry(.88, 1, 1, 16, 1, false).rotateX(Math.PI / 2).toNonIndexed(),
-  branch: new T.CylinderGeometry(.72, 1, 1, 8, 1, false).rotateX(Math.PI / 2).toNonIndexed(),
-  root: new T.CylinderGeometry(.72, 1, 1, 7, 1, false).rotateX(Math.PI / 2).toNonIndexed(),
-  cushion: softCushion(),
-  cushionLow: softCushion(7, 3),
-  tip: leafTip(),
+const specs = {
+  pine:  {height:9.65, radius:.36, bark:'#985730', leaves:['#477f3e','#5e923c','#729d39','#428347']},
+  birch: {height:7.7,  radius:.26, bark:'#efdfbd', leaves:['#69982c','#82a943','#aac149','#5c9130']},
+  maple: {height:8.5,  radius:.32, bark:'#995332', leaves:['#bd4820','#eb7121','#ee9e2f','#be351c']},
+  oak:   {height:8.1,  radius:.32, bark:'#985732', leaves:['#466d2c','#64892d','#8ea13b','#427236']},
 };
-
-const SPECS = {
-  pine:  { trunk:'#593920', bark:'#7a5030', leaves:['#103f3c','#16544a','#236957','#2c7b5e'], height:8.9 },
-  birch: { trunk:'#e8d6a2', bark:'#6d6250', leaves:['#91ae3d','#b5c64c','#d3d568','#769438'], height:6.3 },
-  maple: { trunk:'#6e3e27', bark:'#92502e', leaves:['#a73c24','#d8582d','#ed8235','#f2aa4c'], height:7.6 },
-  oak:   { trunk:'#74462a', bark:'#9b6235', leaves:['#43783f','#619247','#7faa50','#b0bd63'], height:6.5 },
-};
-
-const up = new T.Vector3(0, 0, 1), tmpV = new T.Vector3(), tmpN = new T.Vector3();
-const tmpQ = new T.Quaternion(), tmpM = new T.Matrix4(), tmpNM = new T.Matrix3();
-
+const {cos,sin,PI} = Math;
+const up = new T.Vector3(0,1,0);
 function seeded(value) {
   let state = (value * 1103515245 + 12345) >>> 0;
   return () => ((state = (state * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
+function radial(angle,r,y) { return new T.Vector3(r*cos(angle),y,r*sin(angle)); }
 
-function tint(hex, amount) {
-  return new T.Color(hex).multiplyScalar(amount);
+class Surface {
+  vertices = []; normals = []; colors = []; uv = []; indices = [];
+  point(p,n,c,f,u,v) {
+    this.vertices.push(p.x,p.y,p.z); this.normals.push(n.x,n.y,n.z);
+    this.colors.push(c.r*f,c.g*f,c.b*f); this.uv.push(u,v);
+  }
+  strip(offset,length) {
+    for (let i=offset;i<offset+length-1;i++) this.indices.push(i,i+length,i+1, i+1,i+length,i+1+length);
+  }
+  geometry() {
+    const geo=new T.BufferGeometry();
+    for(const [key,values,size] of [['position',this.vertices,3],['normal',this.normals,3],['color',this.colors,3],['uv',this.uv,2]])
+      geo.setAttribute(key,new T.Float32BufferAttribute(values,size));
+    geo.setIndex(this.indices); geo.computeBoundingBox(); geo.computeBoundingSphere();
+    return geo;
+  }
 }
 
-class Join {
-  constructor() { this.position = []; this.normal = []; this.color = []; }
-  add(geometry, position, scale, color, quaternion = null) {
-    const pos = geometry.getAttribute('position');
-    const norm = geometry.getAttribute('normal');
-    tmpM.compose(position, quaternion || new T.Quaternion(), scale);
-    tmpNM.getNormalMatrix(tmpM);
-    for (let i = 0; i < pos.count; i++) {
-      tmpV.fromBufferAttribute(pos, i).applyMatrix4(tmpM);
-      this.position.push(tmpV.x, tmpV.y, tmpV.z);
-      if (norm) tmpN.fromBufferAttribute(norm, i).applyMatrix3(tmpNM).normalize();
-      else tmpN.set(0, 0, 1);
-      this.normal.push(tmpN.x, tmpN.y, tmpN.z);
-      this.color.push(color.r, color.g, color.b);
+// Continuous tapered rings, flared at the soil, with bark flowing up the grain.
+function limb(mesh, rings, color, sides) {
+  const axis=rings.at(-1)[0].clone().sub(rings[0][0]).normalize();
+  const q=new T.Quaternion().setFromUnitVectors(up,axis);
+  for(let j=0;j<rings.length;j++) {
+    const [center,radius,shade]=rings[j], offset=mesh.vertices.length/3;
+    for(let i=0;i<=sides;i++) {
+      const a=i*PI*2/sides;
+      const n=radial(a,1,0).applyQuaternion(q);
+      const p=center.clone().addScaledVector(n,radius*(1+.062*cos(5*a)));
+      mesh.point(p,n,color,shade*(.94+sin(a*3)*.11),i/sides,center.distanceTo(rings[0][0])*.38);
+    }
+    if(j) mesh.strip(offset-sides-1,sides+1);
+  }
+}
+
+function trunk(kind) {
+  const spec=specs[kind], h=spec.height, r=spec.radius, wood=new T.Color(spec.bark);
+  const mesh=new Surface(), rand=seeded(371);
+  const top=kind==='pine' ? h*.916:h*.84;
+  const base=[radial(0,0,-.41),r*1.62,.24], waist=[radial(0,0,.76),r,.91];
+  const stem=[radial(0,.05,3.1),r*.81,.89], tip=[radial(0,0,top),.031,.41];
+  limb(mesh,[base,[radial(0,0,.14),r*1.29,.57],waist,stem,[radial(2,.1,top*.61),r*.57,.65],tip],wood,13);
+  const stemIndexCount=mesh.indices.length;
+  for(let j=0;j<6;j++) {
+    const a=j*PI/3+rand()*.43;
+    limb(mesh,[[radial(a,.04,.36+rand()*.095),r*.45,.72],[radial(a,r*1.36,.087),r*.4,.58],
+      [radial(a+.19,.78+rand()*.28,-.19),.035,.32]],wood,5);
+  }
+  const pine=kind==='pine', limbs=pine?10:7;
+  for(let j=0;j<limbs;j++) {
+    const a=j*2.4, y=2.92+j*(top-3.65)/limbs;
+    const end=radial(a+.14,pine ? .41+rand()*.44:1.31+rand()*.55,y+(pine?rand()*.48:1.59));
+    const fork=radial(a,pine?.41:.68,y+(pine?.09:.53));
+    limb(mesh,[[radial(0,0,y),r*(pine?.21:.44),.72],[fork,r*(pine?.11:.29),.74],[end,.019,.63]],wood,5);
+    if(!pine) {
+      limb(mesh,[[fork,r*.19,.65],[radial(a-.46,1.52,y+1.48),.016,.51]],wood,4);
     }
   }
-  rod(a, b, radius, color, geometry = GEO.branch) {
-    const d = tmpV.copy(b).sub(a), length = d.length();
-    if (length < .001) return;
-    tmpQ.setFromUnitVectors(up, d.normalize());
-    this.add(geometry, new T.Vector3().addVectors(a, b).multiplyScalar(.5), new T.Vector3(radius, radius, length), color, tmpQ.clone());
-  }
-  mesh(material) {
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute('position', new T.Float32BufferAttribute(this.position, 3));
-    geometry.setAttribute('normal', new T.Float32BufferAttribute(this.normal, 3));
-    geometry.setAttribute('color', new T.Float32BufferAttribute(this.color, 3));
-    geometry.rotateX(-Math.PI/2); geometry.computeBoundingSphere();
-    const mesh = new T.Mesh(geometry, material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    return mesh;
-  }
+  const geometry=mesh.geometry();
+  geometry.userData.stemIndexCount=stemIndexCount;
+  return geometry;
 }
 
-function treeMaterials() {
-  return {
-    trunk: new T.MeshStandardMaterial({vertexColors:true, roughness:.91, metalness:0}),
-    leaves: new T.MeshStandardMaterial({vertexColors:true, roughness:.84, metalness:0, side:T.DoubleSide,flatShading:false}),
-  };
-}
-
-function trunkParts(j, spec, random, height, dense) {
-  const bark = new T.Color(spec.trunk), dark = new T.Color(spec.bark);
-  const segments = dense ? 5 : 3;
-  let x = 0, y = 0, z = 0;
-  for (let i = 0; i < segments; i++) {
-    const next = new T.Vector3(x + (random()-.5)*.17, y + (random()-.5)*.17, height*(i+1)/segments*.9);
-    j.rod(new T.Vector3(x,y,z), next, height*(.042-i*.004), spec === SPECS.birch ? bark : (i%2 ? bark : dark), GEO.trunk);
-    x=next.x; y=next.y; z=next.z;
-  }
-  if(spec===SPECS.birch && dense)for(let i=0;i<7;i++){
-    const z=.42+i*.41;
-    j.rod(new T.Vector3(0,0,z), new T.Vector3(0,0,z+.06), height*.044*(1-i*.043),dark,GEO.trunk);
-  }
-  if(dense && spec!==SPECS.birch){
-    for(let i=0;i<14;i++){
-      const a=i*2.399, start=height*(.01+.23*random()),x=Math.cos(a),y=Math.sin(a);
-      j.rod(new T.Vector3(x*.041*height,y*.041*height,start),
-        new T.Vector3(x*.037*height,y*.037*height,start+.08*height*random()),.022,bark,GEO.root);
+// Curved spruce boughs. Fold the sides down either side of each main shoot,
+// sweep tips up slightly, and keep clear air between consecutive whorls.
+function spruce(spec,mobile){
+  const mesh=new Surface(), rand=seeded(641);
+  function bough(a,base,offset,reach,drop,width,roll,shade,color,rows=5){
+    const dir=radial(a,1,0),side=radial(a+PI*.5,1,0);
+    const twist=(rand()-.5)*.48, curve=rand()*.22-.12;
+    // Fixed at startup. Keep every shoot and its full painted outline on touch.
+    const cols=mobile?3:5;
+    if(mobile)rows=Math.min(4,rows);
+    for(let j=0;j<rows;j++){
+      const t=j/(rows-1), start=mesh.vertices.length/3;
+      const ridge=base+drop*t+width*(.094*cos(t*PI*2+.22)-.21*t+.165*t**6);
+      for(let k=0;k<cols;k++){
+        const u=k/(cols-1),v=2*u-1, arch=Math.abs(v);
+        const swing=roll+twist*t;
+        const p=dir.clone().multiplyScalar(offset+t*reach+width*.11*arch);
+        p.addScaledVector(side,width*(v*(1-.39*t*t)+curve*t*t));
+        p.y=ridge+width*(swing*v-(.76-.26*t*t)*arch+.06*sin(t*11+u*11));
+        const n=dir.clone().multiplyScalar(.51+.31*t).addScaledVector(side,.54*v-swing);
+        n.y=.79-.32*arch+.13*t;n.normalize();
+        mesh.point(p,n,color,shade*(.19+1.02*t)*(1+.19*arch),u,t);
+      }
+      if(j)mesh.strip(start-cols,cols);
     }
   }
-  const roots = dense ? 6 : 4;
-  for (let i=0; i<roots; i++) {
-    const a = i / roots * Math.PI*2 + random()*.3;
-    j.rod(new T.Vector3(0,0,height*.057), new T.Vector3(Math.cos(a)*height*.13,Math.sin(a)*height*.13,-height*.012), height*.022, dark, GEO.root);
-  }
-  return new T.Vector3(x,y,z);
-}
-
-function makePine(spec, seed, high) {
-  const random = seeded(seed), j = new Join(), leaf = new Join();
-  const h = spec.height*(.88+random()*.24), rings = high?9:7, fans=high?10:8;
-  trunkParts(j,spec,random,h,high);
-  const batch=(a,b,c)=>{
-    for(const v of [a,b,c]){
-      leaf.position.push(...v.p);leaf.color.push(...v.c);leaf.normal.push(...v.n);
-    }
-  };
-  // Stagger broad sprays. Each tier overlaps the next, with a lit fold,
-  // a dark underside and a scalloped fringe of smaller trailing tips.
-  for(let band=0;band<rings;band++){
-    const t=band/rings,base=h*(.493+.634*t);
-    const r=h*(.261-.22*t);
-    for(let i=0;i<fans;i++){
-      const a=(i+.16*random())*2*Math.PI/fans+band*1.82;
-      const length=r*(.82+.26*random()),drop=h*(.214-.078*t)*(.88+random()*.23);
-      const paint=tint(spec.leaves[(i+band)%4],.82+t*.65+random()*.2);
-      const tip=(side,reach,dz,lum)=>{
-        const theta=a+side*4.65/fans;
-        const pos=[Math.cos(theta)*length*reach,Math.sin(theta)*length*reach,base-drop*dz];
-        const normal=[Math.cos(theta)*.73,Math.sin(theta)*.73,.67];
-        return {p:pos,c:[paint.r*lum,paint.g*lum,paint.b*lum],n:normal};
-      };
-      const top=tip(0,0,-.04,.65),mid=tip(0,.53,.36,1.07),end=tip(0,1,1,1.25);
-      if(high && band<4)j.rod(new T.Vector3(...top.p),new T.Vector3(...mid.p),.048,new T.Color(spec.bark));
-      for(const dir of [-1,1]){
-        const shoulder=tip(dir*.84,.48,.48,.78);
-        const face=(a,b,c)=>dir===1?batch(a,b,c):batch(a,c,b);
-        face(top,mid,shoulder);
-        let prev=shoulder;
-        const count=high?4:2;
-        for(let k=0;k<count;k++){
-          const f=k/count;
-          const outer=tip(dir*(1-.92*f),.76+.25*f+random()*.08,.82+.17*f+random()*.13,1.09);
-          const inner=tip(dir*(.72-.82*f),.62+.29*f,.62+.26*f,.91);
-          face(mid,outer,prev);face(mid,inner,outer);
-          prev=inner;
-        }
-        face(mid,end,prev);
+  for(let i=0;i<8;i++){
+    const level=i/7, count=Math.round(7.4-3.55*level);
+    for(let j=0;j<count;j++){
+      const a=i*2.38+(j+.44*rand())*PI*2/count;
+      const y=4.1+level*5.06+.43*(rand()-.5);
+      const reach=(2.78-level*2.15)*(.85+.29*rand());
+      const width=(1.15-level*.75)*(.91+rand()*.25);
+      const drop=-1.18+.77*level+.43*(rand()-.5);
+      const r=rand(), color=new T.Color(spec.leaves[Math.floor(r*4)]);
+      const shade=(.98+.32*level)*(.95+.3*rand()),roll=(rand()-.5)*.55;
+      bough(a,y,-.03,reach,drop,width,roll,shade,color);
+      if((i+j)%3===0){
+        const side=rand()<.5?-1:1;
+        bough(a+.44*side,y+.33+drop*.21,reach*.19,reach*.63,drop*.83,width*.61,roll-side*.13,shade*.94,color,3);
       }
     }
   }
-  return {trunk:j.mesh(treeMaterials().trunk),leaves:leaf.mesh(treeMaterials().leaves)};
-}
-
-function makeBroadleaf(spec, seed, high) {
-  const random = seeded(seed), j = new Join(), leaf = new Join();
-  const h = spec.height * (.87 + random()*.22), levels = high ? 5 : 4, perLevel = high ? 6 : 4;
-  trunkParts(j, spec, random, h, high);
-  for (let level = 0; level < levels; level++) {
-    const u = level / Math.max(1, levels - 1), z = h * (.57 + u*.24);
-    const reach = h * (.265 - u*.075);
-    for (let k = 0; k < perLevel; k++) {
-      const i = level * perLevel + k, a = k / perLevel * Math.PI * 2 + level * .76 + random()*.33;
-      const radial = reach * (.72 + random()*.38);
-      const end = new T.Vector3(Math.cos(a)*radial, Math.sin(a)*radial, z + h*(random()-.5)*.075);
-      if (high) j.rod(new T.Vector3(0,0,h*(.38+level*.075)), end, h*.011, new T.Color(spec.bark));
-      const size = h * (.132 + random()*.044) * (1-u*.13);
-      const q = new T.Quaternion().setFromEuler(new T.Euler((random()-.5)*.45, (random()-.5)*.45, a));
-      leaf.add(high ? GEO.cushion : GEO.cushionLow, end,
-        new T.Vector3(size*(1.36+random()*.18),size*(.92+random()*.17),size*(.84+random()*.18)),
-        tint(spec.leaves[i%spec.leaves.length], .78 + u*.2 + random()*.2), q);
-      if (high && (i % 2 === 0)) {
-        const out = end.clone().multiplyScalar(1.1);
-        leaf.add(GEO.tip, out, new T.Vector3(h*.075,h*.045,h*.068), tint(spec.leaves[(i+2)%4], 1.08), q);
-      }
-    }
+  for(let i=0;i<5;i++){
+    bough(i*PI*.4,8.14,0,.24,1.89-i*.07,.38,.12,1.24,new T.Color(0x65963b),3);
   }
-  return {trunk:j.mesh(treeMaterials().trunk), leaves:leaf.mesh(treeMaterials().leaves)};
+  return mesh.geometry();
 }
 
-function makeTree(type, seed, high) {
-  const spec = SPECS[type] || SPECS.oak;
-  return type === 'pine' ? makePine(spec, seed, high) : makeBroadleaf(spec, seed, high);
+function crown(kind,mobile){
+  return kind==='pine' ? spruce(specs.pine,mobile) : broadCrown(kind,specs[kind],new Surface(),seeded);
 }
 
-function addCuttableTree(scene, layoutTree, index, names, ground) {
-  const group = new T.Group();
-  group.name = 'ForestTree_' + String(index).padStart(3,'0');
-  group.position.set(layoutTree.x-96, ground(layoutTree.x,layoutTree.y), layoutTree.y-64);
-  group.userData.treeIndex=index;
-  group.userData.grove=layoutTree.grove;
-  const high = new T.Group(), medium = new T.Group();
-  high.name='near'; medium.name='mid';
-  const near = makeTree(layoutTree.kind,index*37+13,true), mid = makeTree(layoutTree.kind,index*37+13,false);
-  high.add(near.trunk,near.leaves); medium.add(mid.trunk,mid.leaves);
-  group.add(high,medium); scene.add(group);
-  // Lift the lowest leaves above eye level even on the smallest saplings.
-  for(const crown of [near.leaves,mid.leaves]) {
-    crown.geometry.computeBoundingBox();
-    crown.position.y=Math.max(0,2.68/layoutTree.scale-crown.geometry.boundingBox.min.y);
+// The eye and the sun see different sets of trees. Keep the two lists small
+// without ever replacing the geometry or changing the number of branches.
+function treePart(scene,name,geometry,material,capacity,shade) {
+  const view=new T.InstancedMesh(geometry,material,capacity);
+  view.name=name; view.frustumCulled=false; view.receiveShadow=true;
+  view.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  scene.add(view);
+  let shadow=null;
+  if(shade) {
+    shadow=new T.InstancedMesh(geometry,material,capacity);
+    shadow.name=name+'_shadow'; shadow.frustumCulled=false; shadow.castShadow=true;
+    shadow.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    // The second instance buffer is submitted only in the shadow pass.
+    shadow.onBeforeShadow=()=>{shadow.count=shadow.userData.casters};
+    shadow.onAfterShadow=()=>{shadow.count=0};
+    scene.add(shadow);
   }
-  group.updateMatrixWorld(true);
-  const suffix=String(index).padStart(3,'0');
-  const old=names['Tree_'+layoutTree.grove+'_'+suffix];
-  if(old) old.visible=false;
-  // Only the hive falls with its tree. Roaming swarms stay in world space.
-  high.scale.setScalar(layoutTree.scale);medium.scale.setScalar(layoutTree.scale);
-  const hive=names['Hive_'+suffix];
-  if(hive) group.attach(hive);
-  group.userData.near=high; group.userData.mid=medium;
-  return group;
+  return {view,shadow};
 }
 
-function addOuterForest(scene, layout, ground) {
-  const root=new T.Group(); root.name='ForestInstancedOuter';
-  const kinds=['pine','birch','maple','oak'];
-  for(const kind of kinds) {
-    // A single valley-sized bound sends every offscreen spruce to the GPU
-    // twice (colour and shadow passes). Split the shared geometry by grove.
-    const tiles=new Map();
-    layout.trees.forEach((tree,index)=>{
-      if(tree.grove||tree.kind!==kind)return;
-      const key=Math.floor(tree.x/38)+6*Math.floor(tree.y/32);
-      if(!tiles.has(key))tiles.set(key,[]);
-      tiles.get(key).push({tree,index});
-    });
-    if(!tiles.size)continue;
-    const base=makeTree(kind,276,false);
-    base.leaves.geometry.computeBoundingBox();
-    for(const set of tiles.values()){
-      const trunk=new T.InstancedMesh(base.trunk.geometry,base.trunk.material,set.length);
-      const leaves=new T.InstancedMesh(base.leaves.geometry,base.leaves.material,set.length);
-      trunk.castShadow=leaves.castShadow=trunk.receiveShadow=leaves.receiveShadow=true;
-      for(let i=0;i<set.length;i++){
-        const {tree,index}=set[i],random=seeded(index*991+tree.x*17),s=tree.scale;
-        tmpQ.setFromAxisAngle(new T.Vector3(0,1,0),random()*6.28);
-        tmpM.compose(new T.Vector3(tree.x-96,ground(tree.x,tree.y)-.06,tree.y-64), tmpQ,new T.Vector3(s,s*(.88+random()*.30),s));
-        trunk.setMatrixAt(i,tmpM);
-        tmpM.elements[13]+=Math.max(0,2.55-base.leaves.geometry.boundingBox.min.y*tmpM.elements[5]);
-        leaves.setMatrixAt(i,tmpM);
-        leaves.setColorAt(i,new T.Color(1.12,1,.81).multiplyScalar(.74+random()*.53));
-      }
-      root.add(trunk,leaves);
-    }
-  }
-  scene.add(root);
-  return root;
-}
-
-export function plantForest(scene,layout,names,ground) {
-  // The GLB woodland is retained for gameplay references but visually replaced.
+export function plantForest(scene,layout,names,ground,buried=new Set()) {
   for(const [name,object] of Object.entries(names)) {
     if(name.startsWith('Tree_') || name.startsWith('Grove_') || name==='Understory') object.visible=false;
   }
   scene.updateMatrixWorld(true);
-  const trees=layout.trees.map((tree,index)=>tree.grove ? addCuttableTree(scene,tree,index,names,ground) : null);
-  const exterior=addOuterForest(scene,layout,ground);
-  const cameraPos=new T.Vector3();
-  function update(state,cam,time=0) {
-    if(!cam) return;
-    cam.getWorldPosition(cameraPos);
-    for(const group of trees) {
-      if(!group) continue;
-      const distance=group.position.distanceTo(cameraPos);
-      group.visible=distance<155;
-      group.userData.near.visible=distance<24;
-      group.userData.mid.visible=distance>=24 && distance<125;
-      // A tiny sway is only for standing trees. Callers can override rotation for felling.
-      const tree=state?.trees?.[group.userData.treeIndex];
-      if(!tree?.cut && distance<75) group.rotation.z=Math.sin(time*.85+group.userData.treeIndex)*.007;
+  const sun=scene.children.find(o=>o.isDirectionalLight && o.castShadow);
+  const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
+  const materials=treeMaterials(), assets=new Map(), batches=[];
+  const trees=layout.trees.map(()=>null), active=[], entries=[];
+  layout.trees.forEach((tree,index)=>{
+    const suffix=String(index).padStart(3,'0'), hive=names['Hive_'+suffix];
+    if(buried.has(index)) {
+      if(hive) hive.visible=false;
+      return;
     }
-    exterior.visible=cameraPos.length()<260;
+    const {kind,scale,x,y,grove}=tree, rand=seeded(index*991+x*17);
+    const origin=new T.Vector3(x-96,ground(x,y),y-64);
+    const rotation=new T.Quaternion().setFromAxisAngle(up,rand()*PI*2);
+    const size=new T.Vector3(scale,scale*(.94+rand()*.17),scale);
+    const tint=grove ? new T.Color(1,1,1) : new T.Color(.88+rand()*.27,1,.82+rand()*.31).multiplyScalar(.81+rand()*.41);
+    if(!assets.has(kind)) {
+      const capacity=layout.trees.filter(t=>t.kind===kind).length;
+      const wood=treePart(scene,'Woodland_'+kind+'_wood',trunk(kind),kind==='birch'?materials.birch:materials.wood,capacity,sun);
+      const leaves=treePart(scene,'Woodland_'+kind+'_leaves',crown(kind,mobile),materials.leaves[kind],capacity,sun);
+      assets.set(kind,[wood,leaves]); batches.push(wood,leaves);
+    }
+    const parts=assets.get(kind);
+    const lift=Math.max(0,(grove?2.68:2.32)-parts[1].view.geometry.boundingBox.min.y*size.y);
+    const matrix=new T.Matrix4().compose(origin,rotation,size), canopy=matrix.clone();
+    canopy.elements[13]+=lift;
+    // Variation stays fixed to the tree ID through the whole approach and fall.
+    const spread=kind==='pine'?.84+.29*rand():.92+.14*rand();
+    canopy.scale(new T.Vector3(spread,1,spread));
+    if(grove) {
+      // Keep the existing cut, regrowth, hive and chase-camera pivots.
+      const group=new T.Group(), near=new T.Group();
+      group.name='ForestTree_'+suffix; group.position.copy(origin);
+      group.userData.treeIndex=index; group.userData.grove=grove;
+      near.name='near'; near.visible=false;
+      near.scale.copy(size); near.quaternion.copy(rotation);
+      for(const {view} of parts) {
+        const mesh=new T.Mesh(view.geometry,view.material);
+        mesh.castShadow=mesh.receiveShadow=true;
+        near.add(mesh);
+      }
+      near.children[1].position.y=lift/size.y;
+      near.children[1].scale.set(spread,1,spread);
+      group.add(near); group.userData.near=near;
+      scene.add(group);
+      if(hive) group.attach(hive);
+      trees[index]=group; active.push(group);
+    }
+    for(const [k,part] of parts.entries()) {
+      const transform=k===0?matrix:canopy;
+      const bounds=part.view.geometry.boundingBox.clone().applyMatrix4(transform);
+      entries.push({part,group:trees[index],k,transform,bounds,tint:k===1?tint:null});
+    }
+  });
+
+  function update(state,cam,time=0) {
+    for(const group of active) {
+      const {treeIndex,near}=group.userData, tree=state?.trees?.[treeIndex];
+      // Only a notched or falling tree needs an individual draw.
+      near.visible=!!(tree?.cut || tree?.hits);
+      group.visible=true;
+      if(!tree?.cut) group.rotation.z=Math.sin(time*.85+treeIndex)*.006;
+    }
   }
-  return {trees,update};
+
+  const viewMatrix=new T.Matrix4(), eye=new T.Frustum();
+  const ray=new T.Vector3(), footprint=new T.Box3(), p=new T.Vector3();
+  function shadowInView(bounds) {
+    // A tree outside the picture can still cast over a visible path. Extrude
+    // its full bounds down the sun's ray past the valley floor and riverbed.
+    const length=(bounds.max.y+2)/Math.max(.001,-ray.y);
+    footprint.copy(bounds);
+    footprint.expandByPoint(p.copy(bounds.min).addScaledVector(ray,length));
+    footprint.expandByPoint(p.copy(bounds.max).addScaledVector(ray,length));
+    return eye.intersectsBox(footprint.expandByScalar(.5));
+  }
+  function prepareForest(camera) {
+    if(camera) {
+      camera.updateMatrixWorld();
+      eye.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
+    if(sun) {
+      sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+      sun.shadow.updateMatrices(sun);
+      ray.subVectors(sun.target.position,sun.position);
+    }
+    const shade=sun?.shadow.getFrustum();
+    for(const {view,shadow} of batches) {
+      view.count=0;
+      if(shadow) shadow.userData.casters=0;
+    }
+    for(const group of active) {
+      if(group.visible && !group.userData.near.visible) group.updateMatrixWorld(true);
+    }
+    for(const {part,group,k,transform,bounds,tint} of entries) {
+      const {view,shadow}=part;
+      let matrix=transform;
+      if(group) {
+        const {near}=group.userData;
+        if(!group.visible || near.visible) continue;
+        matrix=near.children[k].matrixWorld;
+        bounds.copy(view.geometry.boundingBox).applyMatrix4(matrix);
+      }
+      const visible=!camera || eye.intersectsBox(bounds);
+      if(visible) {
+        view.setMatrixAt(view.count,matrix);
+        if(tint) view.setColorAt(view.count,tint);
+        view.count++;
+      }
+      if(shade && shade.intersectsBox(bounds) && (visible || shadowInView(bounds))) {
+        shadow.setMatrixAt(shadow.userData.casters++,matrix);
+      }
+    }
+    for(const {view,shadow} of batches) {
+      view.visible=view.count>0;
+      if(view.visible) {
+        view.instanceMatrix.needsUpdate=true;
+        if(view.instanceColor) view.instanceColor.needsUpdate=true;
+      }
+      if(shadow) {
+        shadow.visible=shadow.userData.casters>0;
+        shadow.count=0;
+        if(shadow.visible) shadow.instanceMatrix.needsUpdate=true;
+      }
+    }
+  }
+  prepareForest();
+  return {trees,update,prepareForest};
 }

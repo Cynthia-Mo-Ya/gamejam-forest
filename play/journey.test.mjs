@@ -56,8 +56,8 @@ test("真实地图从木屋砍白桦，经南浅滩送到收木场", () => {
   for (const point of [[27,95], [34,91], [38,85], [42,82], [38.8,75.46]]) walk(sim, ...point, "徒步去白桦");
   pressE(sim); pressE(sim); pressE(sim);
   assert.ok(sim.state.carrying, "三次交互后应扛起白桦木");
-  // 回到借用小卡车，先装车，再上车。
-  for (const point of [[42,82], [38,85], [39,84]]) walk(sim, ...point, "带木返回小卡车");
+  // 从北侧接近车身，在车旁装车上车。
+  for (const point of [[42,82], [39,82.35]]) walk(sim, ...point, "带木返回小卡车");
   pressE(sim); assert.equal(sim.state.cargo.length, 1, "应先装车");
   pressE(sim); assert.equal(sim.state.driving, true, "第二次交互应上车");
   // 严格沿南路、浅滩和车场口，避免中吊桥这个徒步通道。
@@ -102,5 +102,41 @@ test("回旋同时击退近身的两只熊，基础弹开只影响一只",()=>{
     sim.step(.01,{attack:true});
     assert.equal(s.bears.filter(b=>b.stun>0).length,jeans===1?1:2);
     if(jeans===3)assert.ok(s.bears[1].x<s.x-2.5);
+  }
+});
+
+test("六栋建筑从正门步行进出，墙体阻挡，室内仍可打开对应商店",()=>{
+  for(const [id,dx,dy] of [['H',-1,0],['L',0,-1],['Y',0,-1],['I',1,0],['V',0,1],['Z',0,1]]){
+    const {x,y}=layout.nodes[id],sim=createSim(layout),s=sim.state;
+    const place=offset=>Object.assign(s,{x:x-2*dx+offset*dy,y:y-2*dy-offset*dx,yaw:Math.atan2(dy,dx)});
+    const advance=(count,forward=1)=>{while(count--)sim.step(.1,{forward})};
+    const distance=()=>(s.x-x)*dx+(s.y-y)*dy;
+    place(0);advance(20);
+    assert.ok(distance()>7,id+' 进门');
+    if(id!=='H'){pressE(sim);assert.equal(s.shop,id);s.shop=''}
+    advance(20,-1);
+    assert.ok(distance()<-1,id+' 出门');
+    place(2.5);advance(14);
+    assert.ok(distance()<0,id+' 墙体不透人');
+    place(0);Object.assign(s.truck,{x:s.x,y:s.y,yaw:s.yaw});
+    s.driving=s.engineAlert=true;advance(14);
+    assert.ok(distance()<0,id+' 车辆禁入');
+  }
+});
+
+test("实际河流沿不同河段双向涉水，携带木材不丢失",()=>{
+  for(const [x,y] of [[138,30],[132,60],[124,84],[125,101]]){
+    const sim=createSim(layout),s=sim.state;
+    const log={kind:'maple',integrity:100,basePrice:18};
+    Object.assign(s,{x:x-8,y,yaw:0,carrying:log});
+    for(const direction of [1,-1]){
+      let wet=false;
+      for(let i=0;i<90&&direction*(s.x-x)<7.7;i++){
+        sim.step(.1,{forward:direction});
+        if(s.wading>0)wet=true;
+      }
+      assert.ok(wet&&s.wading===0&&direction*(s.x-x)>7.6,`水道 ${y} / ${direction}`);
+      assert.equal(s.carrying,log);
+    }
   }
 });

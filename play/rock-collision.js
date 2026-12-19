@@ -1,0 +1,123 @@
+import * as T from './vendor/three.module.min.js';
+import {cliffs} from './cliffs.js';
+
+// Clip each sandstone block to body height above the local terrain. The
+// projection of a clipped triangle has only original vertices and edge cuts.
+const step=.21, head=2.02, cutsAt=[step,head];
+
+function outline(points) {
+  points.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+  const hull=[];
+  function append(p,start) {
+    while(hull.length>=start+2) {
+      const a=hull[hull.length-2],b=hull[hull.length-1];
+      if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>1e-6) break;
+      hull.pop();
+    }
+    hull.push(p);
+  }
+  for(const p of points) append(p,0);
+  const last=hull.length-1;
+  for(let i=points.length-2;i>=0;i--) append(points[i],last);
+  hull.pop();
+  return hull;
+}
+
+function addBody(stamp,points,seams) {
+  const hull=outline(points);
+  if(hull.length<3)return;
+  const n=seams.length;
+  // A single convex hull can bridge a notch in an otherwise solid wall. Split
+  // closed profiles wherever a vertical seam is recessed by more than 15 cm.
+  const cuts=[];
+  if(seams.every(s=>s.length)){
+    for(let i=0;i<n;i++) {
+      let gap=Infinity;
+      for(const p of seams[i]){
+        for(let j=0;j<hull.length;j++){
+          const a=hull[j],b=hull[(j+1)%hull.length],dx=b[0]-a[0],dy=b[1]-a[1];
+          const d=dx*(p[1]-a[1])-dy*(p[0]-a[0]);
+          gap=Math.min(gap,d*d/(dx*dx+dy*dy));
+        }
+      }
+      if(gap>.15*.15)cuts.push(i);
+    }
+  }
+  if(!cuts.length) return stamp(hull);
+  const centre=hull.reduce(([x,y],p)=>[x+p[0]/hull.length,y+p[1]/hull.length],[0,0]);
+  // Adjacent sectors share the seam and centre. Do not wrap a single
+  // sector all the way around a rock with only one recessed seam.
+  cuts.push(cuts[0]+n);
+  let start=cuts[0];
+  for(let j=1;j<cuts.length;j++) {
+    while(start<cuts[j]) {
+      const end=Math.min(start+Math.ceil(n/2),cuts[j]);
+      const wedge=[centre];
+      for(const p of points) {
+        const u=p[2]<start?p[2]+n:p[2];
+        if(u>=start&&u<=end)wedge.push(p);
+      }
+      stamp(outline(wedge)); start=end;
+    }
+  }
+}
+
+export function rockObstacles(layout,add,ground) {
+  const rocks=new T.Group(), transform=new T.Matrix4();
+  const mobile=typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches;
+  cliffs(rocks,null,mobile);
+  const {width=192,height=128}=layout;
+  const bounds=new T.Box3();
+  const stamp=hull=>{
+    if(hull.length<3 || hull.every(p=>p[0]<0) || hull.every(p=>p[1]<0)
+      || hull.every(p=>p[0]>width) || hull.every(p=>p[1]>height)) return;
+    add.polygon(hull.map(([x,y])=>[x,y]),'rock');
+  };
+  for(const wall of rocks.children) {
+    const {geometry}=wall,{position}=geometry.attributes, index=geometry.index.array;
+    // The first side triangle in sandstone() starts with a vertical edge.
+    // Its index stride is the number of stations around each ring.
+    const count=index[1]-index[0];
+    geometry.computeBoundingBox();
+    const land=new Float64Array(position.count);
+    const vertices=Array.from({length:position.count},()=>new T.Vector3());
+    for(let i=0;i<wall.count;i++) {
+      wall.getMatrixAt(i,transform);
+      transform.elements[12]+=96; transform.elements[14]+=64;
+      bounds.copy(geometry.boundingBox).applyMatrix4(transform);
+      if(bounds.max.x<0 || bounds.max.z<0 || bounds.min.x>width || bounds.min.z>height) continue;
+      const seams=Array.from({length:count},()=>[]), points=[];
+      // Half-integer station numbers tag the edges between two seams.
+      const push=(x,y,j,k)=>{
+        const i=j%count,q=k%count;
+        const station=i===q?i:(i+1)%count===q?i+.5:q+.5;
+        const point=[x,y,station];points.push(point);
+        if(i===q) seams[i].push(point);
+      };
+      for(let j=0;j<vertices.length;j++) {
+        const p=vertices[j].fromBufferAttribute(position,j).applyMatrix4(transform);
+        land[j]=ground(p.x,p.z);
+        p.y-=land[j];
+        if(p.y>=step && p.y<=head) push(p.x,p.z,j,j);
+      }
+      for(let j=0;j<index.length;j++) {
+        const u=index[j], v=index[j%3===2?j-2:j+1], a=vertices[u], b=vertices[v];
+        // Adjacent faces traverse their shared edge in opposite directions.
+        if(b.y<=a.y || a.y>=head || b.y<=step) continue;
+        for(const h of cutsAt) {
+          if(a.y>=h || b.y<=h) continue;
+          let f=(h-a.y)/(b.y-a.y);
+          const dx=b.x-a.x,dz=b.z-a.z;
+          // Correct long-edge cuts where the bank curves between vertices.
+          if(dx*dx+dz*dz>1) {
+            const err=ground(a.x+dx*f,a.z+dz*f)-land[u]-(land[v]-land[u])*f;
+            f=Math.max(0,Math.min(1,f+err/(b.y-a.y)));
+          }
+          push(a.x+dx*f,a.z+dz*f,u,v);
+        }
+      }
+      if(points.length<3) continue;
+      addBody(stamp,points,seams);
+    }
+  }
+}

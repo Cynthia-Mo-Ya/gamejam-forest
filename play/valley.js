@@ -1,3 +1,8 @@
+import {understory} from './understory.js';
+import {summerSky, weathering, river} from './weather.js';
+import {riverbed} from './riverbed.js';
+import {riverX,riverBed,distances} from './travel.js';
+import {den} from './den.js';
 import {cliffs} from './cliffs.js';
 import * as T from './vendor/three.module.min.js';
 
@@ -5,102 +10,181 @@ const {PI,sin,cos,hypot,abs,min,max}=Math;
 const tau=PI*2;
 const rnd=(seed)=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 const clamp=x=>min(1,max(0,x));
-const mix=(a,b,t)=>a+(b-a)*t;
-function distances(layout){
-  const roads=[];
-  const add=([x,y],[u,v],w)=>{
-    const a=u-x,b=v-y;
-    roads.push([x,y,a,b,1/(a*a+b*b),w]);
-  };
-  Object.values(layout.edges).forEach(e=>e.path.slice(1).forEach((p,i)=>add(e.path[i],p,e.width/2)));
-  for(const key of 'VILYZ'){
-    const {x,y}=layout.nodes[key];add([154,72],[x,y],2.15);
+// Local proximity for contact darkening and forest-floor clearings. Rendering
+// samples only the 3x3 neighbouring cells, never the full list of trees.
+function roots(layout){
+  const cells=new Map();
+  for(const tree of layout.trees){
+    const ix=tree.x>>2,iy=tree.y>>2;
+    for(let a=ix-1;a<=ix+1;a++)for(let b=iy-1;b<=iy+1;b++){
+      const key=a+b*64;
+      if(!cells.has(key))cells.set(key,[]);
+      cells.get(key).push(tree);
+    }
   }
   return (x,y)=>{
-    let d=1e4;
-    for(const [a,b,dx,dy,t,r] of roads){
-      const u=x-a,v=y-b,l=clamp((u*dx+v*dy)*t);
-      d=min(d,Math.sqrt((u-dx*l)**2+(v-dy*l)**2)-r);
+    const near=cells.get((x>>2)+64*(y>>2));
+    let dist=16;
+    if(near)for(const tree of near){
+      const r=((tree.x-x)**2+(tree.y-y)**2)/tree.scale**2;
+      if(r<dist)dist=r;
     }
-    return d;
+    return Math.sqrt(dist);
   };
 }
-function gradientSky(scene){
-  const mesh=new T.Mesh(new T.SphereGeometry(238,40,22),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,depthTest:true,
-    vertexShader:'varying vec3 viewRay;void main(){viewRay=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:"varying vec3 viewRay;\nfloat hash(vec2 v){vec3 p=fract(v.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}\nfloat noise(vec2 p){\n vec2 a=floor(p),u=fract(p);u=u*u*(3.-2.*u);\n return mix(mix(hash(a),hash(a+vec2(1.,0.)),u.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),u.x),u.y);\n}\nvoid main(){\n vec3 d=normalize(viewRay);\n float up=clamp(d.y,0.,1.);\n vec3 col=mix(vec3(1.,.865,.651),vec3(.146,.494,.797),smoothstep(-.08,.54,up));\n vec2 p=2.0*d.xz/(.12+up);\n float n=.62*noise(p)+.25*noise(2.5*p)+.13*noise(6.2*p);\n col=mix(col,vec3(1.,.977,.88),.9*smoothstep(.47,.67,n)*smoothstep(.015,.17,up));\n float s=max(dot(d,normalize(vec3(-.56,.76,-.37))),0.);\n gl_FragColor=vec4(col+vec3(1.,.75,.35)*pow(s,18.)*.46,1.);\n #include <colorspace_fragment>\n}\r\n"
-  }));
-  mesh.renderOrder=-100;scene.add(mesh);return mesh;
-}
-// This ground and every blade use vertex colour. No image maps or billboards.
+
 function field(layout,ground){
-  const lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
-  const shade=new T.Color('#609f51'),sun=new T.Color('#91bd56'),straw=new T.Color('#e1b45e');
-  const dirt=new T.Color('#e6ae70'),rut=new T.Color('#c08b51'),sand=new T.Color('#d4ae68');
+  const rootDist=roots(layout),lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
+  const shade=new T.Color('#46673a'),sun=new T.Color('#a7c957'),straw=new T.Color('#e6bd62');
+  const dirt=new T.Color('#e8b378'),rut=new T.Color('#bb8051'),sand=new T.Color('#edbe82');
   const grass=new T.Color(),soil=new T.Color();
   const sample={grass,soil};
   const smooth=t=>(t=clamp(t),t*t*(3-2*t));
-  const banks=layout.river_axis;
   return (x,y)=>{
-    let mid=banks[banks.length-1][0];
-    for(let i=1;i<banks.length;i++)if(y<=banks[i][1]){
-      const [a,b]=banks[i-1],[u,v]=banks[i];
-      mid=mix(a,u,(y-b)/(v-b));break;
-    }
-    const d=abs(x-mid);
-    const ford=smooth((y-93)/4)*smooth((109-y)/4);
+    const d=abs(x-riverX(layout,y));
     const town=x>142&&x<190&&y>21&&y<114;
     const cabin=x>=13&&x<=27&&y>=89&&y<=101;
-    const bed=d<8.5?-(1-smooth((d-5.4)/2.6))*(1.56-ford*.74):
+    const bed=d<8.5?riverBed(d,y):
       town||cabin?0:ground(x,y)-.055;
     const wave=.25*sin(.49*x+.18*y)+.23*cos(.37*y-.15*x)+.11*sin(.86*y+.41*x)+.14*sin(1.82*x-.59*y);
     const fleck=.065*sin(x*3.52+sin(3*y))+.068*cos(4.1*y-.74*x);
-    const edge=lane(x,y)+wave*.54+fleck*1.6;
+    const [distance,center]=lane(x,y),edge=distance+wave*.74+fleck*2.3;
+    const root=rootDist(x,y);
+    const woodland=smooth((85-y)/11)*smooth((126-x)/20);
+    const litter=(1-smooth((root-.44+wave*.77+fleck*1.3)/1.9))*woodland;
     const verge=smooth((edge+.44)/1.32);
     const berm=smooth((d-7.4)/1.85);
-    const pasture=clamp(.39+wave*.77+.17*sin(x*.11+y*.2)+fleck*.37+(y>86?.12:0));
+    const pasture=clamp(.365+wave*.44+.16*sin(x*.11+y*.2)+fleck*.37+(y>86?.16:0)-.14*woodland);
     const body=.42+.17*sin(.71*x-.24*y)+.16*cos(.59*y+.32*x)+.1*sin(1.3*x+1.7*y)+fleck;
     const garden=town&&x<188&&y>43&&y<104;
     const wall=blocks.some(b=>x>b[0]-.72&&x<b[2]+.72&&y>b[1]-.72&&y<b[3]+.72);
-    const height=(.18+.80*smooth((body+.05)*1.65))*smooth((edge+.25)/1.08)*berm;
+    const height=(.04+.96*smooth((body-.09)*2.1))*smooth((edge+.26)/1.1)*berm*(1-litter*.99);
     grass.copy(shade).lerp(sun,smooth(pasture*1.77)).lerp(straw,smooth((pasture-.44)*1.95));
-    grass.multiplyScalar(.91+.14*body+.28*fleck);
-    const trail=Math.min(abs(edge+2.2),abs(edge+2.7));
+    grass.multiplyScalar((.86+.21*body+.28*fleck)*(.62+.38*smooth(root/3)));
+    const trail=abs(center-.96);
     soil.copy(dirt).lerp(rut,.22*clamp(1-trail/.4)+.24*smooth(edge+1.25));
     if(d<8.9)soil.lerp(sand,1-berm);
-    if(!wall)soil.lerp(grass,verge*berm*(garden?.35:.94));
+    if(!wall)soil.lerp(grass,verge*berm*(garden?.16:.89)*(.55+.45*smooth(body*1.3)));
+    soil.lerp(rut,litter);
+    soil.multiplyScalar((.45+.55*smooth(root/1.55))*(1-.3*litter));
     soil.multiplyScalar(1+.07*wave+fleck*.43-.29*height*verge);
     sample.y=bed;
     sample.cover=wall||garden||d<7.75?0:height;
-    sample.edge=edge;
+    if(abs(x-70)<4&&y>11&&y<23)sample.cover*=smooth((y-20)/3);
+    sample.edge=edge;sample.center=center;sample.root=root;
     return sample;
   };
 }
 
-function groundMesh(terrain,sample){
-  // Half-metre samples give round road shoulders without projected textures.
-  const geo=new T.PlaneGeometry(192,128,384,256).rotateX(-PI/2);
+// Terrain only receives shadows. Reject whole patches outside the eye frustum
+// without splitting the single draw or re-uploading any vertex attributes.
+// Existing shared edges keep road markings and slopes continuous across tiles.
+function groundVisibility(mesh,nx,ny) {
+  const geo=mesh.geometry,index=geo.index,tiles=[];
+  const view=new T.Matrix4(),frustum=new T.Frustum(),point=new T.Vector3();
+  const stride=24;
+  index.setUsage(T.DynamicDrawUsage);
+  for(let y=0;y<ny-1;y+=stride)for(let x=0;x<nx-1;x+=stride){
+    const x1=Math.min(x+stride,nx-1),y1=Math.min(y+stride,ny-1);
+    const box=new T.Box3(),range=new index.array.constructor((y1-y)*(x1-x)*6);
+    let pos=0;
+    for(let j=y;j<=y1;j++){
+      for(let i=x;i<=x1;i++)box.expandByPoint(point.fromBufferAttribute(geo.attributes.position,i+j*nx));
+      if(j<y1){
+        const start=6*(j*(nx-1)+x);
+        range.set(index.array.subarray(start,start+(x1-x)*6),pos);
+        pos+=(x1-x)*6;
+      }
+    }
+    tiles.push({box:box.expandByScalar(.35),range});
+  }
+  return camera=>{
+    camera.updateMatrixWorld();
+    mesh.updateWorldMatrix(true,false);
+    view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+    frustum.setFromProjectionMatrix(view);
+    let changed=false;
+    for(const tile of tiles){
+      const show=frustum.intersectsBox(tile.box);
+      if(show!==tile.show){tile.show=show;changed=true}
+    }
+    if(!changed)return;
+    let pos=0;
+    for(const tile of tiles)if(tile.show){
+      index.array.set(tile.range,pos);pos+=tile.range.length;
+    }
+    index.clearUpdateRanges();
+    if(pos)index.addUpdateRange(0,pos);
+    index.needsUpdate=true;
+    geo.setDrawRange(0,pos);
+  };
+}
+
+function groundMesh(terrain,sample,grain,mobile,water){
+  // Keep half-metre relief at the river and over the southern ramps on phones.
+  const xs=[],ys=[];
+  for(let x=0;x<=192;x+=mobile&&(x<110||x>146)?1:.5)xs.push(x);
+  for(let y=0;y<=128;y+=mobile&&(y<89||y>112)?1:.5)ys.push(y);
+  const geo=new T.PlaneGeometry(192,128,xs.length-1,ys.length-1).rotateX(-PI/2);
   const pos=geo.attributes.position,colors=new Float32Array(pos.count*3);
+  const path=new Float32Array(pos.count*2);
   for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i)+96,y=pos.getZ(i)+64;
+    const x=xs[i%xs.length],y=ys[Math.floor(i/xs.length)];
     const f=sample(x,y);
-    pos.setY(i,f.y);
+    pos.setXYZ(i,x-96,f.y,y-64);
     f.soil.toArray(colors,3*i);
+    path[2*i]=min(5,f.center);path[2*i+1]=min(5,f.edge);
   }
   geo.setAttribute('color',new T.BufferAttribute(colors,3));
+  geo.setAttribute('trail',new T.BufferAttribute(path,2));
   geo.deleteAttribute('uv');
   geo.computeVertexNormals();
   terrain.geometry=geo;
-  terrain.material=new T.MeshLambertMaterial({vertexColors:true});
+  const m=new T.MeshLambertMaterial({vertexColors:true});
+  m.customProgramCacheKey=()=> 'ochre';
+  m.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,water??{shore:{value:grain},riverTime:{value:0},grain:{value:grain}});
+    s.vertexShader='attribute vec2 trail;varying vec4 soil;varying float bedY;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nsoil=vec4(position.xz,trail);bedY=position.y;');
+    s.fragmentShader='uniform sampler2D grain,shore;uniform float riverTime;varying float bedY;varying vec4 soil;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 p=soil.xy;
+      vec4 a=texture2D(grain,p*.084);
+      vec4 b=texture2D(grain,vec2(p.x*.38-.12*p.y,.12*p.x+.38*p.y));
+      vec4 grit=texture2D(grain,p*.83);
+      float d=abs(soil.z-.94-.16*(a.r-.5)-.068*(a.g-.5));
+      float dust=smoothstep(.2,.59,a.r)*(.6+.58*b.r);
+      float rut=((1.-smoothstep(.035,.265,d))*.19+.09*(1.-smoothstep(.0,.035,abs(d-.107))))*dust;
+      float small=smoothstep(.61,.8,grit.g)*smoothstep(.46,.66,b.r);
+      float light=1.+(a.r-.5)*.44+(a.g-.5)*.32+(b.g-.5)*.32+(grit.b-.5)*.16;
+      diffuseColor.rgb*=light*(1.-small*.39-rut);
+      diffuseColor.rgb+=vec3(.15,.1,.07)*smoothstep(.68,.74,b.b)*smoothstep(.41,.64,a.g);
+      if(bedY<-.35){
+        vec2 point=p+vec2(96.,64.);
+        float pool=smoothstep(.55,1.54,-bedY);
+        float ao=texture2D(shore,(point-vec2(108.,0.))/vec2(40.,128.)).r;
+        vec2 phase=vec2(.013,.028)*riverTime;
+        float u=texture2D(grain,p*.195+phase).g;
+        float v=texture2D(grain,p*.137-phase.yx+vec2(.064*u,.0)).g;
+        float focus=1.-smoothstep(.018,.069,abs(u+.8*v-.9));
+        float soak=smoothstep(.35,.69,-bedY);
+        vec3 tint=mix(vec3(1.),vec3(.147,.63,.80),pool);
+        diffuseColor.rgb*=mix(vec3(1.),tint*(.88+.31*(v-.5)),soak);
+        diffuseColor.rgb+=vec3(.063,.092,.075)*focus*smoothstep(.64,.84,-bedY);
+        diffuseColor.rgb*=1.-ao*.6*soak;
+      }
+    `);
+  };
+  terrain.material=m;
   terrain.receiveShadow=true;
+  return groundVisibility(terrain,xs.length,ys.length);
 }
 
 // Near tufts have a central ridge, curled tips and two folded faces per leaf.
 // The same seed keeps root positions stable as a clump swaps detail levels.
-function tuft(level){
+function tuft(level,mobile){
   const pos=[],color=[],norm=[],idx=[],r=rnd(238);
-  const count=[34,22,12][level];
+  const count=(mobile?[13,10,5]:[24,17,10])[level];
   function vertex(x,y,z,nx,nz,c,warmth){
     pos.push(x,y,z);
     norm.push(nx,1,nz);
@@ -113,18 +197,18 @@ function tuft(level){
     const lean=angle+r()*1.4-.7,facing=lean+1.57+r()*1.8-.9;
     const dx=cos(lean),dz=sin(lean),wx=cos(facing),wz=sin(facing);
     const h=(.22+.29*r())*(1.16-dist*1.58),curl=(.066+r()*.23+dist*.72)*h;
-    const w=(.009+r()*.013)*[1,1.28,1.65][level];
+    const w=(.012+r()*.016)*[1,1.29,1.63][level]*(mobile?1.4:1);
     const lum=.81+r()*.30,warmth=r()*.25-.12;
     const row=(t,j)=>{
       const f=t*t*(1.36-.36*t);
       const half=w*(1-.42*t-t*t*.58);
       const curve=curl*f+(j===0?.28*half:0);
       const x=ox+dx*curve+j*wx*half,z=oz+dz*curve+j*wz*half;
-      const c=lum*(.42+.83*t+(.045*j));
+      const c=lum*(.24+1.19*t+(.052*j));
       return vertex(x,t===0?-.074:h*t,z,.26*dx+.17*j*wx,.26*dz+.17*j*wz,c,warmth+t*.065);
     };
     const lo=row(0,-1);
-    if(level===0){
+    if(level===0&&!mobile){
       row(0,0);row(0,1);
       for(const t of [.43,.78]){
         const k=row(t,-1);row(t,0);row(t,1);
@@ -134,7 +218,7 @@ function tuft(level){
       idx.push(top-3,top-2,top, top-2,top-1,top);
     }else{
       row(0,1);
-      if(level===1){
+      if(level<2){
         const k=row(.59,-1);row(.59,1);
         idx.push(lo,lo+1,k,k,lo+1,k+1,k,k+1,row(1,0));
       }else idx.push(lo,lo+1,row(1,0));
@@ -147,10 +231,11 @@ function tuft(level){
   return geometry;
 }
 
-function meadow(scene,sample){
-  const r=rnd(511),tiers=[tuft(0),tuft(1),tuft(2)],batches=[];
+function meadow(scene,sample,mobile){
+  const r=rnd(511),tiers=[0,1,2].map(i=>tuft(i,mobile)),batches=[];
   const material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   const clock={value:0};
+  material.customProgramCacheKey=()=> 'bent-grass';
   material.onBeforeCompile=shader=>{
     shader.uniforms.uWind=clock;
     shader.vertexShader='uniform float uWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -167,7 +252,7 @@ function meadow(scene,sample){
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
       T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
   };
-  const size=6,side=17,ob=new T.Object3D(),tint=new T.Color();
+  const size=8,side=mobile?15:19,ob=new T.Object3D(),tint=new T.Color();
   for(let bx=0;bx<192;bx+=size)for(let by=0;by<128;by+=size){
     const mesh=new T.InstancedMesh(tiers[0],material,side*side);
     let n=0;
@@ -176,7 +261,7 @@ function meadow(scene,sample){
       if(y>128)continue;
       const f=sample(x,y);
       if(f.cover<.09||r()>Math.min(1,.62+f.cover))continue;
-      const sx=.77+r()*.44;
+      const sx=(.81+r()*.48)*(mobile?1.19:1);
       ob.position.set(x-96,f.y-.018,y-64);ob.rotation.y=r()*tau;
       ob.scale.set(sx,f.cover*(.79+.38*r()),sx);ob.updateMatrix();
       mesh.setMatrixAt(n,ob.matrix);
@@ -197,41 +282,51 @@ function meadow(scene,sample){
       const c=mesh.boundingSphere.center;
       const d=(c.x-camera.position.x)**2+(c.z-camera.position.z)**2
         +Math.max(0,camera.position.y-c.y-2)**2;
-      mesh.visible=d<33*33;
-      if(mesh.visible)mesh.geometry=tiers[d<8*8?0:d<17*17?1:2];
+      mesh.visible=d<(mobile?27:39)**2;
+      if(mesh.visible)mesh.geometry=tiers[d<8*8?0:d<(mobile?14:18)**2?1:2];
     }
   };
 }
 
 export function sunlitValley(scene,layout,names,ground,renderer){
-  const sky=gradientSky(scene);
-  scene.fog=new T.FogExp2(0xffe4c5,.0092);
-  const sun=new T.DirectionalLight(0xffe0b5,2.55);
-  scene.add(new T.HemisphereLight(0xfff9ed,0xfbdcbb,1.48),sun,sun.target);
+  const mobile=typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches;
+  const grain=weathering();
+  const sky=summerSky(scene);
+  const water=names.River_Water?riverbed(scene,layout,grain,mobile):null;
+  const current=river(scene,layout,names.River_Water,water);
+  scene.fog=new T.FogExp2(0xf9e0c4,.0075);
+  const sun=new T.DirectionalLight(0xffdda3,3.94);
+  scene.add(new T.HemisphereLight(0xd1e5ff,0xffb968,1.03),sun,sun.target);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   sun.castShadow=true;
-  const rim=new T.DirectionalLight(0xffecd6,.95);rim.position.set(24,18,46);scene.add(rim);
+  const rim=new T.DirectionalLight(0xffeed3,.29);
+  rim.position.set(24,18,46);scene.add(rim);
   const shadow=sun.shadow;
-  const resolution=renderer.domElement.clientWidth<1280?1024:1536;
+  const resolution=mobile?1024:Math.min(renderer.capabilities?.maxTextureSize||4096,4096);
+  const size=mobile?26:43;
   shadow.mapSize.set(resolution,resolution);
-  Object.assign(shadow.camera,{near:1,far:154,left:-32,right:32,top:32,bottom:-32});
+  Object.assign(shadow.camera,{near:1,far:162,left:-size,right:size,top:size,bottom:-size});
   shadow.camera.updateProjectionMatrix();
-  shadow.bias=-.0003;shadow.normalBias=.043;
+  shadow.bias=-.00018;shadow.normalBias=mobile?.036:.021;
   for(const [name,o] of Object.entries(names)){
     if(!o.isMesh)continue;
     if(/^(Ridge_|Roads_Outer|Foliage_Hedges|Grass_|Flowers_|Wildflowers|Understory)/.test(name))o.visible=false;
-    if(/^(Building_|Bridge_|Detail_|Den_|Home_|Claw_|Vehicle_|Hive_)/.test(name))o.castShadow=true;
+    if(/^(Building_|Bridge_|Detail_|Den_|Home_|Claw_|Vehicle_|Hive_|Market_|Road_)/.test(name))o.castShadow=true;
     o.receiveShadow=true;
   }
-  const sample=field(layout,ground);
-  groundMesh(names.Terrain_Valley,sample);
-  cliffs(scene);
-  const sway=meadow(scene,sample);
+  const cover=layout.buried?{...layout,trees:layout.trees.filter((_,i)=>!layout.buried.has(i))}:layout;
+  const sample=field(cover,ground);
+  const visibleGround=groundMesh(names.Terrain_Valley,sample,grain,mobile,water);
+  cliffs(scene,grain,mobile);
+  if(names.Den_Cave)den(scene,layout,names,ground,grain,mobile);
+  understory(scene,cover,sample,mobile);
+  const sway=meadow(scene,sample,mobile);
   return (camera,state,t=0)=>{
     sky.position.copy(camera.position);
-    const sx=Math.round((state.x-96+cos(state.yaw)*5)*4)/4;
-    const sz=Math.round((state.y-64+sin(state.yaw)*5)*4)/4;
-    sun.position.set(sx-41,55,sz-28);sun.target.position.set(sx,0,sz);sway(camera,t);
+    const sx=Math.round((state.x-96+cos(state.yaw)*7)*2)/2;
+    const sz=Math.round((state.y-64+sin(state.yaw)*7)*2)/2;
+    sun.position.set(sx-41,49,sz+32);sun.target.position.set(sx,0,sz);
+    visibleGround(camera);sway(camera,t);current(t,state);
   };
 }

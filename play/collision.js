@@ -1,0 +1,201 @@
+// Horizontal footprints in map metres. Only hard, body-height surfaces go
+// into the grid. A clear lane, bridge deck or cave floor has no solid volume.
+import {surface,entrances,riverX} from './travel.js';
+import {rockObstacles} from './rock-collision.js';
+import {roadsideObstacles} from './roadside-collision.js';
+import {townObstacles} from './town-collision.js';
+import {denObstacles} from './den.js';
+
+const {abs,cos,sin,min,max,sqrt,ceil,hypot,floor}=Math;
+const step=.17,foot=.34;
+// Half-width and endpoints of each vehicle's rounded longitudinal spine.
+const vehicles=[null,[.25,-.6,.6],[.27,-.58,.63],[.35,-.5,.5],[.59,-.58,.43],
+  [.93,-1.45,1.25],[1.03,-3.12,1.88]];
+
+function segment(ax,ay,bx,by,r,label){
+  const dx=bx-ax,dy=by-ay;
+  return {ax,ay,dx,dy,inv:1/(dx*dx+dy*dy||1),r,label};
+}
+function lineContact(hit,x,y,r,line){
+  const {ax,ay,dx,dy,inv,tree}=line;
+  const radius=r+(tree?.cut?line.r*.88:line.r);
+  const t=max(0,min(1,((x-ax)*dx+(y-ay)*dy)*inv));
+  const u=x-ax-t*dx,v=y-ay-t*dy,d=u*u+v*v;
+  if(d>=radius*radius)return;
+  const length=sqrt(d);
+  if(radius-length>hit.depth){
+    hit.depth=radius-length;hit.label=tree?.cut?'Stump':line.label;
+    hit.nx=length?u/length:1;hit.ny=length?v/length:0;
+  }
+}
+// Use closest point on an edge for rounded corners. A convex interior test
+// also catches a frame starting just inside an edge after turning.
+function polygonContact(hit,x,y,r,shape){
+  let inside=true,dist=Infinity,nx,ny;
+  for(const edge of shape.edges){
+    const {ax,ay,dx,dy,inv}=edge;
+    const px=x-ax,py=y-ay;
+    if(dx*py<dy*px)inside=false;
+    const t=min(1,max(0,(px*dx+py*dy)*inv));
+    const u=px-dx*t,v=py-dy*t,d=u*u+v*v;
+    if(d<dist){
+      dist=d;nx=u;ny=v;
+      if(!d){nx=dy*sqrt(inv);ny=-dx*sqrt(inv)}
+    }
+  }
+  if(!inside&&dist>=r*r)return;
+  const length=sqrt(dist)*(inside?-1:1);
+  if(r-length>hit.depth){
+    hit.depth=r-length;hit.label=shape.label;
+    hit.nx=nx/(length||1);hit.ny=ny/(length||1);
+  }
+}
+
+function buildings(layout,add){
+  for(const [key,[x0,y0,x1,y1]] of Object.entries(layout.buildings_minxy_maxxy??{})){
+    const door=layout.nodes[entrances[key]];
+    for(const x of [x0,x1]){
+      if(door.x===x){
+        add.segment(x,y0,x,door.y-1.2,.14,'Wall');
+        add.segment(x,door.y+1.2,x,y1,.14,'Wall');
+      }else add.segment(x,y0,x,y1,.15,'Wall');
+    }
+    for(const y of [y0,y1]){
+      if(door.y===y){
+        add.segment(x0,y,door.x-1.2,y,.14,'Wall');
+        add.segment(door.x+1.2,y,x1,y,.14,'Wall');
+      }else add.segment(x0,y,x1,y,.15,'Wall');
+    }
+    add.box((x0+x1)*.5,(y0+y1)*.5,x1-x0,y1-y0,0,'NoParking');
+  }
+}
+
+export function collisionMap(layout,standing,state){
+  const cells=new Map();
+  // All dynamic probes have radius <=1.03 m. Expand cell assignment once
+  // so every query looks up just the bucket containing the probe centre.
+  function insert(s,x0,y0,x1,y1){
+    s.x0=x0;s.y0=y0;s.x1=x1;s.y1=y1;
+    for(let x=floor((x0-1.04)/4);x<=floor((x1+1.04)/4);x++){
+      for(let y=floor((y0-1.04)/4);y<=floor((y1+1.04)/4);y++){
+        const key=x+y*128;
+        if(!cells.has(key))cells.set(key,[]);
+        cells.get(key).push(s);
+      }
+    }
+  }
+  const add={
+    segment(ax,ay,bx,by,r,label){
+      const shape=segment(ax,ay,bx,by,r,label);
+      insert(shape,min(ax,bx)-r,min(ay,by)-r,max(ax,bx)+r,max(ay,by)+r);
+      return shape;
+    },
+    circle(x,y,r,label){return this.segment(x,y,x,y,r,label)},
+    polygon(points,label){
+      const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+      let area=0;
+      for(let i=0,j=xs.length-1;i<xs.length;j=i++)area+=xs[j]*ys[i]-ys[j]*xs[i];
+      if(area<0)points=points.slice().reverse();
+      const edges=points.map((a,i)=>segment(...a,...points[(i+1)%points.length],0,label));
+      insert({edges,label},min(...xs),min(...ys),max(...xs),max(...ys));
+    },
+    box(x,y,w,d,yaw=0,label){
+      const c=cos(yaw)*.5,s=sin(yaw)*.5;
+      this.polygon([[w,d],[-w,d],[-w,-d],[w,-d]].map(([u,v])=>[x+u*c-v*s,y+v*c+u*s]),label);
+    }
+  };
+  buildings(layout,add);
+  if(layout.edges){
+    roadsideObstacles(layout,add);
+    townObstacles(layout,add);
+    denObstacles(layout,add);
+    rockObstacles(layout,add,(x,y)=>surface(layout,x,y));
+  }
+  for(const b of layout.stones??[]){
+    const {x,y,rx,rz,angle}=b;
+    const reach=(rx-rz)*.91,c=cos(angle)*reach,s=sin(angle)*reach;
+    add.segment(x-c,y-s,x+c,y+s,.91*rz,'River_Cobbles');
+  }
+  for(const tree of standing){
+    const r=max(.35,(tree.scale??1)*(tree.kind==='birch'?.32:.43));
+    add.circle(tree.x,tree.y,r,'Tree').tree=tree;
+  }
+  const width=layout.width??192,height=layout.height??128;
+  const hit={depth:0,nx:0,ny:0,label:''};
+  const car=segment(0,0,0,0,0,'Truck'),animal=segment(0,0,0,0,.58,'Bear');
+
+  function contact(x,y,r,driver,player){
+    hit.depth=0;hit.label='';
+    const bucket=cells.get(floor(x/4)+floor(y/4)*128);
+    if(bucket)for(const s of bucket){
+      if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(!driver&&s.label==='NoParking'))continue;
+      if(s.edges)polygonContact(hit,x,y,r,s);
+      else lineContact(hit,x,y,r,s);
+    }
+    if(player){
+      const {truck}=state,[radius,lo,hi]=vehicles[state.ride];
+      const c=cos(truck.yaw),v=sin(truck.yaw);
+      car.ax=truck.x+c*lo;car.ay=truck.y+v*lo;car.dx=(hi-lo)*c;car.dy=(hi-lo)*v;
+      car.inv=1/(hi-lo)**2;car.r=radius;
+      lineContact(hit,x,y,r,car);
+      for(const bear of state.bears){
+        animal.ax=bear.x;animal.ay=bear.y;
+        lineContact(hit,x,y,r,animal);
+      }
+    }
+    return hit.depth>1e-5?hit:null;
+  }
+  function canStand(x,y){
+    return x>=1&&x<=width-1&&y>=1&&y<=height-1&&!contact(x,y,foot,false,true);
+  }
+  // A valid endpoint alone could teleport someone through a fence. Sweep
+  // against scenery, ignoring the occupants and the vehicle itself.
+  function clearPath(a,b,r){
+    const dx=b.x-a.x,dy=b.y-a.y,n=ceil(hypot(dx,dy)/step);
+    for(let i=1;i<n;i++){
+      if(contact(a.x+dx*i/n,a.y+dy*i/n,r,false,false))return false;
+    }
+    return true;
+  }
+  const truckAccess=(x,y)=>clearPath(state.truck,{x,y},foot);
+  const obstructed=(a,b)=>!clearPath(a,b,.24);
+  function walk(actor,amount,yaw){
+    const player=actor===state,r=player?foot:.49;
+    const n=max(1,ceil(abs(amount)/step)),dx=amount*cos(yaw)/n,dy=amount*sin(yaw)/n;
+    for(let j=0;j<n;j++){
+      let x=max(1,min(width-1,actor.x+dx)),y=max(1,min(height-1,actor.y+dy));
+      for(let i=0;i<4;i++){
+        const h=contact(x,y,r,false,player);
+        if(!h)break;
+        x+=h.nx*(h.depth+.0001);y+=h.ny*(h.depth+.0001);
+      }
+      if(contact(x,y,r,false,player)||x<1||x>width-1||y<1||y>height-1)break;
+      actor.x=x;actor.y=y;
+    }
+  }
+  function canDrive(x,y,yaw){
+    const [r,lo,hi]=vehicles[state.ride],c=cos(yaw),v=sin(yaw);
+    const intervals=ceil((hi-lo)/r);
+    for(let i=0;i<=intervals;i++){
+      const d=lo+(hi-lo)*i/intervals,px=x+c*d,py=y+v*d;
+      if(px<1||px>width-1||py<1||py>height-1)return false;
+      if(abs(py-51)>3&&abs(py-101)>4&&abs(px-riverX(layout,py))<6.8)return false;
+      if(contact(px,py,r,true,false))return false;
+    }
+    return true;
+  }
+  function drive(amount,turn){
+    const car=state.truck;
+    const [,lo,hi]=vehicles[state.ride];
+    const n=max(1,ceil((abs(amount)+max(-lo,hi)*abs(turn))/step));
+    for(let i=0;i<n;i++){
+      if(turn&&canDrive(car.x,car.y,car.yaw+turn/n))car.yaw+=turn/n;
+      if(!amount)continue;
+      const x=car.x+cos(car.yaw)*amount/n,y=car.y+sin(car.yaw)*amount/n;
+      if(!canDrive(x,y,car.yaw))return false;
+      car.x=x;car.y=y;
+    }
+    return true;
+  }
+  return {walk,drive,canStand,canDrive,truckAccess,obstructed};
+}
