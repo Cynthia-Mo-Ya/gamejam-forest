@@ -133,18 +133,60 @@ test("步行能直接下河、减速涉水再上岸，桥面保持干燥", () =>
     const sim=createSim({...layout,loanTruck:true}),s=sim.state;
     s.x=121;s.y=y;s.yaw=0;
     if(y===72)for(let i=0;i<18;i++)sim.step(.1);
-    let deep=0;
+    let deep=0,shakes=0;
     for(let i=0;i<60;i++){
+      const before=s.shakeTime;
       sim.step(.1,{forward:1});
+      if(s.shakeTime>before)shakes++;
+      if(s.wading)assert.equal(s.shakeTime,0);
       deep=Math.max(deep,s.wading);
     }
     assert.ok(s.x>139,`在 y=${y} 未能上岸`);
     assert.equal(s.wading,0);
+    assert.equal(shakes,y===51||y===72?0:1);
+    assert.equal(s.shakeTime,0);
     if(y===51||y===72){assert.equal(deep,0);assert.ok(Math.abs(s.x-151)<1e-8)}
     else{
       assert.ok(deep>.8);
       assert.ok(s.x<151);
     }
+  }
+});
+test("只淌浅水或跳过水面不会甩水，泡过水则等上岸落地才甩，回家清除湿身",()=>{
+  const {state:s,step}=createSim(layout);
+  Object.assign(s,{x:137.6,y:89,yaw:0});
+  step(.02);
+  assert.ok(s.wading>0&&s.wading<.35);
+  step(.1,{forward:1});
+  assert.ok(!s.wading&&!s.shakeTime);
+  Object.assign(s,{x:136,air:1.5,vertical:0});
+  for(let i=0;i<10;i++)step(.1,{forward:1,run:true});
+  assert.ok(!s.air&&!s.wading&&!s.shakeTime);
+  s.x=136;step(.01);
+  assert.ok(s.wading>.8);
+  step(.05,{jump:true,forward:1});
+  for(let i=0;i<11;i++)step(.05,{forward:1});
+  assert.ok(s.air>0&&!s.wading&&!s.shakeTime);
+  for(let i=0;i<8;i++)step(.05);
+  assert.ok(!s.air&&s.shakeTime>1);
+  s.x=136;step(.01);
+  assert.equal(s.shakeTime,0);
+  step(.01,{reset:true});step(.01);
+  assert.ok(!s.shakeTime&&!s.soaked);
+});
+test("上岸甩水保留走跑和视角，攻击、闪避、跳跃立即接管",()=>{
+  for(const action of [{attack:1},{dodge:true},{jump:true}]){
+    const {state:s,step}=createSim(layout);
+    Object.assign(s,{x:136,y:89,yaw:0});
+    step(.01);
+    for(let i=0;i<20&&!s.shakeTime;i++)step(.05,{forward:1});
+    assert.equal(s.shakeTime,1.25);
+    const x=s.x;
+    step(.1,{forward:1,run:true});
+    assert.ok(s.shakeTime>0&&s.thirdPerson&&Math.abs(s.x-x-.8)<1e-6);
+    step(.02,action);
+    assert.ok(s.repelTime||s.dodge||s.air);
+    assert.equal(s.shakeTime,0);
   }
 });
 test("车辆能走北石桥和落稳的树干，不能从普通水面过河",()=>{

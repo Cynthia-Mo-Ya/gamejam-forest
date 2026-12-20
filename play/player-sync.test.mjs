@@ -56,6 +56,15 @@ test('连续攻击不提前换手，锯切保持接触，传送后丢弃旧轨�
   assert.equal(samplePose(peer.frames, 240).x, 70);
 });
 
+test('上岸甩水倒计时在缺少下一帧时仍会自然结束', () => {
+  const peer = {frames:[]};
+  queuePose(peer, 100, {x:0,y:0,yaw:0,shakeTime:1.25});
+  queuePose(peer, 150, {x:0,y:0,yaw:0,shakeTime:1.2});
+  close(samplePose(peer.frames, 125).shakeTime, 1.225);
+  close(samplePose(peer.frames, 650).shakeTime, .7);
+  assert.equal(samplePose(peer.frames, 1400).shakeTime, 0);
+});
+
 test('近身接触时画面与碰撞体对齐，分开后不会退回旧位置', () => {
   const peer = {frames:[],playAt:-Infinity};
   const self = {x:0,y:0};

@@ -25,7 +25,7 @@ export function createRoomClock(serverTime, localTime) {
 // current phase. Consecutive punches can start without an idle frame.
 export function actionKey(s) {
   return [s.swingId, !!s.swing, !!s.stroke?.landed, !!s.stroke?.ending,
-    !!s.dodge, s.repelSkill, !!s.repelTime, !!s.gasLeft, s.reaction?.kind, !!s.bearRecoil,
+    !!s.dodge, s.repelSkill, !!s.repelTime, !!s.gasLeft, !!s.shakeTime, s.reaction?.kind, !!s.bearRecoil,
     s.trick?.id, !!s.air, !!s.defeat, s.hp, s.skating, s.driving, !!s.rideHome,
     s.passenger, s.rescue?.targetId, s.rescue?.defeatId, s.carrying?.kind, s.running, s.axe].join('|');
 }
@@ -48,7 +48,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 const angle = (a, b, t) => a + Math.atan2(Math.sin(b-a), Math.cos(b-a)) * t;
 const linear = ['x','y','air','vertical','pitch','skateSpeed','carve','clampReach','springReach','toolIdle','speed'];
 const angles = ['yaw','riderYaw','skateYaw'];
-const timers = ['swing','previousPunch','snapTime','toolTime','dodge','repelTime','gasLeft','throwTime'];
+const timers = ['swing','previousPunch','snapTime','toolTime','dodge','repelTime','gasLeft','throwTime','shakeTime'];
 
 // Sample one coherent pose. Never mutate a stored packet: gameplay reads the
 // newest target independently and the renderer adds transient rig properties.

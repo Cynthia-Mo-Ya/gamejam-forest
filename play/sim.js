@@ -19,6 +19,7 @@ import {bearContact} from './bear-body.js';
 import {canBeHit,meleeReach,moveReaction,playerImpact,reactions} from './player-combat.js';
 import {cabinMirror,facingMirror} from './cabin-mirror.js';
 import {rooms,smooth,waterDepth,surface as groundAt} from './travel.js';
+import {stepWaterShake} from './water-shake.js';
 import { freight } from "./routes.js";
 import {glove,snapTrees} from "./snap.js";
 import { createPursuit } from "./pursuit.js";
@@ -70,6 +71,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     // Match the jump arc. A repeated press in the air can't restart the flip.
     get flip(){return this.trick?clamp(.5-.5*this.vertical/this.jumpVelocity,0,1):0},
     roulette:newTable(),carrying:null,throwAim:null,throwTime:0,trees,bears,drops:[],chase:false,noise:0,chopNoiseActive:false,repelTime:0,wading:0,
+    soaked:false,shakeTime:0,
     target: { x: nodes.E?.x ?? 42, y: nodes.E?.y ?? 82, label: "沿路去白桦林" },
     displayBeds:displayBeds(layout),
     get displayId(){return this.onBed?nearDisplay()?.id:undefined},
@@ -157,6 +159,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const views={walk:!!state.skateboard,drive:true,passenger:true,shop:false};
   function stopPlayer(){
     cancelStroke();
+    state.soaked=false;state.shakeTime=0;
     state.throwTime=0;
     state.rescue=state.rescueTarget=null;
     state.rescueTargets.length=0;
@@ -1610,6 +1613,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(state.dodgeReady<1e-8)state.dodgeReady=0;
     if(controls.board||controls.strike||state.chase||state.carrying)state.tryAttack=false;
     state.wading=state.driving||state.passenger||state.onRock?0:waterDepth(layout,state.x,state.y);
+    stepWaterShake(state,dt);
     attackCooldown=Math.max(0,attackCooldown-dt);
     tapCooldown=Math.max(0,tapCooldown-dt);
     state.previousPunch=Math.max(0,state.previousPunch-dt);

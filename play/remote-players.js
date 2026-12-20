@@ -49,6 +49,7 @@ function makeNameTag(name,isHost){
 export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet){
   const views=new Map();
   const shared=meshResources(vehicles[board.id],meshResources(playerAsset.scene));
+  meshResources(scene.getObjectByName('River_Current'),shared);
 
   function createView(peer){
     const root=copySkin(playerAsset.scene);
