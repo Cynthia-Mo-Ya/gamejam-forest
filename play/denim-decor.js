@@ -6,16 +6,16 @@ import {woodwork} from './tool-decor.js';
 const walnut=0x583b2d,oak=0x916245,top=0xb8895f,iron=0x363534,hide=0x965633;
 const brass=0xc9995d,thread=0xd7b580;
 
-// Bind-pose waistband offsets from the sample origin. Align all four
+// Bind-pose waistband offsets from the sample origin. Align all three
 // waistbands on one rail height while preserving the different hem lengths.
-const beltOffsets=[.162,.308,.143,.235];
+const beltOffsets=[.308,.143,.235];
 
-// All four linen inserts share a single sheet. The soft shade under each
-// cut follows its hip and leg length without adding four shadow lights.
+// All three linen inserts share a single sheet. The soft shade under each
+// cut follows its hip and leg length without adding separate shadow lights.
 function linen(r){
   if(typeof document==='undefined')return;
   const canvas=document.createElement('canvas'),positions=[],uv=[],indices=[];
-  canvas.width=1024;canvas.height=512;
+  canvas.width=256*jeanStands.length;canvas.height=512;
   const c=canvas.getContext('2d');
   jeanStands.forEach((u,i)=>{
     c.save();c.translate(i*256,0);c.beginPath();c.rect(0,0,256,512);c.clip();
@@ -32,14 +32,14 @@ function linen(r){
       halo.addColorStop(0,'#38231083');halo.addColorStop(.55,'#38231044');halo.addColorStop(1,'#38231000');
       c.fillStyle=halo;c.fillRect(-1,-1,2,2);c.restore();
     };
-    const length=[56,129,120,95][i];
+    const length=[129,120,95][i];
     shade(128,184,129,99);
     for(const x of [88,168])shade(x,204+length,42,length+21);
     c.restore();
     const j=i*4;
     for(const [s,t] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
       positions.push(...r.at(u+s*.711,10.457,1.61+t*1.248));
-      uv.push((i+(s<0?.002:.998))/4,t<0?0:1);
+      uv.push((i+(s<0?.002:.998))/jeanStands.length,t<0?0:1);
     }
     indices.push(j,j+1,j+2,j,j+2,j+3);
   });
@@ -109,7 +109,7 @@ function jeansDisplay(r,body,u,index){
   r.round(walnut,u,v-.19,2.949,1.528,.383,.129,.061);
   r.round(brass,u,v-.253,2.949,1.478,.34,.034,.017);
   r.sign(jeans[index][0],u,v-.274,2.949,1.445,.314,0x252e36,0xffebc7);
-  const sample=denimSample(index+1,body);
+  const sample=denimSample(index+2,body);
   sample.rotation.y=r.front;
   // Hang the fabric flatter than it sits on the rounded character.
   sample.scale.set(1.772,1.894,.689);
@@ -122,8 +122,8 @@ function jeansDisplay(r,body,u,index){
     part.material.emissiveIntensity=Math.min(.71,.23+.021/part.material.color.g);
   });
   r.g.add(sample);
-  const dye=denimDye(index+1);
-  for(let i=0;i<(index===0||index===3?2:1);i++)folded(r,dye,u-.058+i*.084,v-.139+i*.027,.376+i*.118);
+  const dye=denimDye(index+2);
+  for(let i=0;i<(index===2?2:1);i++)folded(r,dye,u-.058+i*.084,v-.139+i*.027,.376+i*.118);
   return dye;
 }
 

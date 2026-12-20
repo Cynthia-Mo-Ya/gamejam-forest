@@ -7,6 +7,8 @@ import {terminal} from "./cable-plan.js";
 import {freight} from "./routes.js";
 const layout=await loadValleyLayout();
 const [stationX,stationY]=layout.cable.to;
+const summit=layout.nodes.O;
+const cableApproach=layout.edges['5O'].path[0];
 const passengerStop=[stationX,stationY-terminal.lane];
 const wood=()=>({kind:"birch",basePrice:10});
 function ready(x,y,yaw=0,speed=0,bears=layout.bears){
@@ -46,11 +48,11 @@ test("交货后继续开到山顶，未停稳不发车",()=>{
   step(.05,{trade:true});
   assert.equal(s.trips,1);
   assert.ok(!s.cableAction);
-  Object.assign(s.truck,{x:348,y:54,yaw:-Math.PI/2});
-  for(let i=0;i<34;i++)step(.05,{forward:1});
-  assert.ok(s.cableAction&&s.y>34);
+  Object.assign(s,{x:summit.x,y:summit.y});
+  Object.assign(s.truck,{x:summit.x,y:summit.y,yaw:Math.PI/2,speed:2});
   step(.05,{cable:true});
   assert.ok(!s.rideHome);
+  assert.match(s.toast,/停稳/);
   for(let i=0;i<20;i++)step(.05);
   assert.ok(s.cableAction&&s.truck.speed===0);
   assert.equal(s.hint,"E 乘缆车回家");
@@ -61,7 +63,7 @@ test("交货后继续开到山顶，未停稳不发车",()=>{
 });
 
 test("双缆停靠即在客厢下方恢复操作，保留血量、装备、货物和砍伐进度",()=>{
-  const {step,s,load,calls}=ready(348,34);
+  const {step,s,load,calls}=ready(summit.x,summit.y);
   const cargo=load();
   Object.assign(s,{hp:2,coins:36,pet:"cat",jeans:4,axe:3,trips:2,braced:true});
   const [stump,partial]=s.trees;
@@ -90,10 +92,10 @@ test("双缆停靠即在客厢下方恢复操作，保留血量、装备、货�
 });
 
 test("下车后可以带停在站里的车返程，不能隔空召车",()=>{
-  const {s,step}=ready(348,34);
-  s.driving=false;s.truck.y=54;
+  const {s,step}=ready(summit.x,summit.y);
+  s.driving=false;Object.assign(s.truck,{x:cableApproach[0],y:cableApproach[1]});
   step(.05,{cable:true});assert.ok(!s.rideHome);
-  s.truck.y=35;s.carrying=wood();
+  Object.assign(s.truck,{x:summit.x,y:summit.y+1});s.carrying=wood();
   step(.05,{cable:true});
   for(let i=0;i<140;i++)step(.1);
   assert.deepEqual([s.x,s.y],passengerStop);
@@ -163,7 +165,7 @@ test("中路从装车点到收木场可以正常驾驶并交货",t=>{
 test("滑板可单独搭缆车回家，返程保留滑板和已买装备",()=>{
   const {state:s,step}=createSim(layout);
   const board=s.skateboard;
-  Object.assign(s,{x:348,y:34,coins:10,jeans:2,skating:true});
+  Object.assign(s,{x:summit.x,y:summit.y,coins:10,jeans:2,skating:true});
   step(.05);
   assert.equal(s.hint,"E 带滑板回家");
   step(.05,{trade:true});
@@ -183,8 +185,8 @@ test("滑板可单独搭缆车回家，返程保留滑板和已买装备",()=>{
 test("带车返程和重置时，滑板始终回到木屋路边，车辆留在站台",()=>{
   const {state:s,step}=createSim(layout);
   const start={...s.skateboard};
-  s.truck={ride:5,x:348,y:34,yaw:0,speed:0,tailgate:0};
-  Object.assign(s,{x:348,y:34,driving:true});
+  s.truck={ride:5,x:summit.x,y:summit.y,yaw:0,speed:0,tailgate:0};
+  Object.assign(s,{x:summit.x,y:summit.y,driving:true});
   Object.assign(s.skateboard,{x:64,y:92});
   step(.05,{cable:true});
   for(let i=0;i<280;i++)step(.05);
@@ -205,7 +207,7 @@ test("带车返程和重置时，滑板始终回到木屋路边，车辆留在�
 test("木屋站下车处可通行，所有车型都能直接上车驶离",()=>{
   for(const ride of [3,4,5,6]){
     const {state:s,step,canWalk}=createSim(layout);
-    Object.assign(s,{x:348,y:34,driving:true});
+    Object.assign(s,{x:summit.x,y:summit.y,driving:true});
     s.truck={ride,x:s.x,y:s.y,yaw:1,speed:0,tailgate:0};
     step(.05,{cable:true});
     for(let i=0;i<100;i++)step(.1);

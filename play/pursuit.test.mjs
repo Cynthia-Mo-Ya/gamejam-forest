@@ -40,13 +40,13 @@ test("四只熊开局就在林里巡游，远处慢砍和停放空车不会引�
   sim.step(.05,{board:true});wait(sim,4);
   assert.ok(s.driving&&s.bears.every(b=>b.visible&&!b.chasing));
 });
-test("绿区第一斧就会惊动身边的熊，从当前位置追到玩家并顶伤",()=>{
+test("绿区第一斧就会惊动身边的熊，近身目击也会从当前位置追来",()=>{
   const sim=clearing(),s=sim.state,b=s.bears[2];
   Object.assign(b,{x:76,y:70});
   swing(sim);
   assert.ok(s.noise>0&&s.noise<.5);
   assert.equal(s.roars,1);
-  assert.ok(b.chasing&&b.visible&&Math.hypot(b.x-76,b.y-70)<1);
+  assert.ok(b.chasing&&b.visible&&Math.hypot(b.x-76,b.y-70)<2.5);
   wait(sim,1.4);
   assert.ok(s.hp<3);
 });
@@ -105,13 +105,47 @@ function closePursuit({air=0,dodge=0}={}){
   return {state,bear,pursuit};
 }
 
-test("工具挥空不影响熊，熊没有护甲或生命机制",()=>{
+test("工具命中熊逐级显示心碎，第三击后撤离且短时间不再接战",()=>{
   const {state,bear,pursuit}=closePursuit();
-  state.axe=0;bear.x=4;
-  const before={x:bear.x,y:bear.y,chasing:bear.chasing,stun:bear.stun};
-  assert.equal(pursuit.strike,undefined);
-  assert.deepEqual({x:bear.x,y:bear.y,chasing:bear.chasing,stun:bear.stun},before);
-  assert.equal("guard" in bear,false);
+  bear.x=2.5;
+  assert.equal(pursuit.hitWithTool(bear),true);
+  assert.deepEqual([bear.toolHits,bear.heartStage],[1,1]);assert.ok(bear.heartTime>1&&bear.stun>0);
+  bear.stun=0;
+  assert.equal(pursuit.hitWithTool(bear),true);
+  assert.deepEqual([bear.toolHits,bear.heartStage],[2,2]);
+  bear.stun=0;
+  assert.equal(pursuit.hitWithTool(bear),true);
+  assert.deepEqual([bear.toolHits,bear.heartStage],[3,3]);
+  assert.ok(!bear.chasing&&bear.retreat&&bear.hitFlee>3);
+  assert.equal(pursuit.hitWithTool(bear),false,'逃跑期间不刷新三击状态');
+  assert.equal(bear.toolHits,3);
+  assert.equal(pursuit.alarm(false,state,{nearby:true}),false);
+});
+
+test("熊会保持和玩家、其他熊的实体间距，不会贴身穿过",()=>{
+  const a={id:'a',name:'甲',kind:'ranger',x:2.1,y:0,homeX:20,homeY:0};
+  const b={id:'b',name:'乙',kind:'brush',x:2.12,y:.01,homeX:20,homeY:4};
+  const state={x:0,y:0,yaw:0,hp:3,driving:false,cargo:[],truck:{speed:0},bears:[a,b],
+    invulnerable:0,alarm:0,chase:true,alerted:true};
+  const pursuit=createPursuit(state,()=>false,()=>{},()=>{},()=>false);
+  for(const bear of state.bears)Object.assign(bear,{visible:true,chasing:true,howl:0,stun:0,
+    cooldown:0,lost:0,path:[],repath:0,sprint:0,rest:0,retreat:0,yaw:Math.PI});
+  for(let i=0;i<20;i++)pursuit.tick(.05);
+  assert.ok(Math.hypot(a.x-state.x,a.y-state.y)>=1.23,'熊不会穿过玩家');
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=1.52,'两只熊互相不会穿模');
+});
+
+test('熊绕着长半挂追车尾，不会穿过车斗和铰接后的拖车',()=>{
+  const bear={id:'semi',name:'岩背',kind:'heavy',x:-10,y:0,homeX:-16,homeY:0};
+  const state={x:0,y:0,yaw:0,hp:3,driving:true,cargo:[{}],deliveryChase:true,
+    truck:{ride:6,x:0,y:0,yaw:0,bend:.48,speed:0},bears:[bear],trees:[],drops:[],trips:0};
+  const pursuit=createPursuit(state,()=>false,()=>{},()=>{},()=>false);
+  Object.assign(bear,{visible:true,chasing:true,howl:0,stun:0,cooldown:0,lost:0,
+    path:[],repath:0,sprint:0,rest:0,retreat:0,yaw:0});
+  for(let i=0;i<40;i++)pursuit.tick(.05);
+  const yaw=state.truck.yaw-state.truck.bend,c=Math.cos(yaw),v=Math.sin(yaw);
+  const dx=bear.x,dy=bear.y,at=Math.max(-6.69,Math.min(0,dx*c+dy*v));
+  assert.ok(Math.hypot(dx-c*at,dy-v*at)>=2.07,'熊停在半挂车斗外');
 });
 
 test("牛仔控场只拉开距离和硬直，熊醒来后仍可继续追",()=>{

@@ -47,7 +47,7 @@ export function objective(s,touch){
     return show('砍倒第一棵树','按住左键，连点更快','按住「出拳」，连点更快');
   }
   if(s.boardAction==='上板'||s.skating||s.axe===6||s.drops.some(d=>d.falling))return;
-  if(!s.leftHome&&!s.beacon)return show('走出木屋','按 W 前进，移动鼠标转向','推左摇杆前进，右侧滑动转向');
+  if(!s.leftHome&&!s.beacon)return show('走出木屋','按 W 前进，拖动鼠标环视','推左摇杆前进，右侧拖动环视');
   return find('去砍第一棵树','树旁');
 }
 
@@ -84,11 +84,9 @@ export function guidance(root,touch,caption){
       animation?.cancel();
       if(!motion.matches){
         animation=popup.animate([
-          {opacity:0,translate:'0 6vh',scale:'.92'},
-          {opacity:1,translate:'0 3vh',scale:'1.04',offset:.14},
-          {opacity:1,translate:'0 3vh',scale:'1',offset:.72},
-          {opacity:1,translate:'0 0',scale:'1'}
-        ],{duration:1550,easing:'ease-out'});
+          {opacity:0,translate:'0 3px'},
+          {opacity:1,translate:'0 0'}
+        ],{duration:160,easing:'ease-out'});
       }
     }
     return true;

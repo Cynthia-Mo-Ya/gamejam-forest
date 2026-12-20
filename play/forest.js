@@ -128,6 +128,19 @@ function crown(kind,mobile){
   return kind==='pine' ? spruce(specs.pine,mobile) : broadCrown(kind,specs[kind],new Surface(),seeded);
 }
 
+// A few story trees are individual meshes rather than instances. Keeping
+// their source here makes their bark, bough spacing and needle cards exactly
+// match the forest around them.
+export function forestPineParts(mobile=false){
+  const materials=treeMaterials();
+  return {
+    wood:trunk('pine'),
+    foliage:crown('pine',mobile),
+    woodMaterial:materials.wood,
+    foliageMaterial:materials.leaves.pine,
+  };
+}
+
 // The eye and the sun see different sets of trees. Keep the two lists small
 // without ever replacing the geometry or changing the number of branches.
 function treePart(scene,name,geometry,material,capacity,shade) {

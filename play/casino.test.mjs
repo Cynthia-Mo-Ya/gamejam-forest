@@ -180,6 +180,15 @@ test('毯上放下实木、换色、取回，店内视角不变，出门恢复�
 
 test('误押仅在最后失去地毯上的那根木料，地毯上没原木时不允许转动',()=>{
   const {s,step,wait,timber,table}=walkIn(2);
+  const rugSide={x:s.x,y:s.y};
+  const walkTo=(x,y)=>{
+    for(let i=0;i<120;i++){
+      const dx=x-s.x,dy=y-s.y;
+      if(Math.hypot(dx,dy)<.1)return;
+      step(.05,{turn:Math.atan2(Math.sin(Math.atan2(dy,dx)-s.yaw),Math.cos(Math.atan2(dy,dx)-s.yaw)),forward:1});
+    }
+    assert.fail(`走不到轮盘坐标 ${x}, ${y}`);
+  };
   step(.05,{camera:true,wood:true});wait(24);
   assert.equal(s.thirdPerson,true);assert.deepEqual(table.logs,[timber]);
   step(.05,{bet:'red'});
@@ -190,7 +199,7 @@ test('误押仅在最后失去地毯上的那根木料，地毯上没原木时�
   assert.deepEqual(table.logs,[]);assert.equal(s.drops.length,0);
   assert.equal(s.coins,0);
   assert.equal(s.carrying,null);
-  wait(14,{forward:1});assert.ok(table.near);
+  walkTo(rugSide.x,rugSide.y);assert.ok(table.near);
   const oldRound=table.round;
   step(.05,{trade:true});
   assert.equal(table.round,oldRound);
@@ -206,7 +215,9 @@ test('放木后可撤回、重放，重置林场会清空地毯上的原木且�
   const initial={x:timber.x,y:timber.y};
   step(.05,{wood:true});wait(20);
   assert.deepEqual(table.logs,[timber]);
-  assert.ok(Math.hypot(timber.x-initial.x,timber.y-initial.y)<.06);
+  // The physical log settles a few centimetres along its released heading;
+  // it must still land on this actual rug position, not be thrown away.
+  assert.ok(Math.hypot(timber.x-initial.x,timber.y-initial.y)<.12);
   assert.ok(Math.abs(timber.axis.z)>.8&&Math.abs(timber.axis.x)>.3,'斜着放下应保留角度');
   step(.05,{wood:true});wait(16);
   assert.equal(s.carrying,timber);assert.deepEqual(table.logs,[]);

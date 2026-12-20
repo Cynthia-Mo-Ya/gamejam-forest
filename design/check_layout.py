@@ -162,7 +162,7 @@ def main():
     # and all five shops sit on one continuous, downhill-readable mountain road.
     assert (data["width"], data["height"]) == (378, 176), "盘山地图尺寸异常"
     expected_nodes = {"U": (194, 51), "M": (188, 72), "X": (148, 72), "F": (224, 72), "T": (276, 82),
-                      "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54), "O": (348, 34)}
+                      "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54), "O": (362, 34)}
     assert all(nodes[key] == value for key, value in expected_nodes.items()), "盘山路节点异常"
     assert all(nodes[key] == value for key, value in {"H": (27, 95), "N": (126, 51), "Q": (120, 72), "W": (65, 100), "J": (99, 101)}.items()), "西岸节点被移动"
     assert data["crossings_width_length_name"] == {"U": [14, 22, "北石桥"], "M": [5.6, 22, "倒树桥"]}, "桥面规格异常"

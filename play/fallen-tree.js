@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {surface,smooth,crossings,trunkHeight} from './travel.js';
+import {forestPineParts} from './forest.js';
 
 const {PI,sin,cos,abs,max,min}=Math;
 const clamp=t=>min(1,max(0,t));
@@ -76,32 +77,20 @@ export function fallenTree(scene,layout){
     const material=new T.MeshStandardMaterial({color,roughness:.9,flatShading:true,side:T.DoubleSide});
     const mesh=new T.Mesh(geo,material);mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);items.push(material);return mesh;
   };
-  // Standing silhouette. The wide old trunk is visibly round, with a root
-  // flare, longitudinal bark fissures and a crown with a solid centre.
-  const trunk=add(standing,new T.CylinderGeometry(1.41,2.48,23.2,14,1,false),bark,'Event_FallenTree_StandingTrunk');
-  trunk.position.y=11.6;
-  for(let i=0;i<37;i++){
-    const a=2*PI*i/37+.17,y=1.4+(i%11)*1.82;
-    const seam=add(standing,new T.BoxGeometry(.14,1.15+(i%3)*.65,.16),i%3?dark:light,'Event_FallenTree_BarkFissure');
-    const r=2.45-(y/23.2)*1.07;seam.position.set(cos(a)*r,y,sin(a)*r);seam.rotation.set(0,-a,.04*sin(i*3));
-  }
-  for(let i=0;i<7;i++){
-    const a=i*2*PI/7+.24,rootlet=add(standing,new T.ConeGeometry(.62,2.85,5,1),i%2?dark:light,'Event_FallenTree_Root');
-    rootlet.position.set(cos(a)*2.35,.12,sin(a)*2.35);rootlet.rotation.set(0,-a,PI/2);
-  }
-  const standingCrown=new T.Group();standingCrown.name='Event_FallenTree_StandingCrown';standing.add(standingCrown);
-  for(let i=0;i<13;i++){
-    const a=i*2.4+.2,h=12.4+(i%6)*1.42,len=2.1+(i%3)*.42;
-    const branch=add(standingCrown,new T.CylinderGeometry(.09,.2,len,6,1),bark,'Event_FallenTree_Branch');
-    branch.position.set(cos(a)*len*.42,h,sin(a)*len*.42);branch.rotation.set(cos(a)*.72,0,-sin(a)*.72);
-  }
-  for(let i=0;i<46;i++){
-    const a=i*2.399,h=13.2+(i%9)*1.29,r=(1.8+(i%5)*.63)*(1-.68*(i%9)/8);
-    const canopy=add(standingCrown,new T.DodecahedronGeometry(1.45+(i%3)*.39,0),leaf[i%leaf.length],'Event_FallenTree_Foliage');
-    canopy.position.set(cos(a)*r,h,sin(a)*r);canopy.scale.set(1.24,.82+(i%3)*.13,1.06);canopy.rotation.set(i*.21,a,i*.11);
-  }
-
-  batch(standing,standingMats);
+  // This is the exact pine asset that makes up the surrounding forest. It is
+  // only enlarged, so its painted needles, root flare and irregular boughs
+  // stay in the same visual language as every ordinary pine.
+  const pine=forestPineParts(matchMedia('(pointer:coarse)').matches);
+  const giantScale=new T.Vector3(4.25,3.2,4.25);
+  const standWood=new T.Mesh(pine.wood,pine.woodMaterial.clone());
+  const standNeedles=new T.Mesh(pine.foliage,pine.foliageMaterial.clone());
+  const needleLift=Math.max(0,2.68-pine.foliage.boundingBox.min.y*giantScale.y);
+  standWood.name='Event_FallenTree_StandingTrunk';standNeedles.name='Event_FallenTree_StandingCrown';
+  standWood.scale.copy(giantScale);standNeedles.scale.copy(giantScale);
+  standNeedles.position.y=needleLift;standWood.castShadow=standWood.receiveShadow=true;
+  standNeedles.castShadow=standNeedles.receiveShadow=true;
+  standing.add(standWood,standNeedles);
+  standingMats.push(standWood.material,standNeedles.material);
 
   // Fallen bridge. The upper vertices use exactly the travel surface formula,
   // including the two 3.4 m banks, so tyres and the visible wood meet at the
@@ -156,22 +145,19 @@ export function fallenTree(scene,layout){
       tip.position.copy(stub.position);tip.rotation.copy(stub.rotation);tip.translateY(.705);
     }
   }
-  // The far crown breaks on the banks. Branches and foliage are beyond the
-  // 5.6 m lane, leaving the whole bridge centre open for trucks and players.
+  // The far crown uses the same pine meshes as the standing tree. It starts
+  // beyond the usable deck, leaving the entire 5.6 m travel strip open.
   const farCrown=new T.Group();farCrown.name='Event_FallenTree_FarCrown';fallen.add(farCrown);
-  for(let i=0;i<12;i++){
-    const side=i%2?-1:1,u=20.0+(i%5)*1.05,z=side*(3.55+(i%3)*.48);
-    const h=deckHeight(root.x+u,0)-.14;
-    const branch=add(farCrown,new T.CylinderGeometry(.09,.19,2.05+(i%3)*.22,6,1),bark,'Event_FallenTree_FallenBranch',fallenDecorMats);
-    branch.position.set(u,h,z);branch.rotation.set(side*.9,0,.18*(i%3));
+  const crownStart=length-9.6,crownY=deckHeight(root.x+crownStart,0)+.34;
+  for(const [name,geo,base,scale] of [
+    ['Event_FallenTree_FallenBranches',pine.wood,pine.woodMaterial,new T.Vector3(1.18,1.04,1.18)],
+    ['Event_FallenTree_FallenFoliage',pine.foliage,pine.foliageMaterial,new T.Vector3(1.22,1.08,1.22)],
+  ]){
+    const mesh=new T.Mesh(geo,base.clone());
+    mesh.name=name;mesh.position.set(crownStart,crownY,0);mesh.rotation.z=-PI/2;
+    mesh.scale.copy(scale);mesh.castShadow=mesh.receiveShadow=true;farCrown.add(mesh);
+    fallenDecorMats.push(mesh.material);
   }
-  for(let i=0;i<32;i++){
-    const side=i%2?-1:1,u=19.5+(i%7)*.98,z=side*(3.75+(i%4)*.48);
-    const h=deckHeight(root.x+u,0)+.32+(i%3)*.2;
-    const canopy=add(farCrown,new T.DodecahedronGeometry(.55+(i%3)*.1,0),leaf[i%leaf.length],'Event_FallenTree_FallenFoliage',fallenDecorMats);
-    canopy.position.set(u,h,z);canopy.scale.set(1.2,1,.88);canopy.rotation.set(i*.19,side*.3,i*.13);
-  }
-  batch(fallen,fallenDecorMats);
   const looseLeaves=[],spray=[];
   const particleRoot=new T.Group();particleRoot.name='Event_FallenTree_Particles';scene.add(particleRoot);
   for(let i=0;i<24;i++){

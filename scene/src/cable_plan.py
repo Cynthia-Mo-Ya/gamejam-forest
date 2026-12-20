@@ -24,9 +24,9 @@ def _line(col,name,points,mat):
     spl.order_u=min(3,len(points));spl.use_endpoint_u=True
     o=bpy.data.objects.new(name,cu);col.objects.link(o);o.data.materials.append(mat);return o
 
-def _point(t):
+def _point(t,top,home):
     # Matches cable.js mountain -> home cubic exactly.
-    u=1-t;a=(348,34);b=(39,84);c=(285,63);d=(132,94)
+    u=1-t;a=(top['x'],top['y']);b=(home['x'],home['y']);c=(a[0]-63,a[1]+29);d=(b[0]+93,b[1]+10)
     return (u*u*u*a[0]+3*u*u*t*c[0]+3*u*t*t*d[0]+t*t*t*b[0],u*u*u*a[1]+3*u*u*t*c[1]+3*u*t*t*d[1])
 
 def build(data,ground):
@@ -37,7 +37,7 @@ def build(data,ground):
     col=bpy.data.collections.new('Cable_Plan');bpy.context.scene.collection.children.link(col)
     timber=_mat('Cable_Plan_Timber',(.31,.13,.055,1));steel=_mat('Cable_Plan_Steel',(.09,.15,.18,1));roof=_mat('Cable_Plan_Roof',(.72,.19,.07,1));rope=_mat('Cable_Plan_Rope',(.025,.035,.04,1))
     root=bpy.data.objects.new('Cable_Plan_Root',None);col.objects.link(root)
-    top=data.get('nodes',{}).get('O',{'x':348,'y':34});home={'x':39,'y':84}
+    top=data.get('nodes',{}).get('O',{'x':362,'y':34});home_xy=data.get('cable',{}).get('to',[79,76]);home={'x':home_xy[0],'y':home_xy[1]}
     def station(label,p):
         x,y=p['x'],p['y'];h=ground(x,y);w=world((x,y,h));base=_cube(col,'Cable_Plan_'+label+'_Platform',w,(7.5,6,.08),timber);base.parent=root
         # Two roof wings leave the central twin-line boarding channel open.
@@ -50,7 +50,7 @@ def build(data,ground):
     tower_points=[]
     shifts=((0,10),(-9,7),(-12,10))
     for i,t in enumerate((.22,.46,.69),1):
-        x,y=_point(t);sx,sy=shifts[i-1];bx,by=x+sx,y+sy;bh=ground(bx,by);anchor=world((x,y,max(ground(x,y)+24,28)));base=world((bx,by,bh))
+        x,y=_point(t,top,home);sx,sy=shifts[i-1];bx,by=x+sx,y+sy;bh=ground(bx,by);anchor=world((x,y,max(ground(x,y)+24,28)));base=world((bx,by,bh))
         post=_cyl(col,'Cable_Plan_Tower_%d'%i,base,.23,12.8,steel);post.parent=root
         # angled yoke demonstrates road-clear tower base and high twin sheave.
         arm=_cube(col,'Cable_Plan_Tower_%d_Yoke'%i,((base.x+anchor.x)/2,(base.y+anchor.y)/2,(base.z+12.8+anchor.z)/2),(.09,.09,(Vector((base.x,base.y,base.z+12.8))-anchor).length/2),steel);arm.parent=root

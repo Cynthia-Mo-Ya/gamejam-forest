@@ -28,7 +28,7 @@ test('步入四间商店，站在可通行位置面对每件商品，逐一选�
   s.trips=1;
   grantScissors(s);
   assert.equal(s.truck,null);
-  for(const [shop,n] of Object.entries({L:8,Y:4,V:4,I:4})){
+  for(const [shop,n] of Object.entries({L:8,Y:4,V:4,I:3})){
     const items=s.offers.filter(o=>o.shop===shop);
     assert.equal(items.length,n);
     for(const item of items){
@@ -40,7 +40,7 @@ test('步入四间商店，站在可通行位置面对每件商品，逐一选�
       assert.equal(priceLabel(s,item),'',item.name);
       assert.ok(equippedItem(s,item),item.name+' '+s.toast);
       assert.equal(s.coins,coins-price,item.name);
-      assert.equal(verb(s,item),shop==='Y'?'送回':'已装备');
+      assert.equal(verb(s,item),shop==='Y'?'送回':shop==='I'?'脱下':'已装备');
       if(shop==='V'){
         assert.equal(s.ride,1);
         assert.equal(s.truck.ride,item.id);
@@ -204,4 +204,20 @@ test('走近展车的车头、两侧或车尾都能看价，离开后收起',()=
       assert.equal(lookAtStock(s,'',s.offers),null);
     }
   }
+});
+
+test('满进度测试档解锁所有商品，换装与脱下都不改普通开局',()=>{
+  const full=createSim({...layout,fullProgress:true}).state;
+  assert.ok(full.offers.length>0&&full.offers.every(o=>full.owned[o.shop].includes(o.id)&&!cost(full,o)));
+  assert.equal(full.bestOrder,full.orderGoal);
+  assert.deepEqual([full.axe,full.jeans,full.pet,full.truck.ride,full.treeBridge.phase],[6,4,'Naiwa',6,'open']);
+  const pants=full.offers.find(o=>o.shop==='I'&&o.id===4);
+  for(const level of [1,4]){
+    transact(full,pants,()=>{},()=>{});
+    assert.equal(full.jeans,level);
+    assert.equal(full.coins,9999);
+  }
+  const normal=createSim(layout).state;
+  assert.deepEqual([normal.axe,normal.jeans,normal.pet,normal.truck,normal.coins,normal.treeBridge.phase],
+    [0,1,'',null,0,'standing']);
 });

@@ -60,7 +60,7 @@ export function stock(layout){
       add('L',id,name,detail,price,L.x+v,L.y+u);
     }
   }
-  if(I)jeans.forEach(([name,detail,price],i)=>add('I',i+1,name,detail,price,I.x+9.6,I.y+jeanStands[i]));
+  if(I)jeans.forEach(([name,detail,price],i)=>add('I',i+2,name,detail,price,I.x+9.6,I.y+jeanStands[i]));
   // The four animated companions are the entire pet shop inventory.
   if(Y)petCatalog.forEach(({id,name,note,price},i)=>{
     add('Y',id,name,note,price,Y.x+4.5-3*i,Y.y+11);
@@ -104,7 +104,7 @@ export function equippedItem(s,item){
 }
 export function verb(s,item){
   if(!item)return '';
-  if(equippedItem(s,item))return item.shop==='Y'?'送回':'已装备';
+  if(equippedItem(s,item))return item.shop==='Y'?'送回':item.shop==='I'?'脱下':'已装备';
   if(item.key==='L1'&&!s.owned.L.includes(1)&&!s.trips)return '首单赠送';
   return cost(s,item)>0?'购买':'换上';
 }
@@ -121,6 +121,9 @@ export function transact(s,item,say,cue,canPark){
   function reject(text){say(text);cue('deny')}
   if(action==='已装备')return say('正在使用「'+name+'」');
   if(action==='首单赠送')return reject('交付第一单木材后自动获得剪刀');
+  if(action==='脱下'){
+    s.jeans=1;cue('equip');return say('已脱下牛仔裤，恢复初始顶开');
+  }
   if(action==='送回'){
     s.pet='';s.petWork=null;cue('equip');
     return say(name+' 回到宠物店了');

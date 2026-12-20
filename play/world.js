@@ -281,7 +281,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!s.driving;
     shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
-    const lookYaw=s.yaw+(s.driving?s.viewYaw||0:0),vx=cos(lookYaw),vz=sin(lookYaw);
+    const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
     const orbitPitch=third?(s.pitch||0):0;
     // A higher angle lets the driver see past the near sidewall while placing logs.
     let loading=0;
@@ -303,12 +303,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       camera.position.y=Math.max(camera.position.y,g(s.x-back*vx,s.y-back*vz)+4.5);
     }
     aim.set(dx+vx*(lean+4),eye+Math.tan(pitch)*4*(1-far)-far+orbitPitch*1.3,dz+vz*(lean+4));
-    if(loading)aim.addScaledVector(out.set(c,0,v),-2.5*loading);
+    if(loading)aim.addScaledVector(out.set(vx,0,vz),-2.5*loading);
     // Use the same forward axis on foot, on the board and with a log.
     if(third&&!s.driving&&!s.chase){
       const distance=3.35*(1+.34*orbitPitch);
-      camera.position.lerp(out.set(dx-distance*c,eye+1.32-1.15*orbitPitch,dz-distance*v),1-loading);
-      aim.lerp(out.set(dx+c*1.6,eye-.47+orbitPitch,dz+v*1.6),1-loading);
+      camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
+      aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
     }
     followFrame(s,dt,camera.position,aim,dx,z,dz,vx,vz,eye,preview||!!s.rideHome||!!controls.reset);
     // Shorten the smoothed camera boom along the sight line. Clamping
@@ -378,12 +378,33 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     arms(dt,rider,speed,bob,t,camera.aspect,s.mapOpen&&!far&&!s.driving?paper:null);
     showWagers(s,camera);
     renderer.render(scene,camera);
+    for(const [i,b] of s.bears.entries()){
+      b.heartScreen=null;
+      if(!b.visible||!b.heartTime||preview)continue;
+      out.copy(units[i].position);out.y+=b.rise?2.9:2.32;out.project(camera);
+      if(out.z>-1&&out.z<1&&Math.abs(out.x)<1.04&&Math.abs(out.y)<1.1)
+        b.heartScreen={x:.5+.5*out.x,y:.5-.5*out.y};
+    }
     s.headScreen=null;
     if(s.repelPrompt&&third&&people.visible&&!preview){
       out.set(0,1.84,0).applyMatrix4(people.matrixWorld).project(camera);
       if(out.z>=-1&&out.z<=1)s.headScreen={x:.5+.5*out.x,y:.5-.5*out.y};
     }
   }
+  const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);
+  draw.bearAt=pointer=>{
+    pickRay.setFromCamera(pointer,camera);
+    let best=Infinity,chosen=-1;
+    units.forEach((unit,i)=>{
+      const b=s.bears[i];
+      if(!unit.visible||b.hitFlee||hypot(b.x-s.x,b.y-s.y)>2.6)return;
+      bodyBall.center.copy(unit.position);bodyBall.center.y+=1.08;
+      if(!pickRay.ray.intersectSphere(bodyBall,out))return;
+      const d=out.distanceToSquared(camera.position);
+      if(d<best){chosen=i;best=d}
+    });
+    return chosen;
+  };
   draw.aim=createTreeAim(camera,trees,s);
   return draw;
 }

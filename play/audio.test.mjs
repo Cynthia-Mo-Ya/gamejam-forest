@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
 import {createAudio} from './audio.js';
 import {clips,sampleRate} from './sound-bank.js';
+import {gates} from './tailgate.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 function probe(options){
@@ -79,12 +80,17 @@ test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上�
   assert.equal(ones.filter(e=>e[0]==='lift').length,0);
   wait(25);
   const log=s.drops[0];
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   function approach(x,y){
-    const stride=(s.carrying?3.8:5)*.05;
-    for(let i=0;i<90;i++){
+    // Third-person WASD follows the camera.  Turn the character toward the
+    // world-space destination first so this route remains valid after a
+    // free-look change, rather than treating forward/right as map axes.
+    for(let i=0;i<180;i++){
       const dx=x-s.x,dy=y-s.y,d=Math.hypot(dx,dy);
-      if(d<.01)return;
-      sim.step(.05,{forward:dx/Math.max(stride,d),right:dy/Math.max(stride,d)});
+      // Character/vehicle capsules stop just short of contact; a tailgate
+      // waypoint is deliberately an arrival region, not an exact centre.
+      if(d<.3)return;
+      sim.step(.05,{turn:wrap(Math.atan2(dy,dx)-s.yaw),forward:1});
     }
     assert.fail(`走不到 ${x}, ${y}`);
   }
@@ -92,10 +98,14 @@ test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上�
   assert.equal(ones.filter(e=>e[0]==='lift').length,1);
   wait(16);
   // Walk to the tailgate, then land on the floor with the log still held.
-  approach(35.4,74);approach(35.4,84);
+  const truck=s.truck,gate=gates[truck.ride],c=Math.cos(truck.yaw),v=Math.sin(truck.yaw);
+  // The cable terminal owns the loan-truck parking spot.  Derive both
+  // waypoints from the live vehicle so a terminal relocation cannot make us
+  // walk to an obsolete road coordinate.
+  approach(truck.x+(gate.x-1.45)*c,truck.y+(gate.x-1.45)*v);
   wait(10);
   assert.equal(s.truck.tailgate,1);
-  sim.step(.05,{jump:true,forward:1});approach(38.36,84);
+  sim.step(.05,{jump:true,forward:1});approach(truck.x-.35*c,truck.y-.35*v);
   wait(15);
   assert.ok(s.onBed&&s.carrying===log);
   assert.equal(events.filter(e=>e==='load').length,0);

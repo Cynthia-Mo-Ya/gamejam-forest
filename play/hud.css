@@ -269,11 +269,13 @@
 }
 
 /* The cue uses the projected character head supplied by world.js. */
-.rg-repel-cue{position:fixed;z-index:99;display:grid;grid-template-columns:auto auto;align-items:center;gap:5px;min-width:88px;height:46px;padding:3px 12px 3px 4px;border:2px solid #fff2b4;border-radius:24px;color:#fff8d7;background:linear-gradient(135deg,#f2532d,#b52227);box-shadow:0 0 0 3px #6d171bcc,0 5px 13px #260c0bb8;font:900 16px system-ui;letter-spacing:.05em;pointer-events:auto;touch-action:manipulation;cursor:pointer;transform:translate(16px,-115%) rotate(-5deg);text-shadow:0 1px 2px #4b1010}
-.rg-repel-cue b{display:grid;place-items:center;width:32px;height:32px;border:1px solid #8e1718;border-radius:50%;background:#fff1ad;color:#9f1d1d;font:900 21px ui-rounded,system-ui;text-shadow:none;box-shadow:inset 0 -2px #e5b54b}
-.rg-repel-cue.is-urgent{background:linear-gradient(135deg,#ffbd36,#e64225);border-color:#fffbd1;animation:rg-repel-pop .42s ease-in-out infinite alternate}
-.rg-repel-cue:focus-visible{outline:3px solid #9df7e0;outline-offset:3px}
-.rg-repel-cue:active{transform:translate(16px,-115%) rotate(-5deg) scale(.9)}
-@keyframes rg-repel-pop{to{filter:brightness(1.18);box-shadow:0 0 0 5px #ffb94885,0 5px 17px #40100dd0}}
-@media(prefers-reduced-motion:reduce){.rg-repel-cue.is-urgent{animation:none}}
-@media(pointer:coarse){.rg-repel-cue{min-width:94px;height:50px;gap:6px;padding-right:13px;font-size:17px}.rg-repel-cue b{width:36px;height:36px;font-size:17px}}
+.rg-repel-cue{position:fixed;z-index:60;pointer-events:auto;cursor:pointer;touch-action:none;padding:0;border:0;background:none;width:clamp(65px,5.9vw,86px);aspect-ratio:86/62;transform:translate(21%,-100%);filter:drop-shadow(0 3px 2px #162e2570)}
+.rg-repel-cue svg,.rg-heart-hit svg{display:block;width:100%;height:auto;overflow:visible;pointer-events:none}
+.rg-repel-cue.is-urgent svg{animation:rg-key-bounce .45s ease-in-out infinite alternate}
+.rg-repel-cue:focus-visible{outline:3px solid #fffbd1;outline-offset:2px;border-radius:40%}
+.rg-repel-cue:active svg{scale:.87}
+.rg-heart-hit{position:fixed;z-index:51;width:clamp(49px,4.7vw,74px);pointer-events:none;filter:drop-shadow(0 2px 0 #fff2d8) drop-shadow(0 3px 3px #2d191976)}
+.rg-heart-hit[data-stage="3"]{width:clamp(57px,5.4vw,82px)}
+@keyframes rg-key-bounce{to{transform:translateY(-4px) scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.rg-repel-cue.is-urgent svg{animation:none}}
+@media(pointer:coarse){.rg-repel-cue{width:67px}.rg-heart-hit{width:45px}}

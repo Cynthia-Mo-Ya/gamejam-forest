@@ -1,3 +1,4 @@
+import {orbit,face} from './orbit.js';
 import {timber,equipped,nextHit,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
 import {createPetWork} from './pet-work.js';
@@ -24,9 +25,11 @@ const near = (a, b, r) => d2(a, b) <= r;
 export function createSim(layout,cue=()=>{},random=Math.random) {
   layout={...layout,treeBridge:{phase:'standing',progress:0,age:0}};
   const nodes = layout.nodes ?? {};
-  const truckParking={...cableStops(layout)[1],yaw:0};
+  // The optional loaner starts at the loading bay, independent of the lift.
+  const loanParking={x:39,y:84,yaw:0};
+  const cableParking={...cableStops(layout)[1],yaw:0};
   // Step off under the passenger rope, alongside the drive-through bay.
-  const passengerStop={...truckParking,y:truckParking.y-terminal.lane};
+  const passengerStop={...cableParking,y:cableParking.y-terminal.lane};
   const stationBoard={x:passengerStop.x+1.6,y:passengerStop.y+1,yaw:0};
   const boardParking={x:35,y:96,yaw:.35};
   const pickTrick=trickPicker();
@@ -43,7 +46,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
     thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 1, pet: "", shop: "", driving: false,
     treeBridge:layout.treeBridge,repelPrompt:false,
-    truck:layout.loanTruck?{ride:5,...truckParking,speed:0,tailgate:0}:null, cargo: [],
+    truck:layout.loanTruck?{ride:5,...loanParking,speed:0,tailgate:0}:null, cargo: [],
     // The same vehicle stays at its last stop when the rider steps off.
     skateboard:layout.loanTruck?null:{...boardParking},skating:false,
     get ride(){return this.driving?this.truck.ride:skateboard.id},
@@ -61,9 +64,18 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     viewYaw:0, orbitTime:0, mapOpen:false,heldTree:-1,dodge:0,dodgeReady:0,dodgeYaw:0,denimReady:0,
     quiet:0, lastAlertTree:-1, roars:0, impacts:0, snorts:0,
   };
+  // A separate, in-memory playtest profile selected by the offline launcher.
+  if(layout.fullProgress){
+    for(const {shop,id} of state.offers){
+      if(!state.owned[shop].includes(id))state.owned[shop].push(id);
+    }
+    Object.assign(state,{coins:9999,bestOrder:state.orderGoal,trips:15,axe:glove.level,jeans:4,pet:'Naiwa',
+      truck:{ride:6,...cableParking,speed:0,tailgate:0}});
+    Object.assign(state.treeBridge,{phase:'open',progress:1,age:4});
+  }
   let lastTool=state.axe;
   let toastTime=0,attackCooldown=0,tapCooldown=0,queuedTap=null;
-  let snapTargets=[];
+  let snapTargets=[],heldBear=null;
 
   const say = (text, seconds = 2.2) => { state.toast = text; toastTime = seconds; };
   const learned=new Set();
@@ -71,7 +83,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const views={walk:!!state.skateboard,drive:true,shop:false};
   function clearActivity(){
     cancelStroke();
-    state.viewYaw=state.orbitTime=0;
+    state.moveBasis=null;state.viewYaw=state.orbitTime=0;
     state.onBed=state.onRock=false;state.trick=null;
     state.wading=state.repelTime=state.air=state.vertical=state.blocked=0;
     state.running=false;state.skateSpeed=state.carve=0;state.beacon=null;state.dodge=0;
@@ -147,6 +159,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     return {tree:tree.target};
   };
   function cancelStroke(){
+    heldBear=null;
     state.approach=state.stroke=state.sawHold=null;
     state.autoMoving=false;state.heldTree=state.swingTree=state.swingTool=-1;
     state.swing=state.swingDuration=state.previousPunch=state.toolTime=0;state.swingPoint=null;
@@ -211,6 +224,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(hit&&!canStrikeTree(tree,hit.point)){
       state.lockedTree=-1;say("有障碍挡住了树干",1);return;
     }
+    if(hit&&state.thirdPerson)face(state,Math.atan2(tree.y-state.y,tree.x-state.x));
     swing(tree,hit);petWork.join(tree);
     if(!state.stroke)applyHit(tree,hit);
   }
@@ -267,7 +281,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     const task=state.approach,tree=trees[task.hit.index];
     const yaw=Math.atan2(tree.y-state.y,tree.x-state.x);
     const angle=yaw-state.yaw;
-    state.yaw+=clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-dt*5,dt*5);
+    face(state,state.yaw+clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-dt*5,dt*5));
     const before=d2(state,tree);
     // Clamp the last stride even if contact or another input closed the gap.
     const step=4.9*dt*(1-.38*waterDepth(layout,state.x,state.y));
@@ -284,6 +298,35 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       state.approach=null;say("有障碍，换个角度再砍",1);return;
     }
     if(after<=task.distance+.04)strikeTree(tree,task.hit.x==null?null:task.hit);
+  }
+  // Resolve the same bear at wind-up and contact. Never transfer a missed
+  // tool stroke to a tree behind it, or to a second passing bear.
+  const toolReach=()=>1.53+(strokes[state.axe]?.reach??.66);
+  function reachableBear(b){
+    return b?.visible&&!b.hitFlee&&!b.flight&&!roads.safe(state)&&near(state,b,toolReach())&&
+      !obstructed(state,b)&&Math.abs((state.air||0)+groundAt(layout,state.x,state.y)-groundAt(layout,b.x,b.y))<1.4;
+  }
+  function bearTarget(controls){
+    if(!state.axe||state.carrying||state.shop||state.driving)return;
+    if(controls.bearIndex!=null){
+      const target=bears[controls.bearIndex];
+      return reachableBear(target)?target:null;
+    }
+    if(controls.hit||controls.aim)return;
+    const yaw=state.yaw+(state.viewYaw||0),c=Math.cos(yaw),v=Math.sin(yaw);
+    return nearest(bears,toolReach(),b=>{
+      const x=b.x-state.x,y=b.y-state.y;
+      return x*c+y*v>.46*Math.hypot(x,y)&&reachableBear(b);
+    });
+  }
+  function swingAtBear(b){
+    if(state.thirdPerson)face(state,Math.atan2(b.y-state.y,b.x-state.x));
+    swing();
+    // Scissors normally cut immediately. Give them a short visible closing
+    // motion against a bear. All other tools reuse their authored contact.
+    state.stroke??={tool:state.axe,duration:state.swing,contact:.5,landed:false};
+    state.stroke.bear=b;
+    heldBear=b;
   }
   function stopSaw(){
     const stroke=state.stroke;
@@ -333,6 +376,14 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
         stroke.nextHit=stroke.duration;
         state.swing=contactTime+dt;
       }
+    }
+    if(stroke.bear){
+      const b=stroke.bear;
+      const facing=Math.cos(Math.atan2(b.y-state.y,b.x-state.x)-state.yaw)>.4;
+      if(!facing||!reachableBear(b)||!pursuit.hitWithTool(b)||b.hitFlee){
+        heldBear=null;stopSaw();
+      }
+      return;
     }
     const tree=trees[stroke.treeIndex];
     if(!tree||tree.cut||!near(state,tree,2.45)||stroke.hit&&!canStrikeTree(tree,stroke.hit.point)){
@@ -517,7 +568,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(!atTruck(3.4)){say("走到车身旁再上车");return}
       state.onBed=state.onRock=false;
       state.air=state.vertical=state.blocked=state.dodge=state.repelTime=0;state.running=false;
-      state.viewYaw=state.orbitTime=0;cue("board",truck.ride);
+      state.moveBasis=null;state.viewYaw=state.orbitTime=0;cue("board",truck.ride);
       state.driving = true; state.yaw=truck.yaw;state.pitch=0; state.x = truck.x; state.y = truck.y;
       say(state.cargo.length?"运木进镇会引来熊 · 到收木场听钟脱险":"W 起步 · 停稳按 F 下车");
       return;
@@ -680,7 +731,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
   }
   function disembark(){
-    if(state.truck)Object.assign(state.truck,truckParking,{bounce:0,bend:0,lean:0});
+    if(state.truck)Object.assign(state.truck,cableParking,{bounce:0,bend:0,lean:0});
     // Keep the truck's boarding action available when both are owned.
     if(state.skateboard)Object.assign(state.skateboard,state.truck?boardParking:stationBoard);
     Object.assign(state,passengerStop,{thirdPerson:views.walk,lastShop:"",shock:0,
@@ -689,14 +740,14 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     toastTime=0;
     updateTarget();
   }
-  function skate(dt,forward,right,mag){
+  function skate(dt,forward,right,mag,motionYaw){
     // Use walking clearances on the narrow bridge. Ease up to cruising speed,
     // coast briefly on release and allow precise positioning at the tailgate.
     const s=state,loading=(s.truck&&atRear(s,s.truck,s.truck.ride))||nearDisplay();
     const top=loading?3.8:s.running?skateboard.speed:6.5;
     const target=Math.min(1,mag)*top*(1-.38*waterDepth(layout,s.x,s.y));
-    if(mag)s.skateYaw=s.yaw+Math.atan2(right,forward);
-    const turning=loading||!mag?0:Math.atan2(forward<0?-right:right,Math.abs(forward));
+    if(mag)s.skateYaw=motionYaw;
+    const turning=loading||!mag||s.thirdPerson?0:Math.atan2(forward<0?-right:right,Math.abs(forward));
     s.carve+=(turning-s.carve)*(1-Math.exp(-dt*9));
     s.skateSpeed=loading?target:mag?Math.min(target,s.skateSpeed+skateboard.launch*dt):Math.max(0,s.skateSpeed-28*dt);
     const x=s.x,y=s.y;
@@ -728,13 +779,14 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(controls.reset){
       homeReset("回到木屋");
       if(state.skateboard)Object.assign(state.skateboard,boardParking);
-      if(state.truck&&!state.cargo.length)Object.assign(state.truck,truckParking);
+      if(state.truck&&!state.cargo.length)Object.assign(state.truck,layout.loanTruck?loanParking:cableParking);
       updateTarget();return state;
     }
     // Use simulation time. Simply walking, looking or locking a tree does not
     // prolong a raised grip. Holding a saw starts the idle timer on release.
     const held=controls.holding??controls.holdStrike??false;
     if(!held||controls.released){
+      heldBear=null;
       state.stopCut=false;state.heldTree=-1;
       // A tap completes its own stroke. Releasing a hold cancels only the
       // pending follow-up, never a contact that already dealt damage.
@@ -768,6 +820,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(task&&(interrupt||task.tool!==state.axe||trees[task.hit.index].cut||
       !isSaw(task.tool)&&controls.aim&&controls.hit?.index!==task.hit.index))state.approach=null;
     const startSaw=sawTrigger(dt,controls,interrupt);
+    const repeatBear=held&&heldBear&&!interrupt&&reachableBear(heldBear);
     const repeat=held&&state.heldTree>=0&&!task&&!interrupt&&!trees[state.heldTree]?.cut&&
       (controls.hit===undefined?focus().tree?.index:controls.hit?.index)===state.heldTree;
     const saw=isSaw(state.axe);
@@ -785,23 +838,9 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }
     }
     const tap=press||!!queuedTap;
-    const trigger=!state.snapTime&&!controls.attack&&!state.shop&&!state.driving&&!state.repelTime&&!state.stopCut&&!controls.dodge&&!state.dodge&&(saw?startSaw:tap||repeat);
-    const look=Number(controls.look)||0;
+    const trigger=!state.snapTime&&!controls.attack&&!state.shop&&!state.driving&&!state.repelTime&&!state.stopCut&&!controls.dodge&&!state.dodge&&(saw?startSaw:tap||repeat||repeatBear);
     if(state.skating&&(state.approach||trigger||brace||controls.wood||controls.bet||controls.trade))state.skateSpeed=0;
-    // Mouse look never steers the truck. The chase camera recentres once the
-    // driver starts moving again, leaving a parked player free to look around.
-    if(state.driving){
-      if(look){
-        const yaw=state.viewYaw+look;
-        state.viewYaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
-        state.orbitTime=1.35;
-      }else{
-        state.orbitTime=Math.max(0,state.orbitTime-dt);
-        if(!state.orbitTime&&Math.abs(state.truck.speed)>1)state.viewYaw*=Math.exp(-dt*3.5);
-      }
-    }else{
-      state.yaw+=look+(Number(controls.turn)||0);state.viewYaw=state.orbitTime=0;
-    }
+    const motionYaw=orbit(state,controls,forward,dt);
     state.pitch = clamp(state.pitch + (Number(controls.pitch) || 0), state.driving?-.75:-1.52, .75);
     if (state.driving) {
       const ride=rides[state.ride];
@@ -821,6 +860,10 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       const jolt=Math.abs(rough.curvature)*state.truck.speed**2;
       state.truck.bounce=(state.truck.bounce||0)*Math.exp(-dt*7)+Math.min(1,jolt/18)*dt*7;
       const hitWall=!drive(state.truck.speed*dt,steering);
+      if(state.orbitTime){
+        const offset=state.viewYaw+state.yaw-state.truck.yaw;
+        state.viewYaw=Math.atan2(Math.sin(offset),Math.cos(offset));
+      }
       state.yaw=state.truck.yaw;
       const speed=Math.abs(state.truck.speed);
       if(hitWall){cue("impact",speed);state.truck.speed*=.12}
@@ -843,7 +886,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }
       if(controls.dodge&&state.dodgeReady<=0){
         state.dodge=.32;state.dodgeReady=3;
-        state.dodgeYaw=state.yaw+(mag>.1?Math.atan2(right,forward):Math.PI/2);
+        state.dodgeYaw=mag>.1?motionYaw:state.yaw+Math.PI/2;
         learned.add("dodge");cue("swipe");
       }
       const vz=state.vertical;
@@ -866,11 +909,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       state.running=!!controls.run&&mag>.1;
       if(state.running)learned.add("run");
       if(state.dodge>0)walk(state,Math.min(dt,state.dodge)*(state.carrying?9:14),state.dodgeYaw);
-      else if(state.skating)skate(dt,forward,right,mag);
+      else if(state.skating)skate(dt,forward,right,mag,motionYaw);
       else if(mag||vz){
         const stride=(state.carrying?3.8:5)*(state.running?1.6:1);
         const amount=Math.min(1,mag)*stride*(1-.38*waterDepth(layout,state.x,state.y))*dt;
-        walk(state,amount,state.yaw+Math.atan2(right,forward));
+        walk(state,amount,motionYaw);
       }
       if(state.onBed){
         const floor=bedHeight(state.x,state.y);
@@ -890,7 +933,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     else if(usingTable)state.stopCut=true;
     else if(trigger&&!cancel&&!(task&&manual)&&(tap?tapCooldown:attackCooldown)<=1e-8&&!preparing){
       if(startSaw)state.sawHold.started=true;
-      if(queuedTap){
+      const opponent=repeatBear?heldBear:bearTarget(controls);
+      if(opponent){
+        queuedTap=null;
+        swingAtBear(opponent);
+      }else if(queuedTap){
         strikeTree(queuedTap.tree,queuedTap.hit);
         queuedTap=null;
       }else if(!state.carrying)beginCut(startSaw?state.sawHold.hit:controls.hit,manual);
@@ -940,6 +987,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     // The garage and driving cockpit remember their own manual choices.
     const mode=state.driving?"drive":shopAtPlayer()?"shop":"walk";
     if(controls.camera)views[mode]=!views[mode];
+    if(!views[mode]&&state.thirdPerson&&!state.driving){state.yaw+=state.viewYaw;state.viewYaw=state.orbitTime=0}
     state.thirdPerson=views[mode];
     for(const key of ["dodge","dodgeReady","denimReady","toolTime"])state[key]=Math.max(0,state[key]-dt);
     if(state.dodgeReady<1e-8)state.dodgeReady=0;

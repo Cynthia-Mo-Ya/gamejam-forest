@@ -54,7 +54,7 @@ def cable_spec():
     if not station and 'O' in DATA['nodes']:
         station = [DATA['nodes']['O']['x'], DATA['nodes']['O']['y']]
     if not home and station:
-        home = [39, 84]
+        home = [79, 76]
     return (tuple(home), tuple(station)) if home and station else None
 
 

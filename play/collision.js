@@ -37,8 +37,21 @@ const hopHeights={
   Cargo_Yard_RackRail:.34,Cargo_Yard_RackPost:.82
 };
 // Half-width and endpoints of each vehicle's rounded longitudinal spine.
+export const bearRadius=.78,bearClearance=bearRadius+.46;
 const vehicles=[null,[.16,-.30,.30],[.27,-.58,.63],[.943,-.79,.015],[.76,-2.14,.51],
   [.93,-1.45,1.25],[1.30,-6.69,2.93]];
+// Signed separation from both sections of a vehicle. Use this exact shape
+// for the moving truck and the moving bear so contact works in either order.
+export function vehicleGap(bear,truck,x=truck.x,y=truck.y,yaw=truck.yaw,bend=truck.bend||0){
+  const spine=vehicles[truck.ride];
+  if(!spine)return Infinity;
+  const [r,lo,hi]=spine,dx=bear.x-x,dy=bear.y-y;
+  function gap(a,start,end){
+    const c=cos(a),v=sin(a),t=max(start,min(end,dx*c+dy*v));
+    return hypot(dx-t*c,dy-t*v)-r-bearRadius;
+  }
+  return truck.ride===semi?min(gap(yaw,0,hi),gap(yaw-bend,lo,0)):gap(yaw,lo,hi);
+}
 const probeRadius=max(...vehicles.slice(1).map(v=>v[0]));
 const semi=6;
 
@@ -169,7 +182,7 @@ export function collisionMap(layout,standing,state){
   const hit={depth:0,nx:0,ny:0,label:''};
   const car=segment(0,0,0,0,0,'Truck'),trailer=segment(0,0,0,0,0,'Trailer');
   const panel=segment(0,0,0,0,0,'Tailgate');
-  const animal=segment(0,0,0,0,.58,'Bear');
+  const animal=segment(0,0,0,0,bearClearance-foot,'Bear');
 
   function placeSpine(line,yaw,lo,hi,r){
     const c=cos(yaw),v=sin(yaw);
@@ -490,6 +503,12 @@ export function collisionMap(layout,standing,state){
   }
   function canDrive(x,y,yaw,bend=state.truck?.bend||0){
     if(!state.truck)return false;
+    for(const bear of state.bears){
+      if(bear.visible===false)continue;
+      const next=vehicleGap(bear,state.truck,x,y,yaw,bend);
+      // Already in contact after a stop or a respawn? Allow driving away.
+      if(next<0&&next<=vehicleGap(bear,state.truck))return false;
+    }
     const [r,lo,hi]=vehicles[state.truck.ride];
     if(state.truck.ride!==semi)return clearSpine(x,y,yaw,r,lo,hi);
     return clearSpine(x,y,yaw,r,0,hi)&&clearSpine(x,y,yaw-bend,r,lo,0);

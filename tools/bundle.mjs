@@ -96,6 +96,7 @@ writeFileSync(`${stage}/geometry.bin`, Buffer.concat(chunks));
 await esbuild.build({
   entryPoints:['play/main.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
   format:'iife', platform:'browser', target:['chrome119','safari13.1'], charset:'utf8',
+  define:{__PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
   minify:true, legalComments:'none', loader:{'.bin':'binary'},
   plugins:[{name:'offline-assets', setup(build) {
     build.onResolve({filter:/^\.\/assets\.js$/}, args => {

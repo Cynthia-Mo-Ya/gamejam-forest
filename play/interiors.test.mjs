@@ -70,7 +70,7 @@ test('宠物店入口两侧没有旧动物碰撞，车行四面敞开，地坪�
 });
 
 
-test('商店装修后，七件工具、四条牛仔裤和四只宠物的价签仍对准对应实物',async()=>{
+test('商店装修后，七件工具、三条牛仔裤和四只宠物的价签仍对准对应实物',async()=>{
   const scene=new T.Scene(),offers=stock(layout);
   const tools=await loadScene('tools/forestry.glb'),player=await loadScene('characters/doudou.glb');
   dressShops(scene,layout,ground,{},tools,player.getObjectByName('DoudouBody'));
@@ -93,7 +93,7 @@ test('商店装修后，七件工具、四条牛仔裤和四只宠物的价签�
   }
 });
 
-test('牛仔裤店的四个裤架和款名按购买顺序排列，展示角色穿戴的真实布料',async()=>{
+test('牛仔裤店的三个裤架和款名按购买顺序排列，展示角色穿戴的真实布料',async()=>{
   const {denimShop}=await import('./denim-decor.js');
   const {jeans,jeanStands}=await import('./jeans.js');
   const data=readFileSync(new URL('../assets/characters/doudou.glb',import.meta.url));
@@ -103,13 +103,13 @@ test('牛仔裤店的四个裤架和款名按购买顺序排列，展示角色�
   denimShop(r,scene.getObjectByName('DoudouBody'));
   const room=r.finish();
   assert.deepEqual(labels,jeans.map(([name])=>name));
-  assert.equal(labels.length,4);
+  assert.equal(labels.length,3);
   for(const [index,u] of jeanStands.entries()){
-    const sample=room.getObjectByName('Denim_Level_'+(index+1));
+    const sample=room.getObjectByName('Denim_Level_'+(index+2));
     assert.equal(sample.position.z,r.at(u,10.05)[2]);
     const cloth=sample.children[0];
     assert.ok(cloth.geometry.getAttribute('cutPoint'));
-    assert.equal(cloth.material.customProgramCacheKey(),'doudou-jeans-'+(index+1));
+    assert.equal(cloth.material.customProgramCacheKey(),'doudou-jeans-'+(index+2));
   }
 });
 
