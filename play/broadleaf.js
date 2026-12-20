@@ -77,7 +77,7 @@ function radial(a,r,y) { return new T.Vector3(cos(a)*r,y,sin(a)*r); }
 
 // Anchor each clump to a fork of the woody mesh. Spread the painted sprays
 // over an ellipsoidal volume, curving the corners back into the foliage.
-export function broadCrown(kind,spec,mesh,seeded) {
+export function broadCrown(kind,spec,mesh,seeded,distant=false) {
   const birch=kind==='birch', maple=kind==='maple', h=spec.height;
   const rand=seeded(birch?91:maple?73:306);
   const palette=spec.leaves.map(c=>new T.Color(c));
@@ -91,16 +91,18 @@ export function broadCrown(kind,spec,mesh,seeded) {
       const normal=radial(a,cos(elevation),sin(elevation));
       const across=radial(a+PI/2,1,0), vertical=radial(a,-sin(elevation),cos(elevation));
       across.applyAxisAngle(normal,roll); vertical.applyAxisAngle(normal,roll);
-      const tile=(tip?2:0)+(rand()<.5?1:0), rows=tip?2:3;
+      const tile=(tip?2:0)+(rand()<.5?1:0),rows=tip||distant?2:3,cols=distant?2:3;
       const scale=tip ? .63+rand()*.13 : .76+rand()*.21;
       const color=base.clone().lerp(palette[Math.floor(rand()*4)],.57);
       if(maple) color.g*=tip?1.03:.78;
       const tone=(.91+level*.39)*(.88+rand()*.28);
       for(let j=0;j<rows;j++) {
         const head=mesh.vertices.length/3, v=j/(rows-1), y=2*v-1;
-        for(let i=0;i<3;i++) {
-          const u=i*.5,x=i-1;
-          const depth=tip ? .66+.34*y-.21*x*x : .58-.20*(x*x+y*y);
+        for(let i=0;i<cols;i++) {
+          const u=i/(cols-1),x=2*u-1;
+          // At long range a single card fits the mean curve of the spray.
+          // Preserve every painted tip, atlas tile and seeded fork.
+          const depth=tip ? .66+.34*y-(distant?.105:.21*x*x) : distant?.38:.58-.20*(x*x+y*y);
           const point=normal.clone().multiplyScalar(depth)
             .addScaledVector(across,x*scale).addScaledVector(vertical,y*scale*(tip?1.19:.96));
           const n=point.clone().addScaledVector(normal,.23).normalize();
@@ -110,7 +112,7 @@ export function broadCrown(kind,spec,mesh,seeded) {
           point.y=Math.max(2.89,point.y);
           mesh.point(point,n,color,tone*light,(u+tile%2)/2,(v+1-(tile>>1))/2);
         }
-        if(j) mesh.strip(head-3,3);
+        if(j) mesh.strip(head-cols,cols);
       }
     }
     // Interleave upper and lower surfaces and close the two poles. Outlying

@@ -51,19 +51,31 @@ export function installFrameProbe(){
   }
   const raf=window.requestAnimationFrame.bind(window);
   // The LAN bundle minifies callback names. Compare the function itself.
-  let blocked=false,suspended,serial=0,gameFrame;
+  let blocked=false,suspended,serial=0,skipped=0,gameFrame,listener;
   // An older comparison checkout passed via --root has no registration hook.
   const isGame=fn=>gameFrame?fn===gameFrame:fn.name==='animate';
   window.requestAnimationFrame=fn=>!isGame(fn)?raf(fn):raf(now=>{
     if(blocked){suspended=fn;return}
     const start=performance.now();
-    fn(now);
+    if(fn(now)===false){skipped++;return}
     window.lastCpu=performance.now()-start;
     serial++;
+    const done=listener;
+    listener=undefined;
+    done?.();
   });
   window.frameProbe={
     track(fn){gameFrame=fn},
     get serial(){return serial},
+    get skipped(){return skipped},
+    // The game may advance simulation without submitting a new image.
+    // A separate RAF ticker would count those empty intervals as frames.
+    next(){
+      return new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>reject(Error('No game frame for 10 seconds')),10000);
+        listener=()=>{clearTimeout(timeout);resolve()};
+      });
+    },
     async drain(){
       blocked=true;
       try{await drain()}

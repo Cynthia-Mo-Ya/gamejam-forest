@@ -117,6 +117,6 @@ npm run dev
 
 浏览器测试使用独立配置，不读写个人 Chrome 档案。可用 `CHROME_PATH` 指定可执行文件。没有原生 WebGPU 时可用 `SKIP_WEBGPU=1 npm run test:browser` 跳过要求原生设备的用例。截图和压测 JSON 保存在 `.work/browser/`。升级 Three.js 或 Rapier 后运行 `npm run vendor`，将生成的前端模块、WASM 与锁文件一起更新。
 
-[升级实测、复跑方法和性能边界](design/技术栈升级实测.md)
+[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
 
 ![豆豆谷关卡平面图](design/map.png)

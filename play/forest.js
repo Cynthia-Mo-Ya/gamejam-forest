@@ -49,25 +49,32 @@ function limb(mesh, rings, color, sides) {
   }
 }
 
-function trunk(kind) {
+function trunk(kind,distant=false) {
   const spec=specs[kind], h=spec.height, r=spec.radius, wood=new T.Color(spec.bark);
   const mesh=new Surface(), rand=seeded(371);
   const top=kind==='pine' ? h*.916:h*.84;
   const base=[radial(0,0,-.41),r*1.62,.24], waist=[radial(0,0,.76),r,.91];
   const stem=[radial(0,.05,3.1),r*.81,.89], tip=[radial(0,0,top),.031,.41];
-  limb(mesh,[base,[radial(0,0,.14),r*1.29,.57],waist,stem,[radial(2,.1,top*.61),r*.57,.65],tip],wood,13);
+  limb(mesh,[base,[radial(0,0,.14),r*1.29,.57],waist,stem,[radial(2,.1,top*.61),r*.57,.65],tip],wood,distant?7:13);
   const stemIndexCount=mesh.indices.length;
   for(let j=0;j<6;j++) {
     const a=j*PI/3+rand()*.43;
-    limb(mesh,[[radial(a,.04,.36+rand()*.095),r*.45,.72],[radial(a,r*1.36,.087),r*.4,.58],
-      [radial(a+.19,.78+rand()*.28,-.19),.035,.32]],wood,5);
+    const start=[radial(a,.04,.36+rand()*.095),r*.45,.72];
+    const end=[radial(a+.19,.78+rand()*.28,-.19),.035,.32];
+    if(distant)limb(mesh,[start,end],wood,3);
+    else limb(mesh,[start,[radial(a,r*1.36,.087),r*.4,.58],end],wood,5);
   }
   const pine=kind==='pine', limbs=pine?10:7;
   for(let j=0;j<limbs;j++) {
     const a=j*2.4, y=2.92+j*(top-3.65)/limbs;
     const end=radial(a+.14,pine ? .41+rand()*.44:1.31+rand()*.55,y+(pine?rand()*.48:1.59));
     const fork=radial(a,pine?.41:.68,y+(pine?.09:.53));
-    limb(mesh,[[radial(0,0,y),r*(pine?.21:.44),.72],[fork,r*(pine?.11:.29),.74],[end,.019,.63]],wood,5);
+    const start=[radial(0,0,y),r*(pine?.21:.44),.72];
+    if(distant){
+      limb(mesh,[start,[end,.019,.63]],wood,3);
+      continue;
+    }
+    limb(mesh,[start,[fork,r*(pine?.11:.29),.74],[end,.019,.63]],wood,5);
     if(!pine) {
       limb(mesh,[[fork,r*.19,.65],[radial(a-.46,1.52,y+1.48),.016,.51]],wood,4);
     }
@@ -79,14 +86,15 @@ function trunk(kind) {
 
 // Curved spruce boughs. Fold the sides down either side of each main shoot,
 // sweep tips up slightly, and keep clear air between consecutive whorls.
-function spruce(spec,mobile){
+function spruce(spec,mobile,distant){
   const mesh=new Surface(), rand=seeded(641);
   function bough(a,base,offset,reach,drop,width,roll,shade,color,rows=5){
     const dir=radial(a,1,0),side=radial(a+PI*.5,1,0);
     const twist=(rand()-.5)*.48, curve=rand()*.22-.12;
     // Fixed at startup. Keep every shoot and its full painted outline on touch.
-    const cols=mobile?3:5;
-    if(mobile)rows=Math.min(4,rows);
+    const cols=mobile||distant?3:5;
+    if(distant)rows=3;
+    else if(mobile)rows=Math.min(4,rows);
     for(let j=0;j<rows;j++){
       const t=j/(rows-1), start=mesh.vertices.length/3;
       const ridge=base+drop*t+width*(.094*cos(t*PI*2+.22)-.21*t+.165*t**6);
@@ -126,8 +134,8 @@ function spruce(spec,mobile){
   return mesh.geometry();
 }
 
-function crown(kind,mobile){
-  return kind==='pine' ? spruce(specs.pine,mobile) : broadCrown(kind,specs[kind],new Surface(),seeded);
+function crown(kind,mobile,distant=false){
+  return kind==='pine' ? spruce(specs.pine,mobile,distant) : broadCrown(kind,specs[kind],new Surface(),seeded,distant);
 }
 
 // A few story trees are individual meshes rather than instances. Keeping
@@ -143,13 +151,17 @@ export function forestPineParts(mobile=false){
   };
 }
 
-// The eye and the sun see different sets of trees. Keep the two lists small
-// without ever replacing the geometry or changing the number of branches.
-function treePart(scene,name,geometry,material,capacity,shade) {
-  const view=new T.InstancedMesh(geometry,material,capacity);
-  view.name=name; view.frustumCulled=false; view.receiveShadow=true;
-  view.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  scene.add(view);
+// Reuse the same poses and tints for both resolutions. Gameplay, the
+// mirror and high-resolution shadows always use the detailed mesh.
+function treePart(scene,name,geometry,simple,material,capacity,shade) {
+  function batch(geo,suffix){
+    const mesh=new T.InstancedMesh(geo,material,capacity);
+    mesh.name=name+suffix; mesh.frustumCulled=false; mesh.receiveShadow=true;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(mesh);
+    return mesh;
+  }
+  const view=batch(geometry,''),far=batch(simple,'_far');
   let shadow=null;
   if(shade) {
     shadow=new T.InstancedMesh(geometry,material,capacity);
@@ -160,9 +172,10 @@ function treePart(scene,name,geometry,material,capacity,shade) {
     shadow.onAfterShadow=()=>{shadow.count=0};
     scene.add(shadow);
   }
-  const center=geometry.boundingBox.getCenter(new T.Vector3());
-  const half=geometry.boundingBox.getSize(new T.Vector3()).multiplyScalar(.5);
-  return {view,shadow,center,half};
+  const bounds=geometry.boundingBox.clone().union(simple.boundingBox);
+  const center=bounds.getCenter(new T.Vector3());
+  const half=bounds.getSize(new T.Vector3()).multiplyScalar(.5);
+  return {view,far,shadow,center,half};
 }
 
 // An affine transform maps the centre exactly. The absolute row sums of its
@@ -192,7 +205,7 @@ export function plantForest(scene,layout,names,ground) {
   scene.updateMatrixWorld(true);
   const sun=scene.children.find(o=>o.isDirectionalLight && o.castShadow);
   const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
-  const materials=treeMaterials(), assets=new Map(), batches=[];
+  const materials=treeMaterials(), assets=new Map(), batches=[],views=[];
   const entries=[];
   const trees=layout.trees.map((tree,index)=>{
     const suffix=String(index).padStart(3,'0');
@@ -203,9 +216,10 @@ export function plantForest(scene,layout,names,ground) {
     const tint=grove ? new T.Color(1,1,1) : new T.Color(.88+rand()*.27,1,.82+rand()*.31).multiplyScalar(.81+rand()*.41);
     if(!assets.has(kind)) {
       const capacity=layout.trees.filter(t=>t.kind===kind).length;
-      const wood=treePart(scene,'Woodland_'+kind+'_wood',trunk(kind),kind==='birch'?materials.birch:materials.wood,capacity,sun);
-      const leaves=treePart(scene,'Woodland_'+kind+'_leaves',crown(kind,mobile),materials.leaves[kind],capacity,sun);
+      const wood=treePart(scene,'Woodland_'+kind+'_wood',trunk(kind),trunk(kind,true),kind==='birch'?materials.birch:materials.wood,capacity,sun);
+      const leaves=treePart(scene,'Woodland_'+kind+'_leaves',crown(kind,mobile),crown(kind,mobile,true),materials.leaves[kind],capacity,sun);
       assets.set(kind,[wood,leaves]); batches.push(wood,leaves);
+      views.push(wood.view,wood.far,leaves.view,leaves.far);
     }
     const parts=assets.get(kind);
     const lift=Math.max(0,2.68-parts[1].view.geometry.boundingBox.min.y*size.y);
@@ -219,7 +233,7 @@ export function plantForest(scene,layout,names,ground) {
     const stem=new T.Matrix4().compose(new T.Vector3(),rotation,size);
     const canopy=stem.clone().scale(new T.Vector3(spread,1,spread));
     canopy.elements[13]=lift;
-    const entry={group,near:null,parts,local:[stem,canopy],tint};
+    const entry={group,near:null,parts,local:[stem,canopy],tint,distant:false};
     entries.push(entry);
     // The extra two meshes are only needed when the player actually hits a
     // tree. Access from timber.js also builds them for a restored cut stump.
@@ -277,32 +291,43 @@ export function plantForest(scene,layout,names,ground) {
     footprint.copy(bounds);
     footprint.expandByPoint(p.copy(bounds.min).addScaledVector(ray,length));
     footprint.expandByPoint(p.copy(bounds.max).addScaledVector(ray,length));
-    return eye.intersectsBox(footprint.expandByScalar(.5));
+    // Cover the small camera turn allowed between cached shadow updates.
+    return eye.intersectsBox(footprint.expandByScalar(2.5));
   }
-  function prepareForest(camera,reflection=false) {
+  function prepareForest(camera,reflection=false,openings=null) {
     if(camera) {
       camera.updateMatrixWorld();
       eye.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
     }
-    if(sun&&!reflection) {
+    const cast=!reflection&&sun&&(sun.shadow.autoUpdate||sun.shadow.needsUpdate);
+    if(cast) {
       sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
       sun.shadow.updateMatrices(sun);
       ray.subVectors(sun.target.position,sun.position);
     }
-    const shade=reflection?null:sun?.shadow.getFrustum();
-    for(const {view,shadow} of batches) {
-      view.count=0;
-      if(shadow) shadow.userData.casters=0;
-    }
-    for(const {group,near,parts,local,tint} of entries) {
+    const shade=cast?sun.shadow.getFrustum():null;
+    // A zoomed photo or first-person lens can show a far tree in close-up.
+    const magnification=camera?.isPerspectiveCamera
+      ?Math.max(1,camera.projectionMatrix.elements[5]*Math.tan(35*PI/180)):1;
+    for(const view of views)view.count=0;
+    for(const {shadow} of batches)if(shadow)shadow.userData.casters=0;
+    for(const entry of entries) {
+      const {group,near,parts,local,tint}=entry;
       if(!group.visible || near?.visible) continue;
+      // Hysteresis keeps swaying trees at the same detail while the
+      // camera bobs. A reflection must not change the main eye's choice.
+      if(camera&&!reflection){
+        const limit=(entry.distant?88:96)*magnification;
+        entry.distant=group.position.distanceToSquared(camera.position)>limit*limit;
+      }
       group.updateMatrix();
       for(let k=0;k<2;k++) {
-        const {view,shadow}=parts[k];
+        const {shadow}=parts[k];
         matrix.multiplyMatrices(group.matrix,local[k]);
         instanceBounds(bounds,parts[k],matrix);
-        const visible=!camera || eye.intersectsBox(bounds);
+        const visible=!camera || eye.intersectsBox(bounds)&&(!openings||openings(bounds));
         if(visible) {
+          const view=camera&&!reflection&&entry.distant?parts[k].far:parts[k].view;
           view.setMatrixAt(view.count,matrix);
           if(k===1) view.setColorAt(view.count,tint);
           view.count++;
@@ -312,17 +337,20 @@ export function plantForest(scene,layout,names,ground) {
         }
       }
     }
-    for(const {view,shadow} of batches) {
+    for(const view of views) {
       view.visible=view.count>0;
       if(view.visible) {
         uploadInstances(view.instanceMatrix,view.count);
         if(view.instanceColor) uploadInstances(view.instanceColor,view.count);
       }
-      if(shadow) {
-        shadow.visible=shadow.userData.casters>0;
-        shadow.count=0;
-        if(shadow.visible) uploadInstances(shadow.instanceMatrix,shadow.userData.casters);
-      }
+    }
+    for(const {view,far,shadow} of batches)if(shadow) {
+      // The lower-resolution sun maps don't need the extra subdivisions
+      // of the bark and leaf cards. Keep 4K desktop shadows at full detail.
+      shadow.geometry=sun.shadow.mapSize.x<=2048?far.geometry:view.geometry;
+      shadow.visible=shadow.userData.casters>0;
+      shadow.count=0;
+      if(shadow.visible) uploadInstances(shadow.instanceMatrix,shadow.userData.casters);
     }
   }
   prepareForest();

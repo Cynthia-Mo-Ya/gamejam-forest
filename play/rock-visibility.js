@@ -16,11 +16,11 @@ function cliffBatch(mesh){
   const slots=rocks.slice();
   instanceMatrix.setUsage(T.DynamicDrawUsage);
   instanceColor.setUsage(T.DynamicDrawUsage);
-  return (eye,shade)=>{
+  return (eye,shade,openings)=>{
     let count=0,changed=false,casts=false;
     for(const rock of rocks){
       const shadow=castShadow&&shade?.intersectsBox(rock.box);
-      if(!shadow&&!eye.intersectsBox(rock.box))continue;
+      if(!shadow&&(!eye.intersectsBox(rock.box)||openings&&!openings(rock.box)))continue;
       if(shadow)casts=true;
       if(slots[count]!==rock){
         slots[count]=rock;
@@ -43,12 +43,12 @@ export function rockVisibility(cliffs,river){
   // The cobbles form a long narrow strip. Its default bounding sphere
   // intersects the shadow camera even when the player is up in town.
   const bed=river&&new T.Box3().setFromObject(river);
-  return (camera,shade)=>{
+  return (camera,shade,openings=null)=>{
     eye.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
-    for(const prepare of batches)prepare(eye,shade);
+    for(const prepare of batches)prepare(eye,shade,openings);
     if(bed){
       river.castShadow=!!shade?.intersectsBox(bed);
-      river.visible=river.castShadow||eye.intersectsBox(bed);
+      river.visible=river.castShadow||eye.intersectsBox(bed)&&(!openings||openings(bed));
     }
   };
 }

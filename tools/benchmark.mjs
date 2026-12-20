@@ -63,18 +63,18 @@ function run(renderer,round){
       const stats=await page.evaluate(async ({x,y,yaw,pan,frames,uncapped})=>{
         const {state:s}=window.testRun;
         Object.assign(s,{x,y,yaw,pitch:0,viewYaw:0,orbitTime:0,thirdPerson:true});
-        const next=()=>new Promise(requestAnimationFrame);
+        const next=frameProbe.next;
         // Let the camera settle and pipelines compile before measuring.
         for(let i=0;i<48;i++){
           if(pan)s.yaw=yaw+i*Math.PI/24;
           await next();
         }
         const times=[],cpu=[],calls=[],triangles=[],gpu=[];
-        let minCargo=s.cargo.length;
+        let minCargo=s.cargo.length,viewChanged=false;
         const median=values=>values.length?+values.sort((a,b)=>a-b)[values.length>>1].toFixed(2):undefined;
         await next();
         if(uncapped)await frameProbe.drain();
-        const first=frameProbe.serial,begin=performance.now();
+        const first=frameProbe.serial,skips=frameProbe.skipped,begin=performance.now();
         let last=begin;
         for(let i=0;i<frames;i++){
           if(pan)s.yaw=yaw+i*Math.PI*2/frames;
@@ -82,6 +82,9 @@ function run(renderer,round){
           const now=performance.now();
           const m=window.testMetrics?.();
           minCargo=Math.min(minCargo,s.cargo.length);
+          // A long run can trigger pursuit, a camera change or even a
+          // respawn. Flag it without changing the game's simulation.
+          if(s.chase||s.defeat||Math.abs(s.x-x)>.1||Math.abs(s.y-y)>.1)viewChanged=true;
           if(window.lastCpu!=null)cpu.push(window.lastCpu);
           if(m?.calls){calls.push(m.calls);triangles.push(m.triangles)}
           if(m?.gpu>0)gpu.push(m.gpu);
@@ -94,13 +97,20 @@ function run(renderer,round){
         const end=performance.now();
         times.sort((a,b)=>a-b);
         const percentile=p=>+times[Math.ceil(frames*p)-1].toFixed(2);
+        // Cached passes are intermittent. The median alone hides their
+        // contribution to total work across the run.
+        const mean=values=>values.length?Math.round(values.reduce((sum,x)=>sum+x,0)/values.length):undefined;
         return {fps:+(1000*drawn/(end-begin)).toFixed(1),frames:drawn,drainMs:+(end-last).toFixed(2),p50:percentile(.5),
           p95:percentile(.95),p99:percentile(.99),over33:times.filter(n=>n>33.5).length,
-          cpu:median(cpu),gpu:median(gpu),calls:median(calls),triangles:median(triangles),cargo:s.cargo.length,minCargo,
+          cpu:median(cpu),gpu:median(gpu),calls:median(calls),triangles:median(triangles),
+          meanCalls:mean(calls),meanTriangles:mean(triangles),skipped:frameProbe.skipped-skips,
+          cargo:s.cargo.length,minCargo,viewChanged,
           hud:document.querySelector('.rg-performance').innerText};
       },{x,y,yaw,frames,pan:name==='pan',uncapped:args.uncapped});
-      console.log(name,stats.fps,'FPS · P95',stats.p95,'ms ·',stats.triangles??'?', 'triangles');
+      console.log(name,stats.fps,'FPS · P95',stats.p95,'ms · P99',stats.p99,'ms ·',
+        stats.meanTriangles??'?', 'triangles/frame ·',stats.skipped,'skipped');
       if(args.haul)assert.equal(stats.minCargo,21);
+      else if(stats.viewChanged)console.warn(name,'camera changed during measurement. Avoid comparing this sample as a fixed view.');
       results.push({name,...stats});
       await clean();
       await page.screenshot({path:prefix+'-'+name+'.png'});

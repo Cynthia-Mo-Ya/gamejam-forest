@@ -7,6 +7,7 @@ import {qualityLevels} from './quality.js';
 import {leanRoom} from './bear-body.js';
 import {createCable} from './cable.js';
 import {furnishCabin} from './cabin.js';
+import {cabinVisibility} from './cabin-visibility.js';
 import {cabinMirror,frameMirror} from './cabin-mirror.js';
 import {dressingMirror} from './dressing-mirror.js';
 import {createPaper} from './paper.js';
@@ -75,6 +76,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const reflect=dressingMirror(scene,layout,g,renderer,mobile);
   const mirror=cabinMirror(layout);
   const cabin=layout.buildings_minxy_maxxy.cabin;
+  const cabinView=cabinVisibility(cabin);
   const [,north,east,south]=cabin;
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
   const cable=createCable(scene,layout,g);
@@ -138,8 +140,9 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   scene.onBeforeRender=(_renderer,_scene,eye)=>{
     if(!eye.isPerspectiveCamera)return;
     const reflection=eye.userData.mirror===true;
-    prepareForest(eye,reflection);
-    light.prepareView(eye,reflection);
+    const openings=cabinView(eye);
+    prepareForest(eye,reflection,openings);
+    light.prepareView(eye,reflection,openings);
   };
   const effects=sceneEffects(scene,renderer,layout.sceneDraft);
   const shade=document.createElement('canvas');shade.width=shade.height=96;
@@ -175,7 +178,8 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const motion=motionHistory(s);
   function draw(dt,controls,t,shot='game',alpha=1){
     const s=motion.frame(alpha);
-    if(nextQuality!==quality){
+    const qualityChanged=nextQuality!==quality;
+    if(qualityChanged){
       quality=nextQuality;
       light.setQuality(quality);
       resize();
@@ -568,8 +572,9 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       renderer.info.reset();
       timer?.start();
     }
-    if(!preview)reflect(camera,quality.mirrorFrames);
-    renderer.render(scene,camera);
+    const time=preview||photo||controls.reset||qualityChanged?undefined:t;
+    if(!preview)reflect(camera,quality.mirrorFrames,time);
+    light.render(camera,time);
     if(draw.monitor){
       timer?.end();
       draw.gpuMs=timer?.ms;
@@ -606,7 +611,8 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   };
   draw.selectLighting=(index,live)=>{
     effects.select(index,live);
-    renderer.render(scene,camera);
+    reflect(camera);
+    light.render(camera);
   };
   draw.aim=createTreeAim(camera,trees,s);
   let handheld;
@@ -625,7 +631,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       if(backdrop.width!==w||backdrop.height!==h){backdrop.width=w;backdrop.height=h}
       frameMirror(view,camera,innerWidth,innerHeight);
       reflect(view);
-      renderer.render(scene,view);
+      light.render(view);
       ctx.drawImage(canvas,0,0,w,h);
     }
     if(!opening)refresh();

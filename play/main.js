@@ -1,6 +1,7 @@
 import {engineOptions,engineControls,initPhysics} from './engines.js';
 import {initRenderer} from './renderer.js';
 import {gameClock,tickSeconds} from './game-clock.js';
+import {frameQueue} from './frame-queue.js';
 import {loadAssets} from './assets.js';
 import {makeWorld} from './world.js';
 import {riverStones} from './riverbed.js';
@@ -92,8 +93,11 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   const reticle={x:0,y:0};
   let last,paused=false,controls={},resetView=false,zoomDelta=0;
   const clock=gameClock(tick);
+  const queue=frameQueue(renderer);
+  let drawDt=0;
   function resetClock(){
     last=performance.now();
+    drawDt=0;
     zoomDelta=0;
     resetView=false;
     clock.reset();
@@ -169,10 +173,19 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
         enterStudio(resume,true);
         return;
       }
+      // Input, simulation and LAN stay live under GPU pressure. Retain
+      // elapsed animation time, reset and wheel input until the next draw.
+      drawDt=Math.min(.1,drawDt+dt);
+      if(!resetView&&!controls.photo&&queue?.busy(now)){
+        requestAnimationFrame(animate);
+        return false;
+      }
       const simMs=draw.monitor?performance.now()-before:0;
       controls.reset=resetView;
       controls.zoom=zoomDelta;
-      draw(dt,controls,now/1000,'game',clock.alpha);
+      draw(drawDt,controls,now/1000,'game',clock.alpha);
+      queue?.submitted(now);
+      drawDt=0;
       zoomDelta=0;
       resetView=false;
       hud.update(s,draw.heading);

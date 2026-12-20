@@ -40,7 +40,7 @@ export function groundVisibility(mesh,nx,ny){
   // it a separate compact index so it never evicts the main view's tiles.
   // Both meshes share all vertex data, including the generated normals.
   let mirror,candidates;
-  function reflect(camera){
+  function reflect(camera,openings){
     if(!mirror){
       const near=camera.position.z+camera.near,far=camera.position.z+camera.far;
       candidates=tiles.concat(edges).filter(tile=>{
@@ -61,7 +61,7 @@ export function groundVisibility(mesh,nx,ny){
     }
     let changed=false;
     for(const tile of candidates){
-      const visible=frustum.intersectsBox(tile.box);
+      const visible=frustum.intersectsBox(tile.box)&&(!openings||openings(tile.box));
       if(tile.reflected!==visible){tile.reflected=visible;changed=true}
     }
     const g=mirror.geometry;
@@ -79,17 +79,17 @@ export function groundVisibility(mesh,nx,ny){
     }
     mirror.visible=g.drawRange.count>0;
   }
-  return (camera,reflection=false)=>{
+  return (camera,reflection=false,openings=null)=>{
     camera.updateMatrixWorld();
     mesh.updateWorldMatrix(true,false);
     view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
     frustum.setFromProjectionMatrix(view,camera.coordinateSystem);
     mesh.visible=!reflection;
-    if(reflection)return reflect(camera);
+    if(reflection)return reflect(camera,openings);
     if(mirror)mirror.visible=false;
     added.length=holes.length=0;
     for(const tile of tiles){
-      if(frustum.intersectsBox(tile.box)){
+      if(frustum.intersectsBox(tile.box)&&(!openings||openings(tile.box))){
         if(tile.slot<0)added.push(tile);
       }else if(tile.slot>=0){
         holes.push(tile.slot);
@@ -105,7 +105,7 @@ export function groundVisibility(mesh,nx,ny){
 
     let changed=false;
     for(const tile of edges){
-      const visible=frustum.intersectsBox(tile.box);
+      const visible=frustum.intersectsBox(tile.box)&&(!openings||openings(tile.box));
       if(visible!==tile.visible){tile.visible=visible;changed=true}
     }
     if(changed){

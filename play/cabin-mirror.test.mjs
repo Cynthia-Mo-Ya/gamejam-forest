@@ -2,13 +2,49 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {cabinMirror,facingMirror,frameMirror,mirrorEntrance} from './cabin-mirror.js';
-import {aimReflection} from './dressing-mirror.js';
+import {aimReflection,dressingMirror} from './dressing-mirror.js';
 import {objective} from './guidance.js';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
 const layout=await loadValleyLayout(),mirror=cabinMirror(layout);
 const front={x:mirror.x,y:mirror.y+1.8,yaw:-Math.PI/2};
+
+test('远处穿衣镜复用同一视点，靠近、重入、拍照和捏脸立即更新',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1.8,.04,620);
+  let renders=0;
+  const renderer={
+    shadowMap:{autoUpdate:true},
+    getRenderTarget:()=>null,setRenderTarget(){},getClearColor(){},getClearAlpha:()=>1,setClearColor(){},
+    render(room,eye){
+      assert.ok(eye.userData.mirror&&!renderer.shadowMap.autoUpdate);
+      assert.ok(!room.getObjectByName('Cabin_MirrorFrame').visible);
+      renders++;
+    }
+  };
+  const reflect=dressingMirror(scene,layout,()=>0,renderer,false);
+  camera.position.set(mirror.x-96,1.6,mirror.y-64+8);
+  reflect(camera,1,1);
+  reflect(camera,1,1.01);
+  assert.equal(renders,1);
+  reflect(camera,1,1.035);
+  camera.position.x+=.3;
+  reflect(camera,1,1.04);
+  assert.equal(renders,3);
+  camera.rotation.y=Math.PI;
+  reflect(camera,1,1.045);
+  camera.rotation.y=0;
+  reflect(camera,1,1.05);
+  assert.equal(renders,4);
+  reflect(camera);
+  reflect(camera);
+  assert.equal(renders,6);
+  camera.position.z-=6;
+  reflect(camera,1,1.06);
+  reflect(camera,1,1.065);
+  assert.equal(renders,8);
+  assert.ok(renderer.shadowMap.autoUpdate&&scene.getObjectByName('Cabin_MirrorFrame').visible);
+});
 
 test('首次捏脸正对穿衣镜，保存后可走开，回家仍回到原位置',()=>{
   const {state:s,canWalk,step}=createSim(layout);

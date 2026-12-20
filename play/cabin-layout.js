@@ -26,6 +26,13 @@ export const fixtures={
 const [x,z,w,,,yaw]=fixtures.Chair;
 fixtures.ChairBack=[x+.51*Math.sin(yaw),z+.51*Math.cos(yaw),w,.30,1.325,yaw];
 
+// Offsets run to the right as seen from OUTSIDE each wall. Both the
+// timber shell and the indoor view through it use the same openings.
+// [offset, width, centre height, optional half height] in metres.
+export const eastWindows=[[3.25,1.58,1.72],[-3.25,1.58,1.72]];
+export const northWindows=[[4.2,1.35,2.1],[.8,1.35,2.1]];
 // Timber walls have a solid bay for the fridge and bookcase, between the
 // windows above the sink and beside the reading chair.
 export const southWindows=[[-2.02,1.85,1.92],[4.99,1.46,1.77]];
+export const cabinDoor=[0,2.4,1,1.85];
+export const windowHalfHeight=.68;

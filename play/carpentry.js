@@ -1,5 +1,5 @@
 import {effects} from './gpu/effects.js';
-import {southWindows} from './cabin-layout.js';
+import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight} from './cabin-layout.js';
 import * as T from './vendor/three.module.min.js';
 import {bridgePlan,shopWindows} from './town-collision.js';
 import {elevation} from './mountain.js';
@@ -273,14 +273,14 @@ function cabinDress(b,layout,names){
   const structure=[0x6a3e2a,0xd9593d,0xa84d3c,0xd99652].map(k=>new T.Color(k));
   b.include(names.Building_Cabin,c=>!structure.some(k=>abs(c.r-k.r)+abs(c.g-k.g)+abs(c.b-k.b)<.016));
   const sides=[
-    [b.facade(x1,midZ,1,0),z1-z0,.55,[[3.25,1.58,1.72],[-3.25,1.58,1.72]],true],
-    [b.facade(midX,z0,0,-1),x1-x0,.36,[[4.2,1.35,2.1],[.8,1.35,2.1]]],
+    [b.facade(x1,midZ,1,0),z1-z0,.55,eastWindows,true],
+    [b.facade(midX,z0,0,-1),x1-x0,.36,northWindows],
     [b.facade(midX,z1),x1-x0,.36,southWindows],
     [b.facade(x0,midZ,-1,0),z1-z0,.55,[]]
   ];
   for(const [f,width,t,windows,door] of sides){
     const slots=[...windows];
-    if(door)slots.push([0,2.4,1,1.85]);
+    if(door)slots.push(cabinDoor);
     slots.sort((a,b)=>a[0]-b[0]);
     let start=-width/2;
     function wall(a,end,l,h){
@@ -295,7 +295,7 @@ function cabinDress(b,layout,names){
         f.panel((a+end)/2,y,-t-.012,end-a,dy-.006,0xffb86c,b.wood(),light);
       }
     }
-    for(const [u,w,y,half=.68] of slots){
+    for(const [u,w,y,half=windowHalfHeight] of slots){
       wall(start,u-w/2,.22,3.35);
       wall(u-w/2,u+w/2,.22,y-half);
       wall(u-w/2,u+w/2,y+half,3.35);

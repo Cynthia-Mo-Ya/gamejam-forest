@@ -10,6 +10,7 @@ import {alpine} from './alpine.js';
 import {elevation} from './mountain.js';
 import {cliffs} from './cliffs.js';
 import {rockVisibility} from './rock-visibility.js';
+import {sunlitView} from './sun-shadow.js';
 import {cableStops,terminal} from './cable-plan.js';
 import * as T from './vendor/three.module.min.js';
 
@@ -157,7 +158,7 @@ function groundMesh(terrain,sample,grain,mobile,water,layout){
   return groundVisibility(terrain,xs.length,ys.length);
 }
 
-// Near tufts have a central ridge, curled tips and two folded faces per leaf.
+// Near tufts keep the fold at the root and both bends of the silhouette.
 // The same seed keeps root positions stable as a clump swaps detail levels.
 function tuft(level,mobile){
   const pos=[],color=[],norm=[],idx=[],r=rnd(238);
@@ -186,13 +187,9 @@ function tuft(level,mobile){
     };
     const lo=row(0,-1);
     if(level===0&&!mobile){
-      row(0,0);row(0,1);
-      for(const t of [.43,.78]){
-        const k=row(t,-1);row(t,0);row(t,1);
-        for(let j=k;j<k+2;j++)idx.push(j-3,j-2,j,j,j-2,j+1);
-      }
-      const top=row(1,0);
-      idx.push(top-3,top-2,top, top-2,top-1,top);
+      const fold=row(0,0),hi=row(0,1);
+      const a=row(.43,-1),b=row(.43,1),c=row(.78,-1),d=row(.78,1);
+      idx.push(lo,fold,a, a,fold,b, fold,hi,b, a,b,c, c,b,d, c,d,row(1,0));
     }else{
       row(0,1);
       if(level<2){
@@ -238,13 +235,14 @@ function meadow(scene,sample,mobile,{width,height}){
     const r=rnd(511+bx*1499+by*211);
     const shuffle=rnd(37+bx*211+by*1499);
     const mesh=pool.pop()||new T.InstancedMesh(tiers[0],material,side*side);
-    let n=0;
+    let n=0,bottom=Infinity,top=-Infinity;
     for(let i=0;i<side;i++)for(let j=0;j<side;j++){
       const x=bx+size*(i+r())/side,y=by+size*(j+r())/side;
       if(x>width||y>height)continue;
       const f=sample(x,y);
       if(f.cover<.09||r()>Math.min(1,.62+f.cover))continue;
       const sx=(.81+r()*.48)*(mobile?1.19:1);
+      bottom=Math.min(bottom,f.y);top=Math.max(top,f.y);
       ob.position.set(x-96,f.y-.018,y-64);ob.rotation.y=r()*tau;
       ob.scale.set(sx,f.cover*(.79+.38*r()),sx);ob.updateMatrix();
       // Keep the same blades at full quality. At lower density each prefix
@@ -267,14 +265,22 @@ function meadow(scene,sample,mobile,{width,height}){
       mesh.instanceMatrix.needsUpdate=true;
       mesh.instanceColor.needsUpdate=true;
       mesh.computeBoundingSphere();
+      // A patch is only knee-high. Its enclosing sphere extends several
+      // metres above it and would show through almost every window.
+      // Bound all three tiers and the wind swing while filling the patch,
+      // avoiding another walk over the instances whenever it is recycled.
+      mesh.boundingBox??=new T.Box3();
+      mesh.boundingBox.min.set(bx-96-1.3,bottom-.2,by-64-1.3);
+      mesh.boundingBox.max.set(bx-96+size+1.3,top+1,by-64+size+1.3);
     }
     if(!mesh.parent)scene.add(mesh);
     return mesh;
   }
   // Recycle nearby 6 m patches as the camera moves. All random seeds are
   // tied to map coordinates, so the same blades return on the downhill trip.
+  const reach=mobile?27:39,full=mobile?14:18;
   let previous=-1;
-  return (camera,time,density=1)=>{
+  function sway(camera,time,density=1){
     clock.value=time;
     const cx=Math.floor((camera.position.x+96)/size),cy=Math.floor((camera.position.z+64)/size);
     if(previous!==cx+cy*256){
@@ -290,15 +296,28 @@ function meadow(scene,sample,mobile,{width,height}){
       for(const [id,pos] of wanted)if(!batches.has(id))batches.set(id,populate(...pos));
     }
     for(const mesh of batches.values()){
-      mesh.count=Math.ceil(mesh.userData.blades*density);
-      if(!mesh.count)continue;
+      if(!mesh.userData.blades)continue;
       const c=mesh.boundingSphere.center;
       const d=(c.x-camera.position.x)**2+(c.z-camera.position.z)**2
         +Math.max(0,camera.position.y-c.y-2)**2;
-      mesh.visible=d<(mobile?27:39)**2;
-      if(mesh.visible)mesh.geometry=tiers[d<8*8?0:d<(mobile?14:18)**2?1:2];
+      mesh.visible=mesh.userData.inRange=d<reach*reach;
+      if(!mesh.visible)continue;
+      // The shuffled prefix removes scattered tufts, never a whole row.
+      // Fade only the distant tier and keep all close grass in high mode.
+      const fade=Math.max(0,(d-full*full)/(reach*reach-full*full));
+      mesh.count=Math.ceil(Math.ceil(mesh.userData.blades*(1-.88*fade))*density);
+      mesh.geometry=tiers[d<8*8?0:d<full*full?1:2];
     }
+  }
+  let clipped=false;
+  sway.prepareView=openings=>{
+    if(!openings&&!clipped)return;
+    for(const mesh of batches.values()){
+      mesh.visible=mesh.count>0&&mesh.userData.inRange&&(!openings||openings(mesh.boundingBox));
+    }
+    clipped=!!openings;
   };
+  return sway;
 }
 
 export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering()){
@@ -346,9 +365,12 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
     sun.position.set(sx-41,sy+49,sz+32);sun.target.position.set(sx,sy,sz);
     sway(camera,t,density);wildflowers(camera);current(t,state);
   }
-  light.prepareView=(camera,reflection)=>{
-    visibleGround(camera,reflection);
-    prepareRocks(camera,reflection?null:shadow.getFrustum());
+  light.render=sunlitView(renderer,scene,sun);
+  light.prepareView=(camera,reflection,openings)=>{
+    visibleGround(camera,reflection,openings);
+    const cast=!reflection&&(shadow.autoUpdate||shadow.needsUpdate);
+    prepareRocks(camera,cast?shadow.getFrustum():null,openings);
+    sway.prepareView(openings);
   };
   light.setQuality=quality=>{
     density=quality.grass;
