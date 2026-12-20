@@ -11,6 +11,7 @@ export const petCatalog = [
     duration:2,damage:40,surfaceZ:.423,hits:[[.533333,.034,.596],[1.133333,-.012,.557]]}
 ];
 export const workers=Object.fromEntries(petCatalog.map(p=>[p.id,p]));
+export const showCompanion=s=>!!s.pet&&!s.shop&&!s.driving&&!s.passenger&&!s.rideHome;
 export const petScale=1.46;
 export const petSize=id=>id==='Naiwa'?1:.85;
 // The player-sized clearance would put the smaller raccoon's paws out of reach.

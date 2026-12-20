@@ -43,6 +43,83 @@ function strike({state:s,step,tree,ground},side){
   step(.02,{strike:true,hit:{index:tree.index,x:side*.2,y:1,z:0,point:{x:tree.x-96,y:ground(tree.x,tree.y)+1,z:tree.y-64}}});
 }
 
+test('派工后主人离开，旁观和晚加入的队友看见同一只奶蛙，召回、换宠和离场立即同步',async t=>{
+  const join=await setup(t),a=await join(),b=await join();
+  const {state:s,tree,step,net}=a;
+  const peer=p=>p.net.peers.get(a.info.playerId)?.target;
+  Object.assign(s,{x:tree.x-1.5,y:tree.y,yaw:0,pet:'Naiwa'});
+  step(1/60);
+  net.tick(.01);
+  await until(()=>peer(b)?.petPose,'装备宠物');
+  const follow=peer(b).petPose;
+  step(1/60,{pet:true,lock:tree.index});
+  net.tick(.01);
+  await until(()=>peer(b).petWork?.index===tree.index,'派工不等下一次定时发送');
+  for(let i=0;i<23;i++)step(1/60);
+  s.x-=4;
+  for(let i=0;i<10;i++)step(1/60);
+  net.tick(.05);
+  await until(()=>b.tree.hits===40&&peer(b).petWork?.elapsed===.567,'奶蛙命中一次');
+  const late=await join();
+  assert.deepEqual(peer(late).petPose,peer(b).petPose);
+  assert.deepEqual(peer(late).petWork,peer(b).petWork);
+  assert.notDeepEqual(peer(b).petPose,follow);
+  assert.ok(Math.hypot(peer(b).petPose.x-tree.x,peer(b).petPose.y-tree.y)<1);
+  assert.ok(Math.abs(peer(b).petPose.x-peer(b).x)>4);
+  assert.equal(late.tree.hits,40);
+  step(1/60,{pet:true});
+  net.tick(.005);
+  await until(()=>[b,late].every(p=>peer(p).petWork===null&&peer(p).petPose),'召回只结束作业');
+  for(const pet of ['Raccoon','Maodie','Woodpecker','']){
+    s.pet=pet;
+    step(1/60);
+    net.tick(.005);
+    await until(()=>[b,late].every(p=>peer(p).pet===pet&&!!peer(p).petPose===!!pet),'换宠或送回 '+pet);
+  }
+  assert.equal(b.tree.hits,40);
+  net.disconnect();
+  await until(()=>!peer(b)&&!peer(late),'宠物随主人离开');
+});
+
+test('两只奶蛙同时收尾，房间只生成一根原木，双方停止作业',async t=>{
+  const join=await setup(t),a=await join(),b=await join();
+  for(const [p,side] of [[a,-1],[b,1]]){
+    Object.assign(p.state,{x:p.tree.x+side*1.5,y:p.tree.y,yaw:side===1?Math.PI:0,pet:'Naiwa'});
+    p.step(1/60,{pet:true,lock:p.tree.index});
+    assert.equal(p.state.petWork?.index,p.tree.index);
+    for(let i=0;i<33;i++)p.step(1/60);
+    p.net.tick(.05);
+  }
+  await until(()=>a.tree.cut&&b.tree.cut,'两次命中砍倒白桦');
+  assert.deepEqual([a,b].map(p=>p.state.petHit?.damage).sort((x,y)=>x-y),[10,40]);
+  for(const p of [a,b]){
+    p.step(1/60);
+    p.net.tick(.01);
+    assert.equal(p.state.petWork,null);
+    assert.equal(p.state.drops.length,1);
+    assert.equal(p.tree.hits,p.tree.wood.hp);
+    assert.equal(p.tree.marks.reduce((n,m)=>n+m.damage,0),p.tree.wood.hp);
+  }
+  assert.equal(a.state.drops[0].netId,b.state.drops[0].netId);
+  await until(()=>a.net.peers.get(b.info.playerId)?.target.petWork===null&&
+    b.net.peers.get(a.info.playerId)?.target.petWork===null,'远端作业结束');
+});
+
+test('小浣熊的命中经房间确认过半后，松手仍会接管并独立收尾',async t=>{
+  const join=await setup(t),a=await join(),b=await join();
+  const {state:s,tree,step}=a;
+  Object.assign(s,{x:tree.x-1,y:tree.y,yaw:0,pet:'Raccoon',axe:1});
+  step(.01,{strike:true,holding:true,lock:tree.index});
+  for(let i=0;i<46;i++)step(.01,{holding:true,lock:tree.index});
+  await until(()=>tree.hits>=25&&b.tree.hits===tree.hits,'确认已砍过半');
+  step(.01,{released:true});
+  assert.ok(s.petWork?.solo);
+  for(let i=0;i<250;i++)step(.01);
+  await until(()=>tree.cut&&b.tree.cut,'小浣熊独立收尾');
+  assert.equal(s.petWork,null);
+  assert.equal(b.state.drops.length,1);
+});
+
 test('四人共享耐久、砍痕和开发改动，房主停止更新后照常倒树、落地、拾取和交货',async t=>{
   const join=await setup(t);
   const a=await join(),b=await join(),c=await join();

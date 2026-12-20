@@ -2,6 +2,7 @@
 import {sameLog,packLog,withinThrowReach,maxLogBatch} from './world-sync.js';
 import {onRug} from './casino.js';
 import {addMark} from './harvest.js';
+import {confirmPetWork} from './pet-work.js';
 import {peerBody} from './collision.js';
 import {maxHp} from './health.js';
 import {syncBears} from './bear-sync.js';
@@ -443,13 +444,15 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         const tree = s.trees[msg.index];
         if (!tree || tree.protected) return;
         const source = peers.get(msg.by);
-        const contact = source && !tree.cut && msg.hits > tree.hits;
+        const damage = msg.hits - tree.hits;
+        const contact = source && !tree.cut && damage > 0;
         if (msg.clearMarks) tree.marks.length = 0;
-        addMark(tree, msg.mark, msg.hits - tree.hits);
+        addMark(tree, msg.mark, damage);
         tree.hits = msg.hits;
         if (msg.cut && !tree.cut) {
           physics.markTreeCut(tree);
         }
+        confirmPetWork(s, tree, msg.by === playerId && msg.pet ? damage : 0);
         sim.treeHealth(tree, msg.by === playerId && !msg.pet);
         if (contact) onPeerTreeHit?.(s, tree, source, msg.pet);
         if (msg.log && msg.log.netId && !logsById.has(msg.log.netId)) {

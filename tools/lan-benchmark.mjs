@@ -67,7 +67,10 @@ async function replay(poseDelta) {
     await until(() => players.every(({net}) => net.peers.size === count - 1 &&
       [...net.peers.values()].every(peer => peer.lastSeen !== null)));
 
-    for (const moving of [false, true]) {
+    for (const scene of ['静止', '跑动转向', '宠物跟随', '宠物伐木', '小浣熊绑带']) {
+      const working = scene === '宠物伐木';
+      const driving = scene === '小浣熊绑带';
+      const moving = scene === '跑动转向' || scene === '宠物跟随' || driving;
       meter = {sent:0, received:0, up:0, down:0, full:0};
       const start = performance.now();
       for (let frame = 1; frame <= frames; frame++) {
@@ -75,7 +78,19 @@ async function replay(poseDelta) {
           if (moving) {
             state.x += .18;
             state.yaw = frame / 40;
-            state.running = true;
+          }
+          state.running = moving && !driving;
+          if (driving) {
+            Object.assign(state,{pet:'Raccoon', petWork:null, driving:true});
+            state.truck = {ride:5, x:state.x, y:state.y, yaw:state.yaw, speed:3.6,
+              strap:frame < frames ? Array.from({length:9}, (_, i) => ({
+                x:-.6, y:1 + Math.sin(i*Math.PI/8)*.5 + Math.floor(frame/5)*.01, z:(i-4)*.2
+              })) : null};
+          }
+          if (scene === '宠物跟随' || working) {
+            state.pet = 'Naiwa';
+            state.petPose = {x:state.x-1, y:state.y+.8, yaw:state.yaw, speed:moving ? 3.6 : 0};
+            state.petWork = working ? {id:state.pet, index:0, elapsed:frame/hz} : null;
           }
           net.tick(1 / hz);
         }
@@ -94,7 +109,7 @@ async function replay(poseDelta) {
       assert.equal(meter.received, count * (count - 1) * frames);
       assert.equal(meter.full, count * (poseDelta ? 1 : frames));
       const rate = bytes => +(bytes / seconds / 1000).toFixed(2);
-      rows.push({场景:moving ? '跑动转向' : '静止', 姿态:poseDelta ? '增量' : '完整',
+      rows.push({场景:scene, 姿态:poseDelta ? '增量' : '完整',
         每端上行:rate(meter.up / count), 每端下行:rate(meter.down / count),
         服务总下行:rate(meter.down), 实测秒数:+((performance.now() - start) / 1000).toFixed(2)});
       meter = null;

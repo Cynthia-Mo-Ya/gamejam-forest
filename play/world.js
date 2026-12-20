@@ -35,8 +35,7 @@ import {createArms,viewLean,seatRider} from './arms.js';
 import {groundGuide} from './ground-guide.js';
 import {throwGuide} from './throw-guide.js';
 import {dressShops} from './interiors.js';
-import {companion} from './stock-view.js';
-import {petSize} from './pet-catalog.mjs';
+import {createPetView} from './stock-view.js';
 import {spinSeconds} from './casino.js';
 import {wagerView} from './wager-view.js';
 import {shopCamera} from './shop-camera.js';
@@ -173,10 +172,8 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const showBoard=riderBoard(scene,vehicles,g,contact,roof);
   const trails=skateTrails(scene,camera,reducedMotion);
   const feet=footShadows(names.Terrain_Valley,layout,g,contact);
-  const petShadow=feet.create(.55,.42);
-  petShadow.name='PartnerContact';
-  scene.add(petShadow);
-  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof);
+  const partner=createPetView(scene,pets,feet,canWalk);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets);
   const shadows=[feet.create(.62)];
   scene.add(shadows[0]);
   for (let i=1;i<units.length+2;i++){
@@ -184,7 +181,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     m.rotation.x=-PI/2;m.scale.set(1.25,.9,1);scene.add(m);shadows.push(m);
   }
   const followFrame=cameraFollow(),zoomFrame=cameraZoom(camera),frameWake=wakeCamera();
-  let cart,partner,oldRide,oldPet,phase=0,rescueFocus=0;
+  let cart,oldRide,phase=0,rescueFocus=0;
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
@@ -210,16 +207,6 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       const [length,width]=({1:[.55,.17],3:[1.17,.36],4:[1.85,.93],5:[2.75,1.2],6:[4.6,1.62]})[oldRide];
       shadows[1].scale.set(length,width,1);
       scene.add(cart);
-    }
-    if(oldPet!==s.pet){
-      oldPet=s.pet;
-      if(partner)releaseClone(partner);
-      partner=s.pet?companion(s.pet,pets,canWalk):null;
-      if(partner){
-        petShadow.userData.radius=.42*petSize(s.pet);
-        petShadow.userData.onSoil=false;
-        scene.add(partner);
-      }
     }
     const worldDt=s.mapPaused?0:dt;
     const falling=s.defeat&&!s.hp;
@@ -541,14 +528,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       camera.position.y-=.12*sin(impact*PI*8)*(1-impact/.25)**2;
     }
     const airborne=!!s.rideHome;
-    petShadow.visible=!!partner&&!airborne&&!s.shop&&!s.driving&&!s.passenger;
-    if(partner){
-      if(petShadow.visible){
-        const pose=partner.userData.tick(worldDt,s,feet.height);
-        feet.place(petShadow,pose,partner,partner.position.y);
-      }else if(partner.visible)partner.userData.reset();
-      partner.visible=petShadow.visible;
-    }
+    partner.update(s,worldDt);
     if(airborne){
       if(cart)cart.visible=true;
       people.visible=true;
@@ -636,7 +616,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     if(mirror)render({...s,...mirrorEntrance(mirror)},0,{reset:true},0);
   };
   draw.openCover=cover=>{
-    const sleeping=[people,...units,...telegraphs,...shadows,petShadow,cart,partner].filter(o=>o?.visible);
+    const sleeping=[people,...units,...telegraphs,...shadows,partner.shadow,cart,partner.model].filter(o=>o?.visible);
     for(const actor of sleeping)actor.visible=false;
     menu=openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,
       mobile,reducedMotion,quality:()=>nextQuality});

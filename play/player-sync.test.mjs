@@ -1,8 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoomClock, queuePose, samplePose, renderPeer} from './player-sync.js';
+import {createRoomClock, queuePose, samplePose, renderPeer, packSelfState, actionKey} from './player-sync.js';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual-expected)<1e-6, actual+' vs '+expected);
+
+test('宠物只传独立姿态和砍树进度，进店、乘车和返程立即收起，滑板上仍跟随', () => {
+  const s = {x:21,y:40,yaw:0,vertical:0,skateSpeed:0,skateYaw:0,skating:true,pet:'Naiwa',
+    petPose:{x:25.12345,y:40,yaw:1,speed:0},petWork:{id:'Naiwa',index:0,elapsed:.54123,damage:40}};
+  s.petWork.via = s; // The local path and simulation must never be serialized.
+  const before = packSelfState(s, 0, false);
+  const key = actionKey(s);
+  for (const flag of ['shop','passenger','driving','rideHome']) {
+    const hidden = {...s,[flag]:true};
+    assert.notEqual(actionKey(hidden), key);
+    const packet = packSelfState(hidden, 0, false);
+    assert.equal(packet.petPose, null);
+    assert.equal(packet.petWork, null);
+    assert.equal(packet.pet, s.pet);
+  }
+  s.petPose.x = 26;
+  s.petWork.elapsed += .02;
+  assert.equal(actionKey(s), key);
+  assert.deepEqual(before.petPose, {x:25.123,y:40,yaw:1,speed:0});
+  assert.deepEqual(before.petWork, {id:'Naiwa',index:0,elapsed:.541});
+  s.petWork = null;
+  assert.notEqual(actionKey(s), key);
+  assert.equal(packSelfState(s, 0, false).petWork, null);
+});
+
+test('同一伙伴独立插值位置、短弧转身与伐木进度，换宠、召回、跳位和停帧不串动作', () => {
+  const a = {pet:'Naiwa',petPose:{x:20,y:10,yaw:Math.PI-.1,speed:4},
+    petWork:{id:'Naiwa',index:0,elapsed:-.02}};
+  const b = {pet:'Naiwa',petPose:{x:20.2,y:10.1,yaw:-Math.PI+.1,speed:6},
+    petWork:{id:'Naiwa',index:0,elapsed:.03}};
+  const sample = next => samplePose([{at:100,state:a},{at:150,state:next}],125);
+  const mid = sample(b);
+  close(mid.petPose.x,20.1);
+  close(mid.petPose.y,10.05);
+  close(mid.petPose.yaw,Math.PI);
+  close(mid.petPose.speed,5);
+  close(mid.petWork.elapsed,.005);
+  assert.deepEqual(sample({...b,pet:'Maodie'}).petPose,a.petPose);
+  assert.deepEqual(sample({...b,petPose:{...b.petPose,x:50}}).petPose,a.petPose);
+  assert.deepEqual(sample({...b,petWork:null}).petWork,a.petWork);
+  assert.deepEqual(sample({...b,petWork:{...b.petWork,index:1}}).petWork,a.petWork);
+  const stale = samplePose([{at:100,state:a}],1200);
+  assert.equal(stale.petPose.speed,0);
+  assert.equal(stale.petWork.elapsed,-.02);
+  assert.equal(a.petPose.speed,4);
+  assert.equal(a.petWork.elapsed,-.02);
+});
 
 test('网络时钟消除不同开机时间的偏差，拥塞探测不会覆盖低延迟样本', () => {
   const a = createRoomClock(1000, 50000), b = createRoomClock(1002, 32);

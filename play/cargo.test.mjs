@@ -7,6 +7,7 @@ import {truckBase} from './tailgate.js';
 import {crossings} from './travel.js';
 import {preload,preloadLayer} from './test-cargo.mjs';
 import {collisionMap} from './collision.js';
+import {packSelfState,samplePose,actionKey} from './player-sync.js';
 
 const layout={width:378,height:176};
 function fixture(ride=5){
@@ -137,6 +138,29 @@ test('实际拍击要够到木头，够不到不耗护架，命中只施力，�
       else assert.ok(truck.strap.length>=3);
     }
   }
+});
+
+test('小浣熊绑带按车身坐标同步，弯道中平滑跟车，取走原木立即解开',()=>{
+  const {s,truck,physics,add,tick}=fixture(6);
+  Object.assign(s,{pet:'Raccoon',vertical:0,skateSpeed:0,skateYaw:0});
+  const log=add({});
+  tick(.3);
+  const pack=()=>packSelfState(s,0,false);
+  const first=pack();
+  assert.equal(first.petPose,null);
+  assert.equal(first.strap.length,27);
+  const key=actionKey(s);
+  const x=truck.strap[4].x;
+  truck.strap[4].x+=.2;
+  const second=pack();
+  const at=(next,ms)=>samplePose([{at:0,state:first},{at:50,state:next}],ms).truck.strap;
+  assert.ok(Math.abs(at(second,25)[4].x-x-.1)<.001);
+  assert.ok(Math.abs(at({...second,strap:[1]},25)[4].x-x)<.001);
+  assert.equal(first.truck.strap,undefined);
+  assert.ok(physics.pick(log));
+  assert.notEqual(actionKey(s),key);
+  assert.equal(pack().strap,null);
+  assert.equal(at(pack(),50),undefined);
 });
 
 test('熊拖出的路障拦车、留半幅绕行，人可以跳过',()=>{
