@@ -23,8 +23,17 @@ export function crosses(start,end,yaw,d){
 export function cloudRadius(left){
   return repelRange[4]*ease(gasLife-left,.18,.74)*ease(left,0,.48);
 }
+// Older peers only send the worn outfit with their animation timer.
+export function repelSkill(s){
+  if(s.repelSkill>=1&&s.repelSkill<=4)return s.repelSkill;
+  return s.repelTime>0?(s.jeans>=2&&s.jeans<=4?s.jeans:1):0;
+}
+// A player with no trousers borrows the unlocked garment for its animation.
+export function actionJeans(s){
+  return s.jeans||(s.repelTime>0&&repelSkill(s)>=2?s.repelSkill:0);
+}
 export function denimPose(s){
-  const id=s.jeans,t=duration[id]-s.repelTime;
+  const id=repelSkill(s),t=duration[id]-s.repelTime;
   const start=ease(t,0,.19),finish=ease(s.repelTime,0,.24);
   const bend=start*finish;
   const rear=s.yaw+Math.PI,aim=turn(s.repelYaw-rear);

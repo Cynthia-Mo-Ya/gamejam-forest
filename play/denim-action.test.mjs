@@ -12,6 +12,49 @@ function encounter(jeans){
   return {sim,s,b,step:sim.step};
 }
 
+test('数字键只调用已解锁的招式，锁定的按键不占冷却',()=>{
+  const {state:s,step}=createSim(layout);
+  for(const attack of [2,3,4,5]){
+    step(.05,{attack});
+    assert.equal(s.repelSkill,0);
+    assert.equal(s.denimReady,0);
+  }
+  s.owned.I.push(3);
+  step(.05,{attack:3});
+  assert.equal(s.repelSkill,3);
+  assert.equal(s.jeans,0);
+  step(.05,{attack:1});
+  assert.equal(s.repelSkill,3);
+  for(let i=0;i<16;i++)step(.1);
+  assert.equal(s.repelSkill,0);
+  assert.equal(s.jeans,0);
+  step(.05,{attack:1});
+  assert.equal(s.repelSkill,1);
+});
+
+test('穿搭不决定数字键的命中方式，白烟在动作结束后仍能驱熊',()=>{
+  for(const [attack,jeans] of [[1,4],[2,3],[3,0],[4,2]]){
+    const {s,b,step}=encounter(jeans);
+    s.owned.I=[2,3,4];
+    step(.05,{attack});
+    assert.equal(s.repelSkill,attack);
+    assert.equal(s.jeans,jeans);
+    for(let i=0;i<8;i++)step(.05);
+    assert.equal(b.bumps,1);
+    if(attack===1)assert.ok(b.stun&&b.launchHeight>0);
+    if(attack===2)assert.equal(b.denimHit,'clamp');
+    if(attack===3)assert.equal(b.denimHit,'spin');
+    if(attack===4){
+      for(let i=0;i<6;i++)step(.1);
+      assert.ok(!s.repelTime&&s.gasLeft>0&&b.gasFlee);
+      assert.equal(s.repelSkill,4);
+    }
+    for(let i=0;i<35;i++)step(.1);
+    assert.equal(s.repelSkill,0);
+    assert.equal(s.jeans,jeans);
+  }
+});
+
 test('铁钳先转身伸开，合拢时才夹中。镜头朝向不变，松手后恢复',()=>{
   const {step,s,b}=encounter(2);
   step(.1,{attack:true});step(.1);step(.1);step(.08);

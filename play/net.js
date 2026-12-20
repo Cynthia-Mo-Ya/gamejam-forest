@@ -140,7 +140,7 @@ export function createLanNet(sim, onChange = () => {}) {
       x: 18, y: 97, yaw: 0, pitch: 0, air: 0, riderYaw: 0,
       skating: false, driving: false, running: false,
       axe: 0, jeans: 1, swing: 0, swingTool: -1, snapTime: 0,
-      repelTime: 0, repelYaw: 0, dodge: 0, dodgeYaw: 0,
+      repelTime: 0, repelSkill: 0, repelYaw: 0, dodge: 0, dodgeYaw: 0,
       clampReach: 2.25, springReach: 1.45, gasLeft: 0,
       carryingKind: null, carryingRadius: 0.21,
       face: null,
@@ -174,6 +174,7 @@ export function createLanNet(sim, onChange = () => {}) {
       swing: +((s.swing || 0).toFixed(3)),
       swingTool: s.swingTool ?? -1,
       snapTime: +((s.snapTime || 0).toFixed(3)),
+      repelSkill: s.repelSkill || 0,
       repelTime: +((s.repelTime || 0).toFixed(3)),
       repelYaw: +((s.repelYaw || 0).toFixed(3)),
       clampReach: +((s.clampReach ?? 2.25).toFixed(3)),
@@ -646,7 +647,7 @@ export function createLanNet(sim, onChange = () => {}) {
             if (s.hp <= 0) {
               sim.homeReset('被护林熊撞回家');
             } else {
-              sim.say('被护林熊撞到了！快按 X 闪避或 Q 顶开', 2);
+              sim.say('被护林熊撞到了！', 2);
             }
           }
         }
@@ -738,6 +739,7 @@ export function createLanNet(sim, onChange = () => {}) {
       c.swing = t.swing;
       c.swingTool = t.swingTool;
       c.snapTime = t.snapTime;
+      c.repelSkill = t.repelSkill;
       c.repelTime = t.repelTime;
       c.repelYaw = t.repelYaw;
       c.clampReach = lerp(c.clampReach ?? 2.25,t.clampReach ?? 2.25,alpha);

@@ -1,19 +1,3 @@
-// Paper-map combat marks: compact hand-drawn layers keep their shape against
-// both grass and shadow without reverting to glossy game-button chrome.
-export function springBadge(touch){
-  const glyph=touch?
-    `<path class="push-hand" d="M25 45c-6 0-10-4-10-10V27c0-3 4-3 5-1l3 4V19c0-3 4-3 4 0v10V16c0-3 4-3 4 0v13V19c0-3 4-3 4 0v12l3-4c2-2 5 0 3 3l-7 9v1c0 3-3 5-7 5Z"/>`:
-    `<text class="key-q" x="32" y="43">Q</text>`;
-  return `<svg class="rg-combat-badge" viewBox="0 0 64 64" aria-hidden="true">
-    <rect class="badge-outline" x="5" y="5" width="54" height="54" rx="16"/>
-    <rect class="badge-cream" x="6.7" y="6.7" width="50.6" height="50.6" rx="14"/>
-    <path class="badge-base" d="M8.5 20Q8.5 8.5 20 8.5h24Q55.5 8.5 55.5 20v25Q55.5 55.5 44 55.5H20Q8.5 55.5 8.5 45Z"/>
-    <path class="badge-lip" d="M8.5 43Q19 46 32 45t23.5-2v2Q55.5 55.5 44 55.5H20Q8.5 55.5 8.5 45Z"/>
-    <path class="badge-glint" d="M15 17q5-5 11-4"/>
-    ${glyph}
-  </svg>`;
-}
-
 const heart=`M32 54C14 44 8 35 8 24c0-8 5-13 12-13 5 0 9 3 12 7 3-4 7-7 12-7 7 0 12 5 12 13 0 11-6 20-24 30Z`;
 const body=`<path class="heart-depth" d="${heart}" transform="translate(0 2)"/><path class="heart-body" d="${heart}"/><path class="heart-glint" d="M17 20q4-5 9-2"/>`;
 

@@ -8,7 +8,7 @@ import {createPaper} from './paper.js';
 import {driverView} from './cab.js';
 import {createTreeAim} from './tree-aim.js';
 import {followCloud} from './denim-effects.js';
-import {denimPose} from './denim-action.js';
+import {denimPose,repelSkill} from './denim-action.js';
 import {logger} from './logger.js';
 import {stumpHeight} from './harvest.js';
 import {cutLog,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
@@ -291,7 +291,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     const inside=roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
     const deck=showBoard(studio?{...rider,skateboard:null}:rider,people,s.mapOpen?0:dt,!preview&&!inside);
-    const special=rider.repelTime>0&&!rider.flip&&rider.jeans>=2?denimPose(rider):null;
+    const special=rider.repelTime>0&&!rider.flip&&repelSkill(rider)>=2?denimPose(rider):null;
     if(special){
       people.rotation.y=PI/2-special.yaw+PI;
     }else if(rider.repelTime>0&&!rider.flip){
@@ -330,8 +330,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
       aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
     }
-    if(special&&third&&!inside&&rider.jeans!==4){
-      const frame=special.bend*(rider.jeans===3?1:.45);
+    if(special&&third&&!inside&&repelSkill(rider)!==4){
+      const frame=special.bend*(repelSkill(rider)===3?1:.45);
       camera.position.addScaledVector(out.set(-vx*2.4,2.2,-vz*2.4),frame);
       aim.lerp(out.set(dx,eye-.88,dz),frame*.78);
     }
@@ -429,11 +429,6 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       out.copy(units[i].position);out.y+=b.rise?2.9:2.32;out.project(camera);
       if(out.z>-1&&out.z<1&&Math.abs(out.x)<1.04&&Math.abs(out.y)<1.1)
         b.heartScreen={x:.5+.5*out.x,y:.5-.5*out.y};
-    }
-    s.headScreen=null;
-    if(s.repelPrompt&&third&&people.visible&&!preview){
-      out.set(0,1.84,0).applyMatrix4(people.matrixWorld).project(camera);
-      if(out.z>=-1&&out.z<=1)s.headScreen={x:.5+.5*out.x,y:.5-.5*out.y};
     }
   }
   const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);

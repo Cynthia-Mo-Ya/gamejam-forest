@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {denimDye,denimRig,denimSample} from './denim.js';
+import {followCloud} from './denim-effects.js';
+import {logger} from './logger.js';
 
 async function realDoudou(){const f=readFileSync(new URL('../assets/characters/doudou.glb',import.meta.url));return new GLTFLoader().parseAsync(f.buffer.slice(f.byteOffset,f.byteOffset+f.byteLength),'');}
 test('三款牛仔裤沿豆豆臀腿蒙皮裁剪，随真实走路和顶击动画变形',async()=>{
@@ -40,7 +42,7 @@ test('三款牛仔裤沿豆豆臀腿蒙皮裁剪，随真实走路和顶击动�
   assert.equal(hems.size,3);assert.equal(colors.size,3);
 });
 
-test('原皮不生成短裤，Q 先蓄力再向后弹出、回弹，换装会复位',async()=>{
+test('原皮不生成短裤，第一招先蓄力再向后弹出、回弹，换装会复位',async()=>{
   const {scene}=await realDoudou(),dress=denimRig(scene);
   const body=scene.getObjectByName('DoudouBody');
   assert.equal(scene.getObjectByName('Denim_Level_1'),undefined);
@@ -62,6 +64,39 @@ test('原皮不生成短裤，Q 先蓄力再向后弹出、回弹，换装会复
   }
   assert.equal(extension(1,.52),1.7);
   assert.ok(pants.every(mesh=>!mesh.visible));
+});
+
+test('显示裤装和释放招式独立：第一招穿裤也伸缩且不露肤',async()=>{
+  const {scene}=await realDoudou(),dress=denimRig(scene);
+  const body=scene.getObjectByName('DoudouBody');
+  const pants=[2,3,4].map(id=>scene.getObjectByName('Denim_Level_'+id));
+  dress({jeans:3,repelSkill:1,repelTime:.52,springReach:1.82});
+  assert.deepEqual(pants.filter(mesh=>mesh.visible),[pants[1]],'显示服装不能被第一招替换');
+  assert.equal(body.morphTargetInfluences[0],1.82,'穿裤时第一招仍应弹出');
+  assert.equal(pants[1].morphTargetInfluences[0],1.82,'裤料应跟随伸缩而非露出皮肤');
+  dress({jeans:3,repelSkill:3,repelTime:.52,springReach:1.82});
+  assert.equal(body.morphTargetInfluences[0],0,'回旋招不能误用第一招伸缩');
+  assert.deepEqual(pants.filter(mesh=>mesh.visible),[pants[1]],'动作不能换掉当前穿搭');
+});
+
+test('角色渲染按 repelSkill 选招，不把裤装误当动作或白烟',async()=>{
+  const player=logger(await realDoudou()),body=player.root.getObjectByName('DoudouBody');
+  const state={jeans:2,repelSkill:1,repelTime:.52,repelYaw:0,springReach:1.6,
+    clampReach:2.1,gasLeft:2.5,impacts:0,axe:0,swing:0};
+  player.animate(.016,state,0);
+  assert.equal(body.morphTargetInfluences[0],1.6);
+  assert.ok(player.root.getObjectByName('Denim_Level_2').visible);
+  assert.equal(player.root.getObjectByName('Denim_TornSeam').visible,false,'第一招不能误播臭气招式');
+  state.repelSkill=4;player.animate(.016,state,0);
+  assert.equal(body.morphTargetInfluences[0],0);
+  assert.equal(player.root.getObjectByName('Denim_TornSeam').visible,true);
+
+  const scene=new T.Scene(),cloud=followCloud(scene),mesh=scene.getObjectByName('DenimCloud');
+  cloud({...state,repelSkill:1},0,0,0);
+  assert.equal(mesh.visible,false,'第一招不能误放白烟');
+  cloud({...state,repelSkill:4},0,0,0);
+  assert.equal(mesh.visible,true);
+  cloud.dispose();
 });
 
 test('初始形态保留完整身体和伸缩，三款牛仔裤分别只遮住对应衣物内侧',async()=>{

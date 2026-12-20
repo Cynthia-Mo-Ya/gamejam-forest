@@ -680,7 +680,7 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
       }
       // Delivery pursuit continues for every transport mode. Vehicle contact
       // remains a separate branch below, while shoulder-carrying and skating
-      // retain the readable foot attack and Q response.
+      // retain the readable foot attack and spring response.
       // The cargo fallback keeps saved games and isolated pursuit tests
       // compatible while sim supplies the stricter outbound-direction flag.
       const hauling=s.driving;

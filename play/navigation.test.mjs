@@ -36,6 +36,12 @@ test('首趟只引导当前动作，亮柱以后让路给视野，交货后停�
   const {state:s,step}=createSim(layout);
   assert.equal(objective(s,false)[1],'走出木屋');
   for(let i=0;i<21;i++)step(.1,{forward:1});
+  assert.equal(objective(s,false)[2],'按 1 攻击');
+  assert.match(objective(s,true)[2],/点「顶开」/);
+  step(.05,{attack:1});
+  assert.equal(s.repelSkill,1);
+  assert.equal(s.trialTime,0);
+  for(let i=0;i<8;i++)step(.1);
   assert.match(objective(s,false)[2],/T/);
   assert.match(objective(s,true)[2],/点「光柱」/);
   step(.05,{locate:true});
@@ -48,7 +54,19 @@ test('首趟只引导当前动作，亮柱以后让路给视野，交货后停�
   assert.ok(!objective(s,false));
 });
 
-test('第一人称按 Q、上板、碰树、跳跃、下板后仍保留视角和板的位置',()=>{
+test('出门试招可跳过，超时后恢复找树，回家再出门不重复',()=>{
+  const {state:s,step}=createSim(layout);
+  const exit=()=>{for(let i=0;i<21;i++)step(.1,{forward:1})};
+  exit();
+  assert.ok(s.trialTime>0);
+  for(let i=0;i<61;i++)step(.1);
+  assert.match(objective(s,false)[2],/T/);
+  step(.05,{reset:true});
+  exit();
+  assert.equal(s.trialTime,0);
+});
+
+test('第一人称按 1、上板、碰树、跳跃、下板后仍保留视角和板的位置',()=>{
   const {state:s,step}=createSim({trees:[{x:39,y:96,kind:'birch',scale:1}]});
   Object.assign(s,{x:33.5,y:96,yaw:0,pitch:-.21});
   step(.05,{camera:true});

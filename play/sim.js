@@ -3,7 +3,7 @@ import {timber,equipped,nextHit,quietDelay,cooling,alarmThreshold,yellowLine,red
 import {logPhysics} from './log-physics.js';
 import {createPetWork} from './pet-work.js';
 import {stock,lookAtStock,verb,transact} from './market.js';
-import {repelMode,repelRange} from './jeans.js';
+import {jeans,repelMode,repelRange} from './jeans.js';
 import {duration,squeeze,spinStart,crosses,cloudRadius,gasLife} from './denim-action.js';
 import {passBridge,nearLift,liftPrompt,boardLift,rideStep,stepTreeBridge} from './commute.js';
 import {deliveryRun} from './delivery.js';
@@ -49,7 +49,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
     thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 0, pet: "", shop: "", driving: false,
-    treeBridge:layout.treeBridge,repelPrompt:false,gasLeft:0,
+    treeBridge:layout.treeBridge,repelPrompt:false,repelSkill:0,trialTime:0,gasLeft:0,
     truck:layout.loanTruck?{ride:5,...loanParking,speed:0,tailgate:0}:null, cargo: [],
     // The same vehicle stays at its last stop when the rider steps off.
     skateboard:layout.loanTruck?null:{...boardParking},skating:false,
@@ -93,7 +93,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     state.moveBasis=null;state.viewYaw=state.orbitTime=0;
     state.onBed=state.onRock=false;state.trick=null;
     state.wading=state.repelTime=state.air=state.vertical=state.blocked=0;
-    state.gasLeft=0;state.springTarget=state.clampTarget=null;
+    state.repelSkill=state.trialTime=state.gasLeft=0;state.springTarget=state.clampTarget=null;
     state.running=false;state.skateSpeed=state.carve=0;state.beacon=null;state.dodge=0;
     state.firstAlarm=0;state.stopCut=false;
     state.snapTime=0;snapTargets=[];
@@ -468,8 +468,8 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   }
   const inRange=(b,r)=>b.visible&&near(state,b,r)&&!obstructed(state,b)&&
     Math.abs((state.air||0)+groundAt(layout,state.x,state.y)-groundAt(layout,b.x,b.y))<1.4;
-  const withinReach=b=>!b.hitFlee&&!b.gasFlee&&(b.chasing||state.jeans>=2&&!roads.safe(state))&&
-    inRange(b,repelRange[repelMode(state.jeans)]);
+  const withinReach=(b,mode)=>!b.hitFlee&&!b.gasFlee&&(b.chasing||mode>=2&&!roads.safe(state))&&
+    inRange(b,repelRange[mode]);
   const aimBear=b=>Math.atan2(b.y-state.y,b.x-state.x);
   // A swept contact can span multiple packets or simulation frames.
   const contacted=new Set();
@@ -481,20 +481,25 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     contacted.add(b);
     return true;
   }
-  const attack = () => {
+  const attack = request => {
     if(state.driving||state.denimReady>0||state.trick||state.repelTime>0)return;
     if(state.carrying){say("先放下木头，再用招式",1);return}
-    const mode=repelMode(state.jeans);
-    const targets=bears.filter(withinReach)
+    // The single touch button uses the equipped garment. Keyboard slots are independent.
+    const mode=request===true?repelMode(state.jeans):request;
+    if(!Number.isInteger(mode)||!duration[mode])return;
+    if(mode!==1&&mode!==state.jeans&&!state.owned.I.includes(mode)){
+      say('先买「'+jeans[mode-2][0]+'」解锁这招',1.6);cue('deny');return;
+    }
+    const targets=bears.filter(b=>withinReach(b,mode))
       .sort((a,b)=>Number(a.resist>0)-Number(b.resist>0)||d2(a,state)-d2(b,state));
     if(!targets.length&&state.chase){say("等熊靠近再顶开",1);return}
     contacted.clear();
-    state.repelTime=duration[mode];state.toolTime=0;
+    state.repelSkill=mode;state.repelTime=duration[mode];state.toolTime=0;
     state.denimReady=mode===4?gasLife+.45:Math.max(1.15,state.repelTime+.2);
     const first=targets[0];
     state.repelYaw=first?aimBear(first):state.yaw+Math.PI;
     cancelStroke();
-    learned.add("jeans");
+    state.trialTime=0;
     state.springTarget=mode===1?targets[0]??null:null;
     state.springReach=state.springTarget?clamp(d2(state,state.springTarget)-1.06,.38,2.05):1.45;
     if(mode===1){
@@ -512,10 +517,10 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     cue("repel",mode);
   };
   function updateDenim(dt){
-    const id=state.jeans,t=duration[id]-state.repelTime;
+    const id=state.repelSkill,t=duration[id]-state.repelTime;
     if(id===2&&state.repelTime>0&&state.clampTarget){
       const b=state.clampTarget;
-      if(t<squeeze&&withinReach(b)){
+      if(t<squeeze&&withinReach(b,id)){
         state.repelYaw=aimBear(b);
         state.clampReach=d2(state,b);
         if(t+dt>=squeeze){
@@ -526,7 +531,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     if(id===3&&state.repelTime>0){
       for(const b of bears){
-        if(b.resist||!withinReach(b)||!crosses(t,t+dt,aimBear(b)-state.repelYaw,d2(state,b)))continue;
+        if(b.resist||!withinReach(b,id)||!crosses(t,t+dt,aimBear(b)-state.repelYaw,d2(state,b)))continue;
         if(contact(b,3))say('甩飞了！',.85);
       }
     }
@@ -660,7 +665,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(state.carrying){say("先放下木头，再上车");return}
       if(!atTruck(3.4)){say("走到车身旁再上车");return}
       state.onBed=state.onRock=false;
-      state.air=state.vertical=state.blocked=state.dodge=state.repelTime=0;state.running=false;
+      state.air=state.vertical=state.blocked=state.dodge=state.repelTime=state.repelSkill=0;state.running=false;
       state.gasLeft=0;state.clampTarget=state.springTarget=null;
       state.moveBasis=null;state.viewYaw=state.orbitTime=0;cue("board",truck.ride);
       state.driving = true; state.yaw=truck.yaw;state.pitch=0; state.x = truck.x; state.y = truck.y;
@@ -681,6 +686,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   // Targets are places, never the lane sample used by the driving simulation.
   function lesson(s,tree,shop,safe,east){
     // Context actions remain available after the one-time coaching is done.
+    if((s.repelPrompt||s.trialTime>0)&&!shop)return "按 1 攻击";
     if(s.cableAction)return liftPrompt(layout,s);
     if(s.chase&&s.carrying&&s.danger<6)return s.dodgeReady?"横移躲开 · 右键 放下":"X 闪避 · 右键 放下";
     if(s.tradeAction==="交货")return "E 交货";
@@ -731,10 +737,8 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
         return "停手！绕树躲开，别硬扛";
       }
       if(s.dodge>0||s.repelTime>0)return "";
-      if(s.repelPrompt)return "";
       if(s.windup)return s.dodgeReady<=0?"X 闪避":"空格 跳开";
       if(!learned.has("dodge"))return "X 朝移动方向闪避";
-      if(!s.carrying&&!learned.has("jeans"))return "等熊靠近，按 Q 顶开";
       return s.boardAction&&s.cargo.length?"F 上车":"";
     }
     if(s.skating&&s.skateSpeed>1&&!s.woodAction&&!s.swing)return "空格 随机花式 · F 下板";
@@ -1047,7 +1051,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
           state.vertical=Math.min(0,state.vertical);
         }
       }
-      if(room?.id!=="H"&&d2(state,home)>4)learned.add("walk");
+      if(!learned.has("walk")&&room?.id!=="H"&&d2(state,home)>4){
+        learned.add("walk");
+        if(!state.trips&&!state.hasLocated&&!state.denimReady&&houses.some(h=>h.id==="H"&&h.contains(beforeX,beforeY)))
+          state.trialTime=6;
+      }
     }
     state.blocked=Math.abs(forward)+Math.abs(controls.right||0)>.4&&
       Math.hypot(state.x-beforeX,state.y-beforeY)<dt*.45?state.blocked+dt:0;
@@ -1070,7 +1078,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }else if(!state.carrying)beginCut(startSaw?state.sawHold.hit:controls.hit,manual);
       if(!tap&&repeat&&state.stroke&&!state.stroke.saw)state.stroke.repeat=true;
     }
-    else if(!preparing&&controls.attack)attack();
+    else if(!preparing&&controls.attack)attack(controls.attack);
     else if(!preparing&&(controls.wood||controls.board||controls.trade)){
       if(controls.wood)handleWood();
       else if(controls.board)board();
@@ -1095,9 +1103,9 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       say("木头蹭掉了，回去捡起来吧");
     }
     table.tick(dt);
-    // Contact is at full extension, 200 ms after Q. Turning, stepping
+    // Contact is at full extension, 200 ms after the spring starts. Turning, stepping
     // away or getting a new obstacle in between can still cancel a hit.
-    if(repelMode(state.jeans)===1&&state.repelTime>.520001&&state.repelTime-dt<=.520001){
+    if(state.repelSkill===1&&state.repelTime>.520001&&state.repelTime-dt<=.520001){
       cue("repel",1);
       const b=state.springTarget;
       if(b?.visible&&b.chasing&&near(state,b,3.25)&&!obstructed(state,b)){
@@ -1128,6 +1136,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     for(const key of ["dodge","dodgeReady","denimReady","toolTime"])state[key]=Math.max(0,state[key]-dt);
     if(state.dodgeReady<1e-8)state.dodgeReady=0;
     state.repelTime=Math.max(0,state.repelTime-dt);
+    if(!state.repelTime&&!state.gasLeft)state.repelSkill=0;
+    if(state.trialTime>0){
+      const skip=controls.locate||controls.board||controls.strike||state.chase||state.carrying;
+      state.trialTime=skip?0:Math.max(0,state.trialTime-dt);
+    }
     state.wading=state.driving||state.onRock?0:waterDepth(layout,state.x,state.y);
     attackCooldown=Math.max(0,attackCooldown-dt);
     tapCooldown=Math.max(0,tapCooldown-dt);
@@ -1147,8 +1160,10 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     if(state.lockedTree>=0&&trees[state.lockedTree]?.cut)state.lockedTree=-1;
     toastTime-=dt;if(toastTime<=0)state.toast="";
+    const promptMode=controls.touch?repelMode(state.jeans):1;
     state.repelPrompt=!state.driving&&!state.carrying&&!state.denimReady&&!state.repelTime&&
-      state.snapTime<=glove.duration-glove.contact&&bears.some(b=>!(b.resist>0)&&withinReach(b));
+      !state.trick&&!state.dodge&&state.snapTime<=glove.duration-glove.contact&&
+      bears.some(b=>b.chasing&&!(b.resist>0)&&withinReach(b,promptMode));
     updateTarget();
     const showTools=state.target?.scissors&&!state.shop&&!learned.has("tools");
     if(showTools)learned.add("tools");

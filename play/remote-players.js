@@ -7,7 +7,7 @@ import {truckBase,truckPitch} from './tailgate.js';
 import {carryTarget} from './carry.js';
 import {bindFace} from './portrait.js';
 import {normalizeFace} from './face-config.js';
-import {denimPose} from './denim-action.js';
+import {denimPose,repelSkill} from './denim-action.js';
 import {followCloud} from './denim-effects.js';
 
 const {PI,cos,sin}=Math;
@@ -196,7 +196,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.root.rotation.x+=.34*cos(st.dodgeYaw-st.yaw)*lunge;
         v.root.position.y+=.1*lunge;
       }
-      const special=st.repelTime>0&&!st.flip&&st.jeans>=2?denimPose(st):null;
+      const special=st.repelTime>0&&!st.flip&&repelSkill(st)>=2?denimPose(st):null;
       if(special)v.root.rotation.y=PI/2-special.yaw+PI;
       else if(st.repelTime>0&&!st.flip){
         v.root.rotation.y=PI/2-(st.repelYaw??st.yaw)+PI;

@@ -3,7 +3,7 @@ import {sawReleaseTime} from './harvest.js';
 import {glove} from './snap.js';
 import {denimRig} from './denim.js';
 import {denimEffects} from './denim-effects.js';
-import {denimPose} from './denim-action.js';
+import {repelSkill,denimPose} from './denim-action.js';
 
 // Phase, ankle X, sole lift, ankle Z, toe angle. +X is the rider's left,
 // +Z points toward the nose. The rear foot scoops the tail on a shove-it.
@@ -125,15 +125,16 @@ export function logger({scene:root,animations}){
   const jeans=denimRig(root);
   let active,lastRepel=0,lastImpacts=0,counter=false;
   function animate(dt,s,speed){
-    // Distinguish a Q hip check from a counter triggered by bear contact.
+    // Distinguish a first-skill hip check from a counter triggered by contact.
     if(s.repelTime>lastRepel)counter=s.impacts!==lastImpacts;
     lastRepel=s.repelTime;
     lastImpacts=s.impacts;
     let action,phase;
+    const skill=repelSkill(s);
     if(s.driving)action=clips.Idle;
     else if(s.repelTime>0&&!counter&&!s.flip){
       action=clips.Bump;
-      if(s.jeans>=2){
+      if(skill>=2){
         const {bend,kick,t}=denimPose(s);
         phase=bend*.51+.054*kick+(t>.45?.49*(1-bend):0);
       }else phase=1-s.repelTime/.72;

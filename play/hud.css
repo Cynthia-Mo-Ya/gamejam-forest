@@ -268,16 +268,11 @@
   .rg-actions button[data-action=pet],.rg-actions button[data-action=snap]{grid-row:2}
 }
 
-/* The cue uses the projected character head supplied by world.js. */
-.rg-repel-cue{position:fixed;z-index:60;pointer-events:auto;cursor:pointer;touch-action:none;padding:0;border:0;background:none;width:clamp(54px,4.8vw,68px);aspect-ratio:1;transform:translate(21%,-100%)}
-.rg-repel-cue svg,.rg-heart-hit svg{display:block;width:100%;height:auto;overflow:visible;pointer-events:none}
-.rg-combat-badge .badge-outline{fill:#143b34}.rg-combat-badge .badge-cream{fill:#fff1c8}.rg-combat-badge .badge-base{fill:#ffd34f}.rg-combat-badge .badge-lip{fill:#d88731}.rg-combat-badge .badge-glint{fill:none;stroke:#fff4cf;stroke-width:2.1;stroke-linecap:round}.rg-combat-badge .key-q{fill:#17342e;font:800 35px/1 ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;text-anchor:middle}.rg-combat-badge .push-hand{fill:none;stroke:#17342e;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
-.rg-repel-cue:focus-visible{outline:3px solid #fffbd1;outline-offset:2px;border-radius:12px}
-.rg-repel-cue:active svg{scale:.87}
+.rg-heart-hit svg{display:block;width:100%;height:auto;overflow:visible;pointer-events:none}
 .rg-heart-hit{position:fixed;z-index:51;width:clamp(44px,4.2vw,62px);pointer-events:none}
 .rg-heart-hit[data-stage="3"]{width:clamp(52px,4.9vw,70px)}
 .rg-broken-heart .heart-depth{fill:#ad3141;stroke:#6e2833;stroke-width:1.35;stroke-linejoin:round}.rg-broken-heart .heart-body,.rg-broken-heart .heart-piece{fill:#f35b62;stroke:#6e2833;stroke-width:1.35;stroke-linejoin:round}.rg-broken-heart .heart-glint{fill:none;stroke:#ffb5a8;stroke-width:3.1;stroke-linecap:round}.rg-broken-heart .heart-nick,.rg-broken-heart .heart-lightning{fill:#722833}
-@media(pointer:coarse){.rg-repel-cue{width:62px}.rg-heart-hit{width:45px}}
+@media(pointer:coarse){.rg-heart-hit{width:45px}}
 
 /* LAN Multiplayer Lobby & In-Game Room Drawer */
 .rg-lan{margin-top:16px;width:min(360px,84vw);padding:12px 14px;border-radius:16px;background:#0f332de6;border:1px solid #f5d89066;box-shadow:0 8px 24px #091c18aa;text-align:left}

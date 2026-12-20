@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {denimDye} from './denim.js';
-import {denimPose,cloudRadius,ease,gasLife,spinEnd,spinStart} from './denim-action.js';
+import {repelSkill,actionJeans,denimPose,cloudRadius,ease,gasLife,spinEnd,spinStart} from './denim-action.js';
 
 const {sin,cos,PI}=Math;
 
@@ -43,8 +43,8 @@ function lobe(root,side){
   return (s,pose,hip)=>{
     mesh.visible=pose?.reach>.015;
     if(!mesh.visible)return;
-    mat.color.setHex(denimDye(s.jeans));
-    const {reach,pinch,t}=pose,clamp=s.jeans===2;
+    mat.color.setHex(denimDye(actionJeans(s)));
+    const {reach,pinch,t}=pose,clamp=repelSkill(s)===2;
     const end=clamp?(s.clampReach??2.25)+.33:4.04;
     const spread=clamp?1.24-.56*pinch:.23;
     const lag=clamp?0:sin(PI*ease(t,spinStart,spinEnd))*.5;
@@ -82,7 +82,7 @@ function wind(root){
     group.add(new T.Mesh(geo,mat));
   }
   return (s,pose)=>{
-    group.visible=s.jeans===3&&pose?.reach>.8;
+    group.visible=repelSkill(s)===3&&pose?.reach>.8;
     if(group.visible)mat.opacity=.8*ease(pose.t,.26,.47)*(1-ease(pose.t,1,1.09));
   };
 }
@@ -125,7 +125,10 @@ export function followCloud(scene){
   const cloud=new T.Group();cloud.name='DenimCloud';scene.add(cloud);
   const draw=puffs(cloud,88);
   function update(s,x,y,z){
-    cloud.visible=s.gasLeft>0&&!s.driving;
+    // A queued/late gas timer must not leak into another selected skill.
+    // Legacy states have no repelSkill, so their lingering gas still maps to 4.
+    const skill=s.repelSkill??(s.gasLeft>0?4:repelSkill(s));
+    cloud.visible=skill===4&&s.gasLeft>0&&!s.driving;
     if(!cloud.visible)return;
     cloud.position.set(x,y,z);
     const t=gasLife-s.gasLeft,r=cloudRadius(s.gasLeft);
@@ -160,7 +163,8 @@ export function denimEffects(root){
     if(leaned){spine.quaternion.copy(back);head.quaternion.copy(neck);leaned=false}
   }
   function pose(s){
-    const move=s.jeans>=2&&s.repelTime>0&&!s.flip?denimPose(s):null;
+    const skill=repelSkill(s);
+    const move=skill>=2&&s.repelTime>0&&!s.flip?denimPose(s):null;
     if(move){
       back.copy(spine.quaternion);neck.copy(head.quaternion);leaned=true;
       // Local X on this rig points to the character's right. Hinge above
@@ -171,10 +175,10 @@ export function denimEffects(root){
       glutes[1].getWorldPosition(other);
       root.worldToLocal(hip.lerp(other,.5));
     }
-    const squash=!s.jeans||s.jeans===1?sin(PI*sin(PI*(s.repelTime||0)/.72)):0;
+    const squash=skill===1?sin(PI*sin(PI*(s.repelTime||0)/.72)):0;
     for(const bone of glutes)bone.scale.set(1+.14*squash,1-.11*squash,1+.08*squash);
     left(s,move,hip);right(s,move,hip);arc(s,move);
-    vent.visible=!!move&&s.jeans===4;
+    vent.visible=!!move&&skill===4;
     if(!vent.visible)return;
     vent.position.copy(hip);vent.position.z-=.19;
     burst(.84*ease(move.t,.16,.24)*(1-ease(move.t,.57,.86)),(i,m)=>{

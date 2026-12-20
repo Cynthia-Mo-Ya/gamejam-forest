@@ -29,6 +29,7 @@ export function objective(s,touch){
   const stage=s.target?.stage;
   if(!stage||s.trips||stage>4||s.driving||s.chase||s.shop||s.cableAction||s.trick||s.onBed||s.repelTime>0)return;
   const show=(title,keys,finger)=>[stage,title,touch?finger:keys];
+  if(s.trialTime>0&&stage===1&&!s.beacon&&!s.carrying)return show('试试屁屁攻击','按 1 攻击','点「顶开」试一试');
   const find=(title,place)=>s.beacon?null:show(title,'按 T 点亮'+place+'的光柱','点「光柱」找'+place);
   if(s.tradeAction==='交货')return show('交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
   if(s.carrying){

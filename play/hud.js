@@ -1,5 +1,5 @@
 import {mouseLook} from './mouse-look.js';
-import {springBadge,heartOverlays} from './combat-icons.js';
+import {heartOverlays} from './combat-icons.js';
 import {guidance} from './guidance.js';
 import {equipped,yellowLine,redLine,isSaw} from './harvest.js';
 import {bets} from './casino.js';
@@ -7,7 +7,6 @@ import {priceLabel,prerequisite} from './market.js';
 import {repelMode} from './jeans.js';
 import {glove} from './snap.js';
 import {board,rides} from './fleet.js';
-import {repelCueState} from './repel-cue.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 function touchTransport(text){
@@ -57,7 +56,7 @@ export function createHud(canvas, onSound) {
     hint: center.querySelector(".rg-hint"),
     gear: carry.querySelectorAll(".rg-gear b"), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
   };
-  const result = { look:0, forward: 0, right: 0, turn: 0, pitch: 0, run:false };
+  const result = { touch, look:0, forward: 0, right: 0, turn: 0, pitch: 0, run:false };
   const held = new Set();
   // Only show the three shortcuts while wood is on the table. The player
   // keeps the same movement, pointer lock and look controls throughout.
@@ -77,15 +76,9 @@ export function createHud(canvas, onSound) {
     betButtons.append(b);
   }
   root.append(betButtons);
-  const repelCue=document.createElement('button');
-  repelCue.className='rg-repel-cue';repelCue.hidden=true;
-  repelCue.type='button';repelCue.setAttribute('aria-keyshortcuts','Q');
-  repelCue.setAttribute('aria-label',touch?'点按顶开熊':'按 Q 顶开熊');
-  repelCue.innerHTML=springBadge(touch);
-  root.append(repelCue);
   const hearts=heartOverlays(root);
   const keys={Escape:"cancel",KeyF:"board",KeyV:"camera",KeyE:"trade",KeyR:"snap",
-    KeyP:"pet",KeyQ:"attack",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyM:"map"};
+    KeyP:"pet",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyM:"map"};
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
   const help=top.querySelector(".rg-help"),manual=root.querySelector(".rg-manual");
   const paper=top.querySelector(".rg-paper"),favors=root.querySelector(".rg-favors");
@@ -93,9 +86,9 @@ export function createHud(canvas, onSound) {
     if(node.dataset.caption===text)return;
     node.dataset.caption=text;
     node.replaceChildren();
-    for(const token of text.split(/(Shift|空格|左键|右键|[A-Z])/)){
+    for(const token of text.split(/(Shift|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|夹晕|甩飞|放白烟)))/)){
       if(!token)continue;
-      if(!touch&&/^(Shift|空格|左键|右键|[A-Z])$/.test(token)){
+      if(!touch&&/^(Shift|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
         const key=document.createElement("kbd");key.textContent=token;node.append(key);
       }else node.append(document.createTextNode(token));
     }
@@ -103,7 +96,7 @@ export function createHud(canvas, onSound) {
   const lessons=[
     ["砍一棵树",touch?"推左摇杆移动，右侧拖动环视。按住「出拳」或连点加速。噪声进黄区就可能引来熊。附近的熊也能听见轻响。":"W A S D 移动，Shift 加速，移动鼠标环视，Esc 释放鼠标。按住左键砍树，连点更快。噪声进黄区就可能引来熊。附近的熊也能听见轻响。"],
     ["扛起原木",touch?"等木头落地，靠近点「抬起」，再点「放下」松手。连用工具打中同一只熊三下就能赶走它。":"靠近落地的原木按右键扛起，再按右键放下。按 X 闪避。用工具打中同一只熊三下就能赶走它。"],
-    ["滑板与装车",touch?"点「光柱」找滑板，扛木也能上板，木头碰到障碍会掉落。靠近车尾，跳进车斗点「放下」装车，再点「上车」。朝小镇送木会引来熊，空手时点头顶的黄色手掌反击。":"按 T 找滑板，F 上下板或上下车，木头碰到障碍会掉落。空格跳跃，滑板上可做花式。装车时跳进车斗，右键放下。朝小镇送木会引来熊，放下木头，黄色按键亮起时按 Q 顶开。"],
+    ["滑板与装车",touch?"点「光柱」找滑板，扛木也能上板，木头碰到障碍会掉落。靠近车尾，跳进车斗点「放下」装车，再点「上车」。朝小镇送木会引来熊，放下木头，点右侧的「顶开」反击。换裤子可以换招。":"按 T 找滑板，F 上下板或上下车。空格跳进车斗，右键放下木头。朝小镇送木会引来熊，空手按 1 攻击。买裤子解锁 2 夹晕、3 甩飞、4 放白烟。"],
     ["交货与返程",touch?"点「光柱」找收木场，到红顶棚前点「交货」。收木场的驱熊钟会让熊掉头。第一次走中路时，大树会倒成木桥。攒够 30 金去工具铺买剪刀，在山顶双缆站点「缆车」回家。":"按 T 找收木场，到红顶棚前按 E 交货。收木场的驱熊钟会让熊掉头。第一次走中路时，大树会倒成木桥。攒够 30 金去工具铺按 E 买剪刀，在山顶双缆站停稳按 E 乘缆车。"]
   ];
   for(const [title,desc] of lessons){
@@ -117,7 +110,7 @@ export function createHud(canvas, onSound) {
   help.onclick=()=>{
     if(!live||reading||!ride.hidden)return;
     if(manual.open){resume();return}
-    releaseMouse();stopInput();repelCue.hidden=true;manual.showModal();
+    releaseMouse();stopInput();manual.showModal();
   };
   function resume(){manual.close()}
   manual.querySelector(".rg-resume").onclick=resume;
@@ -163,12 +156,7 @@ export function createHud(canvas, onSound) {
   // One-shot actions can come from keys, the mouse, touch or the pause menu.
   // Consume them together so a mouse-only action never sticks across frames.
   let pending={};
-  const pulse = action => { if (live&&!manual.open&&(!reading||action==="map")) pending[action] = true; };
-  repelCue.addEventListener('pointerdown',event=>{
-    event.preventDefault();event.stopPropagation();pulse('attack');
-  });
-  // Pointer input fires immediately. A keyboard click has no pointerdown.
-  repelCue.addEventListener('click',event=>{if(!event.detail)pulse('attack');repelCue.blur()});
+  const pulse = (action,value=true) => { if (live&&!manual.open&&(!reading||action==="map")) pending[action] = value; };
   let toolPointer=null,holdSaw=false,mouseHeld=false;
   const releaseTool=event=>{
     if(event.pointerId===toolPointer){toolPointer=null;pulse("released")}
@@ -212,7 +200,14 @@ export function createHud(canvas, onSound) {
       return;
     }
     if(event.code==="Space"||event.code.startsWith("Arrow"))event.preventDefault();
-    if(!betButtons.hidden&&!event.repeat&&/^Digit[1-3]$/.test(event.code))result.bet=colors[event.code.at(-1)-1];
+    const number=/^(?:Digit|Numpad)([1-4])$/.exec(event.code);
+    if(number){
+      if(event.repeat)return;
+      const slot=Number(number[1]);
+      if(!betButtons.hidden&&slot<=3)result.bet=colors[slot-1];
+      else pulse("attack",slot);
+      return;
+    }
     const action=keys[event.code];
     if(action&&!event.repeat)pulse(action);
     held.add(event.code);
@@ -346,24 +341,12 @@ export function createHud(canvas, onSound) {
         held.clear();toolPointer=lookId=stickId=null;resetStick();
       }
       hearts(state.bears,live&&!state.rideHome&&!state.mapOpen&&!state.shop);
-      if(state.rideHome){repelCue.hidden=true;return}
+      if(state.rideHome)return;
       if(reading!==state.mapOpen){
         reading=state.mapOpen;
         root.classList.toggle("is-reading",reading);
         stopInput();
         if(reading)releaseMouse();else captureMouse();
-      }
-      const cue=repelCueState(state,live,reading);
-      repelCue.hidden=!cue.visible;
-      if(cue.visible){
-        const action=["","顶开","夹晕","甩飞","熏跑"][repelMode(state.jeans)];
-        if(repelCue.dataset.action!==action){
-          repelCue.dataset.action=action;
-          repelCue.setAttribute('aria-label',(touch?'点按':'按 Q ')+action+'熊');
-        }
-        repelCue.style.left=(cue.x*100)+'%';
-        repelCue.style.top=(cue.y*100)+'%';
-        repelCue.classList.toggle('is-urgent',cue.urgent);
       }
       caption(paper,(touch?"":"M ")+(reading?"收起":"地图"));
       paper.setAttribute("aria-pressed",String(!!reading));
@@ -375,7 +358,8 @@ export function createHud(canvas, onSound) {
       if(item){
         const verb=state.tradeAction,required=prerequisite(state,item);
         price.textContent=priceLabel(state,item);
-        offer.querySelector("span").textContent=item.detail;
+        const shortcut=!touch&&item.shop==="I"?"按 "+item.id+" · ":"";
+        offer.querySelector("span").textContent=shortcut+item.detail;
         caption(offer.querySelector("b"),required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
       }
       const table=state.roulette;
@@ -441,7 +425,8 @@ export function createHud(canvas, onSound) {
       actions.pet.hidden=state.driving||!!state.shop||!state.petWork&&
         (state.pet!=="Naiwa"&&state.pet!=="Raccoon"||!state.canCut);
       actions.pet.firstElementChild.textContent=state.petWork?"召回":"派工";
-      controls.querySelector('[data-action="attack"] small').textContent = ["","顶开","夹晕","甩飞","熏跑"][repelMode(state.jeans)];
+      const touchAttack=["","顶开","夹晕","甩飞","熏跑"][repelMode(state.jeans)];
+      actions.attack.firstElementChild.textContent=touchAttack;
       const stage=state.target?.stage||1;
       refs.locate.classList.toggle("active",!!state.beacon);
       caption(refs.locate.querySelector("span"),touch?"光柱":"T 光柱");
@@ -463,7 +448,7 @@ export function createHud(canvas, onSound) {
           .replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
           .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点「地图」")
           .replace("T 看目的地光柱","点「点亮目的地」").replace("W 起步","向上推摇杆起步")
-          .replace("S 倒车","向下推摇杆倒车").replace("按 Q 顶开","点「顶开」").replace("X 朝移动方向闪避","推摇杆并点闪避")
+          .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击","点「"+touchAttack+"」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
           .replace("X 闪避","点「闪避」");
       }
       // Borrow the hint's space during a trick. Pursuit warnings always take priority.
@@ -492,7 +477,7 @@ export function createHud(canvas, onSound) {
         const verb=({bow:"低头前顶",swipe:"挥击",heavy:"重扑",charge:"冲锋",ram:"撞车",cargo:"掏木"})[attacker?.attack]||"扑击";
         const threat=windup>0?verb+" "+windup.toFixed(1)+" 秒":
           howling?from+"熊吼 · "+Math.round(state.approachDistance)+" 米":
-          danger<4?(state.dodgeReady?"近身，横移躲开":"近身，快闪避"):"追击中 · "+Math.round(danger)+" 米";
+          state.repelPrompt?"护林熊靠近":danger<4?(state.dodgeReady?"近身，横移躲开":"近身，快闪避"):"追击中 · "+Math.round(danger)+" 米";
         alert.classList.add("is-hot");alert.classList.toggle("is-windup",windup>0);
         refs.alertFill.style.width=clamp(1-danger/42,.12,1)*100+"%";
         refs.alertText.textContent=threat;

@@ -22,7 +22,7 @@ test('联机同步牛仔招式距离、白烟余时和熊受击反应字段',asy
   try{
     const ai=await a.connect({room:'DENIM',name:'房主',wsUrl:url});
     const bi=await b.connect({room:'DENIM',name:'队友',wsUrl:url});
-    Object.assign(client.state,{x:43,y:79,jeans:4,repelTime:.63,repelYaw:.9,
+    Object.assign(client.state,{x:43,y:79,jeans:2,repelSkill:4,repelTime:.63,repelYaw:.9,
       clampReach:2.04,springReach:1.72,gasLeft:2.68});
     await waitFor(()=>{
       b.tick(.06);
@@ -30,6 +30,9 @@ test('联机同步牛仔招式距离、白烟余时和熊受击反应字段',asy
       return remote?.gasLeft>2.6;
     },'玩家状态');
     const remote=a.peers.get(bi.playerId).target;
+    a.tick(.06);
+    const current=a.peers.get(bi.playerId).current;
+    assert.deepEqual([current.jeans,current.repelSkill],[2,4]);
     assert.deepEqual([remote.clampReach,remote.springReach,remote.gasLeft],[2.04,1.72,2.68]);
 
     const bear=host.state.bears[0];
