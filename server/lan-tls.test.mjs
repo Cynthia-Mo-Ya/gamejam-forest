@@ -43,6 +43,17 @@ test('局域网根证书跨启动复用，只为本机及当前内网 IP 签发�
   if (process.platform !== 'win32') assert.equal((await stat(join(dir,'lan-ca','ca.key'))).mode & 0o077,0);
 });
 
+test('本机已有房间服务时，局域网监听不能在同一端口另建大厅', async t => {
+  const local=await startLanServer(options);
+  t.after(()=>local.close());
+  await assert.rejects(async()=>{
+    const duplicate=await startLanServer({port:local.port,quiet:true});
+    await duplicate.close();
+  },{code:'EADDRINUSE',port:local.port});
+  const rooms=await (await fetch('http://127.0.0.1:'+local.port+'/api/rooms')).json();
+  assert.deepEqual(rooms.rooms,[]);
+});
+
 test('HTTPS 开发服提供修改器，普通服关闭修改器，启动时不混用两种房间服务', {skip}, async t => {
   const dir = await workspace(t);
   const tls = localCertificate([],dir);

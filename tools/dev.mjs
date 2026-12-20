@@ -58,7 +58,7 @@ async function launchDev(options,allowFallback){
     await startDevServer(options);
   }catch(error){
     if(error.code!=='EADDRINUSE')throw error;
-    const lobby=error.port===port && await existingLobby(port);
+    const lobby=error.port===port && (error.lobby??await existingLobby(port));
     if(lobby?.development && lobby.incremental && lobby.httpsPort===httpsPort){
       return printLobby(port,getLanAddresses(),lobby.httpsUrls,undefined,true,true);
     }
