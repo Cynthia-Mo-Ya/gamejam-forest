@@ -145,8 +145,9 @@ test("真实起跳越过木屋北栏，落地可行走，扛木亦能跳",()=>{
     assert.ok(s.y<80.5&&s.air===0&&canWalk(s.x,s.y),JSON.stringify([s.y,s.air]));
   }
 });
-test("反击图标跟随招式距离，熊抵抗和技能冷却时不亮",()=>{
-  for(const [jeans,reach] of [[0,3.1],[2,2.7],[3,4.5],[4,6]]){
+test("任意穿搭只在第一招能命中时提示按 1，熊抵抗和技能冷却时隐藏",()=>{
+  for(const jeans of [0,2,3,4]){
+    const reach=3.1;
     const {state:s,step}=createSim({...layout,trees:[]});
     const b=s.bears[0];
     Object.assign(s,{x:80,y:70,yaw:0,jeans});
@@ -156,12 +157,23 @@ test("反击图标跟随招式距离，熊抵抗和技能冷却时不亮",()=>{
     b.resist=.3;step(.02);assert.equal(s.repelPrompt,false);
     b.resist=0;s.denimReady=.3;step(.02);assert.equal(s.repelPrompt,false);
     s.denimReady=0;step(.02);assert.equal(s.repelPrompt,true);
-    step(.02,{attack:true});assert.equal(s.repelPrompt,false);
+    assert.equal(s.hint,"按 1 攻击");
+    step(.02,{attack:1});assert.equal(s.repelPrompt,false);
   }
 });
 
-test("防身招式能救急，连续命中三次也不会赶走熊",()=>{
-  for(const jeans of [0,2,3,4]){
+test("触屏提示沿用身上裤子的有效距离，键盘提示只对应 1 后弹",()=>{
+  const {state:s,step}=createSim({...layout,trees:[]});
+  Object.assign(s,{x:80,y:70,yaw:0,jeans:4});
+  Object.assign(s.bears[0],{x:84,y:70,visible:true,chasing:true,cooldown:1,stun:1});
+  step(.02);assert.equal(s.repelPrompt,false);
+  step(.02,{touch:true});assert.equal(s.repelPrompt,true);
+  step(.02,{touch:true,attack:true});assert.equal(s.repelSkill,4);
+  assert.equal(s.repelPrompt,false);
+});
+
+test("后弹、夹击和旋转能打断攻击，不计入工具连续三击",()=>{
+  for(const jeans of [0,2,3]){
     const {state:s,step}=createSim({...layout,trees:[]});
     const b=s.bears[0];
     Object.assign(s,{x:80,y:70,yaw:0,jeans,chase:true,alerted:true});
@@ -171,7 +183,7 @@ test("防身招式能救急，连续命中三次也不会赶走熊",()=>{
       Object.assign(b,{x:82,y:70,windup:.7,stun:0,resist:0,launchHeight:0,flight:null});
       Object.assign(s,{denimReady:0,repelTime:0});
       step(.04,{attack:true});
-      for(let j=0;j<6;j++)step(.04);
+      for(let j=0;j<12;j++)step(.04);
       assert.equal(b.bumps,i);
       assert.equal(b.toolHits,0);
       assert.equal(b.heartStage,0);
@@ -181,7 +193,7 @@ test("防身招式能救急，连续命中三次也不会赶走熊",()=>{
   }
 });
 
-test('原皮 Q 只留出短暂脱身距离，恢复追击后同一只熊仍抵抗连顶',()=>{
+test('原皮后弹只留出短暂脱身距离，恢复追击后同一只熊仍抵抗连顶',()=>{
   const {state:s,step}=createSim({...layout,trees:[]});
   Object.assign(s,{x:80,y:70,yaw:0,chase:true});
   const bear=s.bears[0];
@@ -212,7 +224,7 @@ test('移动、准星锁定不会打断两秒收手计时，出手、换工具�
   step(.1);assert.ok(s.toolIdle>2);
 });
 
-test('未命中的挥击不伤熊，初始 Q 在伸长后命中并让熊离地',()=>{
+test('未命中的挥击不伤熊，初始 1 在伸长后命中并让熊离地',()=>{
   for(let axe=0;axe<=7;axe++){
     const {state:s,step}=createSim({...layout,trees:[]});
     Object.assign(s,{x:80,y:70,yaw:0,axe,chase:true});

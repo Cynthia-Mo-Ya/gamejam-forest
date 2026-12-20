@@ -5,6 +5,7 @@ import {coatMaterial} from './bear-palette.mjs';
 import {bearProfiles, howlSeconds} from './pursuit.js';
 import {stridePose} from './bear-stride.js';
 import {bearSize,strideLength} from './bear-gait.js';
+import {bearHitReaction} from './bear-hit-reaction.js';
 
 export function guardian(kind, {scene,animations}) {
   const size=bearSize(kind);
@@ -20,6 +21,7 @@ export function guardian(kind, {scene,animations}) {
   root.add(actor);
   const poseTool=mountTool(root,actor,size);
   const legs=stridePose(root,actor,size);
+  const hitReaction=bearHitReaction(actor);
   const mixer=new T.AnimationMixer(actor);
   const actions=Object.fromEntries(animations.map(clip=>[clip.name,mixer.clipAction(clip)]));
   const profile=bearProfiles[kind];
@@ -35,6 +37,7 @@ export function guardian(kind, {scene,animations}) {
   root.userData.animate=(dt,b,toothHeight)=>{
     // Mixer tracks can be constant between frames. Restore all additive
     // poses before sampling, otherwise holding a tool changes the bind pose.
+    hitReaction.restore();
     poseTool.restore();
     legs.restore();
     if(lowered)for(const part of neck)part.bone.quaternion.copy(part.base);
@@ -102,6 +105,7 @@ export function guardian(kind, {scene,animations}) {
       }
     }
     poseTool(b,dt,toothHeight);
+    hitReaction.apply(b);
   };
   return root;
 }

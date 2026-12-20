@@ -7,7 +7,9 @@ import {dressingMirror} from './dressing-mirror.js';
 import {createPaper} from './paper.js';
 import {driverView} from './cab.js';
 import {createTreeAim} from './tree-aim.js';
-import {logger} from './logger.js';
+import {followCloud} from './denim-effects.js';
+import {denimPose,repelSkill} from './denim-action.js';
+import {logger,poseImpact} from './logger.js';
 import {stumpHeight} from './harvest.js';
 import {cutLog,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
 import {roadside} from './roadside.js';
@@ -33,9 +35,11 @@ import * as T from './vendor/three.module.min.js';
 import {deckHeight,showroom} from './fleet.js';
 import {vehicleModel,displayFleet,riderBoard} from './vehicle-models.js';
 import {skateTrails} from './skate-trails.js';
+import {createRemotePlayers} from './remote-players.js';
+import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
-export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk){
+export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
@@ -65,7 +69,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const wheel=updateInteriors.wheel;
   let lastRound=null,lastTime=0;
   const frameShop=shopCamera(layout,g);
+  // Capture an unpatched copy of Doudou before logger() and prepareFaceRoom()
+  // attach local denim/face shader patches and accessory meshes.
+  const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
+  const baseBodyMaterial=playerAsset.scene.getObjectByName('DoudouBody')?.material?.clone();
   const player=logger(playerAsset),people=player.root;
+  const cloud=followCloud(scene,people);
   const cab=driverView(camera);
   const logs=new Map();
   function log(kind='pine'){
@@ -115,6 +124,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const displays=Object.values(s.displayBeds);
   const showBoard=riderBoard(scene,vehicles,g,contact);
   const trails=skateTrails(scene,camera,reducedMotion);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels);
   for (let i=0;i<units.length+2;i++){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
@@ -255,13 +265,14 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
       partner.rotation.y=PI/2-s.yaw;partner.userData.tick?.(worldDt,s,g);
     }
+    remotePlayers.update(s.remotePeers,worldDt);
     // Keep the chosen horizon even while the avatar turns or flips.
     const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';
     if(cart)cart.visible=!!truck&&(!s.driving||third);
     cab?.(s.driving&&!third&&!s.mapOpen&&oldRide>=5,truck,dt);
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
-    people.visible=(!s.driving||oldRide<5)&&!inverted&&(third||!s.repelTime);
+    people.visible=(!s.driving||oldRide<5)&&!inverted&&(third||!s.repelTime&&!s.reaction);
     people.position.set(dx,z-.05,dz);
     people.rotation.set(0,PI/2-s.yaw,0,'YXZ');
     const lunge=sin(PI*s.dodge/.32);
@@ -282,12 +293,14 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     const inside=roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
     const deck=showBoard(studio?{...rider,skateboard:null}:rider,people,worldDt,!preview&&!inside);
-    if(rider.repelTime>0&&!rider.flip){
-      const a=1-rider.repelTime/.72,force=sin(PI*a);
-      people.rotation.y=PI/2-rider.repelYaw+PI+(rider.jeans===3?2*PI*a:0);
-      if(rider.jeans>=2)people.rotation.x+=force*.45;
-      people.position.y+=.22*force;
+    const special=rider.repelTime>0&&!rider.flip&&repelSkill(rider)>=2?denimPose(rider):null;
+    if(special){
+      people.rotation.y=PI/2-special.yaw+PI;
+    }else if(rider.repelTime>0&&!rider.flip){
+      people.rotation.y=PI/2-rider.repelYaw+PI;
+      people.position.y+=.22*sin(PI*(1-rider.repelTime/.72));
     }
+    const fall=poseImpact(people,rider.reaction);
     spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!s.driving;
     shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
     shadows[0].scale.x=.65;
@@ -304,7 +317,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     // Leave some of the jump in frame instead of lifting the camera the
     // full distance with the board. First-person eyes stay on the rider.
     const follow=s.skating?deckHeight-(s.flip ? .35*s.air*far : 0):0;
-    const eye=z+follow+(s.driving?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge);
+    const eye=z+follow+(s.driving?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge)-fall*(third?.25:.79);
     const pitch=(s.pitch||0)+(s.driving?roadPitch*.53-.09:0);
     const lean=s.driving||far?0:viewLean(pitch,s);
     camera.position.set(dx+(lean-back)*vx,eye+lift,dz+(lean-back)*vz);
@@ -319,6 +332,14 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       const distance=3.35*(1+.34*orbitPitch);
       camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
       aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
+    }
+    if(third&&fall){
+      aim.lerp(out.set(dx,z+.45,dz),fall*.72);
+    }
+    if(special&&third&&!inside&&repelSkill(rider)!==4){
+      const frame=special.bend*(repelSkill(rider)===3?1:.45);
+      camera.position.addScaledVector(out.set(-vx*2.4,2.2,-vz*2.4),frame);
+      aim.lerp(out.set(dx,eye-.88,dz),frame*.78);
     }
     if(inside===cabin&&!preview){
       const gap=s.y-mirror.y,side=s.x-mirror.x;
@@ -419,6 +440,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     updateRoadside(camera);
     prepareForest(camera);
     arms(dt,rider,speed,bob,t,camera.aspect,paper);
+    cloud(rider,dx,z,dz);
     showWagers(s,camera);
     // Keep the actual valley behind the handheld without a second avatar.
     if(studio)people.visible=shadows[0].visible=false;
@@ -430,11 +452,6 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       out.copy(units[i].position);out.y+=b.rise?2.9:2.32;out.project(camera);
       if(out.z>-1&&out.z<1&&Math.abs(out.x)<1.04&&Math.abs(out.y)<1.1)
         b.heartScreen={x:.5+.5*out.x,y:.5-.5*out.y};
-    }
-    s.headScreen=null;
-    if(s.repelPrompt&&third&&people.visible&&!preview){
-      out.set(0,1.84,0).applyMatrix4(people.matrixWorld).project(camera);
-      if(out.z>=-1&&out.z<=1)s.headScreen={x:.5+.5*out.x,y:.5-.5*out.y};
     }
   }
   const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);

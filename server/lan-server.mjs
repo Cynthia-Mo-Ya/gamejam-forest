@@ -1,0 +1,661 @@
+#!/usr/bin/env node
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { playerImpact } from '../play/player-combat.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_ROOT = path.resolve(__dirname, '..');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
+};
+
+const PALETTE = [
+  0xffde34, // 暖黄
+  0x58c4ff, // 天蓝
+  0xff7b66, // 珊瑚红
+  0x6ce39a, // 薄荷绿
+  0xc98bff, // 丁香紫
+  0xffa94d, // 橙金
+  0xf272b6, // 樱花粉
+  0x72e8e0, // 碧青
+];
+
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const MAX_PAYLOAD = 2 * 1024 * 1024;
+
+function getLanAddresses() {
+  const nets = os.networkInterfaces();
+  const result = [];
+  for (const list of Object.values(nets)) {
+    if (!list) continue;
+    for (const info of list) {
+      if (info.family === 'IPv4' && !info.internal) {
+        result.push(info.address);
+      }
+    }
+  }
+  return result;
+}
+
+function encodeWsFrame(opcode, payloadBuf) {
+  const len = payloadBuf.length;
+  let header;
+  if (len < 126) {
+    header = Buffer.allocUnsafe(2);
+    header[0] = 0x80 | opcode;
+    header[1] = len;
+  } else if (len < 65536) {
+    header = Buffer.allocUnsafe(4);
+    header[0] = 0x80 | opcode;
+    header[1] = 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    header = Buffer.allocUnsafe(10);
+    header[0] = 0x80 | opcode;
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+  }
+  return Buffer.concat([header, payloadBuf]);
+}
+
+class WsClient {
+  constructor(socket, id) {
+    this.socket = socket;
+    this.id = id;
+    this.closed = false;
+    this.alive = true;
+    this.buffer = Buffer.alloc(0);
+    this.fragments = [];
+    this.fragOpcode = 0;
+    this.room = null;
+    this.name = '伐木工';
+    this.color = PALETTE[0];
+    this.lastState = null;
+  }
+
+  send(obj) {
+    if (this.closed || this.socket.destroyed) return;
+    try {
+      const data = Buffer.from(JSON.stringify(obj), 'utf8');
+      this.socket.write(encodeWsFrame(0x1, data));
+    } catch {
+      this.close();
+    }
+  }
+
+  ping() {
+    if (this.closed || this.socket.destroyed) return;
+    try {
+      this.socket.write(encodeWsFrame(0x9, Buffer.alloc(0)));
+    } catch {
+      this.close();
+    }
+  }
+
+  pong(payload = Buffer.alloc(0)) {
+    if (this.closed || this.socket.destroyed) return;
+    try {
+      this.socket.write(encodeWsFrame(0xa, payload));
+    } catch {
+      this.close();
+    }
+  }
+
+  close(code = 1000) {
+    if (this.closed) return;
+    this.closed = true;
+    try {
+      const buf = Buffer.allocUnsafe(2);
+      buf.writeUInt16BE(code, 0);
+      this.socket.end(encodeWsFrame(0x8, buf));
+    } catch {
+      this.socket.destroy();
+    }
+  }
+
+  feed(chunk, onMessage, onClose) {
+    this.buffer = this.buffer.length ? Buffer.concat([this.buffer, chunk]) : chunk;
+    while (this.buffer.length >= 2) {
+      const b0 = this.buffer[0];
+      const b1 = this.buffer[1];
+      const fin = (b0 & 0x80) !== 0;
+      const opcode = b0 & 0x0f;
+      const masked = (b1 & 0x80) !== 0;
+      let len = b1 & 0x7f;
+      let offset = 2;
+
+      if (len === 126) {
+        if (this.buffer.length < 4) return;
+        len = this.buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (len === 127) {
+        if (this.buffer.length < 10) return;
+        const bigLen = this.buffer.readBigUInt64BE(2);
+        if (bigLen > BigInt(MAX_PAYLOAD)) {
+          this.close(1009);
+          onClose();
+          return;
+        }
+        len = Number(bigLen);
+        offset = 10;
+      }
+
+      if (len > MAX_PAYLOAD) {
+        this.close(1009);
+        onClose();
+        return;
+      }
+
+      const maskBytes = masked ? 4 : 0;
+      if (this.buffer.length < offset + maskBytes + len) return;
+
+      let payload = this.buffer.subarray(offset + maskBytes, offset + maskBytes + len);
+      if (masked) {
+        const mask = this.buffer.subarray(offset, offset + 4);
+        const unmasked = Buffer.allocUnsafe(len);
+        for (let i = 0; i < len; i++) unmasked[i] = payload[i] ^ mask[i & 3];
+        payload = unmasked;
+      } else {
+        payload = Buffer.from(payload);
+      }
+
+      this.buffer = this.buffer.subarray(offset + maskBytes + len);
+
+      if (opcode === 0x8) {
+        this.close(1000);
+        onClose();
+        return;
+      }
+      if (opcode === 0x9) {
+        this.pong(payload);
+        continue;
+      }
+      if (opcode === 0xa) {
+        this.alive = true;
+        continue;
+      }
+
+      if (opcode === 0x0) {
+        this.fragments.push(payload);
+        if (fin) {
+          const full = Buffer.concat(this.fragments);
+          const op = this.fragOpcode;
+          this.fragments = [];
+          this.fragOpcode = 0;
+          if (op === 0x1) onMessage(full.toString('utf8'));
+        }
+      } else if (opcode === 0x1 || opcode === 0x2) {
+        if (fin) {
+          if (opcode === 0x1) onMessage(payload.toString('utf8'));
+        } else {
+          this.fragOpcode = opcode;
+          this.fragments = [payload];
+        }
+      }
+    }
+  }
+}
+
+export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false } = {}) {
+  const rooms = new Map();
+  const clients = new Set();
+  let nextClientId = 1;
+
+  function sanitizeRoom(code) {
+    const clean = String(code || 'FOREST')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 12);
+    return clean || 'FOREST';
+  }
+
+  function sanitizeName(name, fallback) {
+    const clean = String(name || '').trim().slice(0, 16);
+    return clean || fallback;
+  }
+
+  function pickColor(room) {
+    const used = new Set([...room.players.values()].map(c => c.color));
+    for (const color of PALETTE) {
+      if (!used.has(color)) return color;
+    }
+    return PALETTE[room.colorCursor++ % PALETTE.length];
+  }
+
+  function broadcast(room, msg, excludeId = null) {
+    for (const peer of room.players.values()) {
+      if (peer.id !== excludeId) peer.send(msg);
+    }
+  }
+
+  function leaveRoom(client) {
+    const room = client.room;
+    if (!room) return;
+    room.players.delete(client.id);
+    client.room = null;
+    if (room.players.size === 0) {
+      rooms.delete(room.code);
+      return;
+    }
+    broadcast(room, { type: 'player_leave', playerId: client.id, name: client.name });
+    if (room.hostId === client.id) {
+      const nextHost = room.players.values().next().value;
+      room.hostId = nextHost.id;
+      broadcast(room, { type: 'host_change', hostId: nextHost.id, hostName: nextHost.name });
+    }
+  }
+
+  function handleMessage(client, raw) {
+    let msg;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg.type !== 'string') return;
+
+    if (msg.type === 'join') {
+      leaveRoom(client);
+      const code = sanitizeRoom(msg.room);
+      let room = rooms.get(code);
+      if (!room) {
+        room = {
+          code,
+          hostId: client.id,
+          players: new Map(),
+          coins: 0,
+          bestOrder: 0,
+          colorCursor: 0,
+          createdAt: Date.now(),
+        };
+        rooms.set(code, room);
+      }
+      client.room = room;
+      // Keep parking independent of host migration, colours and connection IDs.
+      const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
+      client.boardSlot = 0;
+      while (occupied.has(client.boardSlot)) client.boardSlot++;
+      client.lastState = null;
+      client.lastImpact = 0;
+      client.color = pickColor(room);
+      client.name = sanitizeName(msg.name, `伐木工${room.players.size + 1}`);
+      room.players.set(client.id, client);
+
+      const players = [...room.players.values()].map(p => ({
+        id: p.id,
+        boardSlot: p.boardSlot,
+        name: p.name,
+        color: p.color,
+        isHost: p.id === room.hostId,
+        state: p.lastState,
+      }));
+
+      client.send({
+        type: 'welcome',
+        playerId: client.id,
+        boardSlot: client.boardSlot,
+        room: room.code,
+        hostId: room.hostId,
+        isHost: client.id === room.hostId,
+        color: client.color,
+        name: client.name,
+        coins: room.coins,
+        bestOrder: room.bestOrder,
+        players,
+      });
+
+      broadcast(room, {
+        type: 'player_join',
+        player: {
+          id: client.id,
+          boardSlot: client.boardSlot,
+          name: client.name,
+          color: client.color,
+          isHost: client.id === room.hostId,
+        },
+      }, client.id);
+
+      if (client.id !== room.hostId) {
+        const hostClient = room.players.get(room.hostId);
+        hostClient?.send({ type: 'sync_request', targetId: client.id });
+      }
+      return;
+    }
+
+    const room = client.room;
+    if (!room) return;
+    const isHost = room.hostId === client.id;
+    const hostClient = room.players.get(room.hostId);
+
+    switch (msg.type) {
+      case 'state': {
+        const payload = msg.state || {};
+        client.lastState = payload;
+        client.lastUpdate = Date.now();
+        broadcast(room, { type: 'player_state', id: client.id, state: payload }, client.id);
+        break;
+      }
+      case 'player_hit': {
+        const target = room.players.get(msg.targetId);
+        const now = Date.now();
+        if (!target || target === client || now - target.lastImpact < 200 ||
+            now - client.lastUpdate > 1000 || now - target.lastUpdate > 1000) return;
+        if (!playerImpact(client.lastState, target.lastState, msg.action, .35)) return;
+        target.lastImpact = now;
+        target.send({ type: 'player_hit', by: client.id, action: msg.action });
+        break;
+      }
+      case 'world_snapshot': {
+        if (!isHost) return;
+        const target = room.players.get(msg.targetId);
+        if (target) {
+          target.send({
+            type: 'world_snapshot',
+            trees: msg.trees || [],
+            logs: msg.logs || [],
+            bears: msg.bears || [],
+            coins: room.coins,
+            bestOrder: room.bestOrder,
+          });
+        }
+        break;
+      }
+      case 'world_tick': {
+        if (!isHost) return;
+        broadcast(room, {
+          type: 'world_tick',
+          logs: msg.logs || [],
+          bears: msg.bears || [],
+        }, client.id);
+        break;
+      }
+      case 'tree_hit': {
+        if (isHost) {
+          broadcast(room, { type: 'tree_state', ...msg, by: client.id }, client.id);
+        } else {
+          hostClient?.send({ type: 'tree_hit', ...msg, by: client.id, byName: client.name });
+        }
+        break;
+      }
+      case 'tree_state': {
+        if (!isHost) return;
+        broadcast(room, { ...msg, type: 'tree_state' }, client.id);
+        break;
+      }
+      case 'tree_regrow': {
+        if (!isHost) return;
+        broadcast(room, { type: 'tree_regrow', index: msg.index }, client.id);
+        break;
+      }
+      case 'snap_trees': {
+        if (isHost) {
+          broadcast(room, { type: 'snap_trees', indices: msg.indices || [], by: client.id }, client.id);
+        } else {
+          hostClient?.send({
+            type: 'snap_trees',
+            indices: msg.indices || [],
+            fromX: msg.fromX,
+            fromY: msg.fromY,
+            by: client.id,
+            byName: client.name,
+          });
+        }
+        break;
+      }
+      case 'log_pick': {
+        if (isHost) {
+          broadcast(room, { type: 'log_claimed', logId: msg.logId, carrierId: client.id }, client.id);
+        } else {
+          hostClient?.send({ type: 'log_pick', logId: msg.logId, by: client.id });
+        }
+        break;
+      }
+      case 'log_claimed': {
+        if (!isHost) return;
+        broadcast(room, { type: 'log_claimed', logId: msg.logId, carrierId: msg.carrierId }, client.id);
+        break;
+      }
+      case 'log_drop': {
+        if (isHost) {
+          broadcast(room, { type: 'log_released', ...msg, by: client.id }, client.id);
+        } else {
+          hostClient?.send({ type: 'log_drop', ...msg, by: client.id });
+        }
+        break;
+      }
+      case 'bear_repel': {
+        if (!isHost) {
+          hostClient?.send({
+            type: 'bear_repel',
+            bearIndex: msg.bearIndex,
+            mode: msg.mode,
+            fromX: msg.fromX,
+            fromY: msg.fromY,
+            gasLeft: msg.gasLeft,
+            repelYaw: msg.repelYaw,
+            by: client.id,
+          });
+        }
+        break;
+      }
+      case 'coins_add': {
+        const delta = Math.max(0, Math.floor(Number(msg.delta) || 0));
+        const baseValue = Math.max(0, Math.floor(Number(msg.baseValue) || 0));
+        if (delta > 0) {
+          room.coins += delta;
+          if (baseValue > room.bestOrder) room.bestOrder = baseValue;
+        }
+        if (Array.isArray(msg.logIds) && msg.logIds.length && !isHost) {
+          hostClient?.send({ type: 'log_sold', logIds: msg.logIds, by: client.id });
+        } else if (Array.isArray(msg.logIds) && msg.logIds.length && isHost) {
+          broadcast(room, { type: 'log_sold', logIds: msg.logIds, by: client.id }, client.id);
+        }
+        broadcast(room, {
+          type: 'team_coins',
+          coins: room.coins,
+          bestOrder: room.bestOrder,
+          delta,
+          byId: client.id,
+          byName: client.name,
+          reason: msg.reason || '交货',
+        });
+        break;
+      }
+      case 'coins_spend': {
+        const cost = Math.max(0, Math.floor(Number(msg.cost) || 0));
+        const reqId = msg.reqId;
+        if (room.coins >= cost) {
+          room.coins -= cost;
+          client.send({ type: 'spend_result', reqId, ok: true, coins: room.coins });
+          broadcast(room, {
+            type: 'team_coins',
+            coins: room.coins,
+            bestOrder: room.bestOrder,
+            delta: -cost,
+            byId: client.id,
+            byName: client.name,
+            reason: msg.itemName ? `购买 ${msg.itemName}` : '商店消费',
+          });
+        } else {
+          client.send({ type: 'spend_result', reqId, ok: false, coins: room.coins });
+        }
+        break;
+      }
+      case 'ping_loc': {
+        broadcast(room, {
+          type: 'ping_loc',
+          x: msg.x,
+          y: msg.y,
+          byId: client.id,
+          byName: client.name,
+          color: client.color,
+        }, client.id);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname === '/api/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (url.pathname === '/api/rooms') {
+      const actualPort = server.address()?.port ?? port;
+      const lanUrls = getLanAddresses().map(ip => `http://${ip}:${actualPort}`);
+      const list = [...rooms.values()].map(r => {
+        const hostPlayer = r.players.get(r.hostId);
+        return {
+          code: r.code,
+          hostName: hostPlayer?.name || '房主',
+          count: r.players.size,
+          coins: r.coins,
+          bestOrder: r.bestOrder,
+        };
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ rooms: list, lanUrls }));
+      return;
+    }
+
+    let relPath = decodeURIComponent(url.pathname);
+    if (relPath === '/') relPath = '/index.html';
+    const filePath = path.resolve(rootDir, '.' + relPath);
+    if (!filePath.startsWith(rootDir)) {
+      res.writeHead(403);
+      res.end('Forbidden');
+      return;
+    }
+
+    try {
+      const stat = await fs.stat(filePath);
+      if (stat.isDirectory()) {
+        res.writeHead(404);
+        res.end('Not Found');
+        return;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      const data = await fs.readFile(filePath);
+      res.writeHead(200, {
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Cache-Control': ext === '.glb' ? 'public, max-age=3600' : 'no-cache',
+      });
+      res.end(data);
+    } catch {
+      res.writeHead(404);
+      res.end('Not Found');
+    }
+  });
+
+  server.on('upgrade', (req, socket) => {
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname !== '/ws' || req.headers.upgrade?.toLowerCase() !== 'websocket') {
+      socket.destroy();
+      return;
+    }
+    const key = req.headers['sec-websocket-key'];
+    if (!key) {
+      socket.destroy();
+      return;
+    }
+    const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
+    socket.write(
+      'HTTP/1.1 101 Switching Protocols\r\n' +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+    );
+
+    const client = new WsClient(socket, `p${nextClientId++}`);
+    clients.add(client);
+
+    const cleanup = () => {
+      if (!clients.has(client)) return;
+      clients.delete(client);
+      leaveRoom(client);
+    };
+
+    socket.on('data', chunk => {
+      client.alive = true;
+      client.feed(chunk, raw => handleMessage(client, raw), cleanup);
+    });
+    socket.on('close', cleanup);
+    socket.on('error', cleanup);
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const client of [...clients]) {
+      if (!client.alive) {
+        client.close(1001);
+        clients.delete(client);
+        leaveRoom(client);
+        continue;
+      }
+      client.alive = false;
+      client.ping();
+    }
+  }, 15000);
+  heartbeat.unref?.();
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      const actualPort = server.address().port;
+      const lanIps = getLanAddresses();
+      if (!quiet) {
+        console.log('\n🌲 响木谷 · 局域网实时联机服务已启动');
+        console.log(`   本机访问：  http://127.0.0.1:${actualPort}`);
+        if (lanIps.length) {
+          for (const ip of lanIps) {
+            console.log(`   局域网访问：http://${ip}:${actualPort}`);
+          }
+        } else {
+          console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
+        }
+        console.log('   同一 Wi-Fi / 局域网内的电脑或手机打开上方地址即可同房联机！\n');
+      }
+      resolve({
+        server,
+        port: actualPort,
+        lanIps,
+        close: () => new Promise(done => {
+          clearInterval(heartbeat);
+          for (const c of clients) c.close(1001);
+          server.close(() => done());
+        }),
+      });
+    });
+  });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argPort = Number(process.argv[2] || process.env.PORT || 8173);
+  startLanServer({ port: argPort }).catch(err => {
+    console.error('启动局域网服务失败:', err.message);
+    process.exit(1);
+  });
+}

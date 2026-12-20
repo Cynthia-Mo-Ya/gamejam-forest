@@ -64,6 +64,34 @@ test('第三人称在店里转镜头时，选择和购买都跟随镜头对准�
   assert.deepEqual([s.jeans,s.coins],[3,0]);
 });
 
+test('每条裤子首次购买教一次新招，缺钱、卸下和重新穿上都不重复教学',()=>{
+  const sim=createSim(layout),{state:s,step}=sim;
+  const trade=()=>step(.02,{trade:true});
+  for(const item of s.offers.filter(o=>o.shop==='I')){
+    face(sim,item);
+    s.coins=item.price-1;
+    trade();
+    assert.equal(s.learnedMove,0);
+    assert.match(s.toast,/还差/);
+    s.coins++;
+    trade();
+    assert.equal(s.learnedMove,item.id);
+    assert.equal(s.toast,'学会了「'+({2:'铁钳夹晕',3:'旋转甩飞',4:'白烟驱熊'})[item.id]+'」');
+    if(item.id===2){
+      for(let i=0;i<30;i++)step(.1);
+      assert.equal(s.learnedMove,2);
+      for(let i=0;i<4;i++)step(.1);
+      assert.equal(s.learnedMove,0);
+      assert.equal(s.toast,'');
+    }
+    trade();
+    assert.equal(s.learnedMove,0);
+    trade();
+    assert.equal(s.learnedMove,0);
+    assert.doesNotMatch(s.toast,/学会/);
+  }
+});
+
 test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣钱也不刷新招式',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   const pants=s.offers.filter(o=>o.shop==='I');
@@ -80,13 +108,15 @@ test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣�
   step(.02,{attack:true});
   trade();
   assert.equal(s.jeans,4,'施放过程中不能换招');
-  for(let i=0;i<15;i++)step(.05);
+  for(let i=0;i<19;i++)step(.05);
+  const remaining=s.denimReady;
   trade();
-  assert.ok(s.denimReady>0);
+  assert.ok(remaining>0&&Math.abs(s.denimReady-remaining+.02)<1e-6,'换装不重置白烟冷却');
   assert.deepEqual([s.coins,s.jeans,s.owned.I,s.tradeAction],[0,0,[4],'换上']);
   trade();
   assert.deepEqual([s.coins,s.jeans,s.owned.I],[0,4,[4]]);
   trade();
+  for(let i=0;i<60;i++)step(.05);
   Object.assign(s,{x:84,y:70,yaw:0});
   for(let i=0;i<10;i++)step(.05);
   const b=s.bears[0];

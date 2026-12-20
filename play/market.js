@@ -1,6 +1,6 @@
 import {catalog} from './harvest.js';
 import {showroom,rides,fleet} from './fleet.js';
-import {jeans,jeanStands} from './jeans.js';
+import {jeans,jeanStands,moves} from './jeans.js';
 import {petCatalog} from './pet-catalog.mjs';
 export {jeans};
 
@@ -151,9 +151,15 @@ export function transact(s,item,say,cue,canPark){
   }
   s.coins-=price;
   const owned=s.owned[shop];
-  if(!owned.includes(id))owned.push(id);
+  const firstPurchase=!owned.includes(id);
+  if(firstPurchase)owned.push(id);
   if(shop==='Y')s.petWork=null;
   if(shop!=='V')s[slot]=id;
   cue(price?'buy':'equip');
+  if(firstPurchase&&shop==='I'){
+    say('学会了「'+moves[id].name+'」',3.3);
+    s.learnedMove=id;
+    return;
+  }
   say(shop==='V'?name+' 已停在'+item.shopName+'正门外':'已装备「'+name+'」');
 }

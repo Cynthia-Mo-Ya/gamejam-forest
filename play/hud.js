@@ -2,15 +2,14 @@ import {setupManual} from './manual.js';
 import {installHudInk} from './hud-ink.js';
 import {landTime} from './defeat.js';
 import {mouseLook} from './mouse-look.js';
-import {springBadge,heartOverlays,keycap} from './combat-icons.js';
+import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from './guidance.js';
 import {equipped,yellowLine,redLine,isSaw} from './harvest.js';
 import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
-import {repelMode} from './jeans.js';
+import {repelMode,moves} from './jeans.js';
 import {glove} from './snap.js';
 import {board,rides} from './fleet.js';
-import {repelCueState} from './repel-cue.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 function touchTransport(text){
@@ -58,13 +57,13 @@ export function createHud(canvas, onSound) {
   const refs = {
     enter: load.querySelector("button"), loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), heart: top.querySelector(".rg-heart"),
-    locate: top.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"),
+    locate: top.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"), moveLearn:center.querySelector(".rg-move-learn"),
     hint: center.querySelector(".rg-hint"),
     gear: carry.querySelectorAll(".rg-gear b"), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
   };
   const toolLabel=document.createElement('span');
   refs.gear[0].previousSibling.replaceWith(toolLabel);
-  const result = { look:0, forward: 0, right: 0, turn: 0, pitch: 0, run:false };
+  const result = { touch, look:0, forward: 0, right: 0, turn: 0, pitch: 0, run:false };
   const held = new Set();
   const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight']);
   // Only show the three shortcuts while wood is on the table. The player
@@ -82,15 +81,9 @@ export function createHud(canvas, onSound) {
     betButtons.append(b);
   }
   root.append(betButtons);
-  const repelCue=document.createElement('button');
-  repelCue.className='rg-repel-cue';repelCue.hidden=true;
-  repelCue.type='button';repelCue.setAttribute('aria-keyshortcuts','Q');
-  repelCue.setAttribute('aria-label',touch?'点按顶开熊':'按 Q 顶开熊');
-  repelCue.innerHTML=springBadge(touch);
-  root.append(repelCue);
   const hearts=heartOverlays(root);
   const keys={Escape:"cancel",KeyF:"board",KeyV:"camera",KeyE:"trade",KeyR:"snap",
-    KeyP:"pet",KeyQ:"attack",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyM:"map"};
+    KeyP:"pet",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyM:"map"};
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
   const help=top.querySelector(".rg-help"),manual=root.querySelector(".rg-manual");
   const paper=top.querySelector(".rg-paper"),favors=root.querySelector(".rg-favors");
@@ -98,21 +91,21 @@ export function createHud(canvas, onSound) {
     if(node.dataset.caption===text)return;
     node.dataset.caption=text;
     node.replaceChildren();
-    for(const token of text.split(/(Shift|Esc|空格|左键|右键|[A-Z])/)){
+    for(const token of text.split(/(Shift|Esc|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|施放)))/)){
       if(!token)continue;
-      if(!touch&&/^(Shift|Esc|空格|左键|右键|[A-Z])$/.test(token)){
+      if(!touch&&/^(Shift|Esc|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
         node.append(keycap(token));
       }else node.append(document.createTextNode(token));
     }
   }
   const openManual=setupManual(manual,touch,caption);
-  let deliveryStep;
+  let deliveryStep,ownedMoves=[];
   caption(help,touch?"菜单":"H 菜单");
   let reading=false,walkingMap=false,defeated=false;
   help.onclick=()=>{
     if(!live||reading||defeated||!ride.hidden)return;
     if(manual.open){resume();return}
-    releaseMouse();stopInput();repelCue.hidden=true;openManual(deliveryStep);
+    releaseMouse();stopInput();openManual(deliveryStep,ownedMoves);
   };
   function resume(){manual.close()}
   manual.querySelector(".rg-resume").onclick=resume;
@@ -158,12 +151,7 @@ export function createHud(canvas, onSound) {
   // One-shot actions can come from keys, the mouse, touch or the pause menu.
   // Consume them together so a mouse-only action never sticks across frames.
   let pending={};
-  const pulse = action => { if (live&&!manual.open&&(!reading||action==="map")) pending[action] = true; };
-  repelCue.addEventListener('pointerdown',event=>{
-    event.preventDefault();event.stopPropagation();pulse('attack');
-  });
-  // Pointer input fires immediately. A keyboard click has no pointerdown.
-  repelCue.addEventListener('click',event=>{if(!event.detail)pulse('attack');repelCue.blur()});
+  const pulse = (action,value=true) => { if (live&&!manual.open&&(!reading||action==="map")) pending[action] = value; };
   let toolPointer=null,holdSaw=false,mouseHeld=false;
   const releaseTool=event=>{
     if(event.pointerId===toolPointer){toolPointer=null;pulse("released")}
@@ -215,7 +203,14 @@ export function createHud(canvas, onSound) {
       return;
     }
     if(event.code==="Space")event.preventDefault();
-    if(!betButtons.hidden&&!event.repeat&&/^Digit[1-3]$/.test(event.code))result.bet=colors[event.code.at(-1)-1];
+    const number=/^(?:Digit|Numpad)([1-4])$/.exec(event.code);
+    if(number){
+      if(event.repeat)return;
+      const slot=Number(number[1]);
+      if(!betButtons.hidden&&slot<=3)result.bet=colors[slot-1];
+      else pulse("attack",slot);
+      return;
+    }
     const action=keys[event.code];
     if(action&&!event.repeat)pulse(action);
   });
@@ -359,7 +354,7 @@ export function createHud(canvas, onSound) {
         held.clear();toolPointer=lookId=stickId=null;resetStick();
       }
       hearts(state.bears,live&&!state.defeat&&!state.rideHome&&!state.mapOpen&&!state.shop);
-      if(state.rideHome){repelCue.hidden=true;return}
+      if(state.rideHome)return;
       if(reading!==state.mapOpen){
         reading=state.mapOpen;
         const movable=!state.driving;
@@ -383,18 +378,6 @@ export function createHud(canvas, onSound) {
         if(!state.hp)root.style.setProperty("--out-press",clamp(1+(state.defeat.elapsed-landTime)/.11,0,1));
         else root.style.removeProperty("--out-press");
       }
-      const cue=repelCueState(state,live,reading);
-      repelCue.hidden=!cue.visible;
-      if(cue.visible){
-        const action=["","顶开","夹晕","回旋","臭气"][repelMode(state.jeans)];
-        if(repelCue.dataset.action!==action){
-          repelCue.dataset.action=action;
-          repelCue.setAttribute('aria-label',(touch?'点按':'按 Q ')+action+'熊');
-        }
-        repelCue.style.left=(cue.x*100)+'%';
-        repelCue.style.top=(cue.y*100)+'%';
-        repelCue.classList.toggle('is-urgent',cue.urgent);
-      }
       caption(paper,(touch?"":"M ")+(reading?"收起":"地图"));
       paper.setAttribute("aria-pressed",String(!!reading));
       camera.setAttribute("aria-pressed",String(!!state.thirdPerson));
@@ -405,7 +388,8 @@ export function createHud(canvas, onSound) {
       if(item){
         const verb=state.tradeAction,required=prerequisite(state,item);
         price.textContent=priceLabel(state,item);
-        offer.querySelector("span").textContent=item.detail;
+        const shortcut=!touch&&item.shop==="I"?"按 "+item.id+" · ":"";
+        offer.querySelector("span").textContent=shortcut+item.detail;
         caption(offer.querySelector("b"),required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
       }
       const table=state.roulette;
@@ -479,7 +463,18 @@ export function createHud(canvas, onSound) {
       actions.pet.hidden=state.driving||!!state.shop||!state.petWork&&
         (state.pet!=="Naiwa"&&state.pet!=="Raccoon"||!state.canCut);
       actions.pet.firstElementChild.textContent=state.petWork?"召回":"派工";
-      controls.querySelector('[data-action="attack"] small').textContent = ["","顶开","夹晕","回旋","臭气"][repelMode(state.jeans)];
+      const touchAttack=moves[repelMode(state.jeans)]?.touch??"顶开";
+      actions.attack.firstElementChild.textContent=touchAttack;
+      ownedMoves=state.owned?.I??[];
+      const learnedMove=moves[state.learnedMove];
+      refs.moveLearn.hidden=!learnedMove;
+      if(learnedMove&&refs.moveLearn.dataset.move!==String(state.learnedMove)){
+        refs.moveLearn.dataset.move=String(state.learnedMove);
+        const title=document.createElement("b"),detail=document.createElement("span");
+        title.textContent=state.toast;
+        caption(detail,touch?"点「"+learnedMove.touch+"」施放":"按 "+state.learnedMove+" 施放 · 无需换装");
+        refs.moveLearn.replaceChildren(title,detail);
+      }else if(!learnedMove)refs.moveLearn.dataset.move="";
       deliveryStep=state.trips?null:state.target?.stage;
       refs.locate.classList.toggle("active",!!state.beacon);
       caption(refs.locate.querySelector("span"),touch?"光柱":"T 光柱");
@@ -501,7 +496,7 @@ export function createHud(canvas, onSound) {
           .replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
           .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点「地图」")
           .replace("T 看目的地光柱","点「点亮目的地」").replace("W 起步","向上推摇杆起步")
-          .replace("S 倒车","向下推摇杆倒车").replace("按 Q 顶开","点「顶开」").replace("X 朝移动方向闪避","推摇杆并点闪避")
+          .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击","点「"+touchAttack+"」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
           .replace("X 闪避","点「闪避」");
       }
       // Borrow the hint's space during a trick. Pursuit warnings always take priority.
@@ -514,14 +509,15 @@ export function createHud(canvas, onSound) {
       }
       // Keep the bear's head clear. The impact text takes the lower hint
       // slot, but an incoming attack always gets that space first.
-      if(!state.toast)refs.toast.dataset.value="";
-      if(state.toast&&state.toast!==refs.toast.dataset.value){
-        refs.toast.dataset.value=state.toast;
+      const toast=learnedMove?"":state.toast;
+      if(!toast)refs.toast.dataset.value="";
+      if(toast&&toast!==refs.toast.dataset.value){
+        refs.toast.dataset.value=toast;
         refs.toast.classList.toggle('is-hit-note',state.bears.some(b=>b.heartTime>0));
-        caption(refs.toast,touch?touchTransport(state.toast):state.toast);
+        caption(refs.toast,touch?touchTransport(toast):toast);
         toastUntil=performance.now()+2200;
       }
-      const note=!!state.toast&&performance.now()<toastUntil;
+      const note=!!toast&&performance.now()<toastUntil;
       const impact=note&&refs.toast.classList.contains('is-hit-note');
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
       refs.hint.hidden=teaching||!!item||!hint||impact&&!state.windup||!!state.beacon&&hint.startsWith("T ");
@@ -537,7 +533,7 @@ export function createHud(canvas, onSound) {
         const verb=({bow:"低头前顶",swipe:"挥击",heavy:"重扑",charge:"冲锋",ram:"撞车",cargo:"掏木"})[attacker?.attack]||"扑击";
         const threat=windup>0?verb+" "+windup.toFixed(1)+" 秒":
           howling?from+"熊吼 · "+Math.round(state.approachDistance)+" 米":
-          danger<4?(state.dodgeReady?"近身，横移躲开":"近身，快闪避"):"追击中 · "+Math.round(danger)+" 米";
+          state.repelPrompt?"护林熊靠近":danger<4?(state.dodgeReady?"近身，横移躲开":"近身，快闪避"):"追击中 · "+Math.round(danger)+" 米";
         alert.classList.add("is-hot");alert.classList.toggle("is-windup",windup>0);
         refs.alertFill.style.width=clamp(1-danger/42,.12,1)*100+"%";
         refs.alertText.textContent=threat;

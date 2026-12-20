@@ -1,3 +1,6 @@
+import {moves} from './jeans.js';
+import {keycap} from './combat-icons.js';
+
 // Each row pairs a keyboard binding with the words on the touch controls.
 // Only the logging page follows the four stages of the first delivery.
 function topics(touch){
@@ -24,8 +27,8 @@ function topics(touch){
     bears:[
       ["降低噪声","松开左键","松手","噪声到黄区就停手，轻响也会惊动附近的熊。"],
       ["避开追击","绕行","绕行","运木进镇容易引来熊，空车不会。"],
-      ["闪避","X","闪避","熊低头或准备重扑时，朝侧面闪开。"],
-      ["顶开","Q","白色箭头","放下木头，等白框出现时顶开熊。"],
+      ["闪避","X","闪避","熊低头或准备重扑时，朝侧面闪开。扛木时也能闪避。"],
+      ["屁屁攻击","1","招式按钮",touch?"放下木头，点右侧招式按钮。换条裤子就能换招。":"放下木头，按 1 攻击。更多招式见「屁屁攻击」。"],
       ["用工具反击","左键","工具按钮","用工具打中同一只熊三次，心碎后它会逃走。"],
       ["脱身","去收木场","去收木场","收木场的驱熊钟会让追来的熊掉头。"]
     ],
@@ -40,19 +43,58 @@ function topics(touch){
   };
 }
 
+function setupMoves(panel,touch,caption){
+  panel.className="rg-butt-guide";
+  const note=document.createElement("p"),list=document.createElement("div");
+  caption(note,touch?
+    "放下木头，点右侧招式按钮。换上不同的裤子就能换招。":
+    "放下木头，按 1 攻击。买过对应的裤子就能按 2、3、4 出招，无需换装。");
+  list.className="rg-move-list";
+  panel.append(note,list);
+  const effects=["","弹开最近的熊","转身夹住近处的熊","转一圈甩开周围的熊","喷出随身扩散的白烟"];
+  const cards=moves.map((move,id)=>{
+    if(!move)return null;
+    const card=document.createElement("article"),button=touch?document.createElement("span"):keycap(String(id));
+    const name=document.createElement("b"),effect=document.createElement("p"),status=document.createElement("small");
+    if(touch)button.textContent=move.touch;
+    name.textContent=move.name;
+    effect.textContent=effects[id];
+    card.className="rg-move-card";
+    card.dataset.move=id;
+    card.append(button,name,effect,status);
+    list.append(card);
+    return {card,status};
+  });
+  return owned=>{
+    for(let id=1;id<moves.length;id++){
+      const {card,status}=cards[id],move=moves[id];
+      const learned=id===1||owned.includes(id);
+      card.classList.toggle("is-learned",learned);
+      status.textContent=id===1?move.garment:learned?(touch?"已学会 · "+move.garment:"已学会"):"购买"+move.garment;
+    }
+  };
+}
+
 export function setupManual(dialog,touch,caption){
   const pages=topics(touch);
   const tabs=[...dialog.querySelectorAll('[role=tab]')];
   const steps=new Map();
+  let showMoves;
   const panels=tabs.map(tab=>{
     const name=tab.id.slice(4);
-    const panel=document.createElement("section"),list=document.createElement("ul");
-    panel.append(list);
+    const panel=document.createElement("section");
     panel.id="guide-"+name;
     panel.setAttribute("role","tabpanel");
     panel.setAttribute("aria-labelledby",tab.id);
     panel.tabIndex=0;
     tab.setAttribute("aria-controls",panel.id);
+    dialog.querySelector("footer").before(panel);
+    if(name==="moves"){
+      showMoves=setupMoves(panel,touch,caption);
+      return panel;
+    }
+    const list=document.createElement("ul");
+    panel.append(list);
     for(const [title,key,button,detail,step] of pages[name]){
       const row=document.createElement("li");
       const action=document.createElement("b"),control=document.createElement("span"),note=document.createElement("p");
@@ -63,7 +105,6 @@ export function setupManual(dialog,touch,caption){
       if(step)steps.set(step,row);
       list.append(row);
     }
-    dialog.querySelector("footer").before(panel);
     return panel;
   });
   let selected=0;
@@ -93,7 +134,8 @@ export function setupManual(dialog,touch,caption){
     tabs[next].focus();
   });
   select(0);
-  return stage=>{
+  return (stage,owned=[])=>{
+    showMoves(owned);
     for(const [number,row] of steps){
       if(number===stage)row.setAttribute("aria-current","step");
       else row.removeAttribute("aria-current");

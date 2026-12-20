@@ -228,7 +228,7 @@ test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
   assert.deepEqual(ones.filter(a=>a[0].startsWith('bearRoar_')).map(a=>a[0]),['bearRoar_'+b.kind]);
 });
 
-test('空手 Q 可试招，原皮和三款裤子分开出声，扛木时不会误触',()=>{
+test('空手 1 可试招，原皮和三款裤子分开出声，扛木时不会误触',()=>{
   const samples=new Set();
   for(const [jeans,skill] of [[0,1],[2,2],[3,3],[4,4]]){
     const {sim,s,ones}=probe();

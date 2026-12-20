@@ -30,8 +30,8 @@ test("步行开局默认第三人称，拿图能继续走，收图、换视角�
   assert.ok(!s.skating&&s.thirdPerson&&!s.carrying&&s.skateboard);
   assert.match(s.hint,/W A S D.*走出木屋/);
   for(let i=0;i<20;i++)step(.1,{forward:1});
-  assert.match(s.hint,/T .*光柱/);
-  step(.05,{locate:true});assert.ok(s.beacon);assert.match(s.hint,/Shift/);
+  assert.equal(s.hint,"按 1 攻击");
+  step(.05,{locate:true});assert.equal(s.trialTime,0);assert.ok(s.beacon);assert.match(s.hint,/Shift/);
   step(.1,{forward:1,run:true});assert.match(s.hint,/空格/);
   step(.1,{jump:true});assert.match(s.hint,/纸图/);
   step(.1,{map:true});const x=s.x;
@@ -136,7 +136,7 @@ test("步行切换到驾驶时自动进入第三人称，仍能切回第一人�
   step(.05,{camera:true});assert.ok(!s.thirdPerson&&s.driving);
 });
 
-test("扛木时不能顶熊，右键放木后可立即用原皮 Q 顶开熊，X 方向闪避有冷却",()=>{
+test("扛木时不能顶熊，右键放木后可立即用原皮 1 顶开熊，X 方向闪避有冷却",()=>{
   const {step,state:s}=createSim(layout);
   Object.assign(s,{x:84,y:70,yaw:0,carrying:{...log}});
   const bear=s.bears[0];

@@ -1,3 +1,4 @@
+import {repelSkill,actionJeans} from './denim-action.js';
 import * as T from './vendor/three.module.min.js';
 
 // Coordinates in Doudou's bind pose (metres). The same surface and original
@@ -10,6 +11,7 @@ const cuts={
 };
 const levels=Object.keys(cuts).map(Number);
 const smooth=T.MathUtils.smoothstep;
+
 function legCut(id,y,x,z){
   if(id===2)return .028+.025*smooth(Math.abs(x),.137,.194)*smooth(y,.34,.395)*(1-smooth(y,.508,.54));
   if(id===3)return .011+.08*(1-smooth(y,.086,.384));
@@ -170,6 +172,9 @@ function seatShape(body){
 export function denimRig(root){
   const body=root.getObjectByName('DoudouBody');
   if(!body?.skeleton)return ()=>{};
+  // The garment needs the same rear-seat spring as its wearer.  Build this
+  // before tailoring so each matching vertex keeps its original skin index.
+  seatShape(body);
   const wardrobe=levels.map(id=>{
     const {geo,mat}=tailor(body,id);
     const mesh=new T.SkinnedMesh(geo,mat);
@@ -178,17 +183,24 @@ export function denimRig(root){
     mesh.position.copy(body.position);
     mesh.quaternion.copy(body.quaternion);
     mesh.scale.copy(body.scale);
+    mesh.geometry.morphTargetsRelative=true;
+    mesh.geometry.morphAttributes.position=body.geometry.morphAttributes.position.map(delta=>delta.clone());
+    mesh.updateMorphTargets();
     mesh.frustumCulled=false;
     mesh.visible=false;mesh.receiveShadow=true;
     body.parent.add(mesh);
     return mesh;
   });
   const mask=concealSeat(body);
-  seatShape(body);
   return s=>{
-    const equipped=levels.indexOf(s.jeans);
+    const equipped=levels.indexOf(actionJeans(s));
+    const skill=repelSkill(s);
+    const spring=skill===1?springExtension(s.repelTime,s.springReach):0;
     mask(equipped);
-    wardrobe.forEach((mesh,i)=>mesh.visible=i===equipped);
-    body.morphTargetInfluences[0]=equipped!==-1?0:springExtension(s.repelTime,s.springReach);
+    wardrobe.forEach((mesh,i)=>{
+      mesh.visible=i===equipped;
+      if(mesh.morphTargetInfluences)mesh.morphTargetInfluences[0]=spring;
+    });
+    body.morphTargetInfluences[0]=spring;
   };
 }

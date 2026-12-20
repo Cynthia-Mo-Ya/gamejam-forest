@@ -204,7 +204,7 @@ export function createArms(player,toolModels){
     const relax=rest&&!balancing?(glovePunch&&!continuing?Math.min(1,lowered+dt/.09)
       :T.MathUtils.smoothstep(s.toolIdle??0,2,2.26)):0;
     lowered=holding||s.driving||s.repelTime?0:Math.max(relax,lowered-dt/.10);
-    const active=!balancing&&!s.mapOpen&&!paper&&(bare?raised>0:lowered<1)&&!s.driving&&!s.repelTime&&!holding;
+    const active=!s.reaction&&!balancing&&!s.mapOpen&&!paper&&(bare?raised>0:lowered<1)&&!s.driving&&!s.repelTime&&!holding;
     ranges(active);
     const swing=Math.sin(Math.min(1,remaining/duration)*Math.PI);
     frame.aspect=aspect;
