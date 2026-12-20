@@ -554,3 +554,72 @@ test('护林熊左右前爪轮流落地时各响一次，巡林能听见，停�
   Object.assign(b,{walking:true,stun:0,gait:2});frame(0);frame(0);
   assert.equal(steps(),3);
 });
+
+test('多人滑板、锯和车声独立定位，镜头转向、离开、暂停或断帧会更新声场',()=>{
+  const {s,loops,frame,ones}=probe({bears:[]});
+  s.yaw=0;
+  s.skating=true;
+  const peer=(id,dy)=>({id,lastSeen:performance.now(),current:{
+    x:s.x,y:s.y+dy,skating:true,skateSpeed:9,air:0
+  }});
+  const a=peer('a',2),b=peer('b',-12),far=peer('c',32);
+  s.remotePeers=new Map([a,b,far].map(p=>[p.id,p]));
+  const sample=()=>{
+    loops.length=0;
+    frame(.4);
+    return new Map(loops.filter(([clip])=>clip==='roll').map(v=>[v[5],v]));
+  };
+  const rolls=sample();
+  assert.equal(rolls.size,3);
+  assert.ok(rolls.has(undefined),'保留自己的轮声');
+  const right=rolls.get('a:roll'),left=rolls.get('b:roll');
+  assert.ok(right[1]>left[1]&&right[3]>0&&left[3]<0);
+  assert.deepEqual(ones,[],'首次收到正在滑行的姿态不能重放上板声');
+  s.viewYaw=Math.PI;
+  assert.ok(sample().get('a:roll')[3]<0);
+  a.current={...a.current,air:1,trick:{id:'kick'}};
+  assert.ok(!sample().has('a:roll'));
+  sample();
+  assert.equal(ones.filter(([name])=>name==='skatePop').length,1);
+  a.current={...a.current,air:0,trick:null};
+  sample();sample();
+  assert.equal(ones.filter(([name])=>name.startsWith('skateLand')).length,1);
+  a.current={...a.current,skating:false,stroke:{saw:true,tool:3,landed:true}};
+  b.current={...b.current,skating:false,driving:true,truck:{ride:5,speed:7}};
+  sample();
+  assert.ok(loops.some(v=>v[5]==='a:saw'));
+  assert.ok(loops.some(v=>v[5]==='b:engine'));
+  b.current.paused=true;
+  a.lastSeen-=1000;
+  sample();
+  assert.ok(!loops.some(v=>v[5]));
+  s.remotePeers.clear();
+  assert.equal(sample().size,1);
+});
+
+test('队友砍树从树干位置发声，宠物单独敲击，响指同一批只响一次',()=>{
+  const {audio,s,ones}=probe();
+  s.yaw=0;
+  const peer={target:{axe:1,x:s.x,y:s.y-4}};
+  const tree={kind:'birch',x:s.x,y:s.y+3,cut:false};
+  audio.peerTreeHit(s,tree,peer,false);
+  assert.ok(ones.some(([name])=>name==='snip'));
+  assert.equal(ones.filter(([name])=>name.startsWith('chop')).length,1);
+  assert.ok(ones.every(v=>v[3]>0));
+  ones.length=0;
+  audio.peerTreeHit(s,{...tree,cut:true},peer,true);
+  assert.ok(ones.some(([name])=>name.startsWith('wood')));
+  assert.equal(ones.filter(([name])=>name==='fell').length,1);
+  ones.length=0;
+  Object.assign(peer.target,{axe:6,snapTime:.4,swingId:42});
+  for(let i=0;i<6;i++)audio.peerTreeHit(s,{...tree,cut:true},peer,false);
+  assert.deepEqual(ones.map(v=>v[0]),['snap','fell','rustle']);
+  ones.length=0;
+  audio.peerTreeHit(s,{...tree,x:s.x+40},peer,false);
+  s.mapPaused=true;
+  audio.peerTreeHit(s,tree,peer,false);
+  s.mapPaused=false;
+  audio.manual(true,true);
+  audio.peerTreeHit(s,tree,peer,false);
+  assert.equal(ones.length,0);
+});

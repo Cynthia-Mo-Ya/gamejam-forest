@@ -936,3 +936,40 @@
  .rg-manual:has(.rg-back-edit) #home-note{display:none}
 }
 @media(max-height:430px){.rg-manual[open]{overflow-y:auto}}
+
+/* Development controls on desktop and landscape phones. */
+.rg-manual .rg-dev-open{color:var(--accent);padding:8px 2px}
+@media(orientation:landscape) and (max-width:710px){.rg-manual:has(.rg-dev-open) #home-note{display:none}}
+.rg-dev{width:min(510px,94vw);max-height:92dvh;padding:0;border:2px solid #382e22;border-radius:16px;background:#faf1da;color:#382e22;box-shadow:0 10px 40px #181b1770;font:600 14px/1.5 system-ui,sans-serif;pointer-events:auto;overflow:auto;touch-action:pan-y}
+.rg-dev::backdrop{background:#14221fc2}
+.rg-dev header,.rg-dev .dev-row,.rg-dev .dev-gear{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rg-dev header{justify-content:space-between;padding:14px 20px;background:#214d40;color:#fff5da}
+.rg-dev h2,.rg-dev h3{margin:0;font-size:21px}
+.rg-dev h3{font-size:15px;color:#875022;border-top:1px dashed #af9975;margin:15px 0 10px;padding-top:12px}
+.rg-dev .dev-body{padding:15px 20px}
+.rg-dev .dev-stats{font-variant-numeric:tabular-nums}
+.rg-dev .dev-row{margin-top:10px}
+.rg-dev .dev-row>:first-child{margin-right:auto}
+.rg-dev .dev-gear{align-items:stretch;margin-top:12px}
+.rg-dev .dev-gear label{flex:1;min-width:100px}
+.rg-dev .dev-gear select{width:100%;margin-top:4px}
+.rg-dev :where(button,select,input[type=number]){box-sizing:border-box;font:inherit;color:inherit;background:#fffcf4;border:1px solid #bfa887;border-radius:7px;padding:7px;min-height:36px}
+.rg-dev button{background:#f4dfaf;color:#43301c;cursor:pointer;padding-inline:11px}
+.rg-dev button:hover:not(:disabled){background:#ffcc70}
+.rg-dev button:disabled{opacity:.5}
+.rg-dev input[type=number]{width:95px}
+.rg-dev input[type=checkbox]{accent-color:#214d40;vertical-align:middle;width:18px;height:18px}
+.rg-dev output{display:block;min-height:20px;font-size:12px;color:#655b48;margin-top:14px}
+@media(orientation:landscape) and (max-height:585px){
+  .rg-dev{width:min(780px,96vw);max-height:96dvh;font-size:13px}
+  .rg-dev header{padding:7px 14px}
+  .rg-dev h2{font-size:18px}
+  .rg-dev h3{margin:0;padding:6px 0 0}
+  .rg-dev .dev-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 18px;padding:8px 14px}
+  .rg-dev .dev-stats,.rg-dev output{grid-column:1/-1;margin:0}
+  .rg-dev .dev-gear,.rg-dev .dev-row{gap:5px;margin-top:7px}
+  .rg-dev .dev-gear label{min-width:0}
+  .rg-dev .dev-tree{width:100%;margin-block:6px}
+  .rg-dev :is(select,button,input[type=number]){min-height:34px;padding:4px 6px}
+  .rg-dev input[type=number]{width:78px}
+}

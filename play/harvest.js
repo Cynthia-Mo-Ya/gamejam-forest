@@ -63,3 +63,13 @@ export function nextHit(s,tree,petDamage){
   return {hits:tree.hits+damage,remaining:power?Math.ceil(left/power):0,
     level:Math.min(1,s.noise+noise),noise};
 }
+
+// Merge one confirmed contact into the bark, including simultaneous strikes.
+export function addMark(tree,mark,damage){
+  if(!mark)return;
+  const {x,y,z}=mark;
+  const previous=tree.marks.findIndex(p=>Math.hypot(p.x-x,p.y-y,p.z-z)<.055);
+  const prior=previous<0?0:tree.marks.splice(previous,1)[0].damage;
+  tree.marks.push({x,y,z,damage:damage+prior});
+  if(tree.marks.length>12)tree.marks.shift();
+}

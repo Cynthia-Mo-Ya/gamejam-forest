@@ -127,12 +127,13 @@ export function createMixer(){
     shot.slot=slot;
     shots.add(shot);
   }
-  function loop(name,volume,rate=1,pan=0,group='ambience'){
+  // Multiple riders can use the same sample at different positions and speeds.
+  function loop(name,volume,rate=1,pan=0,group='ambience',key=name){
     if(!active()||volume<.001)return;
-    let v=loops.get(name);
+    let v=loops.get(key);
     if(!v){
       v=voice(name,0,rate,pan,group,true,ctx.currentTime);
-      loops.set(name,v);
+      loops.set(key,v);
     }
     v.frame=frame;
     const t=ctx.currentTime;

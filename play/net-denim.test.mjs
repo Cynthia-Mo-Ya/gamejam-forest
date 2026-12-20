@@ -20,7 +20,7 @@ test('联机同步牛仔招式距离、白烟余时和熊受击反应字段',asy
   const host=createSim(structuredClone(layout)),client=createSim(structuredClone(layout));
   const a=createLanNet(host),b=createLanNet(client);
   try{
-    const ai=await a.connect({mode:'create',room:'DENIM',name:'房主',wsUrl:url});
+    const ai=await a.connect({mode:'create',serverWorld:false,room:'DENIM',name:'房主',wsUrl:url});
     const bi=await b.connect({room:'DENIM',name:'队友',wsUrl:url});
     Object.assign(client.state,{x:43,y:79,jeans:2,repelSkill:4,repelTime:.63,repelYaw:.9,
       clampReach:2.04,springReach:1.72,gasLeft:2.68});
@@ -61,7 +61,7 @@ test('碎心进度随快照和世界帧同步，断帧或重复旧包不会常�
   const heart=bear=>[bear.heartDamage,bear.heartStage,bear.heartTime];
   try{
     Object.assign(first,{heartDamage:1,heartStage:1,heartTime:.4});
-    await a.connect({...room,mode:'create',name:'房主'});
+    await a.connect({...room,mode:'create',serverWorld:false,name:'房主'});
     await b.connect({...room,name:'队友'});
     await waitFor(()=>other.heartDamage===1,'加入时的受击快照');
     assert.deepEqual(heart(other),[1,1,.4]);
@@ -116,7 +116,7 @@ test('成员在两次发包之间换工具实击只眩晕，屁股顶中才由�
   const bear=host.state.bears[0],remote=client.state.bears[0];
   try{
     Object.assign(bear,{x:145.93,y:72,yaw:Math.PI,visible:true,chasing:true,rest:4,cooldown:.9});
-    await a.connect({...room,mode:'create',name:'房主'});
+    await a.connect({...room,mode:'create',serverWorld:false,name:'房主'});
     const {playerId}=await b.connect({...room,name:'队友'});
     await waitFor(()=>remote.x===145.93,'熊的位置');
 

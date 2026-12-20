@@ -296,7 +296,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
       if(item)addSolid(item);
     }
   }
-  function spawnRemoteLog(spec){
+  function spawnRemoteLog(spec,tree=null){
     if(!world)init();
     const radius=spec.radius||.21;
     const log={
@@ -315,7 +315,8 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
     if(spec.kinematic)body.type=Body.KINEMATIC;
     terrain(body.position);
     world.addBody(body);
-    bodies.set(log,{body,tree:null,fall:null});
+    const fall=tree&&log.falling?(tree.fall={log,age:0,fade:0}):null;
+    bodies.set(log,{body,tree,fall});
     s.drops.push(log);
     sync(log,body);
     return log;
@@ -359,12 +360,13 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
   }
   function getLogBody(log){return bodies.get(log)?.body||null}
   function growTrees(dt){
-    if(!stumps.size||dt<=0)return;
+    if(s.serverWorld||!stumps.size||dt<=0)return;
     for(const [tree,stump] of stumps){
       tree.regrowIn-=dt;
       if(tree.regrowIn>0||tree.fall)continue;
       const item=obstacles(tree.x,tree.y).find(o=>o.tree===tree);
-      if(occupied(tree,item?.r??tree.wood.radius,s,bodies.keys())){
+      const radius=item?.r??tree.wood.radius;
+      if(s.regrowthBlocked?.(tree,radius)||occupied(tree,radius,s,bodies.keys())){
         tree.regrowIn=1;
         continue;
       }
@@ -756,7 +758,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
       sync(log,body);
       if(fall){
         fall.age+=count*step;
-        if(log.falling&&fall.age>.28){
+        if(log.falling&&!s.serverWorld&&fall.age>.28){
           // Test the actual contacts so an uphill trunk can land at an angle.
           const touching=world.contacts.some(pair=>(pair.bi===body||pair.bj===body)&&abs(pair.ni.y)>.4);
           if((touching&&(abs(log.axis.y)<.16||body.angularVelocity.length()<.9))||fall.age>2.4)log.falling=false;

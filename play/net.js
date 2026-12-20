@@ -1,4 +1,7 @@
-// 局域网实时联机同步客户端（房主权威 + 本地预测 + 团队共享金币）
+// LAN rooms use a server world when negotiated with the lobby.
+import {sameLog,packLog,packBear,validThrow,withinThrowReach} from './world-sync.js';
+import {onRug} from './casino.js';
+import {addMark} from './harvest.js';
 import {peerBody} from './collision.js';
 import {isRoomLighting} from './lighting-presets.js';
 import {maxHp,takeBearHit} from './health.js';
@@ -8,20 +11,6 @@ import {actionKey,createRoomClock,queuePose,renderPeer} from './player-sync.js';
 const STATE_INTERVAL = 0.05;   // 20 Hz 玩家状态同步
 const WORLD_INTERVAL = 0.066;  // 15 Hz 房主世界（原木 + 护林熊）同步
 const FULL_INTERVAL = 30; // Refresh absolute poses about every two seconds.
-
-// Compare against the last transmitted pose, so even very slow motion accumulates.
-function sameLog(log, prev) {
-  if (!prev || log.kind !== prev.kind || log.basePrice !== prev.basePrice ||
-      log.radius !== prev.radius || (log.multiplier ?? 1) !== prev.multiplier ||
-      !!log.falling !== prev.falling || !!log.inFlight !== prev.inFlight ||
-      (log.carrierId || null) !== prev.carrierId ||
-      Math.abs(log.x-prev.x) >= .0005 || Math.abs(log.y-prev.y) >= .0005 ||
-      Math.abs(log.height-prev.height) >= .0005 || !log.rotation) return false;
-  for (let i=0; i<4; i++) {
-    if (Math.abs(log.rotation[i]-prev.rotation[i]) >= .00005) return false;
-  }
-  return true;
-}
 
 const encoder = new TextEncoder();
 function byteLength(text) {
@@ -39,71 +28,7 @@ function lerpAngle(a, b, t) {
   return a + d * t;
 }
 
-function packLog(log) {
-  return {
-    netId: log.netId,
-    kind: log.kind,
-    basePrice: log.basePrice,
-    multiplier: log.multiplier ?? 1,
-    radius: log.radius,
-    x: +((log.x ?? 0).toFixed(3)),
-    y: +((log.y ?? 0).toFixed(3)),
-    height: +((log.height ?? 0).toFixed(3)),
-    rotation: log.rotation ? log.rotation.map(v => +v.toFixed(4)) : [0, 0, 0, 1],
-    falling: !!log.falling,
-    inFlight: !!log.inFlight,
-    carrierId: log.carrierId || null,
-  };
-}
-
-function packBear(b, hostId) {
-  return {
-    x: +((b.x ?? 0).toFixed(3)),
-    y: +((b.y ?? 0).toFixed(3)),
-    yaw: +((b.yaw ?? 0).toFixed(3)),
-    visible: !!b.visible,
-    chasing: !!b.chasing,
-    targetId: b.chasing ? b.targetId ?? hostId : null,
-    cargoChase: !!b.cargoChase,
-    walking: !!b.walking,
-    legs: +((b.legs ?? 0).toFixed(3)),
-    gait: +((b.gait ?? 0).toFixed(4)),
-    stride: +((b.stride ?? 0).toFixed(3)),
-    windup: +((b.windup ?? 0).toFixed(3)),
-    windupTotal: +((b.windupTotal ?? 0.75).toFixed(3)),
-    rise: +((b.rise ?? 0).toFixed(3)),
-    rush: +((b.rush ?? 0).toFixed(3)),
-    followThrough: +((b.followThrough ?? 0).toFixed(3)),
-    ram: +((b.ram ?? 0).toFixed(3)),
-    attack: b.attack || '',
-    rage: !!b.rage,
-    stun: +((b.stun ?? 0).toFixed(3)),
-    hit: +((b.hit ?? 0).toFixed(3)),
-    howl: +((b.howl ?? 0).toFixed(3)),
-    howlDuration: +((b.howlDuration ?? 0).toFixed(3)),
-    denimHit: b.denimHit || '',
-    logHitBy: b.denimHit === 'log' && b.denimTime > 0 ? b.logHitBy : undefined,
-    denimTime: +((b.denimTime ?? 0).toFixed(3)),
-    denimDuration: +((b.denimDuration ?? 0).toFixed(3)),
-    denimYaw: +((b.denimYaw ?? 0).toFixed(3)),
-    launchHeight: +((b.launchHeight ?? 0).toFixed(3)),
-    flight: b.flight || null,
-    gasFlee: +((b.gasFlee ?? 0).toFixed(3)),
-    resist: +((b.resist ?? 0).toFixed(3)),
-    hitFlee: +((b.hitFlee ?? 0).toFixed(3)),
-    retreat: !!b.retreat,
-    safeFlee: +((b.safeFlee ?? 0).toFixed(3)),
-    heartDamage: b.heartDamage ?? 0,
-    heartStage: b.heartStage ?? 0,
-    heartTime: +((b.heartTime ?? 0).toFixed(3)),
-    sprint: +((b.sprint ?? 0).toFixed(3)),
-    tool: b.tool || '',
-    toolAction: b.toolAction || '',
-    toolProgress: +((b.toolProgress ?? 0).toFixed(3)),
-  };
-}
-
-export function createLanNet(sim, onChange = () => {}) {
+export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   const s = sim.state;
   const physics = sim.physics;
   let ws = null;
@@ -111,13 +36,14 @@ export function createLanNet(sim, onChange = () => {}) {
   let playerId = null;
   let roomCode = '';
   let hostId = null;
-  let isHost = false;
+  let isHost = false, serverWorld = false;
+  const ownsWorld = () => isHost && !serverWorld;
   let lighting = 'base';
   let myName = '';
   let myColor = 0xffde34;
   let logSeq = 1;
   let spendSeq = 1;
-  let stateTimer = 0;
+  let stateTimer = 0, suspended = false;
   let worldTimer = 0;
   let clientHitCooldown = 0;
   let clock, nextProbe, lastAction;
@@ -127,6 +53,21 @@ export function createLanNet(sim, onChange = () => {}) {
   const peers = new Map();
   // 全局原木索引: netId -> log object
   const logsById = new Map();
+  // Only the owner's solver has their moving truck and betting table.
+  const attached = new Map();
+  function syncAttachments() {
+    for (const [log, until] of attached) {
+      if (log === s.carrying) { attached.delete(log); continue; }
+      if (!s.cargo.includes(log) && !s.drops.includes(log)) {
+        send({type:'log_lost',logId:log.netId});
+        attached.delete(log);
+        continue;
+      }
+      const local = s.cargo.includes(log) || onRug(sim.layout.nodes?.Z,log.x,log.y) || performance.now() < until;
+      send({type:'log_drop',logId:log.netId,...packLog(log),local});
+      if (!local) attached.delete(log);
+    }
+  }
   const localLogs = new Set(), sentLogs = new Map(), seen = new Set();
   const traffic = { sent: 0, received: 0, enabled: false };
   let serverDelta = false, lastFace, fullIn = 0;
@@ -196,7 +137,7 @@ export function createLanNet(sim, onChange = () => {}) {
 
   function getInfo() {
     return {
-      connected,
+      connected, serverWorld,
       playerId,
       room: roomCode,
       hostId,
@@ -267,7 +208,7 @@ export function createLanNet(sim, onChange = () => {}) {
       pitch: +((s.pitch || 0).toFixed(3)),
       air: +((s.air || 0).toFixed(3)),
       vertical: +s.vertical.toFixed(3),
-      speed, hp: s.hp,
+      speed, hp: s.hp, paused: suspended || !!s.mapPaused,
       defeat: s.defeat && !s.hp ? { id: s.defeat.id, elapsed: s.defeat.elapsed } : null,
       rescue: s.rescue,
       jumpVelocity: s.jumpVelocity, onBed: !!s.onBed, onRock: !!s.onRock,
@@ -293,7 +234,7 @@ export function createLanNet(sim, onChange = () => {}) {
       driving: !!s.driving,
       loaded: !!s.driving && hasTimber(s),
       running: !!s.running,
-      axe: s.axe,
+      axe: s.axe, pet: s.pet, deliveryChase: s.deliveryChase, deliveryPace: s.deliveryPace,
       jeans: s.jeans,
       swing: +((s.swing || 0).toFixed(3)),
       swingTool: s.swingTool ?? -1,
@@ -390,7 +331,7 @@ export function createLanNet(sim, onChange = () => {}) {
   }
 
   function leaveRoom() {
-    if (connected && !isHost) {
+    if (connected && !ownsWorld()) {
       adoptBears();
       // The last snapshot may be airborne. Let it fall locally once its
       // original authority is gone, without awarding a second impact.
@@ -405,9 +346,11 @@ export function createLanNet(sim, onChange = () => {}) {
   }
 
   function applyWorldSnapshot(msg) {
+    if (msg.bridge) Object.assign(s.treeBridge, msg.bridge);
     for (const item of msg.trees || []) {
       const tree = s.trees[item.index];
       if (!tree) continue;
+      if (item.marks) tree.marks = item.marks;
       if (item.cut) {
         physics.markTreeCut(tree);
       } else {
@@ -424,13 +367,14 @@ export function createLanNet(sim, onChange = () => {}) {
         physics.setLogPose(log, spec, true);
       }
     }
-    if (!isHost && Array.isArray(msg.bears)) msg.bears.forEach((b, i) => receiveBear(b, i, true));
+    if (!ownsWorld() && Array.isArray(msg.bears)) msg.bears.forEach((b, i) => receiveBear(b, i, true));
     if (typeof msg.coins === 'number') s.coins = msg.coins;
     if (typeof msg.bestOrder === 'number') s.bestOrder = Math.max(s.bestOrder, msg.bestOrder);
   }
 
   function applyWorldTick(msg) {
-    if (isHost) return;
+    if (ownsWorld()) return;
+    if (msg.bridge) Object.assign(s.treeBridge, msg.bridge);
     const delta = msg.type === 'world_delta';
     seen.clear();
     for (const spec of msg.logs || []) {
@@ -441,7 +385,7 @@ export function createLanNet(sim, onChange = () => {}) {
       // throw back underground before the host processes its release.
       if (log?.inFlight && spec.carrierId === playerId) continue;
       // 本地正扛着或已装在自己车斗里的原木，保留本地物理权威
-      if (log && (log === s.carrying || s.cargo.includes(log))) {
+      if (log && (log === s.carrying || s.cargo.includes(log) || attached.has(log))) {
         if (spec.multiplier != null) log.multiplier = spec.multiplier;
         continue;
       }
@@ -474,13 +418,6 @@ export function createLanNet(sim, onChange = () => {}) {
     return {playerId: msg.by, x: msg.fromX ?? peer.x, y: msg.fromY ?? peer?.y};
   }
 
-  function withinThrowReach(p, log) {
-    // The pickup can catch a tip 2.35 m away. During the initial lift the
-    // centre may still trail a retreating player when the hold threshold fires.
-    return Math.hypot(log.x - p.x, log.y - p.y) <= 5 &&
-      Math.abs(log.height - sim.ground(p.x, p.y) - p.air - 1.25) <= 2.5;
-  }
-
   function releaseRemoteLog(msg) {
     const log = logsById.get(msg.logId);
     if (!log || log === s.carrying || log.carrierId !== msg.by) return;
@@ -493,12 +430,8 @@ export function createLanNet(sim, onChange = () => {}) {
     // allowing for a lagging shoulder grip and the board's extra height.
     if (throwSpec) {
       const peer = peers.get(msg.by), p = peer?.target;
-      const {yaw, pitch, charge} = throwSpec;
       if (peer?.lastSeen == null || performance.now() - peer.lastSeen > 1000 ||
-          p.driving || p.passenger || p.defeat || p.reaction || p.rescue || p.rideHome || p.mapOpen || p.hp === 0 ||
-          ![p.x, p.y, p.air, yaw, pitch, charge].every(Number.isFinite) ||
-          charge < 0 || charge > 1 || pitch < -1.52 || pitch > .75 ||
-          !withinThrowReach(p, msg)) return;
+          !validThrow(p, msg, sim.ground)) return;
     }
     physics.setLogPose(log, {x, y, height, rotation, falling: false, carrierId: null}, false);
     // A pickup and release can occur between world ticks at the same pose.
@@ -520,14 +453,21 @@ export function createLanNet(sim, onChange = () => {}) {
         clock = createRoomClock(msg.serverTime, now);
         probeClock(now);
         connected = true;
+        suspended = false;
         stateTimer = worldTimer = speed = 0;
         playerId = msg.playerId;
         roomCode = msg.room;
         hostId = msg.hostId;
         isHost = !!msg.isHost;
         lighting = isRoomLighting(msg.lighting) ? msg.lighting : 'base';
+        serverWorld = msg.serverWorld === true;
+        if (serverWorld) {
+          physics.reset();
+          logsById.clear();
+          attached.clear();
+        }
         bearTargets.length = 0;
-        if (!isHost) for (const b of s.bears) b.heartDamage = b.heartStage = b.heartTime = 0;
+        if (!ownsWorld()) for (const b of s.bears) b.heartDamage = b.heartStage = b.heartTime = 0;
         myName = msg.name;
         myColor = msg.color;
         if (!s.characterFace) s.characterColor = myColor;
@@ -538,7 +478,7 @@ export function createLanNet(sim, onChange = () => {}) {
           if (p.id !== playerId) peers.set(p.id, createPeerEntry(p));
         }
         s.onTreeRegrow = tree => {
-          if (isHost) send({ type: 'tree_regrow', index: tree.index });
+          if (ownsWorld()) send({ type: 'tree_regrow', index: tree.index });
         };
         hooks.boardSlot = msg.boardSlot;
         sim.setNet(hooks);
@@ -566,7 +506,7 @@ export function createLanNet(sim, onChange = () => {}) {
         for (const log of logsById.values()) {
           if (log.carrierId === msg.playerId) {
             log.carrierId = null;
-            if (isHost) physics.setLogPose(log, { x: log.x, y: log.y, height: Math.max(1, log.height), rotation: log.rotation }, false);
+            if (ownsWorld()) physics.setLogPose(log, { x: log.x, y: log.y, height: Math.max(1, log.height), rotation: log.rotation }, false);
           }
         }
         if (p) sim.say(`${p.name} 离开了林场`, 2.2);
@@ -586,7 +526,7 @@ export function createLanNet(sim, onChange = () => {}) {
         const wasHost = isHost;
         isHost = hostId === playerId;
         for (const p of peers.values()) p.isHost = p.id === hostId;
-        if (!wasHost && isHost) {
+        if (!wasHost && ownsWorld()) {
           adoptBears();
           // 接管房主：将所有地面原木恢复动态物理
           for (const log of allLocalLogs()) {
@@ -603,7 +543,7 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'sync_request': {
-        if (isHost && msg.targetId) buildWorldSnapshot(msg.targetId);
+        if (ownsWorld() && msg.targetId) buildWorldSnapshot(msg.targetId);
         break;
       }
       case 'world_snapshot': {
@@ -673,7 +613,7 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'log_hit': {
-        if (!isHost && msg.by !== playerId && peers.has(msg.by) &&
+        if (!ownsWorld() && msg.by !== playerId && peers.has(msg.by) &&
             sim.receiveLogHit(msg.by, msg.yaw)) sendPose();
         break;
       }
@@ -689,13 +629,24 @@ export function createLanNet(sim, onChange = () => {}) {
         if (peer) sim.say('你救起了' + peer.name + '！');
         break;
       }
+      case 'tree_alarm':
+        sim.treeAlarm();
+        break;
+      case 'bear_vehicle':
+        if (serverWorld && s.driving && s.bears[msg.index]) {
+          s.strikeCargo(s.bears[msg.index],msg.kind);
+          if (msg.kind === 'ram') {s.truck.speed *= .57;s.ramShake = .5;}
+        }
+        break;
       case 'tree_hit': {
-        if (!isHost) return;
+        if (!ownsWorld()) return;
         const res = sim.applyRemoteTreeHit(msg.index, msg.damage, msg.mark, remoteSource(msg));
         if (res) {
+          onPeerTreeHit?.(s, res.tree, peers.get(msg.by), msg.pet);
           if (res.log) ensureLogId(res.log);
           send({
             type: 'tree_state',
+            by: msg.by, pet: msg.pet,
             index: res.tree.index,
             hits: res.tree.hits,
             cut: res.tree.cut,
@@ -706,38 +657,39 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'tree_state': {
-        if (isHost) return;
+        if (ownsWorld()) return;
         const tree = s.trees[msg.index];
         if (!tree) return;
-        if (msg.mark) {
-          const previous = tree.marks.findIndex(p => Math.hypot(p.x - msg.mark.x, p.y - msg.mark.y, p.z - msg.mark.z) < 0.055);
-          const prior = previous < 0 ? 0 : tree.marks.splice(previous, 1)[0].damage;
-          tree.marks.push({ ...msg.mark, damage: (msg.mark.damage || 1) + prior });
-          if (tree.marks.length > 12) tree.marks.shift();
-        }
+        const source = peers.get(msg.by);
+        const contact = source && !tree.cut && msg.hits > tree.hits;
+        if (msg.clearMarks) tree.marks.length = 0;
+        addMark(tree, msg.mark, msg.hits - tree.hits);
         tree.hits = msg.hits;
         if (msg.cut && !tree.cut) {
           physics.markTreeCut(tree);
         }
+        sim.treeHealth(tree, msg.by === playerId && !msg.pet);
+        if (contact) onPeerTreeHit?.(s, tree, source, msg.pet);
         if (msg.log && msg.log.netId && !logsById.has(msg.log.netId)) {
-          const log = physics.spawnRemoteLog({ ...msg.log, kinematic: true });
+          const log = physics.spawnRemoteLog({ ...msg.log, kinematic: true }, tree);
           logsById.set(msg.log.netId, log);
         }
         break;
       }
       case 'tree_regrow': {
-        if (isHost) return;
+        if (ownsWorld()) return;
         const tree = s.trees[msg.index];
         if (tree) physics.regrowTree(tree);
         break;
       }
       case 'snap_trees': {
-        if (!isHost) return;
+        if (!ownsWorld()) return;
         const felled = sim.applyRemoteSnap(msg.indices || [], remoteSource(msg));
         for (const { tree, log } of felled) {
+          onPeerTreeHit?.(s, tree, peers.get(msg.by), false);
           ensureLogId(log);
           send({
-            type: 'tree_state',
+            type: 'tree_state', by: msg.by,
             index: tree.index,
             hits: tree.hits,
             cut: true,
@@ -748,13 +700,22 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'log_pick': {
-        if (!isHost) return;
+        if (!ownsWorld()) return;
         const log = logsById.get(msg.logId);
         if (!log || log.inFlight) return;
         if (log === s.carrying || (log.carrierId && log.carrierId !== msg.by)) return;
         log.carrierId = msg.by;
         physics.setLogPose(log, { x: log.x, y: log.y, height: -50, rotation: log.rotation }, true);
         send({ type: 'log_claimed', logId: msg.logId, carrierId: msg.by });
+        break;
+      }
+      case 'log_denied': {
+        const log = logsById.get(msg.log.netId);
+        if (!log) break;
+        attached.delete(log);
+        if (s.carrying === log) physics.release();
+        physics.setLogPose(log, msg.log, true);
+        sim.say('这根木头暂时无法抬起');
         break;
       }
       case 'log_claimed': {
@@ -767,13 +728,14 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'log_drop': {
-        if (isHost) releaseRemoteLog(msg);
+        if (ownsWorld()) releaseRemoteLog(msg);
         break;
       }
       case 'log_sold': {
         for (const id of msg.logIds || []) {
           const log = logsById.get(id);
           if (log) {
+            attached.delete(log);
             physics.removeLog(log);
             logsById.delete(id);
           }
@@ -781,7 +743,7 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'bear_repel': {
-        if (!isHost) return;
+        if (!ownsWorld()) return;
         if (msg.mode === 0) {
           // 工具的朝向、装备和距离统一取接触帧，不能用滞后的插值姿态。
           const peer = peers.get(msg.by);
@@ -802,6 +764,7 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'team_coins': {
+        if (msg.dev) sim.say(msg.byName + ' 将团队金币设为 ' + msg.coins);
         if (typeof msg.coins === 'number') s.coins = msg.coins;
         if (typeof msg.bestOrder === 'number') s.bestOrder = Math.max(s.bestOrder, msg.bestOrder);
         if (msg.byId && msg.byId !== playerId && msg.delta) {
@@ -826,7 +789,8 @@ export function createLanNet(sim, onChange = () => {}) {
     peers,
     get playerId() { return playerId; },
     get isHost() { return connected && isHost; },
-    get isClient() { return connected && !isHost; },
+    get isClient() { return connected && !ownsWorld(); },
+    get serverWorld() { return serverWorld; },
     sendState: sendPose,
     requestPassenger(driverId, reset = false) {
       sendPose();
@@ -842,13 +806,14 @@ export function createLanNet(sim, onChange = () => {}) {
       send({ type: 'player_hit', targetId, action });
     },
     nextLogId,
-    onTreeHit(index, damage, mark) {
-      send({ type: 'tree_hit', index, damage, mark, fromX: s.x, fromY: s.y });
+    onTreeHit(index, damage, mark, pet, loud) {
+      if (serverWorld) sendPose();
+      send({ type: 'tree_hit', index, damage, mark, pet, loud, fromX: s.x, fromY: s.y });
     },
     onHostTreeState(tree, mark, log) {
       if (log) ensureLogId(log);
       send({
-        type: 'tree_state',
+        type: 'tree_state', by: playerId,
         index: tree.index,
         hits: tree.hits,
         cut: tree.cut,
@@ -857,22 +822,28 @@ export function createLanNet(sim, onChange = () => {}) {
       });
     },
     onSnapTrees(indices) {
+      if (serverWorld) sendPose();
       send({ type: 'snap_trees', indices, fromX: s.x, fromY: s.y });
     },
     onLogPick(log) {
+      if (serverWorld) sendPose();
       const id = ensureLogId(log);
+      attached.delete(log);
       log.carrierId = playerId;
       send({ type: 'log_pick', logId: id });
     },
     onLogDrop(log, throwSpec) {
       const id = ensureLogId(log);
       log.carrierId = null;
-      if (isHost) sentLogs.delete(id);
+      if (ownsWorld()) sentLogs.delete(id);
       // A grip snagged far behind the player can still be released normally.
-      if (throwSpec && !isHost && !withinThrowReach(s, log)) throwSpec = undefined;
+      if (throwSpec && !ownsWorld() && !withinThrowReach(s, log, sim.ground)) throwSpec = undefined;
       if (throwSpec) sendPose();
+      const local = serverWorld && !throwSpec && (onRug(sim.layout.nodes?.Z,log.x,log.y) ||
+        !!s.truck && Math.hypot(log.x-s.truck.x,log.y-s.truck.y)<9);
+      if (local) attached.set(log, performance.now()+2000);
       send({
-        type: 'log_drop',
+        type: 'log_drop', local,
         logId: id,
         throwSpec,
         x: log.x,
@@ -882,10 +853,11 @@ export function createLanNet(sim, onChange = () => {}) {
       });
     },
     onLogHit(targetId, throwerId, yaw) {
-      if (isHost) send({ type: 'log_hit', targetId, throwerId, yaw });
+      if (ownsWorld()) send({ type: 'log_hit', targetId, throwerId, yaw });
     },
     onSell(logs, paid, baseValue) {
       const logIds = logs.map(l => l.netId).filter(Boolean);
+      for (const log of logs) attached.delete(log);
       for (const id of logIds) logsById.delete(id);
       send({
         type: 'coins_add',
@@ -904,7 +876,7 @@ export function createLanNet(sim, onChange = () => {}) {
       });
     },
     onBearRepel(bearIndex, mode) {
-      if (mode === 0) {
+      if (serverWorld || mode === 0) {
         sendPose();
         send({ type: 'bear_repel', bearIndex, mode });
         return;
@@ -989,7 +961,7 @@ export function createLanNet(sim, onChange = () => {}) {
           if (dist < nearestDanger) nearestDanger = dist;
           if (dist < 8) maxWindup = Math.max(maxWindup, b.windup || 0, b.rise || 0);
           // 成员本地受击判定：熊近身攻击且玩家未闪避/无敌
-          if (hit && Math.hypot(target.x - s.x, target.y - s.y) < 3.1 &&
+          if (!s.devInvincible && hit && Math.hypot(target.x - s.x, target.y - s.y) < 3.1 &&
               !s.defeat && !s.invulnerable && !s.passenger && !s.dodge && clientHitCooldown <= 0 && !s.driving && !s.rideHome) {
             clientHitCooldown = 1.6;
             takeBearHit(s, target);
@@ -1007,7 +979,7 @@ export function createLanNet(sim, onChange = () => {}) {
     },
   };
 
-  function connect({ mode = 'join', room, name, wsUrl }) {
+  function connect({ mode = 'join', room, name, wsUrl, serverWorld = true }) {
     disconnect();
     return new Promise((resolve, reject) => {
       const url = wsUrl || `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`;
@@ -1016,7 +988,7 @@ export function createLanNet(sim, onChange = () => {}) {
       let settled = false;
 
       socket.addEventListener('open', () => {
-        if (socket === ws) send({ type: 'join', mode, room, name, deltaSync: true });
+        if (socket === ws) send({ type: 'join', mode, room, name, serverWorld, deltaSync: true });
       });
 
       socket.addEventListener('message', ev => {
@@ -1072,8 +1044,9 @@ export function createLanNet(sim, onChange = () => {}) {
     emitChange();
   }
 
-  function tick(dt) {
+  function tick(dt, paused = false) {
     if (!connected) return;
+    suspended = paused;
     const now = performance.now();
     if (now >= nextProbe) probeClock(now);
     const roomTime = clock.now(now);
@@ -1093,8 +1066,9 @@ export function createLanNet(sim, onChange = () => {}) {
     const due = stateTimer >= STATE_INTERVAL;
     if (due) stateTimer %= STATE_INTERVAL;
     if (due || actionKey(s) !== lastAction) sendPose();
+    if (serverWorld && due && attached.size) syncAttachments();
 
-    if (isHost && peers.size > 0) {
+    if (ownsWorld() && peers.size > 0) {
       worldTimer += dt;
       if (worldTimer >= WORLD_INTERVAL) {
         worldTimer %= WORLD_INTERVAL;
@@ -1112,6 +1086,9 @@ export function createLanNet(sim, onChange = () => {}) {
   return {
     connect,
     disconnect,
+    devChange(action, value, index) {
+      if (connected && serverWorld) send({type:'dev_change', action, value, index});
+    },
     tick,
     traffic,
     peers,

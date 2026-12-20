@@ -33,7 +33,7 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
 
   try {
     // 1. 房主 A 创建房间，成员 B 加入房间
-    const infoA = await netA.connect({ mode: 'create', room: 'LAN99', name: '房主甲', wsUrl });
+    const infoA = await netA.connect({ mode: 'create', serverWorld: false, room: 'LAN99', name: '房主甲', wsUrl });
     assert.equal(infoA.isHost, true);
     assert.equal(infoA.room, 'LAN99');
 
@@ -142,7 +142,7 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
   }
 });
 
-async function roomFixture(t, bears = []) {
+async function roomFixture(t, bears = [], serverWorld = true) {
   const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true });
   const clients = [];
   t.after(async () => {
@@ -154,7 +154,7 @@ async function roomFixture(t, bears = []) {
     Object.assign(sim.state, pose);
     const net = createLanNet(sim);
     clients.push(net);
-    const { playerId } = await net.connect({ mode: clients.length === 1 ? 'create' : 'join', room: 'FOREST', name: '豆豆' + clients.length, wsUrl: `ws://127.0.0.1:${srv.port}/ws` });
+    const { playerId } = await net.connect({ serverWorld, mode: clients.length === 1 ? 'create' : 'join', room: 'FOREST', name: '豆豆' + clients.length, wsUrl: `ws://127.0.0.1:${srv.port}/ws` });
     return { ...sim, net, playerId };
   };
 }
@@ -210,7 +210,7 @@ test('服务器拒绝非房主直接改光照和房主发送的非法预设', as
 });
 
 test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢复操作', async t => {
-  const join = await roomFixture(t, layout.bears);
+  const join = await roomFixture(t, layout.bears, false);
   const host = await join();
   const received = [];
   const client = await join({}, (name, damage) => {
@@ -629,7 +629,7 @@ test('动作起止立即发送，连拳、滑板花式、持续锯切与倒地�
 });
 
 test('静止原木省略增量，移动、倍率、移除和定期全量校正仍可同步', async t => {
-  const join = await roomFixture(t);
+  const join = await roomFixture(t, [], false);
   const a = await join({characterFace:{eyes:3}});
   const b = await join();
   await waitFor(()=>a.net.peers.size===1);
@@ -686,7 +686,7 @@ test('旧客户端加入时房主使用完整原木列表，离开后自动恢�
   const client=createLanNet(createSim({...layout,bears:[]}));
   let legacy;
   t.after(async()=>{legacy?.close();client.disconnect();host.disconnect();await srv.close()});
-  await host.connect({wsUrl,mode:'create',room:'FOREST',name:'房主'});
+  await host.connect({wsUrl,mode:'create',serverWorld:false,room:'FOREST',name:'房主'});
   await client.connect({wsUrl,room:'FOREST',name:'队友'});
   await waitFor(()=>host.peers.size===1);
   sim.physics.spawnRemoteLog({netId:'old',x:38,y:87,height:1,kinematic:true});

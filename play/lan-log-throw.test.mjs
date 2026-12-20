@@ -26,7 +26,7 @@ async function room(t,bears=[]){
     const sim=createSim({...layout,trees:[],bears});
     Object.assign(sim.state,{x,y,yaw:0,pitch:-.07});
     const net=createLanNet(sim);
-    const {playerId}=await net.connect({mode:clients.length?'join':'create',room:'WOOD',
+    const {playerId}=await net.connect({serverWorld:false,mode:clients.length?'join':'create',room:'WOOD',
       wsUrl,name:'豆豆'+clients.length});
     const client={...sim,net,playerId};
     clients.push(client);

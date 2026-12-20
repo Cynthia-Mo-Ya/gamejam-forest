@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import http from 'node:http';
+import {createRoomWorld} from './room-world.mjs';
 import {staticFiles} from './static-files.mjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -252,8 +253,10 @@ export function startLanServer({
     if (client.driver) setPassenger(client, null);
     if (client.rider) setPassenger(client.rider, null);
     room.players.delete(client.id);
+    room.world?.leave(client);
     client.room = null;
     if (room.players.size === 0) {
+      room.world?.dispose();
       rooms.delete(room.code.toUpperCase());
       return;
     }
@@ -299,12 +302,16 @@ export function startLanServer({
           colorCursor: 0,
           createdAt: Date.now(),
         };
+        if (msg.serverWorld === true) {
+          room.world = createRoomWorld(room.players, packet => broadcast(room, packet));
+        }
         rooms.set(key, room);
       } else if (!legacy && msg.mode !== 'join') {
         return fail('请刷新页面后重新进入多人游戏。');
       } else if (!room) {
         return fail('房间已关闭，请重新选择。');
       }
+      if (room.world && !msg.serverWorld) return fail('请刷新游戏页面后加入服务器房间。');
       client.room = room;
       client.deltaSync = msg.deltaSync === true;
       // Keep parking independent of host migration, colours and connection IDs.
@@ -335,6 +342,7 @@ export function startLanServer({
       client.send({
         type: 'welcome',
         deltaSync: true,
+        serverWorld: !!room.world,
         serverTime: performance.now(),
         playerId: client.id,
         boardSlot: client.boardSlot,
@@ -361,7 +369,8 @@ export function startLanServer({
         },
       }, client.id);
 
-      if (client.id !== room.hostId) {
+      if (room.world) room.world.snapshot(client);
+      else if (client.id !== room.hostId) {
         const hostClient = room.players.get(room.hostId);
         hostClient?.send({ type: 'sync_request', targetId: client.id });
       }
@@ -370,15 +379,28 @@ export function startLanServer({
 
     const room = client.room;
     if (!room) return;
-    const isHost = room.hostId === client.id;
+    if (room.world && room.world.handle(client, msg)) return;
+    const isHost = !room.world && room.hostId === client.id;
     const hostClient = room.players.get(room.hostId);
 
     switch (msg.type) {
       case 'lighting_change': {
-        if (!isHost || !isRoomLighting(msg.lighting) || msg.lighting === room.lighting) return;
+        if (room.hostId !== client.id || !isRoomLighting(msg.lighting) || msg.lighting === room.lighting) return;
         room.lighting = msg.lighting;
         // Echo the accepted setting to the host as well as the other players.
         broadcast(room, { type: 'lighting_change', lighting: room.lighting });
+        break;
+      }
+      case 'dev_change': {
+        if (!development || !room.world) return;
+        if (msg.action === 'coins' && Number.isInteger(msg.value) && msg.value >= 0 && msg.value <= 999999) {
+          room.coins = msg.value;
+          broadcast(room, { type: 'team_coins', coins: room.coins, byName: client.name, dev: true });
+        } else if (msg.action === 'tree') {
+          room.world.setHealth(msg.index, msg.value);
+        } else if (msg.action === 'cooldown') {
+          client.snapReady = 0;
+        }
         break;
       }
       case 'clock': {
@@ -581,13 +603,15 @@ export function startLanServer({
         break;
       }
       case 'coins_add': {
-        const delta = Math.max(0, Math.floor(Number(msg.delta) || 0));
-        const baseValue = Math.max(0, Math.floor(Number(msg.baseValue) || 0));
+        const {delta,baseValue} = room.world
+          ? room.world.sell(client, Array.isArray(msg.logIds) ? msg.logIds : [])
+          : {delta: Math.max(0, Math.floor(Number(msg.delta) || 0)),
+             baseValue: Math.max(0, Math.floor(Number(msg.baseValue) || 0))};
         if (delta > 0) {
           room.coins += delta;
           if (baseValue > room.bestOrder) room.bestOrder = baseValue;
         }
-        if (Array.isArray(msg.logIds) && msg.logIds.length && !isHost) {
+        if (!room.world && Array.isArray(msg.logIds) && msg.logIds.length && !isHost) {
           hostClient?.send({ type: 'log_sold', logIds: msg.logIds, by: client.id });
         } else if (Array.isArray(msg.logIds) && msg.logIds.length && isHost) {
           broadcast(room, { type: 'log_sold', logIds: msg.logIds, by: client.id }, client.id);
@@ -708,6 +732,12 @@ export function startLanServer({
     socket.on('error', cleanup);
   });
 
+  const worldTimer = setInterval(() => {
+    const now = performance.now();
+    for (const room of rooms.values()) room.world?.advance(now);
+  }, 1000 / 60);
+  worldTimer.unref();
+
   const heartbeat = setInterval(() => {
     for (const client of [...clients]) {
       if (!client.alive) {
@@ -733,6 +763,7 @@ export function startLanServer({
         port: actualPort,
         lanIps,
         close: () => new Promise(done => {
+          clearInterval(worldTimer);
           clearInterval(heartbeat);
           for (const c of clients) c.close(1001);
           server.close(() => done());
@@ -753,7 +784,7 @@ function printLobby(port, lanIps, running = false) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const port = Number(args.find(arg=>arg !== '--raw') || process.env.PORT || 8173);
-  startLanServer({ port, clientDir: args.includes('--raw') ? null : undefined }).catch(async err => {
+  startLanServer({ port, development: args.includes('--raw'), clientDir: args.includes('--raw') ? null : undefined }).catch(async err => {
     if (err.code === 'EADDRINUSE') {
       // Reuse an active lobby instead of splitting players across two servers.
       try {

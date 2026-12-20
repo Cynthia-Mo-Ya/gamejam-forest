@@ -134,7 +134,7 @@ export function staticFiles(directory,{clientDir=null,development=false}={}) {
       const local = html && development && req.socket.remoteAddress === req.socket.localAddress;
       const build = html && clientDir && await currentBuild(root, clientDir);
       const zip = stat.size > 700 && compressible.test(file) && acceptsGzip(req.headers['accept-encoding']);
-      const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${build?.entry || 'src'}-${+local}-${+zip}"`;
+      const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${build?.entry || 'src'}-${+development}-${+local}-${+zip}"`;
       const headers = {
         'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
@@ -150,6 +150,7 @@ export function staticFiles(directory,{clientDir=null,development=false}={}) {
         const data = await fs.readFile(file);
         if (!html) return data;
         let page = data.toString('utf8');
+        if (development) page = page.replace('<html ', '<html data-dev-tools ');
         if (local) page = page.replace('<html ', '<html data-development ');
         if (build) {
           const links = build.preload.map(asset=>

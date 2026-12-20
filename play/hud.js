@@ -438,6 +438,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       stopInput();
       releaseMouse();
     },
+    get canDebug(){return live&&!photo.active&&!welcome.open&&!reading&&ride.hidden},
     get paused(){return manual.open||welcome.open},
     get resetPending(){return !!pending.reset},
     read() {

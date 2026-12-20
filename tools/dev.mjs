@@ -43,7 +43,7 @@ export async function startDevServer(options={}){
   }
   try{
     await rebuild();
-    const server=await startLanServer({...options,clientDir:null,serveBuild});
+    const server=await startLanServer({development:true,...options,clientDir:null,serveBuild});
     return {...server,close:async()=>{await server.close();await bundle.dispose()}};
   }catch(error){
     await bundle.dispose();

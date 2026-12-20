@@ -64,7 +64,9 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     appliedLighting=info.lighting;
     lighting.value=String(appliedLighting);
     draw.selectLighting(appliedLighting);
-  }):{connected:false};
+  },audio.peerTreeHit):{connected:false};
+  const devTools=typeof __DEV_EDITOR__==='undefined'&&document.documentElement.hasAttribute('data-dev-tools')&&!draft
+    ? (await import('./dev-tools.js')).installDevTools(sim,net,hud) : null;
   lighting.onchange=()=>{
     const value=lighting.value==='base'?'base':Number(lighting.value);
     if(net.connected){
@@ -149,8 +151,9 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   function animate(now){
     let dt=Math.max(0,Math.min(.1,(now-last)/1000));
     last=now;
-    if(hud.paused!==paused){
-      paused=hud.paused;
+    const suspended=hud.paused||!!devTools?.open;
+    if(suspended!==paused){
+      paused=suspended;
       audio.manual(paused,hud.resetPending);
       resetClock();
       dt=0;
@@ -174,7 +177,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       resetView=false;
       hud.update(s,draw.heading);
       display.frame(now,simMs,draw.monitor?performance.now()-before:0);
-    }else if(net.connected)net.tick(dt);
+    }else if(net.connected)net.tick(dt,true);
     requestAnimationFrame(animate);
   }
   const cover=()=>draw(0,{},0,'cover');

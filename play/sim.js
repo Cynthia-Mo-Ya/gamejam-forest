@@ -1,6 +1,6 @@
 import {orbit,face,stopTurning} from './orbit.js';
 import {maxHp,stepRecovery} from './health.js';
-import {timber,equipped,nextHit,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
+import {timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
 import {throwDelay,throwSpec} from './log-throw.js';
 import {createPetWork} from './pet-work.js';
@@ -131,6 +131,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(state.passenger)setPassenger(null);
     state.seatPending=false;
     state.playerId=hooks?.playerId??null;
+    state.serverWorld=!!hooks?.serverWorld;
     net=hooks;
     state.remotePeers=net?.peers??null;
     state.playerSlot=net?.boardSlot??0;
@@ -144,7 +145,9 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(net&&!state.skating)parkBoard();
   }
 
+  let healthTree=null;
   const say = (text, seconds = 2.2, hitNote = false) => {
+    healthTree=null;
     state.learnedMove=0;
     state.toast=text;
     state.hitNote=hitNote;
@@ -180,12 +183,14 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.onBed=state.onRock=false;state.wading=state.air=0;
     delivery.reset();
     petWork.reset();
-    pursuit.reset();
+    if(!net?.serverWorld)pursuit.reset();
   }
   const homeReset = (why = "被护林熊抓住，回到木屋复活") => {
     state.tutorial=false;
     clearActivity();
+    const dropped=state.carrying;
     physics.release();
+    if(dropped)net?.onLogDrop?.(dropped);
     Object.assign(state,home,{hp:maxHp,regenWait:null,dodgeReady:0,denimReady:0});
     placeAtHome();
     views.walk=!!state.skateboard;views.drive=true;views.shop=false;state.thirdPerson=views.walk;
@@ -289,6 +294,12 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.stroke=profile?{tool,hit,treeIndex:state.swingTree,landed:false,...profile}:null;
     if(profile)cue('toolWindup',tool);
   };
+  function treeHealth(tree,local=false){
+    if(state.tutorial||(!local&&(!state.toast||healthTree!==tree)))return;
+    if(tree.cut)return say(tree.wood.name+"倒下了 · 靠近原木按右键抬起");
+    say(tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp+(state.noise>=yellowLine?" · 停手能降噪":""));
+    healthTree=tree;
+  }
   function applyHit(tree,hit,petDamage){
     if(tree.cut)return;
     if(!petDamage)state.swingTree=tree.index;
@@ -297,40 +308,25 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     // make it flicker off while the player is still chopping.
     if(!petDamage&&damage>0)state.chopNoiseActive=true;
     const mark=hit?{x:hit.x,y:hit.y,z:hit.z,damage}:null;
-    if(net?.isClient){
-      state.contactId++;
-      if(mark){
-        const previous=tree.marks.findIndex(p=>Math.hypot(p.x-mark.x,p.y-mark.y,p.z-mark.z)<.055);
-        const prior=previous<0?0:tree.marks.splice(previous,1)[0].damage;
-        tree.marks.push({...mark,damage:damage+prior});
-        if(tree.marks.length>12)tree.marks.shift();
-      }
-      cue("chop",{tool:petDamage?0:state.axe,last:tree.hits+damage>=tree.wood.hp,kind:tree.kind});
-      state.quiet=0;
-      state.noise=next.level;
-      net.onTreeHit?.(tree.index,damage,mark);
-      const rem=Math.max(0,tree.wood.hp-(tree.hits+damage));
-      if(rem>0&&!petDamage&&!state.tutorial)say(tree.wood.name+" · 耐久 "+rem+"/"+tree.wood.hp+(state.noise>=yellowLine?" · 停手能降噪":""));
-      return;
-    }
     state.contactId++;
-    if(hit){
-      const {x,y,z}=hit;
-      const previous=tree.marks.findIndex(p=>Math.hypot(p.x-x,p.y-y,p.z-z)<.055);
-      const prior=previous<0?0:tree.marks.splice(previous,1)[0].damage;
-      tree.marks.push({x,y,z,damage:damage+prior});
-      if(tree.marks.length>12)tree.marks.shift();
-    }
-    tree.hits+=damage;
-    cue("chop",{tool:petDamage?0:state.axe,last:tree.hits===tree.wood.hp,kind:tree.kind});
-    // A pause allows quiet harvesting. Rapid strikes and valuable timber
-    // bring the warning forward, even with a one-hit tool.
+    cue("chop",{tool:petDamage?0:state.axe,last:next.hits===tree.wood.hp,kind:tree.kind});
     state.quiet=0;
     state.noise=next.level;
-    let warning=false;
     if(state.noise>=yellowLine)noiseLimit??=alarmThreshold(random);
-    const close=pursuit.nearby(tree);
     const loud=noiseLimit!==null&&state.noise>=noiseLimit;
+    if(net?.isClient){
+      // Display the confirmed total, including strikes made by other players
+      // while this one was in flight. The echo also paints the mark once.
+      net.onTreeHit?.(tree.index,damage,mark,!!petDamage,loud);
+      if(!net.serverWorld&&!petDamage)treeHealth(tree,true);
+      return;
+    }
+    addMark(tree,mark,damage);
+    tree.hits=next.hits;
+    // A pause allows quiet harvesting. Rapid strikes and valuable timber
+    // bring the warning forward, even with a one-hit tool.
+    let warning=false;
+    const close=pursuit.nearby(tree);
     if((close||loud)&&(state.lastAlertTree!==tree.index||!state.chase)){
       state.lastAlertTree=tree.index;
       warning=pursuit.alarm(false,tree,{nearby:close});
@@ -342,13 +338,22 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     }
     if(tree.hits<tree.wood.hp){
       net?.onHostTreeState?.(tree,mark,null);
-      if(!warning&&!petDamage&&!state.tutorial)say(tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp+(state.noise>=yellowLine?" · 停手能降噪":""));
+      if(!warning&&!petDamage)treeHealth(tree,true);
       return;
     }
     const log=physics.fell(tree,{netId:net?.nextLogId?.()});
     net?.onHostTreeState?.(tree,mark,log);
     if(!warning&&!state.tutorial)say(tree.wood.name+"倒下了 · 靠近原木按右键抬起");
   };
+  function treeAlarm(){
+    state.stopCut=true;queuedTap=null;
+    stopSaw();
+    state.alarm=1.3;
+    if(state.tutorial&&!learned.has("alarm")){learned.add("alarm");state.firstAlarm=2.5}
+    const b=bears.find(b=>b.chasing)??bears[0];
+    if(b)cue('alert',{kind:b.kind,id:b.id,distance:d2(state,b),pan:0,driving:false});
+    say("伐木警报！护林熊正在赶来");
+  }
   function strikeTree(tree,hit){
     state.approach=null;
     if(hit&&!canStrikeTree(tree,hit.point)){
@@ -1319,7 +1324,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.toolIdle=usingTool?0:Math.min(3,state.toolIdle+dt);
     lastTool=state.axe;
     state.ramShake=Math.max(0,(state.ramShake||0)-dt);
-    stepTreeBridge(layout,state,dt,say,cue);
+    if(!net?.serverWorld)stepTreeBridge(layout,state,dt,say,cue);
     const beforeX=state.driving?state.truck.x:state.x,beforeY=state.driving?state.truck.y:state.y;
     // A pickup press never becomes a throw. A lost grip, pause or new
     // piece of wood invalidates the original press before it can fire.
@@ -1619,13 +1624,9 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   function applyRemoteTreeHit(index,damage,mark,from){
     const tree=trees[index];
     if(!tree||tree.cut)return null;
-    if(mark){
-      const previous=tree.marks.findIndex(p=>Math.hypot(p.x-mark.x,p.y-mark.y,p.z-mark.z)<.055);
-      const prior=previous<0?0:tree.marks.splice(previous,1)[0].damage;
-      tree.marks.push({...mark,damage:damage+prior});
-      if(tree.marks.length>12)tree.marks.shift();
-    }
-    tree.hits=Math.min(tree.wood.hp,tree.hits+Math.max(1,damage||1));
+    const actual=Math.min(tree.wood.hp-tree.hits,Math.max(1,damage||1));
+    addMark(tree,mark,actual);
+    tree.hits+=actual;
     if(from?.playerId&&pursuit.nearby(tree,from)){
       pursuit.alarm(false,tree,{nearby:true,targetId:from.playerId});
     }
@@ -1633,6 +1634,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(tree.hits>=tree.wood.hp){
       log=physics.fell(tree,{netId:net?.nextLogId?.(),from});
     }
+    treeHealth(tree);
     return {tree,log};
   }
   function applyRemoteSnap(indices,from){
@@ -1668,6 +1670,6 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   updateTarget();
   return { layout,state, step, physics, setNet, setPassenger, syncPassenger, say, homeReset,caught,revive,receivePlayerHit,
-    applyRemoteTreeHit, applyRemoteSnap, applyRemoteBearRepel, receiveLogHit, confirmLogHit,
+    applyRemoteTreeHit, applyRemoteSnap, applyRemoteBearRepel, receiveLogHit, confirmLogHit, treeHealth, treeAlarm, pursuit,
     resetTimber(){petWork.reset();physics.reset();Object.assign(state.roulette,newTable());state.trick=null;state.skateSpeed=state.carve=0;cancelStroke();state.lockedTree=-1;state.aimPoint=null}, canWalk, ground: (x, y) => surface(x, y).height, surface };
 }
