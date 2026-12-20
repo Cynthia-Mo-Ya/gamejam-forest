@@ -28,20 +28,9 @@
   text-shadow:none;filter:drop-shadow(0 3px 1px #5034168a) drop-shadow(0 4px 8px #21160840);
   pointer-events:none;z-index:1;
 }
-/* Keep a free lane for the top edge of the tutorial at narrow widths. */
-@media (min-width:1050px) and (max-width:1280px) and (pointer:fine){
-  .rg-guide{left:max(50%,570px)}
-}
-@media (min-width:726px) and (max-width:1049px) and (pointer:fine){
-  .rg-hud:has(.rg-guide:not([hidden])) .rg-top kbd{display:none}
-  .rg-guide{left:max(50%,437px)}
-}
-@media (pointer:coarse){
-  .rg-guide{left:max(50%,406px)}
-}
-@media (max-width:725px){
-  .rg-hud:has(.rg-guide:not([hidden])) .rg-top{top:calc(env(safe-area-inset-top,0px) + 94px)}
-  .rg-guide{left:50%}
+/* Keep both corners anchored when the guide needs a second row. */
+@media(max-width:725px){
+  .rg-guide{top:calc(env(safe-area-inset-top,0px) + 55px)}
 }
 .rg-badge{width:58px;filter:drop-shadow(0 2px 0 #593a2224)}
 .rg-step{flex:1}

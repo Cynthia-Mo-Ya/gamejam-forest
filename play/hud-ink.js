@@ -35,9 +35,16 @@ export function installHudInk(root){
       stroke="#71372e" stroke-width="8"/>
     <path d="M26 28 Q17 39 23 54 M34 64 Q47 66 54 52 M46 20 Q56 23 58 37 M67 40 Q65 58 75 62 M95 34 L94 55 M120 22 L117 46 M110 33 L128 35"
       stroke="#904839" stroke-width="2.4" opacity=".8"/>`);
-  paint('coin',26,26,`<path d="M12 3 Q23 1 24 12 Q24 23 13 24 Q2 23 2 13 Q2 4 14 3Z" fill="#f5b63d" stroke="#82471c" stroke-width="1.8"/>
-    <path d="M15 6 Q6 5 6 14 Q6 20 13 20 Q21 20 20 11 Q19 6 15 6 M11 10 L16 10 15 15 10 16Z" stroke="#935322" stroke-width="2"/>
-    <path d="M5 10 L9 6 M17 19 L20 16" stroke="white" stroke-width="1.6"/>`);
+  paint('coin',80,80,`
+    <path d="M4 5 75 3 77 76 5 74 3 6 8 4" fill="#fff9e5" stroke="#211812" stroke-width="4"/>
+    <path d="M38 10C78 7 83 69 42 71S-2 14 38 10Z" fill="#da8c20" stroke="#7e4617" stroke-width="2.5"/>
+    <path d="M37 11C73 7 79 63 42 66S0 16 37 11Z" fill="#ffca4e" stroke="#ffe69b" stroke-width="2"/>
+    <g stroke="#a35d14" stroke-width="2.8" fill="#ffc850">
+      <path d="M27 37Q12 27 21 46L30 51M53 37Q68 28 59 46L50 51M30 51 26 58 36 55M49 50 53 57 43 55"/>
+      <path d="M28 37C25 11 52 11 53 36S27 62 28 37Z" fill="#ffde79"/>
+      <path d="M35 27V30M45 26V29M33 35Q39 41 47 34" fill="none"/>
+    </g>
+    <path stroke="#fff6bf" stroke-width="3" d="M17 29Q20 20 30 17M52 61 58 57"/>`);
   // The player's persistent health display is separate from the bear hit.
   for(let hp=0;hp<=3;hp++){
     const hearts=[-6,5,-3].map((tilt,i)=>`<g transform="translate(${12+24*i} 12) rotate(${tilt})">
