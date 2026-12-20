@@ -52,8 +52,11 @@ export async function openGame(browser,url,{mobile=false,quality='high',init,dpr
   },quality);
   if(init)for(const script of [init].flat())await page.addInitScript(script);
   const clean=async()=>{
+    // A queued frame may report an exception while Playwright reads the DOM.
+    const warning=page.locator('.rg-error');
+    const visible=await warning.isVisible();
     assert.deepEqual(errors,[]);
-    assert.equal(await page.locator('.rg-error').isVisible(),false);
+    if(visible)assert.fail('Game warning: '+await warning.innerText());
   };
   await page.goto(url);
   try{

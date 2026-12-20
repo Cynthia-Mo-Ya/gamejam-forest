@@ -448,12 +448,15 @@ async function lifecycle(browser,base,mode){
       const node=world.getObjectByName('Partner_'+id);
       return node&&{x:node.position.x,z:node.position.z,visible:node.visible};
     };
-    const peers=s.remotePeers=new Map();
+    const previous=s.remotePeers,peers=s.remotePeers=new Map();
     Object.assign(s,{x:79,y:81,yaw:0,pitch:0,viewYaw:0,orbitTime:0});
-    const peer=(id,y)=>({id,name:'访客'+id,lastSeen:1,current:{...s,x:82,y,yaw:Math.PI,
-      axe:4,toolIdle:0,face:null,pet:'Woodpecker',
-      petPose:{x:80,y:y+.4,yaw:Math.PI/2,speed:1.6},
-      truck:{ride:4,x:84,y:y-1,yaw:0,speed:0}}});
+    // Real peers have a simulation target as well as an interpolated rig.
+    const peer=(id,y)=>{
+      const current={...s,remotePeers:null,x:82,y,yaw:Math.PI,axe:4,toolIdle:0,face:null,pet:'Woodpecker',
+        petPose:{x:80,y:y+.4,yaw:Math.PI/2,speed:1.6},
+        truck:{ride:4,x:84,y:y-1,yaw:0,speed:0}};
+      return {id,name:'访客'+id,lastSeen:performance.now(),current,target:{...current}};
+    };
     peers.set(1,peer(1,80));
     // Load each shared mesh and coat once before measuring per-player rigs.
     const species=['Maodie','Raccoon','Naiwa'];
@@ -486,8 +489,11 @@ async function lifecycle(browser,base,mode){
       peers.delete(2);render();render();
       rows.push({live,left,livePartner,leftPartner:partner(pet),memory:memory()});
     }
-    return {firstPartner,rows};
+    s.remotePeers=previous;
+    render();
+    return {firstPartner,rows,lastPartner:partner('Woodpecker')};
   });
+  assert.equal(result.lastPartner,undefined,'最后一名队友离开后宠物仍留在场景中');
   assert.deepEqual(result.firstPartner,{x:-16,z:80.4-64,visible:true});
   for(const row of result.rows){
     if(mode!=='webgl'){
