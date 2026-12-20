@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Box3,PerspectiveCamera,Vector3} from './vendor/three.module.min.js';
 import {logger} from './logger.js';
+import {wakeTiming} from './defeat.js';
 import {armLength,carryTarget,gripOffset} from './carry.js';
 import {strokes} from './harvest.js';
 import {createArms,viewLean} from './arms.js';
@@ -176,17 +177,25 @@ test('致命一击收起工具，豆豆仰倒贴地停住，复活后恢复站�
   for(let i=1;i<=24;i++){
     defeat.elapsed=i/25;
     pose({},.04);
-    if(i===6)assert.ok(height()>.85);
+    if(i===4)assert.ok(height()>.85);
     if(i>=19){
       bounds.setFromObject(body,true);
       assert.ok(Math.abs(bounds.min.y-root.position.y)<.03);
       assert.ok(bounds.max.y-root.position.y<.75&&height()<.45);
     }
   }
-  pose({hp:3});
-  assert.ok(height()>1&&toolVisible());
+  pose({hp:100,defeat:{wake:.35}});
+  assert.ok(height()<.65&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.seated}});
+  assert.ok(height()>.55&&height()<.72&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.land-.05}});
+  assert.ok(height()>1&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.land+.06}});
+  const low=height();
+  pose({defeat:{wake:wakeTiming.ready-.01}});
+  assert.ok(height()>low+.1&&!toolVisible(),'双脚踩地后屈膝再站直');
   pose({defeat:null,swing:.16});
-  assert.ok(toolVisible()&&body.geometry.drawRange.count<body.geometry.index.count);
+  assert.ok(height()>1&&toolVisible()&&body.geometry.drawRange.count<body.geometry.index.count);
 });
 
 test('第三人称开局空手自然下垂，单拳在回程中放下双手，瞄准不会把手举回来',async()=>{

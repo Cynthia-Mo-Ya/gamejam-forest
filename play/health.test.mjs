@@ -2,9 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
-import {healthColor, isLowHealth, maxHp, stepRecovery, takeBearHit} from './health.js';
+import {criticalHealth, healthColor, isLowHealth, maxHp, stepRecovery, takeBearHit} from './health.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
+
+test('仅存活且低于 30% 时屏幕泛红，恢复到 30% 即解除',()=>{
+  for(const hp of [undefined,0,30,31,maxHp])assert.equal(criticalHealth(hp),false);
+  const player={hp:29,regenWait:.01};
+  assert.ok(criticalHealth(1)&&criticalHealth(player.hp));
+  stepRecovery(player,.01);
+  assert.equal(player.hp,30);
+  assert.equal(criticalHealth(player.hp),false);
+});
 
 test('正面与斜擦按攻击方向结算，转向后同样的偏移造成相同伤害',()=>{
   for (const [attack,full,edge] of [['bow',26,20],['swipe',32,24],['charge',38,29],['heavy',55,41]]) {

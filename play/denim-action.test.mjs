@@ -34,6 +34,21 @@ test('数字键只调用已解锁的招式，锁定的按键不占冷却',()=>{
   assert.equal(s.repelSkill,1);
 });
 
+test('招式随最高裤装等级累计解锁，换回旧款或原皮后仍可逐招施放',()=>{
+  for(const [owned,jeans,level] of [[[],4,4],[[4],4,4],[[4],2,4],[[4],0,4],[[3],0,3],[[2],2,2]]){
+    const {state:s,step}=createSim(layout);
+    s.owned.I=owned;
+    s.jeans=jeans;
+    for(const attack of [1,2,3,4]){
+      step(.02,{attack});
+      assert.equal(s.repelSkill,attack<=level?attack:0);
+      assert.equal(s.denimReady>0,attack<=level);
+      assert.equal(s.jeans,jeans);
+      for(let i=0;i<40&&s.denimReady;i++)step(.1);
+    }
+  }
+});
+
 test('四招出手就切第三人称，收招当帧恢复第一人称，冷却和残留白烟不占用镜头',()=>{
   for(const attack of [1,2,3,4]){
     const {s,step}=encounter(0);

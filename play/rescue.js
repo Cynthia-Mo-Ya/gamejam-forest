@@ -20,7 +20,7 @@ export function rescueSquash(elapsed){
 const ease=u=>u*u*(3-2*u);
 
 export function awaitingRescue(s){
-  return s?.hp===0&&s.defeat?.elapsed>=0&&s.defeat.elapsed<rescueWindow;
+  return s?.hp===0&&!s.defeat?.returning&&s.defeat?.elapsed>=0&&s.defeat.elapsed<rescueWindow;
 }
 
 // Measure to the segment from feet to chest so approaching from either

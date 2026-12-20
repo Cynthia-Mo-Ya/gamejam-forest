@@ -226,7 +226,7 @@ export function createArms(player,toolModels){
     left.restore();right.restore();
     if(twisted){spine.quaternion.copy(untwisted);twisted=false}
     const recoil=!s.mapPaused&&player.animate(dt,s,speed);
-    if(s.driving||s.passenger||s.rescue||s.defeat&&!s.hp){
+    if(s.driving||s.passenger||s.rescue||s.defeat&&(!s.hp||s.defeat.wake!=null)){
       raised=lowered=0;
       ranges(false);
       pose(s,0,0,time,false);

@@ -5,7 +5,7 @@ import {logPhysics} from './log-physics.js';
 import {throwDelay,throwSpec} from './log-throw.js';
 import {createPetWork} from './pet-work.js';
 import {stock,lookAtStock,verb,transact} from './market.js';
-import {jeans,repelMode,repelRange} from './jeans.js';
+import {moves,moveLevel,repelMode,repelRange} from './jeans.js';
 import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from './denim-action.js';
 import {passBridge,nearLift,liftPrompt,boardLift,rideStep,stepTreeBridge} from './commute.js';
 import {deliveryRun,chasingPlayer} from './delivery.js';
@@ -22,7 +22,7 @@ import {rooms,smooth,waterDepth,surface as groundAt} from './travel.js';
 import { freight } from "./routes.js";
 import {glove,snapTrees} from "./snap.js";
 import { createPursuit } from "./pursuit.js";
-import {startDefeat,stepDefeat,defeatTime,landTime} from './defeat.js';
+import {startDefeat,stepDefeat,defeatTime,landTime,leaveRescue,bedside} from './defeat.js';
 import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from './rescue.js';
 import {logPrice,createTable,newTable,canStakeAll,lockedStake} from './casino.js';
 import { vehicleHandling } from "../scene/logic/timber.mjs";
@@ -136,20 +136,29 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.playerSlot=net?.boardSlot??0;
     if(net&&near(state,home,.01)&&!state.driving&&!state.skating)placeAtHome();
     state.rescue=state.rescueTarget=null;
-    if(!net&&state.defeat?.multiplayer&&!state.hp){
-      // A disconnected player can no longer receive a rescue.
-      state.defeat.multiplayer=false;
-      state.defeat.elapsed=Math.min(state.defeat.elapsed,.8);
-    }
+    if(!net&&state.defeat?.multiplayer&&!state.hp)leaveRescue(state.defeat);
     if(net&&!state.skating)parkBoard();
   }
 
+  let durabilityTree=null;
   const say = (text, seconds = 2.2, hitNote = false) => {
+    durabilityTree=null;
     state.learnedMove=0;
     state.toast=text;
     state.hitNote=hitNote;
     toastTime=seconds;
   };
+  function showDurability(tree,remaining,helper){
+    // A pet can update the current trunk's readout, but never overwrite an
+    // alarm or replace the player's target while working independently.
+    if(state.tutorial||helper&&(!state.toast||durabilityTree!==tree))return;
+    const text=tree.wood.name+" · 耐久 "+remaining+"/"+tree.wood.hp+(state.noise>=yellowLine?" · 停手能降噪":"");
+    if(helper)state.toast=text;
+    else{
+      say(text);
+      durabilityTree=tree;
+    }
+  }
   const learned=new Set();
   let noiseLimit=null;
   const views={walk:!!state.skateboard,drive:true,passenger:true,shop:false};
@@ -187,7 +196,11 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     clearActivity();
     physics.release();
     Object.assign(state,home,{hp:maxHp,regenWait:null,dodgeReady:0,denimReady:0});
-    placeAtHome();
+    const bed=state.defeat&&bedside(layout,canStand,state.playerSlot);
+    if(bed){
+      state.defeat.bed=bed;
+      Object.assign(state,{x:bed.x,y:bed.y,yaw:bed.yaw});
+    }else placeAtHome();
     views.walk=!!state.skateboard;views.drive=true;views.shop=false;state.thirdPerson=views.walk;
     say(why);
     updateTarget();
@@ -291,7 +304,10 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   };
   function applyHit(tree,hit,petDamage){
     if(tree.cut)return;
-    if(!petDamage)state.swingTree=tree.index;
+    if(!petDamage){
+      state.swingTree=tree.index;
+      petWork.struck(tree);
+    }
     const next=nextHit(state,tree,petDamage),damage=next.hits-tree.hits;
     // Only local contact starts the meter. A helper's stroke must not
     // make it flicker off while the player is still chopping.
@@ -310,7 +326,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       state.noise=next.level;
       net.onTreeHit?.(tree.index,damage,mark);
       const rem=Math.max(0,tree.wood.hp-(tree.hits+damage));
-      if(rem>0&&!petDamage&&!state.tutorial)say(tree.wood.name+" · 耐久 "+rem+"/"+tree.wood.hp+(state.noise>=yellowLine?" · 停手能降噪":""));
+      if(rem>0)showDurability(tree,rem,petDamage);
       return;
     }
     state.contactId++;
@@ -342,7 +358,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     }
     if(tree.hits<tree.wood.hp){
       net?.onHostTreeState?.(tree,mark,null);
-      if(!warning&&!petDamage&&!state.tutorial)say(tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp+(state.noise>=yellowLine?" · 停手能降噪":""));
+      if(!warning)showDurability(tree,tree.wood.hp-tree.hits,petDamage);
       return;
     }
     const log=physics.fell(tree,{netId:net?.nextLogId?.()});
@@ -723,7 +739,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   function revive(peer,id){
     const d=state.defeat;
     const r=peer.target.rescue;
-    if(!d?.multiplayer||d.id!==id||defeatTime(d)>=rescueWindow||
+    if(!d?.multiplayer||d.returning||d.id!==id||defeatTime(d)>=rescueWindow||
        !r||r.targetId!==net.playerId||r.defeatId!==id||r.elapsed<rescueDuration||
        !canRescue(peer.target,state)||!clearReach(peer.target,3.1))return false;
     Object.assign(state,{defeat:null,hp:maxHp,regenWait:null,invulnerable:3,playerGuard:3,
@@ -752,11 +768,12 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const attack = request => {
     if(state.driving||state.denimReady>0||state.trick||state.repelTime>0)return;
     if(state.carrying){say("先放下木头，再用招式",1);return}
-    // The single touch button uses the equipped garment. Keyboard slots are independent.
+    // Keyboard and touch both select a move. An unnumbered attack still
+    // uses the worn pair for callers that request the default action.
     const mode=request===true?repelMode(state.jeans):request;
     if(!Number.isInteger(mode)||!duration[mode])return;
-    if(mode!==1&&mode!==state.jeans&&!state.owned.I.includes(mode)){
-      say('先买「'+jeans[mode-2][0]+'」解锁这招',1.6);cue('deny');return;
+    if(mode>moveLevel(state)){
+      say('去牛仔裤店升到「'+moves[mode].garment+'」解锁这招',1.6);cue('deny');return;
     }
     const targets=bears.filter(b=>withinReach(b,mode))
       .sort((a,b)=>Number(a.resist>0)-Number(b.resist>0)||d2(a,state)-d2(b,state));
@@ -901,9 +918,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     const offer=lookAtStock(state,shop,state.offers);
     if(offer&&state.repelTime>0)return;
     if(offer){
-      const beforeCoins=state.coins;
-      transact(state,offer,say,cue,canDrive);
-      if(state.coins<beforeCoins)net?.onSpend?.(beforeCoins-state.coins,offer.name);
+      if(net?.purchasePending)return say('正在结账，请稍候');
+      transact(state,offer,say,cue,canDrive,net?.onSpend);
     }
     else say(shop?"走近商品看价格":"在收木场圆台交货，购物请走进店内");
   }
@@ -1222,15 +1238,18 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, .12);
     state.throwTime=Math.max(0,state.throwTime-dt);
     if(state.defeat){
-      stepDefeat(state,dt,physics,cue,homeReset);
+      const fall=state.defeat;
+      const helper=fall.multiplayer&&!state.hp&&!fall.returning&&rescuerFor(net.playerId,fall.id);
+      stepDefeat(state,dt,physics,cue,homeReset,controls.returnHome&&!helper);
       const d=state.defeat;
       if(d?.multiplayer&&!state.hp&&d.elapsed>=landTime){
         if(net.isClient)net.tickClientBears?.(dt);
         else{pursuit.tick(dt);pursuit.status()}
         const previous=d.rescuer;
-        d.rescuer=rescuerFor(net.playerId,d.id)?.current.rescue;
+        d.rescuer=helper?.current?.rescue;
         if((previous?.elapsed??0)<rescueImpact&&d.rescuer?.elapsed>=rescueImpact)cue('compress');
       }
+      if(!d)separatePlayers();
       return state;
     }
     if(state.rideHome){
@@ -1609,7 +1628,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     toastTime-=dt;
     if(toastTime<=0)state.toast="";
     if(!state.toast)state.learnedMove=0;
-    const promptMode=controls.touch?repelMode(state.jeans):1;
+    const promptMode=controls.touch?moveLevel(state):1;
     state.repelPrompt=state.chase&&!state.driving&&!state.passenger&&!state.carrying&&!state.denimReady&&!state.repelTime&&
       !state.trick&&!state.dodge&&state.snapTime<=glove.duration-glove.contact&&
       bears.some(b=>chasingPlayer(b,state)&&!(b.resist>0)&&withinReach(b,promptMode));

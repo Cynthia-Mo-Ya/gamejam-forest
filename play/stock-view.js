@@ -28,27 +28,57 @@ export function companion(id,pets,canWalk){
   root.name='Partner_'+id;
   root.scale.setScalar(petScale*petSize(id));
   root.traverse(o=>{if(o.isSkinnedMesh)o.castShadow=true});
-  const radius=petRadius(id);
-  const follow=createPetFollow(canWalk&&((x,y)=>canWalk(x,y,radius)));
+  // Standalone rig previews don't run the game's simulation.
+  let preview;
   const mixer=new T.AnimationMixer(root);
   const idle=animations.find(c=>c.name==='Idle');
   const work=mixer.clipAction(animations.find(c=>c.name==='Work'));
   const bird=id==='Woodpecker';
   const motion=bird?createPetFlight(root,idle,mixer):createPetStride(id,root,idle,mixer);
+  // Blend the procedural stride (or wingbeat) into the authored wind-up.
+  // Restore clean samples before the mixer skips any constant tracks.
+  const joints=[];
+  root.traverse(b=>{
+    if(b.isBone)joints.push({b,p:b.position.clone(),q:b.quaternion.clone(),pos:b.position.clone(),rot:b.quaternion.clone()});
+  });
+  let blending=false,release=0;
+  function restore(){
+    if(!blending)return;
+    for(const {b,pos,rot} of joints){
+      b.position.copy(pos);
+      b.quaternion.copy(rot);
+    }
+    blending=false;
+  }
   let working=null,turn=0,lastYaw;
   motion.update(0,0,0);
   root.userData.reset=()=>{
-    follow.reset();
+    preview?.reset();
+    restore();
+    release=0;
     work.stop();
     working=null;
     motion.reset();
     turn=0;lastYaw=undefined;
   };
   root.userData.tick=(dt,s,ground)=>{
-    const job=s.petWork?.id===id?s.petWork:null;
-    const owner=s.x==null?job:s;
-    const pose=owner&&follow.step(dt,owner,job);
+    const order=s.petWork?.id===id?s.petWork:null;
+    let pose=s.petPose??(s.x==null?order:null);
+    if(!pose&&s.x!=null){
+      preview??=createPetFollow(canWalk&&((x,y)=>canWalk(x,y,petRadius(id))));
+      pose=preview.step(dt,s,order);
+    }
+    // Keep stepping or flying until the last part of the wind-up.
+    const job=order&&order.elapsed>=.2?order:null;
     if(pose)place(root,pose,ground,!bird&&!job);
+    if(working!==job){
+      for(const {b,p,q} of joints){
+        p.copy(b.position);
+        q.copy(b.quaternion);
+      }
+      release=job?0:.14;
+    }
+    restore();
     if(working!==job){
       if(job){
         motion.stop();
@@ -70,6 +100,18 @@ export function companion(id,pets,canWalk){
       }
       lastYaw=pose?.yaw;
       motion.update(dt,pose?.speed||0,turn);
+    }
+    release=max(0,release-dt);
+    const t=job?(job.elapsed-.2)/.16:1-release/.14;
+    if(t<1){
+      const mix=t*t*(3-2*t);
+      for(const {b,p,q,pos,rot} of joints){
+        pos.copy(b.position);
+        rot.copy(b.quaternion);
+        b.position.lerpVectors(p,pos,mix);
+        b.quaternion.slerpQuaternions(q,rot,mix);
+      }
+      blending=true;
     }
     return pose;
   };

@@ -14,6 +14,21 @@
   .rg-offer{max-width:46%;font-size:13px;gap:8px;bottom:4%;padding:8px 14px}
   .rg-offer b{padding-left:8px}
 }
+/* Stack the detail below the price and action between the two thumb zones. */
+@media(pointer:coarse) and (max-width:840px){
+  .rg-offer{
+    display:grid;grid-template-columns:auto auto;justify-content:center;gap:2px 8px;
+    left:calc(50% - 26px);max-width:min(46%, max(178px, 100% - 416px))
+  }
+  .rg-offer span{grid-area:2 / 1 / 3 / -1}
+  .rg-price:empty~b{grid-column:1/-1;border:none;padding:0}
+  .rg-move-learn,.rg-offer:not([hidden])~.rg-center .rg-toast{left:calc(50% - 26px);bottom:calc(4% + 100px)}
+  .rg-offer:not([hidden])~.rg-center .rg-toast{translate:-50% 0;width:max-content}
+}
+@media(pointer:coarse) and (max-width:559px) and (orientation:portrait){
+  .rg-offer{left:50%;bottom:242px;max-width:92%}
+  .rg-move-learn,.rg-offer:not([hidden])~.rg-center .rg-toast{left:50%;bottom:auto;top:22%}
+}
 .rg-hint.urgent{bottom:14%}
 .rg-hud.is-welcoming>:not(.rg-welcome){visibility:hidden}
 .rg-welcome{
@@ -68,7 +83,7 @@
 @media(max-width:725px){
   .rg-guide{top:calc(env(safe-area-inset-top,0px) + 55px)}
 }
-.rg-badge{width:58px;filter:drop-shadow(0 2px 0 #593a2224)}
+.rg-badge{width:58px;flex:none}
 .rg-step{flex:1}
 .rg-step>div{display:flex;align-items:center;gap:4px}
 .rg-step small{font-size:12px;letter-spacing:.08em;color:#825123;font-weight:800;margin-right:auto}

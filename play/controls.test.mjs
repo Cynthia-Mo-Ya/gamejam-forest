@@ -160,13 +160,15 @@ test("任意穿搭只在第一招能命中时提示按 1，熊抵抗和技能冷
   }
 });
 
-test("触屏提示沿用身上裤子的有效距离，键盘提示只对应 1 后弹",()=>{
+test("触屏按最高已学招式的距离提示，换回旧裤子后仍能点白烟，键盘提示只对应 1 后弹",()=>{
   const {state:s,step}=createSim({...layout,trees:[]});
-  Object.assign(s,{x:80,y:70,yaw:0,jeans:4});
+  Object.assign(s,{x:80,y:70,yaw:0,jeans:2});
+  s.owned.I=[2,3,4];
   Object.assign(s.bears[0],{x:84,y:70,visible:true,chasing:true,cooldown:1,stun:1});
   step(.02);assert.equal(s.repelPrompt,false);
   step(.02,{touch:true});assert.equal(s.repelPrompt,true);
-  step(.02,{touch:true,attack:true});assert.equal(s.repelSkill,4);
+  step(.02,{touch:true,attack:4});assert.equal(s.repelSkill,4);
+  assert.equal(s.jeans,2);
   assert.equal(s.repelPrompt,false);
 });
 

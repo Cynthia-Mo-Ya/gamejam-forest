@@ -14,9 +14,11 @@ const prices={3:120,4:260,5:560,6:1250};
 const slot={L:'axe',I:'jeans',Y:'pet',V:'ride'};
 
 // The best unlocked item is the credit on that track, regardless of what
-// is currently equipped. Denim is purchased by the pair.
+// is currently equipped.
+const tierMap=items=>new Map(items.map(([name,,price,id])=>[id,{name,price}]));
 const tracks={
-  L:new Map(catalog.map(([name,,price,id])=>[id,{name,price}])),
+  L:tierMap(catalog),
+  I:tierMap(jeans),
   Y:new Map(petCatalog.map(p=>[p.id,p])),
   V:new Map(fleet.map(({id,name})=>[id,{name,price:prices[id]}]))
 };
@@ -115,23 +117,25 @@ export function verb(s,item){
   if(!item)return '';
   if(equippedItem(s,item))return item.shop==='Y'?'送回':item.shop==='I'?'卸下':'已装备';
   if(prerequisite(s,item))return '';
-  return cost(s,item)>0?'购买':'换上';
+  const due=cost(s,item);
+  if(!due)return '换上';
+  return due<item.price&&item.shop!=='V'?'升级':'购买';
 }
 // The action hint already covers owned and equipped items.
 export function priceLabel(s,item){
   const amount=cost(s,item);
   return amount>0?(amount<item.price?'补 ':'')+'◎ '+amount:'';
 }
-export function transact(s,item,say,cue,canPark){
+export function transact(s,item,say,cue,canPark,spend){
   s.owned??={L:[0],I:[],Y:[],V:[]};
   for(const key of ['L','I','Y','V'])s.owned[key]??=[];
-  const {id,shop,name,slot}=item;
+  const {id,shop,name}=item;
   const action=verb(s,item),price=cost(s,item);
   function reject(text){say(text);cue('deny')}
   if(action==='已装备')return say('正在使用「'+name+'」');
   if(action==='卸下'){
     s.jeans=0;cue('equip');
-    return say('换回原皮 · 向后顶开熊');
+    return say('换回原皮 · 已学招式仍可用');
   }
   if(action==='送回'){
     s.pet='';s.petWork=null;cue('equip');
@@ -148,15 +152,25 @@ export function transact(s,item,say,cue,canPark){
       s.truck=old;
       return reject('交车位受阻，请稍后再试');
     }
+    if(price)spend?.(price,name);
+  }else if(price&&spend){
+    // A teammate may have spent the same coins. Only grant the upgrade
+    // after the room confirms payment and supplies the new balance.
+    return spend(price,name,()=>equip(s,item,price,say,cue));
   }
   s.coins-=price;
+  equip(s,item,price,say,cue);
+}
+function equip(s,item,price,say,cue){
+  const {id,shop,name,slot}=item;
   const owned=s.owned[shop];
-  const firstPurchase=!owned.includes(id);
-  if(firstPurchase)owned.push(id);
+  if(!owned.includes(id))owned.push(id);
   if(shop==='Y')s.petWork=null;
   if(shop!=='V')s[slot]=id;
   cue(price?'buy':'equip');
-  if(firstPurchase&&shop==='I'){
+  // An older inventory may list only the top pair. Lower pairs are free
+  // swaps in that case, even the first time they appear in the list.
+  if(price>0&&shop==='I'){
     say('学会了「'+moves[id].name+'」',3.3);
     s.learnedMove=id;
     return;

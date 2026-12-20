@@ -747,7 +747,7 @@ function printLobby(port, lanIps, running = false) {
   console.log(`   本机首页：http://127.0.0.1:${port}/`);
   for (const ip of lanIps) console.log(`   局域网首页：http://${ip}:${port}/`);
   if (!lanIps.length) console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
-  console.log('   打开首页，选择「单人游戏」或「多人游戏」。\n');
+  console.log('   打开首页，选择「孤腚伐木」单人游玩，或「群腚伐木」联机。\n');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -12,7 +12,9 @@ import {loadFaceArt} from './face-art.js';
 import {faceAssets} from './face-assets.mjs';
 import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
 import {prepareFaceRoom} from './face-room.js';
+import {bindCover,finishLoadingTrip} from './cover.js';
 import {playOpening} from './opening.js';
+import {soloSave} from './solo-save.js';
 import {createLanNet} from './net.js';
 import {readPlaytest,switchMode,followEditor} from './editor/session.js';
 import {playtestLayout} from './editor/layout.js';
@@ -29,8 +31,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   const newGame=profile==='#new-game';
   if(fullProgress)document.title='豆豆谷 · 全通关 100%';
   else if(newGame)document.title='豆豆谷 · 每次重新玩';
-  const paper=new Image();
-  paper.src=typeof __PAPER_URL__==='undefined'?'./assets/paper-map.png':__PAPER_URL__;
+  const paper=document.querySelector('.rg-map-paper');
   const options=engineOptions(params);
   const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art,renderer,PhysicsWorld]=await Promise.all([
     loadAssets(),loadFaceArt(faceAssets),
@@ -47,18 +48,17 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   const openEditor=()=>switchMode('#scene-editor');
   if(development && !draft){
     const edit=document.createElement('button');
-    edit.type='button';
-    edit.className='rg-editor';
-    edit.title='开发工具';
-    edit.textContent='场景编辑器';
+    edit.type='button';edit.className='rg-editor';edit.textContent='场景编辑器';
     edit.onclick=openEditor;
-    document.querySelector('.rg-load').append(edit);
+    document.querySelector('#guide-advanced').append(edit);
   }
   const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
   const lighting=document.querySelector('.rg-settings select');
+  const menuStatus=document.querySelector('.rg-manual header small');
   let appliedLighting='base';
   const net=lanUi?createLanNet(sim,info=>{
     lanUi.update(info);
+    menuStatus.textContent=info.connected?'联机中':'已暂停';
     lighting.disabled=info.connected&&!info.isHost;
     if(!info.connected||info.lighting===appliedLighting)return;
     appliedLighting=info.lighting;
@@ -151,6 +151,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     last=now;
     if(hud.paused!==paused){
       paused=hud.paused;
+      draw.paused=paused;
       audio.manual(paused,hud.resetPending);
       resetClock();
       dt=0;
@@ -169,34 +170,15 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       const simMs=draw.monitor?performance.now()-before:0;
       controls.reset=resetView;
       controls.zoom=zoomDelta;
-      draw(dt,controls,now/1000,'game',clock.alpha);
+      draw(dt,controls,now/1000,clock.alpha);
       zoomDelta=0;
       resetView=false;
-      hud.update(s,draw.heading);
+      hud.update(s,draw.heading,dt);
       display.frame(now,simMs,draw.monitor?performance.now()-before:0);
     }else if(net.connected)net.tick(dt);
     requestAnimationFrame(animate);
   }
-  const cover=()=>draw(0,{},0,'cover');
-  window.addEventListener('resize',cover);
-  cover();hud.update(s);
-  const enter=()=>{
-    window.removeEventListener('resize',cover);
-    const mirror=cabinMirror(sim.layout);
-    if(mirror){
-      Object.assign(s,mirrorEntrance(mirror));
-      sim.step(0);
-    }
-    enterStudio(()=>{
-      hud.update(s,draw.heading);
-      if(s.tutorial)draw(0,{},0);
-      hud.start(s,net.connected);
-      if(s.tutorial)rememberIntro();
-      audio.start();
-      resetClock();
-      requestAnimationFrame(animate);
-    });
-  };
+  hud.update(s);
   if(draft){
     if(development && !snapshot?.play){
       const back=document.createElement('button');
@@ -204,17 +186,67 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       back.onclick=openEditor;
       document.querySelector('.rg-manual footer').append(back);
     }
-    window.removeEventListener('resize',cover);
     hud.start();
     audio.start();
     resetClock();
     requestAnimationFrame(animate);
   }else{
+    await Promise.all([...document.querySelectorAll('.rg-inscriptions,.rg-maple')].map(image=>image.decode()));
+    const save=fullProgress||newGame?null:soloSave(sim);
+    function begin(solo){
+      hud.update(s,draw.heading);
+      if(s.tutorial)draw(0,{},0);
+      hud.start(s,net.connected);
+      if(s.tutorial)rememberIntro();
+      if(solo)save?.start();
+      const back=document.querySelector('.rg-return-title');
+      back.hidden=false;
+      back.onclick=()=>{
+        // A disconnected LAN game still belongs to the room, never the solo slot.
+        if(solo&&save&&!save.flush()&&!confirm('本次进度未能保存，仍要返回主界面吗？'))return;
+        if(net.connected)net.disconnect();
+        // The original cover was disposed after the opening. Rebuild it with
+        // the same launch options and no live input or world from this session.
+        location.reload();
+      };
+      audio.start();
+      resetClock();
+      requestAnimationFrame(animate);
+    }
+    function continueSolo(){
+      if(!save?.restore())return false;
+      enter({solo:true,showStudio:false});
+      return true;
+    }
+    function newSolo(){
+      enter({solo:true,showStudio:!save?.available});
+    }
+    function enter({solo,showStudio}){
+      playOpening(()=>{
+        closeCover();
+        cover.dispose();
+        // A saved appearance skips the mirror, never the film. Keep the
+        // restored position (or the fresh cabin spawn) and start saving now.
+        if(!showStudio){
+          s.tutorial=false;
+          return begin(solo);
+        }
+        const mirror=cabinMirror(sim.layout);
+        if(mirror){
+          Object.assign(s,mirrorEntrance(mirror));
+          sim.step(0);
+        }
+        enterStudio(()=>begin(solo));
+      });
+    }
+    const cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
+    // Render the forest under the opaque paper before revealing the menu.
+    const closeCover=draw.openCover(cover);
+    await finishLoadingTrip();
+    lanUi?.ready(net,()=>enter({solo:false,showStudio:true}));
     const detail=fullProgress?'9999 金币 · 全装备与招式已解锁 · 不影响普通开局':
-      newGame?'零金币新局 · 保留你的捏脸偏好':
-      lanUi?'选好模式，出发去林场':'先给豆豆选个表情和肤色';
-    hud.ready(()=>playOpening(enter),detail);
-    lanUi?.ready(net,enter);
+      newGame?'零金币新局 · 保留你的捏脸偏好':'';
+    hud.ready(detail);
   }
 }
 const warning=document.querySelector('.rg-error');

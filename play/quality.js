@@ -40,7 +40,7 @@ export function adaptiveQuality(){
  * @param {{connected:boolean,traffic?:{enabled:boolean,sent:number,received:number}}} net
  */
 export function setupDisplay(draw,net){
-  const panel=/** @type {HTMLElement} */(document.querySelector('#guide-display'));
+  const panel=/** @type {HTMLElement} */(document.querySelector('.rg-settings'));
   const overlay=/** @type {HTMLElement} */(document.querySelector('.rg-performance'));
   const toggle=/** @type {HTMLInputElement} */(panel.querySelector('#show-performance'));
   const options=/** @type {NodeListOf<HTMLInputElement>} */(panel.querySelectorAll('input[name=quality]'));

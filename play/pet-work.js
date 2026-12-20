@@ -1,21 +1,46 @@
-import {lockRange} from './harvest.js';
+import {isSaw,lockRange} from './harvest.js';
 import {workers,petScale,petSize,petRadius} from './pet-catalog.mjs';
 import {trunkFrame} from './trunk-frame.js';
+import {createPetFollow} from './pet-follow.js';
 
 const {sin,cos,atan2,hypot,sqrt}=Math;
-const workRadius=15;
+const workRadius=15,tapLimit=.25;
 const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y);
 
-// Try the flank beside the player's companion first. Each Work clip has
-// a different reach, measured from the rig origin to the near bark face.
-function spot(s,tree,pet,canStand){
+// Measure left and right along the player's approach to this trunk, never
+// relative to the camera. Check the path as well as the final paw position.
+function spot(s,tree,pet,canStand,from){
   const facing=atan2(tree.y-s.y,tree.x-s.x);
+  const c=cos(facing),v=sin(facing);
+  const side=(from.y-s.y)*c-(from.x-s.x)*v<0?-1:1;
   const radius=tree.wood.radius*(tree.scale||1);
   const reach=radius+petScale*petSize(pet.id)*pet.surfaceZ;
   const clearance=petRadius(pet.id);
-  for(const turn of [-1.35,1.35,-1.95,1.95,-.89,.89,Math.PI]){
-    const yaw=facing+turn,x=tree.x-cos(yaw)*reach,y=tree.y-sin(yaw)*reach;
-    if(hypot(x-s.x,y-s.y)>.68&&canStand(x,y,clearance))return {x,y,yaw};
+  function clear(a,b){
+    const n=Math.ceil(distance(a,b)/.12);
+    const limit=Math.min(distance(s,a),.32+clearance);
+    for(let i=1;i<=n;i++){
+      const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;
+      if(hypot(x-s.x,y-s.y)<limit||!canStand(x,y,clearance))return false;
+    }
+    return true;
+  }
+  for(const flank of [side,-side]){
+    const candidates=[];
+    for(const angle of [1.24,.89,1.95]){
+      const yaw=facing-flank*angle,x=tree.x-cos(yaw)*reach,y=tree.y-sin(yaw)*reach;
+      if(hypot(x-s.x,y-s.y)<=.68||!canStand(x,y,clearance))continue;
+      const pose={x,y,yaw,flank};
+      if(clear(from,pose))return {...pose,length:distance(from,pose)};
+      candidates.push(pose);
+    }
+    // A companion arriving from behind can round the player's shoulder.
+    for(const back of [0,.85]){
+      const via={x:s.x-v*flank-c*back,y:s.y+c*flank-v*back};
+      if(!clear(from,via))continue;
+      for(const pose of candidates)if(clear(via,pose))
+        return {...pose,via,length:distance(from,via)+distance(via,pose)};
+    }
   }
 }
 
@@ -34,28 +59,75 @@ function mark(tree,job,[,side,height]){
 }
 
 export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=>true){
-  let recalled=false;
+  let recalled=false,follow,following;
+  function track(dt,job){
+    if(following!==s.pet){
+      following=s.pet;
+      const radius=petRadius(s.pet);
+      follow=createPetFollow((x,y)=>canStand(x,y,radius));
+    }
+    s.petPose=follow.step(dt,s,job);
+  }
   function reset(){
+    follow?.reset();
+    s.petPose=null;
     s.petWork=null;
+    s.petHit=null;
     recalled=false;
   }
   reset();
   function begin(tree,pet,solo){
     if(!tree||tree.cut||distance(s,tree)>lockRange)return false;
-    const pose=spot(s,tree,pet,canStand);
+    track(0);
+    const pose=spot(s,tree,pet,canStand,s.petPose);
     if(!pose)return false;
-    s.petWork={...pose,id:pet.id,index:tree.index,solo,elapsed:0,cycle:0,contact:0};
+    // The first .38s of the clip are wind-up. Longer runs need additional
+    // travel time so a distant order never accelerates a pet through scenery.
+    const travel=Math.max(.30,pose.length/5.6);
+    s.petWork={...pose,id:pet.id,index:tree.index,solo,travel,elapsed:Math.min(0,.38-travel),cycle:0,contact:0,
+      heldFor:0,assistUntil:0,damage:0};
+    s.petHit=null;
     return true;
   }
   function join(tree){
     // The first punch and scissor cut land immediately, before tick().
     // Reserve the helper's place before calculating noise on that hit.
     const pet=workers[s.pet];
-    if(pet&&!recalled&&!s.petWork&&!s.stopCut)begin(tree,pet,false);
+    if(!pet||recalled||s.stopCut||s.petWork?.solo||s.petWork?.index===tree.index)return;
+    s.petWork=null;
+    begin(tree,pet,false);
+  }
+  function struck(tree){
+    const job=s.petWork;
+    if(!job||job.solo||job.index!==tree.index||isSaw(s.axe))return;
+    // A real tap earns the first contact and a short follow-through. Further
+    // hits on this trunk keep the same clip running across gaps between taps.
+    const first=workers[job.id].hits[0][0];
+    job.assistUntil=Math.max(first+.14,job.elapsed+.45);
+  }
+  function assisting(job,tree,held,controls,dt){
+    if(recalled||s.stopCut||s.carrying||s.repelTime||s.dodge||s.snapTime||s.approach||
+       controls.cancel||controls.dodge||controls.attack||s.reaction||distance(s,tree)>2.45)return false;
+    const stroke=s.stroke?.treeIndex===tree.index&&!s.stroke.ending;
+    if(isSaw(s.axe))return held&&stroke;
+    // A short press can end before the player's axe even reaches the bark.
+    // Releasing a sustained hold still stops work immediately.
+    if(!held&&job.heldFor>=tapLimit)return false;
+    job.heldFor=held?job.heldFor+dt:0;
+    if(s.swing&&s.swingTree!==tree.index)return false;
+    return stroke&&!s.stroke.landed||job.elapsed<job.assistUntil;
   }
   function tick(dt,controls,target){
     const pet=workers[s.pet];
     if(!pet||s.shop||s.driving||s.passenger||s.rideHome||s.petWork&&s.petWork.id!==s.pet)return reset();
+    update(dt,controls,target,pet);
+    track(dt,s.petWork);
+  }
+  function update(dt,controls,target,pet){
+    if(s.petHit){
+      s.petHit.time-=dt;
+      if(s.petHit.id!==s.pet||s.petHit.time<=0)s.petHit=null;
+    }
     const held=controls.holding??controls.holdStrike??false;
     if(!held)recalled=false;
     if(controls.pet&&s.petWork){
@@ -65,42 +137,35 @@ export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=
       return;
     }
     if(controls.pet){
-      if(pet.id!=='Naiwa'&&pet.id!=='Raccoon')return say('按住伐木，'+pet.name+' 会跟着帮忙',1.5);
+      if(pet.id!=='Naiwa'&&pet.id!=='Raccoon')return say('砍树时，'+pet.name+' 会自动帮忙',1.5);
       if(!target||target.cut||distance(s,target)>lockRange)return say('靠近要砍的树，对准树干',1.3);
       if(pet.id==='Raccoon'&&target.hits<target.wood.hp/2)return say('先砍到一半，小浣熊再收尾',1.3);
       if(!canStrikeTree(target)||!begin(target,pet,true))return say('树边有阻挡，换个角度指挥',1.3);
       say(pet.name+' 正在砍'+target.wood.name,1.3);
     }
-    // Only follow an actual stroke. Merely aiming, automatic approach,
-    // missing the bark, releasing a saw and holding through a cut do not
-    // place orders for any other tree in the reticle.
-    const working=held&&!recalled&&!s.stopCut&&!s.carrying&&!s.repelTime&&!s.dodge&&!s.snapTime&&
-      !controls.cancel&&!controls.dodge&&!controls.attack&&s.heldTree>=0&&
-      (controls.hit===undefined?target?.index:controls.hit?.index)===s.heldTree;
-    const active=working?s.trees[s.heldTree]:null;
-    if(!s.petWork?.solo){
-      if(!active||active.cut||distance(s,active)>2.45){
-        s.petWork=null;
-        return;
-      }
-      if(s.petWork?.index!==active.index){
-        s.petWork=null;
-        if(!begin(active,pet,false))return;
-      }
+    // Only a committed stroke or an explicit order chooses a trunk.
+    // The camera ray may drift during the swing, especially with a saw.
+    const job=s.petWork;
+    if(!job)return;
+    const tree=s.trees[job.index];
+    if(!tree||tree.cut||distance(s,tree)>workRadius||!job.solo&&!assisting(job,tree,held,controls,dt)){
+      s.petWork=null;
+      return;
     }
-    const job=s.petWork,tree=s.trees[job.index];
-    if(!tree||tree.cut||distance(s,tree)>workRadius)return reset();
     if(pet.id==='Raccoon'&&tree.hits>=tree.wood.hp/2)job.solo=true;
     job.elapsed+=dt;
     // Cross frame boundaries rather than sampling exact times. This works
     // at 20, 60 and 100 Hz and never delivers the same punch twice.
     while(job.elapsed+1e-8>=job.cycle*pet.duration+pet.hits[job.contact][0]){
       const hit=pet.hits[job.contact];
-      applyHit(tree,mark(tree,job,hit),pet.damage);
-      if(tree.cut||!s.petWork)return reset();
+      const damage=Math.min(pet.damage,tree.wood.hp-tree.hits);
+      applyHit(tree,mark(tree,job,hit),damage);
+      job.damage+=damage;
+      s.petHit={id:job.id,damage:job.damage,time:1.25};
+      if(tree.cut||!s.petWork){s.petWork=null;return}
       if(pet.id==='Raccoon'&&tree.hits>=tree.wood.hp/2)job.solo=true;
       if(++job.contact===pet.hits.length){job.contact=0;job.cycle++}
     }
   }
-  return {join,tick,reset};
+  return {join,struck,tick,reset};
 }

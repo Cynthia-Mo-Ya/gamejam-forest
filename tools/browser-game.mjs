@@ -93,16 +93,25 @@ export async function skipOpening(page,touch=false){
 }
 
 export async function enterGame(page,lan){
-  await page.locator(lan?'.rg-multi':'.rg-enter').click();
-  await skipOpening(page);
+  const choose=action=>page.locator('.rg-sign button[data-action="'+action+'"]').click();
+  let returning=false;
   if(lan){
+    await choose('party');
+    await choose(lan.create?'create':'join');
     await page.locator('.rg-lan-name').fill(lan.name);
     if(lan.create)await page.locator('.rg-lan-room').fill(lan.create);
     await page.locator('.rg-lan-join:enabled').click();
+  }else{
+    await choose('solo');
+    returning=await page.locator('.rg-sign [data-action=continue]').isVisible();
+    await choose('new');
   }
-  await page.locator('.face-studio[open]').waitFor();
-  await page.keyboard.press('Enter');
-  await page.locator('.fs-confirm').click();
+  await skipOpening(page);
+  if(!returning){
+    await page.locator('.face-studio[open]').waitFor();
+    await page.keyboard.press('Enter');
+    await page.locator('.fs-confirm').click();
+  }
   await page.locator('.rg-hud.is-live').waitFor();
   if(await page.locator('.rg-welcome[open]').count()){
     await page.locator('.rg-welcome-start').click();

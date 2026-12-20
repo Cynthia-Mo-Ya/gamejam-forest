@@ -159,6 +159,32 @@ async function roomFixture(t, bears = []) {
   };
 }
 
+test('两人同时用最后 240 金升灯笼裤，只有扣款成功的人学会第四招', async t => {
+  const join=await roomFixture(t),players=[await join(),await join()];
+  const host=players[0];
+  Object.assign(host.state,{...layout.nodes.T,carrying:{kind:'pine',basePrice:240}});
+  host.step(.02,{trade:true});
+  await waitFor(()=>players.every(p=>p.state.coins===240));
+  for(const {state:s,step} of players){
+    const rack=s.offers.find(o=>o.key==='I4');
+    s.owned.I=[2,3];
+    Object.assign(s,{x:rack.x-2,y:rack.y,yaw:0,jeans:3});
+    step(.02);
+    assert.equal(s.offer,rack);
+    step(.02,{trade:true});
+  }
+  await waitFor(()=>players.every(p=>!p.state.coins)&&players.some(p=>p.state.toast==='团队金币不足'));
+  const loser=players.find(p=>p.state.toast==='团队金币不足');
+  const winner=players.find(p=>p!==loser);
+  assert.deepEqual(winner.state.owned.I,[2,3,4]);
+  assert.equal(winner.state.learnedMove,4);
+  assert.deepEqual(loser.state.owned.I,[2,3]);
+  assert.equal(loser.state.jeans,3);
+  for(const p of players)p.step(.02,{attack:4});
+  assert.equal(winner.state.repelSkill,4);
+  assert.equal(loser.state.repelSkill,0);
+});
+
 test('房间光照由房主切换，晚加入和房主交接都保留当前天气', async t => {
   const join = await roomFixture(t);
   const {net:host} = await join();
@@ -209,7 +235,7 @@ test('服务器拒绝非房主直接改光照和房主发送的非法预设', as
   assert.equal(late.messages[0].lighting, 'base');
 });
 
-test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢复操作', async t => {
+test('联机不选提前回家时保留 60 秒救援，超时回床上，队友也能看到起床', async t => {
   const join = await roomFixture(t, layout.bears);
   const host = await join();
   const received = [];
@@ -217,7 +243,6 @@ test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢�
     if (name === 'hurt') received.push(damage);
   });
   const s = client.state;
-  const spawn = [s.x, s.y];
   Object.assign(s, { x: 55.5, y: 77.2, hp: 1, thirdPerson: false });
   Object.assign(host.state.bears[0], {
     visible: true, chasing: true, targetId: client.playerId, x: 56, y: 77.2, hit: .2
@@ -231,7 +256,7 @@ test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢�
   assert.deepEqual([s.hp, s.thirdPerson, s.defeat.black], [0, true, 0]);
   assert.deepEqual(received, [1], '致命一击只响一次，按实际失去的生命值计算');
   const spot = [s.x, s.y, s.yaw, s.viewYaw];
-  for (let i = 0; i < 597; i++) client.step(.1, { forward: 1, reset: true, map: true, strike: true, camera: true });
+  for (let i = 0; i < 596; i++) client.step(.1, { forward: 1, reset: true, map: true, strike: true, camera: true });
   assert.deepEqual([s.x, s.y, s.yaw, s.viewYaw], spot);
   assert.deepEqual([s.hp, s.defeat.black, s.mapOpen, s.swing], [0, 0, false, 0]);
   client.net.tick(.08);
@@ -239,18 +264,46 @@ test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢�
   host.net.tick(.08);
   const peer = host.net.peers.get(client.playerId);
   await waitFor(() => { host.net.tick(.01); return peer.current.hp === 0; });
-  client.step(.1); client.step(.1);
+  for (let i = 0; i < 3; i++) client.step(.1);
   assert.equal(s.hp, 0);
+  assert.ok(s.defeat.black>0&&s.defeat.black<1,'最后一刻才渐暗，仍未回家');
   client.step(.1);
-  assert.deepEqual([s.hp, s.x, s.y], [100, ...spawn]);
-  for (let i = 0; i < 5; i++) client.step(.1);
-  assert.deepEqual([s.hp, s.defeat, s.x, s.y], [100, null, ...spawn]);
+  assert.ok(s.hp===100&&s.defeat.black===1&&s.air>.7&&s.y<92);
+  client.step(.1);
   client.net.tick(.06);
-  await waitFor(() => host.net.peers.get(client.playerId).target.hp === 100);
-  await waitFor(() => { host.net.tick(.01); return peer.current.hp === 100; });
+  await waitFor(() => { host.net.tick(.01); return peer.current.defeat?.wake>0; });
+  assert.ok(peer.current.air>.7&&peer.current.hp===100);
+  for (let i = 0; i < 17; i++) client.step(.1);
+  assert.ok(s.defeat?.wake>1.7&&s.air===0,'双脚落地后先站稳，再恢复控制');
+  client.net.tick(.06);
+  await waitFor(() => { host.net.tick(.01); return peer.current.defeat?.wake>1.7&&peer.current.air===0; });
+  for (let i = 0; i < 2 && s.defeat; i++) client.step(.1);
+  assert.deepEqual([s.hp, s.defeat, s.air], [100, null, 0]);
+  assert.ok(client.canWalk(s.x,s.y)&&s.y>92.8&&s.y<94);
+  client.net.tick(.06);
+  await waitFor(() => { host.net.tick(.01); return !peer.current.defeat; });
   assert.ok(Math.hypot(s.x - host.state.x, s.y - host.state.y) >= playerSpacing);
   const remote = peer.current;
-  assert.deepEqual([remote.hp, remote.defeat, remote.x, remote.y], [100, null, ...spawn]);
+  assert.deepEqual([remote.hp, remote.defeat], [100, null]);
+  assert.ok(Math.hypot(remote.x-s.x,remote.y-s.y)<.001);
+});
+
+test('倒地后可主动回木屋，起床只响一次落地声，床边有人时选空位', async t => {
+  const join=await roomFixture(t),sounds=[];
+  const a=await join({x:36,y:94},name=>sounds.push(name)),b=await join({x:16.05,y:93.25});
+  await waitFor(()=>a.net.peers.get(b.playerId)?.target.x===16.05);
+  a.caught({x:37,y:94});
+  for(let i=0;i<5;i++)a.step(.1);
+  a.step(.05,{returnHome:true});
+  assert.ok(a.state.defeat.returning&&!a.state.hp);
+  for(let i=0;i<18;i++)a.step(.1,{returnHome:true});
+  assert.ok(a.state.defeat?.wake>1&&a.state.air>0&&!sounds.includes('bedLanding'),'连续按回家不能跳过起床');
+  for(let i=0;i<4;i++)a.step(.1,{returnHome:true});
+  const {x,y,hp,defeat}=a.state;
+  assert.deepEqual([hp,defeat],[100,null]);
+  assert.ok(Math.hypot(x-b.state.x,y-b.state.y)>=playerSpacing);
+  assert.ok(a.canWalk(x,y)&&y>92.8&&y<94);
+  assert.deepEqual(sounds.filter(n=>n==='caught'||n==='bedLanding'),['caught','bedLanding']);
 });
 
 test('联机救援：队员和房主都能救人，旁观者看到坐压，原地满血并获得短暂保护', async t => {
@@ -329,13 +382,17 @@ test('联机救援限制距离和载具，过期的救援无效，断线后能�
   b.state.skating=false;
   b.step(.05,{trade:true});
   assert.ok(b.state.rescue);
+  await waitFor(()=>a.net.peers.get(b.playerId)?.target.rescue);
+  a.step(.05,{returnHome:true});
+  assert.ok(a.state.defeat&&!a.state.defeat.returning,'正在救援时不能放弃');
   assert.equal(a.revive(a.net.peers.get(b.playerId),a.state.defeat.id+1),false);
   a.net.disconnect();
   await waitFor(()=>b.net.isHost);
   b.step(.05);
   assert.ok(!b.state.rescue&&!b.state.rescueTarget);
-  for(let i=0;i<20;i++)a.step(.1);
-  assert.deepEqual([a.state.hp,a.state.defeat,a.state.x,a.state.y],[100,null,18,97]);
+  for(let i=0;i<23;i++)a.step(.1);
+  assert.deepEqual([a.state.hp,a.state.defeat,a.state.air],[100,null,0]);
+  assert.ok(a.state.y>92.8&&a.state.y<94);
 });
 
 test('两人同时救援时只保留一个动作，后加入的队友能看到倒地和救起', async t => {
