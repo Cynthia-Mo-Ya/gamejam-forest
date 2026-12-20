@@ -56,7 +56,7 @@ test('只在滑板真正起跳时抽招，半空连按、打开地图都不会�
   }
 });
 
-test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，直接交货',()=>{
+test('首趟从木屋空手砍白桦，扛一根木头踩滑板过倒树桥，直接交货',()=>{
   const {state:s,step,ground}=createSim(layout);
   const wait=n=>{while(n--)step(.05)};
   assert.equal(s.truck,null);
@@ -112,6 +112,7 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
   assert.deepEqual([s.beacon.x,s.beacon.y],[layout.nodes.T.x,layout.nodes.T.y]);
   for(const p of [[43,79.7],[76,80],[85,72],[120,72],[188,72]])approach(...p);
   assert.equal(s.wading,0);
+  assert.equal(s.treeBridge.phase,'open');
   assert.ok(s.skateSpeed>6);
   assert.ok(Math.abs(log.height-ground(s.x,s.y)-deckHeight-1.01-log.radius)<.05);
   assert.ok(Math.abs(Math.hypot(log.x-s.x,log.y-s.y)-shoulderSide(log.radius))<.07);

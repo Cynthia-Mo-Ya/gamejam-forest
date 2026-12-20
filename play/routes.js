@@ -1,3 +1,4 @@
+import {crossings,passable} from './travel.js';
 // Project onto a continuous polyline, then look ahead by metres instead of
 // vertices. The curve samples are closer together on the tighter bends.
 const clamp = t => Math.min(1,Math.max(0,t));
@@ -27,30 +28,47 @@ function lane(edges,ids) {
     const s=segments.find(s=>s.start+s.m>=goal);
     if(!s)return null;
     const t=(goal-s.start)/s.m;
-    return {x:s.x+t*s.dx,y:s.y+t*s.dy,edge:Math.sqrt(d2)-half,remaining:length-at,at};
+    return {x:s.x+t*s.dx,y:s.y+t*s.dy,edge:Math.sqrt(d2)-half,remaining:length-at,at,dx:s.dx/s.m,dy:s.dy/s.m};
   };
 }
 export function freight(layout){
   const {edges={},nodes={}}=layout;
   const north=lane(edges,['NU','UF','FT']);
-  const middle=lane(edges,['QM','MF','FT']);
-  const south=lane(edges,['HW','WJ','JS','SF','FT']);
+  const middle=lane(edges,['QX','XM','MF','FT']);
+  const south=lane(edges,['HW','WJ','JX','XM','MF','FT']);
   const village=lane(edges,['T1','12','23','34','45']);
-  const foot=lane(edges,['QM','MF','FT']);
+  const uphill=lane(edges,['FT']);
   const shopStops=['L','V','Y','I','Z'];
   const stops=nodes.F?shopStops.map((key,i)=>{
     const pullout=nodes[String(i+1)];
     return {key,door:nodes[key],pullout,at:village(pullout,0).at};
   }):[];
-  const safe=p=>!!nodes.F&&(Math.hypot(p.x-nodes.T.x,p.y-nodes.T.y)<13||
-    (p.x>nodes.T.x-11&&p.y<=nodes.T.y+11)||p.x>nodes.T.x+24);
+  // Along the climb use the circular bell radius. The protected shop road
+  // starts beyond the mill, so the outside of the last bend stays in play.
+  const safe=p=>!!nodes.F&&!!nodes.T&&(Math.hypot(p.x-nodes.T.x,p.y-nodes.T.y)<13||
+    (p.x>nodes.T.x-11&&p.y<=nodes.T.y)||p.x>nodes.T.x+24);
+  // Project actual displacement onto the road's heading. At the start of
+  // the hairpin the road runs *away* from the mill for more than 40 m.
+  function towardTown(p,dx,dy){
+    if(!nodes.T)return 0;
+    const climb=nodes.F&&p.x>=nodes.F.x-3&&uphill(p,0);
+    if(climb&&climb.edge<6)return dx*climb.dx+dy*climb.dy;
+    if(nodes.J&&p.x>nodes.J.x&&p.x<nodes.M.x&&p.y>nodes.M.y+3){
+      const bend=south(p,0);
+      if(bend&&bend.edge<2)return dx*bend.dx+dy*bend.dy;
+    }
+    const goal=nodes.M&&p.x<nodes.M.x-1?
+      (nodes.U&&p.y<(nodes.U.y+nodes.M.y)/2?nodes.U:nodes.M):nodes.T;
+    const x=goal.x-p.x,y=goal.y-p.y;
+    return (x*dx+y*dy)/Math.max(1,Math.hypot(x,y));
+  }
   function guide(p){
     // Aim closer through the last S bend and across the freight bridge.
     // A distant marker cuts the bend and turns the cab into the end rails.
     const nearBridge=nodes.U&&Math.abs(p.x-nodes.U.x)<42;
     const a=north(p,nearBridge?9:15),b=middle(p,15),c=south(p,15);
     if(!a||!b||!c||!nodes.F)return null;
-    const choices=[['北石桥',a],['中木桥',b],['南钢桥',c]];
+    const choices=[['北石桥',a],['倒树桥',b],['倒树桥',c]];
     const [bridge,route]=choices.reduce((best,next)=>
       next[1].edge<best[1].edge?next:best);
     const street=village(p,14);
@@ -62,7 +80,7 @@ export function freight(layout){
     }
     const label=route.remaining<24?'收木场交货':off?'返回车道':
       climbing?'盘山路 · 山腰交货':p.x>nodes.U.x+4?'山脚汇合，准备上坡':
-      bridge==='北石桥'?'北石桥 · 平稳护货':bridge==='中木桥'?'中木桥 · 近路慢行':'南钢桥 · 宽面通行';
+      bridge==='北石桥'?'北石桥 · 平稳护货':'倒树桥 · 对准树干过河';
     return {...route,off,label};
   }
   function stores(p){
@@ -74,13 +92,13 @@ export function freight(layout){
     return {...travel,destination:next.door,remaining,label:'沿山路去'+next.door.name};
   }
   function walking(p){
-    const travel=foot(p,10);
-    return travel?{...travel,label:p.x<nodes.M.x?'中吊桥 · 徒步过河':'上山交货'}:null;
+    const travel=middle(p,10);
+    return travel?{...travel,label:p.x<nodes.M.x?'倒树桥 · 沿树干过河':'上山交货'}:null;
   }
-  const spans=Object.entries(layout.crossings_width_length_name??{U:[14],M:[12],S:[16]});
-  const crossing=(y,vehicle)=>spans.some(([id,[w]])=>nodes[id]&&
-    Math.abs(y-nodes[id].y)<=w/2-(vehicle?1.1:.48)+1e-8);
-  return {guide,crossing,safe,stores,walking};
+  const spans=Object.entries(crossings(layout));
+  const crossing=(y,vehicle)=>spans.some(([id,span])=>nodes[id]&&passable(layout,id)&&
+    Math.abs(y-span.y)<=span.halfWidth-(vehicle?1.1:.48)+1e-8);
+  return {guide,crossing,safe,stores,walking,towardTown};
 }
 
 // Both rendered beams and vehicle contacts follow the same gaps at pullouts.

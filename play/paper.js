@@ -98,9 +98,16 @@ function paperTexture(layout){
     if(buildings[kind]){c.fillStyle='#31251d';c.fillText(buildings[kind],(ax+bx)/2,(ay+by)/2)}
   }
   const node=layout.nodes||{};
-  const marks=[['全林可伐','A'],['北石桥·重货','U'],['中木桥·颠簸','M'],['南钢桥·甩熊','S'],['收木场','T'],['双缆站','O']];
+  const marks=[['全林可伐','A'],['北石桥·护货','U'],['倒树桥·近路','M'],['双缆站','O']];
   c.font='600 24px "Microsoft YaHei", sans-serif';
   for(const [name,key] of marks)if(node[key]){const [x,y]=toMap([node[key].x,node[key].y]);c.fillStyle='#38281e';c.fillText(name,x,y-15)}
+  // The mill sits next to the right crease. Stack the two names between
+  // the fold and the first shop, keeping the road visible below.
+  if(node.T){
+    const [x,y]=toMap([node.T.x,node.T.y]);
+    c.fillStyle='#38281e';c.fillText('收木场',x+14,y-42);
+    c.fillText('驱熊钟',x+14,y-13);
+  }
   if(layout.forest?.south_polygon?.length){
     const points=layout.forest.south_polygon;const cx=points.reduce((sum,p)=>sum+p[0],0)/points.length,cy=points.reduce((sum,p)=>sum+p[1],0)/points.length;
     const [x,y]=toMap([cx,cy]);c.fillText('南林地',x,y);

@@ -141,11 +141,12 @@ test('栅栏另一侧即便有站位，也不能隔着栅栏上下车',()=>{
   assert.ok(s.y>82.4&&field.canStand(s.x,s.y));
 });
 
-test('河中主石挡路，三座车桥和天然水道可以往返',()=>{
+test('河中主石挡路，北石桥和倒树桥可以往返',()=>{
   const {s,field}=setup({loanTruck:true});
   assert.ok(layout.stones.length>20,'桥区清石后仍保留河中主石');
   for(const b of layout.stones)assert.ok(!field.canStand(b.x,b.y));
-  for(const y of [51,72,101]){
+  s.treeBridge.phase='open';
+  for(const y of [51,72]){
     const x=riverX(layout,y)-9;
     Object.assign(s,{x,y});
     field.walk(s,18,0);
@@ -153,7 +154,7 @@ test('河中主石挡路，三座车桥和天然水道可以往返',()=>{
     field.walk(s,18,Math.PI);
     assert.ok(Math.abs(s.x-x)<.01);
   }
-  for(const y of [51,72,101]){
+  for(const y of [51,72]){
     const x=riverX(layout,y)-10;
     Object.assign(s.truck,{x,y,yaw:0});
     assert.ok(field.drive(25,0));
@@ -209,7 +210,7 @@ function crossLowBarrier(field,s,{x,y,nx,ny,air=1.85,span=2.7,label}){
   assert.ok(field.canStand(s.x,s.y),label+' landing recovers to clear ground');
 }
 
-test('真实木屋栅栏、盘山护栏与三座桥栏可以跳越，车辆仍被护栏拦住',()=>{
+test('真实木屋栅栏、盘山护栏与北石桥栏可以跳越，车辆仍被护栏拦住',()=>{
   const {s,field}=setup({loanTruck:true});
   // Wood fence, map coordinate (20,81). This midpoint is deliberately away
   // from the actual 1.57m fence posts.
@@ -226,8 +227,6 @@ test('真实木屋栅栏、盘山护栏与三座桥栏可以跳越，车辆仍�
 
   // The three vehicle decks share their actual bridge edge positions.
   crossLowBarrier(field,s,{x:layout.nodes.U.x,y:layout.nodes.U.y+7+.39,nx:0,ny:1,air:1.18,span:3.2,label:'北货桥栏'});
-  crossLowBarrier(field,s,{x:layout.nodes.M.x,y:layout.nodes.M.y+6+.39,nx:0,ny:1,air:1.02,span:3.2,label:'中木桥栏'});
-  crossLowBarrier(field,s,{x:layout.nodes.S.x,y:layout.nodes.S.y+8+.39,nx:0,ny:1,air:1.24,span:3.2,label:'南钢桥栏'});
 });
 
 test('高墙仍不能跳过，桥端落点不会把玩家卡住',()=>{

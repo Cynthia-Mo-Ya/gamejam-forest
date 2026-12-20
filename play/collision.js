@@ -5,7 +5,7 @@ import {freight,railLayout} from './routes.js';
 import {slope} from './mountain.js';
 // Horizontal footprints in map metres. Only hard, body-height surfaces go
 // into the grid. A clear lane, bridge deck or cave floor has no solid volume.
-import {surface,entrances,riverX} from './travel.js';
+import {surface,entrances,riverX,crossings} from './travel.js';
 import {rockObstacles} from './rock-collision.js';
 import {roadsideObstacles} from './roadside-collision.js';
 import {townObstacles} from './town-collision.js';
@@ -31,8 +31,7 @@ const hopHeights={
   Guardrail:1.62,
   // Bridge contact shapes correspond to the actual rail timber, rods and
   // anchoring hardware. Tall supports still have to be walked around.
-  Bridge_NorthStone_Rail:1.06,Bridge_MiddleTimber_Rail:.92,
-  Bridge_SouthSteel_Rail:1.18,Bridge_Anchor:.48,
+  Bridge_NorthStone_Rail:1.06,Bridge_Anchor:.48,
   // The unloading rack is intentionally a small physical hurdle, so it can
   // be crossed only while jumping and still protects the parked timber.
   Cargo_Yard_RackRail:.34,Cargo_Yard_RackPost:.82
@@ -107,6 +106,7 @@ function buildings(layout,add){
 }
 
 export function collisionMap(layout,standing,state){
+  if(state.treeBridge&&state.treeBridge!==layout.treeBridge)layout={...layout,treeBridge:state.treeBridge};
   const cells=new Map(),roads=freight(layout);
   // Expand cell assignment once by the widest dynamic probe
   // so every query looks up just the bucket containing the probe centre.
@@ -142,6 +142,10 @@ export function collisionMap(layout,standing,state){
     }
   };
   buildings(layout,add);
+  if(layout.nodes?.M&&state.treeBridge){
+    const m=crossings(layout).M;
+    add.circle(m.x-m.halfLength-2.15,m.y,2.48,'Standing_Cedar');
+  }
   if(layout.edges){
     roadsideObstacles(layout,add);
     townObstacles(layout,add);
@@ -273,6 +277,7 @@ export function collisionMap(layout,standing,state){
     }
     const bucket=cells.get(floor(x/4)+floor(y/4)*128);
     if(bucket)for(const s of bucket){
+      if(s.label==='Standing_Cedar'&&state.treeBridge.phase==='open')continue;
       if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(!driver&&s.label==='NoParking'))continue;
       if(s.tree&&(query?.ignoreTrees||s.tree===query?.target))continue;
       // Flexible marker posts give way under the tires. Solid bridge posts,
@@ -514,9 +519,8 @@ export function collisionMap(layout,standing,state){
       if(!canDrive(x,y,car.yaw,bend)){
         // A shallow scrape against a bridge rail should straighten the
         // vehicle. Check both the turn and the slide, including the trailer.
-        const spans=Object.entries(layout.crossings_width_length_name??{U:[14,22],M:[12,22],S:[16,22]});
-        const near=spans.some(([id,[w,l]])=>{
-          const u=layout.nodes?.[id];return u&&abs(car.x-u.x)<(l??22)/2+4&&abs(car.y-u.y)<w/2+3;
+        const near=Object.entries(crossings(layout)).some(([id,u])=>{
+          return layout.nodes?.[id]&&abs(car.x-u.x)<u.halfLength+4&&abs(car.y-u.y)<u.halfWidth+3;
         });
         if(!near||abs(sin(car.yaw))>.48)return false;
         const straight=cos(car.yaw)<0?Math.PI:0;

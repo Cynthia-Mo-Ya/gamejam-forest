@@ -28,26 +28,17 @@ test("北石桥抵消一次撞击，倒回桥面不重复领取",()=>{
   assert.ok(!s.braced);
 });
 
-test("中木桥可直达，实测同油门走桥心比两侧车辙颠簸",t=>{
-  const peaks=[];
-  for(const offset of [0,2.6,-2.6]){
-    const {step,s}=ready(172,72+offset,0,13);
-    let peak=0;for(let i=0;i<60;i++){step(.04,{forward:1});peak=Math.max(peak,s.truck.bounce)}
-    assert.ok(s.x>200&&s.truck.speed>=12.9);
-    peaks.push(peak);t.diagnostic("车辙横向偏移 "+offset+"m，峰值 "+peak.toFixed(3));
-  }
-  assert.ok(peaks[0]>Math.max(...peaks.slice(1)));
-});
-
-test("南钢桥按车次响铃，取消熊的扑击但不造成伤害",()=>{
-  const {step,s,calls,load}=ready(184.8,101,0,12);load();
+test("到收木场钟响一次，取消最后一击并结束追逐",()=>{
+  const {step,s,calls}=ready(276,95.15,-Math.PI/2,6);
   const b=s.bears[0];
-  Object.assign(b,{visible:true,chasing:true,x:179,y:101,windup:.2});
+  Object.assign(b,{visible:true,chasing:true,x:276,y:98.1,attack:'ram',windup:.01});
   step(.05,{forward:1});
-  assert.ok(b.distract>2.5&&b.chasing&&!b.stun&&!b.windup&&b.x<179);
-  Object.assign(s.truck,{x:184.8,y:101});
-  step(.05,{forward:1});
-  assert.equal(calls.filter(c=>c==="bridgeBell").length,1);
+  assert.equal(s.chase,false);
+  assert.ok(!b.chasing&&b.retreat&&!b.windup&&b.safeFlee>0);
+  assert.ok(!s.ramShake&&s.bellTime>0);
+  for(let i=0;i<75;i++)step(.05);
+  assert.equal(calls.filter(c=>c==="millBell").length,1);
+  assert.equal(s.bellTime,0);
 });
 
 test("交货后继续开到山顶，未停稳不发车",()=>{
@@ -154,15 +145,14 @@ test("中路从装车点到收木场可以正常驾驶并交货",t=>{
   while(elapsed<50&&Math.hypot(s.x-276,s.y-82)>3){
     const p=roads.guide(s);
     const bridge=s.x>151&&s.x<201;
-    const delta=Math.atan2((bridge?74.5:p.y)-s.y,p.x-s.x)-s.yaw;
+    const delta=Math.atan2(p.y-s.y,p.x-s.x)-s.yaw;
     const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
-    // Use the timber bridge's smooth wheel track. Slow ahead of both
-    // the crossboards and the last climb onto the flat delivery yard.
+    // Line up with the trunk and slow into the unloading yard.
     const slow=bridge||s.x>271&&s.y<110;
     step(.05,{forward:slow?.48:.72,right:Math.max(-1,Math.min(1,turn/.26))});
     elapsed+=.05;
   }
-  t.diagnostic("中木桥到收木场 "+elapsed.toFixed(1)+"s");
+  t.diagnostic("倒树桥到收木场 "+elapsed.toFixed(1)+"s");
   assert.equal(s.crossed,"M");
   for(let i=0;i<42;i++)step(.05);
   assert.deepEqual(s.cargo,[log]);

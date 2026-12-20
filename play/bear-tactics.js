@@ -30,10 +30,14 @@ export function rearPoint(t,gates,extra=0){
 }
 
 export function bearTactics(s,layout,{clear,moveTo,call,say,gates}){
+  // The fallen cedar is a first-arrival event and its narrow crown has no
+  // shoulder for a bear to drag more obstacles onto. Only the built stone
+  // bridge participates in the later bridge-side tactics.
   const roads=Object.entries(layout.crossings_width_length_name??{}).flatMap(([bridge,[width,length,name]])=>{
+    if(bridge!=='U')return [];
     const p=layout.nodes?.[bridge];
     if(!p)return [];
-    const x=p.x-length/2-11,side=bridge==='S'?-1:1;
+    const x=p.x-length/2-11,side=1;
     return [{bridge,width,length,name,...point(p),side,
       wood:{type:'log',x,y:p.y+side*8.6,yaw:Math.PI/2,length:4.5,radius:.29,bridge,progress:0,active:false,owner:null},
       rock:{type:'rock',x:x+4.8,y:p.y+side*8.2,yaw:Math.PI/2,length:0,radius:.81,bridge,progress:0,active:false,owner:null}}];

@@ -47,8 +47,8 @@ def ground(x,y):
     if x>=220:return elevation(x,y)
     d=abs(x-river_x(y))
     if d<12:
-        # South is now a span too: leave one continuous riverbed beneath all
-        # three bridges instead of shaping a drivable shallow ford.
+    # Keep one continuous riverbed beneath the stone bridge and the later
+    # fallen-cedar crossing instead of shaping a drivable ford.
         return -(1-smooth((d-5.4)/2.6))*1.56
     if 142+TOWN_DX<x<MAP_W-2 and 21<y<114:return 0.
     z=active(x,1,124,19)*active(y,0,82,12)
@@ -123,7 +123,7 @@ def roads(m,data):
                         c='#BD935D' if j in [0,slices-1] else '#A88158'
                         m.face([ring[j],row[j],row[j+1],ring[j+1]],c)
                 ring=row
-            if k not in ('WJ','JS','SG','MT','UT','QM','NU') or a[0] in (144,146,151,152,143,99):
+            if k not in ('WJ','JX','XM','UT','NU'):
                 x,y=a
                 if k not in ('HE','HW') and abs(x-river_x(y))>9:
                     m.cyl((x,y,ground(x,y)+.011),w/2,.065,'#AE875D',18)
@@ -135,45 +135,68 @@ def roads(m,data):
     for i in range(20):
         a=pi*i/10
         m.box((mx+7.97*cos(a),my+7.97*sin(a),mz+.094),(.22,1.32,.04),'#FFF0B5',i*18)
-    # Three vehicle spans give a genuine routing decision: north stone is
-    # smooth, middle timber is the short bumpy route, south steel is broad and
-    # visibly industrial.  Every road deck is 22 m across the river.
-    spans=[('U','NorthStone',14,'stone'),('M','MiddleTimber',12,'timber'),('S','SouthSteel',16,'steel')]
+    # The north stone bridge remains the only built crossing. The middle route
+    # is represented below by a fallen cedar, and the former south steel
+    # bridge has no static geometry in the new route plan.
+    spans=[('U','NorthStone',14,'stone')]
     for node,k,w,style in spans:
         x,y=data['nodes'][node]['x'],data['nodes'][node]['y']
         m.group('Bridge_'+k)
         for side in [-1,1]:
             yy=y+side*w*.5
-            edge='#5B5B52' if style=='stone' else '#704229' if style=='timber' else '#2E3A40'
+            edge='#5B5B52'
             m.box((x,yy,-.16),(22,.34,.44),edge)
             for j in range(8):
                 xx=x-11+22*j/7
                 m.cyl((xx,yy,.17),.185,2.03,edge,8)
-                m.cyl((xx,yy,1.20),.205,.135,'#FFDC82' if style!='steel' else '#C7D7D5',8)
+                m.cyl((xx,yy,1.20),.205,.135,'#FFDC82',8)
                 if j<6:
-                    if style=='steel':
-                        m.box((xx+11/7,yy,.9),(22/7+.1,.2,.21),'#62737A')
-                        m.beam((xx,yy,.22),(xx+22/7,yy,.94),.12,'#82959B')
-                    elif style=='timber':
-                        for t in [.6,1.04]:
-                            m.rod((xx,yy,t),(xx+11/7,yy,t-.17),.047,'#775738',6)
-                            m.rod((xx+11/7,yy,t-.17),(xx+22/7,yy,t),.047,'#775738',6)
-                    else:
-                        m.box((xx+11/7,yy,.62),(22/7+.1,.22,.24),'#77766D')
-        # Deck boards/slabs.  Middle planks rise slightly at each crossbeam,
-        # matching the Three.js surface profile while preserving two side ruts.
+                    m.box((xx+11/7,yy,.62),(22/7+.1,.22,.24),'#77766D')
+        # Stone slabs stay low and broad enough for a loaded vehicle.
         for j in range(37):
             xx=x-10.7+22*j/36
             z=.02
-            color=R.choice(['#989283','#AAA28E']) if style=='stone' else R.choice(['#B87945','#C98A50','#D39B5C']) if style=='timber' else R.choice(['#52636A','#65757B'])
-            if style=='timber':z+=.10*cos((xx-x)*pi/1.65)
+            color=R.choice(['#989283','#AAA28E'])
             m.box((xx,y,z),(22/36+.03,w,.255),color)
-        if style=='steel':
-            # Pair of tiny brass bells on the southern mouth: clear visual
-            # marker for its hollow boards / pursuit-distraction effect.
-            for side in [-1,1]:
-                m.rod((x+side*9.4,y+w*.5+.48,.14),(x+side*9.4,y+w*.5+.48,1.55),.06,'#344248',6)
-                m.ball((x+side*9.4,y+w*.5+.48,1.28),(.19,.19,.22),'#E8BC4C',7,4)
+    # Static reference for the scripted first-arrival event. Runtime hides
+    # this object until the matching cedar has fallen in the live scene.
+    fallen=data['nodes'].get('M')
+    if fallen:
+        x,y=fallen['x'],fallen['y']
+        z=ground(x,y)
+        m.group('Bridge_FallenCedar')
+        bark='#6C4128'; bark_dark='#3F291D'; bark_light='#A16A3B'
+        # A giant cedar lies west-to-east over the water. Its broad trunk and
+        # low branch collars communicate a usable crossing without reading as
+        # a second built bridge.
+        m.rod((x-13.2,y,z-.98),(x+12.7,y,z-.98),1.82,bark,12)
+        for xx in [x-8.9,x-4.1,x+.7,x+5.2]:
+            m.rod((xx,y-1.24,z+.03),(xx+.8,y-2.45,z+.64),.22,bark_dark,6)
+            m.rod((xx,y+1.24,z+.03),(xx+.8,y+2.45,z+.64),.22,bark_dark,6)
+        # Root flare stays on the west bank and the leafy crown lands beyond
+        # the east bank, leaving the central trunk visually readable.
+        m.ball((x-13.2,y,z-.35),(2.55,2.15,1.12),bark_dark,8,4)
+        for i in range(13):
+            a=i*2.399
+            cx=x+11.0+cos(a)*(2.5+(i%3)*.52)
+            cy=y+sin(a)*(3.0+(i%4)*.42)
+            m.ball((cx,cy,z+.76+(i%3)*.26),(.82+(i%3)*.16,.82+(i%2)*.14,.65),
+                   ['#35593A','#4D743F','#607E43'][i%3],7,4)
+        for xx in [x-11.7,x-5.8,x+.2,x+6.3]:
+            m.rod((xx,y-1.43,z+.84),(xx,y+1.43,z+.84),.045,bark_light,6)
+    # The mill bell is a visual reference for the safe-zone event in play.
+    bell_x,bell_y,bell_yaw=266.05,84.8,.62
+    bell_z=ground(bell_x,bell_y)
+    m.group('Bell_Ref')
+    def bell_at(forward,across,height):
+        return (bell_x+forward*cos(bell_yaw)-across*sin(bell_yaw),
+                bell_y+forward*sin(bell_yaw)+across*cos(bell_yaw),bell_z+height)
+    for across in [-1.18,1.18]:
+        m.rod(bell_at(0,across,.05),bell_at(0,across,3.15),.13,'#704329',7)
+        m.rod(bell_at(-.19,across,2.83),bell_at(.19,across,3.17),.11,'#704329',7)
+    m.rod(bell_at(0,-1.46,3.02),bell_at(0,1.46,3.02),.15,'#5B3827',8)
+    m.ball(bell_at(0,0,2.47),(.54,.54,.62),'#D89A31',10,6)
+    m.ball(bell_at(0,0,1.98),(.09,.09,.12),'#493329',7,4)
     m.group('Road_SlopeSigns')
     # Only roadside western markers remain here; the old east-side coordinates
     # would now sit in the middle of the extended pursuit routes.

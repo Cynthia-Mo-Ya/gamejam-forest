@@ -1,28 +1,43 @@
-import {crossings,smooth} from './travel.js';
+import {crossings,smooth,passable} from './travel.js';
 
 const within=(p,q,r)=>q&&Math.hypot(p.x-q.x,p.y-q.y)<=r;
+
+// Both banks trigger the same event. Keep the trigger off the north road;
+// at top speed there is room for the tree to land before the front wheels.
+export function stepTreeBridge(layout,s,dt,say,cue){
+  const b=s.treeBridge,m=layout.nodes?.M;
+  if(!m||b.age>=3.5)return;
+  if(b.phase==='standing'){
+    const dx=s.x-(b.lastX??s.x),side=Math.abs(s.y-m.y),span=crossings(layout).M;
+    b.lastX=s.x;
+    if(side>13||Math.hypot(Math.max(0,Math.abs(s.x-m.x)-span.halfLength),side)>27)return;
+    // The north road bends into this approach on its way uphill. Beyond
+    // the east bank, only trigger when coming back towards the river.
+    if(s.x>m.x+span.halfLength+8&&(dx>0||!dx&&Math.cos(s.yaw)>=0))return;
+    b.phase='falling';
+    cue('trunkSnap');
+    say('河边的大树要倒了！',1.6);
+  }
+  b.age+=dt;
+  b.progress=Math.min(1,b.age/1.65);
+  if(b.phase==='falling'&&b.progress===1){
+    b.phase='open';
+    cue('trunkLand');
+    say('树干搭到对岸了！对准中间过河');
+  }
+}
 
 // A loaded outbound crossing earns one benefit per delivered load. Reversing
 // over the centre line, swapping drivers or detouring can't stack the effects.
 export function passBridge(layout,s,old,say,cue){
-  if((!s.cargo.length&&!s.carrying)||s.crossed||!layout.nodes?.U)return;
+  if(!(s.driving?s.cargo.length:s.carrying)||s.crossed||!layout.nodes?.U)return;
   for(const [key,span] of Object.entries(crossings(layout))){
-    if(old.x>=span.x||s.x<span.x||Math.abs(s.y-span.y)>span.halfWidth)continue;
+    if(!passable(layout,key)||old.x>=span.x||s.x<span.x||Math.abs(s.y-span.y)>span.halfWidth)continue;
     s.crossed=key;
-    if(key==='U'){
+    if(key==='U'&&s.driving){
       s.braced=true;
       cue('equip');
       say('北石桥加固了货架 · 抵消下次冲击');
-    }else if(key==='S'){
-      cue('bridgeBell');
-      let diverted=false;
-      for(const b of s.bears){
-        if(!b.chasing||!b.visible||b.stun)continue;
-        Object.assign(b,{sprint:0,windup:0,acquiring:false,acquireTime:0,
-          distract:Math.max(b.distract||0,2.6),path:[]});
-        diverted=true;
-      }
-      say(diverted?'桥铃引开了熊，趁现在上山！':'南钢桥 · 桥铃响了');
     }
     return;
   }

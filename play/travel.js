@@ -6,7 +6,10 @@ export const smooth=t=>(t=Math.max(0,Math.min(1,t)),t*t*(3-2*t));
 // Share the deck footprints and the shallow channel between rendering,
 // collision sampling and sound. Small simulation fixtures omit dimensions.
 const spans=new WeakMap();
-const defaults={U:[194,51,14,22],M:[188,72,12,22],S:[185,101,16,22]};
+const defaults={U:[194,51,14,22],M:[188,72,5.6,22]};
+// Static map previews show the completed route. Every simulation owns its
+// own tree, shared by the river, vehicles, ground sampler and render loop.
+export const passable=(layout,id)=>id!=='M'||!layout?.treeBridge||layout.treeBridge.phase==='open';
 export function crossings(layout=defaults){
   if(!spans.has(layout)){
     const result={};
@@ -31,21 +34,20 @@ export function riverX(layout,y){
 }
 
 export function riverBed(d,y,layout){
-  // The southern ford was replaced by the steel bridge.  Keep the full river
-  // bed below every deck so a player cannot accidentally cut through water.
+  // Keep the full river bed under the deck and the fallen tree.
   return -(1-smooth((d-5.4)/2.6))*1.56;
 }
 
 export function onBridge(x,y,layout){
-  return Object.values(crossings(layout)).some(span=>
-    Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
+  return Object.entries(crossings(layout)).some(([id,span])=>
+    passable(layout,id)&&Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
 }
 
 // Ease the wheels from the soil onto each deck over the approach slab.
 // Share the blend with the vehicle's tyre offset to avoid a second step.
 export function bridgeApproach(layout,x,y){
-  for(const span of Object.values(crossings(layout))){
-    if(Math.abs(y-span.y)>span.halfWidth)continue;
+  for(const [id,span] of Object.entries(crossings(layout))){
+    if(!passable(layout,id)||Math.abs(y-span.y)>span.halfWidth)continue;
     return smooth((span.halfLength-Math.abs(x-span.x))/3.4);
   }
   return 0;
@@ -80,20 +82,19 @@ export function rooms(layout){
 const {sin,cos,exp,hypot}=Math;
 const floors=new WeakMap();
 const active=(t,l,h,f)=>smooth((t-l)/f)*smooth((h-t)/f);
+// The standing tree needs the future deck height while building its mesh,
+// while movement and collision are still using the unobstructed riverbed.
+export function trunkHeight(span,x,z){
+  const approach=smooth((span.halfLength-Math.abs(x-span.x))/3.4);
+  return .055+.32*approach*(1-.25*(z/span.halfWidth)**2);
+}
 export function surface(layout,x,y) {
-  const bridge=Object.entries(crossings(layout)).find(([,span])=>
-    Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
+  const bridge=Object.entries(crossings(layout)).find(([id,span])=>
+    passable(layout,id)&&Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
   if(bridge){
     const [id,span]=bridge;
-    const approach=bridgeApproach(layout,x,y);
-    // North stone and south steel decks are deliberately near-flat.  The
-    // central timber shortcut has raised cross boards; choosing either wheel
-    // rut (about 2.5 m off centre) markedly reduces the chassis curvature.
-    if(id==='M'){
-      const rut=1-.82*smooth((Math.abs(y-span.y)-1.55)/.72);
-      return .055+approach*(.075+.10*Math.cos((x-span.x)*Math.PI/1.65)*rut);
-    }
-    return .055+.075*approach;
+    if(id==='M')return trunkHeight(span,x,y-span.y);
+    return .055+.075*bridgeApproach(layout,x,y);
   }
   const d=Math.abs(x-riverX(layout,y));
   // The ford has a long gravel apron instead of a step at the bank.

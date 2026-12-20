@@ -12,7 +12,8 @@ export {surface} from './travel.js';
 import {smooth,surface} from './travel.js';
 import {displayDistance,truckBase,truckPitch} from './tailgate.js';
 import {dressBuildings} from './carpentry.js';
-import {weighStation} from './mill.js';
+import {weighStation,millBell} from './mill.js';
+import {fallenTree} from './fallen-tree.js';
 import {createArms,viewLean} from './arms.js';
 import {destinationLight} from './beacon.js';
 import {dressShops} from './interiors.js';
@@ -46,7 +47,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   scene.add(camera,model);
   const g=(x,y)=>surface(layout,x,y), names={};
   model.traverse(o=>{names[o.name]=o;
-    if(o.name.startsWith('Cable_Plan'))o.visible=false;
+    if(/^(Cable_Plan|Bridge_FallenCedar|Bell_Ref)/.test(o.name))o.visible=false;
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
   furnishCabin(scene,layout,g);
@@ -94,6 +95,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   firewood(scene,names.Home_Firewood,log());
   const updateBuildings=dressBuildings(scene,layout,names);
   const station=weighStation(layout);scene.add(station);
+  const ringBell=millBell(scene,layout);
+  const updateTreeBridge=fallenTree(scene,layout);
   const updateRoadside=roadside(scene,layout,names,g);
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
   const shadows=[];
@@ -121,6 +124,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
   function draw(dt,controls,t,preview=false){
+    updateTreeBridge(s,dt);
     player.color.set(s.characterColor);
     if(s.truck&&oldRide!==s.truck.ride){
       oldRide=s.truck.ride;
@@ -365,6 +369,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }else if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
+    ringBell(s.bellTime,station.visible);
     updateBuildings(camera);
     updateInteriors(camera,dt);
     updateRoadside(camera);
@@ -373,6 +378,11 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     arms(dt,rider,speed,bob,t,camera.aspect,s.mapOpen&&!far&&!s.driving?paper:null);
     showWagers(s,camera);
     renderer.render(scene,camera);
+    s.headScreen=null;
+    if(s.repelPrompt&&third&&people.visible&&!preview){
+      out.set(0,1.84,0).applyMatrix4(people.matrixWorld).project(camera);
+      if(out.z>=-1&&out.z<=1)s.headScreen={x:.5+.5*out.x,y:.5-.5*out.y};
+    }
   }
   draw.aim=createTreeAim(camera,trees,s);
   return draw;

@@ -82,7 +82,7 @@ test('浪头从奔跑切到左右侧拖木、推石时耙柄贴合持握爪',()=
   }
 });
 
-test('三座桥的滚石随轮廓落地，中央耙齿沿真实石面推行',()=>{
+test('三种滚石随轮廓落地，中央耙齿沿真实石面推行',()=>{
   const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
   for(const bridge of ['U','M','S']){
     const side=bridge==='S'?-1:1,road={bridge,side};

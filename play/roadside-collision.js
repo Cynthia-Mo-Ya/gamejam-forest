@@ -6,7 +6,7 @@ export const roadFlags=[[31.6,89.8]];
 export const rackAnchor=layout=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
 
 export function bendReflectors(layout,place){
-  for(const key of ['NU','JS']){
+  for(const key of ['NU','JX']){
     const road=layout.edges?.[key];
     if(!road)continue;
     const {path,width}=road;

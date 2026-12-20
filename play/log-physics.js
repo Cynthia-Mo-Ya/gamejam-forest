@@ -114,7 +114,8 @@ function closeGate(truck,bodies,held,progress,id=5){
 
 export function logPhysics(layout,s,obstacles,cue){
   const ground=(x,y)=>surface(layout,x,y);
-  const bodies=new Map(),tiles=new Set(),solids=new Map(),stumps=new Map();
+  const bodies=new Map(),tiles=new Map(),solids=new Map(),stumps=new Map();
+  let deckReady=s.treeBridge?.phase==='open';
   let world,truck,player,accumulator=0,grip;
   const casinoDoor=layout.nodes?.Z;
   const cargo=cargoPhysics(s,bodies,ground,cue);
@@ -181,17 +182,18 @@ export function logPhysics(layout,s,obstacles,cue){
   function tile(x,z){
     const id=x+','+z;
     if(tiles.has(id))return;
-    tiles.add(id);
     const data=Array.from({length:17},(_,i)=>Array.from({length:17},(_,j)=>ground(x+i,z+16-j)));
     const shape=new Heightfield(data,{elementSize:1});
     const floor=new Body({shape,position:new Vec3(x,0,z+16),quaternion:new Quaternion().setFromAxisAngle(X,-PI/2)});
+    tiles.set(id,{x,z,floor});
     world.addBody(floor);
     for(let a=x;a<x+16;a+=4)for(let b=z;b<z+16;b+=4){
       for(const item of obstacles(a,b))addSolid(item);
     }
   }
   function addSolid(item){
-    if(item.stand||solids.has(item)||item.tree?.cut||item.label==='NoParking')return;
+    if(item.stand||solids.has(item)||item.tree?.cut||item.label==='NoParking'||
+      item.label==='Standing_Cedar'&&deckReady)return;
     const parts=[];
     for(const line of item.edges||[item]){
       const {ax,ay,dx,dy,r}=line;
@@ -453,6 +455,21 @@ export function logPhysics(layout,s,obstacles,cue){
     if(s.carrying)moveGrip();
   }
   function tick(dt){
+    if(!deckReady&&s.treeBridge?.phase==='open'){
+      deckReady=true;
+      const m=layout.nodes.M;
+      // A log carried to the river may already have cached the bare bed.
+      for(const [item,parts] of solids)if(item.label==='Standing_Cedar'){
+        for(const body of parts)world.removeBody(body);
+        solids.delete(item);
+      }
+      for(const [id,{x,z,floor}] of [...tiles]){
+        if(x>m.x+11||x+16<m.x-11||Math.abs(z+8-m.y)>11)continue;
+        world.removeBody(floor);
+        tiles.delete(id);
+        tile(x,z);
+      }
+    }
     growTrees(dt);
     if(world)syncVehicle();
     const id=s.truck?.ride??5;

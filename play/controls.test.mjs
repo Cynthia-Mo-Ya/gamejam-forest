@@ -144,6 +144,21 @@ test("真实起跳越过木屋北栏，落地可行走，扛木亦能跳",()=>{
     assert.ok(s.y<80.5&&s.air===0&&canWalk(s.x,s.y),JSON.stringify([s.y,s.air]));
   }
 });
+test("反击图标跟随招式距离，熊抵抗和技能冷却时不亮",()=>{
+  for(const [jeans,reach] of [[1,3.1],[2,2.7],[3,4.5],[4,6]]){
+    const {state:s,step}=createSim({...layout,trees:[]});
+    const b=s.bears[0];
+    Object.assign(s,{x:80,y:70,yaw:0,jeans});
+    Object.assign(b,{x:80+reach+.1,y:70,visible:true,chasing:true,cooldown:1,stun:1});
+    step(.02);assert.equal(s.repelPrompt,false);
+    b.x=80+reach-.1;
+    b.resist=.3;step(.02);assert.equal(s.repelPrompt,false);
+    b.resist=0;s.denimReady=.3;step(.02);assert.equal(s.repelPrompt,false);
+    s.denimReady=0;step(.02);assert.equal(s.repelPrompt,true);
+    step(.02,{attack:true});assert.equal(s.repelPrompt,false);
+  }
+});
+
 test("牛仔招式能救急，连续命中三次也不会赶走熊",()=>{
   for(const jeans of [1,2,3,4]){
     const {state:s,step}=createSim({...layout,trees:[]});

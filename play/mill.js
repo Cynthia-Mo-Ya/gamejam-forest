@@ -1,7 +1,80 @@
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {millSite} from './town-collision.js';
+import {millSite,bellSite} from './town-collision.js';
 import {elevation} from './mountain.js';
+
+// The roadside bell faces the last uphill straight. Its three strokes share
+// the refuge timer with the audible strikes, including when sound is muted.
+export function millBell(scene,layout){
+  const site=bellSite(layout),tower=new T.Group(),bell=new T.Group(),frame=new T.Group();
+  const {PI,sin,cos}=Math;
+  const iron=0x263a39,wood=0x95502e,edge=0x542c1b,brass=0xffb734,cream=0xffe8aa,red=0xc44127;
+  tower.position.set(site.x-96,elevation(site.x,site.y),site.y-64);
+  tower.rotation.y=site.yaw;tower.name='Mill_WarningBell';
+  scene.add(tower);tower.add(frame,bell);
+  function part(parent,shape,color,x,y,z){
+    const o=new T.Mesh(shape,new T.MeshLambertMaterial({color}));
+    o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;parent.add(o);
+    return o;
+  }
+  const box=(c,x,y,z,w,h,d)=>part(frame,new T.BoxGeometry(w,h,d),c,x,y,z);
+  for(const side of [-1,1]){
+    const x=side*site.post;
+    box(wood,x,1.91,0,.35,3.92,.35);
+    box(iron,x,.21,0,.53,.58,.53);
+    for(const y of [.52,1.36,3.15])box(iron,x,y,0,.41,.18,.41);
+    for(const y of [.69,.92])box(brass,x,y,0,.36,.12,.36);
+    box(edge,x*.8,3.37,0,.2,.96,.24).rotation.z=side*.77;
+    box(red,x*.67,4.27,0,2.19,.18,1.5).rotation.z=-side*.33;
+    box(edge,x*.67,4.15,0,2.23,.14,1.58).rotation.z=-side*.33;
+    for(let j=0;j<4;j++)
+      box(red,x*.67,4.38,-.68+j*.45,2.19,.08,.065).rotation.z=-side*.33;
+  }
+  box(wood,0,3.74,0,3.8,.32,.42);
+  box(iron,0,4.68,0,.25,.19,1.68);
+  box(edge,0,1.11,.23,3.42,.88,.16);
+  box(cream,0,1.11,.33,3.28,.79,.06);
+  box(0x305445,0,1.11,.37,3.19,.7,.05);
+  if(typeof document!=='undefined'){
+    const c=document.createElement('canvas');c.width=512;c.height=128;
+    const ctx=c.getContext('2d');
+    ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillStyle='#ffe7a4';
+    ctx.font='900 104px "Microsoft YaHei",sans-serif';
+    ctx.fillText('驱 熊 钟',256,66);
+    const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;
+    const text=new T.Mesh(new T.PlaneGeometry(2.64,.66),new T.MeshBasicMaterial({map:texture,alphaTest:.4}));
+    text.position.set(0,1.11,.404);frame.add(text);
+  }
+  bell.position.set(0,3.63,0);
+  const rows=[[.12,-1.19],[.64,-1.46],[.78,-1.44],[.78,-1.32],[.62,-1.15],
+    [.54,-.9],[.51,-.55],[.42,-.39],[.22,-.3],[.12,-.18],[.12,0]];
+  part(bell,new T.LatheGeometry(rows.map(([r,y])=>new T.Vector2(r,y)),20),brass,0,0,0);
+  for(const [r,y] of [[.55,-.87],[.61,-1.14],[.79,-1.42]]){
+    part(bell,new T.TorusGeometry(r,.038,5,20),0xaf541b,0,y,0).rotation.x=PI/2;
+  }
+  part(bell,new T.CylinderGeometry(.055,.055,.42,8),iron,0,-1.39,0);
+  part(bell,new T.IcosahedronGeometry(.17,1),iron,0,-1.62,0);
+  part(bell,new T.TorusGeometry(.19,.055,6,16),iron,0,-.15,0);
+  batchRigid(frame);batchRigid(bell);
+  const waves=[];
+  for(const side of [-1,1])for(const i of [0,1]){
+    const w=new T.Mesh(new T.RingGeometry(1,1.1,16,1,-.55,1.1),
+      new T.MeshBasicMaterial({color:i?cream:brass,transparent:true,depthWrite:false}));
+    w.rotation.z=side===1?0:PI;w.position.set(0,2.67,.62);
+    waves.push(w);tower.add(w);
+  }
+  return (time,visible)=>{
+    tower.visible=visible;
+    if(!visible)return;
+    const t=2.8-time,energy=time?Math.min(1,time/1.5):0;
+    bell.rotation.z=sin(t*PI/.52)*.54*energy;
+    for(const [j,w] of waves.entries()){
+      const p=(t/.52+1-.24*(j%2))%1;
+      w.visible=energy>0;w.scale.setScalar(1.07+p*1.36);
+      w.material.opacity=energy*(1-p*p);
+    }
+  };
+}
 
 // Local +Z faces the scale, +X faces drivers arriving from the valley.
 export function weighStation(layout){

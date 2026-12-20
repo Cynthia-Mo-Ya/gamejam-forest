@@ -8,9 +8,9 @@ const canvas=document.querySelector('#view');
 async function start(){
   const {layout,model,vehicles,bear,doudou,pets,tools}=await loadAssets();
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
-  const audio=createAudio(layout);
-  const hud=createHud(canvas,audio.enable),sim=createSim(layout,audio.cue),s=sim.state;
-  const draw=makeWorld(canvas,layout,model,s,vehicles,bear,doudou,pets,tools);
+  const sim=createSim(layout,(...args)=>audio.cue(...args)),s=sim.state;
+  const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable);
+  const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   let last=performance.now(),started=false,paused=false;
   document.querySelector('.rg-enter').addEventListener('click',()=>{

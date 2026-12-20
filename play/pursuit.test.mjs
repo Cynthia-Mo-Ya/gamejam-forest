@@ -6,6 +6,7 @@ import {createPursuit} from "./pursuit.js";
 import {freight} from "./routes.js";
 import {preload} from "./test-cargo.mjs";
 import {logPrice} from "./casino.js";
+import {timber} from "./harvest.js";
 const layout=await loadValleyLayout();
 const wait=(sim,seconds)=>{for(let i=0;i<Math.round(seconds*20);i++)sim.step(.05)};
 function swing(sim){
@@ -150,7 +151,79 @@ test("扑击可用一次闪避或跳跃躲开，普通近身仍有威胁",()=>{
   pursuit.tick(.03);
   assert.equal(state.hp,2,'no dodge remains threatening');
 });
-for(const [id,bridge,name] of [["N","U","北石桥"],["J","S","南钢桥"]]){
+
+test("扛木或踩板送货会持续引熊，进收木场立刻打断攻击并转身撤离",()=>{
+  const bear={id:'ranger',name:'巡林熊',kind:'ranger',x:0,y:0,homeX:-32,homeY:0};
+  const state={x:12,y:0,yaw:0,hp:3,driving:false,skating:true,carrying:{kind:'pine'},
+    deliveryChase:true,deliveryPace:11,bears:[bear],trees:[],drops:[],trips:0};
+  const pursuit=createPursuit(state,()=>false,()=>{},()=>{},p=>p.x>=100);
+  assert.ok(pursuit.alarm(true,state));
+  for(let i=0;i<48;i++){
+    state.x+=state.deliveryPace*.05;
+    pursuit.tick(.05);
+  }
+  assert.ok(bear.chasing&&bear.x>1,'送货滑行中熊仍沿路线追赶');
+  state.x=101;
+  pursuit.tick(.05);
+  assert.ok(!bear.chasing&&bear.retreat&&bear.safeFlee>0,'到收木场前立刻取消扑击');
+  const before=bear.x;
+  pursuit.tick(.1);
+  assert.ok(bear.x<before,'驱熊钟后熊朝林地逃离');
+  assert.equal(pursuit.alarm(true,state),false,'收木场不会重新招来熊');
+});
+
+test("追击路径不会踏进收木场的驱熊边界",()=>{
+  const bear={id:'ranger',name:'巡林熊',kind:'ranger',x:0,y:0,homeX:-24,homeY:0};
+  const state={x:20,y:0,yaw:0,hp:3,driving:false,carrying:{kind:'pine'},deliveryChase:true,
+    deliveryPace:4,bears:[bear],trees:[],drops:[],trips:0};
+  const yard=p=>p.x>=10&&p.x<=15;
+  const pursuit=createPursuit(state,()=>false,()=>{},()=>{},yard);
+  assert.ok(pursuit.alarm(true,state));
+  for(let i=0;i<100;i++)pursuit.tick(.05);
+  assert.ok(bear.x<10,'熊在收木场边界外停住');
+  state.x=11;
+  pursuit.tick(.05);
+  assert.ok(!bear.chasing&&bear.retreat,'玩家进入安全圈时熊立即撤离');
+});
+
+test("静止扛木不招熊，向镇出发后步行换滑板穿过首次倒树并持续追到收木场",()=>{
+  const sim=createSim(layout,()=>{},()=>.8),s=sim.state,roads=freight(layout);
+  Object.assign(s,{x:120,y:72,yaw:0});
+  const tree={x:118,y:72,index:998,kind:'birch',wood:timber.birch,scale:1,cut:false,hits:0};
+  sim.physics.fell(tree);
+  wait(sim,5);
+  assert.ok(sim.physics.pick(s.drops[0]));
+  wait(sim,.5);
+  assert.ok(!s.deliveryChase&&!s.chase,'原地扛木不触发追击');
+  for(let i=0;i<24;i++)sim.step(.05,{forward:1});
+  assert.ok(s.deliveryChase&&s.chase,'步行向小镇后开始追击');
+  s.skateboard={x:s.x,y:s.y,yaw:s.yaw};
+  sim.step(.05,{board:true});
+  assert.ok(s.skating,'靠近滑板按 F 后进入滑行');
+  let fell=false,opened=false,boardChase=false,started=false,escaped=false,escapePoint;
+  for(let i=0;i<1000;i++){
+    const guide=roads.guide(s);
+    const turn=Math.atan2(Math.sin(Math.atan2(guide.y-s.y,guide.x-s.x)-s.yaw),
+      Math.cos(Math.atan2(guide.y-s.y,guide.x-s.x)-s.yaw));
+    sim.step(.05,{turn,forward:1,run:true});
+    fell||=s.treeBridge.phase==='falling';
+    opened||=s.treeBridge.phase==='open';
+    boardChase||=s.skating&&s.deliveryChase&&s.chase&&s.x>150;
+    started||=s.deliveryChase;
+    if(started&&!s.deliveryChase){
+      escapePoint={x:s.x,y:s.y};
+      assert.ok(roads.safe(s),'追击只能在收木场安全范围结束');
+      assert.ok(Math.hypot(s.x-layout.nodes.T.x,s.y-layout.nodes.T.y)<13.1,`解除点紧邻收木场 (${s.x.toFixed(1)}, ${s.y.toFixed(1)})`);
+      escaped=s.bellTime>0&&!s.chase;
+    }
+    if(escaped)break;
+  }
+  assert.ok(fell&&opened,'首次靠近中路会倒树并落稳');
+  assert.ok(boardChase,'换上滑板后熊仍持续追击');
+  assert.ok(escaped&&escapePoint,'收木场驱熊钟会结束追击');
+});
+
+for(const [id,bridge,name] of [["N","U","北石桥"],["Q","M","倒树桥"],["J","M","南线合流弯"]]){
   test(name+"单根小卡车从装车点起步，按方向键追弯，过河后熊继续追到山腰",t=>{
     const sim=createSim({...layout,loanTruck:true}),s=sim.state;
     const {x,y}=layout.nodes[id];
@@ -159,9 +232,8 @@ for(const [id,bridge,name] of [["N","U","北石桥"],["J","S","南钢桥"]]){
     const log=preload(sim,layout);
     assert.deepEqual(s.cargo,[log]);
     sim.step(.05,{board:true});
-    assert.ok(s.chase&&s.driving);
     const roads=freight(layout);
-    let chaseTime=0,elapsed=0,close=0,off=0,hill=0;
+    let launched=false,chaseTime=0,elapsed=0,close=0,off=0,hill=0;
     for(let step=0;step<1100;step++){
       const p=roads.guide(s);
       if(Math.hypot(s.x-layout.nodes.T.x,s.y-layout.nodes.T.y)<3)break;
@@ -170,31 +242,32 @@ for(const [id,bridge,name] of [["N","U","北石桥"],["J","S","南钢桥"]]){
       // Steer with the same bounded A/D input as the player. No teleport or yaw override.
       sim.step(.05,{forward:1,right:Math.abs(turn)<.042?0:Math.sign(turn)});
       elapsed+=.05;
+      launched||=s.deliveryChase&&s.chase;
       if(s.chase)chaseTime+=.05;
       if(s.danger<10)close+=.05;
       if(p.off)off+=.05;
       if(s.x>=layout.nodes.F.x&&s.chase)hill+=.05;
-      if(!roads.safe(s))assert.ok(s.chase,"熊过早脱离 @ "+s.x+","+s.y);
+      if(s.deliveryChase&&!roads.safe(s))assert.ok(s.chase,"熊过早脱离 @ "+s.x+","+s.y);
       // Airborne timber can temporarily leave the support graph. Watch the
       // real log during travel, then require a supported resting body to sell.
       assert.ok(Math.hypot(s.x-log.x,s.y-log.y)<3,"偏离车道或撞墙掉货 @ "+s.x+","+s.y);
     }
     t.diagnostic("扑击 "+s.snorts+" 次，山路追逐 "+hill.toFixed(1)+"s，追车 "+chaseTime.toFixed(1)+"s，10m内 "+close.toFixed(1)+"s，到镇 "+elapsed.toFixed(1)+"s，离路 "+off.toFixed(1)+"s");
-    // South steel bridge's bell buys a short pursuit gap.  It should still
-    // sustain a chase up the mountain, but spend less time in pounce range.
-    const south=id==='J';
-    assert.ok(hill>8&&hill<13&&s.snorts>=(south?1:2)&&chaseTime>16&&
-      close>chaseTime*(south?.42:.7)&&elapsed<28&&!s.chase);
+    assert.ok(launched&&hill>8&&hill<13&&s.snorts>=1&&chaseTime>16&&
+      close>chaseTime*.5&&elapsed<28&&!s.chase);
+    assert.equal(s.crossed,bridge);
+    assert.equal(s.treeBridge.phase,bridge==='M'?'open':'standing');
     wait(sim,2);
     assert.equal(sim.physics.saleCargo()[0],log);
     const expected=logPrice(log);
     sim.step(.05,{trade:true});assert.equal(s.coins,expected);assert.ok(!s.alerted);
   });
 }
-test("北石桥、中木桥和南钢桥均允许车辆通行",()=>{
-  for(const [key,offset] of [["U",5.6],["S",6.7],["M",4.6]]){
+test("北石桥和倒树桥均允许车辆通行",()=>{
+  for(const [key,offset] of [["U",5.6],["M",1.25]]){
     // Simulate the player having bought a vehicle: new games still begin on a skateboard.
     const sim=createSim({...layout,loanTruck:true}),s=sim.state,n=layout.nodes[key];
+    if(key==='M')Object.assign(s.treeBridge,{phase:'open',progress:1,age:4});
     for(const sign of [-1,1]){
       s.driving=true;
       assert.equal(sim.canWalk(n.x,n.y+sign*offset),true);

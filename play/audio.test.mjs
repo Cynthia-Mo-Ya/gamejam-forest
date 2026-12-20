@@ -122,7 +122,7 @@ test('响指按键在冷却期间不重复发声，也不会触发普通拳',()=
 test('四款商店载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
   for(const [ride,key] of [[3,'electric'],[4,'chain'],[5,'engine'],[6,'diesel']]){
     const {s,loops,frame}=probe({loanTruck:true});
-    Object.assign(s,{driving:true,x:185,y:101});
+    Object.assign(s,{driving:true,x:194,y:51});
     s.truck.ride=ride;
     for(let k=0;k<15;k++)frame(0);
     const idle=loops.find(a=>a[0]===key);
@@ -131,7 +131,7 @@ test('四款商店载具有对应的行驶声，卡车加速提升转速，离�
     const run=loops.find(a=>a[0]===key);
     assert.ok(run,key);
     if(ride>=5)assert.ok(run[2]>idle[2]);
-    assert.ok(!loops.some(a=>a[0]==='swash'),'the steel deck stays dry');
+    assert.ok(!loops.some(a=>a[0]==='swash'),'the stone deck stays dry');
     s.driving=false;s.wading=.8;frame(.25);
     assert.ok(loops.some(a=>a[0]==='swash'),'wading in the river');
     loops.length=0;s.driving=false;frame(0);

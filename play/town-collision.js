@@ -96,10 +96,8 @@ function storefronts(layout,add){
 }
 
 function bridges(layout,add){
-  // One collision definition for all three vehicle bridges.  It replaces the
-  // old mixed freight/foot pair, keeps each deck at its authored clear width,
-  // and leaves both mouths open for steering into the span.
-  for(const [id,kind] of [['U','NorthStone'],['M','MiddleTimber'],['S','SouthSteel']]){
+  // Only the stone bridge has fixed rails. The fallen trunk has open sides.
+  for(const [id,kind] of [['U','NorthStone']]){
     if(!layout.nodes?.[id])continue;
     const {x,y,end,rail}=bridgePlan(layout,id);
     for(const side of [-1,1]){
@@ -116,6 +114,11 @@ export function millSite(layout){
   return {x:t.x+11,y:t.y,width:10.5,depth:4};
 }
 
+export function bellSite(layout){
+  const t=layout.nodes.T;
+  return {x:t.x-9.95,y:t.y+2.8,yaw:.62,post:1.44};
+}
+
 export function townObstacles(layout,add){
   if(layout.cable)for(const stop of cableStops(layout)){
     stationPosts((x,z)=>add.box(stop.x+x,stop.y+z,terminal.foot,terminal.foot,0,'Cable_Post'));
@@ -123,6 +126,9 @@ export function townObstacles(layout,add){
   if(layout.nodes.F){
     const {x,y,width,depth}=millSite(layout);
     add.box(x,y,depth,width,0,'Timber_Mill');
+    const b=bellSite(layout);
+    for(const d of [-b.post,b.post])
+      add.box(b.x+d*Math.cos(b.yaw),b.y-d*Math.sin(b.yaw),.53,.53,b.yaw,'Bell_Post');
   }
   storefronts(layout,add);
   bridges(layout,add);
