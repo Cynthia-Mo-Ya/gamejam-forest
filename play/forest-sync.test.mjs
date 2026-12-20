@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createForestWorldState,createForestReceiver,packForestState,tickForestTracks} from './forest-sync.js';
+
+function state(){
+  return {trips:0,bellTime:0,bearTracks:[],bearBarriers:[
+    {bridge:'U',type:'log',x:20,y:30,yaw:1,length:4.5,radius:.29,progress:0,roll:0,ttl:0,active:false,owner:null},
+    {bridge:'U',type:'rock',x:25,y:31,yaw:1,length:0,radius:.81,progress:0,roll:0,ttl:0,active:false,owner:null},
+  ]};
+}
+
+test('房间交货只累计一次，警钟、脚印和路障可由晚加入者完整恢复',()=>{
+  const host=state(),world=createForestWorldState(host);
+  host.bearTracks.push({id:1,x:22,y:31,yaw:.3,life:14,kind:'river'});
+  Object.assign(host.bearBarriers[0],{y:24.2,progress:.76,active:true,owner:'bear-7'});
+  assert.equal(world.delivery(),1);
+  assert.equal(world.delivery(),2);
+  world.ring();
+  world.tick(.3);
+  const packet={forest:world.pack(true)};
+  const guest=state(),sounds=[];
+  const receive=createForestReceiver(guest,sound=>sounds.push(sound));
+  receive(packet,true);
+  assert.equal(guest.trips,2);
+  assert.equal(guest.bellTime,2.5);
+  assert.deepEqual(guest.bearTracks,host.bearTracks);
+  assert.equal(guest.bearBarriers[0].y,24.2);
+  assert.equal(guest.bearBarriers[0].owner,'bear-7');
+  assert.deepEqual(sounds,[]);
+  receive(packet);
+  assert.deepEqual(sounds,[]);
+  for(let i=0;i<6;i++)world.tick(.5);
+  receive({forest:packForestState(host)});
+  assert.equal(guest.bellTime,0);
+  assert.deepEqual(sounds,[]);
+  world.ring();
+  receive({forest:world.pack()});
+  assert.deepEqual(sounds,['millBell']);
+});
+
+test('远端脚印按本地帧过期，不等待下一个服务器包',()=>{
+  const s=state();
+  s.bearTracks=[{id:1,x:0,y:0,yaw:0,life:.1,kind:'river'}];
+  tickForestTracks(s,.06);
+  assert.equal(s.bearTracks.length,1);
+  tickForestTracks(s,.05);
+  assert.equal(s.bearTracks.length,0);
+});
+
+test('没有脚印或路障变化时，晚加入的完整森林包仍可接收',()=>{
+  const host=state(),world=createForestWorldState(host);
+  host.bearTracks.length=0;
+  const packet=world.pack(true);
+  assert.deepEqual(packet.tracks,[]);
+  assert.equal(packet.barriers.length,2);
+  const guest=state();
+  guest.bearTracks=[{id:9,x:0,y:0,yaw:0,life:1,kind:'river'}];
+  createForestReceiver(guest)(packet,true);
+  assert.deepEqual(guest.bearTracks,[]);
+});
+
+test('快照不会消耗增量基线，静止道路不重复发送，新脚印只发送一次',()=>{
+  const s=state(),world=createForestWorldState(s);
+  s.bearTracks.push({id:1,x:20,y:30,yaw:0,life:16,kind:'river'});
+  assert.equal(world.pack(true).tracks.length,1);
+  const first=world.pack();
+  assert.equal(first.tracks.length,1);
+  assert.equal(world.pack(),undefined);
+  s.bearTracks.push({id:2,x:21,y:30,yaw:.1,life:16,kind:'river'});
+  assert.deepEqual(world.pack().tracks.map(track=>track.id),[2]);
+  s.bearBarriers[1].progress=.2;
+  const road=world.pack();
+  assert.equal(road.barriers.length,1);
+  assert.equal(world.pack(),undefined);
+});
+
+test('无效森林包不改变本机世界，未知路障不能由网络创建',()=>{
+  const s=state(),before=JSON.stringify(s);
+  const receive=createForestReceiver(s);
+  receive({forest:{trips:-1,bell:{id:1,time:2},barriers:[],tracks:[]}});
+  assert.equal(JSON.stringify(s),before);
+  receive({forest:{trips:3,bell:{id:1,time:2},barriers:[{key:'X:log',x:0,y:0,yaw:0,length:4,radius:.2,progress:0,roll:0,ttl:0,active:false,owner:null}],tracks:[]}});
+  assert.equal(s.trips,3);
+  assert.equal(s.bearBarriers.length,2);
+});

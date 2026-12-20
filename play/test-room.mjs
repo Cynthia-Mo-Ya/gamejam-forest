@@ -3,13 +3,13 @@ import {startLanServer} from '../server/lan-server.mjs';
 import {createRoomWorld} from '../server/room-world.mjs';
 import {createSim} from './sim.js';
 
-export async function testRoom(t,layout){
+export async function testRoom(t,layout,random){
   const sim=createSim(layout);
   let world,now,lastPacket;
   const server=await startLanServer({
     host:'127.0.0.1',port:0,quiet:true,
     createWorld(players,broadcast){
-      world=createRoomWorld(players,packet=>{lastPacket=packet;broadcast(packet)},sim);
+      world=createRoomWorld(players,packet=>{lastPacket=packet;broadcast(packet)},sim,random);
       now=performance.now();
       return {...world,advance(){}};
     }

@@ -37,7 +37,13 @@ export function packSelfState(s, speed, suspended) {
     reaction: s.reaction,
     bearRecoil: s.bearRecoil,
     playerGuard: s.playerGuard > 0,
-    rideHome: !!s.rideHome,
+    // The carriage follows a spline that is private to the renderer. Send
+    // its clock rather than a world position so a late guest enters on the
+    // same section of rope as the rider.
+    rideHome: s.rideHome ? {
+      elapsed:+((s.rideHome.elapsed ?? 0).toFixed(3)),
+      progress:+((s.rideHome.progress ?? 0).toFixed(5)),
+    } : null,
     mapOpen: !!s.mapOpen,
     riderYaw: +((s.riderYaw ?? s.yaw).toFixed(3)),
     skating: !!s.skating,
@@ -130,7 +136,7 @@ export function queuePose(peer, at, state) {
   // A respawn or a long absence must never interpolate across the map.
   if (last && (at - last.at > 350 || Math.hypot(state.x-last.state.x, state.y-last.state.y) > 4 ||
       !!last.state.defeat !== !!state.defeat || last.state.defeat?.id !== state.defeat?.id ||
-      last.state.passenger !== state.passenger)) frames.length = 0;
+      last.state.passenger !== state.passenger || !!last.state.rideHome !== !!state.rideHome)) frames.length = 0;
   if (frames.at(-1)?.at === at) frames.pop();
   frames.push({ at, state });
   if (frames.length > 16) frames.shift();
@@ -181,6 +187,11 @@ export function samplePose(frames, time) {
       if (Number.isFinite(a[key]) && Number.isFinite(b[key])) pose[key] = angle(a[key], b[key], t);
     }
     if (a.trick && a.trick.id === b.trick?.id) pose.flip = mix(a.flip, b.flip, t);
+    if (Number.isFinite(a.rideHome?.progress) && Number.isFinite(b.rideHome?.progress)) {
+      pose.rideHome = {...a.rideHome,
+        elapsed:mix(a.rideHome.elapsed,b.rideHome.elapsed,t),
+        progress:mix(a.rideHome.progress,b.rideHome.progress,t)};
+    }
     if (sameTruck) {
       const truck = pose.truck = { ...a.truck };
       for (const key of ['x','y','speed','bend','lean','tailgate']) {

@@ -37,8 +37,9 @@ async function client(t,logBatch){
   s.truck={ride:6,x:80,y:70,yaw:0};
   let serial=0;
   function add(x=79,y=70,cargo=true){
-    const log={netId:"wood_"+(++serial),x,y,height:1.8,kind:'birch',basePrice:10,radius:.275,rotation:[0,0,0,1],multiplier:1};
-    (cargo?s.cargo:s.drops).push(log);
+    const spec={netId:"wood_"+(++serial),x,y,height:1.8,kind:'birch',basePrice:10,radius:.275,rotation:[0,0,0,1],multiplier:1};
+    const log=cargo?spec:sim.physics.spawnRemoteLog(spec);
+    if(cargo)s.cargo.push(log);
     hooks.onLogDrop(log);
     return log;
   }
@@ -73,26 +74,22 @@ test('满载只发变化，微小位移累积，翻滚、外露和两秒补发�
   assert.equal(tick()[0].logs.length,21);
 });
 
-test('地毯倍率立即同步且不被迟到的快照覆盖，卸车、押错、拾回、交货结束托管',async t=>{
+test('地毯交给房间模拟，倍率与押错只由房间确认，卸车、拾回、交货结束托管',async t=>{
   const {s,add,tick,hooks,receive,messages}=await client(t,true);
   const log=add(),rug=add(layout.nodes.Z.x+rugDepth,layout.nodes.Z.y+rugU,false);
+  assert.equal(messages.at(-1).local,false);
   messages.length=0;
-  assert.deepEqual(tick()[0].logs.map(l=>l.load),['cargo','rug']);
+  assert.deepEqual(tick()[0].logs.map(l=>l.load),['cargo']);
   s.drops.push(s.cargo.pop());
   assert.equal(tick()[0].logs[0].load,'near');
-  rug.multiplier=35;
-  hooks.onStakesSettled();
-  assert.equal(messages.shift().logs[0].multiplier,35);
-  receive({type:'world_delta',logs:[{netId:rug.netId,multiplier:1}]});
+  receive({type:'world_delta',logs:[{netId:rug.netId,multiplier:35}]});
   assert.equal(rug.multiplier,35);
   const [release]=tick(38);
   assert.equal(release.type,'log_drop');
   assert.equal(release.local,false);
   assert.equal(release.logId,log.netId);
-  rug.wagerLost=true;
-  s.drops.splice(s.drops.indexOf(rug),1);
-  hooks.onStakesSettled();
-  assert.deepEqual(messages.shift(),{type:'log_wager_lost',logId:rug.netId});
+  receive({type:'log_wager_lost',logIds:[rug.netId]});
+  assert.ok(!s.drops.includes(rug));
   const picked=add(),sold=add();
   hooks.onLogPick(picked);
   hooks.onSell([sold]);
@@ -129,8 +126,7 @@ test('大批货物按上限拆分，不漏发尾项',async t=>{
 test('刚中奖就拾回时旧帧不会回滚倍率，新帧仍能补齐更高倍率',async t=>{
   const {s,add,hooks,receive}=await client(t,true);
   const rug=add(layout.nodes.Z.x+rugDepth,layout.nodes.Z.y+rugU,false);
-  rug.multiplier=2;
-  hooks.onStakesSettled();
+  receive({type:'world_delta',logs:[{netId:rug.netId,multiplier:2}]});
   s.carrying=s.drops.pop();
   hooks.onLogPick(rug);
   const update=multiplier=>receive({type:'world_delta',logs:[{netId:rug.netId,multiplier}]});
@@ -199,14 +195,30 @@ test('同房两车独立，批量包不能取得归属，晚加入、卸货、�
   batch(a,null,{...v,x:777},{...u,x:79,multiplier:2},{...u,rotation:[0,0,0,0]},
     {...u,x:78,throwSpec:{}},{...u,height:23},{...u,x:54});
   batch(a,...Array(maxLogBatch+1).fill(u));
-  assert.deepEqual(snapshot().logs.map(l=>[l.x,l.multiplier]),[[79,2],[90,1]]);
+  // Vehicle transforms can no longer award roulette winnings.
+  assert.deepEqual(snapshot().logs.map(l=>[l.x,l.multiplier]),[[79,1],[90,1]]);
   batch(a,u);
-  assert.equal(snapshot().logs[0].multiplier,2);
+  assert.equal(snapshot().logs[0].multiplier,1);
   world.handle(a,{...u,type:'log_drop',local:false});
   world.leave(b);
   batch(a,{...u,x:777});
   assert.deepEqual(snapshot().logs.map(l=>[l.x,l.carrierId]),[[80,null],[90,null]]);
   assert.equal(world.sell(a,[u.logId,v.logId]).delta,0);
+});
+
+test('旧页面在地毯上放木时房间收回模拟权，忽略客户端发来的倍率和押错通知',t=>{
+  const {players:[a],world,snapshot,events,drop,poses:[u]}=room(t);
+  a.roomWheel=false;
+  Object.assign(u,{x:layout.nodes.Z.x+rugDepth,y:layout.nodes.Z.y+rugU,height:22,load:'rug'});
+  Object.assign(a.lastState,{x:u.x-1,y:u.y});
+  drop(a,{...u,multiplier:35});
+  assert.equal(events.at(-1).type,'log_denied');
+  world.handle(a,{type:'log_wager_lost',logId:u.logId});
+  const after=snapshot();
+  assert.equal(after.logs[0].multiplier,1);
+  assert.equal(after.logs[0].netId,u.logId);
+  assert.equal(after.logs[0].carrierId,null);
+  assert.deepEqual(after.wheel.stakes,[]);
 });
 
 test('丢失后请求恢复原木，非法装载不能把刚拾起的原木留在地下',t=>{

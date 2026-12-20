@@ -568,7 +568,7 @@ export function createHud(canvas, audio, faceArt) {
         caption(purchase,required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
       }
       const table=state.roulette;
-      setHidden(betButtons,!(table?.near&&table.logs.length&&!table.settling&&!table.round?.rolling&&!state.carrying));
+      setHidden(betButtons,!(table?.near&&(table.mine??table.logs).length&&!table.settling&&!table.round?.rolling&&!state.carrying));
       if(!betButtons.hidden)for(const b of betButtons.children){
         const pressed=String(b.dataset.bet===table.bet);
         if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);

@@ -64,3 +64,22 @@ test('送货掉头退回超过六米会结束持续召熊，回头弯朝南仍�
   hill.y=98;climb.tick(.5,240,97);
   assert.ok(hill.deliveryChase,'盘山朝南的回头弯仍在进镇');
 });
+
+test('多人进安全区把敲钟交给房间，单机仍当场敲钟一次',()=>{
+  const roads={safe:()=>true,towardTown:()=>0};
+  const room={x:1,y:1,deliveryChase:true,bears:[],serverWorld:true};
+  let sent=0,cued=0;
+  const roomRun=deliveryRun(room,roads,{alarm:()=>{}},()=>cued++,()=>sent++);
+  room.deliveryChase=true;
+  roomRun.tick(.1,1,1);
+  assert.equal(sent,1);
+  assert.equal(cued,0);
+  assert.equal(room.bellTime,0);
+  assert.equal(room.deliveryChase,false);
+  const solo={x:1,y:1,deliveryChase:true,bears:[]};
+  const soloRun=deliveryRun(solo,roads,{alarm:()=>{}},()=>cued++);
+  solo.deliveryChase=true;
+  soloRun.tick(.1,1,1);
+  assert.equal(cued,1);
+  assert.equal(solo.bellTime,2.8);
+});

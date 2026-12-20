@@ -86,7 +86,8 @@ export function bearTactics(s,layout,{clear,moveTo,call,say,gates}){
   function track(b){
     if(b.lastTrack&&dist(b.lastTrack,b)<1.55)return;
     b.lastTrack=point(b);
-    s.bearTracks.push({...b.lastTrack,yaw:b.yaw,life:16,kind:b.kind});
+    s.bearTrackId=(s.bearTrackId||0)+1;
+    s.bearTracks.push({id:s.bearTrackId,...b.lastTrack,yaw:b.yaw,life:16,kind:b.kind});
     if(s.bearTracks.length>64)s.bearTracks.shift();
   }
   function update(dt){

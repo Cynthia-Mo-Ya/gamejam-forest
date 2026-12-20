@@ -22,6 +22,7 @@ import {cabinMirror,facingMirror} from './cabin-mirror.js';
 import {rooms,smooth,waterDepth,surface as groundAt} from './travel.js';
 import {stepWaterShake} from './water-shake.js';
 import { freight } from "./routes.js";
+import {createForestReceiver} from './forest-sync.js';
 import {glove,snapTrees} from "./snap.js";
 import { createPursuit } from "./pursuit.js";
 import {startDefeat,stepDefeat,defeatTime,landTime,leaveRescue,bedside} from './defeat.js';
@@ -268,7 +269,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     }
   }
   const pursuit=createPursuit(state,bearBlocked,say,caught,roads.safe,cue,layout,walk);
-  const delivery=deliveryRun(state,roads,pursuit,cue);
+  const delivery=deliveryRun(state,roads,pursuit,cue,()=>net?.onForestBell?.());
   const petWork=createPetWork(state,applyHit,say,canStand,canStrikeTree);
   // A chassis samples both wheel contacts on the same surface that is rendered.
   // The change in road slope, not a speed zone, determines the vertical impact.
@@ -881,7 +882,8 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     if (!logs.length) { cue("deny");say("没有木头可交货"); return; }
     const paid=logs.reduce((total, log) => total + logPrice(log), 0);
     cue("sale");state.alerted=false;state.noise=0;state.chopNoiseActive=false;noiseLimit=null;state.lastShop="";
-    state.coins+=paid;state.trips=(state.trips||0)+1;
+    state.coins+=paid;
+    if(!net?.isClient)state.trips=(state.trips||0)+1;
     state.tutorial=false;
     for(const log of logs)physics.removeLog(log);
     // Only timber counts toward the challenge, even when a log has won a multiplier.
@@ -901,6 +903,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     let best=null,score=Infinity;
     for(const log of [...state.drops,...state.cargo]){
       if(log.falling||log.inFlight||!log.axis||lockedStake(state.roulette,log))continue;
+      if(state.roulette.mine&&state.roulette.logs.includes(log)&&!state.roulette.mine.includes(log))continue;
       const {x,y,axis}=log,dx=state.x-x,dy=state.y-y;
       const u=clamp(dx*axis.x+dy*axis.z,-1.2,1.2);
       const p={x:x+u*axis.x,y:y+u*axis.z};
@@ -1161,11 +1164,11 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     const intent=verb(s,s.offer);
     s.tradeAction=atMill&&deliverable?"交货":intent==="已装备"?"":intent;
     if(shop==="Z"){
-      const {logs,bet,round,near,settling}=s.roulette;
+      const {logs,mine,by,bet,round,near,settling}=s.roulette;
       s.tradeAction="";
       if(near&&!round?.rolling){
         if(drop&&logs.includes(drop))s.woodAction="取回";
-        if(!s.carrying&&!settling&&canStakeAll(logs,bet))s.tradeAction="转动";
+        if(!s.carrying&&!settling&&(!s.serverWorld||by===s.playerId)&&canStakeAll(mine??logs,bet))s.tradeAction="转动";
       }
     }
     s.atMirror=facingMirror(s,mirror);
@@ -1486,7 +1489,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     const preparing=state.snapTime>glove.duration-glove.contact;
     passBridge(layout,state,{x:beforeX,y:beforeY},say,cue);
     delivery.tick(dt,beforeX,beforeY,!net?.isClient);
-    const usingTable=!state.approach&&!preparing&&table.interact(controls);
+    const usingTable=!state.approach&&!preparing&&table.interact(controls,net);
     if(controls.snap&&state.axe===glove.level&&!state.shop&&!state.repelTime&&!state.dodge&&!state.snapTime)startSnap();
     else if(state.approach)advance(dt);
     else if(usingTable)state.stopCut=true;
@@ -1536,7 +1539,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
       cue("drop");
       say("木头蹭掉了，回去捡起来吧");
     }
-    if(table.tick(dt))net?.onStakesSettled?.();
+    table.tick(dt);
     // Contact is at full extension, 200 ms after the spring starts. Turning, stepping
     // away or getting a new obstacle in between can still cancel a hit.
     if(state.repelSkill===1&&state.repelTime>.520001&&state.repelTime-dt<=.520001){
@@ -1670,5 +1673,6 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
   updateTarget();
   return { layout,state, step, physics, setNet, setStartingBoard, setPassenger, syncPassenger, say, homeReset,caught,revive,receivePlayerHit,
     applyRemoteTreeHit, applyRemoteSnap, applyRemoteBearRepel, receiveLogHit, confirmLogHit, treeHealth, treeAlarm, pursuit,
+    receiveWheel:table.receive,receiveForest:createForestReceiver(state,cue),
     resetTimber(){petWork.reset();physics.reset();Object.assign(state.roulette,newTable());state.trick=null;state.skateSpeed=state.carve=0;cancelStroke();state.lockedTree=-1;state.aimPoint=null}, canWalk, ground: (x, y) => surface(x, y).height, surface };
 }

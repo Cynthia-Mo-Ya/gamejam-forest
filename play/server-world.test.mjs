@@ -43,6 +43,31 @@ function strike({state:s,step,tree,ground},side){
   step(.02,{strike:true,hit:{index:tree.index,x:side*.2,y:1,z:0,point:{x:tree.x-96,y:ground(tree.x,tree.y)+1,z:tree.y-64}}});
 }
 
+test('团队只够买一辆电动车时，两人同时付款只有一人收到车，晚加入仍一致',async t=>{
+  const join=await setup(t),a=await join(),b=await join();
+  a.net.devChange('coins',120);
+  await until(()=>a.state.coins===120&&b.state.coins===120,'团队余额同步');
+  for(const {state:s,step} of [a,b]){
+    const bike=s.offers.find(o=>o.key==='V3');
+    Object.assign(s,{x:bike.x-1.6,y:bike.y,yaw:0});
+    step(.02);
+    assert.equal(s.offer,bike);
+    step(.02,{trade:true});
+    step(.02,{trade:true});
+    assert.equal(s.truck,null);
+  }
+  await until(()=>[a,b].every(p=>p.state.coins===0)&&[a,b].some(p=>p.state.toast.includes('团队金币不足')),'付款确认');
+  const [paid,denied]=a.state.truck?[a,b]:[b,a];
+  assert.deepEqual(paid.state.owned.V,[3]);
+  assert.equal(paid.state.truck.ride,3);
+  assert.deepEqual(denied.state.owned.V,[]);
+  assert.equal(denied.state.truck,null);
+  paid.net.tick(.06);denied.net.tick(.06);
+  await until(()=>denied.net.peers.get(paid.info.playerId)?.target.truck?.ride===3,'队友看到唯一一辆新车');
+  const late=await join();
+  assert.equal([...late.net.peers.values()].filter(p=>p.target.truck).length,1);
+});
+
 test('派工后主人离开，旁观和晚加入的队友看见同一只奶蛙，召回、换宠和离场立即同步',async t=>{
   const join=await setup(t),a=await join(),b=await join();
   const {state:s,tree,step,net}=a;
@@ -329,8 +354,7 @@ test('服务器房间只允许明确的押注结算消耗原木，错误抛出�
   world.snapshot({send:packet=>snapshot.push(packet)});
   assert.equal(snapshot[0].logs.some(item=>item.netId===log.netId),true);
 
-  // Losing a wager is the one non-sale removal route. It sends no money and
-  // removes the authoritative log from every later snapshot.
+  // A client may no longer declare a loss, even at the centre of the mat.
   Object.assign(guest.lastState,{x:recovered.x-1,y:recovered.y});
   world.handle(guest,{type:'log_pick',logId:log.netId});
   assert.equal(updates.at(-1).carrierId,guest.id);
@@ -345,8 +369,8 @@ test('服务器房间只允许明确的押注结算消耗原木，错误抛出�
   assert.equal(staked[0].logs.find(item=>item.netId===log.netId)?.x,rug.x);
   world.handle(guest,{type:'log_wager_lost',logId:log.netId});
   world.snapshot({send:packet=>snapshot.push(packet)});
-  assert.equal(snapshot.at(-1).logs.some(item=>item.netId===log.netId),false);
-  assert.equal(updates.at(-1).type,'log_wager_lost');
+  assert.equal(snapshot.at(-1).logs.some(item=>item.netId===log.netId),true);
+  assert.ok(!updates.some(p=>p.type==='log_wager_lost'));
 });
 
 test('服务器房间的护林熊锁定伐木成员，房主不会收到追击提示',async t=>{

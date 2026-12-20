@@ -191,7 +191,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const trails=skateTrails(scene,camera,reducedMotion);
   const feet=footShadows(names.Terrain_Valley,layout,g,contact);
   const partner=createPetView(scene,pets,feet,canWalk);
-  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion);
   const shadows=[feet.create(.62)];
   scene.add(shadows[0]);
   for (let i=1;i<units.length+2;i++){

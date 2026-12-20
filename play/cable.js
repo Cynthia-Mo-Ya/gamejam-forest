@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {batchRigid} from './batch.js';
 import {buildTerminal} from './cable-station.js';
 import {cablePoint,cableStops,cableTowers,terminal,towerFoot} from './cable-plan.js';
+import {releaseModel} from './release-view.js';
 export {cablePoint} from './cable-plan.js';
 
 const {max,min,PI}=Math;
@@ -135,6 +136,28 @@ export function createCable(scene,layout,ground){
   pose(idleCarrier,carrierCurve,.37);
   passenger.root.visible=carrier.root.visible=false;
   const target=new T.Vector3(),arrival=W(home.x+9,home.y+10.3,valley.ground+5.3);
+  function positionRide(state,rider,hauler,playerRoot,cart){
+    const t=clamp(state.rideHome.progress);
+    const person=pose(rider,passengerCurve,t);
+    const vehicle=pose(hauler,carrierCurve,clamp(t+.015*smoothstep(t,0,.08)*smoothstep(1-t,0,.08)));
+    if(playerRoot){
+      playerRoot.position.copy(person.p);
+      playerRoot.position.y+=rider.floorY+.1;
+      playerRoot.rotation.set(0,rider.root.rotation.y,0);
+    }
+    if(cart){
+      const semi=state.truck?.ride===6;
+      hauler.root.scale.set(semi?2.33:1,1,semi?1.16:1);
+      cart.position.copy(vehicle.p);
+      cart.position.y+=hauler.floorY+.11;
+      cart.rotation.set(0,hauler.root.rotation.y,0);
+      if(semi){
+        cart.translateX(1.88);
+        if(cart.userData.deck)cart.userData.deck.rotation.y=0;
+      }
+    }
+    return {t,person,vehicle};
+  }
   function update(s,playerRoot,cart,camera){
     const ride=s.rideHome,active=!!ride;
     passenger.root.visible=!!active;
@@ -148,27 +171,7 @@ export function createCable(scene,layout,ground){
       valley.view(eye,target);
       return;
     }
-    const t=clamp(ride.progress);
-    const person=pose(passenger,passengerCurve,t);
-    const vehicle=pose(carrier,carrierCurve,clamp(t+.015*smoothstep(t,0,.08)*smoothstep(1-t,0,.08)));
-    if(playerRoot){
-      playerRoot.position.copy(person.p);
-      playerRoot.position.y+=passenger.floorY+.1;
-      playerRoot.rotation.set(0,passenger.root.rotation.y,0);
-    }
-    if(cart){
-      const semi=s.truck?.ride===6;
-      carrier.root.scale.set(semi?2.33:1,1,semi?1.16:1);
-      cart.position.copy(vehicle.p);
-      cart.position.y+=carrier.floorY+.11;
-      cart.rotation.set(0,carrier.root.rotation.y,0);
-      // The tractor's origin is the hitch, 1.88 metres ahead of the
-      // trailer midpoint. Centre the straightened rig on the long carrier.
-      if(semi){
-        cart.translateX(1.88);
-        if(cart.userData.deck)cart.userData.deck.rotation.y=0;
-      }
-    }
+    const {t,person,vehicle}=positionRide(s,passenger,carrier,playerRoot,cart);
     target.copy(person.p).lerp(vehicle.p,cart ? .5 : 0);
     target.y-=3.1;
     const {d}=person,eye=camera.position;
@@ -189,5 +192,28 @@ export function createCable(scene,layout,ground){
     mountain.view(null,target,travel);
     valley.view(null,target,travel);
   }
-  return Object.assign(update,{cablePoint:point,root,curve:passengerCurve,passengerCurve,carrierCurve});
+  // A normal world owns one local pair of cabins. Remote riders need an
+  // independent pair because several players can be on the line together.
+  // Build it only when a peer actually boards, and release it on disconnect.
+  function createRide(){
+    const view=new T.Group();
+    view.name='Cable_Remote_Ride';
+    scene.add(view);
+    const rider=gondola(view,'Cable_Remote_Passenger',false);
+    const vehicle=gondola(view,'Cable_Remote_Carrier',true);
+    rider.root.visible=vehicle.root.visible=false;
+    function update(state,playerRoot,cart){
+      const ride=state.rideHome;
+      const active=Number.isFinite(ride?.progress);
+      rider.root.visible=active;
+      vehicle.root.visible=active&&!!cart;
+      if(!active)return;
+      positionRide(state,rider,vehicle,playerRoot,cart);
+    }
+    function dispose(){
+      releaseModel(view);
+    }
+    return {update,dispose,root:view};
+  }
+  return Object.assign(update,{cablePoint:point,root,curve:passengerCurve,passengerCurve,carrierCurve,createRide});
 }

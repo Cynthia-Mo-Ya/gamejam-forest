@@ -150,6 +150,7 @@ export async function startLanServer({
       client.room = room;
       client.poseDelta = msg.poseDelta === true;
       client.logBatch = msg.logBatch === true;
+      client.roomWheel = msg.roomWheel === true;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
       client.boardSlot = 0;
@@ -179,6 +180,7 @@ export async function startLanServer({
         freeBoards: true,
         poseDelta: client.poseDelta,
         logBatch: client.logBatch,
+        roomWheel: client.roomWheel,
         serverWorld: true,
         serverTime: performance.now(),
         playerId: client.id,
@@ -360,7 +362,7 @@ export async function startLanServer({
         break;
       }
       case 'coins_add': {
-        const {delta,baseValue} = room.world.sell(client, Array.isArray(msg.logIds) ? msg.logIds : []);
+        const {delta,baseValue,trips} = room.world.sell(client, Array.isArray(msg.logIds) ? msg.logIds : []);
         if (delta > 0) {
           room.coins += delta;
           if (baseValue > room.bestOrder) room.bestOrder = baseValue;
@@ -369,7 +371,7 @@ export async function startLanServer({
           type: 'team_coins',
           coins: room.coins,
           bestOrder: room.bestOrder,
-          delta,
+          trips, delta,
           byId: client.id,
           byName: client.name,
           reason: msg.reason || '交货',

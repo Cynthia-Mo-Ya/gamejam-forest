@@ -143,30 +143,36 @@ export function transact(s,item,say,cue,canPark,spend){
   }
   if(!action)return reject('先买'+prerequisite(s,item));
   if(s.coins<price)return reject('还差 '+(price-s.coins)+' 枚金币');
+  let delivery;
   if(shop==='V'){
     if(s.cargo.length)return reject('先卸下车上的木材再换车');
-    const old=s.truck;
     const yaw=-Math.PI/2;
-    s.truck={x:312,y:102,yaw,speed:0,bounce:0,bend:0,ride:id,tailgate:0};
-    if(!canPark(312,102,yaw)){
-      s.truck=old;
-      return reject('交车位受阻，请稍后再试');
-    }
-    if(price)spend?.(price,name);
-  }else if(price&&spend){
-    // A teammate may have spent the same coins. Only grant the upgrade
-    // after the room confirms payment and supplies the new balance.
-    return spend(price,name,()=>equip(s,item,price,say,cue));
+    // Collision clearance uses the candidate ride's footprint. Install it
+    // only for this synchronous probe, then restore the parked vehicle
+    // while the LAN wallet decides whether payment is accepted.
+    const old=s.truck;
+    delivery={x:312,y:102,yaw,speed:0,bounce:0,bend:0,ride:id,tailgate:0};
+    s.truck=delivery;
+    let clear;
+    try{clear=canPark(delivery.x,delivery.y,yaw)}
+    finally{s.truck=old}
+    if(!clear)return reject('交车位受阻，请稍后再试');
+  }
+  if(price&&spend){
+    // A teammate may have spent the same coins. This includes vehicles:
+    // do not replace the old parked ride until the room confirms payment.
+    return spend(price,name,()=>equip(s,item,price,say,cue,delivery));
   }
   s.coins-=price;
-  equip(s,item,price,say,cue);
+  equip(s,item,price,say,cue,delivery);
 }
-function equip(s,item,price,say,cue){
+function equip(s,item,price,say,cue,delivery){
   const {id,shop,name,slot}=item;
   const owned=s.owned[shop];
   if(!owned.includes(id))owned.push(id);
   if(shop==='Y')s.petWork=null;
-  if(shop!=='V')s[slot]=id;
+  if(shop==='V')s.truck=delivery;
+  else s[slot]=id;
   cue(price?'buy':'equip');
   // An older inventory may list only the top pair. Lower pairs are free
   // swaps in that case, even the first time they appear in the list.

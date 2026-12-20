@@ -436,7 +436,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       body.quaternion.set(pose.rotation[0],pose.rotation[1],pose.rotation[2],pose.rotation[3]);
     }
     body.aabbNeedsUpdate=true;
-    entry.flight=null;entry.checked=false;
+    entry.flight=null;entry.checked=false;entry.rugTime=0;
     log.inFlight=!!pose.inFlight;
     log.falling=!!pose.falling;
     if(pose.multiplier!=null)log.multiplier=pose.multiplier;
@@ -602,9 +602,8 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     });
     entry.rugTime=supported?(entry.rugTime||0)+step:0;
   }
-  function settledStakes(){
-    return s.drops.filter(log=>bodies.get(log)?.rugTime>=.24);
-  }
+  const isSettledStake=log=>bodies.get(log)?.rugTime>=.24;
+  const settledStakes=()=>s.drops.filter(isSettledStake);
   // Lock only during a live spin, at the exact pose reached by the solver.
   function lockStake(log){
     const {body}=bodies.get(log);
@@ -906,7 +905,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     for(const tree of s.trees)Object.assign(tree,{cut:false,hits:0,marks:[],fall:null,regrowIn:0});
   }
   const strikeCargo=(bear,kind)=>cargo.strike(world,truck,bear,kind);
-  return {prepare,fell,tick,pick,release,previewThrow,launchLog,settledStakes,lockStake,resolveStake,moveGrip,reset,arriveHome,
+  return {prepare,fell,tick,pick,release,previewThrow,launchLog,settledStakes,isSettledStake,lockStake,resolveStake,moveGrip,reset,arriveHome,
     markTreeCut,regrowTree,spawnRemoteLog,setLogPose,removeLog,getLogBody,
     cargoLoad:cargo.cargoLoad,saleCargo:cargo.saleCargo,strikeCargo};
 }

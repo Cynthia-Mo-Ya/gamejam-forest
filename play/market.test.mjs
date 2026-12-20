@@ -204,6 +204,39 @@ test('三轮车换小卡车补 300 金，余额不足或停车位受阻保留原
   assert.ok(s.y<100);
 });
 
+test('联机车行在房间确认扣款前保留旧车，失败不解锁，成功后才交车',()=>{
+  const {state:s}=createSim(layout);
+  const item=key=>s.offers.find(o=>o.key===key);
+  let request;
+  const spend=(cost,name,grant)=>{request={cost,name,grant}};
+  s.coins=120;
+  transact(s,item('V3'),()=>{},()=>{},()=>true,spend);
+  assert.deepEqual(request&&{cost:request.cost,name:request.name},{cost:120,name:'电动车'});
+  assert.equal(s.truck,null);
+  assert.deepEqual(s.owned.V,[]);
+  // The other shopper got the last shared coins. No callback means no car.
+  request=null;
+  assert.equal(s.truck,null);
+  assert.deepEqual(s.owned.V,[]);
+
+  // On a later successful checkout, preserve a previously parked ride until
+  // the matching confirmation arrives, then replace it exactly once.
+  s.owned.V=[3,4];
+  const old={x:301,y:101,yaw:.3,speed:2,ride:4,tailgate:.2};
+  s.truck=old;
+  s.coins=300;
+  transact(s,item('V5'),()=>{},()=>{},()=>true,spend);
+  assert.equal(s.truck,old);
+  assert.deepEqual(s.owned.V,[3,4]);
+  const {grant}=request;
+  s.coins=0;
+  grant();
+  assert.equal(s.truck.ride,5);
+  assert.deepEqual(s.owned.V,[3,4,5]);
+  grant();
+  assert.deepEqual(s.owned.V,[3,4,5]);
+});
+
 function deliver(sim,kind){
   const {state:s,step}=sim;
   Object.assign(s,{...layout.nodes.T,carrying:{kind,basePrice:timber[kind].value}});

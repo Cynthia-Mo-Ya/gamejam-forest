@@ -182,3 +182,21 @@ test('乘客与司机共用平滑车身轨迹，贴近司机时不会跳到下�
   close(view.truck.x, .25);
   close(view.x, .25);
 });
+
+test('缆车用进度同步，晚加入进入正确索段，到站不和站台旧位置插值', () => {
+  const base={x:362,y:34,yaw:0,vertical:0,skateSpeed:0,skateYaw:0,
+    rideHome:{elapsed:5,progress:.5}};
+  const packet=packSelfState(base,0,false);
+  assert.deepEqual(packet.rideHome,{elapsed:5,progress:.5});
+  const peer={frames:[]};
+  queuePose(peer,100,packet);
+  queuePose(peer,150,{...packet,rideHome:{elapsed:5.05,progress:.5075}});
+  const halfway=samplePose(peer.frames,125);
+  close(halfway.rideHome.elapsed,5.025);
+  close(halfway.rideHome.progress,.50375);
+  queuePose(peer,200,{...packet,x:39,y:84,rideHome:null});
+  assert.equal(peer.frames.length,1);
+  const arrived=samplePose(peer.frames,200);
+  assert.equal(arrived.rideHome,null);
+  assert.equal(arrived.x,39);
+});

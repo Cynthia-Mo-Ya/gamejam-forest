@@ -85,6 +85,27 @@ test('人车在各自吊厢底部，进入木屋站后恢复静态展示',()=>{
   assert.equal(scene.getObjectByName('Cable_Idle_Cabin').visible,true);
 });
 
+test('队友缆车各用独立吊厢，晚加入在当前索段，到站和离场清理模型',()=>{
+  const {scene,cable,player,truck}=setup();
+  const ride=cable.createRide();
+  const s={rideHome:{elapsed:5,progress:.5},truck:{ride:5}};
+  ride.update(s,player,truck);
+  assert.equal(ride.root.parent,scene);
+  assert.ok(ride.root.getObjectByName('Cable_Remote_Passenger').visible);
+  assert.ok(ride.root.getObjectByName('Cable_Remote_Carrier').visible);
+  const mid=cable.passengerCurve.getPoint(.5);
+  assert.ok(Math.hypot(player.position.x-mid.x,player.position.z-mid.z)<.01);
+  s.rideHome={elapsed:9.9,progress:.99};
+  ride.update(s,player,truck);
+  const nearHome=cable.passengerCurve.getPoint(.99);
+  assert.ok(Math.hypot(player.position.x-nearHome.x,player.position.z-nearHome.z)<.01);
+  s.rideHome=null;
+  ride.update(s,player,truck);
+  assert.equal(ride.root.getObjectByName('Cable_Remote_Passenger').visible,false);
+  ride.dispose();
+  assert.equal(ride.root.parent,null);
+});
+
 test('站内第三人称只让遮住人物的近侧构件让开，转身或切视角后恢复',()=>{
   const {scene,camera,cable,player}=setup();
   const station=scene.getObjectByName('Cable_Valley_Terminal');

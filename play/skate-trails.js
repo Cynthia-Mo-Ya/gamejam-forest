@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {releaseModel} from './release-view.js';
 
 // One tapered stroke per tip, following the actual arc of the board. Store
 // recent world positions so a spin reads even when the rider isn't moving.
@@ -24,6 +25,7 @@ export function skateTrails(scene,camera,reduced){
   const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({
     vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
   }));
+  mesh.name='Skate_Trail';
   mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);
   const tips=[0,1].map(()=>Array.from({length:samples},()=>new T.Vector3()));
   const times=new Float64Array(samples),normal=new T.Vector3(),tangent=new T.Vector3();
@@ -31,11 +33,12 @@ export function skateTrails(scene,camera,reduced){
 
   // A few short, low sparks kick out along the axles on landing.
   const sparks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),10);
+  sparks.name='Skate_Sparks';
   const spark=new T.Object3D(),origin=new T.Vector3(),direction=new T.Quaternion();
   sparks.frustumCulled=false;sparks.visible=false;scene.add(sparks);
   for(let i=0;i<sparks.count;i++)sparks.setColorAt(i,new T.Color(i%3?0xffec91:0xff9830));
   let age=1,airborne=false;
-  return (s,board,dt)=>{
+  function update(s,board,dt){
     if(!board||!s.thirdPerson||reduced.matches){
       mesh.visible=sparks.visible=airborne=false;
       count=0;age=1;return;
@@ -90,5 +93,12 @@ export function skateTrails(scene,camera,reduced){
       spark.updateMatrix();sparks.setMatrixAt(i,spark.matrix);
     }
     sparks.instanceMatrix.needsUpdate=true;age+=dt;
+  }
+  // Remote riders own their trail meshes. Explicit cleanup keeps repeated
+  // joins from retaining WebGPU render records and the instanced sparks.
+  update.dispose=()=>{
+    releaseModel(mesh);
+    releaseModel(sparks);
   };
+  return update;
 }

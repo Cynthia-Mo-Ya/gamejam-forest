@@ -6,7 +6,10 @@ import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../play/world-syn
 import {displayDistance,gates} from '../play/tailgate.js';
 import {canFell,damageByTool} from '../play/harvest.js';
 import {workers} from '../play/pet-catalog.mjs';
-import {logPrice,onRug} from '../play/casino.js';
+import {logPrice,nearTable} from '../play/casino.js';
+import {createRoomWheel} from './room-wheel.mjs';
+import {createForestWorldState} from '../play/forest-sync.js';
+import {freight} from '../play/routes.js';
 import {glove} from '../play/snap.js';
 import {stepTreeBridge} from '../play/commute.js';
 
@@ -34,9 +37,13 @@ function collectCargo(out,logs,driver){
 
 // One fixed-step simulation per room. Never run a player's input, shop,
 // tutorial or pause loop here. Only the public world advances on this clock.
-export function createRoomWorld(players,broadcast,sim=createSim(published)){
+export function createRoomWorld(players,broadcast,sim=createSim(published),random=Math.random){
   const {state:s,physics,pursuit}=sim;
+  const forest=createForestWorldState(s),{safe}=freight(sim.layout);
   const logs=new Map(s.drops.map(log=>[log.netId,log])),sent=new Map();
+  const wheel=createRoomWheel(sim,players,broadcast,log=>{
+    logs.delete(log.netId);sent.delete(log.netId);
+  },random);
   let serial=0,frame=0,target=null;
   const peers=new Map(),drivers=[];
   // Use the same peer targets and projectile contacts as the LAN simulation.
@@ -63,7 +70,7 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
   };
 
   function snapshot(client){
-    client.send({type:'world_snapshot',trees:s.trees.filter(t=>t.hits||t.cut)
+    client.send({type:'world_snapshot',forest:forest.pack(true),wheel:wheel.pack(true,true),trees:s.trees.filter(t=>t.hits||t.cut)
       .map(({index,hits,cut,marks})=>({index,hits,cut,marks})),
       logs:Array.from(logs.values(),packLog),bears:s.bears.map(b=>packBear(b,target?.id)),bridge:s.treeBridge});
   }
@@ -76,7 +83,7 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
       sent.set(id,spec);
     }
     broadcast({type:full?'world_tick':'world_delta',logs:changed,bears:s.bears.map(b=>packBear(b,target?.id)),
-      bridge:s.treeBridge});
+      bridge:s.treeBridge,wheel:wheel.pack(full),forest:forest.pack()});
   }
 
   function refreshPlayers(){
@@ -106,6 +113,7 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
       deliveryChase:!!p?.deliveryChase,deliveryPace:p?.deliveryPace||0});
   }
   function tick(dt){
+    forest.tick(dt);
     refreshPlayers();
     const truck=target?.lastState?.truck;
     if(truck){
@@ -129,7 +137,8 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
         if(s.treeBridge.phase!=='standing')break;
       }
     }else stepTreeBridge(sim.layout,s,dt,noop,noop);
-    if(++ticks%4===0)publish();
+    const settled=wheel.tick(dt);
+    if(++ticks%4===0||settled)publish();
   }
   let ticks=0,last=performance.now();
   const clock=gameClock(tick);
@@ -193,8 +202,6 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
     log.ownerId=client.id;
     log.load=client.logBatch?p.load:null;
     log.loose=log.load==='cargo'&&p.loose===true;
-    if(Number.isSafeInteger(p.multiplier)&&p.multiplier>(log.multiplier??1)&&Number.isSafeInteger(p.multiplier*log.basePrice))
-      log.multiplier=p.multiplier;
     physics.setLogPose(log,{x:p.x,y:p.y,height:p.height,rotation:p.rotation,carrierId:null},true);
   }
   // A carried log is hidden at y=-50 on the authoritative simulation.  Do
@@ -216,6 +223,7 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
     return distance(p,msg)<=7||(truck&&distance(truck,msg)<=11);
   }
   function leave(client){
+    wheel.leave(client.id);
     for(const log of logs.values()){
       if(log.ownerId===client.id){release(log,log);continue}
       if(log.carrierId!==client.id)continue;
@@ -235,12 +243,25 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
       physics.removeLog(log);
       sold.push(id);
     }
-    if(sold.length)broadcast({type:'log_sold',logIds:sold,by:client.id});
-    return {delta,baseValue};
+    if(sold.length){
+      forest.delivery();
+      broadcast({type:'log_sold',logIds:sold,by:client.id});
+    }
+    return {delta,baseValue,trips:s.trips};
   }
   function handle(client,msg){
     const p=client.lastState;
     switch(msg.type){
+      case 'forest_bell':
+        if(!s.bellTime&&position(p)&&p.hp&&safe(p)&&
+          (p.deliveryChase||s.bears.some(b=>b.chasing&&b.targetId===client.id))){
+          forest.ring();
+          publish();
+        }
+        break;
+      case 'wheel_choose':case 'wheel_spin':
+        if(client.roomWheel)wheel.request(client,msg);
+        break;
       case 'tree_hit':case 'snap_trees':
         strike(client,msg);
         break;
@@ -252,7 +273,8 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
       case 'log_pick': {
         const log=logs.get(msg.logId);
         if(!log)return;
-        if(!log.carrierId&&(!log.ownerId||log.ownerId===client.id)&&!log.falling&&!log.inFlight&&position(p)&&distance(p,log)<4.5){
+        if(wheel.canPick(log,client.id)&&!log.carrierId&&(!log.ownerId||log.ownerId===client.id)&&!log.falling&&!log.inFlight&&position(p)&&distance(p,log)<4.5){
+          wheel.pick(log);
           clearOwner(log);
           log.carrierId=client.id;
           physics.setLogPose(log,{height:-50,x:log.x,y:log.y},true);
@@ -269,6 +291,13 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
         }else if(msg.throwSpec){
           release(log,msg);
           physics.launchLog(log,msg.throwSpec,client.id);
+        }else if(log.carrierId===client.id&&nearTable(sim.layout.nodes?.Z,msg)){
+          release(log,msg);
+          // Older pages would run a second draw locally. Return the log
+          // to the shared floor and revoke their predicted attachment.
+          if(client.roomWheel===false){
+            if(msg.local)client.send({type:'log_denied',log:packLog(log)});
+          }else wheel.drop(log,client,msg.motion);
         }else if(msg.local)attach(log,client,msg);
         else release(log,msg);
         break;
@@ -280,16 +309,6 @@ export function createRoomWorld(players,broadcast,sim=createSim(published)){
           const log=logs.get(item?.logId);
           if(!log||log.ownerId!==client.id||item.throwSpec||!validLoad(item)||!validRelease(client,log,item))continue;
           attach(log,client,item);
-        }
-        break;
-      }
-      // Only the roulette settlement may consume a log without paying coins.
-      // A missing local body is a recovery request, never a sale.
-      case 'log_wager_lost': {
-        const log=logs.get(msg.logId);
-        if(log?.ownerId===client.id&&onRug(sim.layout.nodes?.Z,log.x,log.y)){
-          logs.delete(log.netId);sent.delete(log.netId);physics.removeLog(log);
-          broadcast({type:'log_wager_lost',logIds:[log.netId],by:client.id});
         }
         break;
       }
