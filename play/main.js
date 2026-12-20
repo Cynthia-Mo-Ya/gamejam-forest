@@ -29,6 +29,7 @@ async function start(){
   const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools,art);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
+  const reticle={x:0,y:0};
   let last,paused=false;
   canvas.addEventListener('webglcontextlost',()=>audio.pause(true));
   canvas.addEventListener('webglcontextrestored',()=>audio.pause(false));
@@ -46,8 +47,8 @@ async function start(){
         c.aimPoint=center?.point;
         if(c.strike||c.holding){
           c.hit=c.aim?draw.aim(c.aim):center;
-          if(s.axe&&c.aim){
-            const index=draw.bearAt(c.aim);
+          if(s.axe&&(c.aim||c.mouseLook)){
+            const index=draw.bearAt(c.aim||reticle);
             if(index>=0){c.bearIndex=index;c.hit=null}
           }
         }

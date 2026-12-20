@@ -1,4 +1,4 @@
-import {orbit,face} from './orbit.js';
+import {orbit,face,stopTurning} from './orbit.js';
 import {timber,equipped,nextHit,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
 import {createPetWork} from './pet-work.js';
@@ -89,6 +89,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const views={walk:!!state.skateboard,drive:true,shop:false};
   function clearActivity(){
     cancelStroke();
+    stopTurning(state);
     state.moveBasis=null;state.viewYaw=state.orbitTime=0;
     state.onBed=state.onRock=false;state.trick=null;
     state.wading=state.repelTime=state.air=state.vertical=state.blocked=0;
