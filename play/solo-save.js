@@ -28,7 +28,7 @@ function snapshot(s,map){
     drops.push(item);
   }
   return {
-    map,coins:s.coins,bestOrder:s.bestOrder,trips:s.trips??0,
+    map,coins:s.coins,bestOrder:s.bestOrder,trips:s.trips??0,hasRiddenLift:s.hasRiddenLift,
     owned:s.owned,axe:s.axe,pet:s.pet,jeans:s.jeans,snapCooldown:s.snapCooldown,
     player:s.defeat||!s.hp?null:{...pose(s),pitch:s.pitch,viewYaw:s.viewYaw,hp:s.hp,
       driving:s.driving,skating:s.skating},
@@ -46,6 +46,7 @@ function snapshot(s,map){
 function valid(data,sim,map){
   const {state:s,layout}=sim;
   if(data?.map!==map||![data.coins,data.bestOrder,data.trips].every(count)||
+    (data.hasRiddenLift!==undefined&&typeof data.hasRiddenLift!=='boolean')||
     !between(data.snapCooldown,0,glove.cooldown)||!['','U','M'].includes(data.crossed)||
     typeof data.braced!=='boolean'||typeof data.bridge!=='boolean')return false;
   const {owned,player,truck,skateboard,trees,drops,cargo,carrying}=data;
@@ -106,6 +107,7 @@ function apply(sim,data){
   const {state:s,physics}=sim;
   for(const field of ['coins','bestOrder','trips','owned','axe','jeans','pet','snapCooldown','crossed','braced'])
     s[field]=data[field];
+  s.hasRiddenLift=data.hasRiddenLift??false;
   s.tutorial=false;
   // The terrain sampler, collision queries and scene keep these references.
   if(data.bridge)Object.assign(s.treeBridge,{phase:'open',progress:1,age:4});

@@ -52,7 +52,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
   const state = {
     dayTime:0,
-    rideHome:null, ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
+    rideHome:null, hasRiddenLift:false,
+    ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
     x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: maxHp, defeat:null,
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
@@ -1053,10 +1054,11 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       const display=nearDisplay();
       if(display)return display.id===3?"对准后座按空格跳上去，向侧架放木":"朝车斗按空格跳上去";
     }
+    const route=s.hasRiddenLift?"":"沿地面虚线";
     if(s.target?.scissors&&!s.chase){
       if(shop)return s.offer?"":"剪刀在后墙最左边，走近对准它";
       if(s.driving&&near(s,nodes.L,12))return "停稳后按 F 下车，进工具铺买剪刀";
-      return "沿地面虚线去工具铺 · 剪刀 "+scissors.price+" 金币";
+      return route+"去工具铺 · 剪刀 "+scissors.price+" 金币";
     }
     if(shop&&!s.onBed)return s.offer?"":"走近商品看价格";
     if(s.carrying){
@@ -1064,9 +1066,9 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       if(s.truck?.ride===3&&atTruck(3.4))return "对准后座按空格跳上去，向侧架放木";
       if(s.truck&&atRear(s,s.truck,s.truck.ride))return "朝车斗按空格跳上去";
       if(s.boardAction==="上板")return "F 上板 · 右键放下 · 长按抛木";
-      if(!s.skating)return s.target?.board?"沿虚线找滑板 · 右键放下 · 长按抛木":"沿虚线去收木场 · 右键放下 · 长按抛木";
+      if(!s.skating)return (s.hasRiddenLift?"":"沿虚线")+(s.target?.board?"找滑板":"去收木场")+" · 右键放下 · 长按抛木";
       if(s.x>=nodes.Q?.x&&s.x<nodes.M?.x)return "北走石桥 · 中路沿倒树过河";
-      return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":"沿地面虚线滑到红顶棚";
+      return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":route+"滑到红顶棚";
     }
     if(!s.chase&&s.truck?.tailgate>0&&!s.onBed&&!s.driving&&!s.woodAction&&!s.cargo.length)
       return "朝车斗按空格跳上去 · F 驾驶";
@@ -1081,7 +1083,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
         return s.treeBridge.phase==='open'?"沿树干中心直行":"等树倒稳，沿树干过河";
       if(s.cargo.length&&s.x<east&&!s.crossed)return "北石桥护货 · 中路倒树过河";
       if(!s.trips&&s.cargo.length)return "沿上山路牌找红顶木棚";
-      if(s.cargo.length)return "跟着地面虚线去收木场";
+      if(s.cargo.length)return route+"去收木场";
       if(safe&&Math.abs(s.truck.speed)<.4)return "F 下车";
       if(safe&&s.trips&&near(s,nodes.T,20))return "沿商铺上山，尽头坐缆车";
       return "";

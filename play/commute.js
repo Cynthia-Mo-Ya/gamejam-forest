@@ -66,6 +66,7 @@ export function boardLift(layout,s,say,cue){
   if(s.truck)s.truck.bounce=0;
   s.toast=s.hint='';s.thirdPerson=true;
   s.rideHome={elapsed:0,progress:0};
+  s.hasRiddenLift=true;
   cue('cable');
   return true;
 }
