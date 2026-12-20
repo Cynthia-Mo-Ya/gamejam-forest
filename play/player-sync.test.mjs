@@ -51,6 +51,34 @@ test('同一伙伴独立插值位置、短弧转身与伐木进度，换宠、�
   assert.equal(a.petWork.elapsed,-.02);
 });
 
+test('增量包只移动车辆时复用绑带，变形独立插值，旧包与异常包不残留绑带', () => {
+  const peer = {frames:[]};
+  const strap = Object.freeze(Array.from({length:27}, (_, i) => 100*i));
+  const first = {x:0,y:0,truck:{ride:5,x:0,y:0,yaw:0},strap};
+  queuePose(peer, 0, first);
+  const band = samplePose(peer.frames, 0).truck.strap;
+  assert.deepEqual(band[4], {x:1.2,y:1.3,z:1.4});
+  assert.ok(Object.isFrozen(band) && Object.isFrozen(band[4]));
+  assert.equal(first.truck.strap, undefined);
+  const moved = {...first,truck:{...first.truck,x:1}};
+  queuePose(peer, 50, moved);
+  const mid = samplePose(peer.frames, 25).truck;
+  close(mid.x,.5);
+  assert.equal(mid.strap,band);
+  const changed = strap.slice();
+  changed[12] += 200;
+  queuePose(peer, 100, {...moved,strap:changed});
+  close(samplePose(peer.frames, 75).truck.strap[4].x,1.3);
+  close(band[4].x,1.2);
+  const settled = samplePose(peer.frames, 100).truck.strap;
+  close(settled[4].x,1.4);
+  assert.equal(samplePose(peer.frames, 200).truck.strap,settled);
+  for (const bad of [undefined,null,[1],Array(27).fill(NaN)]) {
+    queuePose(peer, 250, {...moved,strap:bad});
+    assert.equal(samplePose(peer.frames, 250).truck.strap,undefined);
+  }
+});
+
 test('网络时钟消除不同开机时间的偏差，拥塞探测不会覆盖低延迟样本', () => {
   const a = createRoomClock(1000, 50000), b = createRoomClock(1002, 32);
   a.observe(50000, 50006, 1003);

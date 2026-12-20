@@ -8,6 +8,11 @@ import {releaseClone,releaseModel} from './release-view.js';
 
 const {atan,cos,sin,PI,min,max,exp}=Math;
 
+// All pet skins, including the frog's eyes, share the rig's local axes.
+// Sampled wings, paws and tails stay within .8 of this centre. Leave extra
+// room for blends and let each camera test the scaled, rotated sphere.
+const petBounds=new T.Sphere(new T.Vector3(0,.5,0),1.25);
+
 // Only planted paws follow the slope. Hovering and work poses stay upright.
 function place(root,{x,y,yaw},ground,alignFeet){
   root.position.set(x-96,ground(x,y),y-64);
@@ -28,7 +33,11 @@ export function companion(id,pets,canWalk){
   const {scene,animations}=pets[id],root=copySkin(scene);
   root.name='Partner_'+id;
   root.scale.setScalar(petScale*petSize(id));
-  root.traverse(o=>{if(o.isSkinnedMesh)o.castShadow=true});
+  root.traverse(o=>{
+    if(!o.isSkinnedMesh)return;
+    o.castShadow=o.frustumCulled=true;
+    (o.boundingSphere??=new T.Sphere()).copy(petBounds);
+  });
   // Standalone rig previews don't run the game's simulation.
   let preview;
   const mixer=new T.AnimationMixer(root);

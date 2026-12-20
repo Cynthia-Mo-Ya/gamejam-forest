@@ -140,6 +140,24 @@ export function queuePose(peer, at, state) {
 const mix = (a, b, t) => a + (b - a) * t;
 const angle = (a, b, t) => a + Math.atan2(Math.sin(b-a), Math.cos(b-a)) * t;
 const validStrap = points => Array.isArray(points) && points.length === 27 && points.every(Number.isFinite);
+
+// Delta poses share immutable wire coordinates even while the truck moves.
+// Cache only their decoded shape. Local physics edits its own points in place.
+const settledStraps = new WeakMap();
+function sampleStrap(a, b, t) {
+  const cached = settledStraps.get(a);
+  if (!cached && !validStrap(a)) return;
+  const blend = a !== b && validStrap(b);
+  if (cached && !blend) return cached;
+  const coord = i => (blend ? mix(a[i], b[i], t) : a[i]) / 1000;
+  const points = Array.from({length:9}, (_, i) => ({x:coord(i*3), y:coord(i*3+1), z:coord(i*3+2)}));
+  if (!blend) {
+    for (const point of points) Object.freeze(point);
+    settledStraps.set(a, Object.freeze(points));
+  }
+  return points;
+}
+
 const linear = ['x','y','air','vertical','pitch','skateSpeed','carve','clampReach','springReach','toolIdle','speed'];
 const angles = ['yaw','riderYaw','skateYaw'];
 const timers = ['swing','previousPunch','snapTime','toolTime','dodge','repelTime','gasLeft','throwTime','shakeTime'];
@@ -154,6 +172,7 @@ export function samplePose(frames, time) {
   const dt = age / 1000;
   const t = to ? age / (to.at - from.at) : 0;
   const pose = { ...a };
+  const sameTruck = a.truck && b?.truck && a.truck.ride === b.truck.ride;
   if (b) {
     for (const key of linear) {
       if (Number.isFinite(a[key]) && Number.isFinite(b[key])) pose[key] = mix(a[key], b[key], t);
@@ -162,7 +181,7 @@ export function samplePose(frames, time) {
       if (Number.isFinite(a[key]) && Number.isFinite(b[key])) pose[key] = angle(a[key], b[key], t);
     }
     if (a.trick && a.trick.id === b.trick?.id) pose.flip = mix(a.flip, b.flip, t);
-    if (a.truck && a.truck.ride === b.truck?.ride) {
+    if (sameTruck) {
       const truck = pose.truck = { ...a.truck };
       for (const key of ['x','y','speed','bend','lean','tailgate']) {
         truck[key] = mix(a.truck[key] ?? 0, b.truck[key] ?? 0, t);
@@ -172,11 +191,10 @@ export function samplePose(frames, time) {
   } else if (age > 100) {
     pose.speed = 0;
   }
-  if (a.truck && validStrap(a.strap)) {
-    const blend = b?.truck && a.truck.ride === b.truck.ride && a.strap !== b.strap && validStrap(b.strap);
-    const coord = i => (blend ? mix(a.strap[i], b.strap[i], t) : a.strap[i]) / 1000;
+  const strap = a.truck && a.strap && sampleStrap(a.strap, sameTruck && b.strap, t);
+  if (strap) {
     if (pose.truck === a.truck) pose.truck = {...a.truck};
-    pose.truck.strap = Array.from({length:9}, (_, i) => ({x:coord(i*3), y:coord(i*3+1), z:coord(i*3+2)}));
+    pose.truck.strap = strap;
   }
   if (a.petPose) {
     const p = a.petPose, next = a.pet === b?.pet && b?.petPose;
