@@ -7,7 +7,10 @@ import {switchMode} from './editor/session.js';
 let mode;
 
 // The renderer module may itself fail to load. Wire the retry before it.
-document.querySelector('.rg-error button').addEventListener('click', () => {
+const warning = document.querySelector('.rg-error');
+warning.oncancel = event => event.preventDefault();
+warning.onkeydown = event => event.stopPropagation();
+warning.querySelector('button').addEventListener('click', () => {
   const url = new URL(location.href);
   url.searchParams.set('renderer', 'webgl');
   url.searchParams.set('physics', 'cannon');
@@ -52,7 +55,6 @@ boot().catch(error => {
     loading.textContent = '编辑器载入失败，请重新打开或检查 WebGL 支持。';
     return;
   }
-  const warning = document.querySelector('.rg-error');
   warning.hidden = false;
   const text = warning.querySelector('p');
   if (mode?.playtest && mode.canEdit) {
@@ -66,4 +68,5 @@ boot().catch(error => {
     if (retry) retry.hidden = false;
     text.textContent = '林场载入失败，请重新打开，或换用支持三维图形的浏览器。';
   }
+  if (!warning.open) warning.showModal();
 });

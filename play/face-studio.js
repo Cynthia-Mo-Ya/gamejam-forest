@@ -404,8 +404,8 @@ export function createFaceStudio({view,primed,backdrop,assets,initial,fromMirror
   const observer=new ResizeObserver(resize);
   observer.observe(space);
   canvas.addEventListener('webglcontextrestored',resize);
-  let lowered=false;
-  function lower(){
+  let lowered=false,pending;
+  function lower(aborted=false){
     lowered=true;
     observer.disconnect();
     canvas.removeEventListener('webglcontextrestored',resize);
@@ -414,18 +414,25 @@ export function createFaceStudio({view,primed,backdrop,assets,initial,fromMirror
     // On WebGL the world and handheld share #view. Return it while the
     // photograph still covers the screen, before showing the live HUD.
     if(canvas.id==='view')document.body.prepend(canvas);
-    onLower();
+    if(!aborted)onLower();
   }
-  function finish(){
-    if(!lowered)lower();
+  function finish(aborted=false){
+    if(!lowered)lower(aborted);
     sound.stop();
     window.removeEventListener('keydown',keydown);
     root.close();root.remove();
     backdrop.width=backdrop.height=0;
-    onFinish();
+    if(!aborted)onFinish();
   }
   let last=0;
   function frame(now){
+    // The shared canvas also draws the room when the handheld is lowered.
+    // Keep the transition and the save handoff paused until it can draw.
+    if(canvas.id==='view'&&renderer.getContext().isContextLost()){
+      last=0;
+      pending=requestAnimationFrame(frame);
+      return;
+    }
     const dt=last?Math.max(0,(now-last)/1000):0;
     last=now;
     const previous=elapsed;
@@ -441,7 +448,7 @@ export function createFaceStudio({view,primed,backdrop,assets,initial,fromMirror
       // The handheld has faded out at 78% of the .58 s focus animation.
       if(onPreview&&closing<=.12){
         if(!lowered)lower();
-        requestAnimationFrame(frame);
+        pending=requestAnimationFrame(frame);
         return;
       }
     }
@@ -459,7 +466,7 @@ export function createFaceStudio({view,primed,backdrop,assets,initial,fromMirror
     if(dirty)layers.paint(state);
     screen.render(elapsed,dirty,zoom);
     dirty=modelDirty=false;
-    requestAnimationFrame(frame);
+    pending=requestAnimationFrame(frame);
   }
   resize();setTab('face',false);
   // The first reflection already contains this face. Later edits and
@@ -469,4 +476,6 @@ export function createFaceStudio({view,primed,backdrop,assets,initial,fromMirror
   if(fromMirror){elapsed=bootEnd;boot.hidden=true;play('pick')}
   else replay();
   frame(performance.now());
+  // A lost primary device cannot accept a final mirror/world pass.
+  return ()=>{cancelAnimationFrame(pending);finish(true)};
 }

@@ -14,18 +14,24 @@ export function watchRenderer(renderer,{failed,interrupted,restored}){
     };
   }else{
     const canvas=renderer.domElement;
-    let resume;
+    let resume,redraw;
     canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault();
+      clearTimeout(redraw);
       if(state.restoring)return;
       state.restoring=new Promise(resolve=>{resume=resolve});
       interrupted();
     });
     canvas.addEventListener('webglcontextrestored',()=>{
       if(!state.restoring)return;
-      state.restoring=null;
-      resume();
-      restored();
+      // A native event can run promise callbacks between its listeners.
+      // Wait for the world to renew timer extensions before any draw.
+      clearTimeout(redraw);
+      redraw=setTimeout(()=>{
+        state.restoring=null;
+        resume();
+        restored();
+      },0);
     });
   }
   return state;

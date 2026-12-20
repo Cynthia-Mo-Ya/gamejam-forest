@@ -40,19 +40,25 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
   const watch=renderer=>watchRenderer(renderer,{
     failed(){
       warn('图形设备已断开，请重新打开豆豆谷。');
-      if(initialized)audio.pause(true);
+      if(initialized){
+        audio.pause(true);
+        hud.loseFocus();
+        enterStudio.abort();
+      }
       cover?.suspend();
     },
     interrupted(){
-      if(initialized)audio.pause(true);
+      if(initialized){
+        audio.pause(true);
+        hud.loseFocus();
+      }
       if(warning.hidden)warn('画面恢复中，请稍候。',false);
     },
     restored(){
       if(!retry.hidden)return;
+      warning.close();
       warning.hidden=true;
       if(!initialized)return;
-      // A primed handheld's offscreen textures did not survive the loss.
-      enterStudio.discardPrepared();
       resetClock();
       audio.pause(paused);
       window.dispatchEvent(new Event('resize'));
@@ -144,6 +150,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
   }
   function resume(){
     if(graphics.failed)return;
+    if(graphics.restoring){graphics.restoring.then(resume);return}
     hud.start();
     audio.pause(false);
     resetClock();
@@ -221,6 +228,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     const save=fullProgress||newGame?null:soloSave(sim);
     function begin(slot){
       if(graphics.failed)return;
+      if(graphics.restoring){graphics.restoring.then(()=>begin(slot));return}
       draw.paused=false;
       hud.update(s,draw.heading);
       hud.start(s,net.connected);
@@ -270,6 +278,8 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
         });
       }
       playOpening(()=>{
+        // A terminal error may have opened a retry dialog during playback.
+        if(!warning.hidden&&!retry.hidden)return;
         // A saved appearance skips the mirror, never the film. Keep the
         // restored position (or the fresh cabin spawn) and start saving now.
         if(!showStudio)return begin(slot);
@@ -312,5 +322,7 @@ const warn=(text,allowRetry=true)=>{
   retry.hidden=!allowRetry;
   warning.querySelector('p').textContent=text;
   warning.hidden=false;
+  // The film, studio and pause menu can already be in the top layer.
+  if(!warning.open)warning.showModal();
 };
 window.addEventListener('error',()=>warn('画面遇到了问题，请重新打开豆豆谷。'));

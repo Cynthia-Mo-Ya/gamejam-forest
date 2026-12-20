@@ -50,6 +50,14 @@ test('传统 WebGL 等待上下文恢复再继续预热，每次恢复仅重绘�
     assert.deepEqual(calls,['wait']);
     restore();
     restore();
+    assert.equal(graphics.restoring,waiting);
+    if(i===1){
+      // Loss can return before the other restore listeners have finished.
+      lose();
+      await new Promise(resolve=>setTimeout(resolve,0));
+      assert.equal(graphics.restoring,waiting);
+      restore();
+    }
     await warm;
     assert.deepEqual(calls.splice(0),['wait','redraw','warm']);
     assert.equal(graphics.restoring,null);

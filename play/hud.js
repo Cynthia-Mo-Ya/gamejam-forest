@@ -445,6 +445,7 @@ export function createHud(canvas, audio, faceArt) {
       // document settle before requesting pointer lock on that canvas.
       requestAnimationFrame(()=>{if(document.hasFocus())captureMouse()});
     },
+    loseFocus,
     suspend(){
       live=false;
       stopInput();

@@ -110,6 +110,10 @@ export async function enterGame(page,lan){
     await choose('new');
   }
   await skipOpening(page);
+  await finishEntry(page,returning);
+}
+
+export async function finishEntry(page,returning=false){
   if(!returning){
     await page.locator('.face-studio[open]').waitFor();
     await page.keyboard.press('Enter');
