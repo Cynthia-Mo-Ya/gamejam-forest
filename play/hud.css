@@ -133,39 +133,83 @@
 @media(pointer:coarse) and (orientation:landscape){
   html{overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .rg-hud{
-    --stick-size:clamp(84px,27dvh,116px);
-    --action-size:clamp(48px,13dvh,54px);
-    --action-gap:7px;
-    --actions-width:calc(4 * var(--action-size) + 3 * var(--action-gap));
-    --left-clear:calc(74px + var(--stick-size));
-    --right-clear:calc(18px + var(--actions-width))
+    --stick-size:clamp(76px,min(32dvh,16vw),148px);
+    --minor:max(44px,var(--stick-size)*.43);
+    --gap:clamp(3px,.6vw,7px);
+    --left-edge:max(8px,min(4.5vw,56px) - env(safe-area-inset-left));
+    --right-edge:max(8px,min(4.5vw,56px) - env(safe-area-inset-right));
+    --foot:max(5px,5dvh - env(safe-area-inset-bottom));
+    --left-clear:calc(var(--left-edge) + var(--stick-size) + 8px);
+    --right-clear:calc(var(--right-edge) + var(--stick-size) + 2 * (var(--minor) + var(--gap)) + 8px);
+    --health-width:clamp(122px,19vw,205px);
+    --corner-size:clamp(44px,14dvh,60px);
+    --map-right:calc(var(--health-width) + clamp(26px,5vw,62px))
   }
-  .rg-stick{z-index:1;left:68px;bottom:clamp(16px,6dvh,30px);width:var(--stick-size);height:var(--stick-size)}
-  .rg-stick i{width:42%;height:42%}
-  .rg-stick:before{width:60%;height:60%}
+  .rg-stick{
+    z-index:1;left:var(--left-edge);bottom:calc(var(--foot) + 1dvh);
+    width:var(--stick-size);height:var(--stick-size)
+  }
+  .rg-stick i{width:45%;height:45%}
+  .rg-stick:before{width:65%;height:65%}
+  .rg-map-toggle{
+    inset:6px var(--map-right) auto auto;
+    width:var(--corner-size);height:var(--corner-size)
+  }
   .rg-map-toggle:not([aria-pressed=true]):after{display:none}
+  .rg-quick{top:var(--corner-size);right:4px;bottom:auto}
   .rg-quick .rg-quick-toggle{
-    width:var(--action-size);height:var(--action-size);padding:7px;
+    width:var(--corner-size);height:var(--corner-size);padding:7px;
     background:var(--ink-round) center/100% 100% no-repeat;filter:var(--paper-shadow)
   }
-  /* Fill from the bottom right. Leave the gear slot empty and let drags
-     through gaps reach the scene. Extra actions wrap above the main row. */
+  /* Keep the four anchors fixed. Context actions fill the two rows left of
+     the fist, leaving empty cells available for camera movement. */
   .rg-actions{
-    right:12px;bottom:12px;display:flex;direction:rtl;flex-wrap:wrap-reverse;
-    width:var(--actions-width);gap:var(--action-gap);pointer-events:none
+    --pad:var(--stick-size);
+    right:var(--right-edge);bottom:var(--foot);pointer-events:none;
+    display:grid;direction:rtl;grid-auto-flow:column;gap:var(--gap);
+    grid-template:repeat(2,var(--minor)) / repeat(2,var(--minor));
+    padding-right:calc(var(--pad) + var(--gap))
   }
-  .rg-actions:before{content:"";width:var(--action-size);order:-4}
   .rg-actions button,.rg-actions button:first-child{
-    direction:ltr;pointer-events:auto;flex:none;padding:0;
-    width:var(--action-size);height:var(--action-size)
+    direction:ltr;pointer-events:auto;padding:0;white-space:nowrap;
+    width:var(--size,var(--minor));height:var(--size,var(--minor))
   }
-  .rg-actions .rg-strike,.rg-strike[hidden]~[data-action=wood]{order:-3}
-  .rg-actions [data-action=jump]{order:-2}
-  .rg-actions [data-action=dodge]{order:-1}
-  .rg-skills{display:contents}
-  .rg-skills button small{color:#235b49}
-  .rg-actions>button{order:1}
+  .rg-actions [data-action=dodge]{grid-area:2 / 2;translate:0 min(2.5dvh,var(--foot) - 4px)}
   .rg-actions :is([data-action=snap],[data-action=pet]){order:2}
+  .rg-actions .rg-strike,.rg-strike[hidden]~[data-action=wood]{
+    position:absolute;bottom:0;right:0;--size:var(--pad);
+    --wash:var(--ink-punch);--label:calc(var(--pad)*.235)
+  }
+  .rg-actions [data-action=jump]{
+    position:absolute;right:max(-1 * var(--right-edge),-.08 * var(--pad));bottom:calc(1.15 * var(--pad));
+    --size:calc(.68 * var(--pad));--label:calc(.16 * var(--pad))
+  }
+  .rg-skills{
+    --size:max(46px,var(--pad)*.56);--label:calc(var(--pad)*.145);
+    position:absolute;z-index:4;right:calc(var(--pad)*.88);direction:ltr;
+    bottom:max(1.03 * var(--pad),2 * (var(--minor) + var(--gap)));
+    width:var(--size);height:var(--size)
+  }
+  .rg-skills button{position:absolute;inset:0}
+  .rg-skills.has-moves:not(.is-open):after{
+    content:"";position:absolute;top:12%;left:12%;width:12%;height:12%;
+    border:solid #fff3bc;border-width:3px 0 0 3px;filter:drop-shadow(0 1px 1px #38200f)
+  }
+  .rg-skills button:not(:first-child){visibility:hidden;pointer-events:none;--wash:var(--ink-round)}
+  .rg-skills.is-open button:not(:first-child){visibility:visible}
+  .rg-skills [data-move="2"]{translate:-136% 0}
+  .rg-skills [data-move="3"]{translate:-96% -96%}
+  .rg-skills [data-move="4"]{translate:0 -136%}
+  .rg-skills.is-open button.is-selected{
+    --wash:var(--ink-punch);scale:1.08;outline:2px solid #fff3bc;outline-offset:-2px
+  }
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:740px){
+  .rg-top,.rg-performance{left:max(14px,var(--left-edge))}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-width:620px){
+  .rg-hud:has(.rg-guide:not([hidden])) .rg-map-toggle{top:var(--corner-size);right:calc(var(--corner-size) + 12px)}
+  .rg-skills{right:calc(var(--pad)*1.08)}
 }
 @media(pointer:coarse){
  /* Keep the original touch target and centre while the second thumb opens the map. */
@@ -355,11 +399,20 @@
 .rg-hud.is-chase .rg-toast{padding:10px 19px}
 .rg-hud .rg-hint:not(.is-trick){font-weight:550;font-size:16px;padding:11px 22px 12px}
 .rg-hud .rg-actions button,.rg-hud .rg-stick,.rg-hud .rg-stick i{
-  background:var(--ink-round) center/100% 100% no-repeat;
-  border:0;box-shadow:none;filter:var(--paper-shadow);color:var(--paper-ink);text-shadow:none
+  background:var(--wash,var(--ink-pad)) center/100% 100% no-repeat;
+  border:0;box-shadow:none;filter:none;color:var(--paper-ink);text-shadow:none
 }
-.rg-hud .rg-actions button small{font-size:13px;font-weight:700;text-shadow:none}
-.rg-actions .rg-strike small,.rg-actions [data-action=trade] small,.rg-actions [data-action=board] small,
+.rg-hud .rg-stick{--wash:var(--ink-stick)}
+.rg-hud .rg-stick i{--wash:var(--ink-pad)}
+.rg-hud .rg-actions button small{
+  font-size:max(13px,var(--label,calc(var(--pad)*.11)));font-weight:800;
+  text-shadow:0 1px 3px #fff0c8,0 0 6px #fff0c8
+}
+.rg-skills button small{color:#15432d}
+.rg-skills.is-open .is-selected small{color:#30200d}
+.rg-hud .rg-actions button:disabled small{font-size:13px}
+.rg-actions .rg-strike small{color:#431c0a}
+.rg-actions [data-action=trade] small,.rg-actions [data-action=board] small,
 .rg-actions [data-action=wood] small,.rg-actions [data-action=cable] small{color:#963a19}
 .rg-hud .rg-stick:before{border:1px dashed #946333ab}
 .rg-hud .rg-stick.running:before{border:2px dashed #ac4919}
@@ -700,7 +753,7 @@
   .rg-move-card small,.rg-move-card p{font-size:12px}
   .rg-move-card p{margin:3px 0}
 }
-/* Opening film. The picture keeps its full frame, including the baked captions. */
+/* Opening film. The picture keeps its full frame, including the captions. */
 .rg-opening[open]{
   position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;
   margin:0;border:0;padding:0;overflow:hidden;background:#090c0a;
@@ -708,7 +761,7 @@
   -webkit-tap-highlight-color:transparent
 }
 .rg-opening::backdrop{background:#090c0a}
-.rg-opening video{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.rg-opening :is(#view,.rg-film){position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .rg-skip{
   position:absolute;right:calc(env(safe-area-inset-right,0px) + clamp(14px,2.2vw,40px));
   bottom:calc(env(safe-area-inset-bottom,0px) + clamp(12px,3.4vh,38px));
@@ -1070,7 +1123,7 @@
 @media(pointer:coarse) and (orientation:landscape) and (max-height:480px){
   .rg-performance{font-size:10px;line-height:1.3;top:74px}
   .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-guide:not([hidden])~.rg-performance{
-    top:56px;bottom:auto;left:auto;right:12px;transform:none
+    top:70px;bottom:auto;left:46%;transform:translateX(-50%)
   }
 }
 .rg-error[open]{position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;display:grid;place-content:center;justify-items:center;padding:24px;color:#402718;background:#fff2d1f5;text-align:center}
@@ -1103,6 +1156,9 @@
 }
 @media(max-width:665px){
  .rg-hud .rg-stats .rg-heart{width:140px}
+}
+@media(pointer:coarse) and (orientation:landscape){
+ .rg-hud .rg-stats .rg-heart{width:var(--health-width)}
 }
 @media(max-height:430px){.rg-manual[open]{overflow-y:auto}}
 

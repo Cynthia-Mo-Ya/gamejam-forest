@@ -40,6 +40,8 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
       onLower:restore,onFinish(){abort=null;resume()}
     });
   }
+  // Cinematic expressions borrow the local face texture without changing preferences.
+  enter.previewFace=(config,ink)=>paint(config??current,ink??art);
   // Prime the actual WebGL materials without opening a dialog or starting
   // the handheld's clock, input listeners or sound.
   enter.prepare=()=>{

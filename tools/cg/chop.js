@@ -1,3 +1,4 @@
+import * as T from '../../play/vendor/three.module.min.js';
 import {trunkFrame} from '../../play/trunk-frame.js';
 import {stumpHeight} from '../../play/harvest.js';
 import {notch} from '../../play/timber.js';
@@ -11,7 +12,7 @@ function ease(t,a,b){
   return p*p*(3-2*p);
 }
 
-export function chop({s,face,T}){
+export function chop({s,face}){
   const tree=s.trees[index],{angle,scale,height}=trunkFrame(tree,index);
   const wood={kind:tree.kind,radius:.318};
   const scars=[1.404,1.132,.862].map((y,i)=>{
@@ -99,5 +100,5 @@ export function chop({s,face,T}){
     mitten.position.copy(mitten.parent.worldToLocal(start.lerp(goal,p)));
     joint.solve(mitten.localToWorld(new T.Vector3(.021,-.165,0)));
   }
-  return {restore,block,shoot,pose};
+  return {restore,block,shoot,pose,dispose(){scarredBark?.dispose()}};
 }

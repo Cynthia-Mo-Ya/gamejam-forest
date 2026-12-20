@@ -18,7 +18,7 @@ OUT_HTML = DIST / 'TimberValley.html'
 OUT_ZIP = DIST / 'TimberValley.zip'
 
 
-def bundle(editor: bool = False, lan: bool = False) -> str:
+def bundle(editor: bool = False, lan: bool = False, playtest: bool = False) -> str:
     node = shutil.which('node')
     if not node:
         raise RuntimeError('Node.js 22.18+ is required to build the offline page')
@@ -30,6 +30,8 @@ def bundle(editor: bool = False, lan: bool = False) -> str:
     command = [node, 'tools/bundle.mjs']
     if editor:
         command.append('--editor')
+    if playtest:
+        command.append('--playtest')
     if lan:
         command.append('--lan')
     subprocess.run(command, cwd=ROOT, check=True)
@@ -40,6 +42,7 @@ def bundle(editor: bool = False, lan: bool = False) -> str:
 
 def inline_html(script: str, *, opening: bool = True) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    source = source.replace('<link rel="manifest" href="./manifest.json">', '')
     # Cover layers use <img src> and the HUD's inline SVGs use <image href>.
     def embed_image(match: re.Match[str]) -> str:
         attribute, path, extension = match.groups()
@@ -70,19 +73,17 @@ def inline_html(script: str, *, opening: bool = True) -> bytes:
     html = source.replace(tag, f'<!--\n{license_text}\n-->\n<script>\n{script}\n</script>')
     if re.search(r'https?://|\b(?:fetch|eval)\s*\(|\bXMLHttpRequest\b|<script\b[^>]*\bsrc=', html, re.I):
         raise RuntimeError('Offline page contains an external reference or unsupported API')
-    # Keep the film outside the JS bundle so parsing gameplay code doesn't
-    # allocate another copy of the original 1080p video.
+    # The standalone player draws the 3D shots and only needs the soundtrack.
     if not opening:
         html = re.sub(r'<template id="opening">.*?</template>', '', html, count=1, flags=re.S)
-    page = html.encode('utf-8')
-    if opening:
-        film = 'assets/cinematics/opening.mp4'
-        src = f'src="./{film}"'.encode()
-        if page.count(src) != 1:
-            raise RuntimeError('Expected one opening video in the entry page')
-        data = base64.b64encode((ROOT / film).read_bytes())
-        page = page.replace(src, b'src="data:video/mp4;base64,' + data + b'"')
-    return page
+    else:
+        track = 'assets/cinematics/opening.m4a'
+        src = f'src="./{track}"'
+        if html.count(src) != 1 or '<video' in html:
+            raise RuntimeError('Expected a single opening soundtrack')
+        data = base64.b64encode((ROOT / track).read_bytes()).decode('ascii')
+        html = html.replace(src, f'src="data:audio/mp4;base64,{data}"')
+    return html.encode('utf-8')
 
 
 def main() -> None:
@@ -95,7 +96,7 @@ def main() -> None:
     if args.lan:
         bundle(lan=True)
         return
-    page = inline_html(bundle(args.editor), opening=not (args.editor or args.playtest))
+    page = inline_html(bundle(args.editor, playtest=args.playtest), opening=not (args.editor or args.playtest))
     if args.editor:
         DIST.mkdir(parents=True, exist_ok=True)
         target = DIST / 'TimberValley-editor.html'

@@ -73,5 +73,5 @@ export function coverLens(renderer,camera){
   }
   // Dropping to low quality bypasses the pass. Free the large attachments
   // but keep the shader available if the player changes their mind.
-  return {render,dispose,releaseTarget(){target.setSize(1,1)}};
+  return {render,dispose,target,releaseTarget(){target.setSize(1,1)}};
 }

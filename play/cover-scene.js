@@ -1,3 +1,4 @@
+import {compileView} from './world-loading.js';
 import {canopyLight} from './cover-light.js';
 import {coverLens} from './cover-lens.js';
 import * as T from './vendor/three.module.min.js';
@@ -81,7 +82,7 @@ function resources(group){
   return items;
 }
 
-export function openForestMenu({renderer,scene,layout,player,feet,update,light,mobile,reducedMotion,quality,cover}){
+export async function openForestMenu({renderer,scene,layout,player,feet,update,light,mobile,reducedMotion,quality,cover}){
   const camera=new T.PerspectiveCamera(55,1,.08,97);
   if(renderer.isWebGPURenderer)camera.coordinateSystem=renderer.coordinateSystem;
   const lens=coverLens(renderer,camera);
@@ -253,7 +254,7 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
   function move(e){
     if(e.pointerType==='mouse')pointer=e.clientX/w-.5;
   }
-  function render(dt){
+  function render(dt,prepare=false){
     if(level!==quality())resize();
     const still=reducedMotion.matches;
     const time=still?0:elapsed;
@@ -273,7 +274,9 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
     update(null,camera,time);
     light(camera,focus,time);
     if(menuLighting)sun.position.copy(sun.target.position).add(key);
-    if(lens&&menuLighting&&level.grass>.4)lens.render(scene,lerp(distance,closeDistance,zoom),key);
+    const focusLens=lens&&menuLighting&&level.grass>.4;
+    if(prepare)return compileView(renderer,scene,camera,focusLens?lens.target:null);
+    if(focusLens)lens.render(scene,lerp(distance,closeDistance,zoom),key);
     else renderer.render(scene,camera);
   }
   let lastMotion=reducedMotion.matches,lastAction=buttons[0].dataset.action;
@@ -293,6 +296,12 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
   function refresh(){
     resize();
     render(0);
+  }
+  // With TSL the post-processing pass samples the just-rendered target.
+  // Compile only direct views to avoid aliasing its input and attachment.
+  if(renderer.isWebGLRenderer||!lens||quality().grass<=.4){
+    resize();
+    await render(0,true);
   }
   refresh();
   // The composited frame survives the offscreen target. Free its colour

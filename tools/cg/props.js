@@ -142,7 +142,7 @@ export function phone(scene){
   thumb.rotation.z=-.37;
   const nail=piece(grip,new T.ConeGeometry(.036,.119,9),0xefcd9d,-.253,-.092,.123);
   nail.rotation.z=-.28;
-  return {g,set(mode,pressed,push=-1,held=false){
+  return {g,pages,set(mode,pressed,push=-1,held=false){
     g.visible=true;display.material.map=pages[mode*2+(pressed?1:0)];
     const yellow=mode>=2;
     cover.material.color.setHex(yellow?0x60c3ae:0xf19439);ears.visible=!yellow;
@@ -154,17 +154,27 @@ export function phone(scene){
     tapper.visible=push>=0;tapper.position.set(.27*(1-push)-(yellow?.17*push:0),-.14*(1-push),.10*(1-push));
   }};
 }
-export function scenery(scene){
+export function scenery(scene,compact=false){
   const rock=new T.Group();scene.add(rock);const stone=piece(rock,new T.DodecahedronGeometry(.32,0),0x7a6754);
   stone.scale.set(1,.72,1.15);stone.rotation.set(.14,.78,.26);
-  const bees=new T.Group();scene.add(bees);
-  for(let i=0;i<24;i++){
-    const bee=new T.Group();bees.add(bee);
-    oval(bee,0xfbb22d,0,0,0,.075,.044,.045);
-    oval(bee,0x352114,-.013,0,0,.026,.046,.047);
-    oval(bee,0x31221f,.058,0,0,.033,.041,.044);
-    for(const s of [-1,1])oval(bee,0xfff9df,0,.037,.038*s,.048,.016,.06);
+  // Each bee has five ellipsoids. Animate all 24 with one geometry and
+  // instance buffer, including the independent left and right wing beats.
+  const bee=new T.Object3D(),colors=[];
+  function part(color,x,y,z,w,h,d){
+    const o=new T.Object3D();
+    o.position.set(x,y,z);o.scale.set(w,h,d);
+    bee.add(o);colors.push(new T.Color(color));
   }
+  part(0xfbb22d,0,0,0,.075,.044,.045);
+  part(0x352114,-.013,0,0,.026,.046,.047);
+  part(0x31221f,.058,0,0,.033,.041,.044);
+  for(const s of [-1,1])part(0xfff9df,0,.037,.038*s,.048,.016,.06);
+  const bees=new T.InstancedMesh(new T.SphereGeometry(1,compact?8:18,compact?6:12),
+    new T.MeshStandardMaterial({roughness:.68}),24*colors.length);
+  for(let i=0;i<bees.count;i++)bees.setColorAt(i,colors[i%colors.length]);
+  bees.castShadow=!compact;bees.receiveShadow=true;
+  bees.frustumCulled=false;
+  scene.add(bees);
   const hive=new T.Group();scene.add(hive);
   for(let i=-3;i<=3;i++){
     const r=.43-.031*i*i;
@@ -180,10 +190,17 @@ export function scenery(scene){
       -1.76+cos(i*2.42),1.8+i*.12,sin(i*2.42));
     leaves.scale.set(1.5,.92,1.45);
   }
-  const swarm=t=>bees.children.forEach((bee,i)=>{
-    bee.position.set(.8*sin(i*3.2+t*5)+.22*i,.62*cos(i*4.2+t*6)+sin(10*t+i)*.12,1.23*sin(i*35+t*4));
-    bee.rotation.set(.13*sin(t*11+i),.45*cos(t*7+i),.25*cos(t*9+i));
-    for(const j of [3,4])bee.children[j].rotation.x=(j===3?-1:1)*(.72+.8*sin(t*70+i));
-  });
+  function swarm(t){
+    if(!bees.visible)return;
+    let index=0;
+    for(let i=0;i<24;i++){
+      bee.position.set(.8*sin(i*3.2+t*5)+.22*i,.62*cos(i*4.2+t*6)+sin(10*t+i)*.12,1.23*sin(i*35+t*4));
+      bee.rotation.set(.13*sin(t*11+i),.45*cos(t*7+i),.25*cos(t*9+i));
+      for(const j of [3,4])bee.children[j].rotation.x=(j===3?-1:1)*(.72+.8*sin(t*70+i));
+      bee.updateMatrixWorld();
+      for(const part of bee.children)bees.setMatrixAt(index++,part.matrixWorld);
+    }
+    bees.instanceMatrix.needsUpdate=true;
+  }
   return {rock,bees,hive,swarm};
 }

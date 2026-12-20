@@ -1,3 +1,4 @@
+import {staged} from './loading-steps.js';
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
 import {cabinStoryProps} from './cabin-props.js';
@@ -84,21 +85,29 @@ function blanketChest(parent){
 }
 
 /** Furniture footprints and the walkable tops live in cabin-collision.js. */
-export function furnishCabin(scene,layout,ground){
+export const furnishCabin=staged(function*(scene,layout,ground,poster){
   const [x0,y0,x1,y1]=layout.buildings_minxy_maxxy.cabin;
   const cx=(x0+x1)/2,cy=(y0+y1)/2,g=new T.Group();
   g.name='Cabin_Furnishings';
   g.position.set(cx-96,ground(cx,cy)+.012,cy-64);
-  cabinStoryProps(g);
+  cabinStoryProps(g,poster);
   batchRigid(g);
+  yield;
   furnitureZone(g,'CabinBed',bed);
+  yield;
   furnitureZone(g,'CabinDesk',p=>{mapDesk(p);laundry(p)});
+  yield;
   furnitureZone(g,'CabinDining',dining);
+  yield;
   furnitureZone(g,'CabinReadingNook',readingNook);
+  yield;
   furnitureZone(g,'CabinBlanketChest',blanketChest);
+  yield;
   furnitureZone(g,'CabinKitchen',kitchen);
+  yield;
   furnitureZone(g,'CabinEntry',entryBench);
+  yield;
   furnitureZone(g,'CabinRug',rug).position.set(.30,floor,-.71);
   scene.add(g);
   return g;
-}
+});

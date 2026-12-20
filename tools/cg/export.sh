@@ -16,6 +16,8 @@ test -s .work/cg/mix46.wav
   -c:a aac -b:a 224k -ar 48000 -t 46 -movflags +faststart \
   -metadata title='一腚要发柴' .work/cg/output.mp4
 "$FFMPEG" -hide_banner -loglevel error -xerror -i .work/cg/output.mp4 -f null -
+"$FFMPEG" -hide_banner -loglevel error -y -i .work/cg/output.mp4 -vn -c:a copy -movflags faststart .work/cg/opening.m4a
+mv .work/cg/opening.m4a assets/cinematics/opening.m4a
 mv .work/cg/output.mp4 "$target"
 # Serve and package exactly the film that passed the full decode above.
 cp "$target" .work/cg/opening.mp4

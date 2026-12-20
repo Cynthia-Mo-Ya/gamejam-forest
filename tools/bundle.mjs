@@ -13,11 +13,20 @@ if(process.argv.includes('--lan')){
 }else await buildOffline(process.argv.includes('--editor'));
 
 async function buildOffline(editor){
+  const worker=await esbuild.build({
+    entryPoints:['play/startup-worker.js'],bundle:true,write:false,format:'iife',
+    minify:true,legalComments:'none',target:['chrome119','safari15'],
+    plugins:[{name:'worker-math',setup(build){
+      build.onResolve({filter:/three\.module\.min\.js$/},()=>({path:resolve('node_modules/three/src/Three.js')}));
+    }}]
+  });
   writeFileSync(`${stage}/rapier.bin`,gzipSync(readFileSync('play/vendor/rapier.wasm'),{level:9}));
   await esbuild.build({
     entryPoints:['play/boot.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
     format:'iife', platform:'browser', target:['chrome119','safari15'], charset:'utf8',
     define:{__DEV_EDITOR__:String(editor),
+      __STARTUP_WORKER__:JSON.stringify(worker.outputFiles[0].text),
+      __LIVE_OPENING__:String(!editor&&!process.argv.includes('--playtest')),
       __PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
     minify:true, legalComments:'none', loader:{'.bin':'binary'},
     plugins:[{name:'offline-assets', setup(build) {

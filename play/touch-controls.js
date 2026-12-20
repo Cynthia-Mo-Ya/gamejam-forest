@@ -44,6 +44,62 @@ export function bindMoveStick(pad,cap,enabled){
   return stick;
 }
 
+// Capture on 顶开 so a slide never turns the camera or presses another action.
+// Measure the fan once, before highlighting changes the apparent button sizes.
+export function bindSkillDrag(group,buttons,playing,pulse){
+  const base=buttons[0];
+  let press=null,selected=null;
+  function highlight(button){
+    if(selected===button)return;
+    selected?.classList.remove("is-selected");
+    selected=button;
+    selected?.classList.add("is-selected");
+  }
+  function cancel(){
+    if(!press)return;
+    press=null;
+    highlight(null);
+    group.classList.remove("is-open");
+  }
+  function pick(event){
+    let nearest=null,best=Infinity;
+    for(const {button,x,y,radius} of press.targets){
+      const distance=Math.hypot(event.clientX-x,event.clientY-y);
+      if(distance<=radius&&distance<best){
+        nearest=button;
+        best=distance;
+      }
+    }
+    return nearest;
+  }
+  base.addEventListener("contextmenu",event=>event.preventDefault());
+  base.addEventListener("pointerdown",event=>{
+    if(press||event.button!==0||base.disabled||group.hidden||!playing())return;
+    event.preventDefault();
+    base.setPointerCapture(event.pointerId);
+    const targets=buttons.filter(button=>!button.hidden).map(button=>{
+      const {left,top,width,height}=button.getBoundingClientRect();
+      return {button,x:left+width/2,y:top+height/2,radius:width/2+8};
+    });
+    press={id:event.pointerId,targets};
+    group.classList.add("is-open");
+    highlight(base);
+  });
+  base.addEventListener("pointermove",event=>{
+    if(event.pointerId===press?.id)highlight(pick(event));
+  });
+  base.addEventListener("pointerup",event=>{
+    if(event.pointerId!==press?.id)return;
+    const button=pick(event);
+    cancel();
+    if(button&&!button.hidden&&!button.disabled&&!group.hidden&&playing())pulse("attack",Number(button.dataset.move));
+  });
+  for(const type of ["pointercancel","lostpointercapture"]){
+    base.addEventListener(type,event=>{if(event.pointerId===press?.id)cancel()});
+  }
+  return {cancel};
+}
+
 export function touchTransport(text){
   return text.replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
     .replace("对准后座按空格跳上去","对准后座点「跳跃」")

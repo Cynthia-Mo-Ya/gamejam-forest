@@ -32,6 +32,12 @@ export function installHudInk(root){
   paint('round',64,64,`<path d="M31 3 C13 4 3 14 3 33 C3 51 18 62 34 61 C50 60 62 47 61 31 Q59 3 31 3Z"
     fill="#fff2d1" stroke="#463223" stroke-width="1.9" vector-effect="non-scaling-stroke"/>
     ${line('M9 23 Q13 10 28 9 M39 55 Q51 52 55 39','#ae783fa8',1)}`);
+  // Translucent washes leave the forest visible through the thumb controls.
+  for(const [key,fill,ink] of [
+    ['pad','#fff0bc78','#603412ad'],['punch','#ffb52e9c','#361b0de6'],['stick','#ffedab55','#78501e85']
+  ])paint(key,64,64,`<path d="M28 3 Q47 1 56 15 C67 32 59 56 39 61 Q22 64 10 52 C-4 37 2 6 30 3 L35 3"
+    fill="${fill}" stroke="${ink}" stroke-width="1.65"/>
+    <path d="M8 25 Q12 11 27 8 M40 56 Q51 52 55 42" stroke="${ink}" stroke-width="1" opacity=".7"/>`);
   paint('underline',96,10,line('M2 7 Q33 3 94 3 L44 6 75 7','#b85127',1.6));
   // Hand-letter the Out stamp so the wobble and overdraw survive offline.
   paint('out',152,82,`

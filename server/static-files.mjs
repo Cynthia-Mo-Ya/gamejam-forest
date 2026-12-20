@@ -22,6 +22,7 @@ const MIME = {
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
   '.mp4': 'video/mp4',
+  '.m4a': 'audio/mp4',
   '.ico': 'image/x-icon',
   '.ttf': 'font/ttf',
   '.wasm': 'application/wasm',
@@ -53,9 +54,9 @@ function acceptsGzip(header = '') {
   return wildcard;
 }
 
-// Safari probes the first bytes before it requests the opening movie.
+// Safari probes the first bytes before it requests the opening soundtrack.
 // Read just the requested interval, and stop disk I/O when the player skips.
-function serveVideo(req, res, filePath, size, headers) {
+function serveMedia(req, res, filePath, size, headers) {
   if (res.destroyed) return;
   headers['Accept-Ranges'] = 'bytes';
   let start = 0, end = size - 1;
@@ -194,7 +195,9 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
       const tags = req.headers['if-none-match']?.split(',').map(s=>s.trim());
       if (tags?.includes(etag) || tags?.includes('*')) return res.writeHead(304,headers).end();
 
-      if (headers['Content-Type'] === 'video/mp4') return serveVideo(req, res, file, stat.size, headers);
+      if (headers['Content-Type'] === 'audio/mp4' || headers['Content-Type'] === 'video/mp4') {
+        return serveMedia(req, res, file, stat.size, headers);
+      }
 
       async function read() {
         const data = await fs.readFile(file);

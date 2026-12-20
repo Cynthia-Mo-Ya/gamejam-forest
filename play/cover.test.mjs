@@ -55,21 +55,14 @@ test('没有影片时，开场预绘也等待图形恢复，断开后不再进�
 
 test('封面被加载纸、后台或影片遮挡时停帧，返回后不补帧，减弱动态仅按需刷新',async t=>{
   const {motion,pending,step}=browser(t);
-  const load=new EventTarget(),clock=Object.assign(new EventTarget(),{
-    currentTime:0,effect:{getTiming:()=>({duration:4200})}
-  });
-  document.querySelector=()=>load;
-  load.querySelector=()=>({getAnimations:()=>[clock]});
   const draws=[];
   let releases=0;
   const frames=coverFrames(motion,(dt,resize)=>draws.push({dt,resize}),noop,()=>releases++);
-  const trip=finishLoadingTrip({reveal:frames.start});
   step(120);
   assert.equal(pending.size,0);
   assert.equal(draws.length,0);
   document.hidden=true;
-  emit(document,'visibilitychange');
-  await trip;
+  await finishLoadingTrip({reveal:frames.start});
   step(60);
   assert.equal(pending.size,0);
   document.hidden=false;
@@ -157,9 +150,8 @@ test('加载纸揭开前设备丢失，已停用的封面不会重新开始绘�
   const cover=bindCover({sound:{play:noop,dispose:noop}});
   let released=0;
   cover.attach(coverFrames(motion,()=>assert.fail(),noop,()=>released++));
-  const trip=finishLoadingTrip(cover);
   cover.suspend();
-  await trip;
+  await finishLoadingTrip(cover);
   emit(window,'resize');
   step();
   assert.equal(pending.size,0);
@@ -195,7 +187,7 @@ test('封面只预热一次，存档、联机与横屏缩放均可唤醒，交�
     render(stage){if(stage===scene)draws++;else screen=stage}
   };
   const feet={height:()=>0,place:noop,create:()=>new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:contact}))};
-  const menu=openForestMenu({renderer,scene,layout:{nodes:{P:{x:96,y:64}}},player,feet,update:noop,
+  const menu=await openForestMenu({renderer,scene,layout:{nodes:{P:{x:96,y:64}}},player,feet,update:noop,
     light:Object.assign(noop,{setQuality:noop}),mobile:false,reducedMotion:motion,quality:()=>level,cover});
   step(60);
   assert.equal(draws,1);

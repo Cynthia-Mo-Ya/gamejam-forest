@@ -153,6 +153,11 @@
   .rg-offer{padding:7px 9px;font-size:12px}
 }
 
+@media(pointer:coarse) and (orientation:landscape) and (min-width:621px){
+  /* Leave room for the map between the lesson and the health meter. */
+  .rg-guide{left:min(50%,100% - var(--map-right) - var(--corner-size) - 142px)}
+}
+
 /* Each settled log has a value tied to its own projected position. */
 .rg-wagers{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 .rg-wagers span{

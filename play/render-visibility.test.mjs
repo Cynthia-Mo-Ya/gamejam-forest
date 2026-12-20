@@ -136,6 +136,75 @@ test('树林批次只上传可见实例，单棵砍伐和再生不会造成重�
   assert.deepEqual(draw(),[2,2]);
 });
 
+for(const mobile of [false,true])test((mobile?'手机':'桌面')+'同色树合批，砍击、倒树与再生只切换对应单棵',t=>{
+  const previous=globalThis.matchMedia;
+  globalThis.matchMedia=()=>({matches:mobile});
+  t.after(()=>{if(previous)globalThis.matchMedia=previous;else delete globalThis.matchMedia});
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(75,1,.1,150);
+  const data=[96,98].map(x=>({x,y:24,kind:'pine',scale:1,paint:{
+    all:{tint:'#63823a',mix:100},bark:{tint:'#825d3a',mix:100}
+  }}));
+  const {trees,update,prepareForest}=plantForest(scene,{trees:data},{},()=>0);
+  function check(count,film=false){
+    update({trees:data},camera,1);
+    prepareForest(camera,false,null,film);
+    const visible=scene.children.filter(o=>o.isInstancedMesh&&o.visible);
+    assert.deepEqual(visible.map(o=>o.count),[count,count]);
+    for(const o of visible){
+      assert.equal(o.name.endsWith('_far_painted'),film);
+      const color=o.geometry.getAttribute('treeDye');
+      assert.equal(color.getW(0),1);
+      assert.equal(color.getY(0)>color.getX(0),o.name.includes('leaves'));
+    }
+    return visible;
+  }
+  if(mobile)check(2,true);
+  const [wood,leaves]=check(2);
+  assert.ok(trees.every(o=>!o.parent));
+  const near=trees[0].userData.near;
+  assert.ok(!near.visible);
+  for(const [i,batch] of [wood,leaves].entries()){
+    const {position,color}=near.children[i].geometry.attributes;
+    assert.equal(position,batch.geometry.attributes.position);
+    assert.equal(color.getY(0)>color.getX(0),i===1);
+  }
+  data[0].hits=1;
+  check(1);
+  assert.ok(near.visible&&!trees[1].parent);
+  data[0].cut=true;
+  check(1);
+  Object.assign(data[0],{cut:false,hits:0});
+  check(2);
+  assert.ok(!near.visible);
+});
+
+test('同树种不同配色共享批次，单独染色的树不影响其余树',()=>{
+  const scene=new T.Scene();
+  const data=['#ff0000','#00ff00','#ff0000','#00ff00','#0000ff'].map((tint,i)=>({
+    x:96+i,y:24,kind:'oak',scale:1,paint:{all:{tint,mix:100}}
+  }));
+  const {trees,update,prepareForest}=plantForest(scene,{trees:data},{},()=>0);
+  update({trees:data},null,0);
+  prepareForest();
+  const leaves=scene.children.filter(o=>o.isInstancedMesh&&o.visible&&o.name.includes('leaves'));
+  assert.deepEqual(leaves.map(o=>o.count),[5]);
+  const {treeDye}=leaves[0].geometry.attributes;
+  for(const [i,tree] of data.entries()){
+    assert.deepEqual(new T.Color().fromBufferAttribute(treeDye,i),new T.Color(tree.paint.all.tint));
+    assert.equal(treeDye.getW(i),1);
+  }
+  assert.ok(trees.every(tree=>!tree.parent));
+  const version=treeDye.version;
+  prepareForest();
+  assert.equal(treeDye.version,version);
+  data[0].hits=1;
+  update({trees:data},null,1);
+  prepareForest();
+  assert.equal(leaves[0].count,4);
+  assert.equal(treeDye.getY(0),1);
+  assert.equal(treeDye.getZ(3),1);
+});
+
 test('小屋镜面共享顶点，只提交玻璃前方的方格，不改变主视野索引或阴影批次',()=>{
   for(const cs of [T.WebGLCoordinateSystem,T.WebGPUCoordinateSystem]){
     const scene=new T.Scene(),geo=new T.PlaneGeometry(144,144,144,144).rotateX(-Math.PI/2);

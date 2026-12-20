@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#244635">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="豆豆谷">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.json">
 <title>一腚要发柴 · 豆豆谷</title>
 <link rel="icon" href="data:,">
 <style>body{margin:0;overflow:hidden;background:#fbe8c8}body>#view{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}</style>
@@ -641,8 +644,8 @@
 </dialog>
 <template id="opening">
   <dialog class="rg-opening" aria-label="一腚要发柴 · 开场动画">
-    <video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback
-      preload="none" src="./assets/cinematics/opening.mp4"></video>
+    <canvas class="rg-film" aria-hidden="true"></canvas>
+    <audio preload="none" src="./assets/cinematics/opening.m4a"></audio>
     <button type="button" class="rg-skip" aria-keyshortcuts="Space Enter" autofocus>
       <svg viewBox="0 0 36 36" aria-hidden="true">
         <circle cx="18" cy="18" r="15"/>

@@ -1,6 +1,7 @@
+import * as T from '../../play/vendor/three.module.min.js';
 import {RoundedBoxGeometry} from '../../play/vendor/RoundedBoxGeometry.js';
 
-export function snuggle({scene,bear,mobile,T}){
+export function snuggle({scene,bear,mobile}){
   const {sin,cos,PI,abs,exp}=Math,V=(...p)=>new T.Vector3(...p);
   const room=new T.Group();scene.add(room);room.position.set(-26,5,-49);
   const bed=scene.getObjectByName('Den_Bed');
@@ -134,5 +135,5 @@ export function snuggle({scene,bear,mobile,T}){
     for(const [o,q,p,s] of base.reverse()){o.quaternion.copy(q);o.position.copy(p);o.scale.copy(s);}
     base.length=0;
   }
-  return {shoot,startle,restore};
+  return {shoot,startle,restore,eyes,room,plaid};
 }

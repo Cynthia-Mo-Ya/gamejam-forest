@@ -1,5 +1,7 @@
+import * as T from '../../play/vendor/three.module.min.js';
 // Map coordinates for actors, world metres for lens marks. Each take starts
 // with the gameplay pose and adds only the movement needed by this camera.
+import {releaseModel,meshResources} from '../../play/release-view.js';
 import {phone,scenery} from './props.js';
 import {arm} from '../../play/arms.js';
 import {maxHp} from '../../play/health.js';
@@ -40,9 +42,11 @@ function pursue(b,t){
   const from=track(max(pursuit[0][0],t-.075)),to=track(min(pursuit.at(-1)[0],t+.16));
   Object.assign(b,point,{gait,stride,yaw:Math.atan2(to.y-from.y,to.x-from.x),walking:t<28.43});
 }
-export function direct({s,face,T}){
+export function direct({s,face,wordmark,compact=false}){
+  const props=new T.Group();
+  let restoreScene,far;
   const b=s.bears[1],wood={kind:'oak',radius:.217,rotation:[0,0,0,1],axis:{x:1,y:0,z:0}};
-  const logging=chop({s,face,T});
+  const logging=chop({s,face});
   let t=0,set,key,mobile,bed,door,cup,boardMarker,ground,shake=0,focus=0;
   let entry,wake,afterImpact,split;
   const u=(a,z)=>sat((t-a)/(z-a)),e=(a,z)=>smooth(u(a,z)),bell=(center,r)=>max(0,1-Math.abs(t-center)/r);
@@ -125,14 +129,26 @@ export function direct({s,face,T}){
     ground=g;
     const bear=units[1];
     if(!set){
-      set=scenery(scene);mobile=phone(scene);
-      bed=snuggle({scene,bear,mobile,T});bed.restore();
+      scene.add(props);
+      set=scenery(props,compact);mobile=phone(props);
+      bed=snuggle({scene,bear,mobile});bed.restore();
       wake=recovery(scene,bear,mobile);
-      key=new T.PointLight(0xffdcaa,1,8,1.8);scene.add(key);
-      split=splitTake(world,bed,key,T);
+      key=new T.PointLight(0xffdcaa,1,8,1.8);props.add(key);
+      split=splitTake(world,bed,key,compact);
+      far=cam.far;
       door=scene.getObjectByName('CabinFridgeDoor');cup=scene.getObjectByName('Den_Cup');
       boardMarker=scene.getObjectByName('Skateboard_Marker');
+      const objects=[bear,door,cup,boardMarker].filter(Boolean);
+      const saved=objects.map(o=>[o,o.position.clone(),o.rotation.clone(),o.scale.clone(),o.visible]);
+      restoreScene=()=>{
+        cam.far=far;
+        for(const [o,p,r,k,visible] of saved){
+          o.position.copy(p);o.rotation.copy(r);o.scale.copy(k);o.visible=visible;
+        }
+      };
     }
+    // Only clip distant scenery when walls fill the entire frame.
+    if(compact)cam.far=t>=0&&(inDen()||t<13.42)?14:far;
     wake.hide();
     if(entry)entry(null);
     if(boardMarker)boardMarker.visible=false;
@@ -157,7 +173,7 @@ export function direct({s,face,T}){
     const x=s.x-96,y=g(s.x,s.y),z=s.y-64;
     if(t<0){
       show=shadows[3].visible=false;
-      entry??=rangerDoor(scene);
+      entry??=rangerDoor(scene,props);
       entry(t+3,lens);
     }else if(inDen()){
       show=false;
@@ -302,8 +318,25 @@ export function direct({s,face,T}){
     if(afterImpact>=0&&t<32.61)wake.pose(afterImpact,turn,world.camera);
     if(t>=35.9&&t<37.5)hand(-1).solve(mobile.g.localToWorld(V(-.15,-.18,.12)),null,false);
   }
-  return {before,camera,pose,overlay(c){
+  function dispose(){
+    // Unwind the last pose even when skipping in the middle of a split or hit.
+    before(0);
+    restoreScene?.();
+    logging.dispose();
+    if(mobile){
+      props.add(mobile.g);
+      for(const map of mobile.pages)map?.dispose();
+    }
+    if(bed)props.add(bed.room,bed.eyes);
+    if(wake)props.add(wake.stars,wake.lids);
+    const shared=new Set([bed?.plaid]);
+    for(const item of meshResources(props)){
+      if(!shared.has(item)&&item.map&&!mobile?.pages.includes(item.map))item.map.dispose();
+    }
+    releaseModel(props,shared);
+  }
+  return {before,camera,pose,dispose,get splitScreen(){return split.active},overlay(c){
     split.compose(c,t);
-    finish(c,t,shake,focus);
+    finish(c,t,shake,focus,wordmark);
   }};
 }

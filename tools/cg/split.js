@@ -1,8 +1,10 @@
+import * as T from '../../play/vendor/three.module.min.js';
 // The director's clock is three seconds behind the finished film here.
 // Both lenses photograph the same live frame. Do not advance the simulation
 // or touch the main camera between the forest and bedroom exposures.
-export function splitTake({scene,camera,renderer,shadows},bed,key,T){
+export function splitTake({scene,camera,renderer,shadows,units},bed,key,compact=false){
   const den=camera.clone(false),sun=scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
+  if(compact)den.far=14;
   const ease=T.MathUtils.smoothstep;
   let width=0;
   function reset(){
@@ -12,7 +14,9 @@ export function splitTake({scene,camera,renderer,shadows},bed,key,T){
   function frame(t){
     const enter=ease(t,17.5,17.84),fall=ease(t,18.6,19.45);
     width=enter*(718-48*fall);
-    shadows[3].visible=false;
+    // WebGPU uploads a skeleton only once per frame. Keep the bear out
+    // of the forest pass until the bedroom pose has been applied.
+    units[1].visible=shadows[3].visible=false;
     const step=ease(t,18.52,18.79)*(1-ease(t,18.81,19.22));
     camera.fov+=enter*(17+4*fall+4*step);
     camera.setViewOffset(1600,900,width*.5+enter*(10-31*(1-fall)),0,1600,900);
@@ -23,6 +27,7 @@ export function splitTake({scene,camera,renderer,shadows},bed,key,T){
     const jolt=Math.max(0,1-((t-18.72)/.19)**2)**2;
     const thud=Math.max(0,1-((t-19.43)/.11)**2)**2;
     bed.startle(t,jump,jolt,thud);
+    units[1].visible=true;
     key.position.set(-26.57,6.82,-47.8);key.intensity=10;
     // The sun's shadow camera tracked Doudou in the forest. Track the
     // bedroom for this exposure to keep daylight outside the den.
@@ -50,5 +55,5 @@ export function splitTake({scene,camera,renderer,shadows},bed,key,T){
     c.lineWidth=7;c.strokeStyle='#ffefbd';c.stroke();
     c.restore();
   }
-  return {frame,compose,reset};
+  return {frame,compose,reset,get active(){return width>0}};
 }

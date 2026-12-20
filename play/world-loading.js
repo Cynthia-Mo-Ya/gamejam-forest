@@ -116,6 +116,35 @@ export function renderCover(renderer,scene,camera,render){
   }
 }
 
-// Break up the CPU work so the loading illustration can paint between
-// batches. Unlike an animation frame, a task can also run in a hidden tab.
-export const yieldForLoading=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
+// WebGLRenderer.compileAsync traverses even hidden geometry. Restrict it
+// to the first camera's draw list, without reparenting any live objects.
+// WebGPU already projects and culls the scene in its own compile path.
+export async function compileView(renderer,scene,camera,target=null){
+  const previous=renderer.getRenderTarget();
+  try{
+    let pending;
+    try{
+      if(target)renderer.setRenderTarget(target);
+      if(renderer.isWebGPURenderer){
+        pending=renderer.compileAsync(scene,camera);
+      }else{
+        camera.updateMatrixWorld();
+        scene.updateMatrixWorld();
+        scene.onBeforeRender(renderer,scene,camera,target);
+        const view=new T.Frustum().setFromProjectionMatrix(
+          new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+        const visible=new T.Group();
+        scene.traverseVisible(object=>{
+          if(!object.isMesh||!object.layers.test(camera.layers))return;
+          if(!object.frustumCulled||view.intersectsObject(object))visible.children.push(object);
+        });
+        pending=renderer.compileAsync(visible,camera,scene);
+      }
+    }finally{
+      if(target)renderer.setRenderTarget(previous);
+    }
+    await pending;
+  }catch(error){
+    console.warn('预编译失败，将在首次绘制时编译',error);
+  }
+}

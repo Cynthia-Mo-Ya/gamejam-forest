@@ -7,44 +7,11 @@ const pages={
   party:[['create','新建房间'],['join','加入房间']]
 };
 
-// Loading and the trip start together. On a fast load, give the bean time to
-// catch the first coin. A slow load never waits for another trip.
-function waitForCoin(load){
-  const clock=load.querySelector('.ld-coin')?.getAnimations?.()[0];
-  if(!clock||document.hidden)return;
-  // World construction can span several frames. The document timeline still
-  // reports the preceding frame here, while the compositor keeps animating.
-  const elapsed=clock.startTime==null?clock.currentTime:performance.now()-clock.startTime;
-  // Hold on the coin before the blink and the hop back to the tree.
-  const remaining=clock.effect.getTiming().duration*.885-elapsed;
-  if(!(remaining>0))return;
-  return new Promise(resolve=>{
-    const events=new AbortController();
-    const options={signal:events.signal};
-    const timer=setTimeout(finish,remaining);
-    function finish(){
-      clearTimeout(timer);
-      events.abort();
-      resolve();
-    }
-    load.addEventListener('click',finish,options);
-    window.addEventListener('keydown',e=>{
-      if(['Enter',' ','Escape'].includes(e.key)){
-        e.preventDefault();
-        finish();
-      }
-    },options);
-    document.addEventListener('visibilitychange',finish,options);
-    clock.addEventListener('cancel',finish,options);
-  });
-}
-
 export async function finishLoadingTrip(cover){
-  const load=document.querySelector('.rg-load');
-  await waitForCoin(load);
   cover.reveal();
   if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  // Freeze the last visible pose, including when the player skips the trip.
+  const load=document.querySelector('.rg-load');
+  // Freeze the last visible pose, as soon as the first menu frame is ready.
   // Keep the sign disabled until the entire paper layer has faded away.
   load.classList.add('is-revealing');
   const fade=load.querySelector('.rg-loading-note').getAnimations()[0];

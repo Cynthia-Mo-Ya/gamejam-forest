@@ -1,4 +1,3 @@
-import {wordmark} from './wordmark.js';
 import {ellipse} from './props.js';
 const {sin,cos,PI,max,min}=Math;
 const sat=x=>min(1,max(0,x)),smooth=x=>x*x*(3-2*x);
@@ -35,7 +34,7 @@ function leaf(c,x,y,angle,k,color){
   c.beginPath();c.moveTo(1,0);c.lineTo(42,-18);c.lineTo(13,0);
   c.fillStyle='#35491a68';c.fill();c.restore();
 }
-function logo(c,t){
+function logo(c,t,wordmark){
   const landing=smooth(sat(t/.22)),glow=smooth(sat((t-.29)/.18));
   c.save();
   c.fillStyle='rgba(24,27,12,'+landing*.31+')';c.fillRect(0,0,1600,900);
@@ -52,7 +51,7 @@ function logo(c,t){
     c.translate(0,(i?565:-780)*(1-drop)**3+6*spring);
     c.scale(size,size*(1-.10*spring));
     c.shadowColor='#21150988';c.shadowOffsetY=12;c.shadowBlur=21;
-    c.drawImage(ink,-1020,-490);
+    c.drawImage(ink,-1020,-490,2035,1095);
     c.restore();
   }
   c.globalAlpha=glow;
@@ -70,7 +69,7 @@ function heart(c,x,y,k){
   c.bezierCurveTo(21,-57,81,-19,0,30);c.closePath();c.lineWidth=6;c.strokeStyle='#fff0cb';c.stroke();c.fillStyle='#f46062';c.fill();
   c.restore();
 }
-export function finish(c,t,shake,focus){
+export function finish(c,t,shake,focus,wordmark){
   const u=(a,b)=>sat((t-a)/(b-a)),e=(a,b)=>smooth(u(a,b));
   const opacity=(v,run)=>{if(v<=0)return;c.save();c.globalAlpha=min(1,v);run();c.restore()};
   const fade=(v,color='#241508')=>opacity(v,()=>{c.fillStyle=color;c.fillRect(0,0,1600,900)});
@@ -122,5 +121,5 @@ export function finish(c,t,shake,focus){
     type(c,'？！',0,0,105,'#fff4a4','#592e18',12);c.restore();
   }
   caption('我把客户顶飞了？！',36.07,37.47,56);
-  if(t>=37.5)logo(c,t-37.5);
+  if(t>=37.5)logo(c,t-37.5,wordmark);
 }

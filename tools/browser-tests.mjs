@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
-import {openGame,enterGame,skipOpening,finishEntry,withGame} from './browser-game.mjs';
+import {openGame,enterGame,skipOpening,joinRoom,finishEntry,withGame} from './browser-game.mjs';
 import {maxHp} from '../play/health.js';
 import {dayPhases, phaseSeconds, fadeSeconds} from '../play/day-cycle.js';
 import {Body} from '../play/vendor/cannon-es.min.js';
@@ -175,7 +175,32 @@ async function fullscreen(browser,base){
     await game.clean();
     await page.close();
   }
-  console.log('PASS landscape fullscreen, exit and denied request');
+  for(const mode of ['unsupported','silent','standalone']){
+    const game=await openGame(browser,base+'/?test&renderer=webgl',{
+      mobile:true,viewport:{width:667,height:290},init:[()=>{
+        Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15'});
+        Element.prototype.requestFullscreen=undefined;
+        Element.prototype.webkitRequestFullscreen=undefined;
+      },mode==='standalone'?()=>Object.defineProperty(navigator,'standalone',{value:true}):
+        mode==='silent'?()=>{Element.prototype.webkitRequestFullscreen=()=>{}}:()=>{}]
+    });
+    const {page}=game;
+    const enter=page.locator('.rg-fullscreen');
+    if(mode==='standalone'){
+      assert.ok(await enter.isHidden());
+      assert.ok(await page.locator('.rg-fullscreen-option').evaluate(el=>el.hidden));
+    }else{
+      await enter.tap();
+      const guide=page.locator('.rg-rotate[open]');
+      await guide.getByText(/作为网页 App 打开/).waitFor();
+      assert.ok(await guide.evaluate(el=>el.scrollHeight<=el.clientHeight));
+      await guide.getByRole('button').tap();
+      await guide.waitFor({state:'hidden'});
+    }
+    await game.clean();
+    await page.close();
+  }
+  console.log('PASS landscape fullscreen, exit, denied and silent requests, iPhone guide and standalone');
 }
 
 async function menu(browser,base){
@@ -318,7 +343,9 @@ async function opening(browser,base){
       window.entryPasses=[];
       renderer.render=function(scene,camera,...args){
         if(camera.isPerspectiveCamera&&!camera.userData.mirror&&!scene.getObjectByName('ForestMenu')){
-          entryPasses.push(document.querySelector('.rg-opening[open]')?'film':
+          const film=document.querySelector('.rg-opening[open]');
+          if(film&&!film.classList.contains('is-leaving'))return;
+          entryPasses.push(film?'film':
             document.querySelector('.fs-saved')?'lowering':'exposed');
         }
         return render.call(this,scene,camera,...args);
@@ -327,7 +354,7 @@ async function opening(browser,base){
     await page.locator('.rg-sign [data-action=new]').click();
     const dialog=page.locator('.rg-opening[open]');
     await dialog.getByRole('button',{name:'长按跳过',exact:true}).waitFor();
-    await page.waitForFunction(()=>document.querySelector('.rg-opening video')?.currentTime>0);
+    await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
     await page.keyboard.press('Space');
     assert.ok(await dialog.isVisible()&&!await page.locator('.rg-opening.is-holding').count());
     if(quick){
@@ -336,7 +363,7 @@ async function opening(browser,base){
       await page.keyboard.up('Enter');
     }else{
       // Let the browser present the final title and fire a real ended event.
-      await dialog.locator('video').evaluate(video=>{video.currentTime=video.duration-1.5});
+      await dialog.locator('audio').evaluate(audio=>{audio.currentTime=audio.duration-1.5});
       await page.locator('.rg-opening.is-title').waitFor();
       await page.locator('.rg-opening .rg-wood-wipe').waitFor();
       await page.locator('.face-studio .rg-wood-wipe').waitFor();
@@ -374,10 +401,10 @@ async function continueSolo(browser,base){
   await page.locator('.rg-enter:enabled').click();
   await checkMenu(page,['continue','new']);
   await pressBean(page,'new',false);
-  await page.waitForFunction(()=>document.querySelector('.rg-opening video')?.currentTime>0);
+  await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
   assert.equal(await page.locator('.rg-hud.is-live').count(),0);
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('timber-valley.solo.v1')).coins),123);
-  await page.locator('.rg-opening video').evaluate(video=>{video.currentTime=video.duration-.7});
+  await page.locator('.rg-opening audio').evaluate(audio=>{audio.currentTime=audio.duration-.7});
   await page.locator('.rg-hud.is-live').waitFor();
   await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
   await page.locator('.rg-welcome[open]').waitFor();
@@ -919,6 +946,114 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, pets, felling, picking, dropping and host migration');
 }
 
+async function lanOpening(browser,base){
+  const host=await openGame(browser,base+'/?test&renderer=webgl',{quality:'low',viewport:{width:960,height:540}});
+  const guest=await openGame(browser,base+'/?test&room=FILM&renderer=webgl',{mobile:true,quality:'auto',dpr:2});
+  const a=host.page,b=guest.page;
+  const requests=[];
+  for(const page of [a,b])page.on('request',req=>{
+    if(req.url().includes('/assets/cinematics/'))requests.push(new URL(req.url()).pathname);
+  });
+  async function connect(page,options){
+    await joinRoom(page,options);
+    await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
+    await page.locator('.rg-opening .rg-film').waitFor();
+    assert.equal(await page.locator('.rg-opening video').count(),0);
+    assert.equal(await page.locator('.rg-opening audio').evaluate(a=>a.duration),46);
+    await page.waitForFunction(()=>testRun.state.serverWorld);
+  }
+  await connect(a,{name:'房主',create:'FILM'});
+  await connect(b,{name:'访客'});
+  assert.ok(await b.locator('.rg-opening #view').evaluate(view=>
+    view.width<=768&&view.width*9===view.height*16&&view.nextElementSibling.width===960));
+  await a.waitForFunction(()=>testRun.state.remotePeers.size===1);
+  const soundtrack=b.locator('.rg-opening audio');
+  const before=await soundtrack.evaluate(audio=>audio.currentTime);
+  await skipOpening(a);
+  await finishEntry(a);
+  assert.ok(await soundtrack.evaluate(audio=>audio.currentTime)>before);
+  // The movie's tree is falling. Neither the room nor the local sim may see it.
+  await soundtrack.evaluate(audio=>{audio.currentTime=21.8});
+  await b.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>21.85);
+  for(const page of [a,b])assert.ok(await page.evaluate(()=>{
+    const s=testRun.state;
+    return !s.trees[23].cut&&!s.trees[23].hits&&!s.drops.length&&s.remotePeers.size===1;
+  }));
+  await soundtrack.evaluate(audio=>{audio.currentTime=44.5});
+  await finishEntry(b);
+  await b.locator('body > #view').waitFor();
+  for(const game of [host,guest]){
+    await game.page.waitForFunction(()=>testRun.state.serverWorld&&testRun.state.remotePeers.size===1);
+    assert.equal(await game.page.evaluate(()=>localStorage.getItem('timber-valley.solo.v1')),null);
+    await game.clean();
+  }
+  assert.ok(requests.length>=2&&requests.every(path=>path==='/assets/cinematics/opening.m4a'));
+  await b.close();
+  await a.close();
+  console.log('PASS LAN live opening, independent skip, soundtrack and isolated tree state');
+}
+
+async function liveOpening(browser){
+  const game=await openGame(browser,file+'?renderer=webgl',{mobile:true,quality:'low'});
+  const {page}=game;
+  const film=page.locator('.rg-opening[open]');
+  const audio=film.locator('audio');
+  const slot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('timber-valley.solo.v1')));
+  async function start(action){
+    await page.locator('.rg-enter:enabled').click();
+    await page.locator('.rg-sign [data-action='+action+']').click();
+    await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
+    assert.equal(await film.locator('video').count(),0);
+    assert.equal(await audio.evaluate(a=>a.duration),46);
+  }
+  async function seek(t){
+    await audio.evaluate(async(a,t)=>{
+      a.pause();
+      const ready=new Promise(resolve=>a.addEventListener('seeked',resolve,{once:true}));
+      a.currentTime=t;
+      await ready;
+    },t);
+    await frames(page,2);
+    // Mobile keeps the GPU view separate from the transparent caption layer.
+    const image=await film.screenshot({scale:'css'});
+    const {channels}=await sharp(image).stats();
+    return Math.round(channels[0].mean);
+  }
+  await start('new');
+  const shots=new Set();
+  for(const t of [2,4.6,10,19.42,21.8,26,35.8,44.9]){
+    const brightness=await seek(t);
+    assert.ok(brightness>20,'Empty frame at '+t);
+    shots.add(brightness);
+  }
+  assert.ok(shots.size>=5);
+  assert.equal(await slot(),null);
+  await audio.evaluate(a=>a.play());
+  await page.locator('.rg-opening .rg-wood-wipe').waitFor();
+  await page.locator('.face-studio[open]').waitFor();
+  await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
+  await page.keyboard.press('Enter');
+  await page.locator('.fs-confirm').click();
+  await page.locator('.rg-hud.is-live').waitFor();
+  const saved=await slot();
+  assert.deepEqual(saved.trees,[]);
+  assert.deepEqual(saved.drops,[]);
+  await page.reload();
+  await start('continue');
+  // Interrupt the falling tree with the second camera and bed pose active.
+  await seek(21.9);
+  await skipOpening(page,true);
+  await page.locator('.rg-hud.is-live').waitFor();
+  await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
+  const resumed=await slot();
+  for(const key of ['player','coins','trees','drops','skateboard'])assert.deepEqual(resumed[key],saved[key]);
+  assert.equal(await page.locator('.face-studio[open],.rg-opening[open]').count(),0);
+  assert.ok(await page.locator('#view').evaluate(el=>Math.abs(el.width/el.height-innerWidth/innerHeight)<.01));
+  await game.clean();
+  await page.close();
+  console.log('PASS offline cutscene, split screen, title, touch skip and saved game');
+}
+
 async function offline(browser,gpu){
   const query=gpu?'#full-progress':'?renderer=webgl&physics=cannon#new-game';
   const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{
@@ -1025,8 +1160,8 @@ async function recovery(browser,base){
       assert.equal(await page.locator('.rg-manual[open]').count(),0);
     }
     if(stage==='film'){
-      // A failed clip must not hand off to an unavailable drawing buffer.
-      await page.locator('.rg-opening video').dispatchEvent('error',{bubbles:false});
+      // An ended clip must not hand off to an unavailable drawing buffer.
+      await page.locator('.rg-opening audio').dispatchEvent('ended',{bubbles:false});
       await page.locator('.rg-opening').waitFor({state:'detached'});
       assert.equal(await page.locator('.face-studio[open],.rg-hud.is-live').count(),0);
     }
@@ -1126,7 +1261,7 @@ async function defaults(browser,base){
   await page.locator('.rg-sign [data-action=new]').click();
   await page.locator('.rg-opening[open]').waitFor();
   await page.evaluate(()=>window.dispatchEvent(new Event('error')));
-  await page.locator('.rg-opening video').dispatchEvent('error',{bubbles:false});
+  await page.locator('.rg-opening audio').dispatchEvent('ended',{bubbles:false});
   await page.locator('.rg-opening').waitFor({state:'detached'});
   assert.equal(await page.locator('.face-studio[open],.rg-hud.is-live').count(),0);
   await page.locator('.rg-error button').click();
@@ -1135,6 +1270,39 @@ async function defaults(browser,base){
   await clean();
   await page.close();
   console.log('PASS native defaults, pause, independent preferences and compatibility restart');
+}
+
+// Exercise real pointer capture while the other thumb stays on the stick.
+async function dragSkill(page,id,level=4,cancel=false){
+  const session=await page.context().newCDPSession(page);
+  const send=(type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const centre=async (selector,id)=>{
+    const box=await page.locator(selector).boundingBox();
+    return {id,x:box.x+box.width/2,y:box.y+box.height/2};
+  };
+  const skill=n=>'[data-action=attack][data-move="'+n+'"]';
+  const stick=await centre('.rg-stick',1);
+  assert.equal(await page.locator('[data-action=attack]:visible').count(),1);
+  try{
+    await send('touchStart',stick);
+    await send('touchStart',stick,await centre(skill(1),2));
+    await page.locator('.rg-skills.is-open').waitFor();
+    assert.equal(await page.locator('[data-action=attack]:visible').count(),level);
+    if(id!==1){
+      await send('touchMove',stick,await centre(skill(id),2));
+      await page.locator(skill(id)+'.is-selected').waitFor();
+    }
+    assert.ok(!await page.evaluate(()=>testRun.state.denimReady));
+    if(id===4&&!cancel)await page.screenshot({path:'.work/browser/qa-touch-skills.png'});
+    await send(cancel?'touchCancel':'touchEnd');
+    await page.locator('.rg-skills.is-open').waitFor({state:'detached'});
+    if(cancel){
+      await frames(page,3);
+      assert.ok(!await page.evaluate(()=>testRun.state.denimReady));
+    }
+  }finally{
+    await session.detach();
+  }
 }
 
 async function upgrades(browser,base,mobile){
@@ -1161,7 +1329,7 @@ async function upgrades(browser,base,mobile){
     await trade();
     await page.waitForFunction(id=>testRun.state.jeans===id,id);
     assert.equal(await page.evaluate(()=>testRun.state.coins),coins);
-    if(mobile)assert.equal(await page.locator('[data-action=attack]:visible').count(),id);
+    if(mobile)await dragSkill(page,id,id,true);
   }
   await shot(game,tag+'-upgrade-full');
   await faceRack(2);
@@ -1181,7 +1349,7 @@ async function upgrades(browser,base,mobile){
   await shot(game,tag+'-upgrade-swapped');
   for(const id of [1,2,3,4]){
     await page.waitForFunction(()=>!testRun.state.denimReady);
-    if(mobile)await page.locator('[data-action=attack][data-move="'+id+'"]').tap();
+    if(mobile)await dragSkill(page,id);
     else await page.keyboard.press(String(id));
     await page.waitForFunction(id=>testRun.state.repelSkill===id,id);
     assert.equal(await page.evaluate(()=>testRun.state.jeans),2);
@@ -1233,7 +1401,7 @@ async function touchGestures(page){
     await send('touchEnd');
     await page.waitForFunction(()=>!gesture.forward&&!gesture.right&&!gesture.run);
     await send('touchStart',stick,a);
-    await send('touchMove',{...stick,y:stick.y-35},{...a,x:375});
+    await send('touchMove',{...stick,y:stick.y-box.width*.35},{...a,x:375});
     await page.waitForFunction(()=>gesture.forward>.9&&gesture.turn>.1);
     await send('touchCancel');
     await page.waitForFunction(()=>!gesture.forward);
@@ -1298,9 +1466,17 @@ async function mobile(browser,base){
     assert.ok(hint.x>stick.x+stick.width&&hint.x+hint.width<actions.x,'Hint overlaps controls at '+width);
     assert.ok(map.x>=side&&gear.x+gear.width<=width-side);
     assert.ok(map.y+map.height<=height-bottom&&actions.y+actions.height<=height-bottom);
-    const row=await page.locator('.rg-actions :is([data-action=jump],[data-action=dodge],[data-action=strike])')
-      .evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
-    assert.ok(row.every(r=>r.width>=44&&r.height>=44&&Math.abs(r.y-gear.y)<1),'Main actions moved at '+width);
+    const [jump,dodge,strike,skill]=await Promise.all(['jump','dodge','strike','attack'].map(
+      name=>bounds('.rg-actions [data-action='+name+']:visible')));
+    assert.ok(map.x+map.width<health.x&&map.y<health.y+health.height&&map.x>guide.x+guide.width,'Map overlaps header at '+width);
+    assert.ok(gear.y>=health.y+health.height&&gear.y+gear.height<jump.y);
+    assert.ok(skill.x+skill.width<jump.x&&jump.y<skill.y&&jump.y+jump.height<strike.y);
+    assert.ok(dodge.x<skill.x&&dodge.y>strike.y&&dodge.x+dodge.width<strike.x);
+    assert.ok(strike.width>jump.width&&jump.width>skill.width&&skill.width>dodge.width);
+    for(const r of [stick,gear,map,jump,dodge,strike,skill]){
+      assert.ok(r.width>=44&&r.height>=44&&r.x>=side&&r.x+r.width<=width-side&&r.y+r.height<=height-bottom,
+        'Control outside safe area at '+width+' '+JSON.stringify(r));
+    }
   }
   await session.send('Emulation.setSafeAreaInsetsOverride',{insets:{}});
   await session.detach();
@@ -1333,11 +1509,11 @@ async function mobile(browser,base){
     physics.moveGrip();
   });
   const attack=page.locator('[data-action=attack][data-move="4"]');
-  await attack.waitFor();
+  await page.locator('.rg-skills.has-moves').waitFor();
   assert.equal(await attack.textContent(),'熏跑');
   assert.ok(await page.locator('[data-action=wood]').isVisible());
   assert.ok(await page.locator('[data-action=strike]').isHidden());
-  await attack.tap();
+  await dragSkill(page,4);
   await page.waitForFunction(()=>testRun.state.gasLeft>0);
   assert.ok(await attack.isDisabled());
   await page.waitForFunction(()=>!testRun.state.repelTime);
@@ -1378,6 +1554,8 @@ await withGame(async (browser,base)=>{
     await lan(browser,base,'rapier','cannon');
     await lan(browser,base,'cannon','rapier');
   }
+  if(selected('lan-opening'))await lanOpening(browser,base);
+  if(selected('live-opening'))await liveOpening(browser);
   if(selected('offline')){
     await offline(browser,false);
     if(gpu)await offline(browser,true);

@@ -4,7 +4,7 @@ import {gameClock,tickSeconds} from './game-clock.js';
 import {frameQueue} from './frame-queue.js';
 import {loadAssets} from './assets.js';
 import {makeWorld} from './world.js';
-import {yieldForLoading} from './world-loading.js';
+import {backgroundJob,yieldForLoading} from './loading-steps.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
 import {needsIntro} from './guidance.js';
@@ -34,6 +34,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
   else if(newGame)document.title='豆豆谷 · 每次重新玩';
   const paper=document.querySelector('.rg-map-paper');
   const options=engineOptions(params);
+  const poster=backgroundJob('poster');
   // The device can be ready before the assets. Install its loss handler
   // immediately, including while the scene is being built between tasks.
   let cover,initialized=false;
@@ -85,7 +86,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     edit.onclick=openEditor;
     document.querySelector('#guide-advanced').append(edit);
   }
-  const draw=await makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
+  const draw=await makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art,poster);
   const menuStatus=document.querySelector('.rg-manual header small');
   const net=lanUi?createLanNet(sim,info=>{
     lanUi.update(info);
@@ -255,26 +256,36 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     function newSolo(){
       enter({slot:save,showStudio:!save?.available});
     }
+    // Source, development, LAN and single-file clients share one director.
+    // Strip it from editor and playtest exports at build time.
+    let opening;
+    if(typeof __LIVE_OPENING__==='undefined'||__LIVE_OPENING__){
+      try{
+        const {prepareOpening}=await import('../tools/cg/live.js');
+        opening=await prepareOpening(draw,sim.layout,art,enterStudio.previewFace);
+      }catch(error){
+        console.warn('开场资源载入失败，跳过动画',error);
+      }
+    }
     function enter({slot,showStudio}){
       if(graphics.failed)return;
-      cover.suspend();
+      // The live opening needs the gameplay scene and drawing buffer.
+      closeCover();
+      cover.dispose();
+      cover=null;
       // Another tab may have saved a game since this tab warmed the mirror.
       if(!showStudio)enterStudio.discardPrepared();
       let room;
       // Stage only the picture. Keep input, simulation and the solo slot
       // untouched until handoff. A LAN player can have a solo save and
       // therefore have skipped the handheld warm-up on the loading screen.
-      const preparation=[()=>{
-        closeCover();
-        cover.dispose();
-        cover=null;
-      }];
+      const preparation=[];
       if(showStudio){
         preparation.push(draw.prepareCabin,()=>{room=draw.openStudio(false)},enterStudio.prepare);
       }else{
         preparation.push(()=>{
           draw(0,{reset:true},0);
-          draw.paused=true; // Repaint the frozen view on resize during the film.
+          draw.paused=true;
         });
       }
       playOpening(()=>{
@@ -289,7 +300,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
           sim.step(0);
         }
         enterStudio(()=>begin(slot),false,room);
-      },preparation,graphics);
+      },preparation,graphics,opening);
     }
     cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
     // Keep the loading paper opaque while the three first renders upload
@@ -300,14 +311,16 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
       return !graphics.failed;
     }
     if(!await nextBatch())return;
-    draw.prepareCabin();
+    await draw.prepareCabin();
     if(!save?.available){
       if(!await nextBatch())return;
       enterStudio.prepare();
     }
     if(renderer.backend?.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
     if(!await nextBatch())return;
-    const closeCover=draw.openCover(cover);
+    const closeCover=await draw.openCover(cover);
+    if(graphics.restoring)await graphics.restoring;
+    if(graphics.failed){cover.suspend();return}
     await finishLoadingTrip(cover);
     if(graphics.failed)return;
     lanUi?.ready(net,()=>enter({showStudio:true}));
