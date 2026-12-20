@@ -184,6 +184,13 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   function leaveRoom() {
     if (connected) {
       bears.leave();
+      // The room sends the barrier's owner but not the bear's drag plan.
+      // Mirror bearTactics.cancel so local AI can clear it once the road is safe.
+      for (const barrier of s.bearBarriers) {
+        if (barrier.owner == null) continue;
+        barrier.owner = null;
+        barrier.ttl = 9;
+      }
       Object.assign(s.roulette,newTable());
       // The last snapshot may be airborne. Let it fall locally once its
       // original authority is gone, without awarding a second impact.

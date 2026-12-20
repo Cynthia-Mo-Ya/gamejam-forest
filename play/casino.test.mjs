@@ -1,13 +1,53 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {newTable,canStake,logPrice,pockets,beginSpin,stepSpin,spinSeconds,rugDepth,onRug,rugLength,bets} from './casino.js';
+import {newTable,createTable,canStake,logPrice,pockets,beginSpin,stepSpin,spinSeconds,rugDepth,onRug,rugLength,bets,wheelDepth,wheelU} from './casino.js';
 import {createSim} from './sim.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const {Z,T}=layout.nodes;
 const pocket=index=>()=>(index+.5)/37;
 const log=()=>({basePrice:10});
+
+function watchRound(elapsed,playerId='guest'){
+  // The far side of the wheel is within earshot but out of reach of the mat.
+  const s={roulette:newTable(),serverWorld:true,playerId,x:Z.x+wheelDepth,y:Z.y+wheelU-2.3};
+  const sounds=[],messages=[],logs=new Map([['wood',log()]]);
+  const table=createTable(layout,s,null,text=>messages.push(text),event=>sounds.push(event));
+  const round={id:1,by:'owner',ids:['wood'],index:2,bet:'red',rolling:true,elapsed};
+  table.receive({round,stakes:[['wood','owner']],waiting:[],bet:'red',by:'owner'},logs,true);
+  function lose(){
+    logs.clear();
+    table.receive({round:{...round,rolling:false,elapsed:spinSeconds},stakes:[],waiting:[],bet:null,by:null},logs,false);
+  }
+  return {s,table,sounds,messages,lose};
+}
+
+test('联机轮盘时钟停在分隔槽边只响一次，追帧与晚加入不重播',()=>{
+  const {s,table,sounds}=watchRound(5.4);
+  const wait=()=>{for(let i=0;i<30;i++)table.tick(1/60)};
+  wait();
+  assert.equal(s.roulette.round.elapsed,5.5);
+  assert.deepEqual(sounds,['wheel']);
+  table.receive({clock:1,elapsed:5.9});
+  wait();
+  assert.deepEqual(sounds,['wheel','wheel']);
+  const late=watchRound(5.5);
+  late.table.tick(1/60);
+  assert.deepEqual(late.sounds,[]);
+});
+
+test('联机押错最后一根时轮盘旁仍能听到结算，远处仅通知押注人',()=>{
+  for(const player of ['owner','guest'])for(const nearby of [true,false]){
+    const {s,sounds,messages,lose}=watchRound(8,player);
+    if(!nearby)s.x=Z.x-5;
+    lose();
+    lose();
+    assert.equal(s.roulette.near,false);
+    assert.deepEqual(sounds,nearby?['deny']:[]);
+    assert.equal(messages.length,nearby||player==='owner'?1:0);
+  }
+});
 
 test('37 个等宽落点只在停稳后结算一次，同一根原木可以继续押',()=>{
   assert.equal(pockets.length,37);

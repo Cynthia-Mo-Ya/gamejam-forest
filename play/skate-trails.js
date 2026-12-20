@@ -5,8 +5,10 @@ import {releaseModel} from './release-view.js';
 // recent world positions so a spin reads even when the rider isn't moving.
 const samples=24,lifetime=.15;
 export function skateTrails(scene,camera,reduced){
-  const vertices=new T.BufferAttribute(new Float32Array(samples*2*3*3),3).setUsage(T.DynamicDrawUsage);
-  const colors=new T.BufferAttribute(new Float32Array(samples*2*3*4),4).setUsage(T.DynamicDrawUsage);
+  // Keep updates versioned. DynamicDrawUsage makes TSL resend the complete
+  // buffers even when a paused rider hasn't recorded another sample.
+  const vertices=new T.BufferAttribute(new Float32Array(samples*2*3*3),3).setUsage(T.StreamDrawUsage);
+  const colors=new T.BufferAttribute(new Float32Array(samples*2*3*4),4).setUsage(T.StreamDrawUsage);
   const geometry=new T.BufferGeometry(),indices=[];
   for(let side=0;side<2;side++){
     const edge=new T.Color(side?0xff8c21:0x16ddce);
@@ -26,16 +28,24 @@ export function skateTrails(scene,camera,reduced){
     vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
   }));
   mesh.name='Skate_Trail';
-  mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh);
+  geometry.boundingSphere=new T.Sphere();
+  mesh.visible=false;scene.add(mesh);
   const tips=[0,1].map(()=>Array.from({length:samples},()=>new T.Vector3()));
   const times=new Float64Array(samples),normal=new T.Vector3(),tangent=new T.Vector3();
   let clock=0,head=0,count=0;
+  function upload(attribute,start){
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(start*3*attribute.itemSize,count*6*attribute.itemSize);
+    attribute.needsUpdate=true;
+  }
 
   // A few short, low sparks kick out along the axles on landing.
   const sparks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial(),10);
   sparks.name='Skate_Sparks';
   const spark=new T.Object3D(),origin=new T.Vector3(),direction=new T.Quaternion();
-  sparks.frustumCulled=false;sparks.visible=false;scene.add(sparks);
+  // All sparks stay within 1.4 metres of the original landing point.
+  sparks.boundingSphere=new T.Sphere(origin,1.4);
+  sparks.visible=false;scene.add(sparks);
   for(let i=0;i<sparks.count;i++)sparks.setColorAt(i,new T.Color(i%3?0xffec91:0xff9830));
   let age=1,airborne=false;
   function update(s,board,dt){
@@ -52,17 +62,22 @@ export function skateTrails(scene,camera,reduced){
       times[head]=clock;
       count=Math.min(count+1,samples);
       while(count>1&&clock-times[(head-count+1+samples)%samples]>lifetime)count--;
+      // Align the live strips at the centre of the fixed index buffer.
+      // One contiguous range keeps both tips in their original draw order.
+      const start=samples-count;
+      mesh.visible=count>1&&strength>0;
+      let radiusSq=0;
       for(let side=0;side<2;side++){
         const history=tips[side],sign=side?1:-1;
         history[head].set(sign*.50,.20,sign*.073).applyQuaternion(board.quaternion).add(board.position);
-        for(let i=0;i<samples;i++){
+        if(!mesh.visible)continue;
+        for(let i=0;i<count;i++){
           const index=(head-i+samples)%samples,p=history[index];
           const fade=i<count-1?Math.max(0,1-(clock-times[index])/lifetime):0;
-          const n=(side*samples+i)*3;
+          const n=((side?samples:start)+i)*3;
+          radiusSq=Math.max(radiusSq,board.position.distanceToSquared(p));
           if(!fade){
-            const last=(head-count+1+samples)%samples;
-            const end=history[last];
-            for(let j=n;j<n+3;j++)vertices.setXYZ(j,end.x,end.y,end.z);
+            for(let j=n;j<n+3;j++)vertices.setXYZ(j,p.x,p.y,p.z);
           }else{
             const prev=history[(index+1)%samples],next=history[(index+samples-1)%samples];
             tangent.subVectors(i?prev:p,i+1<count?next:p);
@@ -74,8 +89,12 @@ export function skateTrails(scene,camera,reduced){
           colors.setW(n+1,fade*.95*strength);
         }
       }
-      vertices.needsUpdate=colors.needsUpdate=true;
-      mesh.visible=count>1;
+      if(mesh.visible){
+        geometry.boundingSphere.set(board.position,Math.sqrt(radiusSq)+.06);
+        geometry.setDrawRange(start*12,(count-1)*24);
+        upload(vertices,start);
+        upload(colors,start);
+      }
     }else{count=0;mesh.visible=false}
     if(airborne&&!s.trick&&(!s.air||s.onRock)){
       origin.copy(board.position);direction.copy(board.quaternion);age=0;

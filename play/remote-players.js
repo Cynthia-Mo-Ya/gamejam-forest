@@ -201,7 +201,15 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       if(Number.isFinite(st.rideHome?.progress)){
         v.cableRide??=cable?.createRide();
         v.cableRide?.update(st,v.root,st.truck&&v.truckMesh);
-      }else v.cableRide?.update(st,null,null);
+      }else if(v.cableRide){
+        // Keep the pair through a missing progress sample. Once the ride
+        // ends, remove its idle scene nodes and retain only the shared assets.
+        if(st.rideHome)v.cableRide.update(st,null,null);
+        else{
+          v.cableRide.dispose();
+          v.cableRide=null;
+        }
+      }
 
       // 扛木渲染
       if(st.carryingKind){

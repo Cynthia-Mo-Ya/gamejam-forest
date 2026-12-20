@@ -74,6 +74,41 @@ test('快照不会消耗增量基线，静止道路不重复发送，新脚印�
   assert.equal(world.pack(),undefined);
 });
 
+test('脚印从队尾追加时跳过旧记录，移除队首或整批换新后仍按序同步',()=>{
+  const s=state(),world=createForestWorldState(s);
+  let reads=0;
+  const track=id=>({get id(){reads++;return id},x:id,y:30,yaw:0,life:16,kind:'river'});
+  s.bearTracks=Array.from({length:64},(_,i)=>track(i+1));
+  assert.equal(world.pack().tracks.length,64);
+  reads=0;
+  assert.equal(world.pack(),undefined);
+  assert.ok(reads<=1,'静止时不应遍历旧脚印');
+  s.bearTracks.splice(0,2);
+  s.bearTracks.push(track(65),track(66));
+  assert.equal(world.pack(true).tracks.length,64);
+  assert.deepEqual(world.pack().tracks.map(t=>t.id),[65,66]);
+  s.bearTracks=[track(66),track(67),track(68)];
+  assert.deepEqual(world.pack().tracks.map(t=>t.id),[67,68]);
+  s.bearTracks.length=0;
+  assert.equal(world.pack(),undefined);
+  s.bearTracks.push(track(69));
+  assert.deepEqual(world.pack().tracks.map(t=>t.id),[69]);
+});
+
+test('路障只倒计时时不发增量，快照包含剩余时间，释放后同步新状态',()=>{
+  const s=state(),world=createForestWorldState(s),rock=s.bearBarriers[1];
+  world.pack();
+  Object.assign(rock,{active:true,progress:.5,owner:'bear-7'});
+  assert.equal(world.pack().barriers[0].owner,'bear-7');
+  Object.assign(rock,{owner:null,ttl:9});
+  assert.equal(world.pack().barriers[0].ttl,9);
+  rock.ttl=4;
+  assert.equal(world.pack(),undefined);
+  assert.equal(world.pack(true).barriers[1].ttl,4);
+  rock.roll=.2;
+  assert.equal(world.pack().barriers[0].roll,.2);
+});
+
 test('无效森林包不改变本机世界，未知路障不能由网络创建',()=>{
   const s=state(),before=JSON.stringify(s);
   const receive=createForestReceiver(s);

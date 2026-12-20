@@ -774,6 +774,29 @@ test('房间推移路障后原地更新碰撞，晚加入能看到同一条脚�
   }
 });
 
+test('拖动路障时断线，本地保留避让和退场时间，重连仍以房间为准',async t=>{
+  const world=await testRoom(t,{...layout,bears:[]});
+  const join=await roomFixture(t,{world}),a=await join(),b=await join();
+  const wood=world.state.bearBarriers[0], [local,rock]=b.state.bearBarriers;
+  const {x,y}=b.state;
+  Object.assign(wood,{y:wood.y-4.06,progress:.7,active:true,owner:'River1'});
+  world.publish();
+  await waitFor(()=>local.owner===wood.owner&&a.state.bearBarriers[0].owner===wood.owner);
+  b.net.disconnect();
+  assert.deepEqual([local.owner,local.progress,local.ttl],[null,.7,9]);
+  assert.equal(rock.ttl,0,'没有被拖动的路障不延长停留');
+  Object.assign(b.state,{x:local.x,y:local.y});
+  for(let i=0;i<200;i++)b.pursuit.tick(.05);
+  assert.equal(local.progress,.7,'玩家在路障旁时不能拉回');
+  Object.assign(b.state,{x,y});
+  for(let i=0;i<40;i++)b.pursuit.tick(.05);
+  assert.equal(local.active,false);
+  assert.equal(a.state.bearBarriers[0].owner,wood.owner);
+  await b.net.connect({room:'FOREST',name:'重连',wsUrl:world.wsUrl});
+  await waitFor(()=>local.owner===wood.owner);
+  assert.deepEqual([local.progress,local.active,local.ttl],[.7,true,0]);
+});
+
 test('静止原木省略增量，移动、倍率、移除和定期全量校正仍可同步', async t => {
   const world=await testRoom(t,{...layout,bears:[]});
   const logs = Array.from({length:40},(_,i)=>world.physics.spawnRemoteLog({

@@ -41,7 +41,7 @@ export function createForestWorldState(s) {
   s.trips = Number.isSafeInteger(s.trips) && s.trips >= 0 ? s.trips : 0;
   s.forestBellId = Number.isSafeInteger(s.forestBellId) ? s.forestBellId : 0;
   s.bellTime = Math.max(0,Math.min(2.8,s.bellTime ?? 0));
-  let trips = null, bellId = null, trackId = 0;
+  let trips = null, bellId = null, trackId = 0, lastTrack = null;
   const barriers = new Map();
   function tick(dt) {
     if (number(dt,0,1)) s.bellTime = Math.max(0,s.bellTime-dt);
@@ -54,33 +54,54 @@ export function createForestWorldState(s) {
     s.forestBellId++;
     s.bellTime = 2.8;
   }
-  const fields = ['x','y','yaw','length','radius','progress','roll','active','owner'];
+  // A countdown alone is silent. The next movement or snapshot carries ttl.
+  function unchanged(a,b) {
+    return a.x===b.x && a.y===b.y && a.yaw===b.yaw && a.length===b.length &&
+      a.radius===b.radius && a.progress===b.progress && a.roll===b.roll &&
+      a.active===b.active && a.owner===b.owner;
+  }
   function pack(full = false) {
     // A joiner's snapshot never advances the broadcast baseline. Do not
     // round and encode all sixty-four prints on each quiet world tick.
     if (full) return packForestState(s);
-    const data = {};
-    if (trips !== s.trips) data.trips = trips = s.trips;
+    let data;
+    if (trips !== s.trips) {
+      trips = s.trips;
+      data = {trips};
+    }
     if (bellId !== s.forestBellId) {
       bellId = s.forestBellId;
-      data.bell = {id:bellId,time:+s.bellTime.toFixed(3)};
+      (data ??= {}).bell = {id:bellId,time:+s.bellTime.toFixed(3)};
     }
     for (const barrier of s.bearBarriers ?? []) {
       const last = barriers.get(barrier);
-      if (last && fields.every(key=>last[key]===barrier[key])) continue;
+      if (last && unchanged(last,barrier)) continue;
       const packed = packBarrier(barrier);
       if (!packed) continue;
       barriers.set(barrier,{...barrier});
+      data ??= {};
       (data.barriers ??= []).push(packed);
     }
-    for (const track of s.bearTracks ?? []) {
-      if (track.id <= trackId) continue;
+    // Bear tactics appends prints and expires them from the front. Searching
+    // from the tail usually visits just the last sent print. When it has
+    // expired, start at the front and still guard against duplicate ids.
+    const tracks = s.bearTracks;
+    if (!tracks?.length) {
+      lastTrack = null;
+      return data;
+    }
+    const start = lastTrack ? tracks.lastIndexOf(lastTrack)+1 : 0;
+    for (let i=start; i<tracks.length; i++) {
+      const track = tracks[i];
+      if (!track || track.id <= trackId) continue;
       const packed = packTrack(track);
       if (!packed) continue;
+      data ??= {};
       (data.tracks ??= []).push(packed);
-      trackId = track.id;
+      trackId = packed.id;
+      lastTrack = track;
     }
-    return Object.keys(data).length ? data : undefined;
+    return data;
   }
   return {tick,delivery,ring,pack,get trips(){return s.trips}};
 }

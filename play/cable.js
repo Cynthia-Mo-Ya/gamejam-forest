@@ -3,7 +3,7 @@ import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {batchRigid} from './batch.js';
 import {buildTerminal} from './cable-station.js';
 import {cablePoint,cableStops,cableTowers,terminal,towerFoot} from './cable-plan.js';
-import {releaseModel} from './release-view.js';
+import {releaseClone} from './release-view.js';
 export {cablePoint} from './cable-plan.js';
 
 const {max,min,PI}=Math;
@@ -105,15 +105,28 @@ function gondola(parent,name,large){
   batchRigid(root,fixed);
   return {root,floorY};
 }
+// Only the cabin pivots move. Copy the already-batched parts, keeping
+// the local player's current position and semi-trailer scale out of it.
+function copyGondola(parent,name,source){
+  const root=new T.Group();
+  root.name=name;
+  for(const child of source.root.children){
+    const part=child.clone();
+    if(part.name===source.root.name+'_Platform')part.name=name+'_Platform';
+    root.add(part);
+  }
+  parent.add(root);
+  return {root,floorY:source.floorY};
+}
 function rope(p,curve,name){
   const o=add(p,new T.TubeGeometry(curve,256,.044,7,false),M.rope);
   o.name=name;
 }
 function pose(unit,curve,t){
-  const p=curve.getPoint(t),d=curve.getTangent(t).normalize();
-  unit.root.position.copy(p);
+  const d=unit.direction??=new T.Vector3();
+  curve.getPoint(t,unit.root.position);
+  curve.getTangent(t,d).normalize();
   unit.root.rotation.set(0,Math.atan2(-d.z,d.x),0);
-  return {p,d};
 }
 
 export function createCable(scene,layout,ground){
@@ -131,24 +144,24 @@ export function createCable(scene,layout,ground){
   rope(root,passengerCurve,'Cable_Left_Rope');
   rope(root,carrierCurve,'Cable_Right_Rope');
   const passenger=gondola(root,'Cable_Passenger_Cabin',false),carrier=gondola(root,'Cable_Vehicle_Carrier',true);
-  const idlePassenger=gondola(root,'Cable_Idle_Cabin',false),idleCarrier=gondola(root,'Cable_Idle_Carrier',true);
+  const idlePassenger=copyGondola(root,'Cable_Idle_Cabin',passenger),idleCarrier=copyGondola(root,'Cable_Idle_Carrier',carrier);
   pose(idlePassenger,passengerCurve,.63);
   pose(idleCarrier,carrierCurve,.37);
   passenger.root.visible=carrier.root.visible=false;
   const target=new T.Vector3(),arrival=W(home.x+9,home.y+10.3,valley.ground+5.3);
   function positionRide(state,rider,hauler,playerRoot,cart){
     const t=clamp(state.rideHome.progress);
-    const person=pose(rider,passengerCurve,t);
-    const vehicle=pose(hauler,carrierCurve,clamp(t+.015*smoothstep(t,0,.08)*smoothstep(1-t,0,.08)));
+    pose(rider,passengerCurve,t);
     if(playerRoot){
-      playerRoot.position.copy(person.p);
+      playerRoot.position.copy(rider.root.position);
       playerRoot.position.y+=rider.floorY+.1;
       playerRoot.rotation.set(0,rider.root.rotation.y,0);
     }
     if(cart){
+      pose(hauler,carrierCurve,clamp(t+.015*smoothstep(t,0,.08)*smoothstep(1-t,0,.08)));
       const semi=state.truck?.ride===6;
       hauler.root.scale.set(semi?2.33:1,1,semi?1.16:1);
-      cart.position.copy(vehicle.p);
+      cart.position.copy(hauler.root.position);
       cart.position.y+=hauler.floorY+.11;
       cart.rotation.set(0,hauler.root.rotation.y,0);
       if(semi){
@@ -156,7 +169,7 @@ export function createCable(scene,layout,ground){
         if(cart.userData.deck)cart.userData.deck.rotation.y=0;
       }
     }
-    return {t,person,vehicle};
+    return t;
   }
   function update(s,playerRoot,cart,camera){
     const ride=s.rideHome,active=!!ride;
@@ -171,10 +184,11 @@ export function createCable(scene,layout,ground){
       valley.view(eye,target);
       return;
     }
-    const {t,person,vehicle}=positionRide(s,passenger,carrier,playerRoot,cart);
-    target.copy(person.p).lerp(vehicle.p,cart ? .5 : 0);
+    const t=positionRide(s,passenger,carrier,playerRoot,cart);
+    target.copy(passenger.root.position);
+    if(cart)target.lerp(carrier.root.position,.5);
     target.y-=3.1;
-    const {d}=person,eye=camera.position;
+    const d=passenger.direction,eye=camera.position;
     eye.set(-d.z*11-d.x*8,3.55+2.25*smoothstep(t,0,.09),d.x*11-d.z*8);
     // Swing around the passenger cabin above the trees before settling on
     // the open forecourt. Keep the camera outside the span between cabins.
@@ -186,7 +200,7 @@ export function createCable(scene,layout,ground){
     eye.y+=22*approach*(1-approach);
     target.lerp(anchors.at(-1),smoothstep(t,.90,.988)*.63);
     camera.lookAt(target);
-    const travel=anchors[0].x-person.p.x;
+    const travel=anchors[0].x-passenger.root.position.x;
     // The ride has its own sight line. Retain the whole structure as the
     // cabins pass behind the pillars instead of making columns pop out.
     mountain.view(null,target,travel);
@@ -199,8 +213,8 @@ export function createCable(scene,layout,ground){
     const view=new T.Group();
     view.name='Cable_Remote_Ride';
     scene.add(view);
-    const rider=gondola(view,'Cable_Remote_Passenger',false);
-    const vehicle=gondola(view,'Cable_Remote_Carrier',true);
+    const rider=copyGondola(view,'Cable_Remote_Passenger',passenger);
+    const vehicle=copyGondola(view,'Cable_Remote_Carrier',carrier);
     rider.root.visible=vehicle.root.visible=false;
     function update(state,playerRoot,cart){
       const ride=state.rideHome;
@@ -211,7 +225,7 @@ export function createCable(scene,layout,ground){
       positionRide(state,rider,vehicle,playerRoot,cart);
     }
     function dispose(){
-      releaseModel(view);
+      releaseClone(view);
     }
     return {update,dispose,root:view};
   }

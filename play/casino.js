@@ -70,7 +70,14 @@ export function createTable(layout,s,physics,say,cue,random){
   const door=layout.nodes?.Z;
   const table=s.roulette;
   const near=()=>nearTable(door,s,table.logs.length>0);
-  let tickAt=0;
+  let tickAt=0,nextDivider=0;
+  // A room clock can stall or jump. Consume each divider once, even when
+  // out of earshot, and play at most one impact per simulation step.
+  function crossDividers(t){
+    const first=nextDivider;
+    while(nextDivider<dividerTimes.length&&t>=dividerTimes[nextDivider])nextDivider++;
+    return nextDivider!==first;
+  }
   function interact(c,net){
     // Wood always goes through the same release and pickup as truck cargo.
     if(c.wood||!(c.trade||c.bet)||s.air||!near())return false;
@@ -92,15 +99,18 @@ export function createTable(layout,s,physics,say,cue,random){
       else if(net?.isClient)net.onWheel(table.bet,stakes);
       else if(beginSpin(table,random)){
         for(const log of table.round.logs)physics.lockStake(log);
-        tickAt=0;s.toast='';
+        tickAt=nextDivider=0;s.toast='';
       }else say('这批木头不能再押这个倍率了');
     }
     return true;
   }
-  function announce(color,won,count){
+  function announce(color,won,count,own=true){
+    // The last lost log may already have left the mat in this packet.
+    const watching=nearTable(door,s,true);
+    if(!watching&&!own)return;
     const name=bets[color].name+'色';
     say(won?name+'命中！'+count+' 根原木 ×'+bets[color].factor:'落在'+name+'，失去押下的 '+count+' 根原木');
-    if(table.near)cue(won?'prize':'deny');
+    if(watching)cue(won?'prize':'deny');
   }
   // In a room only the server can change the stake list or settle a round.
   // Preserve round identity so that the renderer does not restart the wheel.
@@ -127,13 +137,18 @@ export function createTable(layout,s,physics,say,cue,random){
     if(!round){table.round=null;return}
     const previous=table.round;
     const same=previous?.id===round.id;
-    if(!same){tickAt=round.elapsed;table.round={}}
+    if(!same){
+      tickAt=round.elapsed;
+      nextDivider=0;
+      crossDividers(round.elapsed/spinSeconds);
+      table.round={};
+    }
     const ended=same&&previous.rolling&&!round.rolling;
     const elapsed=same?Math.max(previous.elapsed,round.elapsed):round.elapsed;
     Object.assign(table.round,round,{elapsed,confirmed:round.elapsed,logs:round.ids.map(id=>logsById.get(id)).filter(Boolean)});
-    if(ended&&!snapshot&&(table.near||round.by===s.playerId)){
+    if(ended&&!snapshot){
       const color=pockets[round.index];
-      announce(color,color===round.bet,round.ids.length);
+      announce(color,color===round.bet,round.ids.length,round.by===s.playerId);
     }
   }
   function tick(dt){
@@ -162,7 +177,7 @@ export function createTable(layout,s,physics,say,cue,random){
       if(table.near)cue('wheel',1.32-.8*t);
       tickAt=r.elapsed+.072+.48*t*t;
     }
-    if(table.near&&dividerTimes.some(at=>t>=at&&t-dt/spinSeconds<at))cue('wheel',1.25-.62*t);
+    if(crossDividers(t)&&table.near)cue('wheel',1.25-.62*t);
   }
   const onMat=log=>onRug(door,log.x,log.y);
   function hint(){

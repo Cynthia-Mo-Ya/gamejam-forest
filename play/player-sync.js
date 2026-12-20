@@ -187,7 +187,7 @@ export function samplePose(frames, time) {
       if (Number.isFinite(a[key]) && Number.isFinite(b[key])) pose[key] = angle(a[key], b[key], t);
     }
     if (a.trick && a.trick.id === b.trick?.id) pose.flip = mix(a.flip, b.flip, t);
-    if (Number.isFinite(a.rideHome?.progress) && Number.isFinite(b.rideHome?.progress)) {
+    if (a.rideHome !== b.rideHome && Number.isFinite(a.rideHome?.progress) && Number.isFinite(b.rideHome?.progress)) {
       pose.rideHome = {...a.rideHome,
         elapsed:mix(a.rideHome.elapsed,b.rideHome.elapsed,t),
         progress:mix(a.rideHome.progress,b.rideHome.progress,t)};

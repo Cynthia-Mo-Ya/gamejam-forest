@@ -106,6 +106,51 @@ test('队友缆车各用独立吊厢，晚加入在当前索段，到站和离�
   assert.equal(ride.root.parent,null);
 });
 
+test('同时乘缆车的队友只共享吊厢资源，半挂车伸缩、视图和释放互不干扰',()=>{
+  const {scene,camera,cable,player,truck}=setup();
+  cable({rideHome:{progress:.3},truck:{ride:6}},player,truck,camera);
+  const a=cable.createRide(),b=cable.createRide();
+  const carrier=scene.getObjectByName('Cable_Vehicle_Carrier');
+  const person=scene.getObjectByName('Cable_Passenger_Cabin');
+  const resources=new Set();
+  function checkParts(source,copy){
+    assert.notEqual(source,copy);
+    assert.equal(copy.children.length,source.children.length);
+    assert.ok(copy.getObjectByName(copy.name+'_Platform'));
+    for(const [i,part] of source.children.entries()){
+      const clone=copy.children[i];
+      assert.ok(part!==clone&&part.geometry===clone.geometry&&part.material===clone.material);
+      resources.add(part.geometry);resources.add(part.material);
+    }
+  }
+  checkParts(person,scene.getObjectByName('Cable_Idle_Cabin'));
+  checkParts(carrier,scene.getObjectByName('Cable_Idle_Carrier'));
+  for(const ride of [a,b]){
+    checkParts(person,ride.root.getObjectByName('Cable_Remote_Passenger'));
+    checkParts(carrier,ride.root.getObjectByName('Cable_Remote_Carrier'));
+  }
+  let released=0,nodes=0;
+  for(const resource of resources)resource.addEventListener('dispose',()=>released++);
+  a.root.traverse(node=>{
+    nodes++;
+    node.addEventListener('dispose',()=>nodes--);
+  });
+  const riderA=new T.Group(),riderB=new T.Group();
+  a.update({rideHome:{progress:.1},truck:{ride:6}},riderA,new T.Group());
+  b.update({rideHome:{progress:.7},truck:{ride:5}},riderB,new T.Group());
+  assert.equal(carrier.scale.x,2.33);
+  assert.equal(a.root.getObjectByName('Cable_Remote_Carrier').scale.x,2.33);
+  assert.equal(b.root.getObjectByName('Cable_Remote_Carrier').scale.x,1);
+  assert.ok(riderA.position.distanceTo(riderB.position)>10);
+  a.dispose();
+  assert.equal(nodes,0);
+  b.update({rideHome:{progress:.8}},riderB,null);
+  assert.ok(b.root.getObjectByName('Cable_Remote_Passenger').visible);
+  assert.equal(b.root.getObjectByName('Cable_Remote_Carrier').visible,false);
+  b.dispose();
+  assert.equal(released,0);
+});
+
 test('站内第三人称只让遮住人物的近侧构件让开，转身或切视角后恢复',()=>{
   const {scene,camera,cable,player}=setup();
   const station=scene.getObjectByName('Cable_Valley_Terminal');

@@ -190,6 +190,9 @@ test('缆车用进度同步，晚加入进入正确索段，到站不和站台�
   assert.deepEqual(packet.rideHome,{elapsed:5,progress:.5});
   const peer={frames:[]};
   queuePose(peer,100,packet);
+  // A paused delta retains the same immutable clock object.
+  const frozen=[...peer.frames,{at:120,state:{...packet,paused:true}}];
+  assert.equal(samplePose(frozen,110).rideHome,packet.rideHome);
   queuePose(peer,150,{...packet,rideHome:{elapsed:5.05,progress:.5075}});
   const halfway=samplePose(peer.frames,125);
   close(halfway.rideHome.elapsed,5.025);
