@@ -21,18 +21,41 @@ const rod=(g,mat,a,b,r=.04)=>{
   const o=part(g,new T.CylinderGeometry(r,r,v.length(),8),mat,...start.clone().add(end).multiplyScalar(.5));
   o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());return o;
 };
+const glow=new T.MeshStandardMaterial({color:0xffebbc,emissive:0xffbd58,emissiveIntensity:1.25});
+function lamp(g,x,y,z){
+  part(g,new T.CylinderGeometry(.13,.18,.08,12),colors.brass,x,y+.04,z);
+  ball(g,colors.red,x,y+.16,z,.125);
+  rod(g,colors.brass,[x,y+.18,z],[x,y+.48,z],.026);
+  part(g,new T.CylinderGeometry(.16,.25,.29,12),glow,x,y+.56,z).castShadow=false;
+  for(const [h,r] of [[.41,.255],[.71,.166]])
+    part(g,new T.CylinderGeometry(r,r,.026,12),colors.brass,x,y+h,z);
+  ball(g,colors.brass,x,y+.76,z,.045);
+}
 
 function bed(g){
-  // North-west alcove, headboard against the wall.  Its foot stops before the
-  // central rug, leaving a broad route from the east entry to every wall.
-  box(g,colors.dark,-4.72,.36,-4.43,3.22,.30,1.88,.08);
-  for(const x of [-6.02,-3.42])for(const z of [-5.14,-3.72])box(g,colors.dark,x,.18,z,.17,.36,.17,.04);
-  box(g,colors.pine,-4.72,1.28,-5.30,3.38,1.86,.16,.06);
-  box(g,colors.cream,-4.72,.61,-4.45,2.92,.27,1.59,.10);
-  box(g,colors.red,-4.72,.79,-3.92,2.91,.29,.61,.07);
-  for(const x of [-5.48,-4.0])box(g,colors.paper,x,.86,-5.0,1.06,.20,.48,.09);
-  box(g,colors.green,-5.82,1.12,-5.17,.29,.31,.19,.04);
-  ball(g,colors.brass,-5.82,1.33,-5.17,.07);
+  // A 3.25 m long bed gives the 1.6 m-tall Doudou room to sleep stretched
+  // out. Its foot still stops short of the central rug and east-door route.
+  box(g,colors.dark,-4.72,.36,-3.70,2.68,.30,3.25,.08);
+  for(const x of [-6.02,-3.42])for(const z of [-5.18,-2.22])box(g,colors.dark,x,.18,z,.17,.36,.17,.04);
+  box(g,colors.pine,-4.72,1.06,-5.39,2.84,1.54,.16,.06);
+  for(const x of [-6.08,-3.36]){
+    box(g,colors.dark,x,1.01,-5.38,.13,1.94,.19,.025);
+    ball(g,colors.pineHi,x,2,-5.38,.105);
+  }
+  for(const y of [1.03,1.37,1.7])box(g,colors.pineHi,-4.72,y,-5.29,2.6,.046,.04,.012);
+  box(g,colors.cream,-4.72,.61,-3.70,2.38,.27,2.96,.10);
+  box(g,colors.red,-4.72,.79,-2.62,2.37,.29,.79,.07);
+  for(const x of [-5.3,-4.14])box(g,colors.paper,x,.9,-4.86,1.04,.27,.62,.13,[-.17,0,0]);
+  for(const z of [-4.28,-4.20,-3.22,-3.14])box(g,colors.green,-4.72,.747,z,2.28,.012,.037,.004);
+  for(const z of [-2.83,-2.46])box(g,colors.cream,-4.72,.938,z,2.28,.012,.036,.003);
+  for(let i=-3;i<=3;i++){
+    box(g,colors.pineHi,-4.72+.32*i,.942,-2.62,.04,.01,.7,.004);
+    box(g,colors.pineHi,-4.72+.32*i,.79,-2.224,.04,.21,.012,.004);
+  }
+  box(g,colors.pine,-2.78,.47,-4.73,.58,.88,.56,.05);
+  box(g,colors.dark,-2.78,.76,-4.44,.49,.035,.035,.01);
+  ball(g,colors.brass,-2.78,.62,-4.44,.039);
+  lamp(g,-2.78,.91,-4.73);
 }
 
 function mapDesk(g){
@@ -53,6 +76,8 @@ function mapDesk(g){
   ball(g,colors.steel,-4.18,2.25,5.01,.16);box(g,colors.red,-3.14,2.31,5.00,.39,.25,.21,.04);
   ball(g,colors.brass,-2.08,2.27,5.0,.14);rod(g,colors.brass,[-2.08,2.40,5.0],[-2.08,2.66,5.0],.025);
   for(const x of [-4.14,-3.67])box(g,colors.leather,x,.23,4.88,.34,.22,.68,.08);
+  box(g,colors.dark,-2.72,.38,3.61,.72,.16,.56,.08);
+  for(const x of [-2.98,-2.46])for(const z of [3.42,3.80])box(g,colors.dark,x,.18,z,.09,.38,.09,.02);
 }
 
 function toolWall(g){
@@ -71,9 +96,41 @@ function rug(g){
   rug.scale.z=.64;
   const medallion=part(g,new T.CylinderGeometry(.72,.72,.026,16),colors.cream,0,.035,.68);
   medallion.scale.z=.64;
-  for(const a of [0,PI/2,PI,PI*1.5]){
-    const t=part(g,new T.BoxGeometry(.16,.022,.56),colors.red,cos(a)*1.34,.045,.68+sin(a)*.74,[0,-a,0]);
-    t.rotation.y=-a;
+  for(let i=0;i<28;i++){
+    const a=i*PI/14;
+    part(g,new T.BoxGeometry(.24,.012,.18),colors.cream,cos(a)*2.32,.032,.68+sin(a)*1.48,[0,-a+.785,0]);
+    if(i%2===0)part(g,new T.BoxGeometry(.22,.012,.22),colors.pineHi,cos(a)*1.42,.032,.68+sin(a)*.91,[0,-a+.785,0]);
+  }
+}
+
+function readingNook(g){
+  // South-east reading nook: outside the clear spawn circle and clear of the door.
+  box(g,colors.leather,4.72,.39,2.62,1.45,.36,1.34,.15);
+  box(g,colors.leather,4.72,1.05,3.13,1.45,.55,.30,.12);
+  for(const x of [4.18,5.26])for(const z of [2.14,3.10])box(g,colors.dark,x,.18,z,.14,.35,.14,.03);
+  box(g,colors.green,4.72,.67,2.37,1.07,.21,.88,.1);
+  for(const x of [4.115,5.325])box(g,colors.leather,x,.77,2.55,.24,.49,1.13,.11);
+  box(g,colors.red,4.72,1.02,2.79,.65,.48,.22,.11,[-.19,0,.08]);
+  box(g,colors.pine,3.52,.50,3.15,.68,.86,.68,.07);
+  box(g,colors.dark,3.52,.94,3.15,.51,.05,.51,.02);
+  lamp(g,3.52,.97,3.15);
+  // Recessed shelves with individually bound volumes and gilt spine labels.
+  box(g,colors.dark,5.12,1.14,4.61,1.76,2.26,.09,.03);
+  for(const x of [4.28,5.96])box(g,colors.pine,x,1.14,4.37,.12,2.26,.57,.025);
+  for(const [i,y] of [.18,.87,1.56,2.24].entries()){
+    box(g,colors.pineHi,5.12,y,4.37,1.83,.095,.59,.025);
+    if(i===3)break;
+    for(let k=0;k<7;k++){
+      const x=4.48+.208*k,h=.36+.17*Math.abs(sin(5*k-2*i));
+      const cover=[colors.red,colors.ink,colors.cream,colors.green][(k+3*i)%4];
+      box(g,cover,x,y+.05+h/2,4.35,.185,h,.41,.015);
+      box(g,colors.pineHi,x,y+h-.054,4.14,.148,.028,.014,.005);
+    }
+  }
+  part(g,new T.CylinderGeometry(.21,.145,.3,10),colors.red,5.43,2.44,4.36);
+  for(let i=-2;i<=2;i++){
+    const leaf=ball(g,colors.green,5.43+i*.105,2.69+.05*cos(i),4.36+.08*sin(i),.16);
+    leaf.scale.set(.55,1.5,.85);leaf.rotation.z=-.51*i;
   }
 }
 
@@ -82,7 +139,7 @@ export function furnishCabin(scene,layout,ground){
   const [x0,y0,x1,y1]=layout.buildings_minxy_maxxy.cabin;
   const cx=(x0+x1)/2,cy=(y0+y1)/2,g=new T.Group();g.name='Cabin_Furnishings';
   g.position.set(cx-96,ground(cx,cy)+.012,cy-64);
-  bed(g);mapDesk(g);toolWall(g);rug(g);
+  bed(g);mapDesk(g);toolWall(g);rug(g);readingNook(g);
   // A small northern crate and stacked blankets complete the occupied feel
   // without encroaching on the east entry or the central spawn circle.
   box(g,colors.pine,4.88,.49,-4.55,1.12,.82,1.05,.06);

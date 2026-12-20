@@ -14,7 +14,7 @@ const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.002,actual+' 
 
 // A new approach starts with the camera behind the player and no held key.
 function place(s,x,y,yaw){
-  Object.assign(s,{x,y,yaw,viewYaw:0,orbitTime:0,moveBasis:null});
+  Object.assign(s,{x,y,yaw,air:0,onRock:false,onBed:false,viewYaw:0,orbitTime:0,moveBasis:null});
 }
 
 test('小屋出生点、地毯和东门畅通，跑动和冲刺被家具及穿衣镜挡住',()=>{
@@ -24,8 +24,9 @@ test('小屋出生点、地毯和东门畅通，跑动和冲刺被家具及穿�
   for(let i=0;i<32;i++)step(.05,{forward:1,run:true});
   assert.ok(s.x>28,'出生后可以径直出门');
   const attempts=[
-    [15.28,94,north,91.51+.34],  // foot of bed
-    [17.28,97,south,99.135-.34], // workbench
+    [15.28,95,north,93.265],     // foot of the full-length bed
+    [17.28,97,south,97.99],      // desk stool
+    [18.1,97,south,99.135-.34],  // workbench beside stool
     [16,94,west,13.70+.34],      // tool rack
     [16,97.55,west,14.15+.34],   // tool box
     [24.88,93,north,90.975+.34], // blanket chest
@@ -38,6 +39,7 @@ test('小屋出生点、地毯和东门畅通，跑动和冲刺被家具及穿�
     near(yaw===west?s.x:s.y,stop);
     assert.ok(canWalk(s.x,s.y));
   }
+  assert.ok(!canWalk(24.72,98.62),'阅读椅有实体碰撞');
   assert.ok(s.atMirror);
 });
 
@@ -47,7 +49,7 @@ test('床、被子、桌面和箱子的落脚高度对应渲染模型，能跳�
   scene.updateMatrixWorld(true);
   for(const fps of [20,60,120]){
     const {state:s,step,canWalk}=createSim(layout);
-    for(const [x,y,yaw] of [[15.28,90.57,north],[15.28,91.08,north],[18.10,99.35,south],
+    for(const [x,y,yaw] of [[15.28,91.25,north],[15.18,92.39,north],[18.10,99.35,south],
       [13.97,97.55,west],[24.88,90.45,north]]){
       place(s,x-2.5*Math.cos(yaw),y-2.5*Math.sin(yaw),yaw);
       assert.ok(!canWalk(x,y));
@@ -58,7 +60,7 @@ test('床、被子、桌面和箱子的落脚高度对应渲染模型，能跳�
       const [hit]=ray.intersectObjects(scene.children,true);
       near(s.air,hit.point.y-surface(layout,x,y));
       for(let i=0;i<fps;i++)step(1/fps,{forward:i<fps/2?-1:0});
-      assert.ok(!s.air&&!s.onRock&&canWalk(s.x,s.y));
+      assert.ok(!s.air&&!s.onRock&&canWalk(s.x,s.y),`下家具 ${fps}fps ${x},${y} => ${s.x},${s.y} h=${s.air}`);
     }
   }
 });
@@ -66,7 +68,7 @@ test('床、被子、桌面和箱子的落脚高度对应渲染模型，能跳�
 test('跳跃不能穿过床头板、工具墙、壁架和镜框，侧移仍可离开',()=>{
   const {state:s}=createSim(layout);
   const field=collisionMap(layout,s.trees,s);
-  for(const [x,y,yaw,stop] of [[15.28,91,north,89.78+.34],[14.9,95,west,13.70+.34],
+  for(const [x,y,yaw,stop] of [[15.28,91,north,90.03],[14.9,95,west,13.70+.34],
     [17.28,99,south,99.85-.34],[mirror.x,92,north,mirror.y+mirror.depth/2+.34]]){
     Object.assign(s,{x,y,yaw,air:2});
     field.walk(s,4,yaw);
@@ -88,7 +90,7 @@ test('在床上起跳时头顶受屋梁限制，落回床面后能继续走动',
     step(1/60,{jump:i===0});
     peak=Math.max(peak,s.air);
   }
-  assert.ok(peak>height+.7&&peak<2);
+  assert.ok(peak>height+.7&&peak<2.25);
   assert.ok(s.onRock);
   near(s.air,height);
   for(let i=0;i<60;i++)step(1/60,{forward:-1});
@@ -103,7 +105,7 @@ test('释放的原木能横放在小屋桌面和床垫上，底部不会穿过�
   const [log]=s.drops;
   for(let i=0;i<180;i++)step(1/60);
   Object.assign(s,{x:18,y:97});
-  for(const [x,y,height] of [[17.28,99.5,1.122],[15.28,90.6,.757]]){
+  for(const [x,y,height] of [[17.28,99.5,1.122],[15.28,91.1,.757]]){
     assert.ok(physics.pick(log));
     physics.moveGrip({x,y:ground(x,y)+1.8,z:y});
     physics.release();

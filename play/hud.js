@@ -102,7 +102,7 @@ export function createHud(canvas, onSound) {
   const lessons=[
     ["砍一棵树",touch?"推左摇杆移动，右侧拖动环视。按住「出拳」或连点加速。噪声进黄区就可能引来熊。附近的熊也能听见轻响。":"W A S D 移动，Shift 加速，拖动鼠标环视。按住左键砍树，连点更快。噪声进黄区就可能引来熊。附近的熊也能听见轻响。"],
     ["扛起原木",touch?"等木头落地，靠近点「抬起」，再点「放下」松手。连用工具打中同一只熊三下就能赶走它。":"靠近落地的原木按右键扛起，再按右键放下。按 X 闪避。用工具打中同一只熊三下就能赶走它。"],
-    ["滑板与装车",touch?"点「光柱」找滑板，扛木也能上板，木头碰到障碍会掉落。靠近车尾，跳进车斗点「放下」装车，再点「上车」。朝小镇送木会引来熊，空手时点头顶的金色翅膀反击。":"按 T 找滑板，F 上下板或上下车，木头碰到障碍会掉落。空格跳跃，滑板上可做花式。装车时跳进车斗，右键放下。朝小镇送木会引来熊，放下木头，金色翅膀亮起时按 Q 顶开。"],
+    ["滑板与装车",touch?"点「光柱」找滑板，扛木也能上板，木头碰到障碍会掉落。靠近车尾，跳进车斗点「放下」装车，再点「上车」。朝小镇送木会引来熊，空手时点头顶的黄色手掌反击。":"按 T 找滑板，F 上下板或上下车，木头碰到障碍会掉落。空格跳跃，滑板上可做花式。装车时跳进车斗，右键放下。朝小镇送木会引来熊，放下木头，黄色按键亮起时按 Q 顶开。"],
     ["交货与返程",touch?"点「光柱」找收木场，到红顶棚前点「交货」。收木场的驱熊钟会让熊掉头。第一次走中路时，大树会倒成木桥。攒够 30 金去工具铺买剪刀，在山顶双缆站点「缆车」回家。":"按 T 找收木场，到红顶棚前按 E 交货。收木场的驱熊钟会让熊掉头。第一次走中路时，大树会倒成木桥。攒够 30 金去工具铺按 E 买剪刀，在山顶双缆站停稳按 E 乘缆车。"]
   ];
   for(const [title,desc] of lessons){
@@ -330,7 +330,7 @@ export function createHud(canvas, onSound) {
       const cue=repelCueState(state,live,reading);
       repelCue.hidden=!cue.visible;
       if(cue.visible){
-        const action=["","顶开","夹晕","回旋","臭气"][repelMode(state.jeans)];
+        const action=["","顶开","夹晕","甩飞","熏跑"][repelMode(state.jeans)];
         if(repelCue.dataset.action!==action){
           repelCue.dataset.action=action;
           repelCue.setAttribute('aria-label',(touch?'点按':'按 Q ')+action+'熊');
@@ -415,7 +415,7 @@ export function createHud(canvas, onSound) {
       actions.pet.hidden=state.driving||!!state.shop||!state.petWork&&
         (state.pet!=="Naiwa"&&state.pet!=="Raccoon"||!state.canCut);
       actions.pet.firstElementChild.textContent=state.petWork?"召回":"派工";
-      controls.querySelector('[data-action="attack"] small').textContent = ["","顶开","夹晕","回旋","臭气"][repelMode(state.jeans)];
+      controls.querySelector('[data-action="attack"] small').textContent = ["","顶开","夹晕","甩飞","熏跑"][repelMode(state.jeans)];
       const stage=state.target?.stage||1;
       refs.locate.classList.toggle("active",!!state.beacon);
       caption(refs.locate.querySelector("span"),touch?"光柱":"T 光柱");

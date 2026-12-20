@@ -7,6 +7,8 @@ import {truckBase,truckPitch} from './tailgate.js';
 import {carryTarget} from './carry.js';
 import {bindFace} from './portrait.js';
 import {normalizeFace} from './face-config.js';
+import {denimPose} from './denim-action.js';
+import {followCloud} from './denim-effects.js';
 
 const {PI,cos,sin}=Math;
 
@@ -60,6 +62,8 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     const body=root.getObjectByName('DoudouBody');
     if(body&&baseBodyMaterial)body.material=baseBodyMaterial.clone();
     else if(body?.material)body.material=body.material.clone();
+    // Each player's cut-out mask changes when that player swaps jeans.
+    body.geometry=body.geometry.clone();
     const rig=logger({scene:root,animations:playerAsset.animations});
     const paintFace=body&&faceArt?bindFace(body,document.createElement('canvas')):null;
     rig.color.setHex(peer.color??0x58c4ff);
@@ -81,7 +85,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     scene.add(board);
 
     return {
-      rig,root,tag,shadow,board,paintFace,lastFaceKey:'',
+      rig,root,tag,shadow,board,cloud:followCloud(scene),paintFace,lastFaceKey:'',
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -97,6 +101,12 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     v.shadow.geometry.dispose();
     v.shadow.material.dispose();
     v.board.removeFromParent();
+    v.cloud.dispose();
+    v.root.traverse(o=>{
+      if(o.isInstancedMesh)o.dispose();
+      if(o.isSkinnedMesh)o.skeleton.dispose();
+      if(o.isMesh){o.geometry.dispose();o.material.dispose()}
+    });
     if(v.truckMesh)v.truckMesh.removeFromParent();
     if(v.carryMesh)v.carryMesh.removeFromParent();
   }
@@ -186,14 +196,17 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.root.rotation.x+=.34*cos(st.dodgeYaw-st.yaw)*lunge;
         v.root.position.y+=.1*lunge;
       }
-      if(st.repelTime>0){
-        const a=1-st.repelTime/.72,force=sin(PI*a);
-        v.root.rotation.y=PI/2-(st.repelYaw||st.yaw)+PI+(st.jeans===3?2*PI*a:0);
-        v.root.rotation.x+=st.jeans===1?0:force*.45;
-        v.root.position.y+=.22*force;
+      const special=st.repelTime>0&&!st.flip&&st.jeans>=2?denimPose(st):null;
+      if(special)v.root.rotation.y=PI/2-special.yaw+PI;
+      else if(st.repelTime>0&&!st.flip){
+        v.root.rotation.y=PI/2-(st.repelYaw??st.yaw)+PI;
+        v.root.position.y+=.22*sin(PI*(1-st.repelTime/.72));
       }
 
       v.rig.animate(dt,st,st.speed||0);
+      // Identical state fields drive the same low white gas cloud as the
+      // local world view, anchored to the replicated player's feet.
+      v.cloud(st,dx,z,dz);
 
       // 扛木渲染
       if(st.carryingKind){

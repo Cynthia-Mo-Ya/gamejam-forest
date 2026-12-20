@@ -159,8 +159,8 @@ test("反击图标跟随招式距离，熊抵抗和技能冷却时不亮",()=>{
   }
 });
 
-test("防身招式能救急，连续命中三次也不会赶走熊",()=>{
-  for(const jeans of [0,2,3,4]){
+test("后弹、夹击和旋转能打断攻击，不计入工具连续三击",()=>{
+  for(const jeans of [0,2,3]){
     const {state:s,step}=createSim({...layout,trees:[]});
     const b=s.bears[0];
     Object.assign(s,{x:80,y:70,yaw:0,jeans,chase:true,alerted:true});
@@ -170,8 +170,9 @@ test("防身招式能救急，连续命中三次也不会赶走熊",()=>{
       Object.assign(b,{x:82,y:70,windup:.7,stun:0,resist:0,launchHeight:0,flight:null});
       Object.assign(s,{denimReady:0,repelTime:0});
       step(.04,{attack:true});
-      for(let j=0;j<6;j++)step(.04);
+      for(let j=0;j<12;j++)step(.04);
       assert.equal(b.bumps,i);
+      assert.equal(b.toolHits,0);
       assert.ok(s.chase&&b.visible&&b.chasing&&b.resist>2);
     }
   }

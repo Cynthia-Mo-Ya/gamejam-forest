@@ -53,7 +53,14 @@ function packBear(b) {
     hit: +((b.hit ?? 0).toFixed(3)),
     howl: +((b.howl ?? 0).toFixed(3)),
     howlDuration: +((b.howlDuration ?? 0).toFixed(3)),
+    denimHit: b.denimHit || '',
+    denimTime: +((b.denimTime ?? 0).toFixed(3)),
+    denimDuration: +((b.denimDuration ?? 0).toFixed(3)),
+    denimYaw: +((b.denimYaw ?? 0).toFixed(3)),
     launchHeight: +((b.launchHeight ?? 0).toFixed(3)),
+    gasFlee: +((b.gasFlee ?? 0).toFixed(3)),
+    resist: +((b.resist ?? 0).toFixed(3)),
+    hitFlee: +((b.hitFlee ?? 0).toFixed(3)),
     sprint: +((b.sprint ?? 0).toFixed(3)),
     tool: b.tool || '',
     toolAction: b.toolAction || '',
@@ -134,6 +141,7 @@ export function createLanNet(sim, onChange = () => {}) {
       skating: false, driving: false, running: false,
       axe: 0, jeans: 1, swing: 0, swingTool: -1, snapTime: 0,
       repelTime: 0, repelYaw: 0, dodge: 0, dodgeYaw: 0,
+      clampReach: 2.25, springReach: 1.45, gasLeft: 0,
       carryingKind: null, carryingRadius: 0.21,
       face: null,
       truck: null, skateboard: null, speed: 0,
@@ -168,6 +176,9 @@ export function createLanNet(sim, onChange = () => {}) {
       snapTime: +((s.snapTime || 0).toFixed(3)),
       repelTime: +((s.repelTime || 0).toFixed(3)),
       repelYaw: +((s.repelYaw || 0).toFixed(3)),
+      clampReach: +((s.clampReach ?? 2.25).toFixed(3)),
+      springReach: +((s.springReach ?? 1.45).toFixed(3)),
+      gasLeft: +((s.gasLeft || 0).toFixed(3)),
       dodge: +((s.dodge || 0).toFixed(3)),
       dodgeYaw: +((s.dodgeYaw || 0).toFixed(3)),
       carryingKind: s.carrying ? s.carrying.kind : null,
@@ -475,7 +486,14 @@ export function createLanNet(sim, onChange = () => {}) {
       }
       case 'bear_repel': {
         if (!isHost) return;
-        sim.applyRemoteBearRepel(msg.bearIndex, msg.mode);
+        // The host must use the attacker's replicated state: gas knockback
+        // depends on its remaining cloud lifetime, not the host's own state.
+        const peer=peers.get(msg.by)?.current;
+        const source={...peer,
+          x:msg.fromX??peer?.x??0,
+          y:msg.fromY??peer?.y??0,
+          gasLeft:msg.gasLeft??peer?.gasLeft??0};
+        sim.applyRemoteBearRepel(msg.bearIndex,msg.mode,source);
         break;
       }
       case 'team_coins': {
@@ -558,7 +576,7 @@ export function createLanNet(sim, onChange = () => {}) {
       });
     },
     onBearRepel(bearIndex, mode) {
-      send({ type: 'bear_repel', bearIndex, mode, fromX: s.x, fromY: s.y });
+      send({ type: 'bear_repel', bearIndex, mode, fromX: s.x, fromY: s.y,gasLeft:s.gasLeft||0 });
     },
     tickClientBears(dt) {
       clientHitCooldown = Math.max(0, clientHitCooldown - dt);
@@ -603,7 +621,14 @@ export function createLanNet(sim, onChange = () => {}) {
           b.hit = target.hit;
           b.howl = target.howl;
           b.howlDuration = target.howlDuration || 0;
+          b.denimHit = target.denimHit;
+          b.denimTime = target.denimTime;
+          b.denimDuration = target.denimDuration;
+          b.denimYaw = target.denimYaw;
           b.launchHeight = lerp(b.launchHeight || 0, target.launchHeight || 0, alpha);
+          b.gasFlee = target.gasFlee;
+          b.resist = target.resist;
+          b.hitFlee = target.hitFlee;
           b.sprint = target.sprint;
           b.tool = target.tool || '';
           b.toolAction = target.toolAction || '';
@@ -715,6 +740,9 @@ export function createLanNet(sim, onChange = () => {}) {
       c.snapTime = t.snapTime;
       c.repelTime = t.repelTime;
       c.repelYaw = t.repelYaw;
+      c.clampReach = lerp(c.clampReach ?? 2.25,t.clampReach ?? 2.25,alpha);
+      c.springReach = lerp(c.springReach ?? 1.45,t.springReach ?? 1.45,alpha);
+      c.gasLeft = t.gasLeft || 0;
       c.dodge = t.dodge;
       c.dodgeYaw = t.dodgeYaw;
       c.carryingKind = t.carryingKind;

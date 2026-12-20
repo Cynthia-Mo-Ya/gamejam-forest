@@ -4,6 +4,7 @@ import {logPhysics} from './log-physics.js';
 import {createPetWork} from './pet-work.js';
 import {stock,lookAtStock,verb,transact} from './market.js';
 import {repelMode,repelRange} from './jeans.js';
+import {duration,squeeze,spinStart,crosses,cloudRadius,gasLife} from './denim-action.js';
 import {passBridge,nearLift,liftPrompt,boardLift,rideStep,stepTreeBridge} from './commute.js';
 import {deliveryRun} from './delivery.js';
 import {cableStops,terminal} from './cable-plan.js';
@@ -48,7 +49,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
     thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 0, pet: "", shop: "", driving: false,
-    treeBridge:layout.treeBridge,repelPrompt:false,
+    treeBridge:layout.treeBridge,repelPrompt:false,gasLeft:0,
     truck:layout.loanTruck?{ride:5,...loanParking,speed:0,tailgate:0}:null, cargo: [],
     // The same vehicle stays at its last stop when the rider steps off.
     skateboard:layout.loanTruck?null:{...boardParking},skating:false,
@@ -91,6 +92,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     state.moveBasis=null;state.viewYaw=state.orbitTime=0;
     state.onBed=state.onRock=false;state.trick=null;
     state.wading=state.repelTime=state.air=state.vertical=state.blocked=0;
+    state.gasLeft=0;state.springTarget=state.clampTarget=null;
     state.running=false;state.skateSpeed=state.carve=0;state.beacon=null;state.dodge=0;
     state.firstAlarm=0;state.stopCut=false;
     state.snapTime=0;snapTargets=[];
@@ -463,16 +465,33 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     const warning=pursuit.alarm(false,state,{snap:true,total});
     say("响指震倒 "+total+" 棵树 · "+(warning?"护林熊正在赶来":"等木头落地后按右键抬起"));
   }
-  const withinReach=b=>b.visible&&b.chasing&&near(state,b,repelRange[repelMode(state.jeans)])&&!obstructed(state,b);
+  const inRange=(b,r)=>b.visible&&near(state,b,r)&&!obstructed(state,b)&&
+    Math.abs((state.air||0)+groundAt(layout,state.x,state.y)-groundAt(layout,b.x,b.y))<1.4;
+  const withinReach=b=>!b.hitFlee&&!b.gasFlee&&(b.chasing||state.jeans>=2&&!roads.safe(state))&&
+    inRange(b,repelRange[repelMode(state.jeans)]);
+  const aimBear=b=>Math.atan2(b.y-state.y,b.x-state.x);
+  // A swept contact can span multiple packets or simulation frames.
+  const contacted=new Set();
+  function contact(b,mode){
+    if(contacted.has(b)||b.hitFlee||b.resist>0||b.gasFlee>0)return false;
+    if(net?.isClient){
+      net.onBearRepel?.(bears.indexOf(b),mode);
+    }else if(!impactBear(b,mode,state))return false;
+    contacted.add(b);
+    return true;
+  }
   const attack = () => {
-    if(state.driving||state.denimReady>0)return;
+    if(state.driving||state.denimReady>0||state.trick||state.repelTime>0)return;
     if(state.carrying){say("先放下木头，再用招式",1);return}
     const mode=repelMode(state.jeans);
     const targets=bears.filter(withinReach)
       .sort((a,b)=>Number(a.resist>0)-Number(b.resist>0)||d2(a,state)-d2(b,state));
     if(!targets.length&&state.chase){say("等熊靠近再顶开",1);return}
-    state.repelTime=.72;state.denimReady=1.15;state.toolTime=0;
-    state.repelYaw=targets.length?Math.atan2(targets[0].y-state.y,targets[0].x-state.x):state.yaw+Math.PI;
+    contacted.clear();
+    state.repelTime=duration[mode];state.toolTime=0;
+    state.denimReady=mode===4?gasLife+.45:Math.max(1.15,state.repelTime+.2);
+    const first=targets[0];
+    state.repelYaw=first?aimBear(first):state.yaw+Math.PI;
     cancelStroke();
     learned.add("jeans");
     state.springTarget=mode===1?targets[0]??null:null;
@@ -483,27 +502,38 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(state.springTarget&&!state.springTarget.resist)state.springTarget.bracing=.20;
       return;
     }
+    state.clampTarget=mode===2?first:null;
+    state.clampReach=first?d2(state,first):2.25;
+    if(mode===4)state.gasLeft=gasLife;
+    // The nearest bear braces for the wind-up. A second bear keeps moving
+    // and may leave the sweep, or walk into it from the other side.
+    if(first&&!first.resist)first.bracing=mode===2?squeeze:mode===3?spinStart:.4;
     cue("repel",mode);
-    bump(targets,mode);
   };
-  function bump(targets,mode){
-    if(!targets.length)return;
-    if(mode<=2)targets.length=1;
-    if(net?.isClient){
-      for(const bear of targets){
-        const idx=bears.indexOf(bear);
-        if(idx>=0)net.onBearRepel?.(idx,mode);
+  function updateDenim(dt){
+    const id=state.jeans,t=duration[id]-state.repelTime;
+    if(id===2&&state.repelTime>0&&state.clampTarget){
+      const b=state.clampTarget;
+      if(t<squeeze&&withinReach(b)){
+        state.repelYaw=aimBear(b);
+        state.clampReach=d2(state,b);
+        if(t+dt>=squeeze){
+          say(contact(b,2)?'夹晕了，趁现在快跑！':'熊站稳了，快闪避！');
+        }
       }
-      say(["","把熊弹开了，快撤！","短暂夹住了熊","回旋顶开","臭气熏晕"][mode]);
-      return;
+      if(t+dt>=squeeze)state.clampTarget=null;
     }
-    let pushed=false;
-    for(const bear of targets){
-      const hit=mode===1?pursuit.launch(bear,.95):
-        pursuit.repel(bear,[0,5,.25,3.2,2][mode],[0,.85,1.85,1.4,1.5][mode]);
-      if(hit)pushed=true;
+    if(id===3&&state.repelTime>0){
+      for(const b of bears){
+        if(b.resist||!withinReach(b)||!crosses(t,t+dt,aimBear(b)-state.repelYaw,d2(state,b)))continue;
+        if(contact(b,3))say('甩飞了！',.85);
+      }
     }
-    say(pushed?["","把熊弹开了，快撤！","短暂夹住了熊","回旋顶开","臭气熏晕"][mode]:"熊站稳了，快闪避！");
+    if(state.gasLeft>0){
+      state.gasLeft=Math.max(0,state.gasLeft-dt);
+      const radius=cloudRadius(state.gasLeft);
+      for(const b of bears)if(inRange(b,radius)&&contact(b,4))say('熊被熏跑了！',1);
+    }
   }
   const scissors=state.offers.find(item=>item.key==='L1');
   const needsScissors=()=>scissors&&state.trips>0&&!state.owned.L.includes(1);
@@ -630,6 +660,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(!atTruck(3.4)){say("走到车身旁再上车");return}
       state.onBed=state.onRock=false;
       state.air=state.vertical=state.blocked=state.dodge=state.repelTime=0;state.running=false;
+      state.gasLeft=0;state.clampTarget=state.springTarget=null;
       state.moveBasis=null;state.viewYaw=state.orbitTime=0;cue("board",truck.ride);
       state.driving = true; state.yaw=truck.yaw;state.pitch=0; state.x = truck.x; state.y = truck.y;
       say(state.cargo.length?"运木进镇会引来熊 · 到收木场听钟脱险":"W 起步 · 停稳按 F 下车");
@@ -1071,10 +1102,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(b?.visible&&b.chasing&&near(state,b,3.25)&&!obstructed(state,b)){
         state.repelYaw=Math.atan2(b.y-state.y,b.x-state.x);
         state.springReach=clamp(d2(state,b)-1.06,.38,2.05);
-        bump([b],1);
+        say(contact(b,1)?"把熊弹开了，快撤！":"熊站稳了，快闪避！");
       }
       state.springTarget=null;
     }
+    updateDenim(dt);
     if(net?.isClient){
       net.tickClientBears?.(dt);
     }else{
@@ -1154,11 +1186,15 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     return felled;
   }
-  function applyRemoteBearRepel(bearIndex,mode){
+  function impactBear(b,mode,source){
+    if(mode===1)return pursuit.launch(b,.95,source);
+    return pursuit.denimHit(b,mode===2?'clamp':mode===3?'spin':'gas',source);
+  }
+  function applyRemoteBearRepel(bearIndex,mode,source){
     const bear=bears[bearIndex];
-    if(!bear||!bear.visible)return false;
-    return mode===1?pursuit.launch(bear,.95):
-      pursuit.repel(bear,[0,5,.25,3.2,2][mode],[0,.85,1.85,1.4,1.5][mode]);
+    if(!bear?.visible||!source||!Number.isInteger(mode)||mode<1||mode>4||
+      !near(source,bear,repelRange[mode]+.45)||obstructed(source,bear)||bear.hitFlee||bear.gasFlee)return false;
+    return impactBear(bear,mode,source);
   }
   updateTarget();
   return { layout,state, step, physics, setNet, say, homeReset,

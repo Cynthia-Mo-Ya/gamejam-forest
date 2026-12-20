@@ -2,7 +2,8 @@ import * as T from './vendor/three.module.min.js';
 import {sawReleaseTime} from './harvest.js';
 import {glove} from './snap.js';
 import {denimRig} from './denim.js';
-import {repelMode} from './jeans.js';
+import {denimEffects} from './denim-effects.js';
+import {denimPose} from './denim-action.js';
 
 // Phase, ankle X, sole lift, ankle Z, toe angle. +X is the rider's left,
 // +Z points toward the nose. The rear foot scoops the tail on a shove-it.
@@ -132,7 +133,10 @@ export function logger({scene:root,animations}){
     if(s.driving)action=clips.Idle;
     else if(s.repelTime>0&&!counter&&!s.flip){
       action=clips.Bump;
-      phase=1-s.repelTime/.72;
+      if(s.jeans>=2){
+        const {bend,kick,t}=denimPose(s);
+        phase=bend*.51+.054*kick+(t>.45?.49*(1-bend):0);
+      }else phase=1-s.repelTime/.72;
     }else if(s.skating&&(!s.swing||!s.axe||s.carrying))action=idle;
     else if(s.swing>0&&s.axe!==0){
       action=s.skating?chop:clips.Chop;
@@ -180,73 +184,9 @@ export function logger({scene:root,animations}){
     }else if(action===clips.Walk||action===clips.Run){
       action.timeScale=(s.running?1.4:1.5)*Math.min(1,speed);
     }
+    denim.restore();
     mixer.update(dt);
-    denim(s);jeans(s);
+    denim.pose(s);jeans(s);
   }
   return {root,grip,color:body.material.color,animate};
-}
-
-const part=(group,geo,mat,x=0,y=0,z=0,rot=[])=>{
-  const o=new T.Mesh(geo,mat);o.position.set(x,y,z);if(rot.length)o.rotation.set(...rot);
-  o.castShadow=o.receiveShadow=true;group.add(o);return o;
-};
-const ball=(g,mat,x,y,z,rx,ry,rz)=>{
-  const o=part(g,new T.SphereGeometry(1,14,10),mat,x,y,z);o.scale.set(rx,ry,rz);return o;
-};
-const rod=(g,mat,a,b,r=.035)=>{
-  const v=new T.Vector3(...b).sub(new T.Vector3(...a)),p=new T.Vector3(...a).add(new T.Vector3(...b)).multiplyScalar(.5);
-  const o=part(g,new T.CylinderGeometry(r,r,v.length(),8),mat,p.x,p.y,p.z);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());return o;
-};
-
-function denimEffects(root){
-  // The seam opens out onto a dark fabric lining. Torn threads and the
-  // expanding puffs share one moving outlet on the back of the jeans.
-  const vent=new T.Group();vent.name="Denim_TornSeam";root.add(vent);vent.visible=false;
-  const thread=new T.MeshStandardMaterial({color:0x4b86a0});
-  const fray=new T.MeshStandardMaterial({color:0xf3e7d2});
-  const seam=new T.Group();vent.add(seam);
-  ball(seam,new T.MeshStandardMaterial({color:0x263430}),0,0,0,.133,.098,.034);
-  for(let i=0;i<17;i++){
-    const a=i*Math.PI*2/17,b=a+.31,r=.12+.019*Math.sin(i*47);
-    const x=Math.cos(a)*r,y=Math.sin(a)*r*.74;
-    rod(seam,thread,[x,y,-.02],[.133*Math.cos(b),.095*Math.sin(b),-.02],.023);
-    rod(seam,fray,[x,y,-.027],[1.2*x,1.19*y,-.076-.023*Math.sin(i)],.007);
-  }
-  const clouds=Array.from({length:10},(_,i)=>{
-    const m=new T.MeshBasicMaterial({color:[0xe6fb81,0xa7d263,0xcfe97d][i%3],transparent:true,depthWrite:false});
-    const puff=ball(vent,m,0,0,0,1,1,1);puff.castShadow=puff.receiveShadow=false;
-    return puff;
-  });
-  const hips=root.getObjectByName('Hips');
-  const glutes=['LeftGlute','RightGlute'].map(name=>root.getObjectByName(name));
-  return state=>{
-    const flex=Math.sin(Math.PI*(state.repelTime||0)/.72);
-    // Local Y follows each glute out from the pelvis. Widen the pinch and
-    // lengthen the spin without adding a second pair of rigid hip meshes.
-    for(const bone of glutes){
-      if(repelMode(state.jeans)===1){
-        const squash=Math.sin(Math.PI*flex);
-        bone.scale.set(1+.14*squash,1-.11*squash,1+.08*squash);
-        continue;
-      }
-      bone.scale.set(1+(state.jeans===2 ? .4 : .1)*flex,1+(state.jeans===3?1.5:.45)*flex,1+.18*flex);
-    }
-    const firing=state.jeans===4&&state.repelTime>0;
-    vent.visible=firing;
-    if(firing){
-      const phase=1-state.repelTime/.72;
-      vent.position.copy(glutes[0].position).lerp(glutes[1].position,.5);
-      vent.position.z+=.204*glutes[0].scale.y;
-      vent.position.applyQuaternion(hips.quaternion).add(hips.position);
-      vent.position.applyQuaternion(hips.parent.quaternion).add(hips.parent.position);
-      seam.scale.setScalar(Math.min(1,flex*3.8));
-      for(const [i,puff] of clouds.entries()){
-        const t=T.MathUtils.clamp((phase-.085-i*.035)/.57,0,1);
-        puff.visible=t>0&&t<1;
-        puff.position.set(Math.sin(i*4.1)*.69*t,Math.cos(i*2.4)*t*.42+.28*t,-.065-2.6*t);
-        puff.scale.setScalar(.045+t*(.55+.14*(i%3)));
-        puff.material.opacity=.71*(1-t);
-      }
-    }
-  };
 }

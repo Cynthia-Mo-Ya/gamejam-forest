@@ -7,6 +7,8 @@ import {dressingMirror} from './dressing-mirror.js';
 import {createPaper} from './paper.js';
 import {driverView} from './cab.js';
 import {createTreeAim} from './tree-aim.js';
+import {followCloud} from './denim-effects.js';
+import {denimPose} from './denim-action.js';
 import {logger} from './logger.js';
 import {stumpHeight} from './harvest.js';
 import {cutLog,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
@@ -72,6 +74,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
   const baseBodyMaterial=playerAsset.scene.getObjectByName('DoudouBody')?.material?.clone();
   const player=logger(playerAsset),people=player.root;
+  const cloud=followCloud(scene);
   const showPaper=createPaper(camera,layout,layout.paperArt);
   const cab=driverView(camera);
   const logs=new Map();
@@ -288,12 +291,14 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     const inside=roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
     const deck=showBoard(studio?{...rider,skateboard:null}:rider,people,s.mapOpen?0:dt,!preview&&!inside);
-    if(rider.repelTime>0&&!rider.flip){
-      const a=1-rider.repelTime/.72,force=sin(PI*a);
-      people.rotation.y=PI/2-rider.repelYaw+PI+(rider.jeans===3?2*PI*a:0);
-      if(rider.jeans>=2)people.rotation.x+=force*.45;
-      people.position.y+=.22*force;
+    const special=rider.repelTime>0&&!rider.flip&&rider.jeans>=2?denimPose(rider):null;
+    if(special){
+      people.rotation.y=PI/2-special.yaw+PI;
+    }else if(rider.repelTime>0&&!rider.flip){
+      people.rotation.y=PI/2-rider.repelYaw+PI;
+      people.position.y+=.22*sin(PI*(1-rider.repelTime/.72));
     }
+    cloud(rider,dx,z,dz);
     spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!s.driving;
     shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
     const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
@@ -324,6 +329,11 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       const distance=3.35*(1+.34*orbitPitch);
       camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
       aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
+    }
+    if(special&&third&&!inside&&rider.jeans!==4){
+      const frame=special.bend*(rider.jeans===3?1:.45);
+      camera.position.addScaledVector(out.set(-vx*2.4,2.2,-vz*2.4),frame);
+      aim.lerp(out.set(dx,eye-.88,dz),frame*.78);
     }
     if(inside===cabin&&!preview){
       const gap=s.y-mirror.y,side=s.x-mirror.x;

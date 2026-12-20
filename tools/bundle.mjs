@@ -103,6 +103,14 @@ await esbuild.build({
   define:{__PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
   minify:true, legalComments:'none', loader:{'.bin':'binary'},
   plugins:[{name:'offline-assets', setup(build) {
+    // Only the HTTP build has a room server. Keep the file:// edition
+    // self-contained without relaxing the offline network checks.
+    build.onLoad({filter:/[/\\]lan-ui\.js$/}, () => ({
+      contents:'export function createLanUi(){return {ready(){},update(){}}}'
+    }));
+    build.onLoad({filter:/[/\\]net\.js$/}, () => ({
+      contents:'export function createLanNet(){return {connected:false}}'
+    }));
     build.onLoad({filter:/face-assets\.mjs$/}, () => {
       const mime={jpg:'image/jpeg',png:'image/png',ttf:'font/ttf',wav:'audio/wav'};
       const embedded=JSON.stringify(faceAssets,(_,path)=>typeof path==='string'

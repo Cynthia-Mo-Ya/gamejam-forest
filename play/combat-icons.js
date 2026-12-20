@@ -1,41 +1,36 @@
-// Key and touch share a short, winged brass keycap. Its outline stays
-// readable against both tree shadows and bright ground.
+// Paper-map combat marks: compact hand-drawn layers keep their shape against
+// both grass and shadow without reverting to glossy game-button chrome.
 export function springBadge(touch){
   const glyph=touch?
-    '<path d="M34 35 43 25l8 9m-8-8v17M34 24l9-9 8 9" stroke="#203c35" stroke-width="4.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>':
-    '<g fill="none" stroke="#20392e" stroke-width="4.8"><ellipse cx="42" cy="29" rx="8.3" ry="10.4"/><path d="m45 35 7 7" stroke-linecap="round"/></g>';
-  return `<svg viewBox="0 0 86 62" aria-hidden="true">
-    <defs>
-      <linearGradient id="rg-key" x2="0" y2="1"><stop stop-color="#fff7ba"/><stop offset=".62" stop-color="#ffda4a"/><stop offset="1" stop-color="#ffac2e"/></linearGradient>
-      <g id="rg-fin" stroke-linejoin="round">
-        <path d="M24 26 4 18Q4 26 13 31l-5-1q2 9 13 10l-5 1q5 6 14 3" stroke="#183e33" stroke-width="4" fill="#fff4cd"/>
-        <path d="m13 30 9 3m-4 7 6-1" stroke="#b48b4e" stroke-width="2"/>
-      </g>
-    </defs>
-    <use href="#rg-fin"/><use href="#rg-fin" transform="translate(86 0) scale(-1 1)"/>
-    <rect x="21" y="8" width="44" height="46" rx="15" fill="#ce691e" stroke="#14372f" stroke-width="4"/>
-    <rect x="23" y="9" width="40" height="39" rx="13" fill="url(#rg-key)" stroke="#fff9cd" stroke-width="2.8"/>
-    ${glyph}<path fill="white" d="M62 1l2.5 6L71 9l-6.5 2.3L62 18l-2.6-6.7L53 9l6.4-2z"/>
+    `<path class="push-hand" d="M25 45c-6 0-10-4-10-10V27c0-3 4-3 5-1l3 4V19c0-3 4-3 4 0v10V16c0-3 4-3 4 0v13V19c0-3 4-3 4 0v12l3-4c2-2 5 0 3 3l-7 9v1c0 3-3 5-7 5Z"/>`:
+    `<text class="key-q" x="32" y="43">Q</text>`;
+  return `<svg class="rg-combat-badge" viewBox="0 0 64 64" aria-hidden="true">
+    <rect class="badge-outline" x="5" y="5" width="54" height="54" rx="16"/>
+    <rect class="badge-cream" x="6.7" y="6.7" width="50.6" height="50.6" rx="14"/>
+    <path class="badge-base" d="M8.5 20Q8.5 8.5 20 8.5h24Q55.5 8.5 55.5 20v25Q55.5 55.5 44 55.5H20Q8.5 55.5 8.5 45Z"/>
+    <path class="badge-lip" d="M8.5 43Q19 46 32 45t23.5-2v2Q55.5 55.5 44 55.5H20Q8.5 55.5 8.5 45Z"/>
+    <path class="badge-glint" d="M15 17q5-5 11-4"/>
+    ${glyph}
   </svg>`;
 }
 
-// The first nick grows into a zigzag, then the two halves pull apart.
-// Each stage is an independent silhouette so the gap shows the world.
-const cracks=[
-  'M36 17 31 24 37 26 35 33 43 24 37 22 40 16',
-  'M36 17 28 27 37 31 30 41 40 43 35 52 46 39 37 37 45 28 36 25 41 16'
-];
+const heart=`M32 54C14 44 8 35 8 24c0-8 5-13 12-13 5 0 9 3 12 7 3-4 7-7 12-7 7 0 12 5 12 13 0 11-6 20-24 30Z`;
+const body=`<path class="heart-depth" d="${heart}" transform="translate(0 2)"/><path class="heart-body" d="${heart}"/><path class="heart-glint" d="M17 20q4-5 9-2"/>`;
+
+// The original pencil note is followed literally: one nick, one lightning
+// split, then two genuinely separated halves rather than extra crack lines.
 export function brokenHeart(stage){
-  const fill=stage===3?'#fb555d':'#ff5662';
-  const edge='stroke="#562732" stroke-width="3" stroke-linejoin="round"';
-  const body=stage<3?
-    `<path d="M36 17C23 0 4 9 5 25Q6 41 36 59Q66 41 67 25C68 9 49 0 36 17Z" fill="${fill}" ${edge}/>
-     <path d="${cracks[stage-1]}Z" fill="#57232d"/>`:
-    `<path class="shard-left" d="M32 17C19 1 0 10 2 26Q4 42 29 58L34 43 23 40 31 29 23 26Z" fill="${fill}" ${edge}/>
-     <path class="shard-right" d="M42 14C57 0 73 12 70 28Q66 42 37 59L43 40 33 37 42 26 34 23Z" fill="${fill}" ${edge}/>`;
-  return `<svg viewBox="-6 0 84 68" aria-hidden="true">${body}
-    <path d="M${stage===3?10:13} 23q2-8 10-8" stroke="#fff4d5" stroke-width="4.8" stroke-linecap="round" fill="none"/>
-    <path d="M47 45q9-5 13-14" stroke="#b22443" stroke-width="4" stroke-linecap="round" fill="none"/>
+  if(stage===3)return `<svg class="rg-broken-heart" viewBox="0 0 64 64" aria-hidden="true">
+    <path class="heart-piece heart-depth heart-left" transform="translate(-3 2)" d="M29 54C14 44 8 35 8 24c0-8 5-13 12-13 5 0 8 3 11 7l-4 9 6 4-5 10 5 4Z"/>
+    <path class="heart-piece heart-left" transform="translate(-3 0)" d="M29 54C14 44 8 35 8 24c0-8 5-13 12-13 5 0 8 3 11 7l-4 9 6 4-5 10 5 4Z"/>
+    <path class="heart-piece heart-depth heart-right" transform="translate(3 2)" d="M35 54c15-10 21-19 21-30 0-8-5-13-12-13-5 0-8 3-11 7l4 8-6 6 5 7-5 10Z"/>
+    <path class="heart-piece heart-right" transform="translate(3 0)" d="M35 54c15-10 21-19 21-30 0-8-5-13-12-13-5 0-8 3-11 7l4 8-6 6 5 7-5 10Z"/>
+    <path class="heart-glint" transform="translate(-3 0)" d="M17 20q4-5 9-2"/>
+  </svg>`;
+  const notch=stage===1?'<path class="heart-nick" d="m32 17-3 7 4 3-3 5 7-8-4-3 3-4Z"/>':
+    '<path class="heart-lightning" d="m32 17-6 12 7 4-6 12 12-15-7-4 6-9Z"/>';
+  return `<svg class="rg-broken-heart" viewBox="0 0 64 64" aria-hidden="true">
+    ${body}${notch}
   </svg>`;
 }
 
@@ -58,8 +53,6 @@ export function heartOverlays(root){
         el.dataset.stage=String(b.heartStage);
         el.innerHTML=brokenHeart(b.heartStage);
       }
-      // Move in simulation time so the last hit follows the fleeing bear
-      // even on a slow frame or with the pause menu open.
       const t=1-b.heartTime/1.1;
       el.style.left=100*p.x+'%';el.style.top=100*p.y+'%';
       el.style.opacity=Math.min(1,b.heartTime/.25);

@@ -79,13 +79,15 @@ test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣�
   step(.02,{attack:true});
   trade();
   assert.equal(s.jeans,4,'施放过程中不能换招');
-  for(let i=0;i<15;i++)step(.05);
+  for(let i=0;i<19;i++)step(.05);
+  const remaining=s.denimReady;
   trade();
-  assert.ok(s.denimReady>0);
+  assert.ok(remaining>0&&Math.abs(s.denimReady-remaining+.02)<1e-6,'换装不重置白烟冷却');
   assert.deepEqual([s.coins,s.jeans,s.owned.I,s.tradeAction],[0,0,[4],'换上']);
   trade();
   assert.deepEqual([s.coins,s.jeans,s.owned.I],[0,4,[4]]);
   trade();
+  for(let i=0;i<60;i++)step(.05);
   Object.assign(s,{x:84,y:70,yaw:0});
   for(let i=0;i<10;i++)step(.05);
   const b=s.bears[0];

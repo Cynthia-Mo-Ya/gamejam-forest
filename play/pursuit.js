@@ -37,6 +37,7 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
       tutorial:false,sample:0,around:null,closing:null,noiseBurst:null,lastTrack:null,drag:null,
       tripped:new WeakSet(),cautious:false,answerTime:0,engineTime:0,followThrough:0,
       heartStage:0,heartTime:0,toolHits:0,hitFlee:0,
+      denimHit:'',denimTime:0,denimDuration:0,gasFlee:0,gasSource:null,
     });
     tactics.equip(b);
   }
@@ -302,7 +303,7 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
   reset();
   const searchTime=(b,source)=>Math.max(6,3+distance(b,source)/5);
   function dispatch(b,source,hauling,options,partner=false){
-    if(b.hitFlee>0)return false;
+    if(b.hitFlee>0||b.gasFlee>0)return false;
     settle(b);
     const howl=(options.nearby||hauling)?.22:howlSeconds;
     Object.assign(b,{chasing:true,howl,howlDuration:howl,yaw:heading(b,source),
@@ -361,10 +362,48 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
       rest:5,cooldown:.72,bracing:0});
     return true;
   }
-  function launch(b,stun){
+  function launch(b,stun,source=s){
     if(!repel(b,0,stun))return false;
-    b.flight={age:0,yaw:heading(s,b)};
+    b.flight={age:0,yaw:heading(source,b)};
     return true;
+  }
+  function denimHit(b,kind,source=s){
+    const yaw=heading(source,b);
+    const duration=kind==='clamp'?1.5:kind==='spin'?.8:.7;
+    if(kind==='gas'){
+      if(b.gasFlee||b.flight||b.hitFlee||b.resist)return false;
+      withdraw(b);
+      Object.assign(b,{bumps:b.bumps+1,bracing:0,stun:0,gasSource:source===s?null:source,
+        gasFlee:Math.max(1.9,Math.min(3.25,source.gasLeft||0)+.35),resist:3});
+      call(b,'bearHit');
+    }else{
+      if(!b.chasing&&!dispatch(b,source,false,{nearby:true}))return false;
+      if(!repel(b,0,duration))return false;
+      if(kind==='spin'){
+        // Tangential momentum from the turn, with an outward component.
+        b.flight={age:0,yaw:yaw+.64,duration:.51,range:5.6,height:1.46};
+      }else{
+        b.yaw=yaw+Math.PI;
+        b.stun=duration;
+      }
+    }
+    Object.assign(b,{denimHit:kind,denimTime:duration,denimDuration:duration,denimYaw:yaw});
+    return true;
+  }
+  function fleeCloud(b,dt){
+    // Keep running away even when the normal return trail goes through
+    // the cloud. Fan out along a bank or around a blocked escape route.
+    const origin=b.gasSource??s,angle=heading(origin,b);
+    if(distance(b,origin)>9)return;
+    for(const delta of [0,.49,-.49,.98,-.98,1.52,-1.52]){
+      const yaw=angle+delta;
+      const gap=8.8*dt,goal=offset(b,yaw,gap);
+      if(!clear(b,goal)||safe(goal)||s.bears.some(o=>o!==b&&o.visible&&
+        distance(o,goal)<bearRadius*2&&distance(o,goal)<distance(o,b)))continue;
+      b.yaw=yaw;b.walking=true;
+      slide(b,yaw,gap);
+      break;
+    }
   }
   function withdraw(b) {
     interrupt(b);
@@ -574,7 +613,7 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
     // A bear that sees a player cross its personal space starts a readable
     // close pursuit. This is independent from felling noise and delivery.
     if(!s.chase&&!safe(s)){
-      const watcher=s.bears.find(b=>b.visible!==false&&!b.chasing&&!b.hitFlee&&!b.stun&&
+      const watcher=s.bears.find(b=>b.visible!==false&&!b.chasing&&!b.hitFlee&&!b.gasFlee&&!b.stun&&
         distance(b,s)<=proximityRadius&&clear(b,s));
       if(watcher)dispatch(watcher,s,false,{nearby:true});
     }
@@ -610,7 +649,7 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
         b.retreat=true;b.safeFlee=Math.max(b.safeFlee||0,2.2);
       }
       b.walking=false;
-      for(const k of ['hit','stun','cooldown','howl','repath','distract','ram','resist','rest','sprint','chargeWait','followThrough','heartTime','hitFlee'])
+      for(const k of ['hit','stun','cooldown','howl','repath','distract','ram','resist','rest','sprint','chargeWait','followThrough','heartTime','hitFlee','denimTime','gasFlee'])
         b[k]=Math.max(0,b[k]-dt);
       if(!b.followThrough&&!b.windup&&!b.rush&&b.toolAction==='sweep'&&!b.plan)tactics.equip(b);
       if(b.howl>0){
@@ -623,13 +662,15 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
         }
       }else b.approaching=false;
       if(b.flight){
-        const f=b.flight,a=f.age/.36;
-        f.age=Math.min(.36,f.age+dt);
-        const t=f.age/.36;
-        slide(b,f.yaw,5*((1-a)**2-(1-t)**2));
-        b.launchHeight=4*.82*t*(1-t);
+        const f=b.flight,duration=f.duration??.36,a=f.age/duration;
+        f.age=Math.min(duration,f.age+dt);
+        const t=f.age/duration;
+        slide(b,f.yaw,(f.range??5)*((1-a)**2-(1-t)**2));
+        b.launchHeight=4*(f.height??.82)*t*(1-t);
         if(t>=1)b.flight=null;
       }
+      if(b.gasFlee>0){fleeCloud(b,dt);continue}
+      b.gasSource=null;
       if(b.bracing>0&&!b.resist){b.bracing=Math.max(0,b.bracing-dt);continue}
       if(b.stun||b.howl)continue;
       if(!b.chasing){patrol(b,dt);continue}
@@ -750,5 +791,5 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
     }
     s.chase=s.danger<Infinity;
   }
-  return {alarm,nearby,repel,launch,withdraw,hitWithTool,tick,reset,status};
+  return {alarm,nearby,repel,launch,denimHit,withdraw,hitWithTool,tick,reset,status};
 }
