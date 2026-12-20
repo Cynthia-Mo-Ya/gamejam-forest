@@ -25,22 +25,24 @@
     </button>
   </div>
   <button class="rg-map-toggle" type="button" aria-keyshortcuts="M" aria-label="打开地图" title="打开地图 (M)" aria-pressed="false">
-    <svg aria-hidden="true" viewBox="0 0 80 80" stroke="#452a18" stroke-linecap="round" stroke-linejoin="round">
-      <path fill="#c69959" stroke-width="3" d="M4 11 29 14 49 11 70 5 76 68 55 67 32 71 7 74Z"/>
-      <path fill="#f7d79c" d="M4 10 28 14 48 10 70 4 72 31 69 35 73 35 74 64 54 63 31 68 8 70 6 55 9 49 6 50Z"/>
-      <path fill="#dfb77c" stroke="#936335" d="M28 14 48 10 54 63 31 68Z"/>
-      <path fill="none" stroke-width="1.7" d="M13 59 17 50 19 54 22 47 28 60ZM33 45 39 35 45 44ZM53 20 56 12 61 19ZM15 63 23 62M34 48 41 47M59 59 66 49 71 51"/>
-      <path fill="none" stroke="#bb351d" stroke-width="3" stroke-dasharray="4 5" d="M14 31Q27 20 40 30T65 18"/>
-      <path fill="none" stroke="#b62d1a" stroke-width="3.5" d="M10 24 20 36M11 36 19 24M60 21 65 14 69 21"/>
+    <svg aria-hidden="true" viewBox="75 32 504 514">
+      <clipPath id="map-edge">
+        <path d="M87 126L294 116 320 114 495 43 512 44 544 222 561 324 565 503 349 502 139 534 116 341 105 255 94 205Z"/>
+      </clipPath>
+      <image href="./assets/hud/map.jpg" width="652" height="720" clip-path="url(#map-edge)"/>
     </svg>
   </button>
   <div class="rg-quick">
     <button class="rg-quick-toggle" type="button" aria-label="设置" title="设置" aria-controls="quick-actions" aria-expanded="false">
-      <svg aria-hidden="true" viewBox="0 0 64 64" stroke="#211910" stroke-linecap="round" stroke-linejoin="round">
-        <path stroke-width="3.2" fill="#f5b78b" d="M22 10 24 3 33 4 34 10 42 12 47 7 54 13 51 19 55 26 61 26 61 36 55 38 52 45 56 50 49 57 43 53 36 55 35 61 25 60 24 54 17 51 12 55 5 48 10 42 8 35 3 34 4 24 10 23 14 16 11 10 18 6Z"/>
-        <path d="M9 27 13 26 18 16 15 11 17 10 M27 7 27 12 42 16 47 11 M54 30 58 30" fill="none" stroke="#ffe4b5" stroke-width="2.5"/>
-        <path d="M31 15C54 14 55 48 33 50 11 51 6 17 31 15Z" fill="#211910"/>
-        <path d="M32 22C45 21 48 42 33 43 19 45 18 24 32 22Z" fill="#f8c49a" stroke-width="1.7"/>
+      <svg aria-hidden="true" viewBox="23 115 820 820">
+        <!-- Use the ink density as opacity, including inside the gear. -->
+        <filter id="gear-ink" color-interpolation-filters="sRGB">
+          <feColorMatrix values="0 0 0 0 0
+                                 0 0 0 0 0
+                                 0 0 0 0 0
+                                -1.25 0 0 1.16 0"/>
+        </filter>
+        <image href="./assets/hud/gear.jpg" width="967" height="938" filter="url(#gear-ink)"/>
       </svg>
     </button>
     <div class="rg-quick-list" id="quick-actions" role="group" aria-label="游戏设置" hidden>
@@ -70,7 +72,15 @@
     </div>
   </div>
   <header class="rg-top">
-  <div class="rg-coin" role="img" aria-label="0 金币"><svg aria-hidden="true"></svg></div>
+  <div class="rg-coin" role="img" aria-label="0 金币">
+    <svg class="rg-coin-count" aria-hidden="true"></svg>
+    <svg class="rg-coin-art" aria-hidden="true" viewBox="120 35 930 940">
+      <clipPath id="coin-edge">
+        <path d="M588 44C829 44 1039 241 1040 498S850 963 591 963C350 970 133 772 131 506S337 48 588 44Z"/>
+      </clipPath>
+      <image id="coin-face" href="./assets/hud/coin.jpg" width="1166" height="1094" clip-path="url(#coin-edge)"/>
+    </svg>
+  </div>
   <div class="rg-stats"><div class="rg-heart" role="meter" aria-valuemin="0" aria-valuemax="100" aria-label="生命值">
       <svg class="hp-bar" viewBox="0 0 400 62" aria-hidden="true">
         <defs>

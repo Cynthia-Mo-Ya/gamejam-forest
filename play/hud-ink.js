@@ -14,6 +14,12 @@ export function installHudInk(root){
     <path d="M4 6 L23 5 6 25 M298 95 L274 95 298 74" fill="#eab973"/>
     ${line('M11 24 L10 11 27 10 63 9 M281 9 L291 9 292 25 M290 72 L291 90 262 91 149 91 M84 93 L11 92 10 76','#91623baa',1.25)}
     ${line('M14 17 L19 12 M14 21 L22 13 M281 89 L288 82 M276 89 L287 78','#946737a0',1.3)}`);
+  // Keep the fold and pencil marks in the margins of the taller room sheet.
+  paint('room',360,420,`
+    <path d="M5 13 67 5 214 8 335 3 356 11 354 156 358 167 355 300 356 400 337 414 208 411 163 416 19 413 4 403 6 269 3 257 6 226Z" fill="#ffefc8" stroke="#4b3020" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <path fill="#ebc181" d="M6 14 28 11 6 34M335 414 337 395 355 398Z"/>
+    ${line('M336 413 337 395 355 398 M11 62 12 25 25 24 M278 14 342 12 345 54 M11 362 12 401 41 402 M280 403 326 402','#a16b3999',1.1)}
+    ${line('M6 110 9 76 M37 11 76 6 M317 410 275 408 M348 322 349 291','#7647237a',1.3)}`);
   paint('tab',104,46,`
     <path d="M4 4 Q42 2 85 3 L99 2 Q102 3 101 9 L102 39 Q102 43 96 43 L38 42 7 44 Q2 44 3 38 L2 9 Q2 4 5 4Z"
       fill="#fff2d1" stroke="#463223" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
@@ -35,16 +41,6 @@ export function installHudInk(root){
       stroke="#71372e" stroke-width="8"/>
     <path d="M26 28 Q17 39 23 54 M34 64 Q47 66 54 52 M46 20 Q56 23 58 37 M67 40 Q65 58 75 62 M95 34 L94 55 M120 22 L117 46 M110 33 L128 35"
       stroke="#904839" stroke-width="2.4" opacity=".8"/>`);
-  paint('coin',80,80,`
-    <path d="M4 5 75 3 77 76 5 74 3 6 8 4" fill="#fff9e5" stroke="#211812" stroke-width="4"/>
-    <path d="M38 10C78 7 83 69 42 71S-2 14 38 10Z" fill="#da8c20" stroke="#7e4617" stroke-width="2.5"/>
-    <path d="M37 11C73 7 79 63 42 66S0 16 37 11Z" fill="#ffca4e" stroke="#ffe69b" stroke-width="2"/>
-    <g stroke="#a35d14" stroke-width="2.8" fill="#ffc850">
-      <path d="M27 37Q12 27 21 46L30 51M53 37Q68 28 59 46L50 51M30 51 26 58 36 55M49 50 53 57 43 55"/>
-      <path d="M28 37C25 11 52 11 53 36S27 62 28 37Z" fill="#ffde79"/>
-      <path d="M35 27V30M45 26V29M33 35Q39 41 47 34" fill="none"/>
-    </g>
-    <path stroke="#fff6bf" stroke-width="3" d="M17 29Q20 20 30 17M52 61 58 57"/>`);
   // The player's persistent health display is separate from the bear hit.
   for(let hp=0;hp<=3;hp++){
     const hearts=[-6,5,-3].map((tilt,i)=>`<g transform="translate(${12+24*i} 12) rotate(${tilt})">

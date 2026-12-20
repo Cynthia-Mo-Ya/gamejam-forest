@@ -539,7 +539,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
       if(refs.coin.dataset.amount!==coins){
         refs.coin.dataset.amount=coins;
         refs.coin.setAttribute('aria-label',coins+' 金币');
-        drawDigits(refs.coin.querySelector('svg'),coins);
+        drawDigits(refs.coin.querySelector('.rg-coin-count'),coins);
       }
       updateHealth(refs.heart,state);
       const truckLoad=state.truck&&(state.driving||state.onBed||(!state.skating&&state.cargo.length>0));

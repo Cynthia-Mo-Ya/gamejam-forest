@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import shutil
@@ -50,6 +51,10 @@ def bundle(editor: bool = False) -> str:
 
 def inline_html(script: str) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    # Preserve the inline SVG clips and ink mask in the single-file build.
+    for path in set(re.findall(r'href="\./(assets/hud/[\w-]+\.jpg)"', source)):
+        data = base64.b64encode((ROOT / path).read_bytes()).decode('ascii')
+        source = source.replace(f'href="./{path}"', f'href="data:image/jpeg;base64,{data}"')
     for name in ('hud', 'market', 'face-studio'):
         css = (ROOT / f'play/{name}.css').read_text(encoding='utf-8')
         tag = f'<link rel="stylesheet" href="./play/{name}.css">'
