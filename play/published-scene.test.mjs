@@ -78,11 +78,6 @@ test('发布场景和编辑器试玩均保留全部树木，只有红枫 439 的
     assert.equal(maple.heightScale,base.trees[438].scale*scene.edits['copy-81'].s[1]);
     assert.equal(map.trees.filter(canFell).length,572);
   }
-  const prior=gameLayout(base, {...scene,copies:scene.copies.slice(0,83)});
-  const copyIds=prior.trees.filter(t=>t.instanceId.startsWith('copy-')).map(t=>t.instanceId);
-  assert.deepEqual(layout.trees.slice(base.trees.length,552).map(t=>t.instanceId),copyIds);
-  assert.deepEqual(layout.trees.slice(552).map(t=>t.instanceId),
-    scene.copies.slice(83).filter(c=>c.source.startsWith('tree-')).map(c=>c.id));
   assert.ok(base.trees.every((_,i)=>layout.trees[i].seedIndex===i));
 });
 

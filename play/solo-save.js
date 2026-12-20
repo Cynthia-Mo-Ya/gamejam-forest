@@ -42,24 +42,12 @@ function snapshot(s,map){
   };
 }
 
-// Trees moved in published scenes keep their IDs. Accept only known old positions.
-const previousPositions=new Map([
-  ['tree-292',[202.32,86.95]],
-  ['tree-095',[99.27,67.28]],['tree-098',[105.6,62.8]],
-  ['tree-255',[99.37,48.09]],['copy-68',[148.65082423046238,75.26801629082004]]
-]);
-function samePosition(tree,item){
-  if(item.x===tree.x&&item.y===tree.y)return true;
-  const old=previousPositions.get(tree.instanceId);
-  return old&&item.x===old[0]&&item.y===old[1];
-}
-
 // Validate the complete record before changing even one tree. A tree index
 // is only meaningful on the map where the player cut that particular trunk.
 function valid(data,sim,map){
   const {state:s,layout}=sim;
   if(data?.map!==map||![data.coins,data.bestOrder,data.trips].every(count)||
-    (data.hasRiddenLift!==undefined&&typeof data.hasRiddenLift!=='boolean')||
+    typeof data.hasRiddenLift!=='boolean'||
     !between(data.snapCooldown,0,glove.cooldown)||!['','U','M'].includes(data.crossed)||
     typeof data.braced!=='boolean'||typeof data.bridge!=='boolean')return false;
   const {owned,player,truck,skateboard,trees,drops,cargo,carrying}=data;
@@ -82,7 +70,7 @@ function valid(data,sim,map){
   const seen=new Set();
   for(const item of trees){
     const tree=s.trees[item?.index];
-    if(!tree||!count(item.index)||seen.has(item.index)||!samePosition(tree,item)||
+    if(!tree||!count(item.index)||seen.has(item.index)||item.x!==tree.x||item.y!==tree.y||
       item.kind!==tree.kind||!between(item.hits,0,tree.wood.hp)||
       (item.hits===tree.wood.hp?!between(item.regrowIn,0,regrowthDelay(tree.kind,()=>1)):item.regrowIn!==null))return false;
     seen.add(item.index);
@@ -118,9 +106,8 @@ function placePlayer(sim,p){
 
 function apply(sim,data){
   const {state:s,physics}=sim;
-  for(const field of ['coins','bestOrder','trips','owned','axe','jeans','pet','snapCooldown','crossed','braced'])
+  for(const field of ['coins','bestOrder','trips','hasRiddenLift','owned','axe','jeans','pet','snapCooldown','crossed','braced'])
     s[field]=data[field];
-  s.hasRiddenLift=data.hasRiddenLift??false;
   s.tutorial=false;
   // The terrain sampler, collision queries and scene keep these references.
   if(data.bridge)Object.assign(s.treeBridge,{phase:'open',progress:1,age:4});
@@ -154,8 +141,7 @@ function apply(sim,data){
 
 export function soloSave(sim,scope=globalThis){
   const {layout,state:s}=sim;
-  const prefix=`valley:${layout.width}:${layout.height}:`;
-  const map=prefix+s.trees.length;
+  const map=`valley:${layout.width}:${layout.height}:${s.trees.length}`;
   // Published maps also carry sceneDraft. Only editor previews are private.
   const preview=layout.playtest??!!layout.sceneDraft;
   const solo=()=>!layout.fullProgress&&!preview&&!s.remotePeers&&s.playerId==null;
@@ -165,15 +151,6 @@ export function soloSave(sim,scope=globalThis){
     try{
       const text=scope.localStorage.getItem(key);
       const data=JSON.parse(text);
-      // Both older maps share the first 552 IDs. The reverted expansion's
-      // remaining trees are unrelated to the new trees at those indices.
-      if(layout.playtest===false&&s.trees.length===573&&data?.map!==map){
-        const limit=data?.map===prefix+651?651:data?.map===prefix+552?552:0;
-        if(!limit||!Array.isArray(data.trees)||data.trees.length>limit||
-          data.trees.some(t=>!count(t?.index)||t.index>=limit))return;
-        if(limit===651)data.trees=data.trees.filter(t=>t.index<552);
-        data.map=map;
-      }
       if(valid(data,sim,map))return {data,text};
     }catch{} // Storage can be unavailable even to read.
   }
