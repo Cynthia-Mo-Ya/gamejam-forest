@@ -1,6 +1,6 @@
 import {updateHealth} from './health.js';
 import {chasingPlayer} from './delivery.js';
-import {drawDigits} from './ink-digits.js';
+import {coinSign,drawDigits} from './ink-digits.js';
 import {setupManual} from './manual.js';
 import {landTime} from './defeat.js';
 import {rescueWindow} from './rescue.js';
@@ -153,9 +153,10 @@ export function createHud(canvas, audio, faceArt) {
     if(node.dataset.caption===text)return;
     node.dataset.caption=text;
     node.replaceChildren();
-    for(const token of text.split(/(Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|施放)))/)){
+    for(const token of text.split(/(◎\s*\d+|Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|施放)))/)){
       if(!token)continue;
-      if(!touch&&/^(Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
+      if(/^◎\s*\d+$/.test(token))node.append(coinSign(),token.slice(1).trimStart());
+      else if(!touch&&/^(Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
         node.append(keycap(token));
       }else node.append(document.createTextNode(token));
     }
@@ -529,7 +530,7 @@ export function createHud(canvas, audio, faceArt) {
       offer.hidden=!item;
       if(item){
         const verb=state.tradeAction,required=prerequisite(state,item);
-        price.textContent=priceLabel(state,item);
+        caption(price,priceLabel(state,item));
         const shortcut=!touch&&item.shop==="I"?"按 "+item.id+" · ":"";
         offer.querySelector("span").textContent=shortcut+item.detail;
         caption(offer.querySelector("b"),required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
@@ -561,8 +562,8 @@ export function createHud(canvas, audio, faceArt) {
       const coins=String(Math.max(0,Math.floor(state.coins||0)));
       if(refs.coin.dataset.amount!==coins){
         refs.coin.dataset.amount=coins;
-        refs.coin.setAttribute('aria-label',coins+' 金币');
-        drawDigits(refs.coin.querySelector('.rg-coin-count'),coins);
+        refs.coin.setAttribute('aria-label',coins+' 豆豆币');
+        drawDigits(refs.coin.querySelector('.rg-coin-count'),'◎'+coins);
       }
       updateHealth(refs.heart,state);
       const tool=equipped(state);

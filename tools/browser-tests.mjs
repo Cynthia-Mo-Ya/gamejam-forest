@@ -173,6 +173,11 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   const guest=await join(guestPhysics,'小木');
   const a=host.page,b=guest.page;
   for(const page of [a,b])await page.waitForFunction(()=>testRun.state.remotePeers?.size===1);
+  for(const page of [a,b]){
+    const mark=await page.locator('.rg-coin-count path').first().getAttribute('d');
+    assert.ok(mark);
+    assert.equal(await page.locator('.rg-lan-total b .rg-coin-sign path').getAttribute('d'),mark);
+  }
   const readTime=page=>page.evaluate(()=>testRun.state.dayTime);
   for(const page of [a,b])assert.equal(await page.locator('.rg-settings select').count(),0);
   await a.keyboard.press('h');
@@ -263,6 +268,9 @@ async function offline(browser,gpu){
   await enterGame(page);
   await page.waitForSelector('.rg-performance:visible');
   assert.equal(await page.locator('.rg-guide').isVisible(),!gpu);
+  const balance=gpu?'9999':'0';
+  assert.equal(await page.locator('.rg-coin').getAttribute('aria-label'),balance+' 豆豆币');
+  assert.equal(await page.locator('.rg-coin-count path').count(),balance.length+1);
   await shot(game,gpu?'offline-gpu':'offline-cpu');
   assert.equal(await page.evaluate(()=>'testRun' in window),false);
   await page.close();
@@ -347,6 +355,16 @@ async function mobile(browser,base){
   await page.waitForFunction(()=>!testRun.state.mapOpen);
   await frames(page,50);
   await shot(game,'touch');
+  const viewport=page.viewportSize();
+  await page.setViewportSize({width:480,height:270});
+  await page.evaluate(()=>testRun.state.coins=36954);
+  await page.locator('.rg-coin[data-amount="36954"]').waitFor();
+  const coin=await page.locator('.rg-coin').boundingBox();
+  const guide=await page.locator('.rg-guide:visible').boundingBox();
+  assert.ok(coin.x+coin.width<guide.x,'Currency overlaps the first-trip guide');
+  assert.equal(await page.locator('.rg-coin-count path').count(),6);
+  await page.evaluate(()=>testRun.state.coins=0);
+  await page.setViewportSize(viewport);
   await page.locator('.rg-quick-toggle').tap();
   await page.locator('#tab-display').tap();
   await shot(game,'touch-menu');

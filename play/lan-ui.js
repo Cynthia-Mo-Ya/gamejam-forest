@@ -1,5 +1,6 @@
 import { playOpening } from './opening.js';
 import { keycap } from './combat-icons.js';
+import { coinSign } from './ink-digits.js';
 import { rescueWindow } from './rescue.js';
 
 // Only replace loopback hosts, or upgrade the same LAN IP when the server
@@ -365,7 +366,7 @@ function createRoomDrawer(hud, top, net, shareUrl) {
     badge.title = `房间 ${info.room} · ${info.players.length} 人${info.isHost ? ' · 房主' : ''}`;
     badge.setAttribute('aria-label', badge.title);
     title.textContent = '房间 ' + info.room;
-    drawer.querySelector('.rg-lan-total b').textContent = info.coins;
+    drawer.querySelector('.rg-lan-total b').replaceChildren(coinSign(),String(info.coins));
     roster.replaceChildren();
     for (const player of info.players) {
       const li = document.createElement('li');
