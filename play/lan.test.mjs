@@ -159,6 +159,56 @@ async function roomFixture(t, bears = []) {
   };
 }
 
+test('房间光照由房主切换，晚加入和房主交接都保留当前天气', async t => {
+  const join = await roomFixture(t);
+  const {net:host} = await join();
+  const {net:guest} = await join();
+  assert.equal(guest.getInfo().lighting, 'base');
+  assert.equal(guest.setLighting(1), false);
+  assert.equal(host.setLighting(-1), false);
+  assert.equal(host.setLighting(3), true);
+  await waitFor(() => [host,guest].every(n => n.getInfo().lighting === 3));
+  const {net:late} = await join();
+  assert.equal(late.getInfo().lighting, 3);
+  host.disconnect();
+  await waitFor(() => guest.isHost);
+  assert.equal(guest.getInfo().lighting, 3);
+  assert.equal(host.setLighting(1), false);
+  assert.equal(late.setLighting(1), false);
+  for (const preset of [0, 1, 2, 'base']) {
+    assert.equal(guest.setLighting(preset), true);
+    await waitFor(() => [guest,late].every(n => n.getInfo().lighting === preset));
+  }
+});
+
+test('服务器拒绝非房主直接改光照和房主发送的非法预设', async t => {
+  const srv = await startLanServer({port:0, host:'127.0.0.1', quiet:true});
+  const sockets = [];
+  t.after(async () => { for (const socket of sockets) socket.close(); await srv.close(); });
+  async function connect(mode) {
+    const socket = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`);
+    sockets.push(socket);
+    const messages = [];
+    const send = msg => socket.send(JSON.stringify(msg));
+    socket.onopen = () => send({type:'join', mode, room:'SKY', name:'豆豆'+sockets.length});
+    socket.onmessage = event => messages.push(JSON.parse(event.data));
+    await waitFor(() => messages[0]?.type === 'welcome');
+    return {send,messages};
+  }
+  const host = await connect('create');
+  const guest = await connect('join');
+  guest.send({type:'lighting_change', lighting:2, isHost:true});
+  for (const lighting of [-1, 99, null, '1', 1.5]) host.send({type:'lighting_change', lighting});
+  // Wait for both sockets to process their preceding messages, without a fixed delay.
+  for (const {send,messages} of [host,guest]) {
+    send({type:'clock',sent:1});
+    await waitFor(() => messages.some(m => m.type === 'clock'));
+    assert.ok(!messages.some(m => m.type === 'lighting_change'));
+  }
+  const late = await connect('join');
+  assert.equal(late.messages[0].lighting, 'base');
+});
+
 test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢复操作', async t => {
   const join = await roomFixture(t, layout.bears);
   const host = await join();

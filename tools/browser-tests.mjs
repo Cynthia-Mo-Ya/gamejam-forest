@@ -153,6 +153,14 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   const guest=await join(guestPhysics,'小木');
   const a=host.page,b=guest.page;
   for(const page of [a,b])await page.waitForFunction(()=>testRun.state.remotePeers?.size===1);
+  const lighting='.rg-settings select';
+  assert.ok(await a.locator(lighting).isEnabled());
+  assert.ok(await b.locator(lighting).isDisabled());
+  await a.keyboard.press('h');
+  await a.locator('#tab-display').click();
+  await a.locator(lighting).selectOption('3');
+  await b.waitForFunction(selector=>document.querySelector(selector).value==='3',lighting);
+  await a.keyboard.press('h');
   await a.evaluate(()=>Object.assign(testRun.state,{x:35,y:94,hp:2}));
   await b.evaluate(()=>Object.assign(testRun.state,{x:34,y:95.5,axe:2}));
   await b.waitForFunction(()=>[...testRun.state.remotePeers.values()][0].target.hp===2);
@@ -189,6 +197,8 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await host.clean();
   await a.close();
   await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-badge .rg-lan-star:not([hidden])'));
+  assert.ok(await b.locator(lighting).isEnabled());
+  assert.equal(await b.locator(lighting).inputValue(),'3');
   await frames(b,60);
   assert.equal(await b.evaluate(()=>{
     const {state,physics}=testRun,log=state.drops[0];

@@ -215,19 +215,17 @@
 }
 .rg-noise-ink{fill:none;stroke:#1b1714;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .rg-noise-values{
-  display:grid;gap:5px;margin-top:6px;transform:rotate(-3deg);
+  margin-top:6px;transform:rotate(-3deg);
   filter:drop-shadow(1px 0 #fff6d9) drop-shadow(-1px 0 #fff6d9) drop-shadow(0 1px #fff6d9) drop-shadow(0 -1px #fff6d9) drop-shadow(0 1px 2px #33271355)
 }
 .rg-noise-values svg{
-  width:3em;height:1em;fill:none;stroke:#1d1714;stroke-width:4.8;
+  display:block;width:3em;height:1em;fill:none;stroke:#1d1714;stroke-width:4.8;
   font-size:clamp(17px,2.8vh,23px);stroke-linecap:round;stroke-linejoin:round
 }
-.rg-noise-values .rg-noise-add{font-size:clamp(13px,2vh,17px);stroke:#615444}
 @media(max-width:540px),(max-height:540px),(pointer:coarse){
   .rg-noise{gap:2px}
   .rg-meter{height:clamp(92px,17vh,125px)}
   .rg-noise-values svg{font-size:16px}
-  .rg-noise-values .rg-noise-add{font-size:13px}
 }
 /* The central point stays at the camera ray as the lock closes. */
 .rg-hud.is-locked .rg-cross{opacity:1;filter:drop-shadow(0 1px 2px #253327c9)}
@@ -893,8 +891,11 @@
 .rg-settings label{display:flex;gap:6px;align-items:center}
 .rg-settings :is(button,select){font:inherit;font-weight:650;background:transparent;color:var(--accent);border:0;padding:5px 10px;cursor:pointer}
 .rg-settings select{color-scheme:dark}
+.rg-settings select:disabled{cursor:default;opacity:1;color:inherit;appearance:none;padding-inline:2px}
+.rg-settings select:enabled+.rg-lighting-note{display:none}
+.rg-lighting-note{font-size:.85em}
 .rg-settings option{background:#292720;color:#fff9eb}
-.rg-settings :is(button,select):hover{text-decoration:underline;text-underline-offset:4px}
+.rg-settings :is(button,select:enabled):hover{text-decoration:underline;text-underline-offset:4px}
 .rg-settings input{accent-color:var(--accent);width:clamp(64px,11vw,130px);margin:0}
 .rg-settings output{min-width:3.3em;font-variant-numeric:tabular-nums}
 .rg-back-edit{margin-left:auto;flex:none}

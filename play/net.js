@@ -1,5 +1,6 @@
 // 局域网实时联机同步客户端（房主权威 + 本地预测 + 团队共享金币）
 import {peerBody} from './collision.js';
+import {isRoomLighting} from './lighting-presets.js';
 import {actionKey,createRoomClock,queuePose,renderPeer} from './player-sync.js';
 
 const STATE_INTERVAL = 0.05;   // 20 Hz 玩家状态同步
@@ -104,6 +105,7 @@ export function createLanNet(sim, onChange = () => {}) {
   let roomCode = '';
   let hostId = null;
   let isHost = false;
+  let lighting = 'base';
   let myName = '';
   let myColor = 0xffde34;
   let logSeq = 1;
@@ -191,6 +193,7 @@ export function createLanNet(sim, onChange = () => {}) {
       room: roomCode,
       hostId,
       isHost,
+      lighting,
       name: myName,
       color: myColor,
       coins: s.coins,
@@ -434,6 +437,7 @@ export function createLanNet(sim, onChange = () => {}) {
         roomCode = msg.room;
         hostId = msg.hostId;
         isHost = !!msg.isHost;
+        lighting = isRoomLighting(msg.lighting) ? msg.lighting : 'base';
         bearTargets.length = 0;
         if (!isHost) for (const b of s.bears) b.heartDamage = b.heartStage = b.heartTime = 0;
         myName = msg.name;
@@ -478,6 +482,12 @@ export function createLanNet(sim, onChange = () => {}) {
           }
         }
         if (p) sim.say(`${p.name} 离开了林场`, 2.2);
+        emitChange();
+        break;
+      }
+      case 'lighting_change': {
+        if (!isRoomLighting(msg.lighting) || lighting === msg.lighting) return;
+        lighting = msg.lighting;
         emitChange();
         break;
       }
@@ -1019,6 +1029,11 @@ export function createLanNet(sim, onChange = () => {}) {
     traffic,
     peers,
     getInfo,
+    setLighting(value) {
+      if (!connected || !isHost || !isRoomLighting(value)) return false;
+      send({ type: 'lighting_change', lighting: value });
+      return true;
+    },
     get connected() { return connected; },
     get isHost() { return isHost; },
   };

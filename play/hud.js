@@ -44,31 +44,20 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   const empty=gauge.querySelector(".rg-noise-empty");
   const pointer=gauge.querySelector(".rg-noise-pointer");
   const amount=gauge.querySelector(".rg-noise-amount");
-  const increment=gauge.querySelector(".rg-noise-add");
-  const percent=n=>Math.floor(100*clamp(n,0,1)+.00001);
-  let lastLevel=-1,lastBonus=-1;
+  let lastLevel=-1;
   function readNoise(s){
     const level=s.noise??0;
     gauge.hidden=!s.chopNoiseActive||level<=0||!!(s.driving||s.passenger||s.chase&&!(s.alarm>0)||s.mapOpen);
     if(gauge.hidden)return;
-    const value=percent(level);
-    const extra=s.chase||!s.prediction?0:percent(s.prediction.level)-value;
-    if(value===lastLevel&&extra===lastBonus)return;
-    if(value!==lastLevel){
-      // The ink rim runs from y=154 to y=4 in the SVG's viewBox.
-      const move='translate(0 '+(154-1.5*value)+')';
-      empty.setAttribute("transform",move);
-      pointer.setAttribute("transform",move);
-      meter.setAttribute("aria-valuenow",value);
-      drawDigits(amount,value+'%');
-      lastLevel=value;
-    }
-    if(extra!==lastBonus){
-      increment.style.display=extra>0?'':'none';
-      if(extra>0)drawDigits(increment,'+'+extra+'%');
-      lastBonus=extra;
-    }
-    meter.setAttribute('aria-valuetext',value+'%'+(extra>0?'，下一击增加'+extra+'%':''));
+    const value=Math.floor(100*clamp(level,0,1)+.00001);
+    if(value===lastLevel)return;
+    // The ink rim runs from y=154 to y=4 in the SVG's viewBox.
+    const move='translate(0 '+(154-1.5*value)+')';
+    empty.setAttribute("transform",move);
+    pointer.setAttribute("transform",move);
+    meter.setAttribute("aria-valuenow",value);
+    drawDigits(amount,value+'%');
+    lastLevel=value;
   }
   const offer=root.querySelector(".rg-offer");
   const price=offer.querySelector(".rg-price");

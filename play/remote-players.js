@@ -13,38 +13,22 @@ import {followCloud} from './denim-effects.js';
 
 const {PI,cos,sin}=Math;
 
-function makeNameTag(name,colorHex,isHost){
+function makeNameTag(name,isHost){
   const canvas=document.createElement('canvas');
   canvas.width=320;canvas.height=80;
   const ctx=canvas.getContext('2d');
   ctx.clearRect(0,0,canvas.width,canvas.height);
 
   const label=(isHost?'★ ':'')+name;
-  ctx.font='700 30px ui-rounded, "Microsoft YaHei", system-ui, sans-serif';
-  const textW=Math.min(250,ctx.measureText(label).width);
-  const pillW=textW+56;
-  const pillH=46;
-  const px=(canvas.width-pillW)/2;
-  const py=(canvas.height-pillH)/2;
-
-  ctx.fillStyle='rgba(16, 52, 45, 0.86)';
-  ctx.strokeStyle='rgba(255, 224, 150, 0.75)';
-  ctx.lineWidth=3;
-  ctx.beginPath();
-  ctx.roundRect(px,py,pillW,pillH,23);
-  ctx.fill();
-  ctx.stroke();
-
-  const hex='#'+((colorHex??0x58c4ff)&0xffffff).toString(16).padStart(6,'0');
-  ctx.fillStyle=hex;
-  ctx.beginPath();
-  ctx.arc(px+22,py+pillH/2,8,0,PI*2);
-  ctx.fill();
-
-  ctx.fillStyle='#fff6dc';
+  ctx.font='700 34px ui-rounded, "Microsoft YaHei", system-ui, sans-serif';
   ctx.textBaseline='middle';
-  ctx.textAlign='left';
-  ctx.fillText(label,px+38,py+pillH/2+1,246);
+  ctx.textAlign='center';
+  ctx.lineJoin='round';
+  ctx.strokeStyle='#000';
+  ctx.lineWidth=5;
+  ctx.strokeText(label,canvas.width/2,canvas.height/2+1,294);
+  ctx.fillStyle='#fff';
+  ctx.fillText(label,canvas.width/2,canvas.height/2+1,294);
 
   const tex=new T.CanvasTexture(canvas);
   tex.colorSpace=T.SRGBColorSpace;
@@ -70,7 +54,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     rig.color.setHex(peer.color??0x58c4ff);
     scene.add(root);
 
-    const tag=makeNameTag(peer.name,peer.color,peer.isHost);
+    const tag=makeNameTag(peer.name,peer.isHost);
     scene.add(tag.sprite);
 
     const shadow=feet.create(.55);
@@ -129,13 +113,16 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v=createView(peer);
         views.set(id,v);
       }
-      if(v.lastName!==peer.name||v.lastHost!==peer.isHost||v.lastColor!==peer.color){
+      if(v.lastName!==peer.name||v.lastHost!==peer.isHost){
         v.tag.sprite.removeFromParent();
         v.tag.tex.dispose();v.tag.mat.dispose();
-        v.tag=makeNameTag(peer.name,peer.color,peer.isHost);
+        v.tag=makeNameTag(peer.name,peer.isHost);
         scene.add(v.tag.sprite);
+        v.lastName=peer.name;v.lastHost=peer.isHost;
+      }
+      if(v.lastColor!==peer.color){
         v.rig.color.setHex(peer.color??0x58c4ff);
-        v.lastName=peer.name;v.lastHost=peer.isHost;v.lastColor=peer.color;
+        v.lastColor=peer.color;
       }
 
       const st=peer.current;

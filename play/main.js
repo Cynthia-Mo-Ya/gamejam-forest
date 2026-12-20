@@ -43,7 +43,6 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,!!draft);
-  const net=lanUi?createLanNet(sim,info=>lanUi.update(info)):{connected:false};
   const openEditor=()=>switchMode('#scene-editor');
   if(development && !draft){
     const edit=document.createElement('button');
@@ -56,7 +55,24 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   }
   const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
   const lighting=document.querySelector('.rg-settings select');
-  lighting.onchange=()=>draw.selectLighting(lighting.value==='base'?'base':Number(lighting.value));
+  let appliedLighting='base';
+  const net=lanUi?createLanNet(sim,info=>{
+    lanUi.update(info);
+    lighting.disabled=info.connected&&!info.isHost;
+    if(!info.connected||info.lighting===appliedLighting)return;
+    appliedLighting=info.lighting;
+    lighting.value=String(appliedLighting);
+    draw.selectLighting(appliedLighting);
+  }):{connected:false};
+  lighting.onchange=()=>{
+    const value=lighting.value==='base'?'base':Number(lighting.value);
+    if(net.connected){
+      // Only the room's reply changes the scene, including on the host.
+      if(!net.setLighting(value))lighting.value=String(appliedLighting);
+      return;
+    }
+    draw.selectLighting(value);
+  };
   followEditor(draft,live=>{
     lighting.value='-1';
     draw.selectLighting(-1,live);

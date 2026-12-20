@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { playerImpact } from '../play/player-combat.js';
 import { canRescue, rescueDuration, rescueWindow } from '../play/rescue.js';
 import { canBoardPassenger, passengerStopped } from '../play/passenger.js';
+import { isRoomLighting } from '../play/lighting-presets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
@@ -291,6 +292,7 @@ export function startLanServer({
         room = {
           code,
           hostId: client.id,
+          lighting: 'base',
           players: new Map(),
           coins: 0,
           bestOrder: 0,
@@ -339,6 +341,7 @@ export function startLanServer({
         room: room.code,
         hostId: room.hostId,
         isHost: client.id === room.hostId,
+        lighting: room.lighting,
         color: client.color,
         name: client.name,
         coins: room.coins,
@@ -371,6 +374,13 @@ export function startLanServer({
     const hostClient = room.players.get(room.hostId);
 
     switch (msg.type) {
+      case 'lighting_change': {
+        if (!isHost || !isRoomLighting(msg.lighting) || msg.lighting === room.lighting) return;
+        room.lighting = msg.lighting;
+        // Echo the accepted setting to the host as well as the other players.
+        broadcast(room, { type: 'lighting_change', lighting: room.lighting });
+        break;
+      }
       case 'clock': {
         client.send({ type: 'clock', sent: msg.sent, serverTime: performance.now() });
         break;
