@@ -1,13 +1,13 @@
 import {MeshBasicNodeMaterial,BackSide} from '../vendor/three.webgpu.min.js';
 import {vec2,vec3,vec4,texture,uniform,densityFogFactor,sRGBTransferOETF,sRGBTransferEOTF,uv,varying,positionGeometry,positionLocal,normalViewGeometry,
   min,max,abs,mix,atan,asin,sin,smoothstep,dot,output,diffuseColor,materialEmissive,
-  positionWorld,cameraPosition,exp,select} from '../vendor/three.tsl.min.js';
+  positionWorld,cameraPosition,exp,select,screenUV,perspectiveDepthToViewZ} from '../vendor/three.tsl.min.js';
 import {live,node} from './materials.js';
 
 // The WebGL shader mixes the warm fog after its display transfer. Match
 // the authored depth falloff when the TSL pipeline works in linear light.
 export function atmosphere(fog){
-  const amount=densityFogFactor(uniform(fog.density));
+  const amount=densityFogFactor(uniform(fog.density).onRenderUpdate(()=>fog.density));
   return blendFog(fog,amount);
 }
 
@@ -126,5 +126,24 @@ export function cabin(base,door){
   const bounce=sky.add(spill).mul(vec3(1.85,1.42,.83)).add(flame.mul(vec3(2.87,1.41,.54)));
   const lit=output.rgb.mul(mix(vec3(1),shade.add(bounce),room)).add(room.mul(flame,flame,vec3(.18,.064,.013)));
   mat.outputNode=vec4(lit,output.a);
+  return mat;
+}
+
+// Match the WebGL title lens in linear space, before the display transform.
+export function coverLens(target,params,sun){
+  const mat=new MeshBasicNodeMaterial({depthTest:false,depthWrite:false,fog:false});
+  const p=uniform(params);
+  const z=perspectiveDepthToViewZ(texture(target.depthTexture,screenUV).x,p.x,p.y).negate();
+  const nearBlur=smoothstep(max(1.9,p.z.mul(.26)),max(5,p.z.mul(.55)),p.z.sub(z));
+  const blur=smoothstep(2.6,11,z.sub(p.z)).add(nearBlur.mul(1.2));
+  const light=uniform(sun);
+  const delta=vec2(screenUV.x,screenUV.y.oneMinus()).sub(light.xy).mul(vec2(light.z,1));
+  const color=texture(target.texture,screenUV).level(blur.mul(p.w).add(.10)).rgb;
+  const glow=texture(target.texture,screenUV).level(4.3).rgb;
+  const film=color.add(glow.sub(.54).max(0).mul(.20)).max(0).pow(1.18)
+    .mul(vec3(1.31,1.29,1.36)).add(vec3(.004,.007,.012))
+    .add(vec3(.34,.18,.062).mul(exp(dot(delta,delta).mul(-9))));
+  const high=film.sub(.6).max(0);
+  mat.fragmentNode=vec4(film.min(.6).add(high.mul(.43).div(high.add(.43))),1);
   return mat;
 }

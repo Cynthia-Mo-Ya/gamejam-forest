@@ -2,6 +2,7 @@ import {drawDigits} from './ink-digits.js';
 
 export const maxHp = 100;
 export const isLowHealth = hp => hp <= 33;
+export const criticalHealth = hp => hp > 0 && hp < .30 * maxHp;
 export const healthColor = state => state.characterColor ?? 0xffde34;
 export const healthPoints = hp => Math.min(maxHp, Math.max(0, Math.round(hp ?? maxHp)));
 

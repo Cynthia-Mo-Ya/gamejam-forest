@@ -1,4 +1,5 @@
 import {createMixer} from './mixer.js';
+import {createCoverAudio} from './cover-audio.js';
 import {rooms,riverX,waterDepth,onBridge,distances,smooth} from './travel.js';
 
 const {min,max,sin,cos,abs,hypot,random}=Math;
@@ -312,6 +313,11 @@ export function createAudio(layout,mix=createMixer()){
         mix.clear();driveTime=lastSpeed=0;
         play('door',.31,.9);ui('note',.28,1,.13);ui('note',.24,1.5,.36);
         break;
+      case 'bedLanding':
+        play(pick('wood'),.29,.90,-.09);
+        play(pick('wood'),.19,1.08,.09,.045);
+        gait=0;
+        break;
       case 'home':
       case 'caught':
         wind=null;
@@ -492,7 +498,7 @@ export function createAudio(layout,mix=createMixer()){
       const roll=grounded?min(1,dist/max(.001,dt*9)):0;
       if(roll)loop('roll',roll*(depth?.05:.14),.69+.62*roll,0,'vehicle');
     }else if(seated)vehicle(s,c,dt,depth,dist);
-    else if(dist>.0001){
+    else if(dist>.0001&&!s.defeat){
       gait+=dist*(depth?.78:.67);
       if(gait>=1){
         gait%=1;side*=-1;
@@ -516,5 +522,6 @@ export function createAudio(layout,mix=createMixer()){
     if(s.remotePeers?.size)nearbyPlayers(s);
     mix.finish(cave);
   }
-  return {cue,peerTreeHit,update,manual,page,hover,enable,start(){mix.start();cue('enter')},pause:mix.pause};
+  return {cue,peerTreeHit,update,manual,page,hover,enable,cover:()=>createCoverAudio(mix),
+    start(){mix.start();cue('enter')},pause:mix.pause};
 }

@@ -29,6 +29,7 @@ export function motionHistory(state){
     p.air=state.air;
     p.driving=state.driving;p.skating=state.skating;
     p.seat=state.passenger;p.truck=state.truck;
+    if(state.petPose)save(state.petPose);
     if(state.truck)save(state.truck);
     if(state.carrying)saveLog(state.carrying);
     for(const log of state.cargo)saveLog(log);
@@ -55,6 +56,7 @@ export function motionHistory(state){
     view.x=lerp(p.x,state.x,t);
     view.y=lerp(p.y,state.y,t);
     view.air=lerp(p.air,state.air,t);
+    view.petPose=state.petPose&&sample(state.petPose);
     view.truck=state.truck&&p.truck===state.truck?sample(state.truck):state.truck;
     // Keep the camera's response to the mouse immediate while the body turns.
     view.yaw=state.driving?view.truck.yaw:angle(p.yaw,state.yaw,t);

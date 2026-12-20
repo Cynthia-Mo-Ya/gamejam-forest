@@ -55,7 +55,7 @@ export function groundGuide(scene,layout,canWalk,ground,reducedMotion){
   let last,x0,y0;
   return (s,dt,hidden=false)=>{
     mesh.visible=false;
-    if(hidden||!s.target||s.mapOpen||s.rideHome||s.defeat||s.passenger||s.rescue||s.rescueTarget||
+    if(hidden||s.hasRiddenLift||!s.target||s.mapOpen||s.rideHome||s.defeat||s.passenger||s.rescue||s.rescueTarget||
        s.shop||s.atMirror||s.onBed||s.tradeAction==='交货'||s.target.board&&s.boardAction==='上板'||
        s.target.stage===1&&s.canCut||s.target.stage===2&&s.woodAction==='抬起')return;
     const points=find(s);

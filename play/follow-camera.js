@@ -1,3 +1,76 @@
+import {landTime,wakeTiming} from './defeat.js';
+import {smooth} from './travel.js';
+
+// Look from the feet toward the crown. As the bean tips back, follow the
+// face overhead so the eyes stay upright and clear of the bear's paw.
+export function fallCamera(s,position,aim,aspect,floor,slope,reduced){
+  const t=s.defeat.elapsed;
+  // Widen back out for a teammate's jump during a long rescue wait.
+  const weight=s.defeat.multiplayer?1-smooth((t-1.03)/.47):1;
+  if(!weight)return;
+  const c=Math.cos(s.yaw),v=Math.sin(s.yaw);
+  const fall=smooth((t-.03)/(landTime+.05));
+  const drop=smooth((t-.29)/.24);
+  const centre=.20-1.56*fall;
+  const x=s.x-96+centre*c,z=s.y-64+centre*v;
+  const y=floor+slope*fall;
+  const scale=(reduced?1.24:1)+.5*Math.max(0,.79/aspect-1);
+  const forward=(.88-.58*fall)*scale;
+  const side=(s.viewYaw>0?-1:1)*(.47-.37*fall)*scale;
+  position.x+=(x+c*forward-v*side-position.x)*weight;
+  position.z+=(z+v*forward+c*side-position.z)*weight;
+  position.y+=(y+2.18-.31*fall+1.2*(scale-1)-position.y)*weight;
+  aim.x+=(x-aim.x)*weight;
+  aim.z+=(z-aim.z)*weight;
+  aim.y+=(y+1.29-.77*drop-aim.y)*weight;
+}
+
+// Track the face from the aisle, arc around the feet as they clear the
+// rail, then ease into the live follow camera even if the player walks off.
+export function wakeCamera(){
+  let bed,time=0;
+  return (s,dt,position,aim,aspect,floor,reduced=false)=>{
+    const {rise,seated,push,land,ready}=wakeTiming,end=ready+.46;
+    if(s.defeat?.wake!=null){
+      bed=s.defeat.bed;
+      time=s.defeat.wake;
+    }else if(bed){
+      time+=dt;
+      if(time>=end||!s.thirdPerson||s.defeat||s.rideHome||s.driving||s.passenger||s.mapOpen)bed=null;
+    }
+    if(!bed)return;
+    const {cx,cy,x,y,yaw}=bed;
+    const ease=(from,to)=>smooth((time-from)/(to-from));
+    const pan=ease(rise,land);
+    const start=reduced?rise:push-.09;
+    const arc=ease(start,end),join=ease(land,end);
+    const px=s.x-96,pz=s.y-64;
+    // Hold the eyes in frame from pillow to sitting. Pull back ahead of
+    // the push so the hands, rail and both feet enter the same shot.
+    const sit=ease(rise-.03,seated-.12);
+    const close=reduced?0:1-ease(seated,land-.14);
+    const trackX=time<land?cx-96-.32+(x-cx+.32)*pan:px;
+    const trackZ=time<land?cy-64+.48+(y-cy-.48)*pan:pz;
+    const focusX=trackX+(cx-96-.87+1.02*sit-trackX)*close;
+    const focusZ=trackZ+(cy-64+.24+1.18*ease(rise+.08,seated-.01)-trackZ)*close;
+    // Rotate both ends of the boom together. A straight position blend
+    // passes through the bean and makes the view spin at close range.
+    const front=reduced?1.48:.25+.82*ease(rise+.04,seated-.02);
+    const rear=time<land?yaw:Math.atan2(aim.z-position.z,aim.x-position.x);
+    const angle=rear+Math.PI-(Math.PI+yaw-front)*(1-arc);
+    const c=Math.cos(angle),v=Math.sin(angle);
+    const space=Math.max(0,.86/aspect-1);
+    const wide=2.05+.41*pan+1.1*space;
+    const radius=wide+(.65+.67*sit+.46*space-wide)*close;
+    const back=radius+(Math.hypot(position.x-px,position.z-pz)-radius)*join;
+    const ahead=Math.hypot(aim.x-px,aim.z-pz)*join;
+    const height=floor+2.46+(.09-.41*sit)*close;
+    const focusY=floor+(1.33-.28*pan)*(1-close)+(1.54-.15*sit)*close;
+    position.set(focusX+c*back,height+(position.y-height)*join,focusZ+v*back);
+    aim.set(focusX-c*ahead,focusY+(aim.y-focusY)*join,focusZ-v*ahead);
+  };
+}
+
 // Ease changes in framing in the player's local axes. Mouse turns still
 // rotate the entire rig immediately, independent of the frame rate.
 export function cameraFollow(){

@@ -29,16 +29,20 @@ export function needsIntro(profile,draft){
   return !draft&&profile!=='#full-progress';
 }
 
+const leavingCabin=s=>!s.leftHome&&!s.canCut;
+const tripArt=['exit','fell','lift','haul','sell'];
+
 export function objective(s,touch){
   if(!s.tutorial||s.trips||s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==='搭车')return;
   const stage=s.target?.stage;
   if(!stage||stage>4||s.shop||s.cableAction||s.onBed||s.axe===6)return;
   // The dotted route always reads state.target; keep the action text steady.
   const show=(n,title,keys,finger=keys)=>[n,title,touch?finger:keys];
-  const find=(n,title,place)=>show(n,title,'跟着地面虚线靠近'+place);
+  const route=s.hasRiddenLift?'':'沿虚线';
+  const find=(n,title,place)=>show(n,title,(s.hasRiddenLift?'靠近':'跟着地面虚线靠近')+place);
   if(s.atMirror){
     // A fresh, empty-handed player starts facing the glass after editing.
-    if(stage===1&&!s.leftHome&&!s.axe)return show(1,'走出木屋','移动鼠标转身，按 W 沿虚线出门','右侧滑动转身，推左摇杆出门');
+    if(stage===1&&!s.leftHome&&!s.axe)return show(1,'走出木屋','移动鼠标转身，按 W '+route+'出门','右侧滑动转身，推左摇杆出门');
     return;
   }
   if(s.tradeAction==='交货')return show(4,'交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
@@ -55,7 +59,7 @@ export function objective(s,touch){
     return find(2,title,'原木');
   }
   if(stage!==1||s.driving)return;
-  if(!s.leftHome&&!s.canCut)return show(1,'走出木屋','按 W 前进，移动鼠标环视','推左摇杆前进，右侧拖动环视');
+  if(leavingCabin(s))return show(1,'走出木屋','按 W 前进，移动鼠标环视','推左摇杆前进，右侧拖动环视');
   const title='砍倒第一棵树';
   if(s.canCut){
     if(s.skating)return show(1,title,'按 F 下板','点「下板」');
@@ -63,12 +67,13 @@ export function objective(s,touch){
       return show(1,title,'先停手，等噪声降低');
     return show(1,title,'按住左键，连点更快','按住「出拳」，连点更快');
   }
-  if(s.tryAttack)return show(1,title,'按 1 攻击 · 沿虚线找树','点「顶开」· 沿虚线找树');
+  if(s.tryAttack)return show(1,title,'按 1 攻击 · '+route+'找树','点「顶开」· '+route+'找树');
   return find(1,title,'树干');
 }
 
 export function guidance(root,touch,caption){
   const popup=root.querySelector('.rg-guide'),label=popup.querySelector('small');
+  const illustration=popup.querySelector('.rg-badge use');
   const title=popup.querySelector('strong'),message=popup.querySelector('p');
   const steps=popup.querySelectorAll('i');
   const markers=[root.querySelector('.rg-bearing')];
@@ -123,6 +128,8 @@ export function guidance(root,touch,caption){
       const [stage,heading,action]=step;
       if(current!==heading){
         current=heading;
+        // Leaving the cabin and finding the first tree share step one.
+        illustration.setAttribute('href','#trip-'+tripArt[stage===1&&leavingCabin(s)?0:stage]);
         label.textContent='首趟运木　'+stage+' / 4';
         steps.forEach((bar,i)=>bar.classList.toggle('on',i<stage));
         title.textContent=heading;

@@ -2,8 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {Box3,PerspectiveCamera,Vector3} from './vendor/three.module.min.js';
+import {Box3,Object3D,PerspectiveCamera,Vector3} from './vendor/three.module.min.js';
 import {logger} from './logger.js';
+import {wakeTiming} from './defeat.js';
 import {armLength,carryTarget,gripOffset} from './carry.js';
 import {strokes} from './harvest.js';
 import {createArms,viewLean} from './arms.js';
@@ -22,8 +23,8 @@ async function fixture(){
   root.position.set(3,.23,-9);
   root.rotation.y=1.21;
   const s={axe:0,vertical:0,swing:0,repelTime:0,carrying:null,pitch:0};
-  const pose=(change,dt=.016,aspect=16/9,speed=0)=>{
-    Object.assign(s,change);update(dt,s,speed,0,1.2,aspect);
+  const pose=(change,dt=.016,aspect=16/9,speed=0,heldMesh)=>{
+    Object.assign(s,change);update(dt,s,speed,0,1.2,aspect,null,heldMesh);
     root.updateMatrixWorld(true);
   };
   return {frame,body,pose,root};
@@ -176,17 +177,25 @@ test('致命一击收起工具，豆豆仰倒贴地停住，复活后恢复站�
   for(let i=1;i<=24;i++){
     defeat.elapsed=i/25;
     pose({},.04);
-    if(i===6)assert.ok(height()>.85);
+    if(i===4)assert.ok(height()>.85);
     if(i>=19){
       bounds.setFromObject(body,true);
       assert.ok(Math.abs(bounds.min.y-root.position.y)<.03);
       assert.ok(bounds.max.y-root.position.y<.75&&height()<.45);
     }
   }
-  pose({hp:3});
-  assert.ok(height()>1&&toolVisible());
+  pose({hp:100,defeat:{wake:.35}});
+  assert.ok(height()<.65&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.seated}});
+  assert.ok(height()>.55&&height()<.72&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.land-.05}});
+  assert.ok(height()>1&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.land+.06}});
+  const low=height();
+  pose({defeat:{wake:wakeTiming.ready-.01}});
+  assert.ok(height()>low+.1&&!toolVisible(),'双脚踩地后屈膝再站直');
   pose({defeat:null,swing:.16});
-  assert.ok(toolVisible()&&body.geometry.drawRange.count<body.geometry.index.count);
+  assert.ok(height()>1&&toolVisible()&&body.geometry.drawRange.count<body.geometry.index.count);
 });
 
 test('第三人称开局空手自然下垂，单拳在回程中放下双手，瞄准不会把手举回来',async()=>{
@@ -336,6 +345,22 @@ test('托木时腕关节按骨长活动，手掌能托住肩扛和从地毯上�
     assert.ok(wrist.getWorldPosition(new Vector3()).distanceTo(upper.getWorldPosition(new Vector3()))<=armLength+.0001);
     assert.ok(Math.abs(upper.scale.y-1)<1e-6);
     assert.ok(Math.abs(fore.scale.y-1)<1e-6);
+  }
+});
+
+test('扛木出招转身时，本人和队友的木头跟随右肩，手掌仍托住树皮',async()=>{
+  const {body,pose,root}=await fixture();
+  const grip=body.skeleton.getBoneByName('RightGrip'),mesh=new Object3D();
+  const radius=.21;
+  for(const carrying of [{radius},{radius,rotation:[0,0,0,1],x:0,y:.51,height:1.22}]){
+    for(const repelSkill of [1,2,3,4]){
+      root.rotation.y+=1.2;
+      pose({x:0,y:0,yaw:0,repelYaw:0,repelTime:.5,repelSkill,carrying},.1,16/9,0,mesh);
+      const palm=mesh.worldToLocal(grip.getWorldPosition(new Vector3()));
+      assert.ok(Math.abs(Math.hypot(palm.y,palm.z)-radius)<.025,'掌心离开树皮 '+repelSkill);
+      const axis=new Vector3(1,0,0).applyQuaternion(mesh.quaternion);
+      assert.ok(axis.distanceTo(root.getWorldDirection(new Vector3()))<1e-6);
+    }
   }
 });
 

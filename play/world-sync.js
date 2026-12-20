@@ -62,6 +62,7 @@ export function packBear(b, hostId) {
     denimTime: +((b.denimTime ?? 0).toFixed(3)),
     denimDuration: +((b.denimDuration ?? 0).toFixed(3)),
     denimYaw: +((b.denimYaw ?? 0).toFixed(3)),
+    followUp: b.followUp ?? undefined,
     launchHeight: +((b.launchHeight ?? 0).toFixed(3)),
     flight: b.flight || null,
     gasFlee: +((b.gasFlee ?? 0).toFixed(3)),

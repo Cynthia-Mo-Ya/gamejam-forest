@@ -70,3 +70,79 @@ test('原皮不裁切身体，换装才启用遮罩，恢复原皮后仍能捏�
   assert.equal(ink.image,canvas);
   assert.ok(ink.version>version);
 });
+
+test('倒地时从玩家捏脸变成叉眼吐舌，起床从委屈泪眼恢复捏脸再下床',async()=>{
+  const player=logger(await load('characters/doudou.glb'));
+  const body=player.root.getObjectByName('DoudouBody');
+  let shine=0,rims=0;
+  const folds=[];
+  const ctx={
+    save(){},restore(){},clearRect(){shine=rims=0;folds.length=0},translate(){},
+    scale(x,y){folds.push(y)},
+    beginPath(){},closePath(){},moveTo(){},bezierCurveTo(){},quadraticCurveTo(){},
+    fill(){},ellipse(x,y,rx,ry){if(rx>0&&ry>0)shine++},
+    stroke(){if(this.globalCompositeOperation==='destination-over')rims++},
+  };
+  const paint=bindFace(body,{width:512,height:512,getContext:()=>ctx});
+  const shader={...ShaderLib.standard,uniforms:{}};
+  body.material.onBeforeCompile(shader);
+  const ink=shader.uniforms.faceInk.value;
+  const saved=Object.freeze({...defaults(),eyes:8,mouth:7,nose:3,skin:'#020107'});
+  const faces=[],blinks=[],art={drawFace:(_,face,blink=0)=>{
+    ctx.clearRect();
+    if(blink)blinks.push({face,blink});
+    else faces.push(face);
+  }};
+  paint(saved,art);
+  const step=(hp,defeat)=>player.animate(.016,{jeans:2,hp,defeat},0);
+  const normal=ink.version;
+  for(const elapsed of [0,.18,.37])step(0,{elapsed});
+  assert.equal(ink.version,normal,'倒地开头先保留玩家自己的五官');
+  step(0,{elapsed:.45});
+  assert.equal(blinks[0].face,saved);
+  assert.ok(blinks[0].blink>0&&blinks[0].blink<1,'原来的眼睛逐渐闭上');
+  step(0,{elapsed:.66});
+  assert.ok(folds[0]>.01&&folds[0]<1&&folds[1]<.01,'眼睛先交叉，舌头还未伸出');
+  step(0,{elapsed:.80});
+  assert.ok(folds[0]>.5&&folds[0]<1&&folds[1]>.1&&folds[1]<.8,'叉眼逐渐张开，舌头还在伸出');
+  step(0,{elapsed:1.05});
+  const held=ink.version;
+  assert.deepEqual(folds,[1,1]);
+  step(0,{elapsed:1.16});
+  assert.ok(!shine&&rims>0,'深色皮肤的叉眼有浅色外沿');
+  assert.equal(ink.version,held,'倒地等候时不重复上传纹理');
+
+  step(100,{wake:0});
+  assert.equal(shine,2,'回木屋的第一帧已经是泪眼');
+  step(100,{wake:.30});
+  assert.equal(folds[1],1,'黑屏淡出后看得清委屈的眼睛');
+  assert.equal(shine,2);
+  const lip=folds.at(-1);
+  step(100,{wake:.49});
+  assert.notEqual(folds.at(-1),lip,'嘴唇轻颤');
+  assert.equal(body.material.color.getHex(),0x020107);
+  step(100,{wake:.74});
+  assert.ok(folds[1]>.1&&folds[1]<.9,'委屈的眼睛逐渐闭上');
+  step(100,{wake:.83});
+  assert.ok(folds[1]<.04&&!shine,'闭眼时高光一起收起');
+  step(100,{wake:.94});
+  step(100,{wake:1.06});
+  assert.equal(blinks.length,3);
+  assert.equal(blinks[1].face,saved);
+  assert.ok(blinks[1].blink<1&&blinks[1].blink>blinks[2].blink&&blinks[2].blink>0,'坐起时用原来的眼睛慢慢睁开');
+  step(100,{wake:1.18});
+  assert.deepEqual(faces,[saved,saved],'坐在床沿时已完整恢复玩家五官');
+  const restored=ink.version;
+  for(const wake of [1.2,1.4,1.7,1.9])step(100,{wake});
+  step(100,null);
+  assert.equal(ink.version,restored,'下床直到恢复控制不再切换表情');
+
+  step(0,{elapsed:1.1});
+  const changed={...saved,eyes:1,skin:4};
+  paint(changed,art);
+  assert.equal(rims,0);
+  assert.deepEqual(folds,[1,1]);
+  assert.equal(faces.length,2,'倒地时收到队友外观更新，仍显示倒地表情');
+  step(100,null);
+  assert.deepEqual(faces,[saved,saved,changed],'原地救起直接恢复最新捏脸');
+});

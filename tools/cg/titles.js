@@ -1,3 +1,4 @@
+import {wordmark} from './wordmark.js';
 import {ellipse} from './props.js';
 const {sin,cos,PI,max,min}=Math;
 const sat=x=>min(1,max(0,x)),smooth=x=>x*x*(3-2*x);
@@ -34,43 +35,34 @@ function leaf(c,x,y,angle,k,color){
   c.beginPath();c.moveTo(1,0);c.lineTo(42,-18);c.lineTo(13,0);
   c.fillStyle='#35491a68';c.fill();c.restore();
 }
-// Draw each letter on its own baseline but apply the outer outline across
-// the entire wordmark, so no border can cover a stroke of the next letter.
 function logo(c,t){
-  const p=smooth(sat(t/.23)),v=smooth(sat((t-.19)/.19));
-  c.fillStyle='rgba(39,25,9,'+p*.26+')';c.fillRect(0,0,1600,900);
-  c.save();c.translate(792,399);c.rotate(-.028);
-  const s=1+.064*sin(PI*sat((t-.09)/.27))+.008*sin(6*t);
-  c.scale(s,s);
-  const title=[...'一腚要发柴'];
-  for(let pass=0;pass<5;pass++)for(const [i,l] of title.entries()){
-    const q=sat((t-.026*i)/.206),big=i===1||i===4;
+  const landing=smooth(sat(t/.22)),glow=smooth(sat((t-.29)/.18));
+  c.save();
+  c.fillStyle='rgba(24,27,12,'+landing*.31+')';c.fillRect(0,0,1600,900);
+  c.translate(795,380+3*sin(t*4));
+  c.rotate(-.025);
+  for(const [i,ink] of wordmark.entries()){
+    const at=t-i*.115;
+    if(at<=0)continue;
+    const drop=sat(at/.225),spring=sin(PI*sat((at-.225)/.23));
+    const size=.567*(1+.055*spring+.012*t);
     c.save();
-    const x=[-494,-261,-8,236,491][i],y=[3,-6,2,4,-6][i]-694*(1-q)**3+4*sin(t*4+i*.86);
-    const size=[217,256,225,229,258][i];
-    c.translate(x,y);c.rotate([-.095,.052,-.055,-.057,.06][i]);
-    const offset=i===0?-12:-2;
-    if(pass===0){
-      c.shadowColor='#29150670';c.shadowBlur=22;c.shadowOffsetY=19;
-      type(c,l,0,offset+19,size,'#322019','#322019',53);
-    }else if(pass===1) type(c,l,0,offset-1,size,'#fff3bf','#fff3bf',45);
-    else if(pass===2) type(c,l,0,offset+4,size,'#492513','#492513',24);
-    else if(pass===3) type(c,l,0,offset+6,size,'#a24611','#a24611',5);
-    else{
-      const gold=c.createLinearGradient(0,-112,0,105);
-      gold.addColorStop(0,big?'#fff2a7':'#fffdec');
-      gold.addColorStop(.52,big?'#ffc53d':'#fff4bd');gold.addColorStop(1,big?'#ff842a':'#ffd978');
-      type(c,l,0,offset-3,size,gold,gold,4);
-    }
+    c.globalAlpha=smooth(sat(at/.13));
+    // Meet at the baseline without passing 发柴 through the first line.
+    c.translate(0,(i?565:-780)*(1-drop)**3+6*spring);
+    c.scale(size,size*(1-.10*spring));
+    c.shadowColor='#21150988';c.shadowOffsetY=12;c.shadowBlur=21;
+    c.drawImage(ink,-1020,-490);
     c.restore();
   }
+  c.globalAlpha=glow;
+  leaf(c,315,29,-1.8+sin(t*4)*.08,1.07,'#82bc39');
+  leaf(c,315,29,-.18+sin(t*3)*.07,1.38,'#c3ef68');
+  for(const [x,y] of [[-538,-69],[385,-167],[517,94],[-359,110]])star(c,x,y,15+10*sin(t*6+x));
+  c.restore();
+  const v=smooth(sat((t-.42)/.24));
   c.save();c.globalAlpha=v;
-  leaf(c,533,-142,-1.91+sin(t*4)*.07,1.16,'#7cb53d');
-  leaf(c,531,-142,-.09+sin(t*3)*.07,1.57,'#bce865');
-  for(const [x,y] of [[-552,-116],[653,-94],[659,13],[-637,84],[-185,-175]])star(c,x,y,17+10*sin(t*6+x));
-  c.restore();c.restore();
-  c.save();c.globalAlpha=v;
-  type(c,'送床上门，送熊上天。',814,658-14*v,54,'#fff9dc','#3f291b',10);c.restore();
+  type(c,'送床上门，送熊上天。',810,747-17*v,46,'#fff9dc','#352312',9);c.restore();
 }
 function heart(c,x,y,k){
   c.save();c.translate(x,y);c.rotate(-.16);c.scale(k,k);
@@ -131,5 +123,4 @@ export function finish(c,t,shake,focus){
   }
   caption('我把客户顶飞了？！',36.07,37.47,56);
   if(t>=37.5)logo(c,t-37.5);
-  fade(e(39.76,40),'#110f09');
 }

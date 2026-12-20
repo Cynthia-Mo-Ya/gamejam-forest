@@ -84,7 +84,7 @@ test("远处伐木惊动巡逻熊，原地吼叫再跑来，甩开后步行回�
   assert.ok(returned&&!s.chase&&s.bears.every(b=>b.visible));
   assert.equal(s.hp,100);
 });
-test("生命值耗尽时先原地倒下，全黑时才回木屋，淡出后可行动",()=>{
+test("体力耗尽后用 3.4 秒倒地、回床上坐起、转身落地并站稳，随后可朝门口走",()=>{
   const sim=clearing(),s=sim.state;
   swing(sim);swing(sim);swing(sim);
   assert.ok(s.chase);
@@ -100,20 +100,34 @@ test("生命值耗尽时先原地倒下，全黑时才回木屋，淡出后可�
   assert.notDeepEqual(spot,[18,97]);
   sim.step(.05,{reset:true});
   assert.deepEqual([s.hp,s.defeat.black],[0,0],"保留可见的倒地过程，不能用重置跳过");
-  let fading=false;
-  for(let n=0;n<100&&s.defeat;n++){
+  let fading=false,sitting=false,descending=false;
+  for(let frame=2;frame<=68;frame++){
+    assert.ok(s.defeat,'站稳之前不能退出复活动画');
     const hp=s.hp;
     sim.step(.05,{forward:1,jump:true,strike:true,map:true,camera:true});
-    assert.deepEqual([s.x,s.y],s.hp===0?spot:[18,97]);
-    assert.ok(!s.mapOpen&&!s.swing&&!s.air&&s.thirdPerson);
-    if(hp===0&&s.hp===100)assert.equal(s.defeat.black,1);
+    assert.ok(!s.mapOpen&&!s.swing&&s.thirdPerson);
+    if(frame===23)assert.deepEqual([s.hp,s.defeat.black],[0,0],'倒地和 Out 盖章保持可见');
+    if(frame===29)assert.equal(s.defeat.black,1);
+    if(frame===36)assert.ok(s.defeat.black===0&&s.y<92&&s.yaw===0,'能看清豆豆躺在枕头上');
+    if(frame===66)assert.ok(s.defeat&&s.air===0,'落地后保留站稳的时间');
+    if(!s.hp)assert.deepEqual([s.x,s.y],spot);
+    if(hp===0&&s.hp===100){
+      assert.equal(s.defeat.black,1);
+      assert.ok(s.x>14.5&&s.x<15.5&&s.y<92&&Math.abs(s.air-.757)<1e-6);
+    }
     if(s.hp===100&&s.defeat?.black>0&&s.defeat.black<1)fading=true;
+    if(s.hp&&s.onRock&&s.yaw>1.2&&s.y>92)sitting=true;
+    if(s.hp&&s.y>92.8&&s.air>0&&s.air<.6)descending=true;
   }
-  assert.ok(fading);
-  assert.deepEqual([s.hp,s.defeat],[100,null]);
+  assert.ok(fading&&sitting&&descending);
+  assert.deepEqual([s.hp,s.defeat,s.air,s.onRock,s.onBed],[100,null,0,false,false]);
+  assert.ok(sim.canWalk(s.x,s.y)&&s.y>92.8&&s.y<94&&s.x<17);
   assert.ok(!s.chase&&!s.alerted&&s.bears.every(b=>b.visible&&!b.chasing&&!b.rush&&!b.windup));
+  const landing=s.x;
   sim.step(.05,{forward:1});
-  assert.ok(s.x>18);
+  assert.ok(s.x>landing);
+  for(let i=0;i<33;i++)sim.step(.05,{forward:1,run:true});
+  assert.ok(s.x>27,"从床边向前就能出门");
 });
 test("扛木滑行读图时被重扑淘汰，收图下板，木头留在林中，装备和金币保留",()=>{
   const sim=clearing(),s=sim.state;
@@ -132,7 +146,8 @@ test("扛木滑行读图时被重扑淘汰，收图下板，木头留在林中�
   assert.ok(s.defeat&&s.thirdPerson&&!s.mapOpen&&!s.skating&&!s.carrying);
   assert.deepEqual(s.drops,[log]);
   wait(sim,5);
-  assert.deepEqual([s.x,s.y,s.coins,s.axe],[18,97,50,7]);
+  assert.ok(s.x>15&&s.x<17&&s.y>92.8&&s.y<94);
+  assert.deepEqual([s.coins,s.axe],[50,7]);
   assert.ok(s.drops.includes(log)&&Math.hypot(log.x-80,log.y-70)<5&&s.trees[0].cut);
 });
 function closePursuit({air=0,dodge=0}={}){

@@ -43,6 +43,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   let myColor = 0xffde34;
   let logSeq = 1;
   let spendSeq = 1;
+  let pendingPurchase = null;
   let stateTimer = 0, suspended = false;
   let worldTimer = 0;
   let clientHitCooldown = 0;
@@ -260,7 +261,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       air: +((s.air || 0).toFixed(3)),
       vertical: +s.vertical.toFixed(3),
       speed, hp: s.hp, paused: suspended || !!s.mapPaused,
-      defeat: s.defeat && !s.hp ? { id: s.defeat.id, elapsed: s.defeat.elapsed } : null,
+      defeat: s.defeat && !s.hp ? { id: s.defeat.id, elapsed: s.defeat.elapsed, returning:s.defeat.returning }
+        : s.defeat?.wake!=null ? { wake:s.defeat.wake } : null,
       rescue: s.rescue,
       jumpVelocity: s.jumpVelocity, onBed: !!s.onBed, onRock: !!s.onRock,
       trick: s.trick ? { id: s.trick.id } : null,
@@ -360,6 +362,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     if (!(data.hit > 0) || data.targetId !== playerId) pendingHits.delete(i);
     else if (!prev?.hit || prev.targetId !== playerId) pendingHits.add(i);
     data.flight ??= null;
+    data.followUp ??= null;
     data.heartDamage = Math.max(0, Math.min(5, data.heartDamage | 0));
     data.heartStage = Math.max(0, Math.min(3, data.heartStage | 0));
     data.heartTime = Math.max(0, Math.min(1.1, Number(data.heartTime) || 0));
@@ -389,6 +392,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       for (const log of allLocalLogs()) if (log.inFlight) physics.setLogPose(log, {}, false);
     }
     connected = false;
+    pendingPurchase = null;
     clientHitCooldown = 0;
     pendingHits.clear();
     attached.clear();
@@ -834,6 +838,11 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       }
       case 'spend_result': {
         if (typeof msg.coins === 'number') s.coins = msg.coins;
+        if (pendingPurchase && pendingPurchase.reqId === msg.reqId) {
+          const { equip } = pendingPurchase;
+          pendingPurchase = null;
+          if (msg.ok) equip();
+        }
         if (!msg.ok) sim.say('团队金币不足', 1.8);
         emitChange();
         break;
@@ -931,11 +940,14 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         reason: `交货 ${logs.length} 根`,
       });
     },
-    onSpend(cost, itemName) {
+    get purchasePending() { return !!pendingPurchase; },
+    onSpend(cost, itemName, equip) {
+      const reqId = spendSeq++;
+      if (equip) pendingPurchase = { reqId, equip };
       send({
         type: 'coins_spend',
         cost,
-        reqId: spendSeq++,
+        reqId,
         itemName,
       });
     },
@@ -1001,6 +1013,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
           target.denimTime = Math.max(0, target.denimTime - dt);
           b.denimDuration = target.denimDuration;
           b.denimYaw = target.denimYaw;
+          if (target.followUp && (target.followUp.denimTime -= dt) <= 0) target.followUp = null;
+          b.followUp = target.followUp;
           b.flight = target.flight || null;
           b.launchHeight = lerp(b.launchHeight || 0, target.launchHeight || 0, alpha);
           b.gasFlee = target.gasFlee;

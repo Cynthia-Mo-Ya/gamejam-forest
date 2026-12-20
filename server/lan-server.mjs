@@ -818,7 +818,7 @@ function printLobby(port, lanIps, httpsUrls, tls, running = false) {
   for (const ip of lanIps) console.log(`   局域网兼容入口（WebGL 2）：http://${ip}:${port}/`);
   if (!tls && !httpsUrls.length) console.log('   如需局域网 WebGPU，请停止服务后运行 npm run https。');
   if (!lanIps.length) console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
-  console.log('   打开首页，选择「单人游戏」或「多人游戏」。\n');
+  console.log('   打开首页，选择「孤腚伐木」单人游玩，或「群腚伐木」联机。\n');
 }
 
 async function main() {

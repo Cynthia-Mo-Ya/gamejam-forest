@@ -418,14 +418,13 @@ test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
   assert.deepEqual(ones.filter(a=>a[0].startsWith('bearRoar_')).map(a=>a[0]),['bearRoar_'+b.kind]);
 });
 
-test('空手 1 可试招，原皮和三款裤子分开出声，扛木时不会误触',()=>{
+test('空手和扛木都能试招，原皮和三款裤子各自出声',()=>{
   const samples=new Set();
-  for(const [jeans,skill] of [[0,1],[2,2],[3,3],[4,4]]){
+  for(const carrying of [null,{basePrice:10}])for(const [jeans,skill] of [[0,1],[2,2],[3,3],[4,4]]){
     const {sim,s,ones}=probe();
-    s.jeans=jeans;
-    s.carrying={basePrice:10};sim.step(.04,{attack:true});
-    assert.ok(!s.repelTime&&!ones.some(([key])=>key.startsWith('repel')));
-    sim.step(.04,{wood:true});sim.step(.04,{attack:true});
+    Object.assign(s,{jeans,carrying});
+    sim.step(.04,{attack:true});
+    for(let i=0;i<5;i++)sim.step(.04);
     assert.ok(s.repelTime>0&&ones.some(([key])=>key==='repel'+skill));
     samples.add(clips['repel'+skill]);
   }

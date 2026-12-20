@@ -5,7 +5,7 @@ import {logPhysics} from './log-physics.js';
 import {throwDelay,throwSpec} from './log-throw.js';
 import {createPetWork} from './pet-work.js';
 import {stock,lookAtStock,verb,transact} from './market.js';
-import {jeans,repelMode,repelRange} from './jeans.js';
+import {moves,moveLevel,repelMode,repelRange} from './jeans.js';
 import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from './denim-action.js';
 import {passBridge,nearLift,liftPrompt,boardLift,rideStep,stepTreeBridge} from './commute.js';
 import {deliveryRun,chasingPlayer} from './delivery.js';
@@ -22,7 +22,7 @@ import {rooms,smooth,waterDepth,surface as groundAt} from './travel.js';
 import { freight } from "./routes.js";
 import {glove,snapTrees} from "./snap.js";
 import { createPursuit } from "./pursuit.js";
-import {startDefeat,stepDefeat,defeatTime,landTime} from './defeat.js';
+import {startDefeat,stepDefeat,defeatTime,landTime,leaveRescue,bedside} from './defeat.js';
 import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from './rescue.js';
 import {logPrice,createTable,newTable,canStakeAll,lockedStake} from './casino.js';
 import { vehicleHandling } from "../scene/logic/timber.mjs";
@@ -52,7 +52,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
   const state = {
     dayTime:0,
-    rideHome:null, ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
+    rideHome:null, hasRiddenLift:false,
+    ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
     x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: maxHp, defeat:null,
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
@@ -139,11 +140,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(net&&near(state,home,.01)&&!state.driving&&!state.skating)placeAtHome();
     state.rescue=state.rescueTarget=null;
     state.rescueTargets.length=0;
-    if(!net&&state.defeat?.multiplayer&&!state.hp){
-      // A disconnected player can no longer receive a rescue.
-      state.defeat.multiplayer=false;
-      state.defeat.elapsed=Math.min(state.defeat.elapsed,.8);
-    }
+    if(!net&&state.defeat?.multiplayer&&!state.hp)leaveRescue(state.defeat);
     if(net&&!state.skating)parkBoard();
   }
 
@@ -195,7 +192,11 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     physics.release();
     if(dropped)net?.onLogDrop?.(dropped);
     Object.assign(state,home,{hp:maxHp,regenWait:null,dodgeReady:0,denimReady:0});
-    placeAtHome();
+    const bed=state.defeat&&bedside(layout,canStand,state.playerSlot);
+    if(bed){
+      state.defeat.bed=bed;
+      Object.assign(state,{x:bed.x,y:bed.y,yaw:bed.yaw});
+    }else placeAtHome();
     views.walk=!!state.skateboard;views.drive=true;views.shop=false;state.thirdPerson=views.walk;
     say(why);
     updateTarget();
@@ -305,7 +306,10 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   function applyHit(tree,hit,petDamage){
     if(!canFell(tree))return;
-    if(!petDamage)state.swingTree=tree.index;
+    if(!petDamage){
+      state.swingTree=tree.index;
+      petWork.struck(tree);
+    }
     const next=nextHit(state,tree,petDamage),damage=next.hits-tree.hits;
     // Only local contact starts the meter. A helper's stroke must not
     // make it flicker off while the player is still chopping.
@@ -341,7 +345,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     }
     if(tree.hits<tree.wood.hp){
       net?.onHostTreeState?.(tree,mark,null);
-      if(!warning&&!petDamage)treeHealth(tree,true);
+      if(!warning)treeHealth(tree,!petDamage);
       return;
     }
     const log=physics.fell(tree,{netId:net?.nextLogId?.()});
@@ -736,7 +740,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   function revive(peer,id){
     const d=state.defeat;
     const r=peer.target.rescue;
-    if(!d?.multiplayer||d.id!==id||defeatTime(d)>=rescueWindow||
+    if(!d?.multiplayer||d.returning||d.id!==id||defeatTime(d)>=rescueWindow||
        !r||r.targetId!==net.playerId||r.defeatId!==id||r.elapsed<rescueDuration||
        !canRescue(peer.target,state)||!clearReach(peer.target,3.1))return false;
     Object.assign(state,{defeat:null,hp:maxHp,regenWait:null,invulnerable:3,playerGuard:3,
@@ -764,12 +768,12 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   const attack = request => {
     if(state.driving||state.denimReady>0||state.trick||state.repelTime>0)return;
-    if(state.carrying){say("先放下木头，再用招式",1);return}
-    // The single touch button uses the equipped garment. Keyboard slots are independent.
+    // Keyboard and touch both select a move. An unnumbered attack still
+    // uses the worn pair for callers that request the default action.
     const mode=request===true?repelMode(state.jeans):request;
     if(!Number.isInteger(mode)||!duration[mode])return;
-    if(mode!==1&&mode!==state.jeans&&!state.owned.I.includes(mode)){
-      say('先买「'+jeans[mode-2][0]+'」解锁这招',1.6);cue('deny');return;
+    if(mode>moveLevel(state)){
+      say('去牛仔裤店升到「'+moves[mode].garment+'」解锁这招',1.6);cue('deny');return;
     }
     const targets=bears.filter(b=>withinReach(b,mode))
       .sort((a,b)=>Number(a.resist>0)-Number(b.resist>0)||d2(a,state)-d2(b,state));
@@ -913,9 +917,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     const offer=lookAtStock(state,shop,state.offers);
     if(offer&&state.repelTime>0)return;
     if(offer){
-      const beforeCoins=state.coins;
-      transact(state,offer,say,cue,canDrive);
-      if(state.coins<beforeCoins)net?.onSpend?.(beforeCoins-state.coins,offer.name);
+      if(net?.purchasePending)return say('正在结账，请稍候');
+      transact(state,offer,say,cue,canDrive,net?.onSpend);
     }
     else say(shop?"走近商品看价格":"在收木场圆台交货，购物请走进店内");
   }
@@ -1051,10 +1054,11 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       const display=nearDisplay();
       if(display)return display.id===3?"对准后座按空格跳上去，向侧架放木":"朝车斗按空格跳上去";
     }
+    const route=s.hasRiddenLift?"":"沿地面虚线";
     if(s.target?.scissors&&!s.chase){
       if(shop)return s.offer?"":"剪刀在后墙最左边，走近对准它";
       if(s.driving&&near(s,nodes.L,12))return "停稳后按 F 下车，进工具铺买剪刀";
-      return "沿地面虚线去工具铺 · 剪刀 "+scissors.price+" 金币";
+      return route+"去工具铺 · 剪刀 "+scissors.price+" 金币";
     }
     if(shop&&!s.onBed)return s.offer?"":"走近商品看价格";
     if(s.carrying){
@@ -1062,9 +1066,9 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       if(s.truck?.ride===3&&atTruck(3.4))return "对准后座按空格跳上去，向侧架放木";
       if(s.truck&&atRear(s,s.truck,s.truck.ride))return "朝车斗按空格跳上去";
       if(s.boardAction==="上板")return "F 上板 · 右键放下 · 长按抛木";
-      if(!s.skating)return s.target?.board?"沿虚线找滑板 · 右键放下 · 长按抛木":"沿虚线去收木场 · 右键放下 · 长按抛木";
+      if(!s.skating)return (s.hasRiddenLift?"":"沿虚线")+(s.target?.board?"找滑板":"去收木场")+" · 右键放下 · 长按抛木";
       if(s.x>=nodes.Q?.x&&s.x<nodes.M?.x)return "北走石桥 · 中路沿倒树过河";
-      return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":"沿地面虚线滑到红顶棚";
+      return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":route+"滑到红顶棚";
     }
     if(!s.chase&&s.truck?.tailgate>0&&!s.onBed&&!s.driving&&!s.woodAction&&!s.cargo.length)
       return "朝车斗按空格跳上去 · F 驾驶";
@@ -1079,7 +1083,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
         return s.treeBridge.phase==='open'?"沿树干中心直行":"等树倒稳，沿树干过河";
       if(s.cargo.length&&s.x<east&&!s.crossed)return "北石桥护货 · 中路倒树过河";
       if(!s.trips&&s.cargo.length)return "沿上山路牌找红顶木棚";
-      if(s.cargo.length)return "跟着地面虚线去收木场";
+      if(s.cargo.length)return route+"去收木场";
       if(safe&&Math.abs(s.truck.speed)<.4)return "F 下车";
       if(safe&&s.trips&&near(s,nodes.T,20))return "沿商铺上山，尽头坐缆车";
       return "";
@@ -1236,15 +1240,18 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(!net)state.dayTime+=dt;
     state.throwTime=Math.max(0,state.throwTime-dt);
     if(state.defeat){
-      stepDefeat(state,dt,physics,cue,homeReset);
+      const fall=state.defeat;
+      const helper=fall.multiplayer&&!state.hp&&!fall.returning&&rescuerFor(net.playerId,fall.id);
+      stepDefeat(state,dt,physics,cue,homeReset,controls.returnHome&&!helper);
       const d=state.defeat;
       if(d?.multiplayer&&!state.hp&&d.elapsed>=landTime){
         if(net.isClient)net.tickClientBears?.(dt);
         else{pursuit.tick(dt);pursuit.status()}
         const previous=d.rescuer;
-        d.rescuer=rescuerFor(net.playerId,d.id)?.current.rescue;
+        d.rescuer=helper?.current?.rescue;
         if((previous?.elapsed??0)<rescueImpact&&d.rescuer?.elapsed>=rescueImpact)cue('compress');
       }
+      if(!d)separatePlayers();
       return state;
     }
     if(state.rideHome){
@@ -1623,8 +1630,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     toastTime-=dt;
     if(toastTime<=0)state.toast="";
     if(!state.toast)state.learnedMove=0;
-    const promptMode=controls.touch?repelMode(state.jeans):1;
-    state.repelPrompt=state.chase&&!state.driving&&!state.passenger&&!state.carrying&&!state.denimReady&&!state.repelTime&&
+    const promptMode=controls.touch?moveLevel(state):1;
+    state.repelPrompt=state.chase&&!state.driving&&!state.passenger&&!state.denimReady&&!state.repelTime&&
       !state.trick&&!state.dodge&&state.snapTime<=glove.duration-glove.contact&&
       bears.some(b=>chasingPlayer(b,state)&&!(b.resist>0)&&withinReach(b,promptMode));
     updateTarget();

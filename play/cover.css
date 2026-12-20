@@ -1,0 +1,332 @@
+/* The live sign is part of the valley. Its projected hit areas remain
+   ordinary accessible buttons. */
+.rg-load{
+  z-index:30;overflow:hidden;isolation:isolate;pointer-events:auto;
+  color:#fff9eb;text-shadow:none;user-select:none;
+  -webkit-user-select:none;-webkit-tap-highlight-color:transparent
+}
+.rg-load:is(.ready,.is-revealing)::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 56%,transparent 41%,#282c450c 71%,#0c212649 104%)
+}
+.rg-load img,.rg-load svg{pointer-events:none;-webkit-user-drag:none}
+.rg-load:not(.ready) .rg-sign,
+.rg-load:not(.ready,.is-revealing) :is(.rg-title,.rg-options){display:none}
+.rg-title{
+  position:absolute;left:50%;top:max(3.6%,env(safe-area-inset-top));
+  width:min(88vw,72dvh);transform:translateX(-50%);pointer-events:none;margin:0;
+  transition:opacity .22s .14s ease-out
+}
+.rg-title::before{
+  content:"";position:absolute;z-index:-1;inset:-68% -49% -39%;
+  background:radial-gradient(ellipse closest-side at 52% 55%,#0e253c9e 0%,#112c4480 38%,#122d3e42 65%,transparent 100%)
+}
+.rg-title svg{
+  display:block;width:100%;overflow:visible;
+  filter:drop-shadow(0 2px 5px #1019238c)
+}
+.rg-load.is-closer .rg-title{opacity:0;transition-delay:0s}
+.rg-sign{position:absolute;inset:0;pointer-events:none}
+.rg-sign button{
+  position:absolute;background:transparent;appearance:none;cursor:pointer;
+  padding:0;margin:0;border:0;pointer-events:auto;touch-action:manipulation;
+  left:var(--x);top:var(--y);width:var(--w);height:var(--h);overflow:visible
+}
+.rg-sign button:disabled{pointer-events:none;opacity:1}
+.rg-sign :is(.rg-line,.rg-bean-hit){display:none}
+.is-closer .rg-sign button{
+  left:var(--label-x);top:var(--label-y);width:var(--label-w);height:auto;aspect-ratio:117/42
+}
+.is-closer .rg-bean-hit{display:block;position:fixed;left:0;top:0;touch-action:manipulation}
+.is-closer .rg-line{
+  display:block;width:100%;height:auto;pointer-events:none;
+  filter:drop-shadow(0 .55dvh .6dvh #311c1555);
+  transform-origin:2% 72%;rotate:-2.5deg;transition:transform .16s ease-out,filter .16s
+}
+.rg-multi .rg-line{rotate:1.8deg}
+.is-closer .rg-sign button:is(:hover,:focus-visible) .rg-line{
+  transform:scale(1.06);filter:brightness(1.06) drop-shadow(0 .68dvh .65dvh #35170d78)
+}
+.is-closer .rg-sign button:active .rg-line{transform:scale(.96);transition-duration:.06s}
+.rg-plank{
+  position:absolute;cursor:pointer;background:transparent;border:0;padding:0;
+  touch-action:manipulation;appearance:none
+}
+.rg-sign button:focus-visible,.rg-plank:focus-visible{outline:3px solid #fff7c1;outline-offset:-3px;border-radius:10px}
+.rg-load :is(.rg-options,.rg-back){
+  position:absolute;bottom:calc(env(safe-area-inset-bottom) + clamp(5px,2.8dvh,28px));
+  width:clamp(44px,7.4dvh,64px);aspect-ratio:1;padding:7px;cursor:pointer;
+  appearance:none;border:0;background:none;color:#fffdf1;touch-action:manipulation;
+  filter:drop-shadow(1px 3px 0 #231808) drop-shadow(0 1px 5px #24150c85)
+}
+.rg-options{right:calc(env(safe-area-inset-right) + clamp(5px,1.8vw,34px))}
+.rg-load .rg-back{
+  left:calc(env(safe-area-inset-left) + clamp(5px,1.8vw,34px));
+  top:calc(env(safe-area-inset-top) + clamp(5px,2.8dvh,28px));bottom:auto
+}
+.rg-load :is(.rg-options,.rg-back) svg{display:block;width:100%;height:100%}
+.rg-options svg{filter:invert(1)}
+.rg-load :is(.rg-options,.rg-back):focus-visible{outline:2px solid #ffe9a3;border-radius:50%}
+.rg-load :is(.rg-options,.rg-back):active{scale:.9}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  .rg-options svg,.rg-back svg{transition:transform .23s ease-out}
+  .rg-options:hover svg{transform:rotate(25deg)}
+  .rg-back:hover svg{transform:translateX(-4px)}
+}
+.rg-loading-note{
+  position:absolute;bottom:max(3dvh,env(safe-area-inset-bottom));left:50%;
+  transform:translateX(-50%);text-shadow:0 1px 3px #132619,0 0 12px #132619;
+  text-align:center;width:max-content;max-width:86%;font-size:14px;font-weight:700
+}
+.rg-loadcopy{margin:0}
+.rg-load.ready :is(.rg-loader,.rg-loadcopy:empty){display:none}
+.rg-load:not(.ready) .rg-loading-note{
+  inset:0;z-index:1;transform:none;color:#5c310c;background:#fbe8c8;
+  width:auto;max-width:none;text-shadow:none;display:flex;flex-direction:column;
+  align-items:center;justify-content:center
+}
+.is-revealing .rg-loading-note{animation:cover-fade .78s cubic-bezier(.42,0,.25,1) both}
+.is-revealing .rg-loader{animation:cover-fade .26s ease-out both}
+.is-revealing .rg-loader [class^=ld-]{animation-play-state:paused}
+@keyframes cover-fade{from{opacity:1}to{opacity:0}}
+.rg-load:not(.ready):not(.is-file-hint) .rg-loadcopy{
+  position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap
+}
+.rg-load.is-file-hint .rg-loading-note{line-height:1.7;font-size:clamp(14px,4vw,16px)}
+.rg-load.is-file-hint .rg-loader{margin-bottom:2dvh;width:min(86vw,48dvh)}
+.rg-loading-note a{display:block;color:#965128;padding-top:10px}
+
+/* 420 × 340, centred on the same baseline as the 1440 × 1080 drawing.
+   Keep a single clock, including while the game scripts are downloading. */
+.rg-loader{width:min(96vw,clamp(238px,38.889dvh,560px))}
+.rg-loader svg{display:block;width:100%;overflow:visible}
+.rg-loader svg [class^=ld-]{
+  animation-duration:4.2s;animation-timing-function:ease-in-out;animation-iteration-count:infinite
+}
+.ld-bean{animation-name:ldTravel}
+.ld-body{animation-name:ldLean}
+.ld-eyes{animation-name:ldBlink}
+.ld-left{animation-name:ldLeft}
+.ld-right{animation-name:ldRight}
+.ld-knee{animation-name:ldKnee;transform-origin:2px 27px}
+.ld-hand{animation-name:ldReach}
+.ld-far{animation-name:ldSupport}
+.ld-saw{animation-name:ldSaw}
+.ld-chips{animation-name:ldChips}
+.ld-stump{animation-name:ldStump}
+.ld-cut{animation-name:ldCut;transform-origin:0 -111px}
+.ld-log{animation-name:ldTimber}
+.ld-end{animation-name:ldCut;transform-origin:0 -90px}
+.ld-crown{animation-name:ldPine;transform-origin:0 -94px}
+.ld-stride{animation-name:ldStride}
+.ld-trail{animation-name:ldTrail}
+.ld-stall{animation-name:ldMarket}
+.ld-coin{animation-name:ldCoin}
+.ld-spark{animation-name:ldSpark}
+
+@keyframes ldTravel{
+  0%,24%,98%,100%{transform:translate(-91px,-55px)}
+  28%{transform:translate(-80px,-62px)}
+  34%,43%,67%{transform:translate(-64px,-55px)}
+  37%{transform:translate(-64px,-38px)}
+  70%{transform:translate(-61px,-60px)}
+  74%,90%{transform:translate(-48px,-55px)}
+  94%{transform:translate(-68px,-72px)}
+}
+@keyframes ldLean{
+  0%,24%,32%,75%,90%,100%{transform:rotate(0) scaleY(1)}
+  3.5%,10.5%,17.5%{transform:rotate(-6deg) scaleY(1.02)}
+  7%,14%,21%{transform:rotate(6deg) scaleY(.98)}
+  37%{transform:rotate(29deg) scaleY(.78)}
+  41%{transform:rotate(16deg) scaleY(.95)}
+  44%{transform:rotate(8deg) scaleY(1.04)}
+  47%,65%{transform:rotate(17deg) scaleY(1)}
+  67%{transform:rotate(18deg) scaleY(.96)}
+  71%{transform:rotate(23deg)}
+  82%{transform:rotate(-6deg)}
+  94%{transform:rotate(-14deg)}
+  97%{transform:scaleY(.88)}
+}
+@keyframes ldBlink{
+  0%,12%,15%,35%,39%,68%,71%,89%,93%,100%{transform:scaleY(1)}
+  13.5%,37%,69.5%,91%{transform:scaleY(.06)}
+}
+/* The shins fold back at the knees as the hips drop to pick up the log.
+   During each passing step the planted leg absorbs the stride's 3px rise. */
+@keyframes ldLeft{
+  0%,24%,34%,43%,47%,57%,67%,74%,90%,98%,100%{transform:translateX(-11px) skewX(-7deg)}
+  28%,70%{transform:translateX(-11px) skewX(-20deg) scaleY(.93)}
+  37%{transform:translateX(-7px) skewX(23deg) scaleY(.69)}
+  49.5%,59.5%{transform:translateX(-8px) skewX(33deg) scaleY(.8)}
+  52%,62%{transform:translateX(-5px) skewX(26deg)}
+  54.5%,64.5%{transform:translateX(-8px) skewX(10deg) scaleY(1.055)}
+  94%{transform:translateX(-11px) skewX(-25deg) scaleY(.83)}
+}
+@keyframes ldRight{
+  0%,24%,34%,43%,47%,57%,67%,74%,90%,98%,100%{transform:translateX(11px) skewX(12deg)}
+  28%,70%{transform:translateX(11px) skewX(24deg) scaleY(.95)}
+  37%{transform:translateX(11px) skewX(44deg) scaleY(.69)}
+  49.5%,59.5%{transform:translateX(8px) skewX(0) scaleY(1.055)}
+  52%,62%{transform:translateX(5px) skewX(-22deg)}
+  54.5%,64.5%{transform:translateX(8px) skewX(18deg) scaleY(.8)}
+  94%{transform:translateX(11px) skewX(33deg) scaleY(.83)}
+}
+.ld-left .ld-knee{--swing-left:-47deg}
+.ld-right .ld-knee{--swing-right:-47deg}
+@keyframes ldKnee{
+  0%,34%,43%,47%,52%,57%,62%,67%,100%{transform:skewX(0)}
+  37%{transform:skewX(-43deg)}
+  49.5%,59.5%{transform:skewX(var(--swing-left,0deg))}
+  54.5%,64.5%{transform:skewX(var(--swing-right,0deg))}
+}
+
+/* Three short strokes. The saw sits in the moving hand, then retracts
+   as the same arm reaches for the freshly cut end. */
+@keyframes ldReach{
+  0%,98%,100%{transform:translate(12px,-33px) rotate(-18deg)}
+  3.5%,10.5%,17.5%{transform:translate(1px,-32px) rotate(-18deg)}
+  7%,14%,21%{transform:translate(20px,-34px) rotate(-18deg)}
+  24%{transform:translate(3px,-32px) rotate(-16deg)}
+  29%{transform:translate(14px,-33px) rotate(15deg)}
+  37%{transform:translate(12px,-18px) rotate(28deg) scaleX(1.38)}
+  41%{transform:translate(12px,-25px) rotate(-3deg) scaleX(1.31);animation-timing-function:linear}
+  44%{transform:translate(9px,-30px) rotate(-20deg) scaleX(1.29)}
+  47%,67%{transform:translate(9px,-24px) rotate(-8deg) scaleX(1.21)}
+  70%{transform:translate(16px,-30px) rotate(-9deg) scaleX(1.3);animation-timing-function:linear}
+  72%{transform:translate(17px,-30px) rotate(-17deg) scaleX(1.5)}
+  76%{transform:translate(9px,-33px) rotate(16deg) scaleX(1.13)}
+  84%,90%{transform:translate(8px,-33px) rotate(-28.5deg) scaleX(1.18)}
+  94%{transform:translate(12px,-35px) rotate(18deg)}
+}
+/* The darker hand reaches around the far shoulder to the same end of
+   the log. The body hides its upper arm, leaving the raised wrist in view. */
+@keyframes ldSupport{
+  0%,33%,76%,100%{transform:translate(15px,-33px) rotate(0) scale(0,-1)}
+  37%{transform:translate(16px,-29px) rotate(25deg) scale(1.12,-1)}
+  41%{transform:translate(12px,-35px) rotate(-16deg) scale(1.1,-1);animation-timing-function:linear}
+  44%{transform:translate(10px,-39px) rotate(-29deg) scale(1.12,-1)}
+  47%,67%{transform:translate(10px,-33px) rotate(-19deg) scale(1.05,-1)}
+  70%{transform:translate(14px,-39px) rotate(-20deg) scale(1.14,-1);animation-timing-function:linear}
+  72%{transform:translate(16px,-38px) rotate(-26deg) scale(1.3,-1)}
+}
+@keyframes ldSaw{
+  0%,24%,100%{transform:scale(1)}
+  28%,95%{transform:scale(0)}
+}
+@keyframes ldChips{
+  0%,5%,12%,19%,100%{transform:translate(52px,-101px) scale(0)}
+  7%,14%,21%{transform:translate(33px,-94px) scale(.8)}
+  11%,18%,26%{transform:translate(9px,-61px) scale(0)}
+}
+
+/* The trunk rolls behind the head and settles diagonally on the shoulder.
+   It shares the bean's stride so the cut end stays between the palms. */
+@keyframes ldStump{
+  0%,23%,99%,100%{transform:translate(61px,0) scale(1)}
+  26%{transform:translate(53px,0) scale(1)}
+  30%{transform:translate(8px,0) scale(1);animation-timing-function:linear}
+  33%{transform:translate(-45px,0) scale(1);animation-timing-function:ease-out}
+  38%,47%{transform:translate(-139px,0) scale(1)}
+  54%{transform:translate(-198px,0) scale(0)}
+  91%{transform:translate(61px,0) scale(0)}
+  97%{transform:translate(61px,0) scale(1.03)}
+}
+@keyframes ldCut{
+  0%,23%,83%,100%{transform:scaleY(0)}
+  28%,77%{transform:scaleY(1)}
+}
+@keyframes ldTimber{
+  0%,5%,12%,19%,100%{transform:translate(61px,-111px) rotate(0)}
+  7%,14%{transform:translate(61px,-111px) rotate(1deg)}
+  22%{transform:translate(61px,-111px) rotate(-3deg)}
+  26%{transform:translate(57px,-108px) rotate(24deg)}
+  30%{transform:translate(32px,-80px) rotate(62deg);animation-timing-function:ease-in}
+  33%,36%,37%{transform:translate(-4px,-25px) rotate(90deg)}
+  34.5%{transform:translate(-4px,-32px) rotate(86deg)}
+  41%{transform:translate(-27px,-93px) rotate(95deg) scale(1,1.02);animation-timing-function:linear}
+  44%{transform:translate(-98px,-144px) rotate(104deg) scale(.96,1.32)}
+  47%,67%{transform:translate(-126px,-144px) rotate(111deg) scale(.94,1.56)}
+  70%{transform:translate(-88px,-136px) rotate(101deg) scale(.96,1.27);animation-timing-function:ease-in}
+  74%,77%{transform:translate(37px,-95px) rotate(90deg)}
+  81%{transform:translate(86px,-75px) rotate(90deg) scale(0)}
+  91%{transform:translate(61px,0) rotate(0) scale(0)}
+  97%{transform:translate(61px,-113px) rotate(0) scale(1.03)}
+}
+@keyframes ldPine{
+  0%,26%,100%{transform:scale(1)}
+  30%{transform:scale(.67)}
+  34%,82%{transform:scale(0)}
+  90%{transform:scale(1)}
+}
+@keyframes ldStride{
+  0%,47%,74%,100%{transform:translate(0)}
+  49.5%{transform:translate(3px,-3px)}
+  52%{transform:translate(6px,0)}
+  54.5%{transform:translate(9px,-3px)}
+  57%{transform:translate(12px,0)}
+  59.5%{transform:translate(15px,-3px)}
+  62%{transform:translate(18px,0)}
+  64.5%{transform:translate(21px,-3px)}
+  67%{transform:translate(24px,0)}
+}
+@keyframes ldTrail{
+  0%,45%,100%{transform:translate(160px,0) scale(0)}
+  51%{transform:translate(94px,0) scale(1)}
+  70%{transform:translate(-135px,0) scale(1)}
+  76%{transform:translate(-175px,0) scale(0)}
+}
+@keyframes ldMarket{
+  0%,53%,100%{transform:translate(199px,0) scale(0)}
+  67%{transform:translate(117px,0) scale(1)}
+  74%,90%{transform:translate(83px,0) scale(1)}
+  95%{transform:translate(172px,0) scale(0)}
+}
+@keyframes ldCoin{
+  0%,77%,100%{transform:translate(84px,-98px) scale(0)}
+  80.5%{transform:translate(56px,-188px) scale(.88,1);animation-timing-function:ease-in}
+  84%,90%{transform:translate(9px,-140px) scale(1)}
+  94%{transform:translate(-51px,-113px) scale(0)}
+}
+@keyframes ldSpark{
+  0%,84%,100%{transform:translate(9px,-140px) scale(0)}
+  87%{transform:translate(9px,-140px) scale(1)}
+  91%{transform:translate(1px,-144px) scale(0)}
+}
+.rg-sign button[hidden]{display:none}
+.rg-lan h2 canvas,.rg-offline h2 canvas{display:block;width:4.25em;height:auto;margin:auto}
+
+/* File-only builds explain how to reach the network game. */
+.rg-offline{
+  background:#fff3d2;color:#462913;padding:clamp(16px,4dvh,28px) clamp(20px,5vw,36px);
+  border:3px solid #472913;border-radius:26px 21px 28px 23px;
+  width:min(380px,90vw);max-height:92dvh;overflow:auto;pointer-events:auto;
+  box-shadow:0 5px #b87238,0 8px #442913,0 16px 32px #1d130e44;text-align:center
+}
+.rg-offline::backdrop{background:#1f211e73;backdrop-filter:blur(5px)}
+.rg-offline svg{width:min(105px,21dvh)}
+.rg-offline h2{font:700 clamp(21px,5dvh,29px) DoudouKuaile,sans-serif;margin:0}
+.rg-offline p{font:600 15px/1.65 var(--hud-font);margin:12px auto 16px}
+.rg-offline button{
+  color:#392616;border:2px solid currentColor;background:#ffae73;border-radius:16px 13px 15px 12px;
+  padding:9px 42px;box-shadow:0 3px currentColor;font:700 17px var(--hud-font);cursor:pointer
+}
+.rg-offline[data-mode=join] button{background:#97cfec}
+.rg-offline button:active{box-shadow:none;translate:0 3px}
+
+@media(orientation:portrait){
+  .rg-title{top:max(7%,env(safe-area-inset-top));width:min(95vw,66dvh)}
+  .is-closer .rg-line{transform-origin:96% 72%}
+  .is-closer .rg-multi .rg-line{transform-origin:96% 24%}
+}
+@media(max-aspect-ratio:2/3){
+  .rg-title{top:max(12%,env(safe-area-inset-top))}
+}
+@media(max-height:555px) and (orientation:landscape){
+  .rg-title{width:clamp(45dvh,calc(135dvh - 340px),65dvh);top:max(2%,env(safe-area-inset-top))}
+  .rg-options{right:calc(3px + env(safe-area-inset-right))}
+  .rg-back{left:calc(3px + env(safe-area-inset-left))}
+  .rg-loading-note{bottom:1dvh;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  .rg-load *{animation:none!important;transition:none!important}
+}

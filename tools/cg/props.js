@@ -61,41 +61,6 @@ function paw(c,x,y,r,fill){
   for(const [x,y] of [[-32,0],[-15,-23],[12,-24],[32,-2]])ellipse(c,x,y,9,12,fill);
   c.restore();
 }
-// This is a film insert on the original tacked, curled paper. Reuse its
-// printed edge, shadows, pin holes and folds, and match the order's picture.
-export function flyer(scene){
-  const poster=scene.getObjectByName('CabinRecruitPoster');
-  const map=poster.children.find(o=>o.material?.map).material.map;
-  const c=map.image.getContext('2d'),g=c.createLinearGradient(0,58,0,960);
-  g.addColorStop(0,'#ffedc3');g.addColorStop(.59,'#fff3d4');g.addColorStop(1,'#f9da9e');
-  const pine='#20483e',rust='#bb3c21',gold='#ffcc65';
-  c.save();c.fillStyle=g;c.fillRect(110,53,1220,939);
-  c.fillRect(73,164,1294,797);
-  for(let i=0;i<2;i++){
-    const x=i?1095:345;rect(c,x-181,118,362,6,3,pine);
-    ellipse(c,x,121,11,11,rust);
-  }
-  txt(c,'松果家具厂',720,120,62,pine,'center',800);
-  txt(c,'急招伐木工',720,313,214,pine);
-  c.save();c.translate(411,598);c.rotate(-.049);
-  rect(c,-275,-111,550,222,13,rust);
-  txt(c,'日 结',0,-55,55,'#ffe6b7');txt(c,'100 金币',0,41,108,vanilla);
-  c.restore();
-  txt(c,'工具自备',419,834,107,rust);
-  c.save();c.translate(710,366);c.scale(1.17,1.17);bed(c);c.restore();
-  txt(c,'兼送货上门',1029,879,65,pine);
-  for(let i=0;i<23000;i++){
-    c.fillStyle=i%2?'#a0511a24':'#fffce93b';
-    c.fillRect(81+(i*.61803398875%1)*1270,98+(i*.3713937%1)*876,(i%4)+1,1+i%2);
-  }
-  for(const x of [477,966]){
-    const fold=c.createLinearGradient(x-19,0,x+21,0);
-    for(const [p,color] of [[0,'#744d2600'],[.41,'#70431921'],[.48,'#fffadc36'],[1,'#fffdd800']])fold.addColorStop(p,color);
-    c.fillStyle=fold;c.fillRect(x-20,54,42,936);
-  }
-  c.restore();map.needsUpdate=true;
-}
-
 // Match the voice memo on the buyer's order to the transcript on the
 // worker's phone. The factory routes it without disclosing the worker.
 function memo(c,x,y,color){
@@ -111,7 +76,7 @@ function screen(mode,confirm){
   rect(c,235,14,130,25,16,'#121717');
   for(let i=0;i<4;i++)rect(c,42+10*i,32-4*i,7,6+4*i,3,vanilla);
   rect(c,506,18,46,22,5,vanilla);rect(c,509,21,40,16,4,pine);rect(c,512,24,27,10,1,vanilla);
-  txt(c,['松果家具厂','我的订单','配送留言','松果家具厂'][mode],300,86,52,vanilla);
+  txt(c,['豆豆家具厂','我的订单','配送留言','豆豆家具厂'][mode],300,86,52,vanilla);
   if(mode===2){
     rect(c,28,158,544,144,25,'#f6e1ba');
     c.save();c.translate(30,151);c.scale(.31,.31);bed(c);c.restore();

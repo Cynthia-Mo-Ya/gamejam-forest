@@ -1,8 +1,12 @@
 import {smooth} from './travel.js';
 import {rescueWindow} from './rescue.js';
+import {fixtures} from './cabin-layout.js';
 
 export const landTime=.50;
-const fadeAt=.88,homeAt=1.04,revealAt=1.20,endAt=1.52;
+const homeAt=1.45,fade=.26;
+// Seconds from the cut to the cabin. Allow time to sit up and balance
+// before pushing off, but keep the drop from the mattress short.
+export const wakeTiming={rise:.38,seated:1.22,push:1.38,land:1.77,ready:1.95};
 
 export function startDefeat(s,bear,stepAccess,obstructed,id){
   // Fall away from the hit. Near a trunk, use a free patch to either side.
@@ -16,7 +20,7 @@ export function startDefeat(s,bear,stepAccess,obstructed,id){
     x:s.x-2.7*Math.cos(s.yaw+a),y:s.y-2.7*Math.sin(s.yaw+a),
   }))??side*1.24;
   s.thirdPerson=true;
-  s.defeat={elapsed:0,black:0,id,multiplayer:!!id,started:performance.now()};
+  s.defeat={elapsed:0,black:0,id,multiplayer:!!id,started:performance.now(),homeAt:id?rescueWindow:homeAt};
 }
 
 // Rendering caps long frames for physics. Don't stretch a minute of waiting
@@ -25,13 +29,52 @@ export function defeatTime(d){
   return d.multiplayer?Math.max(d.elapsed,(performance.now()-d.started)/1000):d.elapsed;
 }
 
-export function stepDefeat(s,dt,physics,cue,home){
+// Losing the connection ends the wait. Keep the remaining fall and fade.
+export function leaveRescue(d){
+  d.multiplayer=false;
+  d.rescuer=null;
+  d.homeAt=homeAt;
+  d.elapsed=Math.min(d.elapsed,homeAt-fade);
+}
+
+// The headboard is on the west wall. Swing out over the south rail,
+// avoiding the nightstand at the head and the chest at the foot.
+export function bedside(layout,canStand,slot=0){
+  const cabin=layout.buildings_minxy_maxxy?.cabin;
+  if(!cabin)return;
+  const [west,north,east,south]=cabin,[dx,dy,width,,height]=fixtures.Bed;
+  const cx=(west+east)/2+dx,cy=(north+south)/2+dy;
+  const offsets=[.57,1.56,-.42];
+  for(let i=0;i<offsets.length;i++){
+    const x=cx+offsets[(slot+i)%offsets.length],y=cy+width/2+.79;
+    if(canStand(x,y))return {cx,cy,height:height+.012,x,y,yaw:Math.atan2(layout.nodes.H.y-y,east-x)};
+  }
+}
+
+function wake(s,d,t){
+  const {cx,cy,x,y,yaw,height}=d.bed;
+  const {rise,seated,push,land}=wakeTiming;
+  const ease=(from,to)=>smooth((t-from)/(to-from));
+  const sit=ease(rise,seated),turn=ease(rise+.10,seated-.05);
+  const hop=ease(push-.04,land-.03),faceDoor=ease(push+.03,land-.03);
+  const flight=Math.max(0,Math.min(1,(t-push)/(land-push)));
+  s.x=cx-.42+.52*sit+(x-cx-.10)*hop;
+  s.y=cy+.24+.83*sit+(y-cy-1.07)*hop;
+  s.yaw=1.38*turn+(yaw-1.38)*faceDoor;
+  s.onRock=t<push; // Cabin furniture uses the static surface, not the truck bed.
+  s.air=height*(1-flight*flight);
+  d.wake=t;
+}
+
+export function stepDefeat(s,dt,physics,cue,home,returnHome){
   const d=s.defeat,previous=d.elapsed;
+  if(returnHome&&d.multiplayer&&!s.hp&&!d.returning&&!d.rescuer&&previous>=landTime){
+    d.returning=true;
+    d.homeAt=Math.min(rescueWindow,previous+fade);
+  }
   d.elapsed+=dt;
   d.elapsed=defeatTime(d);
-  const t=d.elapsed-(d.multiplayer?rescueWindow-homeAt:0);
-  if(t<revealAt)d.black=smooth((t-fadeAt)/(homeAt-fadeAt));
-  else d.black=1-smooth((t-revealAt)/(endAt-revealAt));
+  const t=d.elapsed-d.homeAt;
   if(!s.hp){
     // In LAN games the patrol resumes as soon as the finishing swipe ends.
     if(!d.multiplayer||d.elapsed<landTime)for(const b of s.bears){
@@ -44,7 +87,21 @@ export function stepDefeat(s,dt,physics,cue,home){
     }
     physics.tick(dt);
     if(previous<landTime&&d.elapsed>=landTime)cue('caught');
-    if(t>=homeAt-1e-8)home(d.multiplayer?'等待救援超时，已回木屋复活':undefined);
+    d.black=smooth(1+t/fade);
+    if(t< -1e-8)return;
+    d.black=1;
+    d.rescuer=null;
+    home(d.multiplayer?(d.returning?'已回木屋复活':'等待救援超时，已回木屋复活'):undefined);
+    d.thirdPerson=s.thirdPerson;
+  }else d.black=1-smooth(t/fade);
+  if(d.bed){
+    s.thirdPerson=true;
+    const before=d.wake??0;
+    wake(s,d,Math.max(0,t));
+    if(before<wakeTiming.land&&t>=wakeTiming.land)cue('bedLanding');
   }
-  if(t>=endAt)s.defeat=null;
+  if(t>=(d.bed?wakeTiming.ready:fade)-1e-8){
+    s.thirdPerson=d.thirdPerson;
+    s.defeat=null;
+  }
 }

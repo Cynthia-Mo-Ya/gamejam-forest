@@ -40,7 +40,7 @@ export function snuggle({scene,bear,mobile,T}){
   const seam=Array.from({length:29},(_,i)=>{
     const x=(i-14)*.099;return V(x,height(x,-.43)+.085,-.418);
   });
-  piece(new T.TubeGeometry(new T.CatmullRomCurve3(seam),84,.105,16),mat(0xffdf9c),0,0,0);
+  const hem=piece(new T.TubeGeometry(new T.CatmullRomCurve3(seam),84,.105,16),mat(0xffdf9c),0,0,0);
   const base=[],part=name=>bear.getObjectByName(name);
   function save(o){base.push([o,o.quaternion.clone(),o.position.clone(),o.scale.clone()]);}
   const world=o=>o.getWorldPosition(V());
@@ -81,10 +81,58 @@ export function snuggle({scene,bear,mobile,T}){
     const p=t/3.3;
     lens([-25.45+.54*p,6.62+.098*p,-45.43-1.68*p],[-26,5.94+.024*p,-49.35],40-6*p,-.012+.022*p);
   }
+  // The game model's irises are painted. Attach the sleeping creases
+  // and wide-eyed double take directly to the head, in its local space.
+  const eyes=new T.Group();part('Head').add(eyes);
+  const closed=new T.Group(),wide=new T.Group();eyes.add(closed,wide);
+  const fur=mat(0x2e2927),ink=new T.MeshBasicMaterial({color:0x160e0a});
+  const white=new T.MeshBasicMaterial({color:0xffefc8});
+  const orb=new T.SphereGeometry(1,24,16);
+  function oval(parent,m,x,y,z,w,h,d){
+    const o=new T.Mesh(orb,m);parent.add(o);
+    o.position.set(x,y,z);o.scale.set(w,h,d);return o;
+  }
+  for(const side of [-1,1]){
+    oval(closed,fur,.151,.403,.161*side,.055,.032,.081).rotation.x=.29*side;
+    const line=new T.CatmullRomCurve3([V(.154,.438,.095*side),V(.126,.442,.155*side),V(.147,.413,.222*side)]);
+    closed.add(new T.Mesh(new T.TubeGeometry(line,16,.009,8),ink));
+    oval(wide,white,.152,.436,.161*side,.082,.052,.078);
+    oval(wide,ink,.151,.483,.161*side,.034,.013,.028);
+    oval(wide,white,.163,.495,.151*side,.009,.005,.009);
+  }
+  function startle(t,jump,jolt,thud){
+    save(bear);
+    room.visible=eyes.visible=true;
+    const open=T.MathUtils.smoothstep(t,18.54,18.609)*(1-T.MathUtils.smoothstep(t,19.02,19.18));
+    closed.visible=t<18.57;wide.visible=open>.23;
+    wide.scale.x=open*(1+.12*jolt);wide.position.x=.152*(1-wide.scale.x);
+    wide.scale.y=.95+.05*open;
+    backlight.intensity=0;
+    const stir=Math.max(0,1-((t-18.24)/.094)**2)**2;
+    const breath=.019*cos(4*t);
+    const up=.16*jump+.089*jolt+.055*stir-.061*thud;
+    save(blanket);save(hem);
+    blanket.position.y=hem.position.y=.097+up+breath+.018*sin(15*t)*jolt;
+    bear.position.set(-26,5.97+up+breath,-48.83+.06*jump);
+    bear.scale.setScalar(.77);bear.rotation.set(-2.29,0,0);
+    turn('Neck',1.08-.17*jump);
+    turn('Head',1.345-.18*jump-.19*jolt+.075*thud);
+    turn('Head',-.18*jump,V(0,1,0));
+    turn('Head',-.21+.24*jump+.095*stir,V(0,0,1));
+    turn('Jaw',.09+.27*jolt+.12*jump);
+    for(const side of [-1,1]){
+      const id=side>0?'L':'R';
+      const a='UpperArm_'+id,f='Forearm_'+id,p='FrontPaw_'+id;
+      const lift=.36*jolt+.15*jump+.04*stir+.08;
+      point(a,f,V(-26+.58*side,5.84+lift,-49.42));
+      point(f,p,V(-26+(.29+.18*jump)*side,5.86+lift,-49.12));
+      point(p,'FrontClaw_'+id,V(-26+(.17+.31*jump)*side,5.76+1.6*lift,-48.78));
+    }
+  }
   function restore(){
-    room.visible=mobile.g.visible=false;
+    room.visible=eyes.visible=mobile.g.visible=false;
     for(const [o,q,p,s] of base.reverse()){o.quaternion.copy(q);o.position.copy(p);o.scale.copy(s);}
     base.length=0;
   }
-  return {shoot,restore};
+  return {shoot,startle,restore};
 }

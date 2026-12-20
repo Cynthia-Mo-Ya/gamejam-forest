@@ -17,4 +17,7 @@ test -s .work/cg/mix46.wav
   -metadata title='一腚要发柴' .work/cg/output.mp4
 "$FFMPEG" -hide_banner -loglevel error -xerror -i .work/cg/output.mp4 -f null -
 mv .work/cg/output.mp4 "$target"
-ls -lh "$target"
+# Serve and package exactly the film that passed the full decode above.
+cp "$target" .work/cg/opening.mp4
+mv .work/cg/opening.mp4 assets/cinematics/opening.mp4
+ls -lh "$target" assets/cinematics/opening.mp4

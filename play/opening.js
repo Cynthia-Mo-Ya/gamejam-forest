@@ -1,5 +1,7 @@
+import {woodWipe} from './opening-wipe.js';
+
 // Run in the original button gesture so the film may play with sound on mobile.
-// No connection, game clock or face editor is started until this hands off.
+// Keep the face editor and gameplay clock stopped until the picture is covered.
 const holdMs = 900;
 
 export function playOpening(next) {
@@ -8,6 +10,7 @@ export function playOpening(next) {
   if (document.querySelector('.rg-opening')) return;
   const dialog = template.content.firstElementChild.cloneNode(true);
   const video = dialog.querySelector('video');
+  if (document.querySelector('.rg-menu-sound[aria-pressed=false]')) video.muted = true;
   let holding = null, holdTimer, stallTimer, finished = false;
   dialog.style.setProperty('--hold-time', holdMs + 'ms');
 
@@ -17,20 +20,26 @@ export function playOpening(next) {
     dialog.classList.remove('is-holding');
   }
   function hold(id) {
-    if (holding !== null || document.hidden) return;
+    if (finished || holding !== null || document.hidden) return;
     holding = id;
     dialog.classList.add('is-holding');
-    holdTimer = setTimeout(finish, holdMs);
+    holdTimer = setTimeout(() => finish('skip'), holdMs);
   }
-  function finish() {
+  function finish(reason) {
     if (finished) return;
     finished = true;
     cancelHold();
     clearTimeout(stallTimer);
     window.removeEventListener('blur', cancelHold);
     document.removeEventListener('visibilitychange', visibility);
-    video.onwaiting = video.onplaying = video.onerror = video.onended = null;
+    video.onwaiting = video.onplaying = video.ontimeupdate = video.onerror = video.onended = null;
     video.pause();
+    dialog.classList.add('is-leaving');
+    if (reason && video.readyState >= video.HAVE_CURRENT_DATA) {
+      woodWipe(dialog, handoff, reason === 'skip');
+    } else handoff();
+  }
+  function handoff() {
     video.removeAttribute('src');
     video.load();
     dialog.close();
@@ -40,7 +49,7 @@ export function playOpening(next) {
 
   // A short press, interrupted gesture or focus change never counts as a skip.
   dialog.onpointerdown = event => {
-    if (event.button !== 0 || !event.isPrimary || holding !== null) return;
+    if (finished || event.button !== 0 || !event.isPrimary || holding !== null) return;
     event.preventDefault();
     dialog.setPointerCapture(event.pointerId);
     hold(event.pointerId);
@@ -64,6 +73,20 @@ export function playOpening(next) {
     clearTimeout(stallTimer);
     if (!document.hidden) stallTimer = setTimeout(finish, 12000);
   }
+  // Chrome can report "playing" with buffered frames while its audio clock
+  // stays frozen. Watch actual media time and mute just this clip if needed.
+  function watchPlayback() {
+    clearTimeout(stallTimer);
+    if (document.hidden || finished) return;
+    const at = video.currentTime;
+    dialog.classList.toggle('is-title', video.duration - at <= 2.5);
+    stallTimer = setTimeout(() => {
+      if (document.hidden || finished) return;
+      if (video.currentTime > at) return watchPlayback();
+      if (!video.muted && video.readyState >= video.HAVE_FUTURE_DATA) video.muted = true;
+      waiting();
+    }, 2000);
+  }
   function play() {
     waiting();
     video.play().catch(error => {
@@ -82,9 +105,10 @@ export function playOpening(next) {
     } else play();
   }
   document.addEventListener('visibilitychange', visibility);
-  video.onended = video.onerror = finish;
+  video.onended = () => finish('ended');
+  video.onerror = () => finish();
   video.onwaiting = waiting;
-  video.onplaying = () => clearTimeout(stallTimer);
+  video.onplaying = video.ontimeupdate = watchPlayback;
   document.body.append(dialog);
   dialog.showModal();
   play();

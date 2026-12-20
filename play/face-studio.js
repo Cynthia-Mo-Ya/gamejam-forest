@@ -38,7 +38,8 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   root.focus();
 
   const nodes={},tweens=new Map();
-  let dirty=true,modelDirty=true,drag=null,muted=false,oldZoom=false;
+  let dirty=true,modelDirty=true,drag=null,oldZoom=false;
+  let muted=!fromMirror&&!!document.querySelector('.rg-menu-sound[aria-pressed=false]');
   let elapsed=0,notice=0,closing=0,angle=0,zoom=0,bounce=0;
   const play=(...args)=>{if(!muted)sound.play(...args)};
   function tween(key,duration,update){
@@ -284,7 +285,7 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     const option=id.match(/^(eyes|nose|mouth|skin)-(\d+)$/);
     if(option){node.dataset.part=option[1];node.dataset.id=option[2]}
     if(id.startsWith('tab-'))node.dataset.key=id.slice(4);
-    if(id==='sound')node.setAttribute('aria-pressed','true');
+    if(id==='sound')node.setAttribute('aria-pressed',String(!muted));
     if(layer==='keys')node.title=label;
     get(layer).append(node);
     node.onpointerenter=()=>{state.hover=id;highlight(id)};

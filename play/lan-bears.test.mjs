@@ -84,6 +84,28 @@ test('成员空手捶熊，旁人看得到受击反应，只有出拳者被反�
   assert.equal(member.state.bearRecoil,null);
 });
 
+test('队友追打晕熊，其他成员能看到每一击，房主的原木眩晕不被覆盖',async t=>{
+  const join=await room(t),host=await join(82,72);
+  Object.assign(host.bear,{yaw:Math.PI,chasing:true,stun:1.8,resist:1.4,
+    denimHit:'log',denimTime:1.8,denimDuration:2.5,denimYaw:1.2});
+  const member=await join(80,70),observer=await join(84,70);
+  await until(()=>member.bear.stun===1.8&&observer.bear.stun===1.8);
+  for(const axe of [0,2]){
+    const kind=axe?'tool':'punch';
+    member.state.axe=axe;
+    member.step(.025,{strike:true,bearIndex:0});
+    for(let i=0;i<18;i++)member.step(.025);
+    await until(()=>host.bear.followUp?.denimHit===kind);
+    assert.deepEqual([host.bear.stun,host.bear.denimTime,host.bear.resist],[1.8,1.8,1.4]);
+    host.net.tick(.07);
+    await until(()=>{observer.step(.025);return observer.bear.followUp?.denimHit===kind});
+    assert.equal(observer.bear.followUp.denimYaw,0);
+    assert.deepEqual([observer.bear.denimHit,observer.bear.denimYaw],['log',1.2]);
+    for(let i=0;i<10;i++)observer.step(.05);
+    assert.ok(!observer.bear.followUp&&observer.bear.denimTime>1);
+  }
+});
+
 test('三人同处熊身边，只有被追的人收到预警和伤害，旧命中帧不会重复扣血',async t=>{
   const join=await room(t),host=await join(84,70);
   Object.assign(host.bear,{chasing:true,attack:'bow',windup:.2,hit:.2});

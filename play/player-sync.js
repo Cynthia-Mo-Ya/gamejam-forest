@@ -36,7 +36,8 @@ export function queuePose(peer, at, state) {
   if (last && at < last.at) return false;
   // A respawn or a long absence must never interpolate across the map.
   if (last && (at - last.at > 350 || Math.hypot(state.x-last.state.x, state.y-last.state.y) > 4 ||
-      !!last.state.defeat !== !!state.defeat || last.state.passenger !== state.passenger)) frames.length = 0;
+      !!last.state.defeat !== !!state.defeat || last.state.defeat?.id !== state.defeat?.id ||
+      last.state.passenger !== state.passenger)) frames.length = 0;
   if (frames.at(-1)?.at === at) frames.pop();
   frames.push({ at, state });
   if (frames.length > 16) frames.shift();
@@ -103,7 +104,10 @@ export function samplePose(frames, time) {
     const left = next && next.left <= hit.left ? mix(hit.left,next.left,t) : hit.left - dt;
     pose.bearRecoil = left > 0 ? {...hit,left} : null;
   }
-  if (a.defeat) {
+  if (a.defeat?.wake != null) {
+    const wake = b?.defeat?.wake;
+    pose.defeat = { wake: wake == null ? a.defeat.wake : mix(a.defeat.wake, wake, t) };
+  } else if (a.defeat) {
     const elapsed = b?.defeat ? mix(a.defeat.elapsed, b.defeat.elapsed, t) : a.defeat.elapsed + dt;
     pose.defeat = { ...a.defeat, elapsed };
   }

@@ -42,7 +42,7 @@ export function adaptiveQuality(){
  * @param {boolean} devServer
  */
 export function setupDisplay(draw,net,canvas,devServer){
-  const panel=/** @type {HTMLElement} */(document.querySelector('#guide-display'));
+  const panel=/** @type {HTMLElement} */(document.querySelector('.rg-settings'));
   const overlay=/** @type {HTMLElement} */(document.querySelector('.rg-performance'));
   const toggle=/** @type {HTMLInputElement} */(panel.querySelector('#show-performance'));
   const options=/** @type {NodeListOf<HTMLInputElement>} */(panel.querySelectorAll('input[name=quality]'));

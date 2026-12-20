@@ -220,20 +220,19 @@ export function createArms(player,toolModels){
     target.add(start).lerp(joint.hand.getWorldPosition(restWrist),1-weight);
     joint.solve(target,null,false);
   }
-  function update(dt,s,speed,bob,time,aspect,paper){
+  function update(dt,s,speed,bob,time,aspect,paper,heldMesh){
     if(body.userData.cabFill)body.userData.cabFill.value=0;
     root.scale.setScalar(1);
     left.restore();right.restore();
     if(twisted){spine.quaternion.copy(untwisted);twisted=false}
     const recoil=!s.mapPaused&&player.animate(dt,s,speed);
-    if(s.driving||s.passenger||s.rescue||s.defeat&&!s.hp){
+    if(s.driving||s.passenger||s.rescue||s.defeat&&(!s.hp||s.defeat.wake!=null)){
       raised=lowered=0;
       ranges(false);
       pose(s,0,0,time,false);
       return;
     }
     const holding=!!s.carrying;
-    const holdingInAir=holding&&s.skating&&s.flip>0;
     // The original Walk / Run / Idle clips already animate both arms.
     // Lower the equipment, then give the whole skeleton back to the mixer.
     const rest=!s.approach&&!s.swing&&!holding&&!s.driving&&!s.repelTime;
@@ -324,7 +323,7 @@ export function createArms(player,toolModels){
       const sway=.022*Math.sin(time*2.6);
       balance(s,left,.49+.12*spread,.75+.21*spread+tilt+sway,.045+.10*spread);
       balance(s,right,-.46-.13*spread,.76+.17*spread-tilt-sway,.02-.11*spread);
-    }else if(holding&&!s.driving&&(!s.repelTime||holdingInAir)){
+    }else if(holding){
       const log=s.carrying,r=log.radius||.205;
       if(s.throwAim&&!recoil&&!s.flip){
         untwisted.copy(spine.quaternion);twisted=true;
@@ -337,7 +336,16 @@ export function createArms(player,toolModels){
       }
       const yaw=s.riderYaw??s.yaw;
       let front=.04,side=shoulderSide(r),height=1.06+r,angle=0;
-      if(log.rotation){
+      // A move turns the avatar independently of the player's travel direction.
+      // Rotate the visible log with the grip without spinning the physics body.
+      const turning=s.repelTime>0&&!s.flip;
+      const physical=log.rotation&&!turning;
+      if(turning&&heldMesh){
+        root.localToWorld(heldMesh.position.set(-side,height,front));
+        heldMesh.quaternion.copy(root.quaternion);
+        heldMesh.rotateY(-Math.PI/2);
+      }
+      if(physical){
         const c=Math.cos(yaw),v=Math.sin(yaw),x=log.x-s.x,z=log.y-s.y;
         front=c*x+v*z;side=c*z-v*x;
         height=log.height-root.position.y;
@@ -345,14 +353,14 @@ export function createArms(player,toolModels){
       }
       // Let the palm slide along the bark as the shoulder leans forward
       // or back on a slope. Leave some room for the folded elbow.
-      const slide=s.skating&&log.rotation?
+      const slide=s.skating&&physical?
         .06+target.copy(Y).applyQuaternion(root.quaternion).applyAxisAngle(Y,yaw-Math.PI/2).z:0;
       const palm=palmPoint(r,front-slide,side,Math.cos(angle),Math.sin(angle));
       fingers.set(-.8,.48,.4).normalize();
-      target.set(-palm.right,height-palm.below+palm.along*(log.axis?.y||0),palm.front+slide);
+      target.set(-palm.right,height-palm.below+(physical&&log.axis?palm.along*log.axis.y:0),palm.front+slide);
       target.addScaledVector(fingers,-gripOffset);
       // The deck follows the hillside. The physical log stays horizontal.
-      if(s.skating&&log.rotation){
+      if(s.skating&&physical){
         target.applyAxisAngle(Y,Math.PI/2-yaw).add(root.position);
         fingers.applyAxisAngle(Y,Math.PI/2-yaw).applyQuaternion(inverseRoot.copy(root.quaternion).invert());
       }else root.localToWorld(target);
