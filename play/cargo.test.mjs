@@ -42,6 +42,26 @@ test('电动车两侧实体托架，粗木加重，偏载随重新摆放而变',
   assert.ok(truck.bias<-.3);assert.deepEqual(p.saleCargo(),[left]);
 });
 
+test('电动车两侧各放一根粗木或细木，起步转过直角弯并停稳后仍可交货',()=>{
+  for(const radius of [.19,.32]){
+    const {truck,physics,layer,tick}=fixture(3);
+    const logs=layer([-.56,.56].map(z=>({x:-.42,z,radius})));
+    assert.equal(physics.saleCargo().length,2);
+    const {x,y}=truck;
+    // Eight-metre turning radius, accelerating and braking over four seconds.
+    for(let i=1;i<=240;i++){
+      const angle=Math.PI/4*(1-Math.cos(Math.PI*i/240));
+      truck.yaw=angle;
+      truck.x=x+8*Math.sin(angle);
+      truck.y=y+8*(1-Math.cos(angle));
+      physics.tick(1/60);
+    }
+    tick(1);
+    assert.deepEqual(new Set(physics.saleCargo()),new Set(logs));
+    assert.ok(logs[0].x>truck.x&&logs[1].x<truck.x);
+  }
+});
+
 test('20、60、120 帧匀速行驶时原木不随物理步前后跳动，急停仍会惯性前滑',()=>{
   for(const fps of [20,60,120]){
     const {truck,physics,add}=fixture();

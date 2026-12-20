@@ -21,6 +21,7 @@ function topics(touch){
       ["上下滑板","F","上板 / 下板","扛木也能上板，撞到障碍会掉木头。",3],
       ["装车","空格→右键","跳跃 → 放下","扛木走到车尾，跳进车斗再放下木头。"],
       ["上下车","F","上车 / 下车","靠近车辆上车，松开油门停稳后再下车。"],
+      ["联机搭车","F","搭车 / 下车","小卡车、半挂和电动车能带一名队友。停稳后靠近驾驶位搭车。"],
       ["驾驶","W A S D","左摇杆",touch?"前推加速，后拉倒车，左右推转向。":"向前加速，向后倒车，左右控制方向。"],
       ["交货","E","交货","把木头送到山腰收木场的红顶棚前。",4]
     ],
@@ -89,6 +90,10 @@ export function setupManual(dialog,touch,caption){
     panel.tabIndex=0;
     tab.setAttribute("aria-controls",panel.id);
     dialog.querySelector("footer").before(panel);
+    if(name==="display"){
+      panel.append(dialog.querySelector("#display-options").content.cloneNode(true));
+      return panel;
+    }
     if(name==="moves"){
       showMoves=setupMoves(panel,touch,caption);
       return panel;
@@ -120,7 +125,7 @@ export function setupManual(dialog,touch,caption){
   }
   tabs.forEach((tab,i)=>tab.addEventListener("click",()=>select(i)));
   dialog.addEventListener("keydown",event=>{
-    if(event.target.closest('.rg-settings')||event.metaKey||event.ctrlKey||event.altKey)return;
+    if(event.metaKey||event.ctrlKey||event.altKey||event.target.closest('.rg-settings, input'))return;
     let next;
     switch(event.key){
       case "ArrowLeft":next=(selected+tabs.length-1)%tabs.length;break;

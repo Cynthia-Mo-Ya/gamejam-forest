@@ -50,6 +50,9 @@ test('原皮不裁切身体，换装才启用遮罩，恢复原皮后仍能捏�
   const paint=bindFace(body,canvas);
   const shader={...ShaderLib.standard,uniforms:{}};
   body.material.onBeforeCompile(shader);
+  const positions=body.geometry.attributes.position;
+  const heights=Array.from({length:positions.count},(_,i)=>positions.getY(i));
+  assert.equal(shader.uniforms.bodyHeight.value,Math.max(...heights)-Math.min(...heights),'救援形变不能挪动五官');
   assert.match(shader.fragmentShader,/wearingDenim && covered>0/);
   assert.match(shader.fragmentShader,/texture2D\(faceInk/);
   const wearing=shader.uniforms.wearingDenim;

@@ -20,11 +20,15 @@ const step=.17,foot=.34,soleRadius=.15,ankle=.08,toeClearance=.10;
 export const playerSpacing=2*torsoRadius;
 // A drive stops at the last free substep, just short of actual contact.
 export const bumperReach=torsoRadius+step;
+// The chassis supplies the passenger's collision. A rescue shares one spot,
+// so neither seated nor downed players should split apart during the pose.
+const skipPlayerBody=p=>p.passenger||p.rideHome||p.rescue||p.defeat;
 // Share penetration correction when both clients move into the same space
 // between updates. Pushing each back by the full overlap causes oscillation.
 // Project onto the previous side so opposing dodges cannot swap places.
 export function peerBody(self,previous,next){
-  if(!previous||self.driving||next.driving||previous.driving||next.rideHome||previous.rideHome||
+  if(!previous||self.driving||next.driving||previous.driving||
+      skipPlayerBody(self)||skipPlayerBody(next)||skipPlayerBody(previous)||
       abs(self.air-next.air)>=1.52||hypot(next.x-previous.x,next.y-previous.y)>2.5)return next;
   const dx=previous.x-self.x,dy=previous.y-self.y,d=hypot(dx,dy);
   const x=next.x-self.x,y=next.y-self.y;
@@ -334,7 +338,7 @@ export function collisionMap(layout,standing,state){
     const now=performance.now();
     for(const peer of state.remotePeers.values()){
       const p=peer.body??peer.target;
-      if(peer.lastSeen==null||now-peer.lastSeen>1000||p.rideHome)continue;
+      if(peer.lastSeen==null||now-peer.lastSeen>1000||skipPlayerBody(p))continue;
       const dx=x-p.x,dy=y-p.y;
       if(p.driving){
         const truck=p.truck;
@@ -545,7 +549,7 @@ export function collisionMap(layout,standing,state){
     return max(0,advance-max(0,back-tip-max(.04,ahead)-.10));
   }
   function separatePlayers(){
-    if(!state.remotePeers?.size||state.driving||state.rideHome)return;
+    if(!state.remotePeers?.size||state.driving||skipPlayerBody(state))return;
     hit.depth=0;
     playerContacts(hit,state.x,state.y);
     if(hit.depth>1e-5)walk(state,0,0);
@@ -614,7 +618,7 @@ export function collisionMap(layout,standing,state){
     if(!state.truck)return false;
     if(state.remotePeers?.size)for(const peer of state.remotePeers.values()){
       const p=peer.target;
-      if(peer.lastSeen==null||performance.now()-peer.lastSeen>1000||p.rideHome||p.driving)continue;
+      if(peer.lastSeen==null||performance.now()-peer.lastSeen>1000||skipPlayerBody(p)||p.driving)continue;
       const next=vehicleGap(p,state.truck,x,y,yaw,bend);
       if(next+bearRadius<torsoRadius&&next<=vehicleGap(p,state.truck))return false;
     }

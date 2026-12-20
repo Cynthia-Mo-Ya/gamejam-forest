@@ -36,6 +36,24 @@ for(const [name,count] of Object.entries({board:4,scooter:2,trike:3,truck:4,semi
   }
  }
  const bed=node('Bed'),gate=node('Tailgate');
+ if(name==='truck'||name==='semirig'){
+  const glass=node('CabGlass');
+  assert(glass.material.transparent&&!glass.material.depthWrite);
+  const colors=glass.geometry.attributes.color;
+  for(let i=0;i<colors.count;i++)assert(colors.getW(i)>0&&colors.getW(i)<.3);
+  // A translucent overlay alone would leave the original solid cab in the
+  // way. Sight lines from the front and each door must end inside the cab.
+  for(const [key,side] of [['Seat',-1],['PassengerSeat',1]]){
+   const face=node(key).getWorldPosition(new Vector3());
+   assert(side*face.z>.3);
+   face.y+=name==='truck'?.54:.75;
+   for(const ray of [new Vector3(-1,0,0),new Vector3(0,0,-side)]){
+    const start=face.clone().addScaledVector(ray,-3);
+    const hits=new Raycaster(start,ray,0,3).intersectObject(scene,true);
+    assert(hits.length&&hits.every(h=>h.object===glass),name+' blocked '+key);
+   }
+  }
+ }
  if(name==='board'||name==='scooter'){
   assert(!bed&&!gate);assert(node(name==='board'?'Stand':'Pillion'));
  }else{

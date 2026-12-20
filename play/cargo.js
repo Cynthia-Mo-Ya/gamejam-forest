@@ -1,6 +1,6 @@
 import {Body,RaycastResult,Vec3} from './vendor/cannon-es.min.js';
 import {logHalf} from './carry.js';
-import {decks,gates} from './tailgate.js';
+import {decks,gates,scooterRack} from './tailgate.js';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 const axisX=new Vec3(1,0,0);
@@ -95,7 +95,7 @@ export function cargoPhysics(s,bodies,ground,cue){
       e.supported=true;e.airborne=0;
       const p=truck.pointToLocalFrame(b.position);
       const slip=b.velocity.distanceTo(truck.getVelocityAtWorldPoint(b.position,frameVelocity));
-      e.aboveDeck=p.y-(truck.ride===3?.43:deck.top);
+      e.aboveDeck=p.y-(truck.ride===3?scooterRack.top:deck.top);
       const axis=truck.vectorToLocalFrame(b.quaternion.vmult(axisX));
       const rear=p.x-logHalf*Math.abs(axis.x)-log.radius*Math.sqrt(Math.max(0,1-axis.x*axis.x));
       log.loose=slip>.64||rear<(gate?.x??-1.7)-.08||p.y+log.radius>(deck.rail??.69);
@@ -124,10 +124,11 @@ export function cargoPhysics(s,bodies,ground,cue){
       if(score<=best)continue;
       best=score;
       const gate=gates[truck.ride],deck=decks[truck.ride];
-      const x=clamp(p.x,gate?.x??-1.18,deck.front);
-      const z=gate?0:Math.sign(p.z)*.56;
+      // Fasten the strap to the timber slats, below the open side rails.
+      const x=gate?clamp(p.x,gate.x,deck.front):clamp(p.x,...scooterRack.supports);
+      const z=gate?0:Math.sign(p.z)*scooterRack.side;
       const legs=[-1,1].map(side=>{
-        const anchor=new Vec3(x,gate?deck.top+.05:.45,z+side*(gate?.width??.35));
+        const anchor=new Vec3(x,gate?deck.top+.05:scooterRack.top,z+side*(gate?.width??.27));
         return {anchor,rest:Math.max(.01,p.distanceTo(anchor)-.035)};
       });
       strap={log,body:e.body,legs,taut:false};

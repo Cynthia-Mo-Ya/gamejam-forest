@@ -273,6 +273,7 @@ function meadow(scene,sample,mobile,{width,height}){
   const batches=new Map(),pool=[];
   function populate(bx,by){
     const r=rnd(511+bx*1499+by*211);
+    const shuffle=rnd(37+bx*211+by*1499);
     const mesh=pool.pop()||new T.InstancedMesh(tiers[0],material,side*side);
     let n=0;
     for(let i=0;i<side;i++)for(let j=0;j<side;j++){
@@ -283,11 +284,19 @@ function meadow(scene,sample,mobile,{width,height}){
       const sx=(.81+r()*.48)*(mobile?1.19:1);
       ob.position.set(x-96,f.y-.018,y-64);ob.rotation.y=r()*tau;
       ob.scale.set(sx,f.cover*(.79+.38*r()),sx);ob.updateMatrix();
-      mesh.setMatrixAt(n,ob.matrix);
+      // Keep the same blades at full quality. At lower density each prefix
+      // should sample the entire patch, not just the first rows.
+      const slot=Math.floor(shuffle()*(n+1));
+      if(slot!==n){
+        mesh.instanceMatrix.array.copyWithin(n*16,slot*16,slot*16+16);
+        mesh.instanceColor.array.copyWithin(n*3,slot*3,slot*3+3);
+      }
+      mesh.setMatrixAt(slot,ob.matrix);
       tint.copy(f.grass).multiplyScalar(.9+r()*.22);
-      mesh.setColorAt(n,tint);n++;
+      mesh.setColorAt(slot,tint);n++;
     }
     mesh.count=n;
+    mesh.userData.blades=n;
     mesh.receiveShadow=true;
     mesh.visible=n>0;
     mesh.name='Meadow_'+bx+'_'+by;
@@ -302,7 +311,7 @@ function meadow(scene,sample,mobile,{width,height}){
   // Recycle nearby 6 m patches as the camera moves. All random seeds are
   // tied to map coordinates, so the same blades return on the downhill trip.
   let previous=-1;
-  return (camera,time)=>{
+  return (camera,time,density=1)=>{
     clock.value=time;
     const cx=Math.floor((camera.position.x+96)/size),cy=Math.floor((camera.position.z+64)/size);
     if(previous!==cx+cy*256){
@@ -318,6 +327,7 @@ function meadow(scene,sample,mobile,{width,height}){
       for(const [id,pos] of wanted)if(!batches.has(id))batches.set(id,populate(...pos));
     }
     for(const mesh of batches.values()){
+      mesh.count=Math.ceil(mesh.userData.blades*density);
       if(!mesh.count)continue;
       const c=mesh.boundingSphere.center;
       const d=(c.x-camera.position.x)**2+(c.z-camera.position.z)**2
@@ -362,12 +372,22 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
   const sway=meadow(scene,sample,mobile,layout);
   guardrails(scene,layout,ground);
   const wildflowers=alpine(scene,layout,ground);
-  return (camera,state,t=0)=>{
+  let density=1;
+  function light(camera,state,t=0){
     sky.position.copy(camera.position);
     const sx=Math.round((state.x-96+cos(state.yaw)*7)*2)/2;
     const sz=Math.round((state.y-64+sin(state.yaw)*7)*2)/2;
     const sy=Math.round(ground(state.x,state.y)*2)/2;
     sun.position.set(sx-41,sy+49,sz+32);sun.target.position.set(sx,sy,sz);
-    visibleGround(camera);sway(camera,t);wildflowers(camera);current(t,state);
+    visibleGround(camera);sway(camera,t,density);wildflowers(camera);current(t,state);
+  }
+  light.setQuality=quality=>{
+    density=quality.grass;
+    const size=Math.min(quality.shadow,resolution);
+    if(shadow.mapSize.x===size)return;
+    shadow.mapSize.set(size,size);
+    shadow.map?.dispose();
+    shadow.map=null;
   };
+  return light;
 }

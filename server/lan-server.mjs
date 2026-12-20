@@ -6,6 +6,8 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { playerImpact } from '../play/player-combat.js';
+import { canRescue, rescueDuration, rescueWindow } from '../play/rescue.js';
+import { canBoardPassenger, passengerStopped } from '../play/passenger.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
@@ -90,16 +92,19 @@ class WsClient {
     this.name = '伐木工';
     this.color = PALETTE[0];
     this.lastState = null;
+    this.driver = null;
+    this.rider = null;
   }
 
-  send(obj) {
-    if (this.closed || this.socket.destroyed) return;
+  send(obj, frame) {
+    if (this.closed || this.socket.destroyed) return frame;
     try {
-      const data = Buffer.from(JSON.stringify(obj), 'utf8');
-      this.socket.write(encodeWsFrame(0x1, data));
+      frame ??= encodeWsFrame(0x1, Buffer.from(JSON.stringify(obj), 'utf8'));
+      this.socket.write(frame);
     } catch {
       this.close();
     }
+    return frame;
   }
 
   ping() {
@@ -235,14 +240,30 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
   }
 
   function broadcast(room, msg, excludeId = null) {
+    // Server frames are unmasked and identical for every recipient.
+    let frame;
     for (const peer of room.players.values()) {
-      if (peer.id !== excludeId) peer.send(msg);
+      if (peer.id === excludeId) continue;
+      frame = peer.send(msg, frame);
     }
+  }
+
+  // Both ends of the seat change together. Update the cached state too,
+  // so a late join sees the same occupant even before the next 20 Hz tick.
+  function setPassenger(rider, driver) {
+    if (rider.driver) rider.driver.rider = null;
+    rider.driver = driver;
+    if (driver) driver.rider = rider;
+    const driverId = driver?.id ?? null;
+    rider.lastState.passenger = driverId;
+    broadcast(rider.room, { type: 'passenger_change', id: rider.id, driverId });
   }
 
   function leaveRoom(client) {
     const room = client.room;
     if (!room) return;
+    if (client.driver) setPassenger(client, null);
+    if (client.rider) setPassenger(client.rider, null);
     room.players.delete(client.id);
     client.room = null;
     if (room.players.size === 0) {
@@ -269,7 +290,10 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
     if (msg.type === 'join') {
       const fail = message => client.send({ type: 'room_error', message });
       const code = cleanLabel(msg.room);
-      const name = cleanLabel(msg.name);
+      // Older clients send only the room code. They may join an existing
+      // room, but only an explicit create request can open a new one.
+      const legacy = msg.mode === undefined;
+      const name = cleanLabel(msg.name) || (legacy ? '伐木工' + client.id : '');
       if (!name) return fail('请填写游戏昵称，最多 16 个字符。');
       if (!code) return fail('请填写房间名，最多 16 个字符。');
       if (client.room) return fail('请先退出当前房间。');
@@ -288,33 +312,42 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
           createdAt: Date.now(),
         };
         rooms.set(key, room);
-      } else if (msg.mode !== 'join') {
+      } else if (!legacy && msg.mode !== 'join') {
         return fail('请刷新页面后重新进入多人游戏。');
       } else if (!room) {
         return fail('房间已关闭，请重新选择。');
       }
       client.room = room;
+      client.deltaSync = msg.deltaSync === true;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
       client.boardSlot = 0;
       while (occupied.has(client.boardSlot)) client.boardSlot++;
       client.lastState = null;
+      client.face = null;
+      client.sampleAt = 0;
       client.lastImpact = 0;
+      client.rescuer = null;
+      client.rescuing = null;
       client.color = pickColor(room);
       client.name = name;
       room.players.set(client.id, client);
 
       const players = [...room.players.values()].map(p => ({
         id: p.id,
+        deltaSync: p.deltaSync,
         boardSlot: p.boardSlot,
         name: p.name,
         color: p.color,
         isHost: p.id === room.hostId,
-        state: p.lastState,
+        state: p.lastState && { ...p.lastState, face: p.face },
+        at: p.sampleAt,
       }));
 
       client.send({
         type: 'welcome',
+        deltaSync: true,
+        serverTime: performance.now(),
         playerId: client.id,
         boardSlot: client.boardSlot,
         room: room.code,
@@ -331,6 +364,7 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         type: 'player_join',
         player: {
           id: client.id,
+          deltaSync: client.deltaSync,
           boardSlot: client.boardSlot,
           name: client.name,
           color: client.color,
@@ -351,11 +385,83 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
     const hostClient = room.players.get(room.hostId);
 
     switch (msg.type) {
+      case 'clock': {
+        client.send({ type: 'clock', sent: msg.sent, serverTime: performance.now() });
+        break;
+      }
+      case 'passenger_request': {
+        const driver = room.players.get(msg.driverId);
+        const now = Date.now();
+        if (msg.driverId === null) {
+          // Emergency return must work in transit, and a suspended driver
+          // may never send a stopped frame.
+          if (client.driver && (msg.reset === true || now - client.driver.lastUpdate > 1000 ||
+              passengerStopped(client.driver.lastState.truck))) {
+            setPassenger(client, null);
+            return;
+          }
+        } else if (driver && driver !== client && !driver.rider && !driver.driver &&
+            !client.driver && !client.rider && client.lastState && driver.lastState &&
+            now - client.lastUpdate <= 1000 && now - driver.lastUpdate <= 1000 &&
+            canBoardPassenger(client.lastState, driver.lastState)) {
+          setPassenger(client, driver);
+          return;
+        }
+        client.send({ type: 'passenger_denied' });
+        break;
+      }
       case 'state': {
         const payload = msg.state || {};
+        // Preserve the capture interval across bursts, but bound clock errors
+        // and keep the stream ordered even during a clock correction.
+        const now = performance.now();
+        const at = Number.isFinite(msg.at) ? Math.min(now, Math.max(now - 200, msg.at)) : now;
+        client.sampleAt = Math.max(client.sampleAt, at);
+        if (typeof payload !== 'object' || Array.isArray(payload)) return;
+        // Movement and reading the map are allowed after boarding. A seat
+        // belongs to one vehicle and cannot follow its owner onto another.
+        if (client.rider && (!payload.driving || payload.truck?.ride !== client.lastState.truck.ride ||
+            payload.hp === 0 || payload.rideHome || payload.defeat)) setPassenger(client.rider, null);
+        if (client.driver && (payload.driving || payload.skating || payload.rideHome || payload.defeat ||
+            payload.rescue || payload.hp === 0 || payload.carryingKind || payload.reaction)) setPassenger(client, null);
+        payload.passenger = client.driver?.id ?? null;
+        if (payload.defeat?.id !== client.lastState?.defeat?.id) {
+          client.fellAt = Date.now();
+          client.rescuer = null;
+        }
+        const r = payload.rescue;
+        if (r?.elapsed === 0) {
+          const victim = room.players.get(r.targetId)?.lastState;
+          client.rescuing = victim?.defeat?.id === r.defeatId && canRescue(payload, victim) ? r : null;
+        } else if (!r || r.targetId !== client.rescuing?.targetId || r.defeatId !== client.rescuing?.defeatId) {
+          client.rescuing = null;
+        }
+        // Late joiners need the full face even between appearance changes.
+        if (payload.face !== undefined) client.face = payload.face;
         client.lastState = payload;
         client.lastUpdate = Date.now();
-        broadcast(room, { type: 'player_state', id: client.id, state: payload }, client.id);
+        broadcast(room, { type: 'player_state', id: client.id, at: client.sampleAt, state: payload }, client.id);
+        break;
+      }
+      case 'player_rescue': {
+        const target = room.players.get(msg.targetId);
+        const now = Date.now();
+        // Check both ends of the sit animation and allow only one result
+        // for this fall, even if two helpers pressed the key together.
+        if (!target || target === client || target.rescuer || !client.rescuing ||
+            client.rescuing.targetId !== target.id || client.rescuing.defeatId !== msg.defeatId ||
+            client.lastState.rescue?.elapsed !== rescueDuration || target.lastState?.defeat?.id !== msg.defeatId ||
+            now - target.fellAt >= rescueWindow * 1000 || now - client.lastUpdate > 1000 ||
+            now - target.lastUpdate > 1000 || !canRescue(client.lastState, target.lastState)) return;
+        target.rescuer = client.id;
+        target.send({ type: 'player_rescue', by: client.id, defeatId: msg.defeatId });
+        break;
+      }
+      case 'rescued': {
+        if (client.rescuer && client.rescuer === msg.by) {
+          if (msg.ok) room.players.get(msg.by)?.send({ type: 'rescued', id: client.id });
+          else client.rescuer = null;
+        }
         break;
       }
       case 'player_hit': {
@@ -363,9 +469,10 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         const now = Date.now();
         if (!target || target === client || now - target.lastImpact < 200 ||
             now - client.lastUpdate > 1000 || now - target.lastUpdate > 1000) return;
-        if (!playerImpact(client.lastState, target.lastState, msg.action, .35)) return;
+        const impact = playerImpact(client.lastState, target.lastState, msg.action, .35);
+        if (!impact) return;
         target.lastImpact = now;
-        target.send({ type: 'player_hit', by: client.id, action: msg.action });
+        target.send({ type: 'player_hit', by: client.id, action: msg.action, impact, at: client.sampleAt });
         break;
       }
       case 'world_snapshot': {
@@ -383,10 +490,12 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         }
         break;
       }
+      case 'world_delta':
       case 'world_tick': {
         if (!isHost) return;
         broadcast(room, {
-          type: 'world_tick',
+          type: msg.type,
+          removed: Array.isArray(msg.removed) ? msg.removed : undefined,
           logs: msg.logs || [],
           bears: msg.bears || [],
         }, client.id);

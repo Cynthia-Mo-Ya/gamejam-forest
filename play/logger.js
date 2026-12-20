@@ -3,6 +3,8 @@ import {sawReleaseTime} from './harvest.js';
 import {glove} from './snap.js';
 import {denimRig} from './denim.js';
 import {landTime} from './defeat.js';
+import {rescueApex,rescueDive,rescueDuration,rescueImpact,rescueSquash} from './rescue.js';
+import {rescueSoul} from './rescue-soul.js';
 import {denimEffects} from './denim-effects.js';
 import {repelSkill,denimPose} from './denim-action.js';
 import {reactions} from './player-combat.js';
@@ -22,6 +24,34 @@ export function poseImpact(root,hit){
   root.position.z-=.5*lean*Math.sin(hit.yaw);
   root.position.y+=.39*lean*lean;
   return lean;
+}
+
+function fallSlope(s,g){
+  if(s.onBed||s.onRock)return 0;
+  return Math.atan2(g(s.x-1.4*Math.cos(s.yaw),s.y-1.4*Math.sin(s.yaw))-g(s.x,s.y),1.4);
+}
+
+export function poseDefeat(root,shadow,s,g){
+  const settle=T.MathUtils.smoothstep(s.defeat.elapsed,0,.54);
+  const slope=fallSlope(s,g);
+  root.rotateX(slope*settle);
+  shadow.rotateY(slope);
+  shadow.translateX(-.88*settle);
+  shadow.scale.x+=.23*settle;
+  return settle;
+}
+
+// Aim just below the chest joint to keep the downed player's face visible.
+// Move only the rendered rig so takeoff and landing share the same footing.
+export function poseRescue(root,s,g){
+  const r=s.rescue,t=r.elapsed;
+  const weight=T.MathUtils.smoothstep(t,.16,rescueApex)*(1-T.MathUtils.smoothstep(t-rescueImpact,.41,.97));
+  const chest=.82,slope=r.air>0?0:fallSlope(r,g),reach=chest*Math.cos(slope);
+  const yaw=r.yaw-s.yaw;
+  root.position.x=T.MathUtils.lerp(root.position.x,r.x-96-reach*Math.cos(r.yaw),weight);
+  root.position.z=T.MathUtils.lerp(root.position.z,r.y-64-reach*Math.sin(r.yaw),weight);
+  root.position.y=T.MathUtils.lerp(root.position.y,g(r.x,r.y)+(r.air||0)-.05+chest*Math.sin(slope),weight);
+  root.rotation.set(slope*weight,Math.PI/2-s.yaw-weight*Math.atan2(Math.sin(yaw),Math.cos(yaw)),0,'YXZ');
 }
 
 // Phase, ankle X, sole lift, ankle Z, toe angle. +X is the rider's left,
@@ -125,16 +155,41 @@ function skateLegs(root){
 
 // Hip travel in metres, then backwards tilt, thigh lift, knee bend, arm
 // spread and reach in radians. The legs kick up just as the back hits.
+const prone=.76;
 function knockdownClip(root){
-  const times= [   0,  .09,  .18,  .32,  .43, landTime,  .57,  .69,  .76];
-  const up=    [.660, .600, .685, .620, .490,     .375, .428, .386, .386];
-  const back=  [   0,  .06,  .19,  .39,  .55,      .62,  .66,  .68,  .68];
-  const tilt=  [   0,  .22,  .35,  .72, 1.19,     1.67, 1.52, 1.69, 1.69];
-  const thigh= [   0,  .55,  .47,  .94, 1.41,     1.90, 1.97, 1.29, 1.29];
-  const bend=  [   0,  .99,  .65, 1.08, 1.02,      .78,  .62,  .56,  .56];
-  const spread=[   0,  .49,  .97, 1.18,  .96,      .60,  .48,  .48,  .44];
-  const reach= [   0,  .20,  .56,  .74,  .45,     -.25, -.04, -.45, -.48];
-  const nod=   [   0, -.18,    0,    0,  .19,     -.10,  .06,    0,    0];
+  // Only the rescue compression samples the final pose, kicking the
+  // feet up and lifting the hands with the weight on the chest.
+  const times= [   0,  .09,  .18,  .32,  .43, landTime,  .57,  .69,prone,prone+1];
+  const up=    [.660, .600, .685, .620, .490,     .375, .428, .386, .386, .386];
+  const back=  [   0,  .06,  .19,  .39,  .55,      .62,  .66,  .68,  .68,  .68];
+  const tilt=  [   0,  .22,  .35,  .72, 1.19,     1.67, 1.52, 1.69, 1.69, 1.69];
+  const thigh= [   0,  .55,  .47,  .94, 1.41,     1.90, 1.97, 1.29, 1.29, 2.14];
+  const bend=  [   0,  .99,  .65, 1.08, 1.02,      .78,  .62,  .56,  .56,  .32];
+  const spread=[   0,  .49,  .97, 1.18,  .96,      .60,  .48,  .48,  .44,  .18];
+  const reach= [   0,  .20,  .56,  .74,  .45,     -.25, -.04, -.45, -.48,  .33];
+  const nod=   [   0, -.18,    0,    0,  .19,     -.10,  .06,    0,    0,  .10];
+  return bodyClip(root,'Knockdown',{times,up,back,tilt,thigh,bend,spread,reach,nod});
+}
+
+// Feet tuck on the way up and swing forward during the hang. The seat
+// barely drifts at the apex, then accelerates through the last two keys.
+function rescueClip(root){
+  const apex=rescueApex,dive=rescueDive,hit=rescueImpact;
+  const times= [   0,  .16,  .27,  .40, apex, (apex+dive)/2, dive, hit-.10, hit-.05,
+    hit,hit+.07,hit+.22,hit+.41,hit+.53,hit+.67,hit+.84,hit+.97,rescueDuration];
+  const up=    [.660, .435, 1.27, 1.94, 2.16, 2.21, 2.15, 1.98, 1.56, .760, .760, .760, .760, 1.27, 1.47, 1.11, .505, .660]
+    .map((y,i)=>y-.23*rescueSquash(times[i]));
+  const back=  [   0,  .12,  .04,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,  .01,  .03,  .06,  .07,    0];
+  const tilt=  [   0, -.42, -.21,  .04,  .17,  .35,  .44,  .48,  .50,  .46,  .55,  .50,  .38,  .22, -.10, -.22, -.31,    0];
+  const thigh= [   0, 1.03,  .82, 1.42, 1.81, 2.08, 2.27, 2.28, 2.20, 2.12, 2.29, 2.20, 2.04, 1.82, 1.19,  .85,  .71,    0];
+  const bend=  [   0, 1.77, 1.26, 1.13,  .86,  .45,  .19,  .13,  .13,  .18,  .17,  .13,  .15,  .44, 1.24, 1.08, 1.42,    0];
+  const spread=[   0,  .14, 1.04, 1.93, 2.21, 2.03, 1.75, 1.65, 1.54, 1.20, 1.27, 1.23, 1.26, 1.96, 1.58,  .97,  .34,    0];
+  const reach= [   0, -.75,  .41,  .18,  .25,  .46,  .77,  .88,  .97, 1.13, 1.21, 1.25, 1.20,  .35,  .11,  .04,  .65,    0];
+  const nod=   [   0,  .16, -.03,  .22,  .36,  .43,  .38,  .33,  .28,  .28,  .26,  .22,  .17,  .03, -.14, -.15,  .26,    0];
+  return bodyClip(root,'Rescue',{times,up,back,tilt,thigh,bend,spread,reach,nod});
+}
+
+function bodyClip(root,name,{times,up,back,tilt,thigh,bend,spread,reach,nod,splay}){
   // Root maps local Y to forward and Z to up. Author rotations in the
   // model's axes, then convert each one through its parent's bind pose.
   const tracks=[new T.VectorKeyframeTrack('Hips.position',times,up.flatMap((y,i)=>[0,-back[i],y]))];
@@ -151,17 +206,32 @@ function knockdownClip(root){
   joint('Hips',i=>[-tilt[i],0,0]);
   joint('Head',i=>[nod[i],0,0]);
   for(const [side,k] of [['Left',1],['Right',-1]]){
-    joint(side+'UpperLeg',i=>[tilt[i]-thigh[i],0,k*bend[i]*.19]);
+    joint(side+'UpperLeg',i=>[tilt[i]-thigh[i],0,k*(splay?.[i]??bend[i]*.19)]);
     joint(side+'LowerLeg',i=>[bend[i],0,0]);
     joint(side+'UpperArm',i=>[0,-k*reach[i],k*spread[i]]);
     joint(side+'ForeArm',i=>[0,-k*reach[i]*.54,0]);
   }
-  return new T.AnimationClip('Knockdown',-1,tracks);
+  return new T.AnimationClip(name,-1,tracks);
+}
+
+// Handlebars, wheel, cab passenger, then scooter pillion. Tuck the
+// pillion's feet onto the low inner rails, clear of a full load.
+function ridingClip(root){
+  const times=[0,1,2,3];
+  const clip=bodyClip(root,'Rider',{
+    times,up:[.66,.66,.66,.66],back:[0,0,0,0],tilt:[-.21,-.09,.05,.05],
+    thigh:[1.43,1.46,1.48,1.52],bend:[1.22,1.22,1.62,1.66],splay:[.07,.23,.77,.42],
+    spread:[0,0,0,0],reach:[0,0,0,0],nod:[-.17,-.07,.04,.04],
+  });
+  for(const side of ['Left','Right']){
+    clip.tracks.push(new T.VectorKeyframeTrack(side+'LowerLeg.scale',times,[1,1.75,1, 1,1,1, 1,1,1, 1,1,1]));
+  }
+  return clip;
 }
 
 // One player per world. Keep the mesh, skin, and sockets in the same hierarchy.
 // The authored GLB faces +Z, has its origin between the feet, and is in metres.
-export function logger({scene:root,animations}){
+export function logger({scene:root,animations},camera){
   const body=root.getObjectByName('DoudouBody');
   const grip=root.getObjectByName('RightGrip');
   body.castShadow=body.receiveShadow=true;
@@ -170,7 +240,9 @@ export function logger({scene:root,animations}){
   const clips=Object.fromEntries(animations.map(c=>[c.name,mixer.clipAction(c)]));
   const legs=mixer.clipAction(skateLegs(root));
   const down=mixer.clipAction(knockdownClip(root)).setLoop(T.LoopOnce,1);
-  down.clampWhenFinished=true;
+  const sit=mixer.clipAction(rescueClip(root)).setLoop(T.LoopOnce,1);
+  const ride=mixer.clipAction(ridingClip(root)).setLoop(T.LoopOnce,1);
+  down.clampWhenFinished=sit.clampWhenFinished=ride.clampWhenFinished=true;
   // The torso can cut and recover while the stance or flip keeps playing.
   function upperBody(action){
     const clip=action.getClip();
@@ -180,17 +252,29 @@ export function logger({scene:root,animations}){
   const idle=upperBody(clips.Idle),chop=upperBody(clips.Chop);
   const denim=denimEffects(root);
   const jeans=denimRig(root);
-  let active,lastRepel=0,lastImpacts=0,counter=false;
+  const head=root.getObjectByName('Head'),neck=new T.Quaternion(),eye=new T.Vector3();
+  let active,soul,turned=false,lastRepel=0,lastImpacts=0,counter=false;
   function animate(dt,s,speed){
     // Distinguish a first-skill hip check from a counter triggered by contact.
     if(s.repelTime>lastRepel)counter=s.impacts!==lastImpacts;
     lastRepel=s.repelTime;
     lastImpacts=s.impacts;
-    let action,phase;
+    let action,phase,squash=0;
+    const rescueTime=s.defeat?.rescuer?.elapsed;
+    if(rescueTime!=null&&!soul)soul=rescueSoul(root);
+    soul?.(rescueTime);
     const skill=repelSkill(s);
     if(s.defeat&&!s.hp){
       action=down;
-      phase=s.defeat.elapsed/down.getClip().duration;
+      squash=rescueSquash(rescueTime);
+      phase=(Math.min(prone,s.defeat.elapsed)+Math.max(0,squash))/down.getClip().duration;
+    }else if(s.rescue){
+      action=sit;
+      phase=s.rescue.elapsed/rescueDuration;
+    }else if(!s.rideHome&&(s.passenger||s.driving&&s.truck)){
+      action=ride;
+      const frame=s.passenger?((s.passengerTruck??s.truck)?.ride===3?3:2):(s.truck.ride<5?0:1);
+      phase=frame/ride.getClip().duration;
     }else if(s.driving||s.reaction)action=clips.Idle;
     else if(s.repelTime>0&&!counter&&!s.flip){
       action=clips.Bump;
@@ -227,11 +311,9 @@ export function logger({scene:root,animations}){
       // The board appears immediately, even in the middle of a running
       // stride. No weight from a fading step may lift a foot off the deck.
       const wasSkating=active===idle||active===chop;
-      if(active===down){
+      if(active===down||active===ride||action===ride||skating&&!wasSkating){
         mixer.stopAllAction();active=null;
-      }else if(skating&&!wasSkating){
-        mixer.stopAllAction();active=null;
-        legs.reset().play();legs.paused=true;
+        if(skating){legs.reset().play();legs.paused=true}
       }else if(!skating&&wasSkating)legs.fadeOut(.09);
       action.reset().play();
       if(active)action.crossFadeFrom(active,action===clips.Chop||action===chop ? .045 : .09,false);
@@ -248,8 +330,19 @@ export function logger({scene:root,animations}){
       action.timeScale=(s.running?1.4:1.5)*Math.min(1,speed);
     }
     denim.restore();
+    if(turned){head.quaternion.copy(neck);turned=false}
     mixer.update(dt);
-    denim.pose(s);jeans(s);
+    // Turn slightly into profile on either side of the action. Use a
+    // fresh copy of the sampled pose even when the clip is held still.
+    const sitTime=s.rescue?.elapsed??rescueTime;
+    if(camera&&sitTime>.3&&sitTime<rescueImpact+.61){
+      const weight=T.MathUtils.smoothstep(sitTime,.3,rescueApex+.08)*(1-T.MathUtils.smoothstep(sitTime-rescueImpact,.27,.61));
+      const side=root.worldToLocal(eye.copy(camera.position)).normalize().x;
+      neck.copy(head.quaternion);
+      head.rotateY((action===down?.93:.68)*weight*side);
+      turned=true;
+    }
+    denim.pose(s);jeans(s,squash);
   }
   return {root,grip,color:body.material.color,animate};
 }

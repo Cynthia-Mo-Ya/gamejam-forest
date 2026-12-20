@@ -1,5 +1,5 @@
 import {timber} from './harvest.js';
-import {decks,truckBase,truckPitch} from './tailgate.js';
+import {decks,scooterRack,truckBase,truckPitch} from './tailgate.js';
 
 // Fixture for route and impact tests. Harvest isolated trees, then use
 // real shoulder bodies and gravity to drop a layer onto its supports.
@@ -18,10 +18,13 @@ export function preloadLayer(sim,layout,layer,settle=1){
       return s.drops.at(-1);
     });
     tick(2.5);
-    layer.forEach(({x=-.62,z=0,height=.05},i)=>{
+    // The scooter's centreline is occupied by the saddle. Default to its
+    // right rack, keeping explicit offsets for drop and miss tests.
+    const rack=t.ride===3?scooterRack:null;
+    layer.forEach(({x=rack?.x??-.62,z=rack?.side??0,height=.05},i)=>{
       const log=logs[i];
       if(!physics.pick(log))throw Error('fixture did not produce a free log');
-      const h=(t.ride===3?.43:decks[t.ride].top)+log.radius+height;
+      const h=(rack?.top??decks[t.ride].top)+log.radius+height;
       const a=x*Math.cos(pitch)-h*Math.sin(pitch);
       physics.moveGrip({x:t.x+a*c-z*v,y:truckBase(layout,t)+h*Math.cos(pitch)+x*Math.sin(pitch),z:t.y+a*v+z*c});
       physics.release();

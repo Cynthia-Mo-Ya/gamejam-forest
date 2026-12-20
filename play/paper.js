@@ -48,16 +48,15 @@ export function paperMotion(camera,person,sheet,cue,canWalk){
     const flutter=reduced?0:sin(time*1.8)*reading;
     // Drop the sheet below the horizon during a stride. Ease back to the
     // full-size reading position when the stick or movement keys are released.
-    const walking=!s.driving&&(s.skating?s.skateSpeed>.1:speed>.02);
+    const walking=!s.driving&&!s.passenger&&(s.skating?s.skateSpeed>.1:speed>.02);
     lower=T.MathUtils.damp(lower,walking?1:0,12,dt);
     const moving=lower*reading;
     const step=reduced?0:moving*bob;
     const depth=.45,height=depth*2*Math.tan(camera.fov*PI/360);
     const width=height*min(1.015*camera.aspect,(.975-.36*moving)/ratio);
     const lift=-.003+.002*flutter-.187*height*moving+.004*step;
-    // Closed cabs have no visible avatar; keep the prop in the driver's
-    // view. Don't rotate the world with an inverted rider or a dodge.
-    const seated=s.driving||s.repelTime||s.flip||s.dodge||!person.visible||reduced;
+    // Keep the prop in the viewer’s hands when seated or mid-trick.
+    const seated=s.driving||s.passenger||s.repelTime||s.flip||s.dodge||!person.visible||reduced;
     // Let the fingers overlap the corners unless space is too tight to
     // hold the sheet clear of a wall, a load or the dashboard.
     const yaw=s.riderYaw??s.yaw;

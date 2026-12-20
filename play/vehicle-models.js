@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {atRear,gateAngle,gateStep,gates,scooterRails} from './tailgate.js';
+import {atRear,gateAngle,gateStep,gates} from './tailgate.js';
+import {scooterCarrier} from './scooter-rack.js';
 import {board,deckHeight} from './fleet.js';
 
 const {PI,cos,sin}=Math;
@@ -56,42 +57,36 @@ const timber=new T.MeshLambertMaterial({color:0xba7641});
 const yellow=new T.MeshLambertMaterial({color:0xffb342});
 function carrier(vehicles,id){
   const cart=vehicles[id].clone(true);
-  if(id!==3&&id!==4)return cart;
+  if(id===3)return cart.add(scooterCarrier());
+  if(id!==4)return cart;
   const rack=new T.Group();
   rack.name='TimberRack';
   function beam(x,y,z,length,height,width,mat){
     const o=new T.Mesh(cube,mat);
     o.scale.set(length,height,width);o.position.set(x,y,z);rack.add(o);
   }
-  if(id===3){
-    for(const row of scooterRails)beam(...row,row[4]===.07?timber:steel);
-    for(const x of [-1.12,.28])for(const sign of [-1,1]){
-      beam(x,.734,sign*.913,.19,.02,.058,yellow);
+  // Widen only the stock box, leaving the front fork and wheel spacing
+  // alone. Extend the floor back to the relocated hinge on steel skids.
+  const gate=cart.getObjectByName('Tailgate'),panel=gates[4];
+  const old=gate.position.x,start=(panel.x+old)/2,span=old-panel.x;
+  const body=cart.getObjectByName('Trike');
+  body.geometry=body.geometry.clone();
+  const a=body.geometry.getAttribute('position');
+  for(let i=0;i<a.count;i++){
+    if(a.getX(i)<-.10&&a.getY(i)>.45&&Math.abs(a.getZ(i))<.66){
+      a.setZ(i,a.getZ(i)*panel.width/.54);
     }
-  }else{
-    // Widen only the stock box, leaving the front fork and wheel spacing
-    // alone. Extend the floor back to the relocated hinge on steel skids.
-    const gate=cart.getObjectByName('Tailgate'),panel=gates[4];
-    const old=gate.position.x,start=(panel.x+old)/2,span=old-panel.x;
-    const body=cart.getObjectByName('Trike');
-    body.geometry=body.geometry.clone();
-    const a=body.geometry.getAttribute('position');
-    for(let i=0;i<a.count;i++){
-      if(a.getX(i)<-.10&&a.getY(i)>.45&&Math.abs(a.getZ(i))<.66){
-        a.setZ(i,a.getZ(i)*panel.width/.54);
-      }
-    }
-    body.geometry.computeBoundingBox();body.geometry.computeBoundingSphere();
-    gate.position.x=panel.x;gate.scale.z*=panel.width/.54;
-    beam(start,.496,0,span,.08,2*panel.width,timber);
-    for(const sign of [-1,1]){
-      const side=sign*panel.width;
-      beam(-1.51,.407,.44*sign,2.69,.11,.105,steel);
-      for(const y of [.642,.835,1.073])beam(start,y,side,span,.155,.065,timber);
-      for(const x of [panel.x+.045,start,old]){
-        beam(x,.795,side,.072,.735,.09,steel);
-        beam(x,.852,side*1.069,.052,.13,.012,yellow);
-      }
+  }
+  body.geometry.computeBoundingBox();body.geometry.computeBoundingSphere();
+  gate.position.x=panel.x;gate.scale.z*=panel.width/.54;
+  beam(start,.496,0,span,.08,2*panel.width,timber);
+  for(const sign of [-1,1]){
+    const side=sign*panel.width;
+    beam(-1.51,.407,.44*sign,2.69,.11,.105,steel);
+    for(const y of [.642,.835,1.073])beam(start,y,side,span,.155,.065,timber);
+    for(const x of [panel.x+.045,start,old]){
+      beam(x,.795,side,.072,.735,.09,steel);
+      beam(x,.852,side*1.069,.052,.13,.012,yellow);
     }
   }
   batchRigid(rack);cart.add(rack);
@@ -120,22 +115,27 @@ function webbing(cart){
 
 export function vehicleModel(vehicles,id){
   const cart=carrier(vehicles,id);
+  // Showroom bikes are parked with their bars turned. Line up the grips with
+  // the seated rider's hands once the bike leaves the showroom.
+  const handlebar=cart.getObjectByName('Handlebar');
+  if(handlebar)handlebar.rotation.y=(id===3?34:24)*PI/180;
   cart.updateMatrixWorld(true);
   const wheels=[];
   cart.traverse(o=>{
     if(!o.isMesh)return;
-    o.castShadow=o.receiveShadow=true;
+    o.castShadow=o.receiveShadow=!o.material.transparent;
     if(o.name.startsWith('Wheel_'))wheels.push({part:o,radius:o.getWorldPosition(new T.Vector3()).y});
   });
   const anchor=name=>cart.getObjectByName(name)?.getWorldPosition(new T.Vector3()).toArray();
-  let bed=anchor('Bed')||anchor('Pillion');
+  const passengerSeat=anchor('PassengerSeat')||anchor('Pillion');
+  let bed=anchor('Bed')||passengerSeat;
   const seat=anchor('Seat')||anchor('Stand');
   const trailer=cart.getObjectByName('Trailer');
   const gate=cart.getObjectByName('Tailgate');
   const strap=id===1?null:webbing(cart);
   if(bed&&trailer)bed[1]-=trailer.position.y;
   bed??=[0,.62,0];
-  cart.userData={seat,bed,deck:trailer,
+  cart.userData={ride:id,seat,passengerSeat,bed,deck:trailer,
     update(truck,dt){
       for(const wheel of wheels)wheel.part.rotation.z-=truck.speed*dt/wheel.radius;
       if(trailer)trailer.rotation.y=truck.bend||0;
@@ -236,6 +236,7 @@ export function displayFleet(scene,vehicles,stands,contact){
     // material shared by the road model and the store thumbnails.
     model.traverse(o=>{
       if(!o.isMesh)return;
+      if(o.material.transparent)return;
       o.castShadow=o.receiveShadow=true;
       if(!finishes.has(o.material)){
         const finish=o.material.clone();

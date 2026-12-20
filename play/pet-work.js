@@ -53,7 +53,7 @@ export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=
   }
   function tick(dt,controls,target){
     const pet=workers[s.pet];
-    if(!pet||s.shop||s.driving||s.rideHome||s.petWork&&s.petWork.id!==s.pet)return reset();
+    if(!pet||s.shop||s.driving||s.passenger||s.rideHome||s.petWork&&s.petWork.id!==s.pet)return reset();
     const held=controls.holding??controls.holdStrike??false;
     if(!held)recalled=false;
     if(controls.pet&&s.petWork){

@@ -25,6 +25,7 @@ export function bearing(east,south,yaw,width,height,touch=false){
 }
 
 export function objective(s,touch){
+  if(s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==="搭车")return;
   // The final hit ends the chase immediately. Leave the air above the
   // fleeing bear clear until its split-heart animation finishes.
   if(s.atMirror||s.bears?.some(b=>b.heartStage===3&&b.heartTime>0))return;
@@ -60,19 +61,30 @@ export function guidance(root,touch,caption){
   const title=popup.querySelector('strong'),message=popup.querySelector('p');
   const steps=popup.querySelectorAll('i');
   const marker=root.querySelector('.rg-bearing'),range=marker.querySelector('span');
+  const team=root.querySelector('.rg-team');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let current='',animation;
   return (s,yaw)=>{
-    const light=s.beacon;
+    const rescue=s.rescueTarget;
+    const light=rescue||s.beacon;
     const distance=light?Math.hypot(light.x-s.x,light.y-s.y):0;
-    marker.hidden=!light||distance<1.8||s.canCut&&light.stage===1&&distance<2.6||s.boardAction==='上板'&&!!light.board||s.tradeAction==='交货';
+    marker.hidden=rescue?rescue.ready||distance<1.5:
+      !!s.rescue||!light||distance<1.8||s.canCut&&light.stage===1&&distance<2.6||
+      s.boardAction==='上板'&&!!light.board||s.tradeAction==='交货';
     if(!marker.hidden){
+      marker.classList.toggle('to-rescue',!!rescue);
       const p=bearing(light.x-s.x,light.y-s.y,yaw,root.clientWidth,root.clientHeight,touch);
+      if(rescue&&team&&!team.hidden){
+        // Slide the marker clear of a tall roster without changing its bearing.
+        const right=team.parentNode.offsetLeft+team.offsetWidth;
+        const bottom=team.parentNode.offsetTop+team.offsetTop+team.offsetHeight;
+        if(p.y<bottom+32&&p.x<right+46)p.x=Math.min(root.clientWidth/2,right+46);
+      }
       marker.style.left=p.x+'px';
       marker.style.top=p.y+'px';
       marker.style.setProperty('--bearing',p.angle+'rad');
       marker.dataset.edge=p.edge;
-      const text=Math.round(distance)+' 米';
+      const text=(rescue?'救援 ':'')+Math.round(distance)+' 米';
       if(range.textContent!==text)range.textContent=text;
     }
     const step=objective(s,touch);

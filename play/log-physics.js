@@ -384,8 +384,9 @@ export function logPhysics(layout,s,obstacles,cue){
     log.height=b.position.y+dt*b.velocity.y;
     const q=b.quaternion;
     const pose=dt>0?q.integrate(b.angularVelocity,dt,b.angularFactor,projectedRotation.copy(q)).normalize():q;
-    log.rotation=pose.toArray();
-    log.axis=pose.vmult(X);
+    const r=log.rotation??=[0,0,0,1];
+    r[0]=pose.x;r[1]=pose.y;r[2]=pose.z;r[3]=pose.w;
+    log.axis=pose.vmult(X,log.axis);
   }
   function newGrip(origin=null){
     return {origin,age:0,previous:null,elapsed:0};
@@ -532,8 +533,8 @@ export function logPhysics(layout,s,obstacles,cue){
   function movePlayer(n){
     // Legs straddle the load on a walkable bed. The full-height walking
     // capsule would otherwise pry apart two tightly packed lower logs.
-    player.collisionFilterMask=s.driving||s.onBed?0:-1;
-    if(s.driving)return;
+    player.collisionFilterMask=s.driving||s.passenger||s.onBed?0:-1;
+    if(s.driving||s.passenger)return;
     const target=new Vec3(s.x,ground(s.x,s.y)+s.air+.81+(s.skating?deckHeight:0),s.y);
     target.vsub(player.position,player.velocity);
     player.velocity.scale(1/(step*n),player.velocity);
@@ -708,7 +709,8 @@ export function logPhysics(layout,s,obstacles,cue){
           if((touching&&(abs(log.axis.y)<.16||body.angularVelocity.length()<.9))||fall.age>2.4)log.falling=false;
         }
         if(!log.falling){
-          fall.pose??={...log};
+          // The fading crown stays at impact while the log keeps rolling.
+          fall.pose??={...log,rotation:log.rotation.slice(),axis:log.axis.clone()};
           fall.fade=clamp(fall.fade+count*step/fadeSeconds,0,1);
         }
         if(fall.fade===1){tree.fall=null;entry.fall=null}

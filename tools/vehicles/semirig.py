@@ -1,5 +1,6 @@
 """Low-poly log hauler. +X forward, +Y left, axle pivots at hub centers."""
 from kit import *
+from coachwork import carve, pane, interior
 
 camera=(24,16.5)
 # The left + right frame rails are designed around the fifth-wheel pivot.
@@ -21,7 +22,6 @@ pale='ffe8be'
 red='b83f33'
 red_light='ca5041'
 shadow='873027'
-pane='354f68'
 black='232e3b'
 glint='6484a1'
 
@@ -85,21 +85,23 @@ def chassis(p):
     fender(p,0)
     fender(p,1)
 
-def screen(p):
-    # windshield overlays use a shared inclined coordinate system; stripes terminate flush.
-    x0=4.035
-    z0=2.149
+def screen(p,body,glazing):
+    # Windshield overlays use a shared inclined coordinate system.
     angle=-.273
-    def shield(n,uv,d1,d2,c,r=0):
-        pts=[(x0+v*sin(angle)+d*cos(angle),u,z0+v*cos(angle)-d*sin(angle)) for d in (d1,d2) for u,v in uv]
+    def surface(uv,d):
+        return [(4.035+v*sin(angle)+d*cos(angle),u,
+                 2.149+v*cos(angle)-d*sin(angle)) for u,v in uv]
+    def shield(n,uv,d1,d2,r=0):
         m=len(uv)
         faces=[tuple(reversed(range(m))),tuple(range(m,2*m))]
         faces +=[(i,(i+1)%m,m+(i+1)%m,m+i) for i in range(m)]
-        mesh(n,pts,faces,c,r=r,parent=p)
-    shield('Screen rubber',[(-.958,0),(.958,0),(1.04,.072),(1.04,1.216),(-1.04,1.216),(-1.04,.072)],-.046,.015,black,.009)
-    shield('Windscreen',[(-.927,.048),(.927,.048),(.997,.112),(.997,1.201),(-.997,1.201),(-.997,.112)],.012,.032,pane,.006)
-    shield('Soft sky',[(-.78,.057),(-.569,.057),(.46,1.16),(.25,1.16)],.032,.034,'59758f')
-    shield('Sky glint',[(-.34,.057),(.107,.057),(.99,1.002),(.99,1.160),(.685,1.16)],.032,.034,'526f8b')
+        return mesh(n,surface(uv,d1)+surface(uv,d2),faces,black,r=r,parent=p)
+    seal=shield('Screen rubber',[(-.958,0),(.958,0),(1.04,.072),(1.04,1.216),(-1.04,1.216),(-1.04,.072)],-.046,.015,.009)
+    glass=[(-.927,.048),(.927,.048),(.997,.112),(.997,1.201),(-.997,1.201),(-.997,.112)]
+    carve(shield('Opening',glass,-.24,.08),body,seal)
+    pane(glazing,surface(glass,.012))
+    pane(glazing,surface([(-.78,.057),(-.569,.057),(.46,1.16),(.25,1.16)],.014),True)
+    pane(glazing,surface([(-.34,.057),(.107,.057),(.99,1.002),(.99,1.160),(.685,1.16)],.014),True)
     for s in (-1,1):
         box('Wiper arm',(4.074,.479*s,2.181),(.044,.61,.067),graphite,.012,rot=(s*-.095,angle,0),parent=p)
         box('Wiper joint',(4.082,.757*s,2.139),(.062,.071,.144),graphite,.012,rot=(s*.31,angle,0),parent=p)
@@ -107,20 +109,21 @@ def screen(p):
     profile('Visor',[(3.654,3.441),(3.824,3.441),(4.034,3.271),(4.034,3.200),(3.733,3.200)],
             -1.166,1.166,pale,r=.028,parent=p)
 
-def cab_side(p,s):
+def cab_side(p,s,body,glazing):
     def block(n,profile2d,lo,hi,col,r):
-        profile(n,profile2d,lo*s,hi*s,col,r=r,parent=p)
+        return profile(n,profile2d,lo*s,hi*s,col,r=r,parent=p)
     door=[(2.396,1.533),(2.396,3.169),(2.459,3.246),(3.586,3.246),
           (3.922,2.104),(3.922,1.216),(3.506,1.216),(3.297,1.417),(3.082,1.509)]
-    block('Door gasket',door,1.137,1.152,shadow,.006)
-    block('Door',[(2.42,1.547),(2.42,3.168),(2.475,3.227),(3.578,3.227),
+    seam=block('Door gasket',door,1.137,1.152,shadow,.006)
+    skin=block('Door',[(2.42,1.547),(2.42,3.168),(2.475,3.227),(3.578,3.227),
           (3.89,2.108),(3.89,1.240),(3.521,1.240),(3.308,1.438),(3.09,1.527)],1.145,1.164,red,.007)
     gasket=[(2.516,2.164),(2.516,3.069),(2.585,3.139),(3.502,3.139),(3.589,3.097),
             (3.82,2.184),(3.771,2.104),(3.36,2.104),(3.15,2.108),(2.57,2.115)]
-    block('Window trim',gasket,1.155,1.18,shadow,.009)
+    seal=block('Window trim',gasket,1.155,1.18,shadow,.009)
     glass=[(2.55,2.20),(2.55,3.058),(2.603,3.102),(3.475,3.102),
            (3.555,3.066),(3.775,2.203),(3.744,2.145),(3.377,2.145),(3.16,2.147),(2.592,2.155)]
-    block('Side glass',glass,1.171,1.191,pane,.007)
+    carve(block('Opening',glass,.97,1.23,red,0),body,seam,skin,seal)
+    pane(glazing,[(x,1.174*s,z) for x,z in glass])
     box('Door handle',(2.616,1.18*s,1.786),(.283,.069,.166),graphite,.032,seg=2,parent=p)
     box('Handle inset',(2.616,1.216*s,1.788),(.171,.022,.069),deep,.01,parent=p)
     for z in (2.035,3.110):
@@ -132,12 +135,17 @@ def cab_side(p,s):
     box('Mirror glass',(3.629,1.554*s,2.55),(.018,.293,.589),glint,.008,parent=p)
 
 def cabin(p):
-    anchor('Seat',(2.98,.49,1.78),p)
-    box('Cab lower',(3.108,0,1.674),(1.866,2.294,.913),red,.075,parent=p)
+    lower=box('Cab lower',(3.108,0,1.674),(1.866,2.294,.913),red,.075,parent=p)
     profile('Cab arch',[(2.161,.874),(2.161,1.312),(4.03,1.312),(4.03,.866),(3.58,.866),(3.323,1.159),(2.66,1.159),(2.451,.874)],
         -1.145,1.145,red_light,r=.031,parent=p)
-    profile('Cab upper',[(2.184,2.04),(2.184,3.371),(3.684,3.371),(4.061,2.04)],
+    body=profile('Cab upper',[(2.184,2.04),(2.184,3.371),(3.684,3.371),(4.061,2.04)],
             -1.143,1.143,red,r=.034,parent=p)
+    carve(profile('Cabin space',[(2.271,1.431),(2.271,3.245),(3.639,3.245),
+                  (3.95,2.098),(3.95,1.431)],-1.072,1.072,red,parent=p),body,lower)
+    glazing=group('CabGlass',parent=p)
+    interior(p,(2.98,.49,1.918),(3.48,.49,2.26),.205)
+    box('Dashboard',(3.825,0,2.013),(.348,2.16,.308),graphite,.039,parent=p)
+    box('Dashboard trim',(3.829,0,2.083),(.376,2.16,.037),pale,.009,parent=p)
     profile('Cab roof band',[(2.175,3.24),(2.175,3.435),(3.693,3.435),(3.735,3.24)],
             -1.169,1.169,red,r=.02,parent=p)
     # Raised sleeper roof with two chamfered ridges and a recessed center strip.
@@ -145,8 +153,8 @@ def cabin(p):
     profile('Roof crown',prof,-1.123,1.123,red,r=.043,parent=p)
     for s in (-1,1):
         profile('Roof rib',[(x,z+.044) for x,z in prof],.431*s,1.134*s,red_light,r=.041,parent=p)
-        cab_side(p,s)
-    screen(p)
+        cab_side(p,s,body,glazing)
+    screen(p,body,glazing)
     box('Bumper',(3.987,0,.607),(.368,2.425,.514),graphite,.073,parent=p)
     box('Bumper well',(4.177,0,.616),(.028,.983,.232),deep,.013,parent=p)
     # Stacked recessed horizontal intake.

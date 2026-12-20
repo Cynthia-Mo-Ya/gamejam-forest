@@ -1,14 +1,13 @@
 """Timber Valley · compact dropside. Dimensions in metres, +X points forward."""
 from math import pi, sin, cos
 from kit import *
+from coachwork import carve, pane, interior
 
 camera = (-36, 24)
 PAINT='df6a40'
 EDGE='e86f44'
 GAP='87381f'
 LINER='cf5d36'
-GLASS='59809a'
-GLINT='7093a6'
 SEAL='34353a'
 TIRE='2c2c30'
 RIM='c1c1c1'
@@ -51,18 +50,19 @@ def clip(poly,edge,test):
         if test(db): kept.append(b)
     return kept
 
-def window(name, pts, mapping, tilt, at, width):
+def window(glazing,panels,name,pts,mapping,tilt,at,width):
     u=sum(p[0] for p in pts)/len(pts)
     v=sum(p[1] for p in pts)/len(pts)
     def layer(d):
         return lambda x,z,h:mapping(x,z,d+h)
-    strip(name+'_gasket', rounded(pts,.064,4),layer(-.006),.025,SEAL)
+    gasket=strip(name+'_gasket', rounded(pts,.064,4),layer(-.006),.025,SEAL)
     glass=rounded([(u+.911*(x-u),v+.89*(z-v)) for x,z in pts],.044,4)
-    strip(name+'_glass',glass,layer(.018),.008,GLASS)
+    carve(strip('Opening',glass,layer(-.182),.24,SEAL),gasket,*panels)
+    pane(glazing,[mapping(x,z,.017) for x,z in glass])
     gleam=clip(clip(glass,lambda x,z:x+tilt*z-at,lambda d:d>=0),
                lambda x,z:x+tilt*z-at-width,lambda d:d<=0)
     if len(gleam)>=3:
-        strip(name+'_sky',gleam,layer(.0255),.0013,GLINT)
+        pane(glazing,[mapping(x,z,.018) for x,z in gleam],True)
 
 def wheel(x,y,code):
     z=.355
@@ -116,12 +116,18 @@ def cab():
            (1.55,2.077),(1.868,1.185),(1.878,1.115),(1.878,.492),
            (1.83,.46),(1.577,.46),(1.437,.776),(1.376,.818),
            (1.017,.818),(.967,.767),(.899,.62)]
-    profile('Cab_shell',shell,-.845,.845,PAINT,r=.027,seg=1)
+    body=profile('Cab_shell',shell,-.845,.845,PAINT,r=.027,seg=1)
+    carve(profile('Cabin space',[(.942,.937),(.942,2.041),(1.511,2.041),
+                  (1.817,1.171),(1.817,.937)],-.787,.787,PAINT),body)
+    glazing=group('CabGlass')
+    interior(None,(1.26,.397,1.14),(1.60,.397,1.365),.146)
+    box('Dashboard',(1.743,0,1.17),(.191,1.597,.201),FRAME,.025)
+    box('Dash trim',(1.74,0,1.235),(.211,1.595,.026),'e8aa70',.009)
     box('Under_cab',(1.352,0,.523),(.95,1.26,.539),FRAME,.055)
     box('Sill',(1.175,0,.762),(.512,1.164,.282),PAINT,.032)
-    window('Back_window',[(-.746,1.366),(.746,1.366),(.716,1.986),(-.716,1.986)],
+    window(glazing,[body],'Back_window',[(-.746,1.366),(.746,1.366),(.716,1.986),(-.716,1.986)],
            lambda y,z,d:(.899-d,y,z),.74,1.12,.326)
-    window('Windshield',[(-.774,1.245),(.774,1.245),(.761,2.012),(-.761,2.012)],
+    window(glazing,[body],'Windshield',[(-.774,1.245),(.774,1.245),(.761,2.012),(-.761,2.012)],
            lambda y,z,d:(1.868-(z-1.185)*.318/.892+d,y,z),.74,1.08,.24)
     for s in (-1,1):
         def sides(name,pts,lo,hi,color,r=0):
@@ -129,10 +135,10 @@ def cab():
         door=[(.984,.779),(.984,1.955),(1.041,2.031),(1.486,2.031),
               (1.533,1.973),(1.798,1.205),(1.798,.689),
               (1.576,.689),(1.516,.797),(1.406,.883),(1.045,.883)]
-        sides('Door_seam',rounded(door,.016,2),.84,.85,GAP)
+        seam=sides('Door_seam',rounded(door,.016,2),.84,.85,GAP)
         doorface=[(1.38+(x-1.38)*.983,1.36+(z-1.36)*.988) for x,z in door]
-        sides('Door_skin',rounded(doorface,.018,2),.849,.858,PAINT,.002)
-        window('Side_window',[(1.038,1.249),(1.744,1.249),(1.478,1.972),(1.038,1.972)],
+        skin=sides('Door_skin',rounded(doorface,.018,2),.849,.858,PAINT,.002)
+        window(glazing,[body,seam,skin],'Side_window',[(1.038,1.249),(1.744,1.249),(1.478,1.972),(1.038,1.972)],
                lambda x,z,d:(x,(.858+d)*s,z),.72,2.415,.159)
         box('Door_pull',(1.136,.877*s,1.102),(.184,.044,.06),HINGE,.009)
         box('Handle_shadow',(1.136,.859*s,1.085),(.159,.01,.079),GAP,.003)
@@ -238,5 +244,4 @@ def build():
     chassis()
     cab()
     deck()
-    anchor('Seat',(1.306,0,1.02))
     anchor('Bed',(CX,0,DECK))
