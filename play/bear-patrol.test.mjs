@@ -44,6 +44,22 @@ test('正式地图的松针和苔球能从木屋围栏与柴堆间绕到下一�
   assert.ok(ranger.legs>38&&brush.legs>35);
 });
 
+test('恢复巡逻时浪头一次绕过河岸护栏，苔球能从木屋边绕过玩家',()=>{
+  // A clean pass takes about 42 seconds. Cutting the corner sends the
+  // bear back along the same stretch of railing for another 35 seconds.
+  for(const [kind,x,y,legs] of [['river',273.36,133.58,16],['brush',16.69,95.3,35]]){
+    const terrain={...published,bears:published.bears.filter(b=>b.kind===kind)};
+    const {s,p,bearBlocked}=patrol(18,97,'standing',terrain),[b]=s.bears;
+    Object.assign(b,{x,y,legs});
+    for(let i=0;i<55*60&&b.legs===legs;i++){
+      p.tick(1/60);
+      assert.ok(!bearBlocked(b.x,b.y)&&!bearContact(b,s.x,s.y));
+      assert.ok(Math.hypot(b.stepX-b.x,b.stepY-b.y)<=2.4/60+.00001);
+    }
+    assert.equal(b.legs,legs+1,kind);
+  }
+});
+
 test('正式地图的浪头能绕出长护栏，遇到玩家、车或临时路障仍能安全到达巡逻点',()=>{
   for(const obstacle of ['player','truck','barrier','parked','semi']){
     const treeBridge={phase:'standing'},layout={...published,treeBridge};

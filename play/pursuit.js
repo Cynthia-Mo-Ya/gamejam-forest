@@ -279,9 +279,12 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     if(patrolOccupied(b,next)){patrolRoutes.delete(b);return}
     b.yaw=heading(b,next);
     b.walking=true;
+    // Reach the tested corner before turning. A shortcut of just a few
+    // centimetres can catch a railing and send the bear back to the start.
+    const gap=distance(b,next),step=speed*dt;
     // A vehicle, barrier or player may have moved since planning.
-    if(!slide(b,b.yaw,Math.min(speed*dt,distance(b,next))))patrolRoutes.delete(b);
-    else if(distance(b,next)<.12){
+    if(!slide(b,b.yaw,Math.min(step,gap)))patrolRoutes.delete(b);
+    else if(gap<=step){
       route.path.pop();
       if(!route.path.length)patrolRoutes.delete(b);
     }
@@ -298,6 +301,12 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       if(Math.cos(turn)>0&&Math.abs(Math.sin(turn))*d<2.35){
         const side=Math.sin(turn)<0?1:-1;
         for(const sign of [side,-side]){
+          // If the near side is fenced off, aiming across the player can
+          // flip the chosen side every tick. Plan around both obstacles.
+          if(sign!==side&&d<2.35&&goal===b.patrolGoal&&!clear(b,goal)){
+            patrolRoutes.set(b,{goal,search:patrolDetour(b,goal)});
+            return;
+          }
           const via=offset(s,angle+sign*1.75,3);
           if(clear(b,via)){goal=via;break}
         }
