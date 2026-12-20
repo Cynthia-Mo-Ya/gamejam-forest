@@ -256,7 +256,7 @@ async function fallback(browser,base){
   await enterGame(page);
   await page.keyboard.press('h');
   await page.locator('#tab-display').click();
-  assert.match(await page.locator('#engine-status').innerText(),/回退/);
+  assert.match(await page.locator('#engine-status').innerText(),/回退。浏览器未提供 WebGPU 接口。Rapier WASM 不可用/);
   await page.locator('#use-rapier').uncheck();
   await page.locator('#use-webgpu').uncheck();
   assert.equal(new URL(page.url()).search,'?test=');
@@ -274,6 +274,7 @@ async function fallback(browser,base){
   await enterGame(unsupported.page,{name:'游客',create:'NOSTORAGE'});
   await unsupported.page.keyboard.press('h');
   await unsupported.page.locator('#tab-display').click();
+  assert.match(await unsupported.page.locator('#engine-status').innerText(),/未获得可用的 WebGPU 设备/);
   await unsupported.page.locator('#use-webgpu').uncheck();
   assert.match(await unsupported.page.locator('#engine-status').innerText(),/阻止/);
   await unsupported.clean();

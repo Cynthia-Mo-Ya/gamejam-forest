@@ -6,6 +6,12 @@ __pycache__/
 .env
 .env.*
 !.env.example
+# Keep local TLS credentials out of source control.
+*.key
+*.pem
+*.p12
+*.pfx
+Doudou-LAN.cer
 node_modules/
 .DS_Store
 Thumbs.db

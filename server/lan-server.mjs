@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import http from 'node:http';
+import https from 'node:https';
+import {getLanAddresses, serverOptions} from './lan-tls.mjs';
 import {createRoomWorld} from './room-world.mjs';
 import {staticFiles} from './static-files.mjs';
 import path from 'node:path';
-import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { canBeHit, playerImpact } from '../play/player-combat.js';
@@ -27,20 +28,6 @@ const PALETTE = [
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_PAYLOAD = 2 * 1024 * 1024;
-
-function getLanAddresses() {
-  const nets = os.networkInterfaces();
-  const result = [];
-  for (const list of Object.values(nets)) {
-    if (!list) continue;
-    for (const info of list) {
-      if (info.family === 'IPv4' && !info.internal) {
-        result.push(info.address);
-      }
-    }
-  }
-  return result;
-}
 
 function encodeWsFrame(opcode, payloadBuf) {
   const len = payloadBuf.length;
@@ -204,8 +191,9 @@ class WsClient {
   }
 }
 
-export function startLanServer({
+export async function startLanServer({
   port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false, development = false, serveBuild,
+  tls, httpsPort = 8443,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
   const serve = staticFiles(rootDir,{clientDir,development});
@@ -663,8 +651,10 @@ export function startLanServer({
     }
   }
 
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  // Both transports use the same rooms, clients and authoritative simulation.
+  async function handleRequest(req, res) {
+    const url = URL.parse(req.url || '/', 'http://localhost');
+    if (!url) return res.writeHead(400).end('Bad Request');
     // Old bookmarks should open the same lobby, including room invitations.
     if (url.pathname === '/TimberValley.html') {
       return res.writeHead(302, { Location: '/' + url.search }).end();
@@ -675,8 +665,9 @@ export function startLanServer({
       return;
     }
     if (url.pathname === '/api/rooms') {
-      const actualPort = server.address()?.port ?? port;
-      const lanUrls = getLanAddresses().map(ip => `http://${ip}:${actualPort}`);
+      const ips = getLanAddresses();
+      const httpsUrls = secureUrls(ips);
+      const lanUrls = req.socket.encrypted ? httpsUrls : ips.map(ip => `http://${ip}:${req.socket.localPort}`);
       const list = [...rooms.values()].map(r => {
         const hostPlayer = r.players.get(r.hostId);
         return {
@@ -688,17 +679,17 @@ export function startLanServer({
         };
       });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ rooms: list, lanUrls }));
+      res.end(JSON.stringify({ rooms: list, lanUrls, httpsUrls, httpsPort: httpsServer?.address()?.port }));
       return;
     }
 
     if (serveBuild && await serveBuild(req, res, url.pathname)) return;
     await serve(req, res, url.pathname);
-  });
+  }
 
-  server.on('upgrade', (req, socket) => {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    if (url.pathname !== '/ws' || req.headers.upgrade?.toLowerCase() !== 'websocket') {
+  function handleUpgrade(req, socket) {
+    const url = URL.parse(req.url || '/', 'http://localhost');
+    if (url?.pathname !== '/ws' || req.headers.upgrade?.toLowerCase() !== 'websocket') {
       socket.destroy();
       return;
     }
@@ -730,7 +721,38 @@ export function startLanServer({
     });
     socket.on('close', cleanup);
     socket.on('error', cleanup);
-  });
+  }
+
+  const server = http.createServer(handleRequest);
+  const httpsServer = tls && https.createServer({key:tls.key, cert:tls.cert}, handleRequest);
+  const certificate = tls && new crypto.X509Certificate(tls.cert);
+  const secureUrls = ips => {
+    const bound = httpsServer?.address();
+    if (!bound) return [];
+    return ips.filter(ip => certificate.checkIP(ip)).map(ip => `https://${ip}:${bound.port}`);
+  };
+  function listen(listener, number) {
+    listener.on('upgrade', handleUpgrade);
+    return new Promise((resolve, reject) => {
+      listener.once('error', reject);
+      listener.listen(number, host, () => {
+        listener.off('error', reject);
+        resolve();
+      });
+    });
+  }
+  function stop(listener) {
+    return new Promise(resolve => listener.close(resolve));
+  }
+  await listen(server, port);
+  if (httpsServer) {
+    try {
+      await listen(httpsServer, httpsPort);
+    } catch (error) {
+      await stop(server);
+      throw error;
+    }
+  }
 
   const worldTimer = setInterval(() => {
     const now = performance.now();
@@ -752,52 +774,64 @@ export function startLanServer({
   }, 15000);
   heartbeat.unref?.();
 
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => {
-      const actualPort = server.address().port;
-      const lanIps = getLanAddresses();
-      if (!quiet) printLobby(actualPort, lanIps);
-      resolve({
-        server,
-        port: actualPort,
-        lanIps,
-        close: () => new Promise(done => {
-          clearInterval(worldTimer);
-          clearInterval(heartbeat);
-          for (const c of clients) c.close(1001);
-          server.close(() => done());
-        }),
-      });
-    });
-  });
+  const actualPort = server.address().port;
+  const lanIps = getLanAddresses();
+  if (!quiet) printLobby(actualPort, lanIps, secureUrls(lanIps), tls);
+  return {
+    server, port:actualPort, lanIps, httpsServer, httpsPort:httpsServer?.address().port,
+    async close() {
+      clearInterval(worldTimer);
+      clearInterval(heartbeat);
+      for (const c of clients) c.close(1001);
+      await Promise.all([stop(server), httpsServer && stop(httpsServer)]);
+    },
+  };
 }
 
-function printLobby(port, lanIps, running = false) {
+function printLobby(port, lanIps, httpsUrls, tls, running = false) {
   console.log(running ? '\n🌲 豆豆谷已在运行，可直接使用现有首页。' : '\n🌲 豆豆谷 · 游戏服务已启动');
+  for (const url of httpsUrls) console.log(`   局域网 WebGPU（HTTPS + WSS）：${url}/`);
+  if (tls?.caFile) {
+    console.log(`   每台设备需先信任房主的公开根证书：${tls.caFile}`);
+    console.log(`   SHA-256：${tls.fingerprint}`);
+    console.log('   仅通过可信渠道分享这份 .cer，切勿分享私钥或整个目录。');
+  }
+  if (tls && !httpsUrls.length) console.log('   证书未覆盖当前局域网 IPv4 地址，请使用证书对应的域名或检查网络。');
   console.log(`   本机首页：http://127.0.0.1:${port}/`);
-  for (const ip of lanIps) console.log(`   局域网首页：http://${ip}:${port}/`);
+  for (const ip of lanIps) console.log(`   局域网兼容入口（WebGL 2）：http://${ip}:${port}/`);
+  if (!tls && !httpsUrls.length) console.log('   如需局域网 WebGPU，请停止服务后运行 npm run https。');
   if (!lanIps.length) console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
   console.log('   打开首页，选择「单人游戏」或「多人游戏」。\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+async function main() {
   const args = process.argv.slice(2);
-  const port = Number(args.find(arg=>arg !== '--raw') || process.env.PORT || 8173);
-  startLanServer({ port, development: args.includes('--raw'), clientDir: args.includes('--raw') ? null : undefined }).catch(async err => {
-    if (err.code === 'EADDRINUSE') {
+  const options = serverOptions(args);
+  const {port, tls, httpsPort} = options;
+  try {
+    await startLanServer({ ...options, development: args.includes('--raw'), clientDir: args.includes('--raw') ? null : undefined });
+  } catch (err) {
+    if (err.code === 'EADDRINUSE' && err.port === port) {
       // Reuse an active lobby instead of splitting players across two servers.
       try {
         const response = await fetch(`http://127.0.0.1:${port}/api/rooms`, {
           signal: AbortSignal.timeout(1500), redirect: 'error',
         });
         const data = await response.json();
-        if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls)) {
-          return printLobby(port, getLanAddresses(), true);
+        if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls) &&
+            (!tls || data.httpsPort === httpsPort)) {
+          return printLobby(port, getLanAddresses(), data.httpsUrls || [], undefined, true);
         }
       } catch {}
     }
+    throw err;
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(err => {
     console.error('启动游戏服务失败:', err.message);
+    if (err.code === 'EADDRINUSE') console.error('请先停止占用该端口的服务，或通过 PORT 和 HTTPS_PORT 分别指定端口。');
     process.exit(1);
   });
 }
