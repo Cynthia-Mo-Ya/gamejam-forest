@@ -1,4 +1,5 @@
 import {gpuTimer} from './performance.js';
+import {releaseClone} from './release-view.js';
 import {motionHistory} from './motion.js';
 import {sceneEffects} from './editor/runtime.js';
 import {healthColor} from './health.js';
@@ -224,7 +225,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     player.color.set(healthColor(s));
     if(s.truck&&oldRide!==s.truck.ride){
       oldRide=s.truck.ride;
-      if(cart)scene.remove(cart);
+      if(cart)releaseClone(cart);
       cart=vehicleModel(vehicles,oldRide);
       const [length,width]=({1:[.55,.17],3:[1.17,.36],4:[1.85,.93],5:[2.75,1.2],6:[4.6,1.62]})[oldRide];
       shadows[1].scale.set(length,width,1);
@@ -232,7 +233,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     if(oldPet!==s.pet){
       oldPet=s.pet;
-      if(partner)scene.remove(partner);
+      if(partner)releaseClone(partner);
       partner=s.pet?companion(s.pet,pets,canWalk):null;
       if(partner){
         petShadow.userData.radius=.42*petSize(s.pet);
@@ -277,7 +278,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     lastRound=round;
     for(const [d,o] of timberViews)if(!live.has(d)){
-      o.removeFromParent();timberViews.delete(d);
+      releaseClone(o);timberViews.delete(d);
     }
     for(const d of live){
       if(!d.rotation)continue;
@@ -314,7 +315,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
           scene.add(stumps[i]);
         }
       }else if(stumps[i]){
-        stumps[i].removeFromParent();
+        releaseClone(stumps[i]);
         for(const part of stumps[i].children)part.geometry.dispose();
         stumps[i]=null;
       }

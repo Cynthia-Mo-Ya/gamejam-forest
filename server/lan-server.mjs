@@ -196,7 +196,7 @@ export async function startLanServer({
   tls, httpsPort = 8443,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
-  const serve = staticFiles(rootDir,{clientDir,development});
+  const serve = staticFiles(rootDir,{clientDir,development,quiet});
   const rooms = new Map();
   const clients = new Set();
   let nextClientId = 1;
@@ -304,6 +304,7 @@ export async function startLanServer({
       client.room = room;
       client.deltaSync = msg.deltaSync === true;
       client.poseDelta = msg.poseDelta === true;
+      client.logBatch = !!room.world && msg.logBatch === true;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
       client.boardSlot = 0;
@@ -333,6 +334,7 @@ export async function startLanServer({
         type: 'welcome',
         deltaSync: true,
         poseDelta: client.poseDelta,
+        logBatch: client.logBatch,
         serverWorld: !!room.world,
         serverTime: performance.now(),
         playerId: client.id,
@@ -792,7 +794,10 @@ export async function startLanServer({
 
   const actualPort = server.address().port;
   const lanIps = getLanAddresses();
-  if (!quiet) printLobby(actualPort, lanIps, secureUrls(lanIps), tls);
+  if (!quiet) {
+    printLobby(actualPort, lanIps, secureUrls(lanIps), tls);
+    if (!clientDir) console.log('[联机资源] '+(serveBuild?'开发增量构建':'源码和原始模型'));
+  }
   return {
     server, port:actualPort, lanIps, httpsServer, httpsPort:httpsServer?.address().port,
     async close() {

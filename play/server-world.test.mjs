@@ -24,10 +24,10 @@ async function setup(t,development=true){
   const url='http://127.0.0.1:'+srv.port;
   const page=await (await fetch(url)).text();
   assert.equal(page.includes('data-dev-tools'),development);
-  return async(audio)=>{
+  return async(audio,logBatch=true)=>{
     const sim=createSim({...layout,tutorial:false},audio?.cue);
     const net=createLanNet(sim,undefined,audio?.peerTreeHit);
-    const info=await net.connect({mode:clients.length?'join':'create',room:'Forest',name:'Player'+clients.length,
+    const info=await net.connect({mode:clients.length?'join':'create',room:'Forest',name:'Player'+clients.length,logBatch,
       wsUrl:url.replace('http:','ws:')+'/ws'});
     assert.equal(info.serverWorld,true);
     const tree=sim.state.trees.find(t=>t.kind==='birch'&&t.grove==='A');
@@ -73,6 +73,36 @@ test('四人共享耐久、砍痕和开发改动，房主停止更新后照常�
   Object.assign(b.state,{x:layout.nodes.T.x,y:layout.nodes.T.y,chase:false});
   b.step(.02,{trade:true});
   await until(()=>[b,c,d].every(p=>p.state.coins===240&&!p.state.drops.length),'交货清除原木并共享金币');
+});
+
+test('批量更新经真实房间同步给旧端，晚加入能看见最新位置，车主离开后重新落地',async t=>{
+  const sent=[],send=WebSocket.prototype.send;
+  t.mock.method(WebSocket.prototype,'send',function(text){
+    const msg=JSON.parse(text);
+    if(msg.type==='log_batch')sent.push(msg);
+    return send.call(this,text);
+  });
+  const join=await setup(t),a=await join(),b=await join(undefined,false);
+  a.net.devChange('tree',1,a.tree.index);
+  await until(()=>a.tree.hits===49,'调整耐久');
+  strike(a,-1);
+  await until(()=>a.state.drops.length&&!a.state.drops[0].falling,'倒树落地');
+  const log=a.state.drops[0],s=a.state;
+  Object.assign(s,{x:log.x-1,y:log.y,yaw:0});
+  a.step(.02,{wood:true});
+  await until(()=>b.state.drops[0]?.carrierId===a.info.playerId,'房间确认拾取');
+  s.truck={ride:5,x:s.x+4,y:s.y,yaw:0,speed:0};
+  a.step(.02,{wood:true});
+  assert.equal(s.carrying,null);
+  const pose={x:80,y:70,height:3,rotation:[0,0,0,1]};
+  a.physics.setLogPose(log,pose,false);
+  a.net.tick(.05);
+  assert.equal(sent[0]?.logs[0].logId,log.netId);
+  await until(()=>b.state.drops[0]?.x===pose.x,'旧端收到批量更新');
+  const late=await join();
+  await until(()=>late.state.drops[0]?.height===pose.height,'快照保留托管姿态');
+  a.net.disconnect();
+  await until(()=>late.state.drops[0]?.height<pose.height-.2,'断线解除托管');
 });
 
 test('普通服务拒绝开发消息，护林熊无需房主发帧也会移动',async t=>{

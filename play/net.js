@@ -1,5 +1,5 @@
 // LAN rooms use a server world when negotiated with the lobby.
-import {sameLog,packLog,packBear,validThrow,withinThrowReach} from './world-sync.js';
+import {sameLog,packLog,packBear,validThrow,withinThrowReach,maxLogBatch} from './world-sync.js';
 import {onRug} from './casino.js';
 import {addMark} from './harvest.js';
 import {peerBody} from './collision.js';
@@ -56,18 +56,46 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   const logsById = new Map();
   // Only the owner's solver has their moving truck and betting table.
   const attached = new Map();
-  function syncAttachments() {
-    for (const [log, until] of attached) {
+  let logBatch = false, refreshIn = 0;
+  function attachment(log) {
+    if (s.cargo.includes(log)) return 'cargo';
+    return onRug(sim.layout.nodes?.Z, log.x, log.y) ? 'rug' : 'near';
+  }
+
+  function syncAttachments(now) {
+    const full = refreshIn === 0;
+    refreshIn = full ? POSE_INTERVAL - 1 : refreshIn - 1;
+    const logs = [];
+    for (const [log, entry] of attached) {
       if (log === s.carrying) { attached.delete(log); continue; }
-      if (!s.cargo.includes(log) && !s.drops.includes(log)) {
+      const load = attachment(log);
+      if (load !== 'cargo' && !s.drops.includes(log)) {
         send({type:'log_lost',logId:log.netId});
         attached.delete(log);
         continue;
       }
-      const local = s.cargo.includes(log) || onRug(sim.layout.nodes?.Z,log.x,log.y) || performance.now() < until;
-      send({type:'log_drop',logId:log.netId,...packLog(log),local});
-      if (!local) attached.delete(log);
+      const local = load !== 'near' || now < entry.until;
+      // Ownership changes always use the reliable, standalone event.
+      if (!local || !logBatch) {
+        send({type:'log_drop',logId:log.netId,...packLog(log),local});
+        if (!local) attached.delete(log);
+        continue;
+      }
+      const loose = load === 'cargo' && !!log.loose;
+      const prev = entry.last;
+      if (!full && prev?.load === load && prev.loose === loose && sameLog(log, prev)) continue;
+      const pose = entry.last = packLog(log);
+      pose.load = load;
+      pose.loose = loose;
+      // Absolute transforms let the room apply each item independently.
+      const {netId:logId,x,y,height,rotation,multiplier} = pose;
+      logs.push({logId,x,y,height,rotation,multiplier,load,loose});
+      if (logs.length === maxLogBatch) {
+        send({type:'log_batch',logs});
+        logs.length = 0;
+      }
     }
+    if (logs.length) send({type:'log_batch',logs});
   }
   const localLogs = new Set(), sentLogs = new Map(), seen = new Set();
   const traffic = { sent: 0, received: 0, enabled: false };
@@ -362,6 +390,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     connected = false;
     clientHitCooldown = 0;
     pendingHits.clear();
+    attached.clear();
     sim.setNet(null);
     s.onTreeRegrow = null;
     peers.clear();
@@ -406,9 +435,10 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       // A delayed acknowledgment of our pickup must not pull the predicted
       // throw back underground before the host processes its release.
       if (log?.inFlight && spec.carrierId === playerId) continue;
-      // 本地正扛着或已装在自己车斗里的原木，保留本地物理权威
-      if (log && (log === s.carrying || s.cargo.includes(log) || attached.has(log))) {
-        if (spec.multiplier != null) log.multiplier = spec.multiplier;
+      // Keep the predicted pose through pickup and drop. A surviving stake
+      // can only gain value, even when an older sample arrives after pickup.
+      if (log && (attached.has(log) || log === s.carrying || s.cargo.includes(log))) {
+        if (spec.multiplier > (log.multiplier ?? 1)) log.multiplier = spec.multiplier;
         continue;
       }
       if (!log) {
@@ -485,6 +515,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         isHost = !!msg.isHost;
         lighting = isRoomLighting(msg.lighting) ? msg.lighting : 'base';
         serverWorld = msg.serverWorld === true;
+        logBatch = serverWorld && msg.logBatch === true;
+        refreshIn = 0;
         if (serverWorld) {
           physics.reset();
           logsById.clear();
@@ -746,7 +778,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       }
       case 'log_claimed': {
         const log = logsById.get(msg.logId);
-        if (!log || (log.inFlight && msg.carrierId === playerId)) return;
+        if (!log || ((log.inFlight || attached.has(log)) && msg.carrierId === playerId)) return;
+        attached.delete(log);
         log.carrierId = msg.carrierId;
         if (msg.carrierId !== playerId && log !== s.carrying) {
           physics.setLogPose(log, { x: log.x, y: log.y, height: -50, rotation: log.rotation }, true);
@@ -865,11 +898,14 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       // A grip snagged far behind the player can still be released normally.
       if (throwSpec && !ownsWorld() && !withinThrowReach(s, log, sim.ground)) throwSpec = undefined;
       if (throwSpec) sendPose();
-      const local = serverWorld && !throwSpec && (onRug(sim.layout.nodes?.Z,log.x,log.y) ||
+      const load = attachment(log);
+      const local = serverWorld && !throwSpec && (load !== 'near' ||
         !!s.truck && Math.hypot(log.x-s.truck.x,log.y-s.truck.y)<9);
-      if (local) attached.set(log, performance.now()+2000);
+      if (local) attached.set(log, {until:performance.now()+2000});
+      else attached.delete(log);
       send({
         type: 'log_drop', local,
+        ...(local && logBatch ? {load,loose:load==='cargo' && !!log.loose} : {}),
         logId: id,
         throwSpec,
         x: log.x,
@@ -877,6 +913,9 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         height: log.height,
         rotation: log.rotation,
       });
+    },
+    onStakesSettled() {
+      if (attached.size) syncAttachments(performance.now());
     },
     onLogHit(targetId, throwerId, yaw) {
       if (ownsWorld()) send({ type: 'log_hit', targetId, throwerId, yaw });
@@ -1005,7 +1044,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     },
   };
 
-  function connect({ mode = 'join', room, name, wsUrl, serverWorld = true, poseDelta = true }) {
+  function connect({ mode = 'join', room, name, wsUrl, serverWorld = true, poseDelta = true, logBatch = true }) {
     disconnect();
     return new Promise((resolve, reject) => {
       const url = wsUrl || `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`;
@@ -1014,7 +1053,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       let settled = false;
 
       socket.addEventListener('open', () => {
-        if (socket === ws) send({ type: 'join', mode, room, name, serverWorld, deltaSync: true, poseDelta });
+        if (socket === ws) send({ type: 'join', mode, room, name, serverWorld, deltaSync: true, poseDelta, logBatch });
       });
 
       socket.addEventListener('message', ev => {
@@ -1092,7 +1131,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     const due = stateTimer >= STATE_INTERVAL;
     if (due) stateTimer %= STATE_INTERVAL;
     if (due || actionKey(s) !== lastAction) sendPose();
-    if (serverWorld && due && attached.size) syncAttachments();
+    if (serverWorld && due && attached.size) syncAttachments(now);
 
     if (ownsWorld() && peers.size > 0) {
       worldTimer += dt;

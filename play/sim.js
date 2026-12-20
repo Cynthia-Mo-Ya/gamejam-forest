@@ -1546,7 +1546,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       cue("drop");
       say("木头蹭掉了，回去捡起来吧");
     }
-    table.tick(dt);
+    if(table.tick(dt))net?.onStakesSettled?.();
     // Contact is at full extension, 200 ms after the spring starts. Turning, stepping
     // away or getting a new obstacle in between can still cancel a hit.
     if(state.repelSkill===1&&state.repelTime>.520001&&state.repelTime-dt<=.520001){

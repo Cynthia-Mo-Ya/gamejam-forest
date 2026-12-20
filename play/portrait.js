@@ -41,11 +41,13 @@ export function bindFace(body,canvas){
     };
   }
   material.needsUpdate=true;
-  return (config,art)=>{
+  function paint(config,art){
     art.drawFace(canvas,config);
     ink.needsUpdate=true;
     // Mutate the existing Color: the first-person mittens share it by reference.
     material.color.set(skinColor(config));
     return material.color.getHex();
-  };
+  }
+  paint.dispose=()=>ink.dispose();
+  return paint;
 }

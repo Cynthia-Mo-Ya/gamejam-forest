@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {releaseModel} from './release-view.js';
 import {bearSize} from './bear-gait.js';
 import {reactions} from './player-combat.js';
 
@@ -61,8 +62,7 @@ function hitBurst(scene,unit,color){
   }
   function dispose(){
     tints.forEach((base,tint)=>tint.copy(base));
-    burst.removeFromParent();
-    geometry.dispose();material.dispose();
+    releaseModel(burst);
   }
   return {burst,update,dispose};
 }
@@ -156,9 +156,7 @@ export function playerHitEffect(scene,unit){
     burst.scale.setScalar(Math.min(1,range*.28));
   }
   return {show,dispose(){
-    stars.removeFromParent();
-    stars.children[0].geometry.dispose();
-    stars.children[0].material.dispose();
+    releaseModel(stars);
     dispose();
   }};
 }

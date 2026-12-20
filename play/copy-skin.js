@@ -12,7 +12,10 @@ export function copySkin(root) {
   for(const [source,mesh] of nodes){
     if(!mesh.isSkinnedMesh)continue;
     const {bones,boneInverses}=source.skeleton;
-    mesh.bind(new T.Skeleton(bones.map(b=>nodes.get(b)),boneInverses.map(m=>m.clone())),source.bindMatrix);
+    const skeleton=new T.Skeleton(bones.map(b=>nodes.get(b)),boneInverses.map(m=>m.clone()));
+    mesh.bind(skeleton,source.bindMatrix);
+    // Garments borrow this skeleton. Only the original copy owns it.
+    mesh.addEventListener('dispose',()=>skeleton.dispose());
     // The current pose can extend above the bind-pose bounds.
     mesh.frustumCulled=false;
   }

@@ -4,6 +4,7 @@ import json
 import math
 from functools import lru_cache
 from pathlib import Path
+from runpy import run_path
 
 
 ROOT = Path(__file__).parent
@@ -164,6 +165,9 @@ def main():
     expected_nodes = {"U": (198, 30), "M": (188, 72), "X": (148, 72), "F": (224, 72), "T": (276, 82),
                       "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54), "O": (362, 34)}
     assert all(nodes[key] == value for key, value in expected_nodes.items()), "盘山路节点异常"
+    mountain = run_path(str(ROOT.parent / "scene/src/mountain.py"))
+    assert mountain["SPINE"][-1][:2] == nodes["O"], "场景生成器的道路终点偏离缆车站"
+    assert mountain["PADS"][-1][:2] == nodes["O"], "场景生成器的山顶站台未对齐"
     assert all(nodes[key] == value for key, value in {"H": (27, 95), "N": (126, 51), "Q": (120, 72), "W": (65, 100), "J": (99, 101)}.items()), "西岸节点被移动"
     assert data["crossings_width_length_name"] == {"U": [14, 22, "北石桥"], "M": [5.6, 22, "倒树桥"]}, "桥面规格异常"
     assert len(data["trees"]) == 513, "树位数量异常"

@@ -1,5 +1,6 @@
 import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
+import {releaseClone} from './release-view.js';
 import {stumpHeight} from './harvest.js';
 import {barkTexture} from './needles.js';
 
@@ -220,7 +221,7 @@ export function fallingCrown(near,base=0){
       }
     },
     dispose(){
-      group.removeFromParent();wood.geometry.dispose();wood.material.dispose();crown.material.dispose();
+      releaseClone(group);wood.geometry.dispose();wood.material.dispose();crown.material.dispose();
     }
   };
 }

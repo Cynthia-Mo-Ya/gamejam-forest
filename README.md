@@ -116,7 +116,7 @@ npm run dev
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js) · [手持工具](play/tools.js) · [工具模型](assets/tools/forestry.glb) · [护林熊](assets/bears/)
 
 - 开发阶段统一从 [游戏首页](http://127.0.0.1:8173/) 进入。本机首页左下角提供「场景编辑器」。双击 `index.html` 可查看启动指引。端口被占用时可运行 `npm start -- 8174`，按终端显示的地址访问。
-- 可选加速。运行 `python3 tools/package.py --lan`，把精简后的模型和分包脚本生成到 `.work/lan/`。服务器会自动启用新版本，玩家刷新原网址即可使用加速包。源码版和加速包都能在林场加载时先选房间。修改打包所用的源码或模型后，服务器会暂时切回源码版，重新运行这条命令即可恢复加速，无需重启。
+- 运行 `python3 tools/package.py --lan` 可在 `.work/lan/` 生成联机加速包。首次访问首页或资源状态改变时，服务端会提示当前版本和原因。只改玩法脚本或地图配置时，刷新即可使用最新源码和缓存场景。若模型、场景格式或解码代码发生变化，服务器会改用原始模型。再次运行打包命令即可恢复完整加速，无需重启。源码版和加速包都支持在林场加载时先选房间。
 - 发行和编辑器导出文件只保存在 `.work/dist/`。运行 `python3 tools/package.py` 生成单机发行包，运行 `python3 tools/package.py --editor` 生成可导出场景副本和试玩 HTML 的独立编辑器。
 
 ### 构建与回归
@@ -133,6 +133,9 @@ npm run dev
 | `npm run bench:gpu` | 1080p 高清不限帧，六个场景各 1,200 帧，轮换两个后端各三轮，记录 1% low、长帧和逐帧耗时 |
 | `npm run bench:harvest` | 独立启动 Chrome 测首次伐木和响指，各三轮，每轮记录 1,000 帧及命中帧模拟耗时 |
 | `npm run bench:lan` | 本机八人联机，比较完整和增量姿态的上下行流量并逐次核对接收结果 |
+| `npm run bench:logs` | 两个本机客户端回放半挂满载停车与直行，核对原木姿态、消息数和上行字节 |
+| `node tools/mountain-benchmark.mjs 51627ef` | 在 Chrome 对照指定提交与工作区的山路高度及九轮采样耗时 |
+| `npm run test:browser -- lifecycle` | 每轮装卸 21 根原木、队友换装和离场，连续 20 轮检查渲染资源 |
 | `npm run bench:physics` | 比较 1、3、12、21 根原木的等载物理开销 |
 | `python3 -X utf8 design/check_layout.py` | 检查路网、地标和树林布局 |
 
@@ -140,6 +143,6 @@ npm run dev
 
 渲染压测默认关闭 Chrome 帧率限制和 GPU 垂直同步，正常刷新节奏用 `npm run bench -- --capped`。排查首次经过地标的卡顿时，单独运行 `npm run bench -- --renderer webgl --physics rapier --resolution 1920x1080 --scenes travel --rounds 3 --label first-travel`，避免其他场景提前预热材质。1% low 由最慢 1% 绘制间隔的平均值换算。
 
-[不限帧、长帧和联机流量实测](design/长帧与联机性能实测.md)　·　[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
+[第一轮优化实测](design/第一轮优化实测.md)　·　[不限帧、长帧和联机流量实测](design/长帧与联机性能实测.md)　·　[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
 
 ![豆豆谷关卡平面图](design/map.png)

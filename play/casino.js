@@ -108,6 +108,7 @@ export function createTable(layout,s,physics,say,cue,random){
       const count=r.logs.length;
       say(result.won?name+'命中！'+count+' 根原木 ×'+bets[result.color].factor:'落在'+name+'，失去押下的 '+count+' 根原木');
       if(table.near)cue(result.won?'prize':'deny');
+      return result;
     }else{
       const t=r.elapsed/spinSeconds;
       if(t<.52&&r.elapsed>=tickAt){

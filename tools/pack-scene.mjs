@@ -7,6 +7,7 @@ import {Texture} from '../play/vendor/three.module.min.js';
 import {vehicleFiles} from '../play/vehicle-assets.mjs';
 import {studioModel,studioShaders} from '../play/face-assets.mjs';
 import {cleanValleyModel} from '../play/valley-model.mjs';
+import {sceneFormat} from '../play/scene-format.mjs';
 import {packBear,packRig} from './bears/pack.mjs';
 import {packPets} from './pets/pack.mjs';
 
@@ -102,5 +103,5 @@ const tools=pack(await readScene('assets/tools/forestry.glb'),false);
 const bean=(await readScene(studioModel)).getObjectByProperty('isMesh',true);
 const studio={geometry:geometryID(bean.geometry),shaders:Object.fromEntries(
   Object.entries(studioShaders).map(([name,path])=>[name,readFileSync(path,'utf8')]))};
-writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, pets, bear, doudou, tools, studio}));
+writeFileSync(`${stage}/scene.json`, JSON.stringify({format:sceneFormat, root, vehicles, geometries, materials, pets, bear, doudou, tools, studio}));
 writeFileSync(`${stage}/geometry.bin`, gzipSync(Buffer.concat(chunks),{level:9}));

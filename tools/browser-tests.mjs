@@ -32,6 +32,53 @@ async function checkDisplay(page){
     'Display preferences overflow at '+JSON.stringify(page.viewportSize()));
 }
 
+async function lifecycle(browser,base,mode){
+  const {page,clean}=await openGame(browser,base+'/?test&renderer='+mode+'&physics=rapier',
+    {viewport:{width:800,height:450}});
+  await backend(page,mode==='webgpu'?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2','Rapier');
+  const result=await page.evaluate(()=>{
+    const {draw,renderer}=testRender,s=testRun.state;
+    const render=()=>draw(1/60,{reset:true},.25,'game',1);
+    // Only this diagnostic knows about the internal Three r187 render set.
+    const records=renderer.isWebGPURenderer?renderer._objects._renderObjects:null;
+    const memory=()=>[records?.size,renderer.info.memory.geometries,renderer.info.memory.textures];
+    const peers=s.remotePeers=new Map();
+    Object.assign(s,{x:79,y:81,yaw:0,pitch:0,viewYaw:0,orbitTime:0});
+    const peer=(id,y)=>({id,name:'访客'+id,lastSeen:1,current:{...s,x:82,y,yaw:Math.PI,
+      axe:4,toolIdle:0,face:null,truck:{ride:4,x:84,y:y-1,yaw:0,speed:0}}});
+    peers.set(1,peer(1,80));
+    render();render();
+    const rows=[];
+    for(let i=0;i<20;i++){
+      for(let j=0;j<21;j++)s.drops.push({x:81+(j%7)*.52,y:81+(Math.floor(j/7)-1)*.65,
+        kind:'birch',radius:.275,rotation:[0,0,0,1],height:testRun.ground(81,81)+.5});
+      render();
+      const logRecords=()=>records&&Array.from(records).filter(r=>['LogBark','EndGrain'].includes(r.object.name)).length;
+      const live=logRecords();
+      s.drops.length=0;render();
+      const left=logRecords();
+      const guest=peer(2,82);
+      peers.set(2,guest);render();
+      guest.current.axe=6;guest.name='改名';render();
+      guest.current.carryingKind='pine';guest.current.truck.ride=5;render();
+      guest.current.carryingKind='birch';guest.current.truck.ride=4;render();
+      peers.delete(2);render();render();
+      rows.push({live,left,memory:memory()});
+    }
+    return rows;
+  });
+  for(const row of result){
+    if(mode!=='webgl'){
+      assert.ok(row.live>=63,'原木没有全部进入视野');
+      assert.equal(row.left,0,'已退场的原木仍有渲染记录');
+    }
+    assert.deepEqual(row.memory,result[0].memory,'重复进出后资源数量发生变化');
+  }
+  await clean();
+  await page.close();
+  console.log('PASS',mode,'20 × 21 logs and 20 peer reconnects',result.at(-1));
+}
+
 async function desktop(browser,base,mode){
   const native=mode==='webgpu';
   const physics=mode==='webgl'?'cannon':'rapier';
@@ -347,6 +394,11 @@ await withGame(async (browser,base)=>{
     await desktop(browser,base,mode);
   }
   if(selected('defaults')&&gpu)await defaults(browser,base);
+  if(selected('lifecycle')){
+    await lifecycle(browser,base,'webgl');
+    await lifecycle(browser,base,'webgl2');
+    if(gpu)await lifecycle(browser,base,'webgpu');
+  }
   if(selected('fallback'))await fallback(browser,base);
   if(selected('touch'))await mobile(browser,base);
   if(selected('editor'))await editor(browser,base,gpu);

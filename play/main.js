@@ -86,6 +86,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
 
   if(location.hostname==='127.0.0.1'&&params.has('test')){
     window.testRun=sim;
+    window.testRender={draw,renderer};
     window.testMetrics=()=>({calls:draw.calls,triangles:draw.triangles,gpu:draw.gpuMs});
     window.frameProbe?.track(animate);
   }

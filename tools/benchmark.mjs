@@ -4,6 +4,7 @@ import {parseArgs} from 'node:util';
 import {writeFile} from 'node:fs/promises';
 import {openGame,enterGame,withGame} from './browser-game.mjs';
 import {installFrameProbe,probeRefresh,frameStats} from './frame-probe.mjs';
+import {mountainRoad} from '../play/mountain.js';
 const {values:args}=parseArgs({options:{
   root:{type:'string',default:'.'},frames:{type:'string',default:'1200'},
   label:{type:'string',default:'current'},renderer:{type:'string',default:'webgl'},
@@ -23,7 +24,7 @@ if(!Number.isInteger(rounds)||rounds<1||!['webgpu','webgl','webgl2','both'].incl
   ||!Number.isInteger(frames)||frames<20||!/^[a-z0-9_-]+$/i.test(args.label))throw Error('Invalid arguments');
 const views=[
   ['cabin',18,97,-.219],['forest',79,81,-.45],['bridge',198,30,1.75],
-  ['town',281,80,-.26],['pan',114,74,0],['travel',45,85,0]
+  ['town',281,80,-.26],['pan',114,74,0],['travel',45,85,0],['mountain',220,72,0]
 ];
 const selected=args.scenes?.split(',');
 if(selected&&(args.haul||selected.some(name=>!views.some(v=>v[0]===name))))throw Error('Invalid scenes');
@@ -56,19 +57,24 @@ function run(renderer,round){
     if(args.physics)assert.equal(info.physics.toLowerCase(),args.physics);
     await enterGame(page);
     if(args.haul)await page.evaluate(async()=>{
-      const {preloadLayer}=await import('/play/test-cargo.mjs');
+      const {preloadSemi}=await import('/play/test-cargo.mjs');
       const sim=window.testRun,s=sim.state;
       Object.assign(s,{x:39,y:85,yaw:0,driving:true,truck:{ride:6,x:39,y:85,yaw:0,speed:0,tailgate:0}});
-      const layer=(offsets,height)=>preloadLayer(sim,sim.layout,[-.15,-3.21,-6.29].flatMap(x=>
-        offsets.map(z=>({x,z,radius:.275,height}))));
-      layer([-.843,-.281,.281,.843],.05);
-      layer([-.562,0,.562],.59);
+      preloadSemi(sim);
     });
     const results=[];
     for(const [name,x,y,yaw] of scenarios){
-      const stats=await page.evaluate(async ({x,y,yaw,pan,travel,frames,uncapped})=>{
+      const stats=await page.evaluate(async ({x,y,yaw,pan,travel,road,frames,uncapped})=>{
         const {state:s}=window.testRun;
         Object.assign(s,{x,y,yaw,pitch:0,viewYaw:0,orbitTime:0,thirdPerson:true});
+        // Use distance, so short segments around hairpins don't slow the replay.
+        let length=0;
+        const route=road?.slice(1).map(([u,v],i)=>{
+          const [x,y]=road[i],dx=u-x,dy=v-y,start=length;
+          const span=Math.hypot(dx,dy);
+          length+=span;
+          return {x,y,dx,dy,start,span,yaw:Math.atan2(dy,dx)};
+        });
         const next=frameProbe.next;
         // Let the camera settle and pipelines compile before measuring.
         for(let i=0;i<48;i++){
@@ -88,15 +94,23 @@ function run(renderer,round){
           if(pan)s.yaw=yaw+i*Math.PI*2/frames;
           // Traverse 70 m of the home road and come back. Match camera
           // positions by frame, independent of throughput or steering.
-          const expectedX=travel?x+35*(1-Math.cos(i*2*Math.PI/frames)):x;
+          let expectedX=travel?x+35*(1-Math.cos(i*2*Math.PI/frames)):x,expectedY=y;
           if(travel)s.x=expectedX;
+          if(route){
+            const at=length*.5*(1-Math.cos(i*2*Math.PI/frames));
+            const leg=route.find(l=>l.start+l.span>=at)??route.at(-1);
+            const t=(at-leg.start)/leg.span;
+            s.x=expectedX=leg.x+t*leg.dx;
+            s.y=expectedY=leg.y+t*leg.dy;
+            s.yaw=leg.yaw;
+          }
           await next();
           const now=performance.now();
           const m=window.testMetrics?.();
           minCargo=Math.min(minCargo,s.cargo.length);
           // A long run can trigger pursuit, a camera change or even a
           // respawn. Flag it without changing the game's simulation.
-          if(s.chase||s.defeat||Math.abs(s.x-expectedX)>.1||Math.abs(s.y-y)>.1)viewChanged=true;
+          if(s.chase||s.defeat||Math.abs(s.x-expectedX)>.1||Math.abs(s.y-expectedY)>.1)viewChanged=true;
           if(window.lastCpu!=null)cpu.push(window.lastCpu);
           if(m?.calls){calls.push(m.calls);triangles.push(m.triangles)}
           if(m?.gpu>0)gpu.push(m.gpu);
@@ -116,7 +130,8 @@ function run(renderer,round){
           meanCalls:mean(calls),meanTriangles:mean(triangles),skipped:frameProbe.skipped-skips,
           cargo:s.cargo.length,minCargo,viewChanged,
           hud:document.querySelector('.rg-performance').innerText};
-      },{x,y,yaw,frames,pan:name==='pan',travel:name==='travel',uncapped:args.uncapped});
+      },{x,y,yaw,frames,pan:name==='pan',travel:name==='travel',
+        road:name==='mountain'?mountainRoad:null,uncapped:args.uncapped});
       Object.assign(stats,frameStats(stats.trace));
       console.log(name,stats.fps,'FPS · 1% low',stats.low1,'FPS · P95',stats.p95,'ms · P99',stats.p99,
         'ms · max',stats.maxGap,'ms · >16.67 ms',stats.over16,'('+stats.over16Skipped+' with skips) · >33.5 ms',stats.over33,'· >50 ms',stats.over50,'·',
