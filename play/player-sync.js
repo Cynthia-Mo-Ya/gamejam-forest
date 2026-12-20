@@ -1,11 +1,16 @@
 import {hasTimber} from './delivery.js';
 import {playerSpacing} from './collision.js';
 import {rescueDuration} from './rescue.js';
+import {showCompanion} from './pet-catalog.mjs';
 
 export function packSelfState(s, speed, suspended) {
   // Never serialize the live stroke: its target can reference a tree, bear
   // or peer (including that peer's entire playback buffer).
   const stroke = s.stroke;
+  // The pet can be working well behind its owner. Send its actual transform,
+  // never the follow path, contact counters or a second source of damage.
+  const pet = showCompanion(s) && s.petPose;
+  const job = pet && s.petWork;
 
   return {
     x: +(s.x.toFixed(3)),
@@ -42,6 +47,11 @@ export function packSelfState(s, speed, suspended) {
     loaded: !!s.driving && hasTimber(s),
     running: !!s.running,
     axe: s.axe, pet: s.pet, deliveryChase: s.deliveryChase, deliveryPace: s.deliveryPace,
+    petPose: pet ? {
+      x: +pet.x.toFixed(3), y: +pet.y.toFixed(3),
+      yaw: +pet.yaw.toFixed(3), speed: +pet.speed.toFixed(2),
+    } : null,
+    petWork: job ? {id: job.id, index: job.index, elapsed: +job.elapsed.toFixed(3)} : null,
     jeans: s.jeans,
     swing: +((s.swing || 0).toFixed(3)),
     swingTool: s.swingTool ?? -1,
@@ -61,6 +71,9 @@ export function packSelfState(s, speed, suspended) {
     throwTime: s.throwTime,
     carryingRadius: s.carrying ? +(s.carrying.radius.toFixed(3)) : 0.21,
     face: s.characterFace || null,
+    // Truck-local millimetres. A settled strap stays unchanged when the
+    // vehicle moves, so let the delta channel omit it independently.
+    strap: s.truck?.strap?.flatMap(p => [Math.round(p.x*1000), Math.round(p.y*1000), Math.round(p.z*1000)]) ?? null,
     truck: s.truck ? {
       ride: s.truck.ride,
       x: +(s.truck.x.toFixed(3)),
@@ -106,7 +119,8 @@ export function actionKey(s) {
   return [s.swingId, !!s.swing, !!s.stroke?.landed, !!s.stroke?.ending,
     !!s.dodge, s.repelSkill, !!s.repelTime, !!s.gasLeft, !!s.shakeTime, s.reaction?.kind, !!s.bearRecoil,
     s.trick?.id, !!s.air, !!s.defeat, s.hp, s.skating, s.driving, !!s.rideHome,
-    s.passenger, s.rescue?.targetId, s.rescue?.defeatId, s.carrying?.kind, s.running, s.axe].join('|');
+    s.passenger, s.rescue?.targetId, s.rescue?.defeatId, s.carrying?.kind, s.running, s.axe,
+    s.pet, showCompanion(s) && !!s.petPose, s.petWork?.index, !!s.truck?.strap].join('|');
 }
 
 export function queuePose(peer, at, state) {
@@ -125,6 +139,7 @@ export function queuePose(peer, at, state) {
 
 const mix = (a, b, t) => a + (b - a) * t;
 const angle = (a, b, t) => a + Math.atan2(Math.sin(b-a), Math.cos(b-a)) * t;
+const validStrap = points => Array.isArray(points) && points.length === 27 && points.every(Number.isFinite);
 const linear = ['x','y','air','vertical','pitch','skateSpeed','carve','clampReach','springReach','toolIdle','speed'];
 const angles = ['yaw','riderYaw','skateYaw'];
 const timers = ['swing','previousPunch','snapTime','toolTime','dodge','repelTime','gasLeft','throwTime','shakeTime'];
@@ -156,6 +171,27 @@ export function samplePose(frames, time) {
     }
   } else if (age > 100) {
     pose.speed = 0;
+  }
+  if (a.truck && validStrap(a.strap)) {
+    const blend = b?.truck && a.truck.ride === b.truck.ride && a.strap !== b.strap && validStrap(b.strap);
+    const coord = i => (blend ? mix(a.strap[i], b.strap[i], t) : a.strap[i]) / 1000;
+    if (pose.truck === a.truck) pose.truck = {...a.truck};
+    pose.truck.strap = Array.from({length:9}, (_, i) => ({x:coord(i*3), y:coord(i*3+1), z:coord(i*3+2)}));
+  }
+  if (a.petPose) {
+    const p = a.petPose, next = a.pet === b?.pet && b?.petPose;
+    // A stuck pet may respawn beside a stationary owner. Do not sweep
+    // through obstacles or blend two different animals across a swap.
+    if (next && Math.hypot(next.x-p.x, next.y-p.y) <= 4) {
+      if (p !== next) pose.petPose = {x:mix(p.x,next.x,t), y:mix(p.y,next.y,t),
+        yaw:angle(p.yaw,next.yaw,t), speed:mix(p.speed,next.speed,t)};
+      const job = a.petWork, end = b.petWork;
+      if (job && end && job.id === end.id && job.index === end.index && end.elapsed > job.elapsed) {
+        pose.petWork = {...job, elapsed:mix(job.elapsed,end.elapsed,t)};
+      }
+    } else if (!b && age > 100 && p.speed) {
+      pose.petPose = {...p, speed:0};
+    }
   }
 
   // Between samples (or during a brief stall) animate from the captured

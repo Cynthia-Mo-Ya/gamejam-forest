@@ -1,9 +1,10 @@
-import {petScale,petSize,petRadius} from './pet-catalog.mjs';
+import {petScale,petSize,petRadius,showCompanion} from './pet-catalog.mjs';
 import {createPetFollow} from './pet-follow.js';
 import {createPetStride} from './pet-stride.js';
 import * as T from './vendor/three.module.min.js';
 import {createPetFlight} from './pet-flight.js';
 import {copySkin} from './copy-skin.js';
+import {releaseClone,releaseModel} from './release-view.js';
 
 const {atan,cos,sin,PI,min,max,exp}=Math;
 
@@ -23,7 +24,7 @@ function place(root,{x,y,yaw},ground,alignFeet){
 
 export function companion(id,pets,canWalk){
   if(id==='raccoon')id='Raccoon';
-  if(!pets?.[id])return null;
+  if(!pets||typeof id!=='string'||!Object.hasOwn(pets,id))return null;
   const {scene,animations}=pets[id],root=copySkin(scene);
   root.name='Partner_'+id;
   root.scale.setScalar(petScale*petSize(id));
@@ -69,9 +70,11 @@ export function companion(id,pets,canWalk){
       pose=preview.step(dt,s,order);
     }
     // Keep stepping or flying until the last part of the wind-up.
-    const job=order&&order.elapsed>=.2?order:null;
+    const job=order&&Number.isFinite(order.elapsed)&&order.elapsed>=.2?order:null;
     if(pose)place(root,pose,ground,!bird&&!job);
-    if(working!==job){
+    // A remote job is a fresh sample each frame, even on the same tree.
+    const changed=!!working!==!!job||working?.index!==job?.index;
+    if(changed){
       for(const {b,p,q} of joints){
         p.copy(b.position);
         q.copy(b.quaternion);
@@ -79,7 +82,7 @@ export function companion(id,pets,canWalk){
       release=job?0:.14;
     }
     restore();
-    if(working!==job){
+    if(changed){
       if(job){
         motion.stop();
         work.reset().play();
@@ -116,4 +119,46 @@ export function companion(id,pets,canWalk){
     return pose;
   };
   return root;
+}
+
+// Each player owns a rig and a contact shadow. Meshes, clips and textures
+// stay shared with the shop and with other copies of the same species.
+export function createPetView(scene,pets,feet,canWalk){
+  let id,model,shadow;
+  function dispose(){
+    if(model)releaseClone(model);
+    if(shadow)releaseModel(shadow);
+    id=model=shadow=null;
+  }
+  function update(s,dt,viewer){
+    if(id&&s.pet!==id)dispose();
+    const p=s.petPose;
+    // Only the local preview can compute a fallback path. Hidden, stale
+    // or older packets must never spawn a follower at the observer's feet.
+    let visible=showCompanion(s);
+    if(visible&&!canWalk){
+      visible=!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
+        Number.isFinite(p.yaw)&&Number.isFinite(p.speed)&&
+        (!viewer||(p.x-viewer.x)**2+(p.y-viewer.y)**2<80**2);
+    }
+    if(!visible){
+      if(model?.visible){
+        model.userData.reset();
+        model.visible=shadow.visible=false;
+      }
+      return;
+    }
+    if(!model){
+      model=companion(s.pet,pets,canWalk);
+      if(!model)return;
+      id=s.pet;
+      shadow=feet.create(.55,.42*petSize(id));
+      shadow.name='PartnerContact';
+      scene.add(model,shadow);
+    }
+    model.visible=shadow.visible=true;
+    const pose=model.userData.tick(dt,s,feet.height);
+    feet.place(shadow,pose,model,model.position.y);
+  }
+  return {update,dispose,get model(){return model},get shadow(){return shadow}};
 }

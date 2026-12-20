@@ -437,12 +437,32 @@ async function lifecycle(browser,base,mode){
     // Only this diagnostic knows about the internal Three r187 render set.
     const records=renderer.isWebGPURenderer?renderer._objects._renderObjects:null;
     const memory=()=>[records?.size,renderer.info.memory.geometries,renderer.info.memory.textures];
+    let world;
+    const original=renderer.render;
+    renderer.render=function(scene,camera,...args){
+      if(camera.isPerspectiveCamera&&!camera.userData.mirror)world=scene;
+      return original.call(this,scene,camera,...args);
+    };
+    try{render()}finally{renderer.render=original}
+    const partner=id=>{
+      const node=world.getObjectByName('Partner_'+id);
+      return node&&{x:node.position.x,z:node.position.z,visible:node.visible};
+    };
     const peers=s.remotePeers=new Map();
     Object.assign(s,{x:79,y:81,yaw:0,pitch:0,viewYaw:0,orbitTime:0});
     const peer=(id,y)=>({id,name:'访客'+id,lastSeen:1,current:{...s,x:82,y,yaw:Math.PI,
-      axe:4,toolIdle:0,face:null,truck:{ride:4,x:84,y:y-1,yaw:0,speed:0}}});
+      axe:4,toolIdle:0,face:null,pet:'Woodpecker',
+      petPose:{x:80,y:y+.4,yaw:Math.PI/2,speed:1.6},
+      truck:{ride:4,x:84,y:y-1,yaw:0,speed:0}}});
     peers.set(1,peer(1,80));
+    // Load each shared mesh and coat once before measuring per-player rigs.
+    const species=['Maodie','Raccoon','Naiwa'];
+    const warm=peer(2,82);
+    peers.set(2,warm);
+    for(const pet of species){warm.current.pet=pet;render()}
+    peers.delete(2);
     render();render();
+    const firstPartner=partner('Woodpecker');
     const rows=[];
     for(let i=0;i<20;i++){
       for(let j=0;j<21;j++)s.drops.push({x:81+(j%7)*.52,y:81+(Math.floor(j/7)-1)*.65,
@@ -456,22 +476,31 @@ async function lifecycle(browser,base,mode){
       peers.set(2,guest);render();
       guest.current.axe=6;guest.current.shakeTime=.9;guest.name='改名';render();
       guest.current.carryingKind='pine';guest.current.truck.ride=5;render();
+      const pet=species[i%species.length];
+      guest.current.pet=pet;
+      guest.current.petPose={x:80.5,y:82.25,yaw:-Math.PI/2,speed:.7};
+      guest.current.petWork=i%2?{id:pet,index:0,elapsed:.62}:null;
+      render();
+      const livePartner=partner(pet);
       guest.current.carryingKind='birch';guest.current.truck.ride=4;render();
       peers.delete(2);render();render();
-      rows.push({live,left,memory:memory()});
+      rows.push({live,left,livePartner,leftPartner:partner(pet),memory:memory()});
     }
-    return rows;
+    return {firstPartner,rows};
   });
-  for(const row of result){
+  assert.deepEqual(result.firstPartner,{x:-16,z:80.4-64,visible:true});
+  for(const row of result.rows){
     if(mode!=='webgl'){
       assert.ok(row.live>=63,'原木没有全部进入视野');
       assert.equal(row.left,0,'已退场的原木仍有渲染记录');
     }
-    assert.deepEqual(row.memory,result[0].memory,'重复进出后资源数量发生变化');
+    assert.deepEqual(row.livePartner,{x:-15.5,z:18.25,visible:true});
+    assert.equal(row.leftPartner,undefined,'队友离开后宠物仍留在场景中');
+    assert.deepEqual(row.memory,result.rows[0].memory,'重复进出后资源数量发生变化');
   }
   await clean();
   await page.close();
-  console.log('PASS',mode,'20 × 21 logs and 20 peer reconnects',result.at(-1));
+  console.log('PASS',mode,'20 × 21 logs, remote pets and 20 peer reconnects',result.rows.at(-1));
 }
 
 // Check the actual texture allocations on both WebGL backends. A driver
@@ -722,13 +751,44 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await b.screenshot({path:'.work/browser/qa-rescue-'+hostPhysics+'.png'});
   await a.waitForFunction(full=>testRun.state.hp===full&&!testRun.state.defeat,maxHp);
   await b.waitForFunction(()=>!testRun.state.rescue);
+  // Hold the owner's clock at the first contact. The guest should see
+  // the frog at the trunk, several metres from its owner, until recalled.
+  const tree=await a.evaluate(()=>{
+    const {state:s,step}=testRun;
+    const tree=s.trees.find(t=>t.grove==='A'&&t.kind==='birch'&&!t.protected);
+    Object.assign(s,{x:tree.x-1.5,y:tree.y,yaw:0,pet:'Naiwa'});
+    step(1/60,{pet:true,lock:tree.index});
+    for(let i=0;i<23;i++)step(1/60);
+    s.x-=4;
+    for(let i=0;i<10;i++)step(1/60);
+    step(1/60,{map:true});
+    return {index:tree.index,x:tree.x,y:tree.y};
+  });
+  await b.evaluate(({x,y})=>{
+    Object.assign(testRun.state,{x:x-1.8,y:y+4,yaw:-Math.PI/2,viewYaw:0,pitch:-.18});
+  },tree);
+  await b.waitForFunction(({index,x,y})=>{
+    const p=[...testRun.state.remotePeers.values()][0].current;
+    return p.paused&&p.pet==='Naiwa'&&p.petWork?.index===index&&p.petWork.elapsed===.567&&
+      Math.hypot(p.petPose.x-x,p.petPose.y-y)<1&&p.x<x-5&&testRun.state.trees[index].hits===40;
+  },tree);
+  await shot(guest,'lan-pet-'+hostPhysics);
+  await a.evaluate(()=>{
+    testRun.step(1/60,{map:true});
+    testRun.step(1/60,{pet:true});
+  });
+  await b.waitForFunction(()=>{
+    const p=[...testRun.state.remotePeers.values()][0].current;
+    return p.petPose&&!p.petWork&&Math.hypot(p.petPose.x-p.x,p.petPose.y-p.y)<1.4;
+  });
   await a.evaluate(()=>{
     const s=testRun.state;
-    Object.assign(s,{x:39.8,y:75.46,yaw:0,axe:5});
+    Object.assign(s,{x:39.8,y:75.46,yaw:0,axe:5,pet:''});
     testRun.step(1/60,{strike:true});
   });
   await a.waitForFunction(()=>testRun.state.drops.length===1);
   await b.waitForFunction(()=>testRun.state.drops.length===1&&!testRun.state.drops[0].falling);
+  assert.equal(await b.evaluate(()=>[...testRun.state.remotePeers.values()][0].current.petPose),null);
   const id=await a.evaluate(()=>testRun.state.drops[0].netId);
   assert.ok(id);
   assert.equal(await b.evaluate(()=>testRun.state.drops[0].netId),id);
@@ -777,7 +837,7 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   assert.ok(Number.isFinite(after.height)&&after.height>0);
   await guest.clean();
   await b.close();
-  console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, felling, picking, dropping and host migration');
+  console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, pets, felling, picking, dropping and host migration');
 }
 
 async function offline(browser,gpu){
@@ -1042,7 +1102,10 @@ async function mobile(browser,base){
   await page.waitForFunction(()=>testRun.state.mapOpen);
   await page.locator('.rg-map-toggle').tap();
   await page.waitForFunction(()=>!testRun.state.mapOpen);
-  await frames(page,50);
+  // Reading the map suspends the jump. At high refresh rates 50 frames
+  // can pass before landing, while the mirror hint is still hidden.
+  await page.waitForFunction(()=>!testRun.state.air&&testRun.state.atMirror);
+  await page.locator('.rg-hint:visible').waitFor();
   await shot(game,'touch');
   const viewport=page.viewportSize();
   await page.setViewportSize({width:480,height:270});

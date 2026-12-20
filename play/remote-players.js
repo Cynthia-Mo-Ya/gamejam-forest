@@ -12,6 +12,7 @@ import {normalizeFace} from './face-config.js';
 import {denimPose,repelSkill} from './denim-action.js';
 import {followCloud} from './denim-effects.js';
 import {playerHitEffect} from './hit-effects.js';
+import {createPetView} from './stock-view.js';
 
 const {PI,cos,sin}=Math;
 
@@ -46,7 +47,7 @@ function makeNameTag(name,isHost){
   }};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof){
+export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets){
   const views=new Map();
   const shared=meshResources(vehicles[board.id],meshResources(playerAsset.scene));
   meshResources(scene.getObjectByName('River_Current'),shared);
@@ -77,6 +78,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       rig,root,tag,shadow,board,showBoard,head:root.getObjectByName('Head'),
       arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
       hit:playerHitEffect(scene,root),
+      partner:createPetView(scene,pets,feet),
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -89,6 +91,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     releaseModel(v.board,shared);
     v.cloud.dispose();
     v.hit.dispose();
+    v.partner.dispose();
     v.arms.dispose();
     releaseModel(v.root,shared);
     v.paintFace?.dispose();
@@ -123,6 +126,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       }
 
       const st=peer.current;
+      v.partner.update(st,st.paused?0:dt,local);
       // 同步队友的表情与肤色
       if(v.paintFace&&faceArt&&v.lastFace!==st.face){
         v.lastFace=st.face;

@@ -1223,6 +1223,9 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
       const fall=state.defeat;
       const helper=fall.multiplayer&&!state.hp&&!fall.returning&&rescuerFor(net.playerId,fall.id);
       stepDefeat(state,dt,physics,cue,homeReset,controls.returnHome&&!helper);
+      // The owner's work was cancelled on defeat. Keep the waiting pet's
+      // position in the LAN pose throughout rescue and the wake-up sequence.
+      if(net?.isClient&&state.pet)petWork.tick(dt,{});
       const d=state.defeat;
       if(d?.multiplayer&&!state.hp&&d.elapsed>=landTime){
         if(net.isClient)net.tickClientBears?.(dt);

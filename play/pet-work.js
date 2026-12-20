@@ -1,5 +1,5 @@
 import {canFell,isSaw,lockRange} from './harvest.js';
-import {workers,petScale,petSize,petRadius} from './pet-catalog.mjs';
+import {workers,petScale,petSize,petRadius,showCompanion} from './pet-catalog.mjs';
 import {trunkFrame} from './trunk-frame.js';
 import {createPetFollow} from './pet-follow.js';
 
@@ -56,6 +56,19 @@ function mark(tree,job,[,side,height]){
     y:(height*size-(tree.rootOffset??0))/vertical,
     z:-cos(a)*lateral-sin(a)*depth
   };
+}
+
+// In LAN play the room can confirm a smaller final hit, or another cutter
+// can reach the halfway point between our contact and the next input tick.
+export function confirmPetWork(s,tree,damage){
+  const job=s.petWork;
+  if(!job||job.index!==tree.index||job.id!==s.pet)return;
+  if(damage>0){
+    job.damage+=damage;
+    s.petHit={id:job.id,damage:job.damage,time:1.25};
+  }
+  if(tree.cut)s.petWork=null;
+  else if(job.id==='Raccoon'&&tree.hits>=tree.wood.hp/2)job.solo=true;
 }
 
 export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=>true){
@@ -119,7 +132,7 @@ export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=
   }
   function tick(dt,controls,target){
     const pet=workers[s.pet];
-    if(!pet||s.shop||s.driving||s.passenger||s.rideHome||s.petWork&&s.petWork.id!==s.pet)return reset();
+    if(!pet||!showCompanion(s)||s.petWork&&s.petWork.id!==s.pet)return reset();
     update(dt,controls,target,pet);
     track(dt,s.petWork);
   }
@@ -160,10 +173,8 @@ export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=
       const hit=pet.hits[job.contact];
       const damage=Math.min(pet.damage,tree.wood.hp-tree.hits);
       applyHit(tree,mark(tree,job,hit),damage);
-      job.damage+=damage;
-      s.petHit={id:job.id,damage:job.damage,time:1.25};
-      if(tree.cut||!s.petWork){s.petWork=null;return}
-      if(pet.id==='Raccoon'&&tree.hits>=tree.wood.hp/2)job.solo=true;
+      if(!s.serverWorld)confirmPetWork(s,tree,damage);
+      if(!s.petWork)return;
       if(++job.contact===pet.hits.length){job.contact=0;job.cycle++}
     }
   }
