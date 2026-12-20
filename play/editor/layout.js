@@ -1,3 +1,6 @@
+import {surface} from '../travel.js';
+import {trunkFrame,rootDepth} from '../trunk-frame.js';
+
 // The editor uses Three.js metres. Simulation coordinates start at the
 // north-west corner. Keep original indices as seeds even after deletion.
 const degrees = Math.PI / 180;
@@ -41,6 +44,15 @@ export function playtestLayout(layout, scene, published = false) {
     scale: tree.scale * scale,
     turn,
   }), published);
+  // Preserve small vertical edits. Older copies can still have the source
+  // tree's elevation after moving across slopes. Snap those back to the soil
+  // if the stump would be buried or the trunk base would float.
+  for (const tree of trees) {
+    const pose = scene.edits[tree.instanceId];
+    if (!pose) continue;
+    const offset = pose.p[1] - surface(layout, tree.x, tree.y);
+    if (offset >= -.25 && offset + .055 <= rootDepth * trunkFrame(tree).height) tree.rootOffset = offset;
+  }
   const stones = project(layout.stones ?? [], 'river-rock-', layout, scene, (stone, index, scale, turn, pose) => ({
     angle: stone.angle - turn,
     rx: stone.rx * scale,

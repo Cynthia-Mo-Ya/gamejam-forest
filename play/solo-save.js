@@ -3,6 +3,7 @@ import {maxHp} from './health.js';
 import {bets,pockets} from './casino.js';
 import {glove} from './snap.js';
 import {regrowthDelay} from './regrowth.js';
+import {northLimit} from './north-cave.js';
 
 const key='timber-valley.solo.v1';
 const count=n=>Number.isSafeInteger(n)&&n>=0;
@@ -28,7 +29,7 @@ function snapshot(s,map){
     drops.push(item);
   }
   return {
-    map,coins:s.coins,bestOrder:s.bestOrder,trips:s.trips??0,
+    map,coins:s.coins,bestOrder:s.bestOrder,trips:s.trips??0,hasRiddenLift:s.hasRiddenLift,
     owned:s.owned,axe:s.axe,pet:s.pet,jeans:s.jeans,snapCooldown:s.snapCooldown,
     player:s.defeat||!s.hp?null:{...pose(s),pitch:s.pitch,viewYaw:s.viewYaw,hp:s.hp,
       driving:s.driving,skating:s.skating},
@@ -41,11 +42,24 @@ function snapshot(s,map){
   };
 }
 
+// These four trees kept their published indices and instance IDs when
+// moved in scene 6. Accept their exact scene 4 positions on old saves.
+const previousPositions=new Map([
+  ['tree-095',[99.27,67.28]],['tree-098',[105.6,62.8]],
+  ['tree-255',[99.37,48.09]],['copy-68',[148.65082423046238,75.26801629082004]]
+]);
+function samePosition(tree,item){
+  if(item.x===tree.x&&item.y===tree.y)return true;
+  const old=previousPositions.get(tree.instanceId);
+  return old&&item.x===old[0]&&item.y===old[1];
+}
+
 // Validate the complete record before changing even one tree. A tree index
 // is only meaningful on the map where the player cut that particular trunk.
 function valid(data,sim,map){
   const {state:s,layout}=sim;
   if(data?.map!==map||![data.coins,data.bestOrder,data.trips].every(count)||
+    (data.hasRiddenLift!==undefined&&typeof data.hasRiddenLift!=='boolean')||
     !between(data.snapCooldown,0,glove.cooldown)||!['','U','M'].includes(data.crossed)||
     typeof data.braced!=='boolean'||typeof data.bridge!=='boolean')return false;
   const {owned,player,truck,skateboard,trees,drops,cargo,carrying}=data;
@@ -57,7 +71,7 @@ function valid(data,sim,map){
   if(!owned.L.includes(0)||!owned.L.includes(data.axe)||data.jeans!==0&&!owned.I.includes(data.jeans)||
     data.pet!==''&&!owned.Y.includes(data.pet))return false;
   const width=layout.width??192,height=layout.height??128;
-  const placed=p=>between(p?.x,1,width-1)&&between(p.y,1,height-1)&&Number.isFinite(p.yaw);
+  const placed=p=>between(p?.x,1,width-1)&&between(p.y,northLimit(layout,p.x),height-1)&&Number.isFinite(p.yaw);
   if(truck!==null&&(!placed(truck)||!between(truck.tailgate,0,1)||!between(truck.bend,-Math.PI,Math.PI)||
     !(owned.V.includes(truck.ride)||layout.loanTruck&&truck.ride===5)))return false;
   if(s.skateboard?!placed(skateboard):skateboard!==null)return false;
@@ -68,7 +82,7 @@ function valid(data,sim,map){
   const seen=new Set();
   for(const item of trees){
     const tree=s.trees[item?.index];
-    if(!tree||!count(item.index)||seen.has(item.index)||item.x!==tree.x||item.y!==tree.y||
+    if(!tree||!count(item.index)||seen.has(item.index)||!samePosition(tree,item)||
       item.kind!==tree.kind||!between(item.hits,0,tree.wood.hp)||
       (item.hits===tree.wood.hp?!between(item.regrowIn,0,regrowthDelay(tree.kind,()=>1)):item.regrowIn!==null))return false;
     seen.add(item.index);
@@ -106,6 +120,7 @@ function apply(sim,data){
   const {state:s,physics}=sim;
   for(const field of ['coins','bestOrder','trips','owned','axe','jeans','pet','snapCooldown','crossed','braced'])
     s[field]=data[field];
+  s.hasRiddenLift=data.hasRiddenLift??false;
   s.tutorial=false;
   // The terrain sampler, collision queries and scene keep these references.
   if(data.bridge)Object.assign(s.treeBridge,{phase:'open',progress:1,age:4});

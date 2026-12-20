@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {bearing,objective,needsIntro} from './guidance.js';
 import {cameraFollow,cameraZoom,jumpView,trickLift,clearSlope,fallCamera,wakeCamera} from './follow-camera.js';
 import {wakeTiming} from './defeat.js';
-import {Vector3} from './vendor/three.module.min.js';
+import {Scene,Vector3} from './vendor/three.module.min.js';
+import {groundGuide} from './ground-guide.js';
 import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
 import {surface} from './travel.js';
 import {createSim} from './sim.js';
@@ -34,6 +35,33 @@ test('自动地面虚线目标不因靠近其他树或镜头转向跳动',()=>{
   assert.deepEqual([s.target.x,s.target.y],[x,y]);
   step(.05,{look:Math.PI});
   assert.equal(s.target.x,x);
+});
+
+test('第一次搭缆车后本局不再画虚线，换目标和紧急回家也不恢复',()=>{
+  const {state:s,step,canWalk}=createSim(layout);
+  const scene=new Scene(),draw=groundGuide(scene,layout,canWalk,()=>0,{matches:false});
+  const visible=state=>{
+    draw(state,.05);
+    return scene.getObjectByName('GroundGuide').visible;
+  };
+  step(.05);
+  assert.ok(visible(s));
+  Object.assign(s,layout.nodes.O);
+  step(.05,{trade:true});
+  assert.ok(s.rideHome&&!visible(s));
+  for(let i=0;i<100;i++)step(.1);
+  assert.ok(!s.rideHome&&s.target);
+  assert.ok(!visible(s));
+  for(const touch of [false,true])assert.doesNotMatch(objective(s,touch)[2],/虚线/);
+  Object.assign(s,layout.nodes.T,{coins:30,trips:1});
+  step(.05);
+  assert.ok(s.target.scissors&&!visible(s));
+  assert.match(s.hint,/工具铺/);
+  assert.doesNotMatch(s.hint,/虚线/);
+  step(.05,{reset:true});
+  assert.ok(s.target&&!visible(s));
+  const next=createSim(layout);
+  assert.ok(visible(next.step(.05)));
 });
 
 test('普通和重玩入口每局都可从镜前开始教学，跳过只影响当前局',()=>{

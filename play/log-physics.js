@@ -1,10 +1,11 @@
+import {northLimit} from './north-cave.js';
 import {carryTarget,logHalf as half} from './carry.js';
 import {flightLimit,freeFlight,logTarget,throwPreview,throwVelocity} from './log-throw.js';
 import {cargoPhysics,woodMass} from './cargo.js';
 import {onRug,lockedStake} from './casino.js';
 import {deckHeight} from './fleet.js';
 import {Body,Box,Material,Cylinder,Heightfield,Quaternion,SAPBroadphase,Vec3,World} from './vendor/cannon-es.min.js';
-import {canFell,stumpHeight} from './harvest.js';
+import {canFell,stumpTop} from './harvest.js';
 import {occupied,regrowthDelay} from './regrowth.js';
 import {surface,waterLevel} from './travel.js';
 import {atRear,gates,gateAngle,gateStep,decks,scooterRails,truckPitch,truckBase} from './tailgate.js';
@@ -278,7 +279,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     // A kinematic log is a remote pose, a hidden shoulder or a live bet.
     if(body.type!==Body.DYNAMIC||log===s.carrying||s.cargo.includes(log))return;
     const h=ground(p.x,p.z);
-    if(p.x<1||p.x>width-1||p.z<1||p.z>height-1||
+    if(p.x<1||p.x>width-1||p.z<northLimit(layout,p.x)||p.z>height-1||
        p.y<h-.4||p.y+log.radius<waterLevel||p.y>h+80){
       recover(entry);
       return;
@@ -312,7 +313,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     body.wood=log;
     body.addShape(new Cylinder(radius,radius,2*half,14),new Vec3(),sideways);
     // The log starts above the cut. The stump stays put even after delivery.
-    const height=stumpHeight(tree),soil=ground(tree.x,tree.y);
+    const height=stumpTop(tree),soil=ground(tree.x,tree.y);
     const stump=new Body({shape:new Cylinder(radius*1.13,radius*1.35,height,14),
       position:new Vec3(tree.x,soil+height/2,tree.y)});
     world.addBody(stump);
@@ -342,7 +343,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       solids.delete(item);
     }
     const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32);
-    const height=stumpHeight(tree),soil=ground(tree.x,tree.y);
+    const height=stumpTop(tree),soil=ground(tree.x,tree.y);
     const stump=new Body({shape:new Cylinder(radius*1.13,radius*1.35,height,14),
       position:new Vec3(tree.x,soil+height/2,tree.y)});
     world.addBody(stump);

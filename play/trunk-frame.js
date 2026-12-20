@@ -1,3 +1,4 @@
+export const rootDepth=.5;
 // Keep the bark-space frame shared by the renderer and off-camera pet hits.
 export function seeded(value) {
   let state = (value * 1103515245 + 12345) >>> 0;

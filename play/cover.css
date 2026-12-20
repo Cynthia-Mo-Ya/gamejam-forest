@@ -330,3 +330,27 @@
 @media(prefers-reduced-motion:reduce){
   .rg-load *{animation:none!important;transition:none!important}
 }
+
+/* A rotation prompt covers the game and any open menu until the phone is horizontal. */
+.rg-rotate{
+  box-sizing:border-box;width:min(92vw,420px);max-width:none;max-height:92dvh;
+  margin:auto;padding:16px 20px;border:0;background:transparent;color:#fff2ce;
+  text-align:center;font:600 16px/1.55 system-ui,sans-serif;overscroll-behavior:contain
+}
+.rg-rotate::backdrop{background:radial-gradient(ellipse at 50% 36%,#355f48,#132f2a)}
+.rg-rotate svg{width:min(128px,23dvh);display:block;margin:auto}
+.rg-rotate h2{margin:16px 0 8px;font-size:clamp(21px,6vw,27px);letter-spacing:.05em}
+.rg-rotate p{margin:0 auto 24px;max-width:20em;font-weight:500;color:#ffefd6}
+.rg-rotate button,.rg-load .rg-fullscreen{
+  min-height:44px;border:2px solid #392313;border-radius:14px 11px 16px 12px;
+  background:#ffd071;color:#392313;box-shadow:0 3px 0 #392313;
+  padding:10px 24px;font:800 17px/1.3 system-ui,sans-serif;touch-action:manipulation
+}
+.rg-rotate button:active,.rg-load .rg-fullscreen:active{transform:translateY(2px);box-shadow:none}
+.rg-load .rg-fullscreen{
+  display:flex;align-items:center;gap:7px;position:absolute;z-index:2;
+  bottom:calc(env(safe-area-inset-bottom) + 3dvh);left:calc(env(safe-area-inset-left) + 2vw);
+  padding:7px 12px;background:#fff0cb;font-size:15px
+}
+.rg-fullscreen svg{width:19px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
+.rg-manual .rg-fullscreen-option button{font-weight:800;color:var(--value);min-height:44px}

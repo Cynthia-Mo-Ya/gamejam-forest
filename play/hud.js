@@ -94,6 +94,7 @@ export function createHud(canvas, audio, faceArt) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
   const touch = matchMedia("(pointer:coarse)").matches;
+  const rotate=document.querySelector(".rg-rotate");
   const load = root.querySelector(".rg-load");
   const ride=root.querySelector(".rg-ride");
   const top = root.querySelector(".rg-top");
@@ -295,10 +296,11 @@ export function createHud(canvas, audio, faceArt) {
     pending={cancel:true};
   }
   function loseFocus(){releaseMouse();stopInput()}
+  rotate?.addEventListener("suspendgame",loseFocus);
   window.addEventListener("blur",loseFocus);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)loseFocus()});
   window.addEventListener("keydown", event => {
-    if (!live||welcome.open||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    if (!live||welcome.open||rotate?.open||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
     if(!manual.open&&!reading&&photo.keydown(event))return;
     if(event.code==='Space'&&(quick.contains(event.target)||mapToggle.contains(event.target)))return;
     // A page turn is one press, including while downed. If the last page
@@ -484,10 +486,10 @@ export function createHud(canvas, audio, faceArt) {
       releaseMouse();
     },
     get canDebug(){return live&&!photo.active&&!welcome.open&&!reading&&ride.hidden},
-    get paused(){return manual.open||welcome.open},
+    get paused(){return manual.open||welcome.open||!!rotate?.open},
     get resetPending(){return !!pending.reset},
     read() {
-      if(welcome.open)return {paused:true};
+      if(welcome.open||rotate?.open)return {paused:true};
       if(photo.active)return photo.read();
       if(defeated){
         const home=pending.returnHome&&!returnButton.hidden;

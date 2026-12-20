@@ -127,8 +127,14 @@ export function river(scene,layout,model,water){
   m.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,water,{wake:{value:wake},feet});
     const vary='varying vec2 riverUv; varying vec2 riverPoint;\n';
-    shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nriverUv=uv;riverPoint=position.xz+vec2(96.,64.);');
+    shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec4 waterPoint=vec4(position,1.);
+      #ifdef USE_INSTANCING
+        waterPoint=instanceMatrix*waterPoint;
+      #endif
+      riverPoint=(modelMatrix*waterPoint).xz+vec2(96.,64.);
+      riverUv=vec2(uv.x,riverPoint.y);`);
     shader.fragmentShader=vary+`
       uniform float riverTime;
       uniform sampler2D grain,shore;
@@ -160,7 +166,9 @@ export function river(scene,layout,model,water){
         slope+=delta/max(.1,d)*wave*.32*sin(23.*band);
         froth+=wave*(.27+.66*b.g);
       }
-      float fresnel=pow(1.-clamp(eye.y,.0,1.),3.);
+      // The same surface is flat on the river and curved on airborne drops.
+      vec3 waterNormal=inverseTransformDirection(normalize(vNormal),viewMatrix);
+      float fresnel=pow(1.-clamp(dot(eye,waterNormal),.0,1.),3.);
       float deep=smoothstep(.015,.88,depth+.23*(a.r-.5)+.14*(b.g-.5));
       float travel=clamp(.13+.71*deep+.13*(a.r-.5)-.22*swash,0.,1.);
       vec3 shallow=vec3(.086,.515,.606);
@@ -171,7 +179,7 @@ export function river(scene,layout,model,water){
       // in low-angle views. Let submerged boulders show through at their rims.
       diffuseColor.a=clamp(.305+.375*deep+.24*fresnel-.115*swash,.17,.95);
     `).replace('#include <opaque_fragment>',`
-      vec3 refl=reflect(-eye,normalize(vec3(slope.x,1.,slope.y)));
+      vec3 refl=reflect(-eye,normalize(waterNormal+vec3(slope.x,0.,slope.y)));
       float skyWeight=smoothstep(.015,.52,refl.y);
       vec3 horizon=mix(vec3(.106,.178,.149),vec3(.44,.695,.836),skyWeight);
       outgoingLight=mix(outgoingLight,horizon,.045+.31*fresnel);

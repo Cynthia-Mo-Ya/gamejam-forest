@@ -38,10 +38,11 @@ export function objective(s,touch){
   if(!stage||stage>4||s.shop||s.cableAction||s.onBed||s.axe===6)return;
   // The dotted route always reads state.target; keep the action text steady.
   const show=(n,title,keys,finger=keys)=>[n,title,touch?finger:keys];
-  const find=(n,title,place)=>show(n,title,'跟着地面虚线靠近'+place);
+  const route=s.hasRiddenLift?'':'沿虚线';
+  const find=(n,title,place)=>show(n,title,(s.hasRiddenLift?'靠近':'跟着地面虚线靠近')+place);
   if(s.atMirror){
     // A fresh, empty-handed player starts facing the glass after editing.
-    if(stage===1&&!s.leftHome&&!s.axe)return show(1,'走出木屋','移动鼠标转身，按 W 沿虚线出门','右侧滑动转身，推左摇杆出门');
+    if(stage===1&&!s.leftHome&&!s.axe)return show(1,'走出木屋','移动鼠标转身，按 W '+route+'出门','右侧滑动转身，推左摇杆出门');
     return;
   }
   if(s.tradeAction==='交货')return show(4,'交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
@@ -66,7 +67,7 @@ export function objective(s,touch){
       return show(1,title,'先停手，等噪声降低');
     return show(1,title,'按住左键，连点更快','按住「出拳」，连点更快');
   }
-  if(s.tryAttack)return show(1,title,'按 1 攻击 · 沿虚线找树','点「顶开」· 沿虚线找树');
+  if(s.tryAttack)return show(1,title,'按 1 攻击 · '+route+'找树','点「顶开」· '+route+'找树');
   return find(1,title,'树干');
 }
 

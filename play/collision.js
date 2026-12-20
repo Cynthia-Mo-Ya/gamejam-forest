@@ -1,4 +1,5 @@
-import {stumpHeight} from './harvest.js';
+import {northLimit} from './north-cave.js';
+import {stumpTop} from './harvest.js';
 import {logHalf} from './carry.js';
 import {gates,gateAngle,truckBase,truckPitch,decks} from './tailgate.js';
 import {freight,railLayout} from './routes.js';
@@ -219,7 +220,7 @@ export function collisionMap(layout,standing,state){
   const hit={depth:0,nx:0,ny:0,label:''};
   const sole={depth:0};
   function topAt(s,x,y){
-    if(s.tree?.cut)return stumpHeight(s.tree);
+    if(s.tree?.cut)return stumpTop(s.tree);
     return s.profile?s.profile(x,y):s.hop;
   }
   function overTop(s,x,y){
@@ -486,7 +487,7 @@ export function collisionMap(layout,standing,state){
     return hit.depth>1e-5?hit:null;
   }
   function bearBlocked(x,y,ignoreTrees=false){
-    if(x<1||x>width-1||y<1||y>height-1)return true;
+    if(x<1||x>width-1||y<northLimit(layout,x)||y>height-1)return true;
     if(abs(x-riverX(layout,y))<6.8&&!roads.crossing(y,false))return true;
     return !!contact(x,y,.49,false,false,ignoreTrees?{ignoreTrees}:undefined);
   }
@@ -513,7 +514,7 @@ export function collisionMap(layout,standing,state){
     return d<1e-6||terrainTop(x+.22*dx/d,y+.22*dy/d)<=feet+.26;
   }
   function canStand(x,y,radius=foot){
-    return x>=1&&x<=width-1&&y>=1&&y<=height-1&&clearsRock(x,y)&&!contact(x,y,radius,false,true);
+    return x>=1&&x<=width-1&&y>=northLimit(layout,x)&&y<=height-1&&clearsRock(x,y)&&!contact(x,y,radius,false,true);
   }
   // Static scenery only. A passing bear or a player jumping nearby must
   // never cause a resting log to move.
@@ -574,7 +575,7 @@ export function collisionMap(layout,standing,state){
     state.air=0;
     // A new peer packet can overlap our feet. Resolve that along the contact
     // normal rather than teleporting to a previous safe terrain position.
-    const blocked=x<1||y<1||x>width-1||y>height-1||terrainHeight(x,y)>ankle||!!contact(x,y,foot,false,true,null,true);
+    const blocked=x<1||y<northLimit(layout,x)||x>width-1||y>height-1||terrainHeight(x,y)>ankle||!!contact(x,y,foot,false,true,null,true);
     state.air=wasAir;
     return !blocked;
   }
@@ -631,18 +632,18 @@ export function collisionMap(layout,standing,state){
     }
     dx/=n;dy/=n;
     for(let j=0;j<n;j++){
-      let x=max(1,min(width-1,actor.x+dx)),y=max(1,min(height-1,actor.y+dy));
+      let x=max(1,min(width-1,actor.x+dx)),y=max(northLimit(layout,x),min(height-1,actor.y+dy));
       for(let i=0;i<4;i++){
         const h=contact(x,y,r,false,player);
         if(!h)break;
         x+=h.nx*(h.depth+.0001);y+=h.ny*(h.depth+.0001);
       }
-      if((player&&!clearsStep(x,y))||contact(x,y,r,false,player)||x<1||x>width-1||y<1||y>height-1){
+      if((player&&!clearsStep(x,y))||contact(x,y,r,false,player)||x<1||x>width-1||y<northLimit(layout,x)||y>height-1){
         // Resolve a diagonal into the longer free axis.  It gives the player
         // a predictable wall slide at bridge mouths and shop corners instead
         // of stopping them on an almost invisible contact.
         const tryAxis=(ax,ay)=>{
-          const qx=max(1,min(width-1,actor.x+ax)),qy=max(1,min(height-1,actor.y+ay));
+          const qx=max(1,min(width-1,actor.x+ax)),qy=max(northLimit(layout,qx),min(height-1,actor.y+ay));
           return (!player||clearsStep(qx,qy))&&!contact(qx,qy,r,false,player)&&{x:qx,y:qy};
         };
         const first=abs(dx)>=abs(dy)?tryAxis(dx,0):tryAxis(0,dy);
@@ -685,7 +686,7 @@ export function collisionMap(layout,standing,state){
     const intervals=ceil((hi-lo)/r);
     for(let i=0;i<=intervals;i++){
       const d=lo+(hi-lo)*i/intervals,px=x+c*d,py=y+v*d;
-      if(px<1||px>width-1||py<1||py>height-1)return false;
+      if(px<1||px>width-1||py<northLimit(layout,px)||py>height-1)return false;
       if(abs(px-riverX(layout,py))<6.8&&!roads.crossing(py,true))return false;
       if(contact(px,py,r,true,false))return false;
     }

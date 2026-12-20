@@ -8,6 +8,7 @@ import {rescueSoul} from './rescue-soul.js';
 import {denimEffects} from './denim-effects.js';
 import {repelSkill,denimPose} from './denim-action.js';
 import {reactions} from './player-combat.js';
+import {waterShakeRig} from './water-shake-view.js';
 
 // Rotate about a horizontal axis perpendicular to the shove, irrespective
 // of which way the avatar was looking. Keep the torso above the ground.
@@ -347,6 +348,7 @@ export function logger({scene:root,animations},camera){
   const denim=denimEffects(root);
   const jeans=denimRig(root);
   const recoil=recoilRig(root);
+  const shake=waterShakeRig(root);
   const head=root.getObjectByName('Head'),neck=new T.Quaternion(),eye=new T.Vector3();
   let active,soul,turned=false,lastRepel=0,lastImpacts=0,counter=false;
   function animate(dt,s,speed){
@@ -432,6 +434,7 @@ export function logger({scene:root,animations},camera){
       action.timeScale=(s.running?1.4:1.5)*Math.min(1,speed);
     }
     recoil.restore();
+    shake.restore();
     denim.restore();
     if(turned){head.quaternion.copy(neck);turned=false}
     mixer.update(dt);
@@ -450,6 +453,7 @@ export function logger({scene:root,animations},camera){
       turned=true;
     }
     denim.pose(s);jeans(s,squash);
+    shake.pose(s);
     return recoil.pose(hit,s);
   }
   return {root,grip,color:body.material.color,animate};

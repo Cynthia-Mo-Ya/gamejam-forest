@@ -1,5 +1,6 @@
 import {createLanUi} from './lan-ui.js';
 import {installHudInk} from './hud-ink.js';
+import {mobileScreen} from './mobile-screen.js';
 import {launchMode} from './launch.js';
 import {switchMode} from './editor/session.js';
 
@@ -18,6 +19,7 @@ async function boot() {
   const editorBuild = typeof __DEV_EDITOR__ === 'undefined' ? undefined : __DEV_EDITOR__;
   mode = launchMode(location, document.documentElement.hasAttribute('data-development'), editorBuild, snapshot);
   if (!mode.editor) {
+    mobileScreen();
     installHudInk(document.documentElement);
     // Preload the map the player unfolds in the forest.
     document.querySelector('.rg-map-paper').src =

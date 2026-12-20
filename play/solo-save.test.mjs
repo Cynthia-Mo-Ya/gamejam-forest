@@ -31,6 +31,62 @@ test('正式发布的编辑器地图可存档，私人试玩不读写该存档',
   assert.equal(resumed.state.coins,123);
 });
 
+test('正式地图可在北侧山洞内保存和续玩，其他区域仍拒绝越界位置',()=>{
+  const scope=browser(),sim=createSim(gameLayout(layout));
+  Object.assign(sim.state,{x:69,y:-4,skating:true});
+  Object.assign(sim.state.skateboard,{x:69,y:-4});
+  const save=soloSave(sim,scope);
+  assert.ok(save.start());
+  const resumed=createSim(gameLayout(layout));
+  assert.ok(soloSave(resumed,scope).restore());
+  assert.equal(resumed.state.y,-4);
+  assert.equal(resumed.state.skateboard.y,-4);
+  assert.ok(resumed.state.skating);
+  sim.state.x=30;
+  assert.equal(save.flush(),false);
+});
+
+test('第四版存档中移动过的四棵树保留砍伐进度，续存时使用新位置',()=>{
+  const scope=browser(),sim=createSim(gameLayout(layout));
+  const old=[[95,99.27,67.28],[98,105.6,62.8],[255,99.37,48.09],[519,148.65082423046238,75.26801629082004]];
+  for(const [i,x,y] of old)Object.assign(sim.state.trees[i],{x,y,hits:1});
+  assert.ok(soloSave(sim,scope).start());
+  const resumed=createSim(gameLayout(layout)),save=soloSave(resumed,scope);
+  assert.ok(save.restore());
+  for(const [i] of old)assert.equal(resumed.state.trees[i].hits,1);
+  assert.ok(save.start());
+  const data=JSON.parse(scope.text);
+  for(const {index,x,y} of data.trees){
+    const tree=resumed.state.trees[index];
+    assert.deepEqual([x,y],[tree.x,tree.y]);
+  }
+  data.trees[0].x+=1;
+  scope.text=JSON.stringify(data);
+  assert.equal(soloSave(createSim(gameLayout(layout)),scope).available,false);
+});
+
+test('首次乘缆车后续玩仍关闭虚线，旧存档不凭交货次数推断乘车',()=>{
+  const scope=browser(),sim=createSim(layout);
+  const save=soloSave(sim,scope);
+  assert.ok(save.start());
+  Object.assign(sim.state,layout.nodes.O);
+  sim.step(.05,{cable:true});
+  assert.ok(sim.state.rideHome);
+  for(let i=0;i<100;i++)sim.step(.1);
+  assert.ok(save.flush());
+  const next=createSim(layout);
+  assert.ok(soloSave(next,scope).restore());
+  assert.equal(next.state.hasRiddenLift,true);
+  const old=JSON.parse(scope.text);
+  delete old.hasRiddenLift;
+  old.trips=2;
+  scope.text=JSON.stringify(old);
+  const legacy=createSim(layout);
+  assert.ok(soloSave(legacy,scope).restore());
+  assert.equal(legacy.state.trips,2);
+  assert.equal(legacy.state.hasRiddenLift,false);
+});
+
 test('继续单人时原位恢复装备、行程、视角、桥和树桩，沿用最新捏脸',()=>{
   const scope=browser(),sim=createSim(layout),s=sim.state;
   const save=soloSave(sim,scope);
@@ -211,6 +267,7 @@ test('坏档、地图不符、禁用存储、局域网、试玩和全解锁不�
   assert.ok(soloSave(source,scope).start());
   const good=scope.text,data=JSON.parse(good);
   for(const text of ['bad',JSON.stringify({...data,player:{...data.player,x:null}}),
+      JSON.stringify({...data,hasRiddenLift:'false'}),
       JSON.stringify({...data,drops:[{kind:'oak'}]}),JSON.stringify({...data,axe:777}),
       JSON.stringify({...data,trees:[...data.trees,null]}),JSON.stringify({...data,map:'other'})]){
     scope.text=text;
