@@ -1,3 +1,4 @@
+import {staged} from './loading-steps.js';
 import * as T from './vendor/three.module.min.js';
 import {effects} from './gpu/effects.js';
 import {paint} from './editor/paint.js';
@@ -198,30 +199,76 @@ function uploadInstances(attribute,count){
   attribute.needsUpdate=true;
 }
 
-export function plantForest(scene,layout,names,ground) {
+// Group by species and authored dye without reordering the simulation's trees.
+// A one-off edit keeps its own model and borrows the plain species geometry.
+function forestBatches(trees){
+  const counts=new Map();
+  const keys=trees.map(({kind,paint})=>{
+    if(!paint)return kind;
+    const key=kind+JSON.stringify(paint,['all','bark','leaves','tint','mix']);
+    counts.set(key,(counts.get(key)??0)+1);
+    return key;
+  });
+  const groups=new Map();
+  return trees.map(({kind,paint},i)=>{
+    const shared=counts.get(keys[i])>1;
+    const key=shared?keys[i]:kind;
+    if(!groups.has(key))groups.set(key,{capacity:0,dye:shared?paint:null});
+    const group=groups.get(key);
+    group.capacity++;
+    return group;
+  });
+}
+
+// Bake both LODs once using the editor's bark and foliage regions. The same
+// full-detail vertices also supply aim meshes, notches, stumps and crowns.
+function paintBatch(scene,parts,dye){
+  const root=new T.Group(),pair=new T.Group();
+  root.userData.near=pair;
+  root.add(pair);
+  for(const tier of ['view','far']){
+    pair.add(parts[0][tier],parts[1][tier]);
+    paint({object:root,id:'tree-'+tier,category:'树木'},dye);
+    scene.add(...pair.children);
+  }
+}
+
+export const plantForest=staged(function*(scene,layout,names,ground) {
   for(const [name,object] of Object.entries(names)) {
     if(name.startsWith('Tree_') || name.startsWith('Grove_') || name==='Understory') object.visible=false;
   }
   scene.updateMatrixWorld(true);
   const sun=scene.children.find(o=>o.isDirectionalLight && o.castShadow);
   const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
-  const materials=treeMaterials(), assets=new Map(), batches=[],views=[];
+  const materials=treeMaterials(), groups=forestBatches(layout.trees), batches=[],views=[];
   const entries=[];
-  const trees=layout.trees.map((tree,index)=>{
+  const trees=[];
+  for(const [index,tree] of layout.trees.entries()){
     const suffix=String(index).padStart(3,'0');
     const {kind,x,y,grove}=tree,{angle,scale,height,random:rand}=trunkFrame(tree,index);
     const origin=new T.Vector3(x-96,ground(x,y)+(tree.rootOffset??0),y-64);
     const rotation=new T.Quaternion().setFromAxisAngle(up,angle);
     const size=new T.Vector3(scale,height,tree.depthScale??scale);
-    const tint=grove ? new T.Color(1,1,1) : new T.Color(.88+rand()*.27,1,.82+rand()*.31).multiplyScalar(.81+rand()*.41);
-    if(!assets.has(kind)) {
-      const capacity=layout.trees.filter(t=>t.kind===kind).length;
+    const batch=groups[index];
+    if(!batch.parts) {
+      const {capacity}=batch;
       const wood=treePart(scene,'Woodland_'+kind+'_wood',trunk(kind),trunk(kind,true),kind==='birch'?materials.birch:materials.wood,capacity,sun);
       const leaves=treePart(scene,'Woodland_'+kind+'_leaves',crown(kind,mobile),crown(kind,mobile,true),materials.leaves[kind],capacity,sun);
-      assets.set(kind,[wood,leaves]); batches.push(wood,leaves);
+      batch.parts=[wood,leaves];
+      if(batch.dye)paintBatch(scene,batch.parts,batch.dye);
+      batches.push(wood,leaves);
       views.push(wood.view,wood.far,leaves.view,leaves.far);
+      yield;
     }
-    const parts=assets.get(kind);
+    const parts=batch.parts;
+    // Consume the same random samples for canopy spread. Fully painted
+    // batches don't need per-frame instance colour uploads.
+    const leafDye=batch.dye?.leaves??batch.dye?.all;
+    const tint=leafDye?.mix===100?null:new T.Color();
+    if(!grove){
+      const r=.88+rand()*.27,b=.82+rand()*.31,light=.81+rand()*.41;
+      tint?.setRGB(r,1,b).multiplyScalar(light);
+    }
     const lift=Math.max(0,2.68-parts[1].view.geometry.boundingBox.min.y*size.y);
     const spread=kind==='pine'?.84+.29*rand():.92+.14*rand();
     const group=new T.Group();
@@ -235,8 +282,7 @@ export function plantForest(scene,layout,names,ground) {
     canopy.elements[13]=lift;
     const entry={group,near:null,parts,local:[stem,canopy],tint,distant:false};
     entries.push(entry);
-    // The extra two meshes are only needed when the player actually hits a
-    // tree. Access from timber.js also builds them for a restored cut stump.
+    // Aiming, chopping and restored stumps request a single tree lazily.
     Object.defineProperty(group.userData,'near',{get(){
       if(entry.near) return entry.near;
       const near=new T.Group();
@@ -250,7 +296,7 @@ export function plantForest(scene,layout,names,ground) {
       const leaves=near.children[1];
       leaves.position.y=lift/size.y;
       leaves.scale.set(spread,1,spread);
-      if(!grove) {
+      if(!grove&&tint) {
         const original=leaves.material;
         leaves.material=original.clone();
         leaves.material.onBeforeCompile=original.onBeforeCompile;
@@ -262,14 +308,14 @@ export function plantForest(scene,layout,names,ground) {
       scene.add(group);
       return entry.near=near;
     }});
-    if(tree.paint){
+    if(tree.paint&&!batch.dye){
       // The shared-geometry dye uses a GLSL patch. On the TSL path bake
       // the edited tree's colours into its own vertices once at load time.
       paint({id:'tree-'+suffix,object:group,category:'树木',originalKeys:effects?null:{}},tree.paint);
       entry.painted=entry.near.visible;
     }
-    return group;
-  });
+    trees.push(group);
+  }
 
   function update(state,cam,time=0) {
     for(const entry of entries) {
@@ -294,7 +340,7 @@ export function plantForest(scene,layout,names,ground) {
     // Cover the small camera turn allowed between cached shadow updates.
     return eye.intersectsBox(footprint.expandByScalar(2.5));
   }
-  function prepareForest(camera,reflection=false,openings=null) {
+  function prepareForest(camera,reflection=false,openings=null,compact=false) {
     if(camera) {
       camera.updateMatrixWorld();
       eye.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
@@ -317,7 +363,7 @@ export function plantForest(scene,layout,names,ground) {
       // Hysteresis keeps swaying trees at the same detail while the
       // camera bobs. A reflection must not change the main eye's choice.
       if(camera&&!reflection){
-        const limit=(entry.distant?88:96)*magnification;
+        const limit=compact?(entry.distant?32:36):(entry.distant?88:96)*magnification;
         entry.distant=group.position.distanceToSquared(camera.position)>limit*limit;
       }
       group.updateMatrix();
@@ -329,7 +375,7 @@ export function plantForest(scene,layout,names,ground) {
         if(visible) {
           const view=camera&&!reflection&&entry.distant?parts[k].far:parts[k].view;
           view.setMatrixAt(view.count,matrix);
-          if(k===1) view.setColorAt(view.count,tint);
+          if(k===1&&tint) view.setColorAt(view.count,tint);
           view.count++;
         }
         if(shade && shade.intersectsBox(bounds) && (visible || shadowInView(bounds))) {
@@ -355,4 +401,4 @@ export function plantForest(scene,layout,names,ground) {
   }
   prepareForest();
   return {trees,update,prepareForest};
-}
+});

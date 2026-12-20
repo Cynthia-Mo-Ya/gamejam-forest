@@ -56,10 +56,10 @@ function forestSign(c,r){
   }
 }
 
-export function rangerDoor(scene){
+export function rangerDoor(scene,props){
   const cave=scene.getObjectByName('Hollow_Den'),door=new T.Group();
   door.name='Ranger_Home';door.visible=false;
-  door.position.copy(cave.position);door.position.z+=3.83;scene.add(door);
+  door.position.copy(cave.position);door.position.z+=3.83;props.add(door);
   const iron=0x38312d,wax=0xf1b450,trim=0x6e351d;
   const board=(g,m,x,y,z,w,h,d,r=.018)=>piece(g,new RoundedBoxGeometry(w,h,d,2,r),m,x,y,z);
   function rod(g,col,a,b,r){

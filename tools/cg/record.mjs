@@ -20,16 +20,7 @@ const server=createServer(async (request,res)=>{
     }
     const path=resolve(root,'.'+pathname);
     if(!path.startsWith(root+sep)||pathname.includes('/.'))throw Error();
-    let content=await readFile(path);
-    if(pathname==='/play/world.js'){
-      // Expose the game's scene to the dolly on this loopback server only.
-      const hook='    const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);';
-      const lens='    reflect(camera,quality.mirrorFrames,time);';
-      let src=content.toString();
-      if(!src.includes(hook)||!src.includes(lens))throw Error('Missing camera hook');
-      content=src.replace(hook,hook+'\n    window.frameCamera({scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,partner});')
-        .replace(lens,'    window.framePose();\n'+lens);
-    }
+    const content=await readFile(path);
     res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream'});
     res.end(content);
   }catch(e){res.writeHead(404);res.end()}

@@ -1,5 +1,18 @@
+import {defaults} from '../../play/face-config.js';
+
+export function actorFace(s,art,paint){
+  const acting=expressions(art);
+  let key;
+  return (eyes=4,mouth=3,skin='#ffbf26')=>{
+    const k=[eyes,mouth,skin].join('/');
+    if(k===key)return;
+    key=k;
+    s.characterColor=paint({...defaults(),eyes,mouth,skin},acting);
+  };
+}
+
 // Keep the playable face projection. Only the ink changes for this take.
-export function expressions(art) {
+function expressions(art) {
   const comic=Object.create(art);
   comic.drawFace=(canvas,config)=>{
     const panic=config.mouth==='gasp';

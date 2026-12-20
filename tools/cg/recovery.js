@@ -51,7 +51,7 @@ function stars(scene){
       }
     }
   }
-  return {draw,hide(){group.visible=false}};
+  return {group,draw,hide(){group.visible=false}};
 }
 
 // The game bear has painted irises. Fit the lids to the brow in Head space
@@ -68,7 +68,7 @@ function eyelids(head){
     const line=new T.CatmullRomCurve3([V(.144,.407,side*.093),V(.13,.425,side*.152),V(.15,.404,side*.234)]);
     lids.add(new T.Mesh(new T.TubeGeometry(line,12,.006,6),crease));
   }
-  return closed=>{lids.visible=closed};
+  return lids;
 }
 
 // Keep the wrist and ankle against the ground as the chest drops. Front
@@ -101,7 +101,7 @@ function plant(bear,turn,side,front,weight,floor,grasp,phone,lift){
 
 export function recovery(scene,bear,mobile){
   const orbit=stars(scene);
-  const shut=eyelids(bear.getObjectByName('Head'));
+  const lids=eyelids(bear.getObjectByName('Head'));
   function shoot(t,lens,key){
     const {x,y,z}=bear.position;
     const push=ease(t,.24,1.81),up=ease(t,2.48,3.08),pick=ease(t,3.4,3.84);
@@ -130,7 +130,7 @@ export function recovery(scene,bear,mobile){
       }
     }
     const droop=ease(t,.09,.32)*(1-ease(t,1.37,1.99));
-    shut(t>.12&&t<1.76||t>1.99&&t<2.39||t>2.59&&t<2.68);
+    lids.visible=t>.12&&t<1.76||t>1.99&&t<2.39||t>2.59&&t<2.68;
     nod('Neck',.45*droop-.21*slump+.28*look);
     nod('Head',.34*droop+.07*sway-.19*slump+.29*look);
     turn(bear,'Head',V(1,0,0),-.31*droop+.12*sway+.19*shake);
@@ -139,5 +139,5 @@ export function recovery(scene,bear,mobile){
     nod('Jaw',.17*droop+.16*bump(t,2.48,.22)+.3*bump(t,3.65,.13)+.25*bump(t,3.87,.11));
     orbit.draw(t,bear.getObjectByName('Head').getWorldPosition(V()),cam);
   }
-  return {shoot,pose,hide(){shut(false);orbit.hide()}};
+  return {shoot,pose,lids,stars:orbit.group,hide(){lids.visible=false;orbit.hide()}};
 }

@@ -85,7 +85,7 @@
   width:auto;max-width:none;text-shadow:none;display:flex;flex-direction:column;
   align-items:center;justify-content:center
 }
-.is-revealing .rg-loading-note{animation:cover-fade .78s cubic-bezier(.42,0,.25,1) both}
+.is-revealing .rg-loading-note{animation:cover-fade .28s cubic-bezier(.42,0,.25,1) both}
 .is-revealing .rg-loader{animation:cover-fade .26s ease-out both}
 .is-revealing .rg-loader [class^=ld-]{animation-play-state:paused}
 @keyframes cover-fade{from{opacity:1}to{opacity:0}}
@@ -343,6 +343,12 @@
 .rg-rotate svg{width:min(128px,23dvh);display:block;margin:auto}
 .rg-rotate h2{margin:16px 0 8px;font-size:clamp(21px,6vw,27px);letter-spacing:.05em}
 .rg-rotate p{margin:0 auto 24px;max-width:20em;font-weight:500;color:#ffefd6}
+@media (orientation:landscape) and (max-height:420px){
+  .rg-rotate{width:min(92vw,520px);padding:8px 16px}
+  .rg-rotate svg{display:none}
+  .rg-rotate h2{margin:0 0 6px;font-size:21px}
+  .rg-rotate p{max-width:28em;margin-bottom:12px;font-size:15px}
+}
 .rg-rotate button,.rg-cover-tools button{
   min-height:44px;border:2px solid #392313;border-radius:14px 11px 16px 12px;
   background:#ffd071;color:#392313;box-shadow:0 3px 0 #392313;

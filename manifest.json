@@ -1,0 +1,11 @@
+{
+  "name": "一腚要发柴 · 豆豆谷",
+  "short_name": "豆豆谷",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "theme_color": "#244635",
+  "background_color": "#fbe8c8"
+}

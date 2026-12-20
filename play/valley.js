@@ -1,112 +1,27 @@
+import {staged} from './loading-steps.js';
 import {effects} from './gpu/effects.js';
 import {groundVisibility} from './terrain-visibility.js';
 import {understory} from './understory.js';
 import {summerSky, weathering, river} from './weather.js';
-import {riverbed,riverBounds,rowStep} from './riverbed.js';
-import {riverX,riverBed,distances,onBridge} from './travel.js';
+import {riverbed,riverBounds} from './riverbed.js';
+import {field,sampleGrid} from './terrain-sample.js';
 import {den} from './den.js';
 import {guardrails} from './guardrails.js';
 import {alpine} from './alpine.js';
-import {elevation} from './mountain.js';
 import {cliffs} from './cliffs.js';
 import {rockVisibility} from './rock-visibility.js';
 import {sunlitView} from './sun-shadow.js';
-import {cableStops,terminal} from './cable-plan.js';
 import * as T from './vendor/three.module.min.js';
 
 const {PI,sin,cos,abs,min,max}=Math;
 const tau=PI*2;
 const rnd=(seed)=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-const clamp=x=>min(1,max(0,x));
-// Local proximity for contact darkening and forest-floor clearings. Rendering
-// samples only the 3x3 neighbouring cells, never the full list of trees.
-function roots(layout){
-  const cells=new Map(),stride=Math.ceil(layout.width/4)+3;
-  for(const tree of layout.trees){
-    const ix=tree.x>>2,iy=tree.y>>2;
-    for(let a=ix-1;a<=ix+1;a++)for(let b=iy-1;b<=iy+1;b++){
-      const key=a+b*stride;
-      if(!cells.has(key))cells.set(key,[]);
-      cells.get(key).push(tree);
-    }
-  }
-  return (x,y)=>{
-    const near=cells.get((x>>2)+stride*(y>>2));
-    let dist=16;
-    if(near)for(const tree of near){
-      const r=((tree.x-x)**2+(tree.y-y)**2)/tree.scale**2;
-      if(r<dist)dist=r;
-    }
-    return Math.sqrt(dist);
-  };
-}
 
-function field(layout,ground){
-  const stops=layout.cable?cableStops(layout):[];
-  const rootDist=roots(layout),lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
-  // Keep the approach clear between the street and the open showroom.
-  const garage=layout.nodes.V;
-  const forecourt=(x,y)=>garage&&x>=garage.x-5&&x<garage.x+9&&Math.abs(y-garage.y)<14;
-  const shade=new T.Color('#46673a'),sun=new T.Color('#a7c957'),straw=new T.Color('#e6bd62');
-  const dirt=new T.Color('#e8b378'),rut=new T.Color('#bb8051'),sand=new T.Color('#edbe82');
-  const grass=new T.Color(),soil=new T.Color();
-  const sample={grass,soil};
-  const smooth=t=>(t=clamp(t),t*t*(3-2*t));
-  return (x,y)=>{
-    const d=abs(x-riverX(layout,y));
-    const town=x>layout.nodes.T.x-12;
-    const cabin=x>=13&&x<=27&&y>=89&&y<=101;
-    const deck=onBridge(x,y,layout);
-    const buildingBase=blocks.some(b=>x>b[0]&&x<b[2]&&y>b[1]&&y<b[3]);
-    const bed=d<8.5?riverBed(d,y,layout):
-      buildingBase?elevation(x,y):
-      cabin||deck?0:ground(x,y)-.055;
-    const wave=.25*sin(.49*x+.18*y)+.23*cos(.37*y-.15*x)+.11*sin(.86*y+.41*x)+.14*sin(1.82*x-.59*y);
-    const fleck=.065*sin(x*3.52+sin(3*y))+.068*cos(4.1*y-.74*x);
-    const [distance,center]=lane(x,y),edge=distance+wave*.74+fleck*2.3;
-    const root=rootDist(x,y);
-    const woodland=smooth((85-y)/11)*smooth((126-x)/20);
-    const litter=(1-smooth((root-.44+wave*.77+fleck*1.3)/1.9))*woodland;
-    const verge=smooth((edge+.44)/1.32);
-    const berm=smooth((d-7.4)/1.85);
-    const pasture=clamp(.365+wave*.44+.16*sin(x*.11+y*.2)+fleck*.37+(y>86?.16:0)-.14*woodland);
-    const body=.42+.17*sin(.71*x-.24*y)+.16*cos(.59*y+.32*x)+.1*sin(1.3*x+1.7*y)+fleck;
-    const garden=town&&(forecourt(x,y)||blocks.some(b=>x>b[0]-4&&x<b[2]+4&&y>b[1]-4&&y<b[3]+4));
-    const wall=blocks.some(b=>x>b[0]-.72&&x<b[2]+.72&&y>b[1]-.72&&y<b[3]+.72);
-    const height=(.04+.96*smooth((body-.09)*2.1))*smooth((edge+.26)/1.1)*berm*(1-litter*.99);
-    grass.copy(shade).lerp(sun,smooth(pasture*1.77)).lerp(straw,smooth((pasture-.44)*1.95));
-    grass.multiplyScalar((.86+.21*body+.28*fleck)*(.62+.38*smooth(root/3)));
-    const trail=abs(center-.96);
-    soil.copy(dirt).lerp(rut,.22*clamp(1-trail/.4)+.24*smooth(edge+1.25));
-    if(d<8.9)soil.lerp(sand,1-berm);
-    if(!wall)soil.lerp(grass,verge*berm*(garden?.16:.89)*(.55+.45*smooth(body*1.3)));
-    soil.lerp(rut,litter);
-    soil.multiplyScalar((.45+.55*smooth(root/1.55))*(1-.3*litter));
-    soil.multiplyScalar(1+.07*wave+fleck*.43-.29*height*verge);
-    sample.y=bed;
-    const platform=stops.some(p=>abs(x-p.x)<terminal.halfWidth+.48&&abs(y-p.y)<terminal.halfDepth+.48);
-    sample.cover=wall||garden||deck||platform||d<7.75?0:height;
-    if(abs(x-70)<4&&y>11&&y<23)sample.cover*=smooth((y-20)/3);
-    sample.edge=platform?-2:edge;sample.center=center;sample.root=root;
-    return sample;
-  };
-}
-
-function groundMesh(terrain,sample,grain,mobile,water,layout){
-  // Keep half-metre relief at the river and over the southern ramps on phones.
-  const xs=[],ys=[],{width,height}=layout,[left,right]=riverBounds(layout);
-  for(let x=0;x<=width;x+=mobile&&(x<left||x>=right)?1:.5)xs.push(x);
-  for(let y=0;y<=height;y+=rowStep(y,mobile))ys.push(y);
-  const geo=new T.PlaneGeometry(width,height,xs.length-1,ys.length-1);
-  const pos=geo.attributes.position,colors=new Float32Array(pos.count*3);
-  const path=new Float32Array(pos.count*2);
-  for(let i=0;i<pos.count;i++){
-    const x=xs[i%xs.length],y=ys[Math.floor(i/xs.length)];
-    const f=sample(x,y);
-    pos.setXYZ(i,x-96,f.y,y-64);
-    f.soil.toArray(colors,3*i);
-    path[2*i]=min(5,f.center);path[2*i+1]=min(5,f.edge);
-  }
+function* groundMesh(terrain,sample,grain,mobile,water,layout,grid){
+  const {width,height}=layout,[left,right]=riverBounds(layout);
+  const {cols,rows,positions,colors,path}=grid??(yield* sampleGrid(layout,mobile,sample));
+  const geo=new T.PlaneGeometry(width,height,cols-1,rows-1);
+  geo.attributes.position.array.set(positions);
   geo.setAttribute('color',new T.BufferAttribute(colors,3));
   geo.setAttribute('trail',new T.BufferAttribute(path,2));
   geo.deleteAttribute('uv');
@@ -155,7 +70,7 @@ function groundMesh(terrain,sample,grain,mobile,water,layout){
   terrain.material=effects?effects.ground(m,water??{shore:{value:grain},riverTime:{value:0},grain:{value:grain},
     shoreRect:{value:new T.Vector3(left,right-left,height)}}):m;
   terrain.receiveShadow=true;
-  return groundVisibility(terrain,xs.length,ys.length);
+  return groundVisibility(terrain,cols,rows);
 }
 
 // Near tufts keep the fold at the root and both bends of the silhouette.
@@ -348,10 +263,12 @@ export function meadow(scene,sample,mobile,{width,height}){
   return sway;
 }
 
-export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering()){
+export const sunlitValley=staged(function*(scene,layout,names,ground,renderer,grain=weathering(),grid){
   const mobile=typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches;
   const sky=summerSky(scene);
+  yield;
   const water=names.River_Water?riverbed(scene,layout,grain,mobile):null;
+  yield;
   const current=river(scene,layout,names.River_Water,water);
   scene.fog=new T.FogExp2(0xf9e0c4,.0075);
   if(effects)scene.fogNode=effects.atmosphere(scene.fog);
@@ -364,9 +281,9 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
   rim.position.set(24,18,46);scene.add(rim);
   const shadow=sun.shadow;
   const resolution=mobile?1024:Math.min(renderer.capabilities?.maxTextureSize||4096,4096);
-  const size=mobile?26:43;
+  const extent=mobile?26:43;
   shadow.mapSize.set(resolution,resolution);
-  Object.assign(shadow.camera,{near:1,far:162,left:-size,right:size,top:size,bottom:-size});
+  Object.assign(shadow.camera,{near:1,far:162,left:-extent,right:extent,top:extent,bottom:-extent});
   shadow.camera.updateProjectionMatrix();
   shadow.bias=-.00018;shadow.normalBias=mobile?.036:.021;
   for(const [name,o] of Object.entries(names)){
@@ -376,19 +293,23 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
     o.receiveShadow=true;
   }
   const sample=field(layout,ground);
-  const visibleGround=groundMesh(names.Terrain_Valley,sample,grain,mobile,water,layout);
+  const visibleGround=yield* groundMesh(names.Terrain_Valley,sample,grain,mobile,water,layout,grid);
+  yield;
   const walls=cliffs(scene,grain,mobile,layout,names.Terrain_Valley);
   const prepareRocks=rockVisibility(walls,scene.getObjectByName('River_Cobbles'));
   if(layout.nodes.D&&grain)den(scene,layout,names,ground,grain,mobile);
+  yield;
   understory(scene,layout,sample,mobile);
+  yield;
   const sway=meadow(scene,sample,mobile,layout);
   guardrails(scene,layout,ground);
+  yield;
   const wildflowers=alpine(scene,layout,ground);
-  let density=1;
+  let density=1,lead=7;
   function light(camera,state,t=0){
     sky.position.copy(camera.position);
-    const sx=Math.round((state.x-96+cos(state.yaw)*7)*2)/2;
-    const sz=Math.round((state.y-64+sin(state.yaw)*7)*2)/2;
+    const sx=Math.round((state.x-96+cos(state.yaw)*lead)*2)/2;
+    const sz=Math.round((state.y-64+sin(state.yaw)*lead)*2)/2;
     const sy=Math.round(ground(state.x,state.y)*2)/2;
     sun.position.set(sx-41,sy+49,sz+32);sun.target.position.set(sx,sy,sz);
     sway(camera,t,density,state);wildflowers(camera);current(t,state);
@@ -400,8 +321,18 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
     prepareRocks(camera,cast?shadow.getFrustum():null,openings);
     sway.prepareView(openings);
   };
-  light.setQuality=quality=>{
+  light.setQuality=(quality,closeUp=false)=>{
     density=quality.grass;
+    // Frame the actors instead of looking ahead along the gameplay path.
+    // A tighter frustum keeps contact detail even on a 512px shadow map.
+    const wasCloseUp=lead===0;
+    lead=closeUp?0:7;
+    const radius=closeUp?10:extent;
+    if(closeUp!==wasCloseUp){
+      Object.assign(shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius});
+      shadow.camera.updateProjectionMatrix();
+      shadow.needsUpdate=true;
+    }
     const size=Math.min(quality.shadow,resolution);
     if(shadow.mapSize.x===size)return;
     shadow.mapSize.set(size,size);
@@ -417,4 +348,4 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
     }
   };
   return light;
-}
+});

@@ -22,6 +22,7 @@
     "bench": "node tools/benchmark.mjs",
     "test:cannon": "node --test play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs",
     "check": "npm run vendor -- --check && npm run typecheck && npm test && npm run test:cannon",
+    "bench:startup": "node tools/startup-benchmark.mjs",
     "bench:gpu": "node tools/benchmark.mjs --renderer both --physics rapier --uncapped --resolution 1920x1080 --scenes cabin,forest,bridge,town,pan,travel --frames 1200 --rounds 3 --label engines",
     "bench:harvest": "node tools/harvest-benchmark.mjs",
     "bench:lan": "node tools/lan-benchmark.mjs",

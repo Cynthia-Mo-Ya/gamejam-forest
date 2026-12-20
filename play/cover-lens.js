@@ -70,5 +70,5 @@ export function coverLens(renderer,camera){
     mat.dispose();
     target.dispose();
   }
-  return {render,dispose};
+  return {render,dispose,target};
 }

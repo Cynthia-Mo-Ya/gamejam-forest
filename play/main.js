@@ -4,7 +4,7 @@ import {gameClock,tickSeconds} from './game-clock.js';
 import {frameQueue} from './frame-queue.js';
 import {loadAssets} from './assets.js';
 import {makeWorld} from './world.js';
-import {yieldForLoading} from './world-loading.js';
+import {backgroundJob,yieldForLoading} from './loading-steps.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
 import {needsIntro} from './guidance.js';
@@ -34,6 +34,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
   else if(newGame)document.title='豆豆谷 · 每次重新玩';
   const paper=document.querySelector('.rg-map-paper');
   const options=engineOptions(params);
+  const poster=backgroundJob('poster');
   const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art,renderer,PhysicsWorld]=await Promise.all([
     loadAssets(),loadFaceArt(faceAssets),
     initRenderer(document.querySelector('#view'),options.renderer),initPhysics(options.physics),paper.decode()
@@ -52,7 +53,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     edit.onclick=openEditor;
     document.querySelector('#guide-advanced').append(edit);
   }
-  const draw=await makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
+  const draw=await makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art,poster);
   const menuStatus=document.querySelector('.rg-manual header small');
   const net=lanUi?createLanNet(sim,info=>{
     lanUi.update(info);
@@ -218,9 +219,21 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     function newSolo(){
       enter({slot:save,showStudio:!save?.available});
     }
+    // Source, development, LAN and single-file clients share one director.
+    // Strip it from editor and playtest exports at build time.
+    let opening;
+    if(typeof __LIVE_OPENING__==='undefined'||__LIVE_OPENING__){
+      try{
+        const {prepareOpening}=await import('../tools/cg/live.js');
+        opening=await prepareOpening(draw,sim.layout,art,enterStudio.previewFace);
+      }catch(error){
+        console.warn('开场资源载入失败，跳过动画',error);
+      }
+    }
     function enter({slot,showStudio}){
+      // Live shots borrow the gameplay renderer, so retire the menu scene first.
+      closeCover();
       playOpening(()=>{
-        closeCover();
         cover.dispose();
         // A saved appearance skips the mirror, never the film. Keep the
         // restored position (or the fresh cabin spawn) and start saving now.
@@ -231,20 +244,20 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
           sim.step(0);
         }
         enterStudio(()=>begin(slot));
-      });
+      },opening);
     }
     const cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
     // Keep the loading paper opaque while the three first renders upload
     // their textures and shaders. Give the browser a turn between batches.
     await yieldForLoading();
-    draw.prepareCabin();
+    await draw.prepareCabin();
     if(!save?.available){
       await yieldForLoading();
       enterStudio.prepare();
     }
     if(renderer.backend?.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
     await yieldForLoading();
-    const closeCover=draw.openCover(cover);
+    const closeCover=await draw.openCover(cover);
     await finishLoadingTrip();
     lanUi?.ready(net,()=>enter({showStudio:true}));
     const detail=fullProgress?'9999 金币 · 全装备与招式已解锁 · 不影响普通开局':

@@ -1,3 +1,4 @@
+import {staged} from './loading-steps.js';
 import * as T from './vendor/three.module.min.js';
 import {nameboard} from './landmark-sign.js';
 import {shopRoom} from './shop-kit.js';
@@ -17,7 +18,7 @@ const shops={
   pets:[petShop,7.9,16],prize:[prizeShop,9.04,6]
 };
 
-export function dressShops(scene,layout,ground,pets,toolModels,body){
+export const dressShops=staged(function*(scene,layout,ground,pets,toolModels,body){
   const rooms=[];
   let wheel;
   for(const [kind,[build,lightDepth,intensity]] of Object.entries(shops)){
@@ -50,6 +51,7 @@ export function dressShops(scene,layout,ground,pets,toolModels,body){
     rooms.push({group,sign,tools,updatePets,intensity,range:open?78:36,
       light:new T.Vector3(...r.at(0,lightDepth,open?4.85:2.44))});
     scene.add(group);
+    yield;
   }
   const key=new T.PointLight(0xffe7ca,0,14,2);scene.add(key);
   function update(camera,dt=0){
@@ -68,4 +70,4 @@ export function dressShops(scene,layout,ground,pets,toolModels,body){
   }
   update.wheel=wheel;
   return update;
-}
+});

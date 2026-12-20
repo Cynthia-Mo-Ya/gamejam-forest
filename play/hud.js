@@ -14,7 +14,7 @@ import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
 import {moveLevel,moves} from './jeans.js';
 import {glove} from './snap.js';
-import {bindMoveStick,bindWoodControl,showAction,touchTransport} from './touch-controls.js';
+import {bindMoveStick,bindSkillDrag,bindWoodControl,showAction,touchTransport} from './touch-controls.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 // Animate only the readout. A strike still alerts bears on its contact frame.
@@ -131,6 +131,7 @@ export function createHud(canvas, audio, faceArt) {
     const button=document.createElement("button"),label=document.createElement("small");
     button.dataset.action="attack";
     button.dataset.move=index+1;
+    if(index)button.tabIndex=-1;
     label.textContent=move.touch;
     button.append(label);
     skills.append(button);
@@ -231,6 +232,7 @@ export function createHud(canvas, audio, faceArt) {
   function stopInput(keepMovement=false){
     mouseHeld=false;
     wood.cancel();
+    skillDrag.cancel();
     if(!keepMovement){held.clear();stick.cancel()}
     lookId=toolPointer=mouseStart=lookAt=pinch=null;
     result.look=result.pitch=result.turn=result.zoom=0;
@@ -405,13 +407,14 @@ export function createHud(canvas, audio, faceArt) {
     area.addEventListener("lostpointercapture",endLook);
   }
   const stick=bindMoveStick(refs.stick,refs.stickCap,()=>playing()||walkingMap);
-  controls.querySelectorAll("button:not([data-action=wood])").forEach(button => button.addEventListener("pointerdown", event => { event.preventDefault();
+  const skillDrag=bindSkillDrag(skills,attacks,playing,pulse);
+  controls.querySelectorAll("button:not([data-action=wood],[data-action=attack])").forEach(button => button.addEventListener("pointerdown", event => { event.preventDefault();
     if(reading)return;
     if(button===actions.strike){
       toolPointer=event.pointerId;
       button.setPointerCapture?.(event.pointerId);
     }
-    pulse(button.dataset.action,button.dataset.move?Number(button.dataset.move):true); }));
+    pulse(button.dataset.action); }));
 
   return {
     ready(detail) {
@@ -589,11 +592,14 @@ export function createHud(canvas, audio, faceArt) {
       showAction(actions.strike,!state.loading&&!seated&&!state.carrying,snapping?"出拳":holdSaw?"按住锯":tool.action);
       const level=moveLevel(state);
       if(unlocked!==level){
+        skillDrag.cancel();
         unlocked=level;
+        skills.classList.toggle("has-moves",level>1);
         for(let i=0;i<attacks.length;i++)attacks[i].hidden=i>=level;
       }
       if(skills.hidden!==seated)skills.hidden=seated;
       const cooling=state.denimReady>0;
+      if(seated||cooling)skillDrag.cancel();
       if(attacks[0].disabled!==cooling)for(const button of attacks)button.disabled=cooling;
       refs.stick.classList.toggle("running",state.running);
       root.classList.toggle("driving",seated);
@@ -610,7 +616,7 @@ export function createHud(canvas, audio, faceArt) {
         refs.moveLearn.dataset.move=String(state.learnedMove);
         const title=document.createElement("b"),detail=document.createElement("span");
         title.textContent=state.toast;
-        caption(detail,(touch?"点「"+learnedMove.touch+"」":"按 "+state.learnedMove+" 施放")+" · 已学 "+unlocked+" 招");
+        caption(detail,(touch?"从「顶开」滑到「"+learnedMove.touch+"」松手":"按 "+state.learnedMove+" 施放")+" · 已学 "+unlocked+" 招");
         refs.moveLearn.replaceChildren(title,detail);
       }else if(!learnedMove)refs.moveLearn.dataset.move="";
       deliveryStep=state.trips?null:state.target?.stage;
@@ -630,9 +636,9 @@ export function createHud(canvas, audio, faceArt) {
           .replace("Shift 跑开","推满摇杆跑开").replace("空格跳过","点跳跃越过")
           .replace("Shift 按住加速","推满摇杆加速")
           .replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
-          .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点左下角地图")
+          .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点右上角地图")
           .replace("W 起步","向上推摇杆起步")
-          .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击","点「"+moves[unlocked].touch+"」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
+          .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击",unlocked>1?"点「顶开」或按住滑动选招":"点「顶开」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
           .replace("X 闪避","点「闪避」");
       }
       // Borrow the hint's space during a trick. Pursuit warnings always take priority.

@@ -1,3 +1,4 @@
+import {compileView} from './world-loading.js';
 import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {cabinMirror} from './cabin-mirror.js';
@@ -67,7 +68,7 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
   let sunShadow;
   const previousEye=new T.Vector3();
   let skip=0,last=-Infinity;
-  return (camera,interval=1,time)=>{
+  return (camera,interval=1,time,prepare=false)=>{
     const distance=camera.position.distanceToSquared(center);
     if(distance>15*15){skip=0;last=-Infinity;return}
     camera.updateMatrixWorld();
@@ -96,6 +97,7 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
       // that request for the main view, which has the full caster list.
       if(sunShadow)sunShadow.autoUpdate=sunShadow.needsUpdate=false;
       frame.visible=false;
+      if(prepare)return compileView(renderer,scene,reflected,target);
       renderer.setRenderTarget(target);
       renderer.setClearColor(0xc4e6f1,1);
       renderer.render(scene,reflected);

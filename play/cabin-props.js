@@ -20,7 +20,7 @@ function print(w,h,draw){
   const map=printedMap(w,h,draw);
   return map?new T.MeshBasicMaterial({map,side:T.DoubleSide}):paint(0xffe4ad);
 }
-function poster(parent){
+function poster(parent,image){
   const g=group(parent,'CabinRecruitPoster',4.75,1.964,-5.575);
   g.rotation.z=.012;
   const h=1.60,w=h*posterWidth/posterHeight;
@@ -33,7 +33,7 @@ function poster(parent){
       .007*cos(9*x)+.004*sin(12*y)+.013*(h/2-y)**2+seam+tip*tip);
   }
   page.computeVertexNormals();
-  const sheet=print(posterWidth,posterHeight,drawRecruitPoster);
+  const sheet=print(posterWidth,posterHeight,image?c=>c.putImageData(image,0,0):drawRecruitPoster);
   sheet.alphaTest=.45;
   mesh(g,page,sheet,0,0,0);
   const brass=enamel(0xb77c36,.38);
@@ -263,7 +263,7 @@ function fridge(parent){
   overdueBill(door);
 }
 
-export function cabinStoryProps(g){
-  poster(g);
+export function cabinStoryProps(g,image){
+  poster(g,image);
   fridge(g);
 }

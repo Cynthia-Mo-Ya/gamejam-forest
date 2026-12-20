@@ -68,7 +68,7 @@ export async function skipOpening(page,touch=false){
   const film=page.locator('.rg-opening[open]');
   const skip=film.locator('.rg-skip');
   await skip.waitFor();
-  await page.waitForFunction(()=>document.querySelector('.rg-opening video')?.currentTime>0);
+  await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
   const dismissed=()=>film.waitFor({state:'detached',timeout:5000});
   if(touch){
     await skip.tap();
@@ -92,21 +92,29 @@ export async function skipOpening(page,touch=false){
   }
 }
 
+const choose=(page,action)=>page.locator('.rg-sign button[data-action="'+action+'"]').click();
+
+export async function joinRoom(page,lan){
+  await choose(page,'party');
+  await choose(page,lan.create?'create':'join');
+  await page.locator('.rg-lan-name').fill(lan.name);
+  if(lan.create)await page.locator('.rg-lan-room').fill(lan.create);
+  await page.locator('.rg-lan-join:enabled').click();
+}
+
 export async function enterGame(page,lan){
-  const choose=action=>page.locator('.rg-sign button[data-action="'+action+'"]').click();
   let returning=false;
-  if(lan){
-    await choose('party');
-    await choose(lan.create?'create':'join');
-    await page.locator('.rg-lan-name').fill(lan.name);
-    if(lan.create)await page.locator('.rg-lan-room').fill(lan.create);
-    await page.locator('.rg-lan-join:enabled').click();
-  }else{
-    await choose('solo');
+  if(lan)await joinRoom(page,lan);
+  else{
+    await choose(page,'solo');
     returning=await page.locator('.rg-sign [data-action=continue]').isVisible();
-    await choose('new');
+    await choose(page,'new');
   }
   await skipOpening(page);
+  await finishEntry(page,returning);
+}
+
+export async function finishEntry(page,returning=false){
   if(!returning){
     await page.locator('.face-studio[open]').waitFor();
     await page.keyboard.press('Enter');
