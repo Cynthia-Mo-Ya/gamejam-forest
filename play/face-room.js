@@ -1,4 +1,4 @@
-import {createFaceStudio} from './face-studio.js';
+import {createFaceStudio,createStudioView} from './face-studio.js';
 import {faceAssets} from './face-assets.mjs';
 import {loadFace,normalizeFace,saveFace} from './face-config.js';
 import {bindFace} from './portrait.js';
@@ -10,11 +10,15 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
   const paint=bindFace(actor.getObjectByName('DoudouBody'),document.createElement('canvas'));
   state.characterFace=normalizeFace(current);
   state.characterColor=paint(current,art);
-  return (resume,fromMirror=false)=>{
-    const {renderer,backdrop,refresh,restore}=draw.openStudio(fromMirror);
+  const assets={...studio,...faceAssets,caseImage:art.caseImage,coinImage:art.coinImage};
+  const createView=()=>createStudioView(draw.studioRenderer(),assets,art);
+  let prepared;
+  function enter(resume,fromMirror=false){
+    const {backdrop,refresh,restore}=draw.openStudio(fromMirror);
+    const view=prepared??createView();
+    prepared=null;
     createFaceStudio({
-      renderer,backdrop,art,fromMirror,initial:normalizeFace(current),
-      assets:{...studio,...faceAssets,caseImage:art.caseImage,coinImage:art.coinImage},
+      view,backdrop,assets,fromMirror,initial:normalizeFace(current),
       // Preview on the actual actor. Only confirmation changes the saved
       // appearance or the configuration broadcast to other players.
       onPreview:refresh&&((config)=>{paint(config,art);refresh()}),
@@ -26,5 +30,13 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
       },
       onFinish(){restore();resume()}
     });
+  }
+  // Prime the actual WebGL materials without opening a dialog or starting
+  // the handheld's clock, input listeners or sound.
+  enter.prepare=()=>{
+    prepared=createView();
+    prepared.bean.render(current,0,0,0);
+    prepared.screen.render(0,false,0);
   };
+  return enter;
 }

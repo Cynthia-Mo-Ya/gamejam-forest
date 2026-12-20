@@ -203,7 +203,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const houses=rooms(layout);
   const roads=freight(layout);
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
-  const {obstacles,walk,drive,separatePlayers,supportHeight,bedHeight,canDrive,canStand,clearForLog,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
+  const {obstacles,walk,drive,separatePlayers,roofCeiling,supportHeight,bedHeight,canDrive,canStand,clearForLog,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
   const physics=logPhysics(layout,state,obstacles,cue,PhysicsWorld,onLogHit,clearForLog);
   const table=createTable(layout,state,physics,say,cue,random);
   const displays=Object.values(state.displayBeds);
@@ -1219,7 +1219,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   function skate(dt,forward,right,mag,motionYaw){
     // Use walking clearances on the narrow bridge. Ease up to cruising speed,
     // coast briefly on release and allow precise positioning at the tailgate.
-    const s=state,loading=(s.truck&&atRear(s,s.truck,s.truck.ride))||nearDisplay();
+    const s=state,loading=s.air<3&&((s.truck&&atRear(s,s.truck,s.truck.ride))||nearDisplay());
     const top=loading?3.8:s.running?skateboard.speed:6.5;
     const target=Math.min(1,mag)*top*(1-.38*waterDepth(layout,s.x,s.y));
     if(mag)s.skateYaw=motionYaw;
@@ -1479,12 +1479,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       // A second jump from a high furnishing can reach the sloped rafters.
       // Reserve headroom for the standing avatar above its feet.
       const room=houses.find(h=>h.contains(state.x,state.y));
-      if(state.air&&room){
-        let limit=room.ceiling-1.48;
-        if(room.id==="H"){
-          const [,north,,south]=layout.buildings_minxy_maxxy.cabin;
-          limit=1.38+.36*Math.min(state.y-north,south-state.y);
-        }
+      if(state.air){
+        let limit=room&&room.id!=="H"?room.ceiling-1.48:roofCeiling(state.x,state.y,state.air);
         if(state.skating)limit-=deckHeight;
         if(state.air>limit){
           state.air=limit;

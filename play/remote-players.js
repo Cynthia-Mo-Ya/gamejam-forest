@@ -46,7 +46,7 @@ function makeNameTag(name,isHost){
   }};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet){
+export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof){
   const views=new Map();
   const shared=meshResources(vehicles[board.id],meshResources(playerAsset.scene));
 
@@ -69,7 +69,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     scene.add(shadow);
 
     const board=new T.Group();
-    const showBoard=riderBoard(board,vehicles,g,contact);
+    const showBoard=riderBoard(board,vehicles,g,contact,roof);
     scene.add(board);
 
     return {

@@ -11,10 +11,16 @@ const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 const directions=['left','right','up','down'];
 const layerMaps={top:panelTransform('top'),bottom:panelTransform('bottom')};
 
-export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirror,onPreview,onConfirm,onFinish}){
-  const canvas=renderer.domElement,layers=createHandheldArt(art);
+export function createStudioView(renderer,assets,art){
+  const layers=createHandheldArt(art);
   const bean=createBean(renderer,assets,art);
   const screen=createHandheld(renderer,assets,layers,bean.texture);
+  return {renderer,layers,bean,screen};
+}
+
+export function createFaceStudio({view,backdrop,assets,initial,fromMirror,onPreview,onConfirm,onFinish}){
+  const {renderer,layers,bean,screen}=view;
+  const canvas=renderer.domElement;
   const sound=handheldSound(assets.sounds);
   const state={face:initial,part:'face',editing:false,palette:null,zoom:false,notice:'',saved:false,
     hover:null,pressed:null,focus:null,scales:{}};
@@ -375,18 +381,22 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   }
   window.addEventListener('keydown',keydown);
 
-  let reflected='';
-  function resize(){
+  let reflected='',lastScale,lastDensity;
+  function resize(event){
     const scale=Math.min(space.clientWidth/1527,space.clientHeight/1079*(space.clientHeight<500?.96:.90));
     if(!scale)return;
     // Size the drawing buffer directly. Scaling a parent of the rendered
     // canvas would filter the pixel type and LCD scanlines a second time.
     const w=Math.round(1527*scale),h=Math.round(1079*scale);
+    // ResizeObserver also delivers the initial size. Reallocating the
+    // canvas there would immediately discard the first painted frame.
+    const density=onPreview?Math.max(devicePixelRatio,Math.max(innerWidth,innerHeight)/w):devicePixelRatio;
+    if(scale===lastScale&&density===lastDensity&&event?.type!=='webglcontextrestored')return;
+    lastScale=scale;lastDensity=density;
     space.style.setProperty('--width',w+'px');space.style.setProperty('--height',h+'px');
     machine.style.setProperty('--scale',scale);
     // While at the mirror this buffer also supplies the room behind the
     // handheld. Keep enough pixels for both without reallocating per edit.
-    const density=onPreview?Math.max(devicePixelRatio,Math.max(innerWidth,innerHeight)/w):devicePixelRatio;
     renderer.setDrawingBufferSize(w,h,Math.min(density,2540/w));
     reflected='';
     dirty=modelDirty=true;

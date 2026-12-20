@@ -4,13 +4,14 @@ import {releaseClone} from './release-view.js';
 import {motionHistory} from './motion.js';
 import {sceneEffects,placeProps} from './editor/runtime.js';
 import {healthColor} from './health.js';
-import {cameraFollow,cameraZoom,fallCamera,wakeCamera,clearSlope} from './follow-camera.js';
+import {cameraFollow,cameraZoom,jumpView,trickLift,fallCamera,wakeCamera,clearSlope} from './follow-camera.js';
 import {qualityLevels} from './quality.js';
 import {leanRoom} from './bear-body.js';
 import {createCable} from './cable.js';
 import {furnishCabin} from './cabin.js';
+import {roofSurfaces} from './roofs.js';
 import {cabinVisibility} from './cabin-visibility.js';
-import {cabinMirror,frameMirror} from './cabin-mirror.js';
+import {cabinMirror,frameMirror,mirrorEntrance} from './cabin-mirror.js';
 import {dressingMirror} from './dressing-mirror.js';
 import {createPaper} from './paper.js';
 import {driverView} from './cab.js';
@@ -87,7 +88,11 @@ function warmOutdoorMaterials(renderer,scene,camera){
   };
 }
 
-export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
+// Break up the CPU work so the loading illustration can paint between
+// batches. Unlike an animation frame, a task can also run in a hidden tab.
+const yieldForLoading=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
+
+export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
   const timer=gpuTimer(renderer);
@@ -112,11 +117,13 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     if(/^(Cable_Plan|Bridge_FallenCedar|Bell_Ref)/.test(o.name))o.visible=false;
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
+  await yieldForLoading();
   const furnishings=furnishCabin(scene,layout,g);
+  await yieldForLoading();
   const reflect=dressingMirror(scene,layout,g,renderer,mobile);
   const mirror=cabinMirror(layout);
   const cabin=layout.buildings_minxy_maxxy.cabin;
-  const cabinView=cabinVisibility(cabin);
+  const cabinView=cabinVisibility(cabin),roof=roofSurfaces(layout,g);
   const [,north,east,south]=cabin;
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
   const cable=createCable(scene,layout,g);
@@ -166,7 +173,9 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     const m=new T.Mesh(cargoRing,new T.MeshBasicMaterial({color:0xffb32e,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
     m.rotation.x=-PI/2;scene.add(m);return m;
   });
+  await yieldForLoading();
   const light=sunlitValley(scene,layout,names,g,renderer,grain);
+  await yieldForLoading();
   firewood(scene,names.Home_Firewood,log());
   if(layout.sceneDraft)placeProps(scene,layout,'firewood',scene.children.filter(o=>o.name==='SplitFirewood'));
   const updateBuildings=dressBuildings(scene,layout,names);
@@ -185,6 +194,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     prepareForest(eye,reflection,openings);
     light.prepareView(eye,reflection,openings);
   };
+  await yieldForLoading();
   const effects=sceneEffects(scene,renderer,layout.sceneDraft,layout.playtest);
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
@@ -194,13 +204,13 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const traces=bearTraces(scene,s,g,log,grain,contact);
   const showDisplay=displayFleet(scene,vehicles,showroom(layout),contact);
   const displays=Object.values(s.displayBeds);
-  const showBoard=riderBoard(scene,vehicles,g,contact);
+  const showBoard=riderBoard(scene,vehicles,g,contact,roof);
   const trails=skateTrails(scene,camera,reducedMotion);
   const feet=footShadows(names.Terrain_Valley,layout,g,contact);
   const petShadow=feet.create(.55,.42);
   petShadow.name='PartnerContact';
   scene.add(petShadow);
-  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof);
   const shadows=[feet.create(.62)];
   scene.add(shadows[0]);
   for (let i=1;i<units.length+2;i++){
@@ -212,10 +222,12 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
-  const motion=motionHistory(s);
+  const motion=motionHistory(s,g);
   let firstRender=true;
   function draw(dt,controls,t,alpha=1){
-    const s=motion.frame(alpha);
+    render(motion.frame(alpha),dt,controls,t);
+  }
+  function render(s,dt,controls,t){
     const qualityChanged=nextQuality!==quality;
     if(qualityChanged){
       quality=nextQuality;
@@ -380,7 +392,8 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       people.position.y+=.1*lunge;
     }
     const rider=s;
-    const inside=roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
+    const aboveRoof=roof.panelAt(s.x,s.y,z);
+    const inside=!aboveRoof&&roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
     const deck=showBoard(rider,people,worldDt,!photo&&!inside);
     const special=rider.repelTime>0&&!rider.flip&&repelSkill(rider)>=2?denimPose(rider):null;
     if(special){
@@ -396,8 +409,9 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
     const orbitPitch=third?(s.pitch||0):0;
     // A higher angle lets the driver see past the near sidewall while placing logs.
+    const jumping=jumpView(s);
     let loading=0;
-    if(s.thirdPerson&&!mounted&&(!s.shop||s.shop==='V')){
+    if(!jumping&&s.thirdPerson&&!mounted&&(!s.shop||s.shop==='V')){
       if(truck)loading=smooth((5-hypot(s.x-truck.x,s.y-truck.y))/2);
       for(const stand of displays)loading=Math.max(loading,smooth((3.5-displayDistance(s,stand))/2));
     }
@@ -405,7 +419,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     const lift=far*(mounted?7.2:3.15+3.05*loading)*(1-.87*orbitPitch);
     // Leave some of the jump in frame instead of lifting the camera the
     // full distance with the board. First-person eyes stay on the rider.
-    const follow=s.skating?deckHeight-(s.flip ? .35*s.air*far : 0):0;
+    const follow=s.skating?deckHeight-trickLift(s):0;
     const eye=z+follow+(mounted?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge)-fall*(third?.25:.79);
     const pitch=(s.pitch||0)+(mounted?roadPitch*.53-.09:0);
     const lean=mounted||far?0:viewLean(pitch,s);
@@ -495,7 +509,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }else rescueFocus=0;
     followFrame(s,dt,camera.position,aim,dx,z,dz,vx,vz,eye,!!s.rideHome||!!s.defeat||!!controls.reset);
     frameWake(s,dt,camera.position,aim,camera.aspect,z-(s.air||0),reducedMotion.matches);
-    if(third&&freeView&&!inside&&s.x>=218)clearSlope(camera.position,dx,z,dz,s.x,s.y,g);
+    if(third&&freeView&&!inside&&!jumping&&s.x>=218)clearSlope(camera.position,dx,z,dz,s.x,s.y,g);
     // Shorten the smoothed camera boom along the sight line. Clamping
     // each axis separately would swivel the view near a wall or doorway.
     if(far&&!mounted){
@@ -511,7 +525,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
         camera.position.y=Math.min(camera.position.y,g(s.x,s.y)+2.6);
       }
       // Let the boom go through the cabin door in either direction.
-      if(s.y>north&&s.y<south&&Math.max(s.x,cx)>east-3&&Math.min(s.x,cx)<east+3.4){
+      if(!aboveRoof&&(!jumping||inside===cabin)&&s.y>north&&s.y<south&&Math.max(s.x,cx)>east-3&&Math.min(s.x,cx)<east+3.4){
         if((inside===cabin&&cx>s.x)||(s.x>=east&&cx<s.x)){
           const crossing=s.y+(east-s.x)*(cy-s.y)/(cx-s.x);
           const open=smooth((.96-Math.abs(crossing-layout.nodes.H.y))/.22);
@@ -649,9 +663,13 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     return chosen;
   };
   let menu;
+  draw.prepareCabin=()=>{
+    // Populate both the mirror and the main view while the loading paper
+    // is opaque. A preview pose must never move the player or tick the sim.
+    if(mirror)render({...s,...mirrorEntrance(mirror)},0,{reset:true},0);
+  };
   draw.openCover=cover=>{
-    // Gameplay actors have not been spawned yet. Keep the unposed rigs off camera.
-    const sleeping=[people,...units,...telegraphs,...shadows,petShadow].filter(o=>o.visible);
+    const sleeping=[people,...units,...telegraphs,...shadows,petShadow,cart,partner].filter(o=>o?.visible);
     for(const actor of sleeping)actor.visible=false;
     menu=openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,
       mobile,reducedMotion,quality:()=>nextQuality});
@@ -670,6 +688,14 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   };
   draw.aim=createTreeAim(camera,trees,s);
   let handheld;
+  draw.studioRenderer=()=>{
+    if(!renderer.isWebGPURenderer)return renderer;
+    if(!handheld){
+      handheld=new T.WebGLRenderer({alpha:true,antialias:true});
+      handheld.domElement.className='fs-screen';
+    }
+    return handheld;
+  };
   draw.openStudio=fromMirror=>{
     window.removeEventListener('resize',resize);
     const opening=!fromMirror&&!!mirror;
@@ -689,11 +715,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       ctx.drawImage(canvas,0,0,w,h);
     }
     if(!opening)refresh();
-    if(renderer.isWebGPURenderer){
-      handheld??=new T.WebGLRenderer({alpha:true,antialias:true});
-      handheld.domElement.className='fs-screen';
-    }
-    return {renderer:handheld??renderer,backdrop,refresh:opening?refresh:null,restore(){
+    return {backdrop,refresh:opening?refresh:null,restore(){
       resize();
       window.addEventListener('resize',resize);
       // Paint the same view before the browser can present the resized canvas.

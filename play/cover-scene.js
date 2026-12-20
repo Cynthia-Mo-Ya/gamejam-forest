@@ -187,7 +187,9 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
     const w=innerWidth,h=innerHeight;
     level=quality();
     renderer.setPixelRatio(min(mobile?1.45:2,max(1.36,devicePixelRatio),Math.sqrt(min(3100000,level.pixels)/(w*h))));
-    light.setQuality({...level,shadow:min(level.shadow,2048)});
+    // Changing the shadow size disposes WebGPU's sun and invalidates all
+    // the cabin and mirror bind groups we just prepared.
+    light.setQuality(renderer.isWebGPURenderer?level:{...level,shadow:min(level.shadow,2048)});
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
     const view=max(5.26,min(h/72,8.90),(w>h?10.6:6.82)/camera.aspect);

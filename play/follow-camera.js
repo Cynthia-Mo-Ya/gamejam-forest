@@ -71,6 +71,19 @@ export function wakeCamera(){
   };
 }
 
+// Passing over a loading bay or doorway is not a request to reframe the
+// view. Keep the normal orbit until the feet meet the ground or a truck.
+export function jumpView(s){
+  return !s.driving&&!s.passenger&&s.air>0&&!s.onBed&&(!s.onRock||s.air>2);
+}
+
+// Only damp the trick's own arc. Ground-relative air also includes the
+// entire drop from a roof and would put the camera below the rider.
+export function trickLift(s){
+  if(!s.flip||!s.thirdPerson)return 0;
+  return .35*Math.max(0,Math.min(s.air,(s.jumpVelocity**2-s.vertical**2)/44));
+}
+
 // Ease changes in framing in the player's local axes. Mouse turns still
 // rotate the entire rig immediately, independent of the frame rate.
 export function cameraFollow(){

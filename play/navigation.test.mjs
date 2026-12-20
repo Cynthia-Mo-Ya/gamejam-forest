@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bearing,objective,needsIntro} from './guidance.js';
-import {cameraFollow,cameraZoom,clearSlope,fallCamera,wakeCamera} from './follow-camera.js';
+import {cameraFollow,cameraZoom,jumpView,trickLift,clearSlope,fallCamera,wakeCamera} from './follow-camera.js';
 import {wakeTiming} from './defeat.js';
 import {Vector3} from './vendor/three.module.min.js';
 import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
@@ -302,4 +302,22 @@ test('工具铺前从坡顶到谷底，近景和远景都能越过坡面看到�
       }
     }
   }
+});
+
+test('从高处滑板起跳到落地前保持跟随视角，翻板缓冲只取跳高，不计屋顶高度',()=>{
+  const {state:s,step}=createSim(layout);
+  Object.assign(s,{x:39,y:84,air:6.685,onRock:true,skating:true,skateYaw:Math.PI/2,
+    yaw:Math.PI/2,skateSpeed:9,pitch:.23,truck:{x:39,y:84,ride:5,yaw:0,speed:0,tailgate:0}});
+  assert.ok(jumpView(s));
+  let peak=0;
+  for(let i=0;i<120;i++){
+    step(1/60,{jump:i===0,forward:1,run:true});
+    if(!s.air)break;
+    assert.ok(jumpView(s));
+    assert.equal(s.pitch,.23);
+    peak=Math.max(peak,trickLift(s));
+    if(s.vertical< -10)assert.equal(trickLift(s),0);
+  }
+  assert.ok(peak>.65&&peak<.72);
+  assert.ok(s.y>90&&!s.air&&!jumpView(s));
 });

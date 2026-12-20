@@ -7,6 +7,7 @@ import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
 import {collisionMap} from './collision.js';
 import {surface} from './travel.js';
+import {gameLayout} from './game-layout.js';
 
 const layout=await loadValleyLayout();
 const stops=cableStops(layout);
@@ -182,4 +183,56 @@ test('进站时两条低空索道都留出吊厢和树冠的间距',()=>{
       assert.ok(!crown,'吊厢经过树冠 '+crown?.x+','+crown?.y);
     }
   }
+});
+
+test('木屋屋檐助跑跳上低站棚，徒步和滑板均可翻过屋脊、越过站柱再落地',()=>{
+  const published=gameLayout({...layout,bears:[]});
+  const {scene}=setup();
+  scene.updateMatrixWorld(true);
+  const canopy=scene.getObjectByName('Cable_Valley_Terminal').getObjectByName('Cable_Canopy');
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+  for(const fps of [20,60,120])for(const skating of [false,true]){
+    const {state:s,step,canWalk}=createSim(published);
+    Object.assign(s,{x:23.7,y:89.3,yaw:0,skating,skateYaw:0,air:4.15,vertical:-1});
+    for(let i=0;i<fps*.4;i++)step(1/fps);
+    assert.ok(s.onRock);
+    for(let i=0;i<fps&&s.x<27.08;i++)step(1/fps,{forward:1,run:true});
+    let samples=0,peak=0;
+    for(let i=0;i<fps*3.3;i++){
+      step(1/fps,{jump:i===0,forward:1,run:true});
+      if(s.x<34.5||s.x>45.6)continue;
+      assert.ok(s.onRock&&canWalk(s.x,s.y)&&!s.trick,`${fps} Hz x=${s.x}`);
+      ray.ray.origin.set(s.x-96,12,s.y-64);
+      const [hit]=ray.intersectObject(canopy);
+      if(!hit)continue; // narrow seams between individual planks
+      const h=s.air+ground(s.x,s.y);
+      assert.ok(Math.abs(h-hit.point.y)<.09,`棚面高度 ${h} / ${hit.point.y}`);
+      peak=Math.max(peak,h);
+      samples++;
+    }
+    assert.ok(samples>=fps&&peak>6.6&&peak<6.8);
+    assert.ok(s.x>48&&!s.onRock&&!s.air);
+  }
+});
+
+test('从站旁草捆起跳，棚面保持可见，棚下车辆不阻挡屋顶移动',()=>{
+  const {state:s,step}=createSim(gameLayout({...layout,bears:[]}));
+  const {scene,camera,player,cable}=setup();
+  const canopy=scene.getObjectByName('Cable_Valley_Terminal').getObjectByName('Cable_Canopy');
+  Object.assign(s,{x:30.95,y:89.51,yaw:-.63,air:4.5,vertical:-1,
+    truck:{ride:5,x:39,y:84,yaw:0,speed:0,tailgate:0}});
+  for(let i=0;i<30;i++)step(1/60);
+  assert.ok(s.onRock&&s.air>4);
+  for(let i=0;i<120;i++){
+    step(1/60,{forward:1,run:true,jump:i===0});
+    if(i<50)continue;
+    assert.ok(s.onRock&&s.air>5);
+    player.position.set(s.x-96,s.air+ground(s.x,s.y)-.05,s.y-64);
+    camera.position.copy(player.position).add(new T.Vector3(-3,1.75,0));
+    cable(s,player,null,camera);
+    assert.ok(canopy.visible);
+  }
+  assert.ok(s.x>42);
+  step(1/60,{jump:true});
+  assert.ok(!s.onRock&&s.vertical>0);
 });

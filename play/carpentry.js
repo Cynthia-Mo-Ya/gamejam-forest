@@ -1,5 +1,5 @@
 import {effects} from './gpu/effects.js';
-import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight} from './cabin-layout.js';
+import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight,cabinRoof as roofLayout} from './cabin-layout.js';
 import * as T from './vendor/three.module.min.js';
 import {bridgePlan,shopWindows} from './town-collision.js';
 import {elevation} from './mountain.js';
@@ -199,9 +199,7 @@ function batch(scene,material,name,seed){
 // Same roof spans, ridge positions and pitch as the valley mesh. Exposed
 // framing below the roof also hides the paper-thin profile at eye level.
 function cabinRoof(b,bounds,color){
-  const [x0,z0,x1,z1]=bounds,x=(x0+x1)/2,z=(z0+z1)/2;
-  const w=x1-x0+.95,d=(z1-z0+.95)/2;
-  const eave=3.35,ridge=5.7;
+  const {x,y:z,w,d,eave,ridge}=roofLayout(bounds);
   const pitch=Math.atan2(ridge-eave,d),len=hypot(ridge-eave,d);
   const end=b.facade(x,z,1,0);
   for(const side of [-1,1]){

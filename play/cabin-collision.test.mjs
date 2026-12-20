@@ -7,6 +7,8 @@ import {collisionMap} from './collision.js';
 import {cabinMirror} from './cabin-mirror.js';
 import {furnishCabin} from './cabin.js';
 import {surface} from './travel.js';
+import {gameLayout} from './game-layout.js';
+import {motionHistory} from './motion.js';
 
 const layout=await loadValleyLayout(),mirror=cabinMirror(layout);
 const north=-Math.PI/2,south=Math.PI/2,west=Math.PI;
@@ -157,4 +159,66 @@ test('释放的原木能横放在小屋桌面和床垫上，底部不会穿过�
     for(let i=0;i<120;i++)step(1/60);
     assert.ok(Math.abs(log.height-ground(x,y)-log.radius-height)<.015,`木头落在 ${log.x},${log.y} 高度 ${log.height-ground(x,y)-log.radius} / ${height}`);
   }
+});
+
+test('发布地图从北侧草捆跳上屋檐，步行或滑板越过屋脊再离开南檐',()=>{
+  const published=gameLayout({...layout,bears:[]});
+  for(const fps of [20,60,120])for(const [skating,run] of [[false,false],[true,false],[true,true]]){
+    const {state:s,step,ground,canWalk}=createSim(published);
+    const motion=motionHistory(s,ground);
+    const height=p=>ground(p.x,p.y)+p.air;
+    place(s,22.49,87.41,south);
+    Object.assign(s,{air:3,vertical:-1,skating,skateYaw:south});
+    for(let i=0;i<fps*.5;i++)step(1/fps,{forward:1});
+    assert.ok(s.onRock&&s.y>88&&s.y<88.11&&height(s)>2.8,'头不能穿入屋檐');
+    let landed=false,peak=0;
+    for(let i=0;i<fps*4&&s.y<101.8;i++){
+      motion.capture();
+      const h=height(s);
+      step(1/fps,{jump:i===0,forward:1,run});
+      near(height(motion.frame(.5)),(h+height(s))/2);
+      if(s.y>89&&s.onRock)landed=true;
+      if(landed&&s.y<101.5){
+        assert.ok(s.onRock&&canWalk(s.x,s.y)&&height(s)>3.45,`屋面失去支撑 ${fps}fps y=${s.y}`);
+        peak=Math.max(peak,height(s));
+      }
+    }
+    assert.ok(landed&&peak>5.78&&s.y>101.7&&!s.onRock);
+    for(let i=0;i<fps;i++)step(1/fps);
+    assert.ok(!s.air&&!s.vertical&&!s.onRock&&canWalk(s.x,s.y));
+  }
+});
+
+test('屋顶跳跃不受室内限高，烟囱挡住侧面但顶部可以落脚',()=>{
+  const {state:s,step,ground}=createSim(layout);
+  place(s,25.1,95,south);
+  Object.assign(s,{air:6,vertical:-1});
+  for(let i=0;i<60;i++)step(1/60);
+  near(s.air+ground(s.x,s.y),5.919);
+  step(1/60,{jump:true});
+  assert.ok(!s.onRock&&s.air+ground(s.x,s.y)>6);
+  for(let i=0;i<60;i++)step(1/60);
+  assert.ok(s.onRock);
+  for(let i=0;i<60;i++)step(1/60,{forward:1});
+  assert.ok(s.y>96.7&&s.y<96.8&&s.onRock);
+  Object.assign(s,{y:97.8,onRock:false,air:8,vertical:-2});
+  for(let i=0;i<60;i++)step(1/60);
+  near(s.air+ground(s.x,s.y),7.866);
+  assert.ok(s.onRock);
+});
+
+test('门廊下可通行和顶头，落到门廊上不会被门或山墙拉进室内',()=>{
+  const {state:s,step,ground}=createSim(layout);
+  place(s,28.48,95,west);
+  let peak=0;
+  for(let i=0;i<60;i++){
+    step(1/60,{jump:i===0});
+    peak=Math.max(peak,s.air+ground(s.x,s.y));
+  }
+  assert.ok(peak>1.4&&peak<1.51&&!s.air);
+  Object.assign(s,{air:4,vertical:-1});
+  for(let i=0;i<60;i++)step(1/60);
+  assert.ok(s.onRock&&s.air+ground(s.x,s.y)>3.2);
+  for(let i=0;i<60;i++)step(1/60,{forward:1});
+  assert.ok(s.onRock&&s.x>27.9&&s.x<28.1);
 });

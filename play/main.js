@@ -53,7 +53,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     edit.onclick=openEditor;
     document.querySelector('#guide-advanced').append(edit);
   }
-  const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
+  const draw=await makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
   const menuStatus=document.querySelector('.rg-manual header small');
   const net=lanUi?createLanNet(sim,info=>{
     lanUi.update(info);
@@ -228,6 +228,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
         // restored position (or the fresh cabin spawn) and start saving now.
         if(!showStudio){
           s.tutorial=false;
+          draw(0,{reset:true},0);
           return begin(solo);
         }
         const mirror=cabinMirror(sim.layout);
@@ -239,7 +240,11 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       });
     }
     const cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
-    // Render the forest under the opaque paper before revealing the menu.
+    // Submit the cabin separately from the forest. Let the GPU drain its
+    // first uploads under the loading paper, before starting the menu loop.
+    draw.prepareCabin();
+    if(!save?.available)enterStudio.prepare();
+    if(renderer.backend?.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
     const closeCover=draw.openCover(cover);
     await finishLoadingTrip();
     lanUi?.ready(net,()=>enter({solo:false,showStudio:true}));
