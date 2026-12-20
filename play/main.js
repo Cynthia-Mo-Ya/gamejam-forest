@@ -176,6 +176,18 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   const cover=()=>draw(0,{},0,'cover');
   window.addEventListener('resize',cover);
   cover();hud.update(s);
+  // The cover is already interactive. Yield between models and let a real
+  // harvest win the race if it happens before an idle callback.
+  const kinds=[...new Set(s.trees.map(tree=>tree.kind))];
+  const idle=window.requestIdleCallback?.bind(window)??(task=>setTimeout(task,16));
+  idle(()=>{
+    sim.physics.prepare();
+    function prepareNext(){
+      draw.prepareLog(kinds.shift());
+      if(kinds.length)idle(prepareNext);
+    }
+    if(kinds.length)idle(prepareNext);
+  });
   const enter=()=>{
     window.removeEventListener('resize',cover);
     const mirror=cabinMirror(sim.layout);

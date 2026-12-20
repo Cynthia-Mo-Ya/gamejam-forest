@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createSim} from "./sim.js";
-import {equipped,nextHit} from "./harvest.js";
+import {equipped,fellingPreview,nextHit} from "./harvest.js";
 import {loadValleyLayout} from "./test-layout.mjs";
 
 const layout=await loadValleyLayout();
@@ -24,6 +24,54 @@ function tap(sim){
 function close(actual,expected){
   assert.ok(Math.abs(actual-expected)<1e-8,actual+" ≠ "+expected);
 }
+
+test("蓄力每次只准备一棵，跳过已倒的树，收手或换目标时释放暂存",()=>{
+  const sim=stand(2,"birch",{bears:[],tutorial:false}),s=sim.s;
+  const calls=[];
+  const advance=fellingPreview(tree=>calls.push(tree.index),()=>calls.push("clear"));
+  sim.step(.01,{strike:true,lock:0});
+  advance(s);
+  assert.deepEqual(calls,[]);
+  wait(sim,55);
+  s.axe=6;
+  sim.step(.01,{strike:true,lock:0});
+  advance(s);advance(s);
+  assert.deepEqual(calls,[0]);
+  assert.ok(!s.trees[0].cut&&!s.drops.length);
+  advance(null);
+  const targets=[{index:3},{index:4},{index:5}];
+  const state={pendingSnap:targets};
+  advance(state);
+  assert.deepEqual(calls,[0,"clear",3]);
+  targets[1].cut=true;
+  advance(state);advance(state);
+  assert.deepEqual(calls,[0,"clear",3,5]);
+  state.pendingSnap=null;
+  advance(state);advance(state);
+  assert.deepEqual(calls,[0,"clear",3,5,"clear"]);
+});
+
+test("提前准备的地面和展车不提前生成原木，不改变响指命中帧和碰撞轨迹",()=>{
+  function capture(warm){
+    const sim=createSim({...layout,tutorial:false,bears:[]},()=>{},()=>.5);
+    const {state:s,physics}=sim;
+    Object.assign(s,{x:104,y:54,axe:6});
+    if(warm){physics.prepare();physics.prepare()}
+    const trajectory=[];
+    try{
+      for(let i=0;i<110;i++){
+        // Omit the preview only, without changing the real target list.
+        if(!warm&&i===0)Object.defineProperty(s,'pendingSnap',{value:null});
+        sim.step(1/60,i===0?{snap:true}:{});
+        if(i<14)assert.equal(s.drops.length,0);
+        if(i===14)assert.equal(s.drops.length,12);
+        trajectory.push(s.drops.map(d=>[d.x,d.y,d.height,...d.rotation,d.falling]));
+      }
+      return trajectory;
+    }finally{physics.reset()}
+  }
+  assert.deepEqual(capture(true),capture(false));
+});
 
 test("伐木提示保留操作和锁定树种，只在耐久提示中显示进度",()=>{
   const sim=stand(0,"birch",{bears:[],tutorial:false}),{s}=sim;

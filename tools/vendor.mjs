@@ -13,11 +13,24 @@ function emit(name,code){
     if(!readFileSync(dest).equals(Buffer.from(code)))throw Error('Run npm run vendor to update '+name);
   }else writeFileSync(dest,code);
 }
+// Some Android drivers reject wide 2D arrays even when ordinary textures
+// of that width work. Pack morph texels into balanced rows on both r187
+// paths. The shaders already address each texel by its linear index.
+function packMorphTargets(source){
+  const block=/let width = geometry\.attributes\.position\.count \* vertexDataCount;\s*let height = 1;/g;
+  if(source.match(block)?.length!==1)throw Error('Check Three.js morph texture packing after upgrade');
+  return source.replace(block,`$&
+    if ( width > 2048 ) {
+      height = Math.ceil( width / 2048 );
+      width = Math.ceil( width / height );
+    }`);
+}
 for(const name of ['core','module','tsl','webgpu']){
   const source=read('build/three.'+name+'.js')
     .replaceAll('./three.core.js','./three.core.min.js')
     .replaceAll('./three.tsl.js','./three.tsl.min.js');
-  const {code}=transformSync(source,{
+  const input=name==='module'||name==='tsl'?packMorphTargets(source):source;
+  const {code}=transformSync(input,{
     format:'esm',minify:true,legalComments:'inline',supported:{'template-literal':false},target:['chrome119','safari15']
   });
   emit('three.'+name+'.min.js',code);

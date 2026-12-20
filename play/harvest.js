@@ -64,6 +64,32 @@ export function nextHit(s,tree,petDamage){
     level:Math.min(1,s.noise+noise),noise};
 }
 
+// Prepare at most one tree per update. The solver and the renderer run at
+// different rates, so each advances independently through the same selection.
+// Call after processing contact so the final update can still use the buffers.
+export function fellingPreview(prepare,clear){
+  let current=null,cursor=0;
+  return state=>{
+    const snap=state?.pendingSnap,stroke=state?.stroke;
+    const action=snap??(stroke&&!stroke.landed?stroke:null);
+    if(current!==action){
+      if(cursor)clear();
+      current=action;cursor=0;
+    }
+    if(!action)return;
+    if(snap){
+      while(snap[cursor]?.cut)cursor++;
+      if(cursor<snap.length)prepare(snap[cursor++]);
+    }else if(!cursor){
+      const tree=state.trees[stroke.treeIndex];
+      if(tree&&!tree.cut&&nextHit(state,tree).hits>=tree.wood.hp){
+        cursor++;
+        prepare(tree);
+      }
+    }
+  };
+}
+
 // Merge one confirmed contact into the bark, including simultaneous strikes.
 export function addMark(tree,mark,damage){
   if(!mark)return;

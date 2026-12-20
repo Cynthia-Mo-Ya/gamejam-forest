@@ -82,12 +82,31 @@ async function lifecycle(browser,base,mode){
   console.log('PASS',mode,'20 × 21 logs and 20 peer reconnects',result.at(-1));
 }
 
+// Check the actual texture allocations on both WebGL backends. A driver
+// may report MAX_TEXTURE_SIZE=8192 but reject 2D arrays wider than 2048.
+function watchMorphTextures(){
+  const gl=WebGL2RenderingContext.prototype,allocate=gl.texStorage3D;
+  window.morphSizes=[];
+  gl.texStorage3D=function(target,levels,format,width,height,depth){
+    if(target===this.TEXTURE_2D_ARRAY&&format===this.RGBA32F){
+      window.morphSizes.push([width,height,depth]);
+    }
+    return allocate.apply(this,arguments);
+  };
+}
+
 async function desktop(browser,base,mode){
   const native=mode==='webgpu';
   const physics=mode==='webgl'?'cannon':'rapier';
-  const game=await openGame(browser,base+'/?test&renderer='+mode+'&physics='+physics);
+  const game=await openGame(browser,base+'/?test&renderer='+mode+'&physics='+physics,
+    {init:native?undefined:watchMorphTextures});
   const {page,clean}=game;
   await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2',physics==='cannon'?'Cannon':'Rapier');
+  if(!native){
+    const sizes=await page.evaluate(()=>window.morphSizes);
+    assert.ok(sizes.some(([,height,depth])=>height>1&&depth>1),'未测到多行角色变形纹理');
+    assert.ok(sizes.every(([width])=>width<=2048),'角色变形纹理超过移动端数组宽度');
+  }
   await enterGame(page);
   await page.waitForFunction(()=>testRun.state.atMirror);
   await page.locator('.rg-guide:visible').waitFor();

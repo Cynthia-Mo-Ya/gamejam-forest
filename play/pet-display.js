@@ -11,7 +11,7 @@ export const petStalls={
 };
 
 export function petDisplay(room,pets){
-  const mixers=[];
+  const mixers=[],maps=new Set(),geometries=new Set();
   for(const {id} of petCatalog){
     const {u,v,scale,angle,seat,hover=0}=petStalls[id];
     const asset=pets?.[id];
@@ -27,6 +27,8 @@ export function petDisplay(room,pets){
       // albedo so the dark pupils and fur remain dark.
       const m=part.material;
       m.emissive.copy(m.color);m.emissiveMap=m.map;m.emissiveIntensity=.4;
+      if(m.map)maps.add(m.map);
+      geometries.add(part.geometry);
       part.receiveShadow=true;
     });
     room.g.add(actor);
@@ -35,7 +37,30 @@ export function petDisplay(room,pets){
     mixer.update(0);
     mixers.push(mixer);
   }
-  return (near,dt)=>{
+  let proxy;
+  return (distance2,dt,renderer,range)=>{
+    const near=distance2<24*24;
+    if(proxy){proxy.removeFromParent();proxy.dispose();proxy=null}
+    // Stagger maps at 8 m intervals before the shop appears. Its occupants
+    // stay hidden for another 12 m, enough to upload one mesh per frame.
+    if(near&&(maps.size||geometries.size)){
+      maps.clear();geometries.clear();
+    }else if(!near&&renderer){
+      if(maps.size&&distance2<(range+8*maps.size)**2){
+        const map=maps.values().next().value;
+        renderer.initTexture(map);
+        maps.delete(map);
+      }
+      if(room.g.visible&&renderer.isWebGLRenderer&&geometries.size){
+        // WebGL uploads geometry before selecting visible materials. An
+        // empty material list keeps this unskinned proxy out of every draw.
+        const geometry=geometries.values().next().value;
+        geometries.delete(geometry);
+        proxy=new T.Mesh(geometry,[]);
+        proxy.frustumCulled=false;
+        room.g.add(proxy);
+      }
+    }
     for(const mixer of mixers){
       mixer.getRoot().visible=near;
       if(near&&dt>0)mixer.update(dt);

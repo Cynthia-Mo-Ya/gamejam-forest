@@ -221,13 +221,18 @@ test("草坡与草叶使用几何和顶点色，前中远景逐级简化", () =>
 
 test("整片树林均有砍伐代理；外圈维持实例化并可同步倒下/移除", () => {
   const scene = new T.Scene();
-  const {trees,update,prepareForest} = plantForest(scene,layout,{},height);
+  const {trees,update,prepareForest,cutSource} = plantForest(scene,layout,{},height);
   assert.equal(trees.length,layout.trees.length);
   assert.ok(trees.every(Boolean));
   const harvest = trees.filter(tree=>tree.userData.grove);
   assert.equal(harvest.length,190);
   for (const {userData:tree} of harvest) {
+    const count=scene.children.length;
+    const source=cutSource(tree.treeIndex);
+    assert.equal(scene.children.length,count);
     const [trunk,crown] = tree.near.children;
+    assert.equal(source.geometry,trunk.geometry);
+    assert.equal(source.scaleY,tree.near.scale.y);
     trunk.geometry.computeBoundingBox();
     assert.ok(trunk.geometry.boundingBox.max.y>3);
     assert.ok((crown.geometry.boundingBox.min.y+crown.position.y)*tree.near.scale.y>2.67);

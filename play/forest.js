@@ -233,7 +233,7 @@ export function plantForest(scene,layout,names,ground) {
     const stem=new T.Matrix4().compose(new T.Vector3(),rotation,size);
     const canopy=stem.clone().scale(new T.Vector3(spread,1,spread));
     canopy.elements[13]=lift;
-    const entry={group,near:null,parts,local:[stem,canopy],tint,distant:false};
+    const entry={group,near:null,parts,height,local:[stem,canopy],tint,distant:false};
     entries.push(entry);
     // The extra two meshes are only needed when the player actually hits a
     // tree. Access from timber.js also builds them for a restored cut stump.
@@ -353,6 +353,12 @@ export function plantForest(scene,layout,names,ground) {
       if(shadow.visible) uploadInstances(shadow.instanceMatrix,shadow.userData.casters);
     }
   }
+  // Read the trunk without constructing an individual tree for a swing
+  // that might be cancelled. Painted trees may have their own geometry.
+  function cutSource(index){
+    const {parts,height,near}=entries[index];
+    return {geometry:near?.children[0].geometry??parts[0].view.geometry,scaleY:near?.scale.y??height};
+  }
   prepareForest();
-  return {trees,update,prepareForest};
+  return {trees,update,prepareForest,cutSource};
 }

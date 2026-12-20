@@ -1,5 +1,6 @@
 import {gpuTimer} from './performance.js';
 import {releaseClone} from './release-view.js';
+import {renderCover} from './material-warmup.js';
 import {motionHistory} from './motion.js';
 import {sceneEffects} from './editor/runtime.js';
 import {healthColor} from './health.js';
@@ -18,8 +19,8 @@ import {followCloud} from './denim-effects.js';
 import {denimPose,repelSkill} from './denim-action.js';
 import {logger,poseImpact,poseDefeat,poseRescue} from './logger.js';
 import {rescueApex,rescueImpact} from './rescue.js';
-import {stumpHeight} from './harvest.js';
-import {cutLog,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
+import {fellingPreview,stumpHeight} from './harvest.js';
+import {cutLog,prepareCut,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
 import {roadside} from './roadside.js';
 export {surface} from './travel.js';
 import {smooth,surface} from './travel.js';
@@ -51,39 +52,6 @@ import {createRemotePlayers} from './remote-players.js';
 import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
-
-// The first time an outdoor material casts a shadow, WebGL has to link a
-// second program. A synchronous uniform lookup can then wait for the whole
-// GPU backlog. Exercise both passes on the cover, with no visible triangles.
-function warmOutdoorMaterials(renderer,scene,camera){
-  if(!renderer.isWebGLRenderer)return;
-  const sources=[
-    scene.getObjectByName('Event_FallenTree_StandingCrown'),
-    scene.getObjectByName('Cable_Deck')?.children.find(o=>o.isMesh),
-    scene.children.find(o=>o.name.startsWith('RollingStone_'))
-  ];
-  const group=new T.Group(),geometry=new T.PlaneGeometry();
-  geometry.setDrawRange(0,0);
-  for(const source of sources){
-    if(!source)continue;
-    const mesh=new T.Mesh(geometry,source.material);
-    mesh.frustumCulled=false;
-    mesh.castShadow=source.castShadow;
-    mesh.receiveShadow=source.receiveShadow;
-    // Opaque casters share a depth material. Re-evaluate its map and side
-    // for each warm-up mesh instead of inheriting the preceding caster.
-    mesh.onBeforeShadow=(_renderer,_object,_eye,_sun,_geo,depth)=>{depth.needsUpdate=true};
-    group.add(mesh);
-  }
-  // Set up the scene lights before the first shadow pass. compile() alone
-  // doesn't initialize the shadow variants or their uniform locations.
-  renderer.compile(group,camera,scene);
-  scene.add(group);
-  return ()=>{
-    scene.remove(group);
-    geometry.dispose();
-  };
-}
 
 export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
@@ -130,9 +98,15 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const cloud=followCloud(scene,people);
   const cab=driverView(camera);
   const logs=new Map();
-  function log(kind='pine'){
+  function logModel(kind='pine'){
     if(!logs.has(kind))logs.set(kind,cutLog(kind));
-    return logs.get(kind).clone();
+    return logs.get(kind);
+  }
+  const log=kind=>logModel(kind).clone();
+  function prepareLog(kind){
+    if(logs.has(kind))return;
+    const end=logModel(kind).getObjectByName('EndGrain');
+    renderer.initTexture(end.material.map);
   }
   const timberViews=new Map();
   const live=new Set();
@@ -157,8 +131,12 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     arrows.push(x,y,0, 0,y-.4,0, x,y-.19,0, 0,y-.4,0, 0,y-.59,0, x,y-.19,0);
   }
   lane.setAttribute('position',new T.Float32BufferAttribute(arrows,3));
+  // The warning switches from a ring to arrows mid-chase. Match the ring's
+  // normal attribute so both use the same precompiled WebGL program.
+  lane.computeVertexNormals();
   const telegraphs=units.map(()=>{
     const m=new T.Mesh(ring,new T.MeshBasicMaterial({color:0xff5430,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
+    m.name='BearTelegraph';
     m.rotation.x=-PI/2;scene.add(m);return m;
   });
   const light=sunlitValley(scene,layout,names,g,renderer,grain);
@@ -168,7 +146,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const ringBell=millBell(scene,layout);
   const updateTreeBridge=fallenTree(scene,layout);
   const updateRoadside=roadside(scene,layout,names,g);
-  const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
+  const {trees,update,prepareForest,cutSource}=plantForest(scene,layout,names,g);
   // Cull against the mirror's small, off-axis frustum as well as the main
   // view. TSL enters the scene again with an orthographic shadow camera.
   // Keep the outer view's caster and visibility lists for that nested pass.
@@ -209,6 +187,11 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   let cart,partner,oldRide,oldPet,phase=0,rescueFocus=0;
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
+  const pendingCuts=new Map();
+  const previewCut=fellingPreview(tree=>{
+    prepareLog(tree.kind);
+    pendingCuts.set(tree,prepareCut(tree,cutSource(tree.index)));
+  },()=>pendingCuts.clear());
   const aim=new T.Vector3(),out=new T.Vector3();
   const motion=motionHistory(s);
   let firstRender=true;
@@ -311,7 +294,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       if(tree.cut){
         o.visible=false;
         if(!stumps[i]){
-          stumps[i]=stumpFrom(tree,o.userData.near);
+          stumps[i]=stumpFrom(tree,o.userData.near,pendingCuts.get(tree));
           scene.add(stumps[i]);
         }
       }else if(stumps[i]){
@@ -321,7 +304,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       }
       if(tree.fall){
         if(!crowns[i]){
-          crowns[i]=fallingCrown(o.userData.near,stumpHeight(tree));
+          crowns[i]=fallingCrown(o.userData.near,stumpHeight(tree),pendingCuts.get(tree));
           scene.add(crowns[i].group);
         }
         crowns[i].update(tree.fall);
@@ -330,6 +313,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       }
       if(!tree.cut&&s.swing&&s.swingTree===i&&(!s.stroke||s.stroke.landed))o.rotation.z=sin(s.swing*24)*.019;
     });
+    previewCut(s);
     chips.update(worldDt);
     traces.update();
     units.forEach((o,i)=>{
@@ -586,7 +570,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     updateBuildings(camera);
     // Drop the indoor batches and their shadows beyond the detailed cabin shell.
     furnishings.visible=camera.position.distanceToSquared(furnishings.position)<64**2;
-    updateInteriors(camera,dt);
+    updateInteriors(camera,dt,renderer);
     updateRoadside(camera,reducedMotion.matches?0:t);
     arms(dt,rider,speed,bob,t,camera.aspect,paper);
     // Soft light returned by the dressing mirror. Use the same fill as
@@ -612,8 +596,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     if(!preview)reflect(camera,quality.mirrorFrames,time);
     if(firstRender){
       firstRender=false;
-      const cleanup=warmOutdoorMaterials(renderer,scene,camera);
-      try{light.render(camera,time)}finally{cleanup?.()}
+      renderCover(renderer,scene,camera,()=>light.render(camera,time));
     }else light.render(camera,time);
     if(draw.monitor){
       timer?.end();
@@ -634,6 +617,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   // Resizing clears the canvas. Apply a menu change on the next rendered frame.
   let nextQuality=quality;
   draw.backend=canvas.dataset.renderer+' · '+canvas.dataset.physics;
+  draw.prepareLog=prepareLog;
   draw.motion=motion;
   draw.setQuality=level=>{nextQuality=levels[level]};
   const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);

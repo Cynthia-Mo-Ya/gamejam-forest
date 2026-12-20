@@ -279,9 +279,10 @@ export function meadow(scene,sample,mobile,{width,height}){
     if(!mesh.parent)scene.add(mesh);
     return mesh;
   }
-  // Only the current disk participates in rendering. Keep its eight possible
-  // neighbours' overlapping patches for reversals (137 active, 193 total).
-  const radiusSquared=42;
+  // Keep the first ring beyond the visible grass for camera turns. On phones
+  // the nearest omitted 6 m cell starts at least 30 m away, outside even a
+  // 27 m view plus the tuft overhang. The eight neighbours still cover reversals.
+  const radiusSquared=mobile?34:42,radius=Math.floor(Math.sqrt(radiusSquared));
   function moveTo(cx,cy){
     batches.length=0;
     for(const [id,mesh] of cache){
@@ -295,7 +296,7 @@ export function meadow(scene,sample,mobile,{width,height}){
     fill(cx,cy);
   }
   function fill(cx,cy,prefetch=0){
-    for(let i=cx-6;i<=cx+6;i++)for(let j=cy-6;j<=cy+6;j++){
+    for(let i=cx-radius;i<=cx+radius;i++)for(let j=cy-radius;j<=cy+radius;j++){
       if(i<0||j<0||i*size>=width||j*size>=height||(cx-i)**2+(cy-j)**2>radiusSquared)continue;
       const id=i+j*columns;
       let mesh=cache.get(id);

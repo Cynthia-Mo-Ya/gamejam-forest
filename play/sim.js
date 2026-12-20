@@ -50,6 +50,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     return {...tree,kind,index,cut:false,hits:0,marks:[],fall:null,wood:timber[kind]||timber.oak};
   });
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
+  let snapTargets=[];
   const state = {
     dayTime:0,
     rideHome:null, ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
@@ -72,6 +73,9 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     target: { x: nodes.E?.x ?? 42, y: nodes.E?.y ?? 82, label: "沿路去白桦林" },
     displayBeds:displayBeds(layout),
     get displayId(){return this.onBed?nearDisplay()?.id:undefined},
+    // The view can prepare cut geometry while the glove winds up. Only
+    // releaseSnap commits the selection or sends it to the host.
+    get pendingSnap(){return this.snapTime&&snapTargets.length?snapTargets:null},
     air:0, onRock:false, onBed:false, vertical:0, running:false, blocked:0,
     reaction:null,playerGuard:0,rescue:null,rescueTarget:null,rescueTargets:[],
     action:"", hint:"", toast:"", swing:0, swingId:0, swingDuration:0, swingTool:-1, previousPunch:0, swingTree:-1, toolTime:0, contactId:0,
@@ -90,7 +94,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   let lastTool=state.axe;
   let toastTime=0,attackCooldown=0,tapCooldown=0,queuedTap=null;
-  let snapTargets=[],heldBear=null;
+  let heldBear=null;
   let net=null,defeatId=0;
   function boardSpot(station,slot){
     if(!slot)return station?stationBoard:boardParking;
