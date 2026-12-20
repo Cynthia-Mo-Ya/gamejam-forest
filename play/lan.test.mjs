@@ -509,11 +509,12 @@ test('踩板高速撞飞队友，落地和起身后保留血量，旁观者同�
   assert.equal(c.state.reaction, null);
 });
 
-test('数字键独立释放四种招式，玩家只在接触时受击一次', () => {
+for(const carrying of [null,{kind:'pine',radius:.21}])
+test((carrying?'扛木':'空手')+'时数字键独立释放四种招式，玩家只在接触时受击一次', () => {
   for (const [attack, kind] of [[1, 'launch'], [2, 'down'], [3, 'launch'], [4, 'push']]) {
     const a = createSim({ trees: [] });
     const b = createSim({ trees: [] });
-    Object.assign(a.state, { x: 35, y: 96, yaw: 0, jeans: attack === 1 ? 2 : 0 });
+    Object.assign(a.state, { x: 35, y: 96, yaw: 0, jeans: attack === 1 ? 2 : 0, carrying });
     a.state.owned.I = [2, 3, 4];
     Object.assign(b.state, { x: 37, y: 96, hp: 1 });
     const peer = { id: 'b', target: { ...b.state }, lastSeen: performance.now() };
@@ -524,7 +525,8 @@ test('数字键独立释放四种招式，玩家只在接触时受击一次', ()
         assert.equal(id, 'b');
         assert.equal(action, 'repel');
         contacts++;
-        assert.ok(b.receivePlayerHit({ target: a.state, name: '玩家甲' }, action));
+        const target={...a.state,carrying:null,carryingKind:carrying?.kind};
+        assert.ok(b.receivePlayerHit({ target, name: '玩家甲' }, action));
       }
     });
     a.step(.1, { attack });
@@ -535,6 +537,7 @@ test('数字键独立释放四种招式，玩家只在接触时受击一次', ()
     }
     for (let i = 0; i < 35; i++) a.step(.1);
     assert.equal(contacts, 1);
+    assert.equal(a.state.carrying,carrying);
     assert.equal(b.state.reaction.kind, kind);
     assert.equal(b.state.hp, 1);
   }

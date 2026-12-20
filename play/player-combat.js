@@ -42,8 +42,8 @@ export function playerImpact(a,b,action,margin=0){
     if(!Number.isFinite(heading)||Math.cos(heading-yaw)<=.4)return;
     return {kind:a.skating||a.driving||a.dodge?'launch':'down',yaw:heading};
   }
-  if(a.driving||a.carrying||a.carryingKind||a.dodge)return;
-  if(action==='melee'&&a.swing>0&&d<=meleeReach(a.axe)+margin&&Math.cos(yaw-a.yaw)>.45){
+  if(a.driving||a.dodge)return;
+  if(action==='melee'&&!a.carrying&&!a.carryingKind&&a.swing>0&&d<=meleeReach(a.axe)+margin&&Math.cos(yaw-a.yaw)>.45){
     return {kind:a.axe?'stun':'push',yaw};
   }
   if(action==='repel'){

@@ -589,7 +589,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     furnishings.visible=camera.position.distanceToSquared(furnishings.position)<64**2;
     updateInteriors(camera,dt);
     updateRoadside(camera,reducedMotion.matches?0:t);
-    arms(dt,rider,speed,bob,t,camera.aspect,paper);
+    arms(dt,rider,speed,bob,t,camera.aspect,paper,rider.carrying&&timberViews.get(rider.carrying));
     // Soft light returned by the dressing mirror. Use the same fill as
     // under the cab roof so even dark skin colours keep their hue indoors.
     if(!preview&&inside===cabin&&body?.userData.cabFill){

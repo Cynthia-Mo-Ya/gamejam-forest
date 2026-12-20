@@ -579,7 +579,7 @@ export function createHud(canvas, audio, faceArt) {
       actions.dodge.disabled=state.dodgeReady>0;
       actions.dodge.firstElementChild.textContent=state.dodgeReady?dodgeTime+"秒":"闪避";
       actions.strike.hidden=!!state.loading||seated||!!state.carrying;
-      actions.attack.hidden=seated||!!state.carrying;
+      actions.attack.hidden=seated;
       actions.attack.disabled=state.denimReady>0;
       refs.stick.classList.toggle("running",state.running);
       root.classList.toggle("driving",seated);

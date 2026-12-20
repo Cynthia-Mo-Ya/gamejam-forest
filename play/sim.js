@@ -764,7 +764,6 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   const attack = request => {
     if(state.driving||state.denimReady>0||state.trick||state.repelTime>0)return;
-    if(state.carrying){say("先放下木头，再用招式",1);return}
     // The single touch button uses the equipped garment. Keyboard slots are independent.
     const mode=request===true?repelMode(state.jeans):request;
     if(!Number.isInteger(mode)||!duration[mode])return;
@@ -1624,7 +1623,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(toastTime<=0)state.toast="";
     if(!state.toast)state.learnedMove=0;
     const promptMode=controls.touch?repelMode(state.jeans):1;
-    state.repelPrompt=state.chase&&!state.driving&&!state.passenger&&!state.carrying&&!state.denimReady&&!state.repelTime&&
+    state.repelPrompt=state.chase&&!state.driving&&!state.passenger&&!state.denimReady&&!state.repelTime&&
       !state.trick&&!state.dodge&&state.snapTime<=glove.duration-glove.contact&&
       bears.some(b=>chasingPlayer(b,state)&&!(b.resist>0)&&withinReach(b,promptMode));
     updateTarget();

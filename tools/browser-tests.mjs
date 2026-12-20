@@ -308,7 +308,13 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await handleWood();
   await b.waitForFunction(()=>!!testRun.state.carrying);
   await a.waitForFunction(()=>!!testRun.state.drops[0]?.carrierId);
-  await frames(b,26);
+  await b.keyboard.press('1');
+  await a.waitForFunction(()=>{
+    const peer=[...testRun.state.remotePeers.values()][0]?.target;
+    return peer?.carryingKind&&peer.repelSkill===1&&peer.repelTime>0;
+  });
+  await b.waitForFunction(()=>!testRun.state.repelTime);
+  assert.equal(await b.evaluate(()=>testRun.state.carrying?.netId),id);
   await handleWood();
   await a.waitForFunction(()=>testRun.state.drops[0]?.height>0&&!testRun.state.drops[0].carrierId);
   await shot(guest,'lan-'+hostPhysics);
@@ -465,6 +471,25 @@ async function mobile(browser,base){
   await page.keyboard.press('h');
   await frames(page,12);
   assert.ok(await page.evaluate(()=>{const v=document.querySelector('#view');return v.width*v.height<602000}));
+  await page.evaluate(()=>{
+    const {physics,state:s,ground}=testRun;
+    Object.assign(s,{x:35,y:96,jeans:4});
+    const log=physics.spawnRemoteLog({x:s.x,y:s.y,height:ground(s.x,s.y)+.25});
+    physics.pick(log);
+    physics.moveGrip();
+  });
+  const attack=page.locator('[data-action=attack]');
+  await attack.waitFor();
+  assert.equal(await attack.textContent(),'熏跑');
+  assert.ok(await page.locator('[data-action=wood]').isVisible());
+  assert.ok(await page.locator('[data-action=strike]').isHidden());
+  await attack.tap();
+  await page.waitForFunction(()=>testRun.state.gasLeft>0);
+  assert.ok(await attack.isDisabled());
+  await page.waitForFunction(()=>!testRun.state.repelTime);
+  assert.ok(await page.evaluate(()=>testRun.state.carrying&&!testRun.state.drops.length));
+  await page.locator('[data-action=wood]').tap();
+  await page.waitForFunction(()=>!testRun.state.carrying&&testRun.state.drops.length===1);
   await game.clean();
   await page.close();
   console.log('PASS landscape touch input, map, menu, mobile quality');
