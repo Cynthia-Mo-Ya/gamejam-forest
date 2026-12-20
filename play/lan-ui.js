@@ -59,7 +59,7 @@ export function createLanUi(net, { onEnter }) {
       <button type="button" class="rg-lan-d-close" aria-label="关闭">×</button>
     </header>
     <ul class="rg-lan-roster"></ul>
-    <div class="rg-lan-rules">左键近战 · 数字键 1–4 出招 · 加速冲撞<br>玩家互击不扣血，倒地后自动起身。</div>
+    <div class="rg-lan-rules">左键近战 · 数字键 1–4 出招 · 加速冲撞<br>玩家互击不扣血，被撞倒后自动起身。<br>被熊淘汰后可等队友救援 60 秒。放下原木，步行到队友身边，按 E 或点「救援」坐下做心肺复苏。</div>
     <div class="rg-lan-d-share"></div>
     <footer>
       <button type="button" class="rg-lan-copy">复制邀请链接</button>

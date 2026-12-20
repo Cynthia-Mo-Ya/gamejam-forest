@@ -142,7 +142,7 @@ export function createLanNet(sim, onChange = () => {}) {
   function createPeerEntry(info) {
     const base = {
       x: 18, y: 97, yaw: 0, pitch: 0, air: 0, vertical: 0, riderYaw: 0,
-      skating: false, driving: false, running: false,
+      skating: false, driving: false, passenger: null, running: false, hp: 3, defeat: null, rescue: null,
       axe: 0, jeans: 1, swing: 0, swingTool: -1, snapTime: 0,
       repelTime: 0, repelSkill: 0, repelYaw: 0, dodge: 0, dodgeYaw: 0,
       clampReach: 2.25, springReach: 1.45, gasLeft: 0,
@@ -189,7 +189,9 @@ export function createLanNet(sim, onChange = () => {}) {
       pitch: +((s.pitch || 0).toFixed(3)),
       air: +((s.air || 0).toFixed(3)),
       vertical: +s.vertical.toFixed(3),
-      speed, hp: s.hp, defeat: s.defeat,
+      speed, hp: s.hp,
+      defeat: s.defeat && !s.hp ? { id: s.defeat.id, elapsed: s.defeat.elapsed } : null,
+      rescue: s.rescue,
       jumpVelocity: s.jumpVelocity, onBed: !!s.onBed, onRock: !!s.onRock,
       trick: s.trick ? { id: s.trick.id } : null,
       flip: s.flip, carve: s.carve, impacts: s.impacts,
@@ -385,6 +387,7 @@ export function createLanNet(sim, onChange = () => {}) {
       }
       case 'player_leave': {
         const p = peers.get(msg.playerId);
+        if (s.passenger === msg.playerId) sim.setPassenger(null);
         peers.delete(msg.playerId);
         // 释放该断线玩家扛着的原木标记
         for (const log of logsById.values()) {
@@ -447,6 +450,33 @@ export function createLanNet(sim, onChange = () => {}) {
         peer.lastSeen = now;
         break;
       }
+      case 'passenger_change': {
+        if (msg.id === playerId) {
+          // A late reply must not pull the player back after a timeout.
+          if (msg.driverId && (!s.seatPending || s.defeat || s.reaction)) {
+            s.seatPending = false;
+            hooks.requestPassenger(null, true);
+            break;
+          }
+          sim.setPassenger(msg.driverId);
+          sendPose();
+        } else {
+          const peer = peers.get(msg.id);
+          if (!peer) break;
+          if (msg.driverId === playerId) sim.say(peer.name + ' 上车了', 1.8);
+          else if (peer.target.passenger === playerId) sim.say(peer.name + ' 下车了', 1.4);
+          // A server seat change supersedes all buffered walking frames.
+          peer.target = { ...peer.target, passenger: msg.driverId };
+          Object.assign(peer.current, peer.target);
+          peer.body = peer.target;
+          peer.frames.length = 0;
+        }
+        break;
+      }
+      case 'passenger_denied':
+        s.seatPending = false;
+        sim.say(s.passenger ? '等车停稳再下车' : '没有空座，或车辆已开动', 1.6);
+        break;
       case 'player_hit': {
         const peer = peers.get(msg.by);
         if (peer && sim.receivePlayerHit(peer, msg.action, msg.impact)) {
@@ -455,6 +485,18 @@ export function createLanNet(sim, onChange = () => {}) {
           if (Number.isFinite(msg.at)) peer.playAt = Math.max(peer.playAt, msg.at);
           sendPose();
         }
+        break;
+      }
+      case 'player_rescue': {
+        const peer = peers.get(msg.by);
+        const ok = !!peer && sim.revive(peer, msg.defeatId);
+        send({ type: 'rescued', by: msg.by, ok });
+        sendPose();
+        break;
+      }
+      case 'rescued': {
+        const peer = peers.get(msg.id);
+        if (peer) sim.say('你救起了' + peer.name + '！');
         break;
       }
       case 'tree_hit': {
@@ -600,6 +642,15 @@ export function createLanNet(sim, onChange = () => {}) {
     get playerId() { return playerId; },
     get isHost() { return connected && isHost; },
     get isClient() { return connected && !isHost; },
+    sendState: sendPose,
+    requestPassenger(driverId, reset = false) {
+      sendPose();
+      send({ type: 'passenger_request', driverId, reset });
+    },
+    onRescue(targetId, defeatId) {
+      sendPose();
+      send({ type: 'player_rescue', targetId, defeatId });
+    },
     onPlayerHit(targetId, action) {
       // Flush the contact frame before the event, even between 20 Hz ticks.
       sendPose();
@@ -665,6 +716,7 @@ export function createLanNet(sim, onChange = () => {}) {
     },
     tickClientBears(dt) {
       clientHitCooldown = Math.max(0, clientHitCooldown - dt);
+      s.invulnerable = Math.max(0, s.invulnerable - dt);
       const alpha = Math.min(1, dt * 12);
       let anyChase = false;
       let nearestDanger = Infinity;
@@ -725,7 +777,7 @@ export function createLanNet(sim, onChange = () => {}) {
           if (dist < nearestDanger) nearestDanger = dist;
           if (dist < 8) maxWindup = Math.max(maxWindup, b.windup || 0, b.rise || 0);
           // 成员本地受击判定：熊近身攻击且玩家未闪避/无敌
-          if (!s.defeat && dist < 1.85 && (b.hit > 0 || b.attack === 'bow') && !s.dodge && clientHitCooldown <= 0 && !s.driving && !s.rideHome) {
+          if (!s.defeat && !s.invulnerable && !s.passenger && dist < 1.85 && (b.hit > 0 || b.attack === 'bow') && !s.dodge && clientHitCooldown <= 0 && !s.driving && !s.rideHome) {
             clientHitCooldown = 1.6;
             s.hp = Math.max(0, (s.hp ?? 3) - 1);
             if (s.hp <= 0) {
@@ -814,6 +866,10 @@ export function createLanNet(sim, onChange = () => {}) {
     for (const peer of peers.values()) {
       if (peer.frames.length) peer.current = renderPeer(peer, s, roomTime, dt);
     }
+    if (s.passenger) sim.syncPassenger();
+    // The helper and the body must use the exact same sampled impact time.
+    attachRescue(s.rescue);
+    for (const {current} of peers.values()) attachRescue(current.rescue);
 
     const distance = Math.hypot(s.x-prevX, s.y-prevY);
     speed = dt > 0 && distance <= dt*12+.01 ? Math.min(1, distance/(dt*5)) : 0;
@@ -837,6 +893,12 @@ export function createLanNet(sim, onChange = () => {}) {
         send({ type: 'world_tick', logs, bears });
       }
     }
+  }
+
+  function attachRescue(r) {
+    if (!r) return;
+    const fall = peers.get(r.targetId)?.current.defeat;
+    if (fall && fall.id === r.defeatId) fall.rescuer = r;
   }
 
   return {

@@ -9,7 +9,8 @@ import {driverView} from './cab.js';
 import {createTreeAim} from './tree-aim.js';
 import {followCloud} from './denim-effects.js';
 import {denimPose,repelSkill} from './denim-action.js';
-import {logger,poseImpact} from './logger.js';
+import {logger,poseImpact,poseDefeat,poseRescue} from './logger.js';
+import {rescueApex,rescueImpact} from './rescue.js';
 import {stumpHeight} from './harvest.js';
 import {cutLog,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
 import {roadside} from './roadside.js';
@@ -19,7 +20,7 @@ import {displayDistance,truckBase,truckPitch} from './tailgate.js';
 import {dressBuildings} from './carpentry.js';
 import {weighStation,millBell} from './mill.js';
 import {fallenTree} from './fallen-tree.js';
-import {createArms,viewLean} from './arms.js';
+import {createArms,viewLean,seatRider} from './arms.js';
 import {destinationLight} from './beacon.js';
 import {dressShops} from './interiors.js';
 import {companion} from './stock-view.js';
@@ -73,7 +74,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   // attach local denim/face shader patches and accessory meshes.
   const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
   const baseBodyMaterial=playerAsset.scene.getObjectByName('DoudouBody')?.material?.clone();
-  const player=logger(playerAsset),people=player.root;
+  const player=logger(playerAsset,camera),people=player.root;
   const cloud=followCloud(scene,people);
   const cab=driverView(camera);
   const logs=new Map();
@@ -124,7 +125,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const displays=Object.values(s.displayBeds);
   const showBoard=riderBoard(scene,vehicles,g,contact);
   const trails=skateTrails(scene,camera,reducedMotion);
-  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera);
   for (let i=0;i<units.length+2;i++){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
@@ -134,7 +135,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const cover={...s,x:34.3,y:96,yaw:.56,riderYaw:.56,toolIdle:3,
     skating:false,skateboard:{x:35,y:96,yaw:-.88}};
   const followFrame=cameraFollow();
-  let cart,partner,oldRide,oldPet,phase=0;
+  let cart,partner,oldRide,oldPet,phase=0,rescueFocus=0;
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
@@ -153,12 +154,11 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     if(oldPet!==s.pet){oldPet=s.pet;if(partner)scene.remove(partner);partner=s.pet?companion(s.pet,pets):null;if(partner)scene.add(partner)}
     const worldDt=s.mapPaused?0:dt;
     const falling=s.defeat&&!s.hp;
-    const speed=s.mapPaused||s.rideHome||s.defeat?0:s.autoMoving?1:hypot(controls.forward||0,controls.right||0),bob=s.skating?0:sin(phase)*Math.min(1,speed);
+    const speed=s.mapPaused||s.rideHome||s.defeat||s.rescue||s.passenger?0:s.autoMoving?1:hypot(controls.forward||0,controls.right||0),bob=s.skating?0:sin(phase)*Math.min(1,speed);
     phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
     let hit=0;
     lightTarget(s,t);
-    const roadPitch=truck?truckPitch(layout,truck):0;
     shadows[1].visible=!!truck;
     if(truck){
       cart.position.set(truck.x-96,truckBase(layout,truck),truck.y-64);
@@ -166,7 +166,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       const bounce=s.driving?(truck.bounce||0):0;
       cart.position.y+=bounce*.14*Math.abs(sin(t*14));
       const bank=s.driving?Math.atan2(g(truck.x+v,truck.y-c)-g(truck.x-v,truck.y+c),2):0;
-      cart.rotation.set(bank+(truck.lean||0),-truck.yaw,roadPitch+.042*bounce*sin(t*16),'YXZ');
+      cart.rotation.set(bank+(truck.lean||0),-truck.yaw,truckPitch(layout,truck)+.042*bounce*sin(t*16),'YXZ');
       spawn(shadows[1],truck.x,truck.y,.065);
       shadows[1].rotation.set(-PI/2,-truck.yaw,0,'YXZ');
       hit=s.driving?(s.ramShake||0)*2:0;
@@ -265,14 +265,16 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
       partner.rotation.y=PI/2-s.yaw;partner.userData.tick?.(worldDt,s,g);
     }
-    remotePlayers.update(s.remotePeers,worldDt);
     // Keep the chosen horizon even while the avatar turns or flips.
     const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';
     if(cart)cart.visible=!!truck&&(!s.driving||third);
-    cab?.(s.driving&&!third&&!s.mapOpen&&oldRide>=5,truck,dt);
+    const guestCart=remotePlayers.update(s.remotePeers,worldDt,s,cart);
+    const mounted=s.passenger?guestCart:s.driving?cart:null;
+    const roadPitch=mounted?.rotation.z??0;
+    cab?.(!!mounted&&!third&&!s.mapOpen&&s.ride>=5,s.passengerTruck??truck,dt,!!s.passenger);
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
-    people.visible=(!s.driving||oldRide<5)&&!inverted&&(third||!s.repelTime&&!s.reaction);
+    people.visible=(!mounted||third)&&!inverted&&(third||!s.repelTime&&!s.reaction);
     people.position.set(dx,z-.05,dz);
     people.rotation.set(0,PI/2-s.yaw,0,'YXZ');
     const lunge=sin(PI*s.dodge/.32);
@@ -281,10 +283,6 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.rotation.z+=.48*sin(s.dodgeYaw-s.yaw)*tilt;
       people.rotation.x+=.34*cos(s.dodgeYaw-s.yaw)*tilt;
       people.position.y+=.1*lunge;
-    }
-    if(s.driving){
-      const seat=cart.userData.seat||[0,.9,0];
-      people.position.set(...seat);cart.localToWorld(people.position);if(oldRide!==1)people.position.y-=.64;
     }
     const rider=preview?cover:s;
     if(preview){
@@ -301,34 +299,51 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.position.y+=.22*sin(PI*(1-rider.repelTime/.72));
     }
     const fall=poseImpact(people,rider.reaction);
-    spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!s.driving;
+    spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!mounted;
+    if(rider.rescue){
+      poseRescue(people,rider,g);
+      shadows[0].position.copy(people.position);
+      shadows[0].position.y+=.06;
+    }
     shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
     shadows[0].scale.x=.65;
     const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
     const orbitPitch=third?(s.pitch||0):0;
     // A higher angle lets the driver see past the near sidewall while placing logs.
     let loading=0;
-    if(s.thirdPerson&&!s.driving&&(!s.shop||s.shop==='V')){
+    if(s.thirdPerson&&!mounted&&(!s.shop||s.shop==='V')){
       if(truck)loading=smooth((5-hypot(s.x-truck.x,s.y-truck.y))/2);
       for(const stand of displays)loading=Math.max(loading,smooth((3.5-displayDistance(s,stand))/2));
     }
-    const back=far*(s.driving?12.6:4.7-2*loading)*(1+.47*orbitPitch);
-    const lift=far*(s.driving?7.2:3.15+3.05*loading)*(1-.87*orbitPitch);
+    const back=far*(mounted?12.6:4.7-2*loading)*(1+.47*orbitPitch);
+    const lift=far*(mounted?7.2:3.15+3.05*loading)*(1-.87*orbitPitch);
     // Leave some of the jump in frame instead of lifting the camera the
     // full distance with the board. First-person eyes stay on the rider.
     const follow=s.skating?deckHeight-(s.flip ? .35*s.air*far : 0):0;
-    const eye=z+follow+(s.driving?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge)-fall*(third?.25:.79);
-    const pitch=(s.pitch||0)+(s.driving?roadPitch*.53-.09:0);
-    const lean=s.driving||far?0:viewLean(pitch,s);
+    const eye=z+follow+(mounted?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge)-fall*(third?.25:.79);
+    const pitch=(s.pitch||0)+(mounted?roadPitch*.53-.09:0);
+    const lean=mounted||far?0:viewLean(pitch,s);
     camera.position.set(dx+(lean-back)*vx,eye+lift,dz+(lean-back)*vz);
-    if(s.driving&&third){
+    if(mounted&&third){
       // Raise the boom when the player backs up a slope.
       camera.position.y=Math.max(camera.position.y,g(s.x-back*vx,s.y-back*vz)+4.5);
     }
     aim.set(dx+vx*(lean+4),eye+Math.tan(pitch)*4*(1-far)-far+orbitPitch*1.3,dz+vz*(lean+4));
     if(loading)aim.addScaledVector(out.set(vx,0,vz),-2.5*loading);
     // Use the same forward axis on foot, on the board and with a log.
-    if(third&&!s.driving&&!s.chase){
+    if(third&&mounted&&mounted.userData.passengerSeat){
+      // Orbiting around the front brings the windscreen into view. Keep
+      // the wide chase framing behind the truck, especially with a trailer.
+      const focus=smooth((.55-cos(s.viewYaw))/1.1);
+      const [front,height]=mounted.userData.seat;
+      const distance=(s.ride===6?4.1:s.ride===5?3.25:2.85)*Math.max(1,.88/camera.aspect);
+      mounted.localToWorld(out.set(front,height+.39,0));
+      aim.lerp(out,focus);
+      out.x-=distance*vx;out.z-=distance*vz;
+      out.y=Math.max(out.y+.48-orbitPitch*1.65,g(out.x+96,out.z+64)+.55);
+      camera.position.lerp(out,focus);
+    }
+    if(third&&!mounted&&!s.chase){
       const distance=3.35*(1+.34*orbitPitch);
       camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
       aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
@@ -343,7 +358,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     if(inside===cabin&&!preview){
       const gap=s.y-mirror.y,side=s.x-mirror.x;
-      if(third&&!s.driving){
+      if(third&&!mounted){
         // Move straight in above the head to keep both the player and
         // the reflected face centred as the gap closes.
         const blend=smooth((3.6-gap)/1.65)*smooth((2.25-Math.abs(side))/.98)*smooth((-vz-.56)/.36);
@@ -355,26 +370,39 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
         camera.position.z=Math.max(camera.position.z,mirror.y-64+.21);
       }
     }
+    // Leave headroom for the hang, then follow the seat down to contact.
+    // With reduced motion use one wider framing throughout the rescue.
+    const rescue=s.rescue??s.defeat?.rescuer;
+    const impact=rescue?.elapsed-rescueImpact;
+    const high=!rescue?0:reducedMotion.matches?1:
+      smooth(rescue.elapsed/rescueApex)*smooth((.06-impact)/.25);
+    if(s.rescue){
+      // Frame both players in profile, including the top of the jump.
+      const r=s.rescue,side=sin(lookYaw-r.yaw)<0?-1:1;
+      const close=reducedMotion.matches?0:smooth((impact+.26)/.29)*smooth((.84-impact)/.44);
+      const angle=r.yaw+side*1.87,dist=(3.55-.92*close)*Math.max(1,1.08/camera.aspect);
+      aim.set(r.x-96-1.04*cos(r.yaw),g(r.x,r.y)+(r.air||0)+1.1+.38*high-.18*close,r.y-64-1.04*sin(r.yaw));
+      camera.position.set(aim.x-dist*cos(angle),aim.y+1.5-.25*close,aim.z-dist*sin(angle));
+    }
     if(falling){
       // Follow the shoulders down. Match the slope under the length of
       // the body, keeping the contact shadow beneath the reclining torso.
-      const settle=smooth(s.defeat.elapsed/.54);
-      const slope=s.onBed||s.onRock?0:Math.atan2(g(s.x-1.4*c,s.y-1.4*v)-g(s.x,s.y),1.4);
-      people.rotateX(slope*settle);
-      shadows[0].rotateY(slope);
-      shadows[0].translateX(-.88*settle);
-      shadows[0].scale.x+=.23*settle;
+      const settle=poseDefeat(people,shadows[0],s,g);
+      rescueFocus+=((s.defeat.rescuer?1:0)-rescueFocus)*(1-Math.exp(-dt*12));
       const focus=reducedMotion.matches?.55:settle;
-      const narrow=Math.max(1,.74/camera.aspect);
-      const radius=(2.65-.47*focus)*narrow;
+      // Leave space beyond the crown for the soul's upward arc on phones.
+      const narrow=Math.max(1,(.74+.1*rescueFocus)/camera.aspect);
+      const radius=(2.65-.47*focus+.46*rescueFocus+.5*high)*narrow;
       const shift=(camera.aspect<1?.63:.48)*focus;
-      camera.position.set(dx-vx*radius-1.8*shift*c,z+(2.12+.36*focus)*narrow,dz-vz*radius-1.8*shift*v);
-      aim.set(dx-shift*c,z+.85-.51*focus,dz-shift*v);
-    }
+      const height=2.12+.36*focus-(reducedMotion.matches?0:.22*rescueFocus)+.48*high;
+      camera.position.set(dx-vx*radius-1.8*shift*c,z+height*narrow,dz-vz*radius-1.8*shift*v);
+      const centre=T.MathUtils.lerp(shift,1.02,rescueFocus);
+      aim.set(dx-centre*c,z+.85-.51*focus+.56*rescueFocus+.58*high,dz-centre*v);
+    }else rescueFocus=0;
     followFrame(s,dt,camera.position,aim,dx,z,dz,vx,vz,eye,preview||!!s.rideHome||!!s.defeat||!!controls.reset);
     // Shorten the smoothed camera boom along the sight line. Clamping
     // each axis separately would swivel the view near a wall or doorway.
-    if(far&&!s.driving){
+    if(far&&!mounted){
       const cx=camera.position.x+96,cy=camera.position.z+64;
       let reach=1;
       // Shop portals and furniture have dedicated boom limits below.
@@ -410,13 +438,16 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     camera.getWorldDirection(out);
     draw.heading=Math.atan2(out.z,out.x);
     trails(rider,deck,worldDt);
-    if(!third&&!s.driving)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
+    if(!third&&!mounted)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
     if(hit){
       camera.position.y+=.13*hit*sin(hit*31);
       camera.rotateZ(.026*hit*sin(hit*27));
     }
+    if(!reducedMotion.matches&&impact>0&&impact<.25){
+      camera.position.y-=.12*sin(impact*PI*8)*(1-impact/.25)**2;
+    }
     const airborne=!!s.rideHome;
-    if(partner)partner.visible=!airborne&&!s.shop&&!s.driving;
+    if(partner)partner.visible=!airborne&&!s.shop&&!mounted;
     if(airborne){
       if(cart)cart.visible=true;
       people.visible=true;
@@ -440,6 +471,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     updateRoadside(camera);
     prepareForest(camera);
     arms(dt,rider,speed,bob,t,camera.aspect,paper);
+    if(mounted&&third&&!preview)seatRider(people,mounted,!!s.passenger);
     cloud(rider,dx,z,dz);
     showWagers(s,camera);
     // Keep the actual valley behind the handheld without a second avatar.

@@ -28,6 +28,12 @@ def export(root,path):
         return push('accessors',dict(bufferView=idx,count=len(buf)//dim,
                     type='SCALAR' if dim==1 else 'VEC%d'%dim,componentType={'H':5123,'f':5126,'I':5125}[kind],**kw))
     wheel_meshes={}
+    def finish(colors):
+        if min(colors[3::4])==65535:return 0
+        if len(doc['materials'])==1:
+            push('materials',dict(name='Cab glass',alphaMode='BLEND',doubleSided=True,
+                pbrMetallicRoughness={'metallicFactor':0,'roughnessFactor':.21}))
+        return 1
     def geometry(parts,origin,name):
         ix=[];vs=[];ns=[];cs=[];lookup={}
         for part in parts:
@@ -72,7 +78,7 @@ def export(root,path):
         attributes={'POSITION' :attr(vs,'f',3,min=lo,max=hi),
                     'NORMAL':attr(ns,'f',3),
                     'COLOR_0':attr(cs,'H',4,normalized=True)}
-        prim={'attributes':attributes,'indices':attr(ix,'H' if max(ix)<65535 else 'I',1),'material':0}
+        prim={'attributes':attributes,'indices':attr(ix,'H' if max(ix)<65535 else 'I',1),'material':finish(cs)}
         return push('meshes',dict(name=name+'_Geometry',primitives=[prim]))
     def visit(o,origin):
         here=o.matrix_world.translation.copy()

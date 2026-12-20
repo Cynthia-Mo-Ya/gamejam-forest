@@ -32,6 +32,28 @@ test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
   }
 });
 
+test('坐下救援只响一声，弹性冲击后哨音上扬，复活提示前淡出',()=>{
+  const shots=[];
+  const audio=createAudio(layout,{play(...args){shots.push(args)}});
+  audio.cue('compress');
+  assert.equal(shots.length,1);
+  const [[generate,gain,rate=1,,delay=0,bus='sfx']]=shots;
+  assert.deepEqual([rate,delay,bus],[1,0,'sfx']);
+  const samples=generate(sampleRate);
+  assert.ok(samples instanceof Float32Array&&samples.length<=sampleRate*.8);
+  assert.ok(samples.every(x=>Math.abs(x)<=1));
+  assert.ok(Math.abs(samples[0])+Math.abs(samples.at(-1))<.001);
+  const part=(from,to)=>samples.subarray(from*sampleRate,to*sampleRate);
+  const peak=section=>gain*Math.max(...section.map(Math.abs));
+  assert.ok(peak(part(0,.04))>.35);
+  assert.ok(peak(part(.4,.8))<.1&&peak(part(.56,.62))>.01);
+  // Count upward zero crossings on equal-length sections of the whistle.
+  const cycles=section=>section.reduce((n,x,i)=>n+(x>=0&&section[i-1]<0),0);
+  assert.ok(cycles(part(.58,.66))>cycles(part(.4,.48))*1.25);
+  audio.cue('revive');
+  assert.deepEqual(shots.slice(1).map(x=>[x[0],x[5]]),Array(3).fill(['note','ui']));
+});
+
 test('驾驶位读图时场景音淡出，抽图、左右翻页、合折和收图随动作播放',()=>{
   const {audio,mixer,ones,loops,frame,s,sim}=probe({loanTruck:true});
   s.driving=true;

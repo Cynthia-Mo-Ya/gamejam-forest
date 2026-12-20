@@ -9,14 +9,23 @@ export const gates={
   6:{x:-7.872,length:1.416,width:1.25}
 };
 
-// Low side cradles. The same tuples drive the visible carrier and the
-// rigid body. Each row is centre (forward, up, right), then dimensions.
+// Side panniers share the same bed, guard and end-stop centres with the
+// render mesh. Keep 65.3 cm between rails for trunks up to 64 cm across.
+export const scooterRack={
+  x:-.42,side:.56,top:.43,length:1.78,rail:1.52,halfWidth:.354,
+  rim:.725,innerRim:.66,stepTop:.68,stop:1.28,stopTop:.65,supports:[-.92,.08],
+};
 export const scooterRails=[];
 for(const sign of [-1,1]){
-  scooterRails.push([-.42,.395,.56*sign,2.62,.07,.735]);
-  for(const side of [.205,.913])scooterRails.push([-.42,.57,sign*side,2.62,.31,.055]);
-  for(const x of [-1.70,.86])scooterRails.push([x,.57,sign*.56,.06,.31,.735]);
-  for(const x of [-1.18,.34])scooterRails.push([x,.342,sign*.46,.083,.075,.91]);
+  const {x,side,top,length,rail,halfWidth,rim,innerRim,stop,stopTop,supports}=scooterRack;
+  // The planks are close enough to support the smallest log as one bed.
+  scooterRails.push([x,top-.03,sign*side,length,.06,.57]);
+  for(const k of [-1,1]){
+    const lip=k>0?rim:innerRim;
+    scooterRails.push([x,(top+lip)/2,sign*(side+k*halfWidth),rail,lip-top,.055]);
+    scooterRails.push([x+k*stop,(top+stopTop)/2,sign*side,.06,stopTop-top,.29]);
+  }
+  for(const a of supports)scooterRails.push([a,.34,sign*.5,.092,.068,.83]);
 }
 
 // Loan truck surfaces, in the same +X frame as the rigid-body boxes.

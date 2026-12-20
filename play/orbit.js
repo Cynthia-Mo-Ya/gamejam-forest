@@ -6,7 +6,7 @@ export function stopTurning(s){
 }
 export function face(s,heading){
   stopTurning(s);
-  if(s.thirdPerson&&!s.driving){
+  if(s.thirdPerson&&!s.driving&&!s.passenger){
     s.viewYaw=wrap(s.viewYaw+s.yaw-heading);
     if(Math.abs(s.viewYaw)>.02)s.orbitTime=delay;
   }
@@ -34,9 +34,10 @@ function turnBody(s,dt){
 // Otherwise rotating the view would also curve a held W, and auto-alignment
 // would steer a held A or S in a perpetual circle.
 export function orbit(s,controls,forward,dt){
+  const seated=s.driving||s.passenger;
   const look=Number(controls.look)||0,turn=Number(controls.turn)||0;
   const right=Number(controls.right)||0;
-  if(controls.mouseLook&&s.thirdPerson&&!s.driving){
+  if(controls.mouseLook&&s.thirdPerson&&!seated){
     // Keep world-space camera yaw independent of the avatar. Holding W
     // follows the mouse, and a long strafe can never rotate the camera.
     const view=s.yaw+s.viewYaw+look+turn;
@@ -50,7 +51,7 @@ export function orbit(s,controls,forward,dt){
     return heading;
   }
   stopTurning(s);
-  if(!s.thirdPerson&&!s.driving){
+  if(!s.thirdPerson&&!seated){
     s.moveBasis=null;s.viewYaw=s.orbitTime=0;
     s.yaw+=look+turn;
     return s.yaw+Math.atan2(right,forward);
@@ -59,7 +60,7 @@ export function orbit(s,controls,forward,dt){
     s.viewYaw=wrap(s.viewYaw+look);
     s.orbitTime=delay;
   }
-  if(s.driving)s.moveBasis=null;
+  if(seated)s.moveBasis=null;
   else if(turn){
     // During a map drag, rotate the stick basis by the swipe, not by
     // the swipe plus the thumb's current angle every frame.
@@ -68,7 +69,7 @@ export function orbit(s,controls,forward,dt){
     if(s.mapOpen)s.viewYaw=0;
     else if(s.orbitTime)s.viewYaw=wrap(s.viewYaw-turn);
   }
-  if(!s.driving&&(forward||right)){
+  if(!seated&&(forward||right)){
     s.moveBasis??=s.yaw+s.viewYaw;
     const yaw=s.moveBasis+Math.atan2(right,forward);
     if(Math.abs(wrap(yaw-s.yaw))>1e-6)face(s,yaw);

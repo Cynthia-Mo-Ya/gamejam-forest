@@ -72,3 +72,29 @@ test('近身接触时画面与碰撞体对齐，分开后不会退回旧位置',
   }
   close(peer.playAt, 275);
 });
+
+test('救援跟随房间时钟，延迟补包不会倒放落座，下一次倒地从头开始', () => {
+  const peer = {frames:[],playAt:-Infinity};
+  const pose = (elapsed, defeatId=1) => ({x:5,y:0,rescue:{targetId:'p2',defeatId,elapsed}});
+  const self = {x:0,y:0};
+  queuePose(peer, 100, pose(1.2));
+  queuePose(peer, 150, peer.target = pose(1.25));
+  close(samplePose(peer.frames, 125).rescue.elapsed, 1.225);
+  peer.current = renderPeer(peer, self, 375, .05);
+  close(peer.current.rescue.elapsed, 1.35);
+  queuePose(peer, 300, peer.target = pose(1.26));
+  close(renderPeer(peer, self, 375, .05).rescue.elapsed, 1.35);
+  close(peer.target.rescue.elapsed, 1.26);
+  queuePose(peer, 350, peer.target = pose(0,2));
+  close(renderPeer(peer, self, 425, .05).rescue.elapsed, 0);
+});
+
+test('乘客与司机共用平滑车身轨迹，贴近司机时不会跳到下一包', () => {
+  const peer = {id:'p1',frames:[],playAt:-Infinity};
+  const drive = x => ({x,y:0,driving:true,truck:{ride:3,x,y:0,yaw:0}});
+  queuePose(peer, 100, drive(0));
+  queuePose(peer, 150, peer.target = drive(.5));
+  const view = renderPeer(peer, {x:0,y:0,passenger:'p1'}, 200, .01);
+  close(view.truck.x, .25);
+  close(view.x, .25);
+});

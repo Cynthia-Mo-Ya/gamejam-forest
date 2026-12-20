@@ -4,7 +4,8 @@ export function cameraFollow(){
   let last,slideX=0,slideZ=0,boom=1;
   const offset=[0,0,0,0,0,0];
   return (s,dt,position,aim,x,y,z,c,v,eye,reset=false)=>{
-    const first=!last||reset||last.third!==s.thirdPerson||last.driving!==s.driving||
+    const driving=!!(s.driving||s.passenger);
+    const first=!last||reset||last.third!==s.thirdPerson||last.driving!==driving||
       Math.hypot(last.x-x,last.z-z)>4;
     const k=first?1:1-Math.exp(-dt*11);
     // Keep a small amount of motion in frame. Distance is bounded even
@@ -15,11 +16,11 @@ export function cameraFollow(){
       if(s.thirdPerson||s.skating!==last.skating){
         slideX-=dxStep;slideZ-=dzStep;
       }
-      const decay=Math.exp(-dt*(s.thirdPerson&&!s.driving?7:11));
-      const scale=Math.min(decay,(s.driving?.86:.48)/Math.max(.001,Math.hypot(slideX,slideZ)));
+      const decay=Math.exp(-dt*(s.thirdPerson&&!driving?7:11));
+      const scale=Math.min(decay,(driving?.86:.48)/Math.max(.001,Math.hypot(slideX,slideZ)));
       slideX*=scale;slideZ*=scale;
     }
-    last={x,z,skating:s.skating,third:s.thirdPerson,driving:s.driving};
+    last={x,z,skating:s.skating,third:s.thirdPerson,driving};
     // Dampen the boom only along the view direction. Sideways inertia and
     // permanent shoulder offsets would move the player off the centre line.
     const glide=slideX*c+slideZ*v;

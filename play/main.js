@@ -27,7 +27,7 @@ async function start(){
   layout.fullProgress=fullProgress;
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(layout,(...args)=>audio.cue(...args)),s=sim.state;
-  const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable);
+  const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable,art);
   const enterBtn=document.querySelector('.rg-enter');
   let lanUi;
   const net=createLanNet(sim,info=>lanUi?.update(info));
@@ -45,7 +45,7 @@ async function start(){
     if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
     if(!c.paused&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
-      if(!s.defeat&&!s.mapOpen&&!c.map&&!s.driving&&!s.carrying){
+      if(!s.defeat&&!s.rescue&&!s.mapOpen&&!c.map&&!s.driving&&!s.passenger&&!s.carrying){
         const center=draw.aim();
         c.lock=center?.index??-1;
         c.aimPoint=center?.point;
@@ -74,7 +74,7 @@ async function start(){
       }
       const distance=Math.hypot(s.x-x,s.y-y);
       // Ignore entering/exiting the vehicle, respawns and other teleports.
-      const movement=driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
+      const movement=s.passenger?Math.abs(s.passengerTruck.speed)*dt:driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
       audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
       draw(dt,c,now/1000);hud.update(s,draw.heading);
     }else if(net.connected)net.tick(dt);

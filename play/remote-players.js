@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {copySkin} from './copy-skin.js';
-import {logger,poseImpact} from './logger.js';
-import {createArms} from './arms.js';
+import {logger,poseImpact,poseDefeat,poseRescue} from './logger.js';
+import {createArms,seatRider} from './arms.js';
 import {riderBoard,vehicleModel} from './vehicle-models.js';
 import {deckHeight} from './fleet.js';
 import {truckBase,truckPitch} from './tailgate.js';
@@ -55,7 +55,7 @@ function makeNameTag(name,colorHex,isHost){
   return {sprite,tex,mat};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels){
+export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera){
   const views=new Map();
 
   function createView(peer){
@@ -65,7 +65,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     else if(body?.material)body.material=body.material.clone();
     // Each player's cut-out mask changes when that player swaps jeans.
     body.geometry=body.geometry.clone();
-    const rig=logger({scene:root,animations:playerAsset.animations});
+    const rig=logger({scene:root,animations:playerAsset.animations},camera);
     const paintFace=body&&faceArt?bindFace(body,document.createElement('canvas')):null;
     rig.color.setHex(peer.color??0x58c4ff);
     scene.add(root);
@@ -86,7 +86,8 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     scene.add(board);
 
     return {
-      rig,root,tag,shadow,board,showBoard,arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
+      rig,root,tag,shadow,board,showBoard,head:root.getObjectByName('Head'),
+      arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -118,7 +119,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     if(v.carryMesh)v.carryMesh.removeFromParent();
   }
 
-  function update(peers,dt){
+  function update(peers,dt,local,localCart){
     if(!peers){
       for(const [id,v] of views){disposeView(v);views.delete(id)}
       return;
@@ -160,7 +161,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
           v.truckRide=st.truck.ride;
           scene.add(v.truckMesh);
         }
-        v.truckMesh.visible=true;
+        v.truckMesh.visible=id!==local?.passenger||local.thirdPerson;
         v.truckMesh.position.set(st.truck.x-96,truckBase(layout,st.truck),st.truck.y-64);
         v.truckMesh.rotation.set(st.truck.lean||0,-st.truck.yaw,truckPitch(layout,st.truck),'YXZ');
         v.truckMesh.userData.update?.(st.truck,dt);
@@ -171,17 +172,9 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       // 角色位置与姿态
       const z=g(st.x,st.y)+(st.air||0)+(st.skating?deckHeight:0);
       const dx=st.x-96,dz=st.y-64;
-      v.root.visible=!st.driving||(v.truckRide>0&&v.truckRide<5);
+      v.root.visible=true;
       v.root.position.set(dx,z-.05,dz);
       v.root.rotation.set(0,PI/2-(st.skating?(st.riderYaw??st.yaw):st.yaw),0,'YXZ');
-
-      if(st.driving&&v.truckMesh){
-        const seat=v.truckMesh.userData.seat||[0,.9,0];
-        v.root.position.set(...seat);
-        v.truckMesh.localToWorld(v.root.position);
-        if(v.truckRide!==1)v.root.position.y-=.64;
-        v.root.rotation.set(0,PI/2-st.truck.yaw,0,'YXZ');
-      }
 
       if(st.dodge>0){
         const lunge=sin(PI*st.dodge/.32);
@@ -198,7 +191,19 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       }
 
       poseImpact(v.root,st.reaction);
+      const down=st.defeat&&!st.hp;
+      if(st.rescue)poseRescue(v.root,st,g);
+      v.shadow.visible=!st.driving&&!st.passenger;
+      v.shadow.rotation.set(-PI/2,-st.yaw,0,'YXZ');
+      v.shadow.scale.x=.65;
+      const sx=st.rescue?v.root.position.x:dx,sz=st.rescue?v.root.position.z:dz;
+      v.shadow.position.set(sx,g(sx+96,sz+64)+(st.onBed||st.onRock?st.air:0)+.02,sz);
+      if(down)poseDefeat(v.root,v.shadow,st,g);
       st.thirdPerson=true;
+      // Choose the passenger's leg pose from the driver's vehicle.
+      st.passengerTruck=st.passenger
+        ?(st.passenger===local?.playerId?local.truck:peers.get(st.passenger)?.current.truck)
+        :null;
       st.carrying=st.carryingKind?{radius:st.carryingRadius}:null;
       const time=Number.isFinite(peer.playAt)?peer.playAt:performance.now();
       v.arms(dt,st,st.speed||0,0,time/1000,16/9);
@@ -227,18 +232,39 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.carryMesh.visible=false;
       }
 
-      // 贴地阴影
-      v.shadow.visible=!st.driving;
-      v.shadow.position.set(dx,g(st.x,st.y)+.02,dz);
-
       // 头顶昵称铭牌
-      const tagY=st.driving&&v.truckMesh?v.truckMesh.position.y+(v.truckRide>=5?3.6:2.4):z+2.28;
-      v.tag.sprite.position.set(
-        st.driving&&st.truck?st.truck.x-96:dx,
-        tagY,
-        st.driving&&st.truck?st.truck.y-64:dz
-      );
+      // The low defeat camera can be right behind a helper's head. A
+      // depth-independent nameplate here could fill the entire screen.
+      v.tag.sprite.visible=id!==local?.rescue?.targetId&&
+        !(local?.defeat&&Math.hypot(st.x-local.x,st.y-local.y)<3.5);
+      if(down||st.rescue){
+        v.head.getWorldPosition(v.tag.sprite.position);
+        v.tag.sprite.position.y+=down?.72:1.16;
+        continue;
+      }
+      v.tag.sprite.position.set(dx,z+2.28,dz);
     }
+    // All chassis now have this frame's transform, even if the passenger
+    // joined first. Use it for both seats instead of interpolating twice.
+    for(const {id,current,lastSeen} of peers.values()){
+      if(lastSeen===null)continue;
+      if(current.driving||current.passenger){
+        const v=views.get(id),owner=current.passenger||id;
+        const cart=owner===local?.playerId?localCart:views.get(owner)?.truckMesh;
+        const shared=owner===local?.playerId||owner===local?.passenger;
+        v.root.visible=!!cart?.visible;
+        v.tag.sprite.visible=v.root.visible&&!shared;
+        if(!v.root.visible)continue;
+        seatRider(v.root,cart,!!current.passenger);
+        const {ride,seat}=cart.userData;
+        const roof=ride===6?3.85:ride===5?2.85:2.4;
+        cart.localToWorld(v.tag.sprite.position.set(seat[0],roof+(current.passenger?.55:0),0));
+      }
+      if(!current.rescue)continue;
+      const target=views.get(current.rescue.targetId);
+      if(target)target.tag.sprite.visible=false;
+    }
+    return views.get(local?.passenger)?.truckMesh;
   }
 
   return {update};

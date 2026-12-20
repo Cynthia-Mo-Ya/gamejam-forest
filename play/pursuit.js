@@ -112,7 +112,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   // player even without a translation. Move the bear back, never use
   // the player's landing recovery to teleport them out of a squeeze.
   function separate(b){
-    if(s.driving)return;
+    if(s.driving||s.passenger)return;
     let h=bearContact(b,s.x,s.y);
     if(!h)return;
     const p=point(b.x,b.y);
@@ -318,6 +318,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   // Only count the timber travelling with this rider. A parked truck's
   // load has no bearing on someone passing on an empty skateboard.
   const emptyRide=()=>s.driving?!s.cargo?.length:s.skating&&!s.carrying;
+  const offFoot=()=>s.passenger||s.defeat?.multiplayer&&!s.hp;
   const searchTime=(b,source)=>Math.max(6,3+distance(b,source)/5);
   function dispatch(b,source,hauling,options,partner=false){
     if(b.hitFlee>0||b.gasFlee>0)return false;
@@ -342,7 +343,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     return true;
   }
   function alarm(hauling=false,source=s,options={}) {
-    if(safe(s)||safe(source)||hauling&&emptyRide())return false;
+    if(offFoot()||safe(s)||safe(source)||hauling&&emptyRide())return false;
     if(quiet&&distance(quiet,source)<25&&!options.nearby&&!options.snap&&!hauling)return false;
     s.alerted=true;
     const active=s.bears.filter(b=>b.chasing);
@@ -484,7 +485,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   // Ease off the impulse over 160 ms, using the same swept contacts as walking.
   function recoil(dt){
     if(!knockback)return;
-    if(s.driving){knockback=null;return}
+    if(s.driving||offFoot()){knockback=null;return}
     const {left,yaw}=knockback;
     const next=Math.max(0,left-dt/.16);
     const amount=1.55*(left*left-next*next);
@@ -638,7 +639,8 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     if(!s.driving)lastLoad=null;
     else if(s.cargo?.length)lastLoad=s.cargo[0];
     else if(lastLoad&&(!s.drops?.includes(lastLoad)||vehicleGap(lastLoad,s.truck)>-bearRadius))lastLoad=null;
-    if(!s.chase&&!empty&&!safe(s)){
+    const waiting=offFoot();
+    if(!waiting&&!s.chase&&!empty&&!safe(s)){
       const watcher=s.bears.find(b=>b.visible!==false&&!b.chasing&&!b.hitFlee&&!b.gasFlee&&!b.stun&&
         distance(b,s)<=proximityRadius&&clear(b,s));
       if(watcher)dispatch(watcher,s,false,{nearby:true,sighting:true});
@@ -669,6 +671,13 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       if(!b.retreat&&(!b.trail.length||distance(b,b.trail.at(-1))>3)){
         if(b.trail.length>1&&clear(b,b.trail.at(-2)))b.trail.pop();
         b.trail.push(point(b.x,b.y));
+      }
+      // The host keeps simulating the patrol after landing. End the last
+      // attack (including one inherited on host migration) before clients
+      // approach the body, without resetting the rest of the valley.
+      if(waiting&&b.chasing){
+        withdraw(b);
+        b.hit=0;
       }
       if(safe(b)){
         if(b.chasing)withdraw(b);

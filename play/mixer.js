@@ -7,9 +7,11 @@ export function createMixer(){
   let ctx,master,echo,frame=0,enabled=true,blocked=false,started=false;
   function sample(name){
     if(!buffers.has(name)){
-      const bytes=atob(clips[name]);
+      // Procedural one-shots are cached and routed like bank samples.
+      const bytes=typeof name==='function'?name(sampleRate):atob(clips[name]);
       const buffer=ctx.createBuffer(1,bytes.length,sampleRate),data=buffer.getChannelData(0);
-      for(let i=0;i<bytes.length;i++){
+      if(bytes instanceof Float32Array)data.set(bytes);
+      else for(let i=0;i<bytes.length;i++){
         const v=(bytes.charCodeAt(i)-128)/127;
         data[i]=v*Math.abs(v);
       }
