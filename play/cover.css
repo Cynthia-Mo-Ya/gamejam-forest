@@ -341,16 +341,25 @@
 .rg-rotate svg{width:min(128px,23dvh);display:block;margin:auto}
 .rg-rotate h2{margin:16px 0 8px;font-size:clamp(21px,6vw,27px);letter-spacing:.05em}
 .rg-rotate p{margin:0 auto 24px;max-width:20em;font-weight:500;color:#ffefd6}
-.rg-rotate button,.rg-load .rg-fullscreen{
+.rg-rotate button,.rg-cover-tools button{
   min-height:44px;border:2px solid #392313;border-radius:14px 11px 16px 12px;
   background:#ffd071;color:#392313;box-shadow:0 3px 0 #392313;
   padding:10px 24px;font:800 17px/1.3 system-ui,sans-serif;touch-action:manipulation
 }
-.rg-rotate button:active,.rg-load .rg-fullscreen:active{transform:translateY(2px);box-shadow:none}
-.rg-load .rg-fullscreen{
-  display:flex;align-items:center;gap:7px;position:absolute;z-index:2;
+.rg-rotate button:active,.rg-cover-tools button:active{transform:translateY(2px);box-shadow:none}
+.rg-cover-tools{
+  display:flex;gap:10px;align-items:center;position:absolute;z-index:2;
   bottom:calc(env(safe-area-inset-bottom) + 3dvh);left:calc(env(safe-area-inset-left) + 2vw);
-  padding:7px 12px;background:#fff0cb;font-size:15px
 }
-.rg-fullscreen svg{width:19px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
+.rg-cover-tools button{
+  display:flex;align-items:center;gap:7px;
+  padding:7px 12px;background:#fff0cb;font-size:15px;cursor:pointer
+}
+.rg-cover-tools svg{width:19px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
 .rg-manual .rg-fullscreen-option button{font-weight:800;color:var(--value);min-height:44px}
+
+.rg-map-editor svg{stroke-width:2;stroke-linecap:round}
+.rg-cover-tools button:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(hover:hover){
+  .rg-cover-tools button:hover{background:#ffda88}
+}

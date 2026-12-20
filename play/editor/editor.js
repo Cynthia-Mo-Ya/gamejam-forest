@@ -26,6 +26,7 @@ import {
 } from '../vendor/three.module.min.js';
 
 import { OrbitControls, TransformControls } from './controls.min.js';
+import defaultScene from '../../design/default-scene.json' with {type:'json'};
 import { editorWorld } from './world.js';
 import { daylight, presets, sceneLighting } from './light.js';
 import { palette, paint } from './paint.js';
@@ -2564,7 +2565,7 @@ export async function openEditor(assets, snapshot, offlineSource) {
     for (let l of s.items)
       ((l.base = readTransform(l.object)), collectColorKeys(l), editor.items.set(l.id, l));
     ((editor.sources = new Map(editor.items)), (editor.vp = createViewport(editor)));
-    let i = embedded?.data,
+    let i = embedded?.data ?? defaultScene,
       n = false;
     try {
       let l = localStorage.getItem(storageKey);

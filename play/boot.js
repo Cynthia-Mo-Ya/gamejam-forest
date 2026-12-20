@@ -19,6 +19,11 @@ async function boot() {
   const editorBuild = typeof __DEV_EDITOR__ === 'undefined' ? undefined : __DEV_EDITOR__;
   mode = launchMode(location, document.documentElement.hasAttribute('data-development'), editorBuild, snapshot);
   if (!mode.editor) {
+    if (mode.development && !mode.playtest) {
+      const edit = document.querySelector('.rg-map-editor');
+      edit.onclick = () => switchMode('#scene-editor');
+      edit.hidden = false;
+    }
     mobileScreen();
     installHudInk(document.documentElement);
     // Preload the map the player unfolds in the forest.

@@ -190,10 +190,16 @@
     <button class="rg-options" type="button" aria-label="游戏设置" title="游戏设置" aria-haspopup="dialog" aria-controls="game-menu" disabled>
       <svg viewBox="23 115 820 820" aria-hidden="true"><use href="#game-cog"/></svg>
     </button>
-    <button class="rg-fullscreen" type="button" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3V9M15 3H21V9M3 15V21H9M15 21H21V15"/></svg>
-      <span>进入全屏</span>
-    </button>
+    <div class="rg-cover-tools">
+      <button class="rg-map-editor" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18 3 20V5l6-2 6 2 6-2v6M9 3v15m6-13v5M12 21l1-4 7-7 3 3-7 7-4 1Zm6-9 3 3"/></svg>
+        地图编辑器
+      </button>
+      <button class="rg-fullscreen" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3V9M15 3H21V9M3 15V21H9M15 21H21V15"/></svg>
+        <span>进入全屏</span>
+      </button>
+    </div>
     <div class="rg-loading-note" role="status">
       <!-- The standing timber, the carried log and the sale use one shape.
            The unanimated pose is also the reduced-motion illustration. -->

@@ -241,6 +241,9 @@ async function menu(browser,base){
     const press=selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
     const choose=(action,bean)=>bean?pressBean(page,action,mobile):press('.rg-sign button[data-action="'+action+'"]:enabled');
     assert.equal(await page.locator('.rg-fullscreen').isVisible(),mobile);
+    const editorButton=await page.locator('.rg-map-editor').boundingBox();
+    assert.ok(editorButton&&editorButton.x<50&&editorButton.y>page.viewportSize().height*.75);
+    if(mobile)assert.ok(editorButton.x+editorButton.width<(await page.locator('.rg-fullscreen').boundingBox()).x);
     await shot(game,mobile?'menu-touch':'menu');
     await checkMenu(page);
     if(mobile){
@@ -522,12 +525,13 @@ async function desktop(browser,base,mode){
 async function editor(browser,base,gpu){
   const game=await openGame(browser,base+'/?test&renderer='+(gpu?'webgpu':'webgl'));
   const {page}=game;
-  await page.locator('.rg-options').click();
-  await page.locator('#tab-advanced').click();
-  await page.locator('.rg-manual.is-options[open] .rg-editor').click();
+  await page.locator('.rg-map-editor').click();
   await page.locator('#play-scene').waitFor();
   await page.locator('#loading').waitFor({state:'hidden'});
   await shot(game,'scene-editor');
+  const published=await import('../design/default-scene.json',{with:{type:'json'}});
+  const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('doudou-valley-editor:1:/')));
+  assert.equal(draft.copies.length,published.default.copies.length);
   // A disposable profile must never rotate the developer's real backup files.
   const files=[];
   await page.route('**/api/scene-backup',route=>{
