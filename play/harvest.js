@@ -29,6 +29,12 @@ export const timber={
 
 // The prediction and the actual strike share durability, bonuses and noise.
 export const yellowLine=.6,redLine=.8,quietDelay=1.05,cooling=.30;
+export function noiseWarning({noise,chase}){
+  if(noise>=redLine)return chase?"红区！停手躲熊":"已进红区，停手降噪";
+  if(noise>=yellowLine)return chase?"黄区！停手躲熊":"黄区可能惊熊，停手降噪";
+  return "";
+}
+
 // One roll per noisy spell. Waiting in yellow or running a saw at a higher
 // frame rate cannot create additional rolls.
 export function alarmThreshold(random){

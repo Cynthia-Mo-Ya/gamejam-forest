@@ -1,4 +1,4 @@
-import {yellowLine} from './harvest.js';
+import {yellowLine,noiseWarning} from './harvest.js';
 // Horizontal bearing, measured clockwise from the camera's actual view.
 // The player can turn around, change shoulders or look out a side window.
 export function bearing(east,south,yaw,width,height,touch=false){
@@ -29,20 +29,20 @@ export function needsIntro(profile,draft){
   return !draft&&profile!=='#full-progress';
 }
 
+export const inTutorial=s=>s.tutorial&&!s.trips;
 const leavingCabin=s=>!s.leftHome&&!s.canCut;
 const tripArt=['exit','fell','lift','haul','sell'];
 
 export function objective(s,touch){
-  if(!s.tutorial||s.trips||s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==='搭车')return;
+  if(!inTutorial(s)||s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==='搭车')return;
   const stage=s.target?.stage;
   if(!stage||stage>4||s.shop||s.cableAction||s.onBed||s.axe===6)return;
   // The dotted route always reads state.target; keep the action text steady.
   const show=(n,title,keys,finger=keys)=>[n,title,touch?finger:keys];
-  const route=s.hasRiddenLift?'':'沿虚线';
-  const find=(n,title,place)=>show(n,title,(s.hasRiddenLift?'靠近':'跟着地面虚线靠近')+place);
+  const find=(n,title,place)=>show(n,title,'跟着地面虚线靠近'+place);
   if(s.atMirror){
     // A fresh, empty-handed player starts facing the glass after editing.
-    if(stage===1&&!s.leftHome&&!s.axe)return show(1,'走出木屋','移动鼠标转身，按 W '+route+'出门','右侧滑动转身，推左摇杆出门');
+    if(stage===1&&!s.leftHome&&!s.axe)return show(1,'走出木屋','移动鼠标转身，按 W 沿虚线出门','右侧滑动转身，推左摇杆出门');
     return;
   }
   if(s.tradeAction==='交货')return show(4,'交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
@@ -63,11 +63,13 @@ export function objective(s,touch){
   const title='砍倒第一棵树';
   if(s.canCut){
     if(s.skating)return show(1,title,'按 F 下板','点「下板」');
-    if(s.stopCut||s.noise>=yellowLine||s.prediction?.level>=yellowLine&&s.noise>0)
+    const warning=noiseWarning(s);
+    if(warning)return show(1,title,warning);
+    if(s.stopCut||s.prediction?.level>=yellowLine&&s.noise>0)
       return show(1,title,'先停手，等噪声降低');
     return show(1,title,'按住左键，连点更快','按住「出拳」，连点更快');
   }
-  if(s.tryAttack)return show(1,title,'按 1 攻击 · '+route+'找树','点「顶开」· '+route+'找树');
+  if(s.tryAttack)return show(1,title,'按 1 攻击 · 沿虚线找树','点「顶开」· 沿虚线找树');
   return find(1,title,'树干');
 }
 

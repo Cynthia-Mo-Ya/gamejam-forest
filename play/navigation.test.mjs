@@ -37,7 +37,7 @@ test('自动地面虚线目标不因靠近其他树或镜头转向跳动',()=>{
   assert.equal(s.target.x,x);
 });
 
-test('第一次搭缆车后本局不再画虚线，换目标和紧急回家也不恢复',()=>{
+test('首趟交货即收起虚线，切换工具铺目标、坐缆车和紧急回家都不恢复',()=>{
   const {state:s,step,canWalk}=createSim(layout);
   const scene=new Scene(),draw=groundGuide(scene,layout,canWalk,()=>0,{matches:false});
   const visible=state=>{
@@ -46,18 +46,23 @@ test('第一次搭缆车后本局不再画虚线，换目标和紧急回家也�
   };
   step(.05);
   assert.ok(visible(s));
+  Object.assign(s,layout.nodes.T,{carrying:{kind:'maple',basePrice:36}});
+  step(.05);
+  assert.equal(s.tradeAction,'交货');
+  step(.05,{trade:true});
+  step(.05);
+  assert.equal(s.trips,1);
+  assert.ok(!s.tutorial&&!s.hasRiddenLift);
+  assert.ok(s.target.scissors&&!visible(s));
+  assert.match(s.hint,/去工具铺/);
+  assert.doesNotMatch(s.hint,/虚线/);
   Object.assign(s,layout.nodes.O);
   step(.05,{trade:true});
   assert.ok(s.rideHome&&!visible(s));
   for(let i=0;i<100;i++)step(.1);
   assert.ok(!s.rideHome&&s.target);
   assert.ok(!visible(s));
-  for(const touch of [false,true])assert.doesNotMatch(objective(s,touch)[2],/虚线/);
-  Object.assign(s,layout.nodes.T,{coins:30,trips:1});
-  step(.05);
-  assert.ok(s.target.scissors&&!visible(s));
-  assert.match(s.hint,/工具铺/);
-  assert.doesNotMatch(s.hint,/虚线/);
+  for(const touch of [false,true])assert.equal(objective(s,touch),undefined);
   step(.05,{reset:true});
   assert.ok(s.target&&!visible(s));
   const next=createSim(layout);

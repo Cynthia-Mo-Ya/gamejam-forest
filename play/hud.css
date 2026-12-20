@@ -201,12 +201,14 @@
   filter:drop-shadow(0 0 1px #fff6d6) drop-shadow(0 2px 1px #241a1259)
 }
 .rg-noise-ink{fill:none;stroke:#1b1714;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.rg-noise.is-warning{--noise-fill:#ffe44d;--noise-ink:#9a4907}
+.rg-noise.is-danger{--noise-fill:#ff5945;--noise-ink:#af2215}
 .rg-noise-values{
   margin-top:6px;transform:rotate(-3deg);
   filter:drop-shadow(1px 0 #fff6d9) drop-shadow(-1px 0 #fff6d9) drop-shadow(0 1px #fff6d9) drop-shadow(0 -1px #fff6d9) drop-shadow(0 1px 2px #33271355)
 }
 .rg-noise-values svg{
-  display:block;width:3em;height:1em;fill:none;stroke:#1d1714;stroke-width:4.8;
+  display:block;width:3em;height:1em;fill:none;stroke:var(--noise-ink,#1d1714);stroke-width:4.8;
   font-size:clamp(17px,2.8vh,23px);stroke-linecap:round;stroke-linejoin:round
 }
 @media(max-width:540px),(max-height:540px),(pointer:coarse){

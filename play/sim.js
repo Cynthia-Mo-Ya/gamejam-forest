@@ -1,6 +1,6 @@
 import {orbit,face,stopTurning} from './orbit.js';
 import {maxHp,stepRecovery} from './health.js';
-import {canFell,timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
+import {canFell,timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,noiseWarning,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
 import {throwDelay,throwSpec} from './log-throw.js';
 import {createPetWork} from './pet-work.js';
@@ -9,6 +9,7 @@ import {moves,moveLevel,repelMode,repelRange} from './jeans.js';
 import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from './denim-action.js';
 import {passBridge,nearLift,liftPrompt,boardLift,rideStep,stepTreeBridge} from './commute.js';
 import {deliveryRun,chasingPlayer} from './delivery.js';
+import {inTutorial} from './guidance.js';
 import {cableStops,terminal} from './cable-plan.js';
 import {atRear,displayBeds,displayDistance} from './tailgate.js';
 import {board as skateboard,deckHeight,rides} from './fleet.js';
@@ -1057,19 +1058,19 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       const display=nearDisplay();
       if(display)return display.id===3?"对准后座按空格跳上去，向侧架放木":"朝车斗按空格跳上去";
     }
-    const route=s.hasRiddenLift?"":"沿地面虚线";
     if(s.target?.scissors&&!s.chase){
       if(shop)return s.offer?"":"剪刀在后墙最左边，走近对准它";
       if(s.driving&&near(s,nodes.L,12))return "停稳后按 F 下车，进工具铺买剪刀";
-      return route+"去工具铺 · 剪刀 "+scissors.price+" 金币";
+      return "去工具铺 · 剪刀 "+scissors.price+" 金币";
     }
     if(shop&&!s.onBed)return s.offer?"":"走近商品看价格";
+    const route=inTutorial(s)?"沿虚线":"";
     if(s.carrying){
       if(s.onBed)return "站稳后右键放下";
       if(s.truck?.ride===3&&atTruck(3.4))return "对准后座按空格跳上去，向侧架放木";
       if(s.truck&&atRear(s,s.truck,s.truck.ride))return "朝车斗按空格跳上去";
       if(s.boardAction==="上板")return "F 上板 · 右键放下 · 长按抛木";
-      if(!s.skating)return (s.hasRiddenLift?"":"沿虚线")+(s.target?.board?"找滑板":"去收木场")+" · 右键放下 · 长按抛木";
+      if(!s.skating)return route+(s.target?.board?"找滑板":"去收木场")+" · 右键放下 · 长按抛木";
       if(s.x>=nodes.Q?.x&&s.x<nodes.M?.x)return "北走石桥 · 中路沿倒树过河";
       return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":route+"滑到红顶棚";
     }
@@ -1109,8 +1110,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(s.drops.some(d=>d.falling))return "树正在倒下 · 落地后按右键抬起";
     if(s.boardAction&&s.cargo.length)return "F 上车运木";
     if(tree&&s.prediction){
-      if(s.noise>=redLine)return "已进红区，停手降噪";
-      if(s.noise>=yellowLine)return "黄区可能惊熊，停手降噪";
+      const warning=noiseWarning(s);
+      if(warning)return warning;
       if(s.prediction.level>=yellowLine&&s.noise>0)return "下一击可能惊熊";
       const action=isSaw(s.axe)?"按住左键 锯切":"左键 "+equipped(s).action;
       return (s.lockedTree===tree.index?"已锁定"+tree.wood.name+" · ":"")+action;

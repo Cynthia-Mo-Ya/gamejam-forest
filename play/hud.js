@@ -9,7 +9,7 @@ import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from './guidance.js';
 import {setupPhoto} from './photo.js';
-import {equipped,isSaw} from './harvest.js';
+import {equipped,isSaw,yellowLine,redLine} from './harvest.js';
 import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
 import {moveLevel,moves} from './jeans.js';
@@ -159,6 +159,9 @@ export function createHud(canvas, audio, faceArt) {
       gauge.classList.toggle("is-left",s.petWork?.flank===1);
     gauge.classList.toggle("is-visible",visible);
     if(!visible)return;
+    // Warn on contact, even while the animated percentage is catching up.
+    gauge.classList.toggle("is-warning",level>=yellowLine&&level<redLine);
+    gauge.classList.toggle("is-danger",level>=redLine);
     const value=Math.floor(100*shown+.00001);
     if(value===lastLevel)return;
     // The ink rim runs from y=154 to y=4 in the SVG's viewBox.

@@ -58,7 +58,11 @@ function samePosition(tree,item){
 // is only meaningful on the map where the player cut that particular trunk.
 function valid(data,sim,map){
   const {state:s,layout}=sim;
-  if(data?.map!==map||![data.coins,data.bestOrder,data.trips].every(count)||
+  // The expanded forest preserves all 552 original slots. Old saves may
+  // only reference that prefix, with the same species and position checks.
+  const legacy=layout.playtest===false&&s.trees.length===651&&
+    data?.map===`valley:${layout.width}:${layout.height}:552`;
+  if((data?.map!==map&&!legacy)||![data.coins,data.bestOrder,data.trips].every(count)||
     (data.hasRiddenLift!==undefined&&typeof data.hasRiddenLift!=='boolean')||
     !between(data.snapCooldown,0,glove.cooldown)||!['','U','M'].includes(data.crossed)||
     typeof data.braced!=='boolean'||typeof data.bridge!=='boolean')return false;
@@ -82,7 +86,7 @@ function valid(data,sim,map){
   const seen=new Set();
   for(const item of trees){
     const tree=s.trees[item?.index];
-    if(!tree||!count(item.index)||seen.has(item.index)||!samePosition(tree,item)||
+    if(!tree||!count(item.index)||(legacy&&item.index>=552)||seen.has(item.index)||!samePosition(tree,item)||
       item.kind!==tree.kind||!between(item.hits,0,tree.wood.hp)||
       (item.hits===tree.wood.hp?!between(item.regrowIn,0,regrowthDelay(tree.kind,()=>1)):item.regrowIn!==null))return false;
     seen.add(item.index);
