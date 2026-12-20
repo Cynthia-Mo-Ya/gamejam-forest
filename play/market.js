@@ -93,7 +93,9 @@ export function priceAnchor(s,item){
 
 export function lookAtStock(s,inside,items){
   if(!inside||s.driving)return null;
-  const vx=Math.cos(s.yaw),vy=Math.sin(s.yaw);
+  // In third person dragging the camera can leave the avatar facing away.
+  const yaw=s.yaw+(s.thirdPerson?s.viewYaw||0:0);
+  const vx=Math.cos(yaw),vy=Math.sin(yaw);
   let best=Infinity,chosen=null;
   for(const item of items){
     if(item.shop!==inside)continue;

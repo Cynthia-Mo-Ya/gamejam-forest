@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
 import {createAudio} from './audio.js';
 import {clips,sampleRate} from './sound-bank.js';
+import {gates} from './tailgate.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 function probe(options){
@@ -80,12 +81,17 @@ test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上�
   assert.equal(ones.filter(e=>e[0]==='lift').length,0);
   wait(25);
   const log=s.drops[0];
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   function approach(x,y){
-    const stride=(s.carrying?3.8:5)*.05;
-    for(let i=0;i<90;i++){
+    // Third-person WASD follows the camera.  Turn the character toward the
+    // world-space destination first so this route remains valid after a
+    // free-look change, rather than treating forward/right as map axes.
+    for(let i=0;i<180;i++){
       const dx=x-s.x,dy=y-s.y,d=Math.hypot(dx,dy);
-      if(d<.01)return;
-      sim.step(.05,{forward:dx/Math.max(stride,d),right:dy/Math.max(stride,d)});
+      // Character/vehicle capsules stop just short of contact; a tailgate
+      // waypoint is deliberately an arrival region, not an exact centre.
+      if(d<.3)return;
+      sim.step(.05,{turn:wrap(Math.atan2(dy,dx)-s.yaw),forward:1});
     }
     assert.fail(`走不到 ${x}, ${y}`);
   }
@@ -93,10 +99,14 @@ test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上�
   assert.equal(ones.filter(e=>e[0]==='lift').length,1);
   wait(16);
   // Walk to the tailgate, then land on the floor with the log still held.
-  approach(35.4,74);approach(35.4,84);
+  const truck=s.truck,gate=gates[truck.ride],c=Math.cos(truck.yaw),v=Math.sin(truck.yaw);
+  // The cable terminal owns the loan-truck parking spot.  Derive both
+  // waypoints from the live vehicle so a terminal relocation cannot make us
+  // walk to an obsolete road coordinate.
+  approach(truck.x+(gate.x-1.45)*c,truck.y+(gate.x-1.45)*v);
   wait(10);
   assert.equal(s.truck.tailgate,1);
-  sim.step(.05,{jump:true,forward:1});approach(38.36,84);
+  sim.step(.05,{jump:true,forward:1});approach(truck.x-.35*c,truck.y-.35*v);
   wait(15);
   assert.ok(s.onBed&&s.carrying===log);
   assert.equal(events.filter(e=>e==='load').length,0);
@@ -123,7 +133,7 @@ test('响指按键在冷却期间不重复发声，也不会触发普通拳',()=
 test('四款商店载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
   for(const [ride,key] of [[3,'electric'],[4,'chain'],[5,'engine'],[6,'diesel']]){
     const {s,loops,frame}=probe({loanTruck:true});
-    Object.assign(s,{driving:true,x:185,y:101});
+    Object.assign(s,{driving:true,x:194,y:51});
     s.truck.ride=ride;
     for(let k=0;k<15;k++)frame(0);
     const idle=loops.find(a=>a[0]===key);
@@ -132,7 +142,7 @@ test('四款商店载具有对应的行驶声，卡车加速提升转速，离�
     const run=loops.find(a=>a[0]===key);
     assert.ok(run,key);
     if(ride>=5)assert.ok(run[2]>idle[2]);
-    assert.ok(!loops.some(a=>a[0]==='swash'),'the steel deck stays dry');
+    assert.ok(!loops.some(a=>a[0]==='swash'),'the stone deck stays dry');
     s.driving=false;s.wading=.8;frame(.25);
     assert.ok(loops.some(a=>a[0]==='swash'),'wading in the river');
     loops.length=0;s.driving=false;frame(0);

@@ -17,19 +17,21 @@ function legCut(id,y,x,z){
   return .017+gather*(.064+.006*Math.sin(9*Math.atan2(z,Math.abs(x)-.11)));
 }
 
-// A normal offset alone cannot keep the body behind tightly folded fabric.
-// Mark only the area covered by every cut. The signed clearance
-// interpolates on the same skinned triangles as the garment, even at a fold.
+// Fit the cutout to the worn waistband and cuff, even when the pose folds
+// the legs. The face studio patches this same material after the rig is built.
 function concealSeat(body){
   const {position:p,skinIndex}=body.geometry.attributes;
-  const waist=Math.min(...levels.map(id=>cuts[id].waist)),hem=Math.max(...levels.map(id=>cuts[id].cuff));
-  const inset=new Float32Array(p.count);
-  for(let i=0;i<p.count;i++){
-    if(/Arm|Hand|Grip|Shoulder/.test(body.skeleton.bones[skinIndex.getX(i)].name))continue;
-    const y=p.getY(i),z=p.getZ(i);
-    inset[i]=Math.min(waist-.12*z*z-y,y-hem);
-  }
-  body.geometry.setAttribute('denimInset',new T.BufferAttribute(inset,1));
+  const bare=new T.BufferAttribute(new Float32Array(p.count),1);
+  const masks=levels.map(id=>{
+    const {waist,cuff}=cuts[id],inset=new Float32Array(p.count);
+    for(let i=0;i<p.count;i++){
+      if(/Arm|Hand|Grip|Shoulder/.test(body.skeleton.bones[skinIndex.getX(i)].name))continue;
+      const y=p.getY(i),z=p.getZ(i);
+      inset[i]=Math.min(waist-.12*z*z-y,y-cuff);
+    }
+    return new T.BufferAttribute(inset,1);
+  });
+  body.geometry.setAttribute('denimInset',bare);
   const wearing={value:false};
   body.material.customProgramCacheKey=()=> 'doudou-denim-inset';
   body.material.onBeforeCompile=shader=>{
@@ -39,7 +41,11 @@ function concealSeat(body){
     shader.fragmentShader='uniform bool wearingDenim; varying float covered;\n'+shader.fragmentShader.replace(
       '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(wearingDenim && covered>0.)discard;');
   };
-  return wearing;
+  return equipped=>{
+    const mask=masks[equipped]??bare;
+    wearing.value=mask!==bare;
+    if(body.geometry.attributes.denimInset!==mask)body.geometry.setAttribute('denimInset',mask);
+  };
 }
 
 function tailor(body,id){
@@ -177,12 +183,12 @@ export function denimRig(root){
     body.parent.add(mesh);
     return mesh;
   });
-  const wearing=concealSeat(body);
+  const mask=concealSeat(body);
   seatShape(body);
   return s=>{
     const equipped=levels.indexOf(s.jeans);
-    wearing.value=equipped!==-1;
+    mask(equipped);
     wardrobe.forEach((mesh,i)=>mesh.visible=i===equipped);
-    body.morphTargetInfluences[0]=wearing.value?0:springExtension(s.repelTime,s.springReach);
+    body.morphTargetInfluences[0]=equipped!==-1?0:springExtension(s.repelTime,s.springReach);
   };
 }

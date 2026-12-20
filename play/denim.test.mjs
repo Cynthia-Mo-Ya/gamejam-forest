@@ -64,25 +64,58 @@ test('原皮不生成短裤，Q 先蓄力再向后弹出、回弹，换装会复
   assert.ok(pants.every(mesh=>!mesh.visible));
 });
 
-test('遮罩仅覆盖三款裤子共有的内侧，原皮变形不拉动手、脚和腰部',async()=>{
-  const {scene}=await realDoudou();
-  denimRig(scene);
+test('初始形态保留完整身体和伸缩，三款牛仔裤分别只遮住对应衣物内侧',async()=>{
+  const {scene}=await realDoudou(),dress=denimRig(scene);
   const body=scene.getObjectByName('DoudouBody');
-  const {denimInset:inset,position:p,skinIndex}=body.geometry.attributes;
+  assert.equal(scene.getObjectByName('Denim_Level_1'),undefined);
+  const clothes=[2,3,4].map(id=>scene.getObjectByName('Denim_Level_'+id));
+  const {position:p,skinIndex}=body.geometry.attributes;
   const spring=body.geometry.morphAttributes.position[0];
-  const cuts=[2,3,4].map(level=>new Set(scene.getObjectByName('Denim_Level_'+level).geometry.index.array));
-  let moving=0;
-  for(let i=0;i<p.count;i++){
-    const y=p.getY(i),bone=body.skeleton.bones[skinIndex.getX(i)].name;
-    if(inset.getX(i)>0){
-      assert.ok(cuts.every(c=>c.has(i)),bone);
-      assert.doesNotMatch(bone,/Arm|Hand|Shoulder|Grip/);
-      assert.ok(y>.326&&y<.953);
+  for(const jeans of [0,2,3,4,0,1]){
+    const bare=jeans<2;
+    for(const repelTime of [.68,.52,.49,.4,.3,.19,.08,0]){
+      dress({jeans,repelTime,springReach:2.05});
+      assert.equal(clothes.filter(m=>m.visible).length,bare?0:1);
+      if(bare&&repelTime===.52)assert.equal(body.morphTargetInfluences[0],2.05);
+      if(!bare||!repelTime)assert.equal(body.morphTargetInfluences[0],0);
     }
-    if(spring.getZ(i)<-.1){
-      assert.ok(p.getZ(i)<0&&inset.getX(i)>0,'受力面只在背面臀部');
-      moving++;
+    const inset=body.geometry.attributes.denimInset;
+    const cut=new Set(clothes[jeans-2]?.geometry.index.array);
+    let moving=0;
+    for(let i=0;i<p.count;i++){
+      if(bare)assert.equal(inset.getX(i),0);
+      if(inset.getX(i)>0){
+        assert.ok(cut.has(i),'遮挡不能越过裤料 '+jeans+' @ '+i);
+        assert.doesNotMatch(body.skeleton.bones[skinIndex.getX(i)].name,/Arm|Hand|Shoulder|Grip/);
+      }
+      if(spring.getZ(i)<-.1){
+        assert.ok(p.getZ(i)<0,'受力面只在背面臀部');
+        if(!bare)assert.ok(inset.getX(i)>0,'受力面必须完全在裤内');
+        moving++;
+      }
     }
+    assert.ok(moving>50);
   }
-  assert.ok(moving>50);
+});
+
+test('三款裤料完整覆盖被裁掉的身体三角面，裤脚以下保留自然露腿',async()=>{
+  const {scene}=await realDoudou(),dress=denimRig(scene);
+  const body=scene.getObjectByName('DoudouBody'),source=body.geometry.index.array;
+  for(const jeans of [2,3,4]){
+    dress({jeans,repelTime:.52,springReach:2.05});
+    const garment=scene.getObjectByName('Denim_Level_'+jeans),cloth=garment.geometry.index.array;
+    const covered=new Set(),clothFaces=new Set();
+    const inset=body.geometry.attributes.denimInset;
+    for(let i=0;i<source.length;i+=3){
+      const face=[source[i],source[i+1],source[i+2]];
+      if(face.every(vertex=>inset.getX(vertex)>0))covered.add(face.join('/'));
+    }
+    for(let i=0;i<cloth.length;i+=3)clothFaces.add([cloth[i],cloth[i+1],cloth[i+2]].join('/'));
+    // The garment deliberately overlaps its cuff and waistband by one ring
+    // of vertices. That overlap prevents a moving skin seam from flashing.
+    assert.ok(clothFaces.size>=covered.size,'裤料需要覆盖身体裁剪区 '+jeans);
+    for(const face of covered)assert.ok(clothFaces.has(face),'覆盖区不能出现露肤面 '+jeans+' '+face);
+    const {position}=garment.geometry.attributes;
+    assert.ok(Math.min(...[...new Set(cloth)].map(vertex=>position.getY(vertex)))>.02,'裤脚保持在自然脚踝以上 '+jeans);
+  }
 });

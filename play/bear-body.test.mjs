@@ -52,9 +52,9 @@ test('迎面步行、滑板、闪避及跳跃都不能穿过定身熊，贴身�
   }
 });
 
-test('巡游迎面遇人不能穿身，也不会把静止玩家挤走或造成伤害',()=>{
+test('驱离冷却中的熊迎面遇人不能穿身或挤走玩家，冷却后恢复近身目击',()=>{
   for(const hz of [20,60,120]){
-    const {s,b,step,canWalk}=field('ranger',{patrolGoal:{x:85,y:70}});
+    const {s,b,step,canWalk}=field('ranger',{patrolGoal:{x:85,y:70},hitFlee:1.05});
     for(let i=0;i<hz;i++){
       step(1/hz);
       assert.ok(canWalk(s.x,s.y));
@@ -62,6 +62,8 @@ test('巡游迎面遇人不能穿身，也不会把静止玩家挤走或造成�
       assert.ok(b.x<78.061);
     }
     assert.ok(b.x>78.059);
+    for(let i=0;i<hz*.2;i++)step(1/hz);
+    assert.ok(b.chasing&&s.chase);
   }
 });
 

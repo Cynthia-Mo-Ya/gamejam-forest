@@ -5,7 +5,7 @@ import {freight,railLayout} from './routes.js';
 import {slope} from './mountain.js';
 // Horizontal footprints in map metres. A clear lane, bridge deck or cave
 // floor has no solid volume.
-import {surface,entrances,riverX} from './travel.js';
+import {surface,entrances,riverX,crossings} from './travel.js';
 import {rockObstacles} from './rock-collision.js';
 import {cabinObstacles} from './cabin-collision.js';
 import {roadsideObstacles} from './roadside-collision.js';
@@ -23,15 +23,27 @@ const hopHeights={
   Home_Bucket:.54,Home_Clothesline:3.065,
   Home_Fences:1.085,Home_FencePost:1.415,
   Guardrail:1.53,Guardrail_Post:1.87,
-  Bridge_NorthStone_Rail:1.033,Bridge_MiddleTimber_Rail:.528,
-  Bridge_SouthSteel_Rail:1.012,
+  Bridge_NorthStone_Rail:1.033,
   Cargo_Yard_RackRail:1.894,Cargo_Yard_RackPost:2.445,
   Road_SlopeSigns:3.57,Cargo_Yard_SellWoodSign:2.57,
   Shop_Planter:.615,Shop_Sill:1.278,Cabin_Sill:1.22
 };
 // Half-width and endpoints of each vehicle's rounded longitudinal spine.
+export const bearRadius=.78,bearClearance=bearRadius+.46;
 const vehicles=[null,[.16,-.30,.30],[.27,-.58,.63],[.943,-.79,.015],[.76,-2.14,.51],
   [.93,-1.45,1.25],[1.30,-6.69,2.93]];
+// Signed separation from both sections of a vehicle. Use this exact shape
+// for the moving truck and the moving bear so contact works in either order.
+export function vehicleGap(bear,truck,x=truck.x,y=truck.y,yaw=truck.yaw,bend=truck.bend||0){
+  const spine=vehicles[truck.ride];
+  if(!spine)return Infinity;
+  const [r,lo,hi]=spine,dx=bear.x-x,dy=bear.y-y;
+  function gap(a,start,end){
+    const c=cos(a),v=sin(a),t=max(start,min(end,dx*c+dy*v));
+    return hypot(dx-t*c,dy-t*v)-r-bearRadius;
+  }
+  return truck.ride===semi?min(gap(yaw,0,hi),gap(yaw-bend,lo,0)):gap(yaw,lo,hi);
+}
 const probeRadius=max(...vehicles.slice(1).map(v=>v[0]));
 const semi=6;
 
@@ -99,6 +111,7 @@ function buildings(layout,add){
 }
 
 export function collisionMap(layout,standing,state){
+  if(state.treeBridge&&state.treeBridge!==layout.treeBridge)layout={...layout,treeBridge:state.treeBridge};
   const cells=new Map(),roads=freight(layout);
   // Expand cell assignment once by the widest dynamic probe
   // so every query looks up just the bucket containing the probe centre.
@@ -138,6 +151,10 @@ export function collisionMap(layout,standing,state){
     }
   };
   buildings(layout,add);
+  if(layout.nodes?.M&&state.treeBridge){
+    const m=crossings(layout).M;
+    add.circle(m.x-m.halfLength-2.15,m.y,2.48,'Standing_Cedar');
+  }
   if(layout.edges){
     roadsideObstacles(layout,add);
     townObstacles(layout,add);
@@ -299,6 +316,7 @@ export function collisionMap(layout,standing,state){
     }
     const bucket=cells.get(floor(x/4)+floor(y/4)*128);
     if(bucket)for(const s of bucket){
+      if(s.label==='Standing_Cedar'&&state.treeBridge.phase==='open')continue;
       if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(!driver&&s.label==='NoParking'))continue;
       if(s.tree&&(query?.ignoreTrees||s.tree===query?.target))continue;
       // Flexible marker posts give way under the tires. Solid bridge posts,
@@ -532,6 +550,12 @@ export function collisionMap(layout,standing,state){
   }
   function canDrive(x,y,yaw,bend=state.truck?.bend||0){
     if(!state.truck)return false;
+    for(const bear of state.bears){
+      if(bear.visible===false)continue;
+      const next=vehicleGap(bear,state.truck,x,y,yaw,bend);
+      // Already in contact after a stop or a respawn? Allow driving away.
+      if(next<0&&next<=vehicleGap(bear,state.truck))return false;
+    }
     const [r,lo,hi]=vehicles[state.truck.ride];
     if(state.truck.ride!==semi)return clearSpine(x,y,yaw,r,lo,hi);
     return clearSpine(x,y,yaw,r,0,hi)&&clearSpine(x,y,yaw-bend,r,lo,0);
@@ -561,9 +585,8 @@ export function collisionMap(layout,standing,state){
       if(!canDrive(x,y,car.yaw,bend)){
         // A shallow scrape against a bridge rail should straighten the
         // vehicle. Check both the turn and the slide, including the trailer.
-        const spans=Object.entries(layout.crossings_width_length_name??{U:[14,22],M:[12,22],S:[16,22]});
-        const near=spans.some(([id,[w,l]])=>{
-          const u=layout.nodes?.[id];return u&&abs(car.x-u.x)<(l??22)/2+4&&abs(car.y-u.y)<w/2+3;
+        const near=Object.entries(crossings(layout)).some(([id,u])=>{
+          return layout.nodes?.[id]&&abs(car.x-u.x)<u.halfLength+4&&abs(car.y-u.y)<u.halfWidth+3;
         });
         if(!near||abs(sin(car.yaw))>.48)return false;
         const straight=cos(car.yaw)<0?Math.PI:0;

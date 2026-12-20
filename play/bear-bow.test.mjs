@@ -21,7 +21,7 @@ test('前顶低头不足半秒，向前移动到接触才掉一心，击退在�
   for(const hz of [20,60,120])for(const kind of Object.keys(bearProfiles)){
     const {s,b,tick}=encounter({kind,hz});
     assert.equal(b.attack,'bow');
-    assert.ok(b.windup>=.28&&b.windup<=.34);
+    assert.equal(b.windup,bearProfiles[kind].delay);
     const prep=b.windup;
     let frames=0;
     while(s.hp===3&&frames<hz){

@@ -167,9 +167,19 @@ export function createAudio(layout,mix=createMixer()){
         break;
       }
       case 'dog': play('bark',.47,1.1,-.18);play('bark',.39,1.24,-.22,.121);break;
-      case 'bridgeBell':
-        play('rattle',.25,1.26);
-        for(const [i,p] of [1.5,1.125,1.5].entries())ui('note',.34,p,i*.19);
+      case 'trunkSnap':
+        play('snap',.76,.72);play('rustle',.62,.63,0,.19);
+        play(pick('wood'),.44,.61,0,.72);
+        break;
+      case 'trunkLand':
+        play('crash',.65,.7);play('splash',.62,.85,-.32,.05);play('splash',.47,.64,.31,.18);
+        break;
+      case 'millBell':
+        for(const delay of [0,.52,1.04]){
+          play('rattle',.13,.88,-.26,delay);
+          play('note',.54,.72,-.26,delay);
+          play('note',.25,1.44,-.26,delay+.02);
+        }
         break;
       case 'cable':
         mix.clear();driveTime=lastSpeed=0;

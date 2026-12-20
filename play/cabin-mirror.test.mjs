@@ -13,6 +13,8 @@ const front={x:mirror.x,y:mirror.y+1.8,yaw:-Math.PI/2};
 test('必须站在镜前朝向镜面，远处、背面、跳起和骑行时不触发换装',()=>{
   assert.ok(facingMirror(front,mirror));
   assert.ok(facingMirror({...front,x:front.x-1.3,yaw:-1.1},mirror));
+  assert.ok(facingMirror({...front,yaw:0,thirdPerson:true,viewYaw:-Math.PI/2},mirror));
+  assert.equal(facingMirror({...front,thirdPerson:true,viewYaw:Math.PI},mirror),false);
   assert.equal(facingMirror(front,cabinMirror({})),false);
   for(const change of [{yaw:Math.PI/2},{yaw:0},{y:mirror.y-.3},{y:mirror.y+2.8},{x:mirror.x-2.1},
     {air:.3},{dodge:.1},{driving:true},{skating:true},{mapOpen:true},{chase:true}]){

@@ -13,5 +13,6 @@ export function facingMirror(s,mirror){
   if(z<mirror.depth/2||z>2.7||Math.abs(dx)>mirror.width/2+.55)return false;
   // Aim at the nearest part of the glass, not a tiny point at its centre.
   const side=Math.sign(dx)*Math.max(0,Math.abs(dx)-mirror.width*.36);
-  return side*Math.cos(s.yaw)-z*Math.sin(s.yaw)>.56*Math.hypot(side,z);
+  const yaw=s.yaw+(s.thirdPerson?s.viewYaw||0:0);
+  return side*Math.cos(yaw)-z*Math.sin(yaw)>.56*Math.hypot(side,z);
 }

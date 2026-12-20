@@ -55,6 +55,6 @@ export function patrolRounds(layout,blocked,safe,hearing){
     ranger:circuit('C','ranger','A'),
     brush:circuit('K','brush','W'),
     heavy:circuit('B','N','U','north','F','M','heavy'),
-    river:circuit('J','S','south','F','M','Q','river')
+    river:circuit('J','X','M','south','F','U','Q','river')
   };
 }

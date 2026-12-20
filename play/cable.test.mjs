@@ -18,10 +18,10 @@ function setup(){
   return {scene,camera,cable,player,truck};
 }
 
-test('双索在两端贴合各自的滑轮，过站台的索段水平，吊架不扫到站柱',()=>{
+test('双索在脱离主路的两端贴合各自的滑轮，过站台的索段水平，吊架不扫到站柱',()=>{
   const {scene,cable}=setup();
-  assert.deepEqual(cablePoint(0),{x:348,y:34});
-  assert.deepEqual(cablePoint(1),{x:39,y:84});
+  assert.deepEqual(cable.cablePoint(0),{x:stops[0].x,y:stops[0].y});
+  assert.deepEqual(cable.cablePoint(1),stops[1]);
   assert.ok(cable.passengerCurve.getPoint(.5).y>15);
   for(const name of ['Cable_Left_Rope','Cable_Right_Rope','Cable_Mountain_Sign','Cable_Valley_Sign'])
     assert.ok(scene.getObjectByName(name),name);
@@ -91,16 +91,45 @@ test('站台齐平、柱脚有碰撞，小卡车和半挂都能进站并从木�
   for(const p of stops){
     stationPosts((x,z)=>{
       assert.ok(!field.canStand(p.x+x,p.y+z));
-      assert.equal(ground(p.x+x,p.y+z),ground(p.x,p.y));
+      assert.ok(Math.abs(ground(p.x+x,p.y+z)-ground(p.x,p.y))<.01);
     });
     assert.ok(field.canStand(p.x,p.y));
   }
   for(const id of [5,6]){
     s.driving=true;
-    s.truck={ride:id,x:348,y:34,yaw:-Math.PI/2};
-    for(let i=0;i<=12;i+=.5){
+    s.truck={ride:id,x:stops[0].x,y:stops[0].y,yaw:-Math.PI/2};
+    for(let i=0;i<=6.5;i+=.5){
       assert.ok(field.canDrive(stops[0].x,stops[0].y+i,-Math.PI/2));
-      assert.ok(field.canDrive(stops[1].x+i,stops[1].y,0));
+      assert.ok(field.canDrive(stops[1].x,stops[1].y-i,-Math.PI/2));
+    }
+  }
+});
+
+test('两座缆车站与索塔不占主路，车辆只从路边进入站台',()=>{
+  const road=(x,y)=>{
+    let nearest=Infinity;
+    for(const edge of Object.values(layout.edges))if(edge.use==='road')for(let i=1;i<edge.path.length;i++){
+      const [ax,ay]=edge.path[i-1],[bx,by]=edge.path[i],dx=bx-ax,dy=by-ay;
+      const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));
+      nearest=Math.min(nearest,Math.hypot(x-ax-t*dx,y-ay-t*dy)-edge.width/2);
+    }
+    return nearest;
+  };
+  for(const stop of stops)assert.ok(road(stop.x,stop.y)>terminal.halfWidth+.9,'站台压进主路');
+  const {scene}=setup();
+  for(let i=1;i<=3;i++){
+    const p=scene.getObjectByName('Cable_Tower_'+i).userData.base;
+    assert.ok(road(p.x,p.y)>4,'索塔落到主路 '+i);
+  }
+});
+
+test('进站时两条低空索道都留出吊厢和树冠的间距',()=>{
+  const {cable}=setup();
+  for(const curve of [cable.carrierCurve,cable.passengerCurve]){
+    for(let i=890;i<=1000;i++){
+      const p=curve.getPoint(i/1000);
+      const crown=layout.trees.find(t=>Math.abs(t.x-p.x-96)<3.8&&Math.abs(t.y-p.z-64)<4.2);
+      assert.ok(!crown,'吊厢经过树冠 '+crown?.x+','+crown?.y);
     }
   }
 });

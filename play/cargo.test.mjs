@@ -18,14 +18,14 @@ function fixture(ride=5){
   return {s,truck,physics,tick,add:o=>preload(sim,layout,o),layer:o=>preloadLayer(sim,layout,o)};
 }
 
-test('过三座桥两端时轮胎高度连续，中央桥保留纵向板纹',()=>{
+test('石桥与倒树两端轮胎高度连续，车轮沿树干平稳前进',()=>{
   const map=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
   for(const p of Object.values(crossings(map)))for(const sign of [-1,1]){
     const x=p.x+sign*p.halfLength,y=p.y;
     assert.ok(Math.abs(truckBase(map,{x:x-.01,y})-truckBase(map,{x:x+.01,y}))<.001);
   }
   const middle=crossings(map).M;
-  assert.ok(truckBase(map,middle)>truckBase(map,{x:middle.x+1.65,y:middle.y})+.1);
+  assert.equal(truckBase(map,middle),truckBase(map,{x:middle.x+1.65,y:middle.y}));
 });
 
 test('电动车两侧实体托架，粗木加重，偏载随重新摆放而变',()=>{

@@ -26,8 +26,7 @@ def crossing_specs():
     raw = DATA.get('crossings') or DATA.get('crossings_width_length_name', {})
     defaults = {
         'U': ('北石桥', '重货保护', 'stone'),
-        'M': ('中木桥', '直达颠簸', 'wood'),
-        'S': ('南钢桥', '摇铃引熊', 'steel'),
+        'M': ('倒树桥', '初次靠近倒树成桥', 'fallen'),
     }
     result = {}
     for key, value in raw.items():
@@ -55,7 +54,7 @@ def cable_spec():
     if not station and 'O' in DATA['nodes']:
         station = [DATA['nodes']['O']['x'], DATA['nodes']['O']['y']]
     if not home and station:
-        home = [39, 84]
+        home = [79, 76]
     return (tuple(home), tuple(station)) if home and station else None
 
 
@@ -232,7 +231,7 @@ def main():
         draw.line([px(p) for p in outline], fill=(25, 25, 25, 80), width=1, joint="curve")
         svg.append(line_svg(outline, .7, INK, opacity=.38))
 
-    # River banks precede the bridges and roads. This keeps all three crossings
+    # River banks precede the crossings and roads. This keeps both routes
     # legible without using any area colour.
     river = [tuple(p) for p in DATA["river_axis"]]
     left, right = [], []
@@ -257,8 +256,8 @@ def main():
         road_outline([tuple(p) for p in edge["path"]], edge["width"], edge["use"], svg, draw)
     svg.append('</g>')
 
-    # All three crossings are driveable. Their trace language identifies the
-    # tactical choice without turning the handoff map into a HUD.
+    # Both crossings are driveable. The fallen trunk has a distinct trace
+    # language so the first-approach event is readable on the handoff map.
     crossings = crossing_specs()
     for key, spec in crossings.items():
         if key not in DATA['nodes']:
@@ -274,12 +273,16 @@ def main():
             for dx in (-7,-3.5,0,3.5,7):
                 draw.line([px((x+dx-1.7,y-width/2+.7)),px((x+dx+1.7,y-width/2+.7))],fill=(50,50,50,200),width=1)
                 svg.append(line_svg([(x+dx-1.7,y-width/2+.7),(x+dx+1.7,y-width/2+.7)],.7,FAINT))
-        elif spec['style'] == 'wood' or key == "M":
+        elif spec['style'] in {'wood','fallen'} or key == "M":
             bounds = [(x-length/2,y-width/2),(x+length/2,y-width/2),(x+length/2,y+width/2),(x-length/2,y+width/2)]
-            for dx in (-9,-5,-1,3,7):
-                draw.line([px((x+dx,y-width/2)),px((x+dx,y+width/2))],fill=(30,30,30,210),width=1)
-                svg.append(line_svg([(x+dx,y-width/2),(x+dx,y+width/2)],.7))
-        else:  # steel: a broad, cross-braced, bell-equipped escape bridge
+            draw.line([px((x-length/2,y)),px((x+length/2,y))],fill=(20,20,20,255),width=max(4,round(width*SCALE*.62)))
+            draw.line([px((x-length/2,y)),px((x+length/2,y))],fill=(255,255,255,255),width=max(2,round(width*SCALE*.34)))
+            svg.append(line_svg([(x-length/2,y),(x+length/2,y)],width*.62,INK))
+            svg.append(line_svg([(x-length/2,y),(x+length/2,y)],width*.34,PAPER))
+            for dx in (-6,-2,2,6):
+                draw.line([px((x+dx,y-width*.34)),px((x+dx,y+width*.34))],fill=(35,35,35,210),width=1)
+                svg.append(line_svg([(x+dx,y-width*.34),(x+dx,y+width*.34)],.7))
+        else:
             bounds = [(x-length/2,y-width/2),(x+length/2,y-width/2),(x+length/2,y+width/2),(x-length/2,y+width/2)]
             for dx in (-7,-2.5,2.5,7):
                 for a,b in [((x+dx-1.8,y-width*.34),(x+dx+1.8,y+width*.34)),((x+dx+1.8,y-width*.34),(x+dx-1.8,y+width*.34))]:
@@ -316,6 +319,12 @@ def main():
         svg.append(svg_tag('circle',cx=tx,cy=ty,r=r,stroke=INK,fill=PAPER,stroke_width=1.4))
     draw.rectangle((tx+36,ty-21,tx+52,ty+21),outline=(20,20,20,255),width=2)
     svg.append(svg_tag('rect',x=tx+36,y=ty-21,width=16,height=42,stroke=INK,fill='none',stroke_width=1.4))
+    # A tall bell at the timber yard is the diegetic reason a chase ends here.
+    bx,by=px((DATA['nodes']['T']['x']+4,DATA['nodes']['T']['y']-6))
+    draw.ellipse((bx-7,by-7,bx+7,by+7),outline=(20,20,20,255),width=2)
+    draw.arc((bx-4,by-5,bx+4,by+5),180,360,fill=(20,20,20,255),width=1)
+    draw.line((bx-5,by+2,bx+5,by+2),fill=(20,20,20,255),width=1)
+    svg.extend([svg_tag('circle',cx=bx,cy=by,r=7,fill=PAPER,stroke=INK,stroke_width=1.2),svg_tag('path',d=f'M{bx-4},{by+2}h8l-1-6a3,3 0 0,0 -6,0Z',fill='none',stroke=INK,stroke_width=1)])
     for i in "12345":
         nx,ny=px((DATA["nodes"][i]["x"],DATA["nodes"][i]["y"]))
         draw.ellipse((nx-13,ny-13,nx+13,ny+13),outline=(20,20,20,255),width=1)
@@ -342,8 +351,8 @@ def main():
             svg.append(text_svg(label,(cx,cy+1.2),13))
 
     labels=[('可采伐林地',(49,61)),('云杉林 · 可采伐',(91,35)),('熊洞',(79,15)),
-            ('北石桥 · 重货保护',(193,39)),('中木桥 · 直达颠簸',(188,88)),('南钢桥 · 摇铃引熊',(185,113)),
-            ('山腰收木场',(264,82)),('盘山路',(252,121)),('南林地 · 可采伐',(80,145)),('宠物店',(330,171))]
+            ('北石桥 · 重货保护',(193,39)),('倒树桥 · 初次靠近成桥',(188,88)),
+            ('山腰收木场 · 驱熊钟',(264,82)),('盘山路',(252,121)),('南林地 · 可采伐',(80,145)),('宠物店',(330,171))]
     if 'O' in DATA['nodes']:
         labels.append(('双缆站 · 人车返程',(DATA['nodes']['O']['x']-4, DATA['nodes']['O']['y']-6)))
     for label,point in labels:

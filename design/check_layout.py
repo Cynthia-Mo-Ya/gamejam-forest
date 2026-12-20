@@ -161,11 +161,11 @@ def main():
     # Mountain pursuit layout: the west forest is fixed, while the timber yard
     # and all five shops sit on one continuous, downhill-readable mountain road.
     assert (data["width"], data["height"]) == (378, 176), "盘山地图尺寸异常"
-    expected_nodes = {"U": (194, 51), "M": (188, 72), "S": (185, 101), "F": (224, 72), "T": (276, 82),
-                      "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54), "O": (348, 34)}
+    expected_nodes = {"U": (194, 51), "M": (188, 72), "X": (148, 72), "F": (224, 72), "T": (276, 82),
+                      "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54), "O": (362, 34)}
     assert all(nodes[key] == value for key, value in expected_nodes.items()), "盘山路节点异常"
     assert all(nodes[key] == value for key, value in {"H": (27, 95), "N": (126, 51), "Q": (120, 72), "W": (65, 100), "J": (99, 101)}.items()), "西岸节点被移动"
-    assert data["crossings_width_length_name"] == {"U": [14, 22, "北石桥"], "M": [12, 22, "中木桥"], "S": [16, 22, "南钢桥"]}, "桥面规格异常"
+    assert data["crossings_width_length_name"] == {"U": [14, 22, "北石桥"], "M": [5.6, 22, "倒树桥"]}, "桥面规格异常"
     assert len(data["trees"]) == 513, "树位数量异常"
     assert all(2 <= tree["x"] <= data["width"] - 2 and 2 <= tree["y"] <= data["height"] - 2 for tree in data["trees"]), "树位越出2米边界"
     assert all(distance((a["x"], a["y"]), (b["x"], b["y"])) > 2.7 for i, a in enumerate(data["trees"]) for b in data["trees"][i + 1:]), "树间距不足2.7米"
@@ -187,9 +187,9 @@ def main():
         m = sum(dict(net[a])[b] for a, b in zip(s, s[1:]))
         assert abs(m - route["m"]) < 0.01
     assert data["example_routes"]["北桥到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 22, "北线追逐时间不足22秒"
-    assert data["example_routes"]["南桥到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
-    assert all(y == 72 for _, y in edges["QM"]["path"]), "东林口至中木桥必须直走"
-    assert edges["NU"]["path"][-1] == [194.0, 51.0] and edges["JS"]["path"][-1] == [185.0, 101.0], "桥头必须摆直"
+    assert data["example_routes"]["南线到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
+    assert all(y == 72 for key in ("QX", "XM") for _, y in edges[key]["path"]), "东林口至倒树桥必须直走"
+    assert edges["NU"]["path"][-1] == [194.0, 51.0] and edges["XM"]["path"][-1] == [188.0, 72.0], "桥头必须摆直"
     assert max(y for _, y in edges["FT"]["path"]) == 132.0 and edges["FT"]["width"]==14 and 140<edges["FT"]["m"]<143, "FT 回头弯未经过南侧山坳"
     assert max(y for _, y in edges["23"]["path"]) == 137.0 and edges["23"]["path"][-1] == [330.0, 137.0], "2至3回头弯方向异常"
     assert edges["T1"]["path"][-1] == [312.0, 60.0] and min(y for _, y in edges["T1"]["path"]) == 20.0, "T至1上行回头弯异常"

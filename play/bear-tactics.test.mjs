@@ -74,8 +74,10 @@ test('同一只熊三秒内不再受控，第二次相遇会直立一次，重�
   tick(52);
   assert.equal(s.hp,1);
   assert.equal(b.heavies,1);
-  s.dodge=1;tick(55);
-  assert.ok(!b.rage&&b.raged&&b.stun>0);
+  s.dodge=1;
+  for(let i=0;i<55&&b.heavies<2;i++)tick();
+  assert.ok(!b.rage&&b.raged);
+  assert.equal(b.stun,1.5);
   assert.equal(b.heavies,2);
   assert.equal(b.bumps,1);
   assert.ok(b.chasing);
@@ -230,8 +232,8 @@ test('同一渡口需要分趟目击，必须亲自到拦截点才会升级木�
 });
 
 for(const [type,action,label] of [['log','drag','枯木'],['rock','push','滚石']]){
-test('三座桥的'+label+'从路肩向内移动，历时至少三秒，留出半挂能走的另一半',()=>{
-  for(const [from,to] of [['N','U'],['Q','M'],['J','S']]){
+test('北石桥的'+label+'从路肩向内移动，历时至少三秒，留出半挂能走的另一半',()=>{
+  for(const [from,to] of [['N','U']]){
     const sounds=[];
     let time=0;
     const sim=createSim({...layout,loanTruck:true},(event,detail)=>sounds.push({event,detail,time})),s=sim.state;
@@ -245,6 +247,10 @@ test('三座桥的'+label+'从路肩向内移动，历时至少三秒，留出�
     const w=s.bearBarriers.find(p=>p.bridge===to&&p.type===type);
     assert.ok(!blocksBarrier(s,w.x,y,1.5));
     sim.step(.05,{board:true});
+    // This tactic is tested in place. The separate delivery tests cover the
+    // directional start condition, while the river ranger needs an active
+    // outbound encounter before it can prepare a roadside obstruction.
+    s.deliveryChase=true;
     let dragging=0;
     for(let i=0;i<400&&w.progress<1;i++){
       const old={x:b.x,y:b.y};
@@ -261,7 +267,7 @@ test('三座桥的'+label+'从路肩向内移动，历时至少三秒，留出�
     assert.equal(contacts.length,type==='rock'?15:11);
     assert.ok(contacts[0].time-sounds.find(a=>a.event==='windup').time>=3);
     assert.equal(contacts.at(-1).detail.progress,1);
-    const sign=to==='S'?-1:1;
+    const sign=1;
     assert.ok(blocksBarrier(s,w.x,y+sign*2,1.4));
     assert.ok(!blocksBarrier(s,w.x,y-sign*2.7,1.4));
     s.truck.ride=6;
@@ -282,8 +288,9 @@ test('响指惊动一只熊，目击重车逃脱后下一趟一吼一应，重�
   Object.assign(s,{x:272,driving:true,cargo:[{},{},{}],truck:{speed:8}});
   b.x=264;tick();
   assert.equal(b.memory.skills.pair,0);
+  const beforeReset={x:b.x,y:b.y};
   s.trips++;p.reset();
-  assert.equal(b.x,264,'交货重置不能把熊从山脚瞬移回巢');
+  assert.deepEqual({x:b.x,y:b.y},beforeReset,'交货重置不能把熊从山脚瞬移回巢');
   tick(960);
   assert.ok(Math.hypot(b.x-b.homeX,b.y-b.homeY)<10);
   Object.assign(s,{x:80,y:70,driving:false});

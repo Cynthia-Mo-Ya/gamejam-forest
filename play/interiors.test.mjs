@@ -109,12 +109,13 @@ test('商店装修后，七件工具、三条牛仔裤和四只宠物的价签�
 test('牛仔裤店只保留三个裤架，每架的款名、实物、叠放布料和碰撞位置一致',async()=>{
   const {denimShop}=await import('./denim-decor.js');
   const {denimDye}=await import('./denim.js');
-  const {jeanStands}=await import('./jeans.js');
+  const {jeans,jeanStands}=await import('./jeans.js');
   const scene=await loadScene('characters/doudou.glb');
   const r=shopRoom(layout,'denim',ground),labels=[];
   r.sign=(text,u)=>labels.push([text,u]);
   denimShop(r,scene.getObjectByName('DoudouBody'));
   assert.deepEqual(labels,[['铁钳工装裤',-3],['龙卷喇叭裤',0],['漏气灯笼裤',3]]);
+  assert.deepEqual(labels.map(([name])=>name),jeans.map(([name])=>name));
   assert.deepEqual(shopFixtures('denim').filter(f=>f[4]==='Shop_Display').map(f=>f[0]),jeanStands);
   const folded=r.g.children.filter(m=>m.name==='FoldedDenim');
   const table=folded.filter(m=>m.position.x<r.at(0,9)[0]);

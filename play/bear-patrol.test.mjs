@@ -16,7 +16,7 @@ function patrol(x=18,y=97){
   return {s,p,bearBlocked,safe};
 }
 
-test('常驻巡逻不靠警报，分走北桥和南桥探入两片山脚林，经中桥返回，覆盖每棵树',()=>{
+test('常驻巡逻不靠警报，从北桥和倒树桥探入两片山脚林，绕行返回，覆盖每棵树',()=>{
   const {s,p,bearBlocked,safe}=patrol();
   const unheard=new Set(s.trees.filter(t=>!safe(t))),crossed={heavy:[],river:[]},firstVisit={};
   for(let i=1;i<=500*20;i++){
@@ -36,7 +36,7 @@ test('常驻巡逻不靠警报，分走北桥和南桥探入两片山脚林，�
   }
   assert.ok(firstVisit.north<120&&firstVisit.south<120);
   assert.deepEqual(crossed.heavy.slice(0,2),['U','M']);
-  assert.deepEqual(crossed.river.slice(0,2),['S','M']);
+  assert.deepEqual(crossed.river.slice(0,2),['M','U']);
   assert.equal(unheard.size,0);
 });
 
@@ -44,6 +44,9 @@ test('玩家挡住北桥桥心或巡逻点，岩背可绕行，东岸近处的�
   const {x,y,halfLength}=bridges.U;
   for(const position of [x,x+halfLength+5]){
     const {s,p}=patrol(position,y),b=s.bears.find(o=>o.kind==='heavy');
+    // Isolate pathfinding from proximity aggro during the bridge crossing.
+    // Resume the normal alert rules at the grove below.
+    b.hitFlee=120;
     let tree;
     for(let i=0;i<120*20&&!tree;i++){
       p.tick(.05);
@@ -54,6 +57,7 @@ test('玩家挡住北桥桥心或巡逻点，岩背可绕行，东岸近处的�
     assert.deepEqual([s.x,s.y],[position,y]);
     Object.assign(s,{x:tree.x+1.5,y:tree.y});
     const before={x:b.x,y:b.y};
+    b.hitFlee=0;
     assert.ok(p.nearby(tree)&&p.alarm(false,tree,{nearby:true}));
     assert.ok(b.chasing&&b.howl>0&&distance(b,before)===0);
     Object.assign(s,{x:map.nodes.T.x,y:map.nodes.T.y});

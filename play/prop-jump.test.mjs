@@ -8,6 +8,10 @@ import {waterDepth} from './travel.js';
 const layout={...await loadValleyLayout(),bears:[]};
 const near=(a,b,tolerance=.002)=>assert.ok(Math.abs(a-b)<tolerance,a+' ≠ '+b);
 const south=Math.PI/2;
+// Teleport between fixtures with a fresh movement gesture and a centred view.
+function place(s,x,y,yaw){
+  Object.assign(s,{x,y,yaw,viewYaw:0,orbitTime:0,moveBasis:null});
+}
 function jump(sim,fps,moving=.5){
   for(let i=0;i<fps;i++)sim.step(1/fps,{jump:i===0,forward:i<fps*moving?1:0});
 }
@@ -21,12 +25,12 @@ test('柴堆、栅栏、桥栏、货架和工具铺柜台能挡住步行，跳�
   for(const fps of [20,60,120]){
     const sim=createSim(layout),s=sim.state;
     for(const [x,y,yaw,h] of [[28,104.825,south,1.493],[20,81,south,1.085],
-      [188,78.39,south,.528],[266,76,0,1.025],[334,60,0,.8825]]){
-      Object.assign(s,{x:x-2.5*Math.cos(yaw),y:y-2.5*Math.sin(yaw),yaw});
+      [194,58.39,south,1.033],[266,76,0,1.025],[334,60,0,.8825]]){
+      place(s,x-2.5*Math.cos(yaw),y-2.5*Math.sin(yaw),yaw);
       assert.ok(!sim.canWalk(x,y));
       jump(sim,fps);
       checkStanding(sim,h);
-      if(x===188){
+      if(x===194){
         assert.equal(waterDepth(layout,s.x,s.y),0);
         assert.ok(sim.ground(s.x,s.y)>0);
       }
@@ -44,14 +48,16 @@ test('斜坡上的草捆沿弧顶起伏，大树桩的切面保持水平',()=>{
   for(const fps of [20,60,120]){
     const sim=createSim(layout),s=sim.state;
     for(const x of [67,69.35,71.7]){
-      Object.assign(s,{x,y:89.5,yaw:south,air:0,onRock:false});
+      place(s,x,89.5,south);
+      Object.assign(s,{air:0,onRock:false});
       jump(sim,fps);
       assert.ok(s.onRock&&s.y>91&&Math.abs(s.air-2)<.07);
       const top=sim.ground(s.x,s.y)+s.air;
       for(let i=0;i<fps*.12;i++)sim.step(1/fps,{right:-1});
       assert.ok(s.onRock&&sim.ground(s.x,s.y)+s.air<top-.12);
     }
-    Object.assign(s,{x:46,y:39.5,yaw:south,air:0,onRock:false});
+    place(s,46,39.5,south);
+    Object.assign(s,{air:0,onRock:false});
     jump(sim,fps);
     const cut=sim.ground(46,42)+1.87;
     checkStanding(sim,cut-sim.ground(s.x,s.y));

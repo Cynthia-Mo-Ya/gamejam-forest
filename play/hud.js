@@ -1,3 +1,4 @@
+import {springBadge,heartOverlays} from './combat-icons.js';
 import {guidance} from './guidance.js';
 import {equipped,yellowLine,redLine,isSaw} from './harvest.js';
 import {bets} from './casino.js';
@@ -5,6 +6,7 @@ import {priceLabel,prerequisite} from './market.js';
 import {repelMode} from './jeans.js';
 import {glove} from './snap.js';
 import {board,rides} from './fleet.js';
+import {repelCueState} from './repel-cue.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 function touchTransport(text){
@@ -74,6 +76,13 @@ export function createHud(canvas, onSound) {
     betButtons.append(b);
   }
   root.append(betButtons);
+  const repelCue=document.createElement('button');
+  repelCue.className='rg-repel-cue';repelCue.hidden=true;
+  repelCue.type='button';repelCue.setAttribute('aria-keyshortcuts','Q');
+  repelCue.setAttribute('aria-label',touch?'点按顶开熊':'按 Q 顶开熊');
+  repelCue.innerHTML=springBadge(touch);
+  root.append(repelCue);
+  const hearts=heartOverlays(root);
   const keys={Escape:"cancel",KeyF:"board",KeyV:"camera",KeyE:"trade",KeyR:"snap",
     KeyP:"pet",KeyQ:"attack",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyM:"map"};
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
@@ -91,10 +100,10 @@ export function createHud(canvas, onSound) {
     }
   }
   const lessons=[
-    ["砍一棵树",touch?"推左摇杆移动，右侧滑动转身。按住「出拳」或连点加速。噪声进黄区就可能引来熊。附近的熊也能听见轻响。":"W A S D 移动，Shift 加速，鼠标转身。按住左键砍树，连点更快。噪声进黄区就可能引来熊。附近的熊也能听见轻响。"],
-    ["扛起原木",touch?"等木头落地，靠近点「抬起」，再点「放下」松手。扛木也能闪避，放下后能顶开熊。":"靠近落地的原木按右键扛起，再按右键放下。扛木时也能按 X 闪避，放下后按 Q 对付熊。"],
-    ["滑板与装车",touch?"点「光柱」找滑板。滑行时原木蹭到障碍会掉落。跳进车斗点「放下」，再点「上车」。":"按 T 找滑板，F 上下板或上下车。滑行时原木蹭到障碍会掉落。空格跳进车斗，右键放下。"],
-    ["交货与返程",touch?"到红顶棚前点「交货」。攒够钱后跟光柱去工具铺，对准剪刀点「购买」。在山顶双缆站点「缆车」回家。":"按 T 找收木场，按 E 交货。攒够钱后跟光柱去工具铺，对准剪刀按 E 购买。在山顶双缆站停稳按 E 乘缆车。"]
+    ["砍一棵树",touch?"推左摇杆移动，右侧拖动环视。按住「出拳」或连点加速。噪声进黄区就可能引来熊。附近的熊也能听见轻响。":"W A S D 移动，Shift 加速，拖动鼠标环视。按住左键砍树，连点更快。噪声进黄区就可能引来熊。附近的熊也能听见轻响。"],
+    ["扛起原木",touch?"等木头落地，靠近点「抬起」，再点「放下」松手。连用工具打中同一只熊三下就能赶走它。":"靠近落地的原木按右键扛起，再按右键放下。按 X 闪避。用工具打中同一只熊三下就能赶走它。"],
+    ["滑板与装车",touch?"点「光柱」找滑板，扛木也能上板，木头碰到障碍会掉落。靠近车尾，跳进车斗点「放下」装车，再点「上车」。朝小镇送木会引来熊，空手时点头顶的金色翅膀反击。":"按 T 找滑板，F 上下板或上下车，木头碰到障碍会掉落。空格跳跃，滑板上可做花式。装车时跳进车斗，右键放下。朝小镇送木会引来熊，放下木头，金色翅膀亮起时按 Q 顶开。"],
+    ["交货与返程",touch?"点「光柱」找收木场，到红顶棚前点「交货」。收木场的驱熊钟会让熊掉头。第一次走中路时，大树会倒成木桥。攒够 30 金去工具铺买剪刀，在山顶双缆站点「缆车」回家。":"按 T 找收木场，到红顶棚前按 E 交货。收木场的驱熊钟会让熊掉头。第一次走中路时，大树会倒成木桥。攒够 30 金去工具铺按 E 买剪刀，在山顶双缆站停稳按 E 乘缆车。"]
   ];
   for(const [title,desc] of lessons){
     const row=document.createElement("li"),head=document.createElement("b"),body=document.createElement("p");
@@ -107,9 +116,9 @@ export function createHud(canvas, onSound) {
   help.onclick=()=>{
     if(!live||reading||!ride.hidden)return;
     if(manual.open){resume();return}
-    releaseMouse();stopInput();manual.showModal();
+    releaseMouse();stopInput();repelCue.hidden=true;manual.showModal();
   };
-  function resume(){manual.close();captureMouse()}
+  function resume(){manual.close();canvas.focus()}
   manual.querySelector(".rg-resume").onclick=resume;
   manual.querySelector(".rg-home").onclick=()=>{
     if(!manual.open)return;
@@ -154,7 +163,12 @@ export function createHud(canvas, onSound) {
   // Consume them together so a mouse-only action never sticks across frames.
   let pending={};
   const pulse = action => { if (live&&!manual.open&&(!reading||action==="map")) pending[action] = true; };
-  let toolPointer=null,holdSaw=false,mouseHeld=false;
+  repelCue.addEventListener('pointerdown',event=>{
+    event.preventDefault();event.stopPropagation();pulse('attack');
+  });
+  // Pointer input fires immediately. A keyboard click has no pointerdown.
+  repelCue.addEventListener('click',event=>{if(!event.detail)pulse('attack');repelCue.blur()});
+  let toolPointer=null,holdSaw=false;
   const releaseTool=event=>{
     if(event.pointerId===toolPointer){toolPointer=null;pulse("released")}
   };
@@ -171,7 +185,7 @@ export function createHud(canvas, onSound) {
   };
 
   function stopInput(){
-    held.clear();stickId=lookId=toolPointer=mouseStart=lookAt=null;mouseHeld=false;resetStick();
+    held.clear();stickId=lookId=toolPointer=mouseStart=lookAt=null;resetStick();
     result.look=result.pitch=result.turn=0;
     result.aim=result.bet=null;
     pending={cancel:true};
@@ -201,88 +215,42 @@ export function createHud(canvas, onSound) {
     held.add(event.code);
   });
   window.addEventListener("keyup", event => held.delete(event.code));
-  // Use relative mouse input for an unlimited turn. Embedded browsers that
-  // reject pointer lock still accept movement over the canvas and touch drag.
-  const locked=()=>document.pointerLockElement===canvas;
   const playing=()=>live&&!reading&&!manual.open;
-  let fallback=!canvas.requestPointerLock;
-  const onLook=(dx,dy)=>{
-    result.look+=dx*.004;
-    result.pitch-=dy*.0038;
-  };
-  function captureMouse(){
-    if(touch||!playing()||locked()||fallback)return;
-    try{canvas.requestPointerLock()?.catch(()=>{fallback=true})}
-    catch{fallback=true}
-  }
-  function releaseMouse(){
-    if(locked())document.exitPointerLock();
+  const releaseMouse=()=>{
     result.look=result.pitch=0;
-  }
-  document.addEventListener("pointerlockerror",()=>{fallback=true});
-  document.addEventListener("pointerlockchange",()=>{
     mouseStart=lookAt=lookId=null;
-    mouseHeld=false;result.look=result.pitch=0;
-    if(locked())fallback=false;
-  });
-  document.addEventListener("mousemove",event=>{
-    if(locked()&&playing())onLook(event.movementX,event.movementY);
-  });
+  };
   const screenPoint=(x,y)=>{
     const box=canvas.getBoundingClientRect();
     return {x:2*(x-box.left)/box.width-1,y:1-2*(y-box.top)/box.height};
   };
-  // While locked, the centre ray owns the entire stroke. A touch or a
-  // free-pointer click instead selects the point on the visible trunk.
   canvas.addEventListener("contextmenu",event=>event.preventDefault());
   canvas.addEventListener("mousedown",event=>{
-    if(!playing())return;
-    if(event.button===2){
-      event.preventDefault();
-      pulse("wood");
-    }else if(event.button===0&&locked()){
-      mouseHeld=true;pulse("strike");
-    }
+    if(playing()&&event.button===2){event.preventDefault();pulse("wood")}
   });
-  window.addEventListener("mouseup",event=>{
-    if(event.button===0&&mouseHeld){mouseHeld=false;pulse("released")}
-  });
+  // Wait briefly for a drag before committing a held tool. A quick click
+  // strikes on release, so orbiting never starts an axe swing by itself.
   function beginLook(event){
-    if(!playing()||locked()||event.button!==0)return;
+    if(!playing()||event.button!==0||lookId!=null)return;
     lookId=event.pointerId;
-    lookAt=mouseStart={x:event.clientX,y:event.clientY};
+    lookAt=mouseStart={x:event.clientX,y:event.clientY,time:performance.now(),touch:event.pointerType==='touch'};
     mouseMoved=false;
-    if(event.pointerType==="touch"&&holdSaw)toolPointer=lookId;
-    // Browsers without pointer lock still need a held left click for every tool.
-    if(fallback&&event.pointerType==="mouse"){
-      toolPointer=lookId;
-      result.aim=screenPoint(event.clientX,event.clientY);
-      pulse("strike");
-    }
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.currentTarget.setPointerCapture?.(lookId);
   }
   function moveLook(event){
-    if(!playing()||locked())return;
-    const drag=event.pointerType==="touch";
-    if(fallback&&!drag&&!mouseStart){onLook(event.movementX,event.movementY);return}
-    if(event.pointerId!==lookId||!lookAt||!mouseStart)return;
-    if(Math.hypot(event.clientX-mouseStart.x,event.clientY-mouseStart.y)>6)mouseMoved=true;
-    if(toolPointer===lookId){
-      if(!mouseMoved)return;
-      toolPointer=null;
-    }
-    const dx=event.clientX-lookAt.x,dy=event.clientY-lookAt.y;
-    if(drag){result.look+=dx*.008;result.pitch-=dy*.005}
-    else onLook(dx,dy);
+    if(!playing()||event.pointerId!==lookId||!mouseStart)return;
+    if(!mouseMoved&&Math.hypot(event.clientX-mouseStart.x,event.clientY-mouseStart.y)<5)return;
+    mouseMoved=true;
+    if(toolPointer===lookId){toolPointer=null;pulse('released')}
+    result.look+=(event.clientX-lookAt.x)*(mouseStart.touch?.008:.006);
+    result.pitch-=(event.clientY-lookAt.y)*.004;
     lookAt={x:event.clientX,y:event.clientY};
   }
   function endLook(event){
-    if(locked()||event.pointerId!==lookId||!mouseStart)return;
-    if(!mouseMoved&&event.button===0&&toolPointer!==lookId){
-      if(event.pointerType==="touch"||fallback){
-        result.aim=screenPoint(event.clientX,event.clientY);
-        pulse("strike");
-      }else captureMouse();
+    if(event.pointerId!==lookId||!mouseStart)return;
+    if(event.type==='pointerup'&&!mouseMoved&&toolPointer!==lookId){
+      result.aim=screenPoint(event.clientX,event.clientY);
+      pulse("strike");
     }
     lookId=mouseStart=lookAt=null;
   }
@@ -290,6 +258,8 @@ export function createHud(canvas, onSound) {
     area.addEventListener("pointerdown",beginLook);
     area.addEventListener("pointermove",moveLook);
     area.addEventListener("pointerup",endLook);
+    area.addEventListener("pointercancel",endLook);
+    area.addEventListener("lostpointercapture",endLook);
   }
   refs.stick.addEventListener("pointerdown", event => { if (live) { stickId = event.pointerId; refs.stick.setPointerCapture(event.pointerId); setStick(event); } });
   refs.stick.addEventListener("pointermove", event => { if (event.pointerId === stickId) setStick(event); });
@@ -315,7 +285,7 @@ export function createHud(canvas, onSound) {
       live = true;
       root.classList.remove("is-loading");
       root.classList.add("is-live");
-      captureMouse();
+      canvas.focus();
     },
     suspend(){
       live=false;
@@ -329,7 +299,12 @@ export function createHud(canvas, onSound) {
       result.forward = clamp(forward, -1, 1); result.right = clamp(right, -1, 1);
       result.turn += ((held.has("ArrowRight") ? 1 : 0) - (held.has("ArrowLeft") ? 1 : 0)) * .045;
       result.run=held.has("ShiftLeft")||held.has("ShiftRight")||Math.hypot(stick.x,stick.y)>.85;
-      const holding=toolPointer!==null||mouseHeld;
+      if(mouseStart&&!mouseMoved&&toolPointer==null&&(!mouseStart.touch||holdSaw)&&
+          performance.now()-mouseStart.time>=105){
+        toolPointer=lookId;pulse('strike');
+      }
+      const holding=toolPointer!==null;
+      result.orbiting=!!mouseStart&&mouseMoved;
       const copy={...result,...pending,paused:manual.open,holding,holdStrike:holding};
       // Keep the initial press distinct from a hold. The simulation repeats
       // on the same tree only and can interrupt a hold after an alarm.
@@ -345,11 +320,24 @@ export function createHud(canvas, onSound) {
         root.classList.toggle("is-riding",!ride.hidden);
         held.clear();toolPointer=lookId=stickId=null;resetStick();
       }
-      if(state.rideHome)return;
+      hearts(state.bears,live&&!state.rideHome&&!state.mapOpen&&!state.shop);
+      if(state.rideHome){repelCue.hidden=true;return}
       if(reading!==state.mapOpen){
         reading=state.mapOpen;
         root.classList.toggle("is-reading",reading);
         stopInput();
+      }
+      const cue=repelCueState(state,live,reading);
+      repelCue.hidden=!cue.visible;
+      if(cue.visible){
+        const action=["","顶开","夹晕","回旋","臭气"][repelMode(state.jeans)];
+        if(repelCue.dataset.action!==action){
+          repelCue.dataset.action=action;
+          repelCue.setAttribute('aria-label',(touch?'点按':'按 Q ')+action+'熊');
+        }
+        repelCue.style.left=(cue.x*100)+'%';
+        repelCue.style.top=(cue.y*100)+'%';
+        repelCue.classList.toggle('is-urgent',cue.urgent);
       }
       caption(paper,(touch?"":"M ")+(reading?"收起":"地图"));
       paper.setAttribute("aria-pressed",String(!!reading));
@@ -450,7 +438,7 @@ export function createHud(canvas, onSound) {
           .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点「地图」")
           .replace("T 看目的地光柱","点「点亮目的地」").replace("W 起步","向上推摇杆起步")
           .replace("S 倒车","向下推摇杆倒车").replace("按 Q 顶开","点「顶开」").replace("X 朝移动方向闪避","推摇杆并点闪避")
-          .replace("X 闪避","点「闪避」").replace(/Q (屁股顶开|夹住晕熊|回旋晕熊|臭气晕熊)/,"点「"+actions.attack.firstElementChild.textContent+"」");
+          .replace("X 闪避","点「闪避」");
       }
       // Borrow the hint's space during a trick. Pursuit warnings always take priority.
       const trick=state.skating&&!state.chase&&!state.windup&&state.trick?.name;

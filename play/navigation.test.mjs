@@ -68,21 +68,44 @@ test('第一人称按 Q、上板、碰树、跳跃、下板后仍保留视角和
   assert.ok(Math.abs(s.skateboard.x-39)<1.5);
 });
 
-test('斜向上下板并转身时，第三人称只缓动前后距离，镜头和准星始终居中',()=>{
+test('正后方居中跟随，转身、横移、上下板和追逐时始终对齐角色中线',()=>{
   const camera=cameraFollow(),s={thirdPerson:true,skating:false,trees:[]};
   function frame(x,z,yaw){
     const c=Math.cos(yaw),v=Math.sin(yaw);
     const p={x:x-3.35*c,y:3,z:z-3.35*v},aim={x:x+1.6*c,y:1.21,z:z+1.6*v};
     camera(s,1/60,p,aim,x,0,z,c,v,1.68);
-    for(const point of [p,aim])assert.ok(Math.abs((point.z-z)*c-(point.x-x)*v)<1e-8);
-    return (x-p.x)*c+(z-p.z)*v;
+    const side=(p.z-z)*c-(p.x-x)*v;
+    assert.ok(Math.abs(side)<1e-8);
+    assert.ok(Math.abs((aim.z-z)*c-(aim.x-x)*v-side)<1e-8);
+    return {side,back:(x-p.x)*c+(z-p.z)*v};
   }
   frame(0,0,0);
   s.skating=true;
-  assert.ok(frame(1,1,0)>3.35);
+  const step=frame(1,1,0);
+  assert.ok(step.back>3.35&&step.back<=3.83);
   for(let i=1;i<=60;i++)frame(1,1,i*Math.PI/60);
   s.skating=false;
   for(let i=0;i<=60;i++)frame(1.5,.4,Math.PI+i*.03);
+  s.chase=true;
+  for(let i=1;i<=60;i++)frame(1.5,.4+i*.1,0);
+  assert.ok(Math.abs(frame(1.5,6.4,0).back-3.35)<.01);
+});
+
+test('按住 W 拖到正脸时保持原路线，放开鼠标后先停留再缓慢回正',()=>{
+  for(const dt of [1/30,1/60]){
+    const {state:s,step}=createSim({});
+    Object.assign(s,{x:120,y:90,yaw:0});
+    step(dt,{forward:1});
+    step(dt,{forward:1,look:Math.PI,orbiting:true});
+    for(let i=0;i<2/dt;i++)step(dt,{forward:1});
+    assert.ok(s.x>125&&Math.abs(s.y-90)<.01&&Math.abs(s.viewYaw)>3.1);
+    for(let i=0;i<.7/dt;i++)step(dt);
+    assert.ok(Math.abs(s.viewYaw)>.8&&Math.abs(s.viewYaw)<2);
+    for(let i=0;i<3/dt;i++)step(dt);
+    assert.ok(Math.abs(s.viewYaw)<.01);
+    step(dt,{right:1});
+    assert.ok(Math.abs(s.yaw-Math.PI/2)<.01&&Math.abs(s.viewYaw+Math.PI/2)<.01);
+  }
 });
 
 test('镜头遇到前方树干不缩臂，侧向构图平滑过渡，后方遮挡解除时缓慢回位',()=>{

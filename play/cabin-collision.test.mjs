@@ -12,6 +12,11 @@ const layout=await loadValleyLayout(),mirror=cabinMirror(layout);
 const north=-Math.PI/2,south=Math.PI/2,west=Math.PI;
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<.002,actual+' ≠ '+expected);
 
+// A new approach starts with the camera behind the player and no held key.
+function place(s,x,y,yaw){
+  Object.assign(s,{x,y,yaw,viewYaw:0,orbitTime:0,moveBasis:null});
+}
+
 test('小屋出生点、地毯和东门畅通，跑动和冲刺被家具及穿衣镜挡住',()=>{
   const {state:s,canWalk,step}=createSim(layout);
   assert.ok(canWalk(s.x,s.y));
@@ -27,7 +32,8 @@ test('小屋出生点、地毯和东门畅通，跑动和冲刺被家具及穿�
     [mirror.x,92,north,mirror.y+mirror.depth/2+.34],
   ];
   for(const [x,y,yaw,stop] of attempts){
-    Object.assign(s,{x,y,yaw,dodgeReady:0});
+    place(s,x,y,yaw);
+    s.dodgeReady=0;
     for(let i=0;i<20;i++)step(.05,{dodge:i===0,forward:1,run:true});
     near(yaw===west?s.x:s.y,stop);
     assert.ok(canWalk(s.x,s.y));
@@ -43,7 +49,7 @@ test('床、被子、桌面和箱子的落脚高度对应渲染模型，能跳�
     const {state:s,step,canWalk}=createSim(layout);
     for(const [x,y,yaw] of [[15.28,90.57,north],[15.28,91.08,north],[18.10,99.35,south],
       [13.97,97.55,west],[24.88,90.45,north]]){
-      Object.assign(s,{x:x-2.5*Math.cos(yaw),y:y-2.5*Math.sin(yaw),yaw});
+      place(s,x-2.5*Math.cos(yaw),y-2.5*Math.sin(yaw),yaw);
       assert.ok(!canWalk(x,y));
       for(let i=0;i<fps;i++)step(1/fps,{jump:i===0,forward:i<fps/2?1:0});
       assert.ok(s.onRock&&!s.onBed&&canWalk(s.x,s.y));

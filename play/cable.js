@@ -20,8 +20,9 @@ function add(p,g,c,x=0,y=0,z=0,r=[]){
 const box=(p,c,x,y,z,w,h,d)=>add(p,new T.BoxGeometry(w,h,d),c,x,y,z);
 const cyl=(p,c,x,y,z,r,h,n=8,rot=[])=>add(p,new T.CylinderGeometry(r,r,h,n),c,x,y,z,rot);
 const W=(x,y,h=0)=>new T.Vector3(x-96,h,y-64);
-export function cablePoint(q){
-  const t=clamp(q),u=1-t,a={x:348,y:34},b={x:39,y:84},c={x:285,y:63},d={x:132,y:94};
+export function cablePoint(q,top={x:362,y:34},home={x:79,y:76}){
+  const t=clamp(q),u=1-t,a=top,b=home,
+    c={x:a.x-63,y:a.y+29},d={x:b.x+93,y:b.y+10};
   return {x:u*u*u*a.x+3*u*u*t*c.x+3*u*t*t*d.x+t*t*t*b.x,
     y:u*u*u*a.y+3*u*u*t*c.y+3*u*t*t*d.y+t*t*t*b.y};
 }
@@ -31,7 +32,7 @@ function beam(p,c,a,b,r=.12){
   o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());
   return o;
 }
-function tower(parent,cableMap,ground,index){const shifts=[{x:0,y:10},{x:-9,y:7},{x:-12,y:10}],s=shifts[(index-1)%3],base={x:cableMap.x+s.x,y:cableMap.y+s.y},h=ground(base.x,base.y),p=W(base.x,base.y,h),top=W(cableMap.x,cableMap.y,max(ground(cableMap.x,cableMap.y)+24,28)),g=new T.Group();g.name='Cable_Tower_'+index;parent.add(g);for(const side of[-1,1]){beam(g,M.steel,new T.Vector3(p.x+side*.75,h,p.z),new T.Vector3(p.x+side*.75,h+12.8,p.z),.15);beam(g,M.steel,new T.Vector3(p.x+side*.75,h+.3,p.z),new T.Vector3(p.x+side*2.8,h,p.z),.09)}beam(g,M.steel,new T.Vector3(p.x,h+12.8,p.z),top,.13);beam(g,M.brass,top.clone().add(new T.Vector3(0,0,-3.2)),top.clone().add(new T.Vector3(0,0,3.2)),.14);return top}
+function tower(parent,cableMap,ground,index){const shifts=[{x:-12,y:12},{x:4,y:-4},{x:-12,y:10}],s=shifts[(index-1)%3],base={x:cableMap.x+s.x,y:cableMap.y+s.y},h=ground(base.x,base.y),p=W(base.x,base.y,h),top=W(cableMap.x,cableMap.y,max(ground(cableMap.x,cableMap.y)+24,28)),g=new T.Group();g.name='Cable_Tower_'+index;g.userData.base=base;parent.add(g);for(const side of[-1,1]){beam(g,M.steel,new T.Vector3(p.x+side*.75,h,p.z),new T.Vector3(p.x+side*.75,h+12.8,p.z),.15);beam(g,M.steel,new T.Vector3(p.x+side*.75,h+.3,p.z),new T.Vector3(p.x+side*2.8,h,p.z),.09)}beam(g,M.steel,new T.Vector3(p.x,h+12.8,p.z),top,.13);beam(g,M.brass,top.clone().add(new T.Vector3(0,0,-3.2)),top.clone().add(new T.Vector3(0,0,3.2)),.14);return top}
 
 // The last few metres run level between the rollers. Keep the original
 // spline at the towers so both the rope and the moving grip share one path.
@@ -109,7 +110,8 @@ export function createCable(scene,layout,ground){
   scene.add(root);
   const [top,home]=cableStops(layout);
   const mountain=buildTerminal(root,top,ground,true),valley=buildTerminal(root,home,ground,false);
-  const high=[.22,.46,.69].map(cablePoint).map((p,i)=>tower(root,p,ground,i+1));
+  const point=q=>cablePoint(q,top,home);
+  const high=[.22,.46,.69].map(point).map((p,i)=>tower(root,p,ground,i+1));
   const anchors=[W(top.x,top.y,mountain.ground+terminal.ropeHeight),...high,
     W(home.x,home.y,valley.ground+terminal.ropeHeight)];
   const curve=side=>new HaulRope(anchors.map(p=>p.clone().add(new T.Vector3(0,0,side))));
@@ -121,7 +123,7 @@ export function createCable(scene,layout,ground){
   pose(idlePassenger,passengerCurve,.63);
   pose(idleCarrier,carrierCurve,.37);
   passenger.root.visible=carrier.root.visible=false;
-  const target=new T.Vector3(),arrival=W(home.x+8,home.y+16.8,valley.ground+6.1);
+  const target=new T.Vector3(),arrival=W(home.x+9,home.y+10.3,valley.ground+5.3);
   function update(s,playerRoot,cart,camera){
     const ride=s.rideHome,active=!!ride;
     passenger.root.visible=!!active;
@@ -167,7 +169,7 @@ export function createCable(scene,layout,ground){
     eye.add(target);
     const approach=smoothstep(t,.84,.97);
     eye.lerp(arrival,approach);
-    eye.y+=15*approach*(1-approach);
+    eye.y+=22*approach*(1-approach);
     target.lerp(anchors.at(-1),smoothstep(t,.90,.988)*.63);
     camera.lookAt(target);
     const travel=anchors[0].x-person.p.x;
@@ -176,5 +178,5 @@ export function createCable(scene,layout,ground){
     mountain.view(null,target,travel);
     valley.view(null,target,travel);
   }
-  return Object.assign(update,{cablePoint,root,curve:passengerCurve,passengerCurve,carrierCurve});
+  return Object.assign(update,{cablePoint:point,root,curve:passengerCurve,passengerCurve,carrierCurve});
 }

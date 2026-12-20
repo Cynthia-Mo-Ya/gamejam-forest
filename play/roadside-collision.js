@@ -10,7 +10,7 @@ export const baleRise=(ground,x)=>(ground(x,93)-ground(x,91))*.5;
 export const rackAnchor=layout=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
 
 export function bendReflectors(layout,place){
-  for(const key of ['NU','JS']){
+  for(const key of ['NU','JX']){
     const road=layout.edges?.[key];
     if(!road)continue;
     const {path,width}=road;

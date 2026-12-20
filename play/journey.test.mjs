@@ -51,7 +51,7 @@ function drive(sim, x, y, note) {
   assert.fail(`${note} 未在限时内抵达，当前位置 ${sim.state.truck.x.toFixed(2)},${sim.state.truck.y.toFixed(2)}`);
 }
 
-test("从木屋砍白桦，经南钢桥和盘山公路送到山腰收木场", () => {
+test("从木屋砍白桦，经南线合流弯和倒树桥和盘山公路送到山腰收木场", () => {
   // Delivery is an after-purchase flow; a fresh save still starts on the skateboard.
   const sim = createSim({...layout,loanTruck:true});
   assert.deepEqual([sim.state.x, sim.state.y], [18, 97]);
@@ -82,8 +82,8 @@ test("从木屋砍白桦，经南钢桥和盘山公路送到山腰收木场", ()
   press(sim,"wood");wait(23);
   assert.equal(s.cargo[0],log,"木料应落到车斗底板上");
   press(sim,"board"); assert.equal(sim.state.driving, true, "按 F 应上车");
-  // 严格沿南路、南钢桥和车场口；中木桥也已是可选捷径。
-  for (const point of [[50,100], ...["WJ","JS","SF","FT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
+  // 严格沿南路、南线合流弯和倒树桥和车场口。
+  for (const point of [[50,100], ...["WJ","JX","XM","MF","FT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
   assert.equal(sim.state.cargo.length, 1, `运输途中掉货 ${JSON.stringify(sim.state.drops)}`);
   // 停到收木场后交整车货。先将车速磨到可下车，再用 E 结算。
   for (let i = 0; i < 50; i++) sim.step(.1, { forward: 0 });

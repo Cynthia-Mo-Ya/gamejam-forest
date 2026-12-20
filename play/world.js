@@ -15,7 +15,8 @@ export {surface} from './travel.js';
 import {smooth,surface} from './travel.js';
 import {displayDistance,truckBase,truckPitch} from './tailgate.js';
 import {dressBuildings} from './carpentry.js';
-import {weighStation} from './mill.js';
+import {weighStation,millBell} from './mill.js';
+import {fallenTree} from './fallen-tree.js';
 import {createArms,viewLean} from './arms.js';
 import {destinationLight} from './beacon.js';
 import {dressShops} from './interiors.js';
@@ -49,7 +50,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   scene.add(camera,model);
   const g=(x,y)=>surface(layout,x,y), names={};
   model.traverse(o=>{names[o.name]=o;
-    if(o.name.startsWith('Cable_Plan'))o.visible=false;
+    if(/^(Cable_Plan|Bridge_FallenCedar|Bell_Ref)/.test(o.name))o.visible=false;
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
   furnishCabin(scene,layout,g);
@@ -99,6 +100,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   firewood(scene,names.Home_Firewood,log());
   const updateBuildings=dressBuildings(scene,layout,names);
   const station=weighStation(layout);scene.add(station);
+  const ringBell=millBell(scene,layout);
+  const updateTreeBridge=fallenTree(scene,layout);
   const updateRoadside=roadside(scene,layout,names,g);
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
   const shadows=[];
@@ -127,6 +130,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const aim=new T.Vector3(),out=new T.Vector3();
   function draw(dt,controls,t,shot='game'){
     const studio=shot==='studio',preview=studio||shot==='cover';
+    updateTreeBridge(s,dt);
     player.color.set(s.characterColor);
     if(s.truck&&oldRide!==s.truck.ride){
       oldRide=s.truck.ride;
@@ -284,7 +288,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }
     spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!s.driving;
     shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
-    const lookYaw=s.yaw+(s.driving?s.viewYaw||0:0),vx=cos(lookYaw),vz=sin(lookYaw);
+    const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
     const orbitPitch=third?(s.pitch||0):0;
     // A higher angle lets the driver see past the near sidewall while placing logs.
     let loading=0;
@@ -306,23 +310,22 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       camera.position.y=Math.max(camera.position.y,g(s.x-back*vx,s.y-back*vz)+4.5);
     }
     aim.set(dx+vx*(lean+4),eye+Math.tan(pitch)*4*(1-far)-far+orbitPitch*1.3,dz+vz*(lean+4));
-    if(loading)aim.addScaledVector(out.set(c,0,v),-2.5*loading);
+    if(loading)aim.addScaledVector(out.set(vx,0,vz),-2.5*loading);
     // Use the same forward axis on foot, on the board and with a log.
     if(third&&!s.driving&&!s.chase){
       const distance=3.35*(1+.34*orbitPitch);
-      camera.position.lerp(out.set(dx-distance*c,eye+1.32-1.15*orbitPitch,dz-distance*v),1-loading);
-      aim.lerp(out.set(dx+c*1.6,eye-.47+orbitPitch,dz+v*1.6),1-loading);
+      camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
+      aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
     }
     if(inside===cabin&&!preview){
       const gap=s.y-mirror.y,side=s.x-mirror.x;
       if(third&&!s.driving){
-        // Slide to a shoulder before the back of the head hides its own
-        // reflection. Keep mouse look and walking direction independent.
+        // Move straight in above the head to keep both the player and
+        // the reflected face centred as the gap closes.
         const blend=smooth((3.6-gap)/1.65)*smooth((2.25-Math.abs(side))/.98)*smooth((-vz-.56)/.36);
         const close=smooth((1.45-gap)/.95);
         const distance=1.48+.42*gap-.48*close;
-        const shoulder=(1.57-2.98*smooth((side-.22)/1.14))*(1+.30*close);
-        camera.position.lerp(out.set(dx-vx*distance*.55+shoulder,eye+.85,dz-vz*distance),blend);
+        camera.position.lerp(out.set(dx-vx*distance,eye+.9,dz-vz*distance),blend);
         aim.lerp(out.set(dx+vx*gap,eye-.60+orbitPitch,dz+vz*gap),blend);
       }else if(Math.abs(side)<mirror.width/2+.2){
         camera.position.z=Math.max(camera.position.z,mirror.y-64+.21);
@@ -390,6 +393,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     }else if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
+    ringBell(s.bellTime,station.visible);
     updateBuildings(camera);
     updateInteriors(camera,dt);
     updateRoadside(camera);
@@ -401,7 +405,33 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     if(studio)people.visible=shadows[0].visible=false;
     if(!preview)reflect(camera);
     renderer.render(scene,camera);
+    for(const [i,b] of s.bears.entries()){
+      b.heartScreen=null;
+      if(!b.visible||!b.heartTime||preview)continue;
+      out.copy(units[i].position);out.y+=b.rise?2.9:2.32;out.project(camera);
+      if(out.z>-1&&out.z<1&&Math.abs(out.x)<1.04&&Math.abs(out.y)<1.1)
+        b.heartScreen={x:.5+.5*out.x,y:.5-.5*out.y};
+    }
+    s.headScreen=null;
+    if(s.repelPrompt&&third&&people.visible&&!preview){
+      out.set(0,1.84,0).applyMatrix4(people.matrixWorld).project(camera);
+      if(out.z>=-1&&out.z<=1)s.headScreen={x:.5+.5*out.x,y:.5-.5*out.y};
+    }
   }
+  const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);
+  draw.bearAt=pointer=>{
+    pickRay.setFromCamera(pointer,camera);
+    let best=Infinity,chosen=-1;
+    units.forEach((unit,i)=>{
+      const b=s.bears[i];
+      if(!unit.visible||b.hitFlee||hypot(b.x-s.x,b.y-s.y)>2.6)return;
+      bodyBall.center.copy(unit.position);bodyBall.center.y+=1.08;
+      if(!pickRay.ray.intersectSphere(bodyBall,out))return;
+      const d=out.distanceToSquared(camera.position);
+      if(d<best){chosen=i;best=d}
+    });
+    return chosen;
+  };
   draw.aim=createTreeAim(camera,trees,s);
   draw.openStudio=fromMirror=>{
     window.removeEventListener('resize',resize);

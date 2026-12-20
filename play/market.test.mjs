@@ -49,6 +49,20 @@ test('步入四间商店，站在可通行位置面对每件商品，逐一选�
   assert.equal(s.coins,6000-1450-960-1250-90-240-480);
 });
 
+test('第三人称在店里转镜头时，选择和购买都跟随镜头对准的裤架',()=>{
+  const {state:s,step}=createSim(layout);
+  const pants=s.offers.find(o=>o.key==='I3');
+  Object.assign(s,{x:pants.x-2,y:pants.y,yaw:Math.PI,coins:pants.price});
+  step(.02);
+  assert.equal(s.offer,null);
+  step(.02,{camera:true});
+  step(.02,{look:Math.PI,orbiting:true});
+  assert.ok(s.thirdPerson);
+  assert.equal(s.offer,pants);
+  step(.02,{trade:true});
+  assert.deepEqual([s.jeans,s.coins],[3,0]);
+});
+
 test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣钱也不刷新招式',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   const pants=s.offers.filter(o=>o.shop==='I');
@@ -317,4 +331,20 @@ test('走近展车的车头、两侧或车尾都能看价，离开后收起',()=
       assert.equal(lookAtStock(s,'',s.offers),null);
     }
   }
+});
+
+test('满进度测试档解锁所有商品，换装与卸下都不改普通开局',()=>{
+  const full=createSim({...layout,fullProgress:true}).state;
+  assert.ok(full.offers.length>0&&full.offers.every(o=>full.owned[o.shop].includes(o.id)&&!cost(full,o)));
+  assert.equal(full.bestOrder,full.orderGoal);
+  assert.deepEqual([full.axe,full.jeans,full.pet,full.truck.ride,full.treeBridge.phase],[6,4,'Naiwa',6,'open']);
+  const pants=full.offers.find(o=>o.shop==='I'&&o.id===4);
+  for(const level of [0,4]){
+    transact(full,pants,()=>{},()=>{});
+    assert.equal(full.jeans,level);
+    assert.equal(full.coins,9999);
+  }
+  const normal=createSim(layout).state;
+  assert.deepEqual([normal.axe,normal.jeans,normal.pet,normal.truck,normal.coins,normal.treeBridge.phase],
+    [0,0,'',null,0,'standing']);
 });

@@ -29,8 +29,7 @@ def crossing_specs():
     raw = DATA.get('crossings') or DATA.get('crossings_width_length_name', {})
     defaults = {
         'U': ('北石桥', '重货保护', 'stone'),
-        'M': ('中木桥', '直达颠簸', 'wood'),
-        'S': ('南钢桥', '摇铃引熊', 'steel'),
+        'M': ('倒树桥', '初次靠近倒树成桥', 'fallen'),
     }
     result = {}
     for key, value in raw.items():
@@ -59,7 +58,7 @@ def cable_spec():
     if not station and 'O' in NODES:
         station = [NODES['O']['x'], NODES['O']['y']]
     if not home:
-        home = [39, 84] if 'O' in NODES else None
+        home = [79, 76] if 'O' in NODES else None
     return (tuple(home), tuple(station)) if home and station else None
 
 
@@ -102,8 +101,8 @@ def main():
     add(f'<defs><clipPath id="mapclip"><rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" rx="16"/></clipPath><g id="fir"><path d="M0 -8 -6 5H6Z" stroke-width="1.5" stroke="#497766" fill="#7ca586"/><path d="M0 5V8" stroke="#497766" stroke-width="2"/></g></defs>')
     screen_text(80, 74, '响木谷', 56, INK, 'start', 900)
     screen_text(294, 75, '关卡结构图', 34, INK, 'start')
-    screen_text(80, 122, '全林地都能伐木。任选一座桥过河，沿盘山路交货、逛店，再搭缆车回木屋。', 22, INK, 'start', 500)
-    for x, color, label, dash in [(1035, TEAL, '林区车道', ''), (1250, '#7b6547', '三座车桥', ''), (1460, RED, '盘山追逐', ''), (1670, BLUE, '沿山商街', ''), (1870, '#9d5d35', '双缆返程', 'stroke-dasharray="7 7"')]:
+    screen_text(80, 122, '全林地都能伐木。北石桥稳过河，中路第一次靠近会倒树成桥，送木进镇引来熊。', 22, INK, 'start', 500)
+    for x, color, label, dash in [(1035, TEAL, '林区车道', ''), (1250, '#7b6547', '两处过河', ''), (1460, RED, '送木追逐', ''), (1670, BLUE, '沿山商街', ''), (1870, '#9d5d35', '双缆返程', 'stroke-dasharray="7 7"')]:
         add(f'<path d="M{x} 94h58" stroke="{color}" stroke-width="10" stroke-linecap="round" {dash}/>')
         screen_text(x+76,100,label,22,INK,'start',600)
     add(f'<path d="M{CANVAS_W-74} 52l-15 42 15-10 15 10Z" fill="{INK}"/>')
@@ -147,9 +146,15 @@ def main():
             for dx in (-8,-4,0,4,8):
                 dot((x+dx,y-width*.38),1.9,'#83908a',INK,1)
                 dot((x+dx,y+width*.38),1.9,'#83908a',INK,1)
-        if spec['style'] == 'wood' or key=='M':
-            for dx in (-9,-5,-1,3,7): line([(x+dx,y-width),(x+dx,y+width)],'#725c3f',1.2)
-        if spec['style'] == 'steel' or key=='S':
+        if spec['style'] in {'wood','fallen'} or key=='M':
+            # One whole trunk, complete with cut rings and a few short bark
+            # strokes, makes this an event bridge instead of a timber deck.
+            line([(x-10.6,y),(x+10.6,y)],'#5d4028',width*1.72)
+            line([(x-10.6,y),(x+10.6,y)],'#c18a4c',width*1.08)
+            for dx in (-6,-2,2,6): line([(x+dx,y-width*.34),(x+dx,y+width*.34)],'#76512e',1.3)
+            dot((x-10.6,y),width*.42,'#d4a460',INK,1.4)
+            dot((x+10.6,y),width*.42,'#d4a460',INK,1.4)
+        if spec['style'] == 'steel':
             for dx in (-7,-2,3,8):
                 line([(x+dx-2,y-width*.34),(x+dx+2,y+width*.34)],'#57666a',2)
                 line([(x+dx+2,y-width*.34),(x+dx-2,y+width*.34)],'#57666a',2)
@@ -169,13 +174,18 @@ def main():
     text((80,145),'南林地 · 可采伐',24,'#37684a')
     # The middle label lives below the cable span; the route remains clear
     # even when its two wires cross the river approach.
-    bridge_labels={'U':(158,39),'M':(159,87),'S':(151,112)}
+    bridge_labels={'U':(158,39),'M':(159,87)}
     for key,point in bridge_labels.items():
         spec=crossing_specs().get(key)
         if spec and key in NODES:
             text(point,f"{spec['name']} · {spec['role']}",18,'#486d73')
     yard=(NODES['T']['x'],NODES['T']['y']);dot(yard,15,PAPER,RED,3);text(yard,'木',16,RED,halo=False)
-    text((264,94),'收木场 · 交货',20,RED);text((252,125),'短盘山追逐',20,RED);text((297,25),'北回头弯',18,BLUE);text((318,123),'沿山商街',20,BLUE)
+    text((264,94),'收木场 · 交货 · 驱熊钟',20,RED);text((252,125),'送木追逐',20,RED);text((297,25),'北回头弯',18,BLUE);text((318,123),'沿山商街',20,BLUE)
+    # The bell is visible at map scale, so its escape rule is readable before
+    # the player has reached the timber yard.
+    bx,by=p((NODES['T']['x']+4,NODES['T']['y']-6))
+    add(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="8" fill="#ffdf8a" stroke="{INK}" stroke-width="2"/>')
+    add(f'<path d="M{bx-4:.1f} {by+2:.1f}h8l-1-6a3 3 0 0 0-6 0Z" fill="none" stroke="{INK}" stroke-width="1.7"/>')
     text((331,50),'工具铺',18,BLUE);text((331,113),'车行',18,BLUE);text((347,157),'宠物店',18,BLUE)
     text((371,112),'牛仔裤店',18,BLUE,'end');text((371,44),'响木赌场',18,BLUE,'end')
     if 'O' in NODES:
@@ -185,7 +195,7 @@ def main():
     screen_text(110,1158,'白桦 20～30 分钟　/　橡树 30～40 分钟　/　云杉 40～50 分钟　/　红枫 50～70 分钟',19,INK,'start',600)
     add('<rect x="1080" y="1082" width="1048" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')
     screen_text(1110,1121,'地图读法',24,INK,'start',800)
-    screen_text(1110,1158,'石板桥：护货　/　木桥：直达但颠簸　/　钢桥：摇铃引熊　/　双缆：乘车回木屋',19,INK,'start',600)
+    screen_text(1110,1158,'北石桥：护货　/　倒树桥：首次靠近成桥　/　收木场驱熊钟：熊不靠近　/　双缆：乘车回木屋',19,INK,'start',600)
     screen_text(80,1222,f'{W} × {H} 米　/　北向朝上　/　地标和路网按实际坐标绘制',22,INK,'start',500)
     add(f'<path d="M1800 1201v15h250v-15M1925 1205v11" fill="none" stroke="{INK}" stroke-width="3"/>')
     for x,label in [(1800,'0'),(1925,'25'),(2050,'50 米')]: screen_text(x,1240,label,17)

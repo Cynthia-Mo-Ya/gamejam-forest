@@ -24,12 +24,28 @@
 .rg-hint.urgent{border-color:#ffc77c;color:#fff1c7;bottom:14%}
 .rg-top .rg-locate.active{background:#064951;border-color:#87fffb;color:#d6ffff}
 .rg-guide{
-  position:absolute;left:50%;top:clamp(74px,11vh,132px);transform:translateX(-50%);
+  position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);
   display:flex;align-items:center;gap:16px;min-width:306px;padding:13px 24px 14px 17px;
   border:2px solid #694c2a;outline:2px solid #f9d994;border-radius:15px;
   background:linear-gradient(110deg,#ffefc0,#fff6db 64%,#ffe7b5);color:#163c33;
   text-shadow:none;box-shadow:0 6px 0 #51362299,0 12px 34px #15261c57;
   pointer-events:none;z-index:1;
+}
+/* Keep a free lane for the top edge of the tutorial at narrow widths. */
+@media (min-width:1050px) and (max-width:1280px) and (pointer:fine){
+  .rg-guide{left:max(50%,655px)}
+}
+@media (min-width:726px) and (max-width:1049px) and (pointer:fine){
+  .rg-hud:has(.rg-guide:not([hidden])) .rg-brand{display:none}
+  .rg-hud:has(.rg-guide:not([hidden])) .rg-top kbd{display:none}
+  .rg-guide{left:max(50%,510px)}
+}
+@media (pointer:coarse){
+  .rg-guide{left:max(50%,445px)}
+}
+@media (max-width:725px){
+  .rg-hud:has(.rg-guide:not([hidden])) .rg-top{top:calc(env(safe-area-inset-top,0px) + 94px)}
+  .rg-guide{left:50%}
 }
 .rg-guide:after{content:"";position:absolute;inset:4px;border:1px solid #c7984c80;border-radius:10px}
 .rg-badge{width:58px;filter:drop-shadow(0 2px 0 #593a2224)}
@@ -54,8 +70,8 @@
 .rg-bearing[data-edge=bottom] span{bottom:calc(100% + 5px)}
 .rg-bearing[data-edge=left] span{left:calc(100% + 6px)}
 .rg-bearing[data-edge=right] span{right:calc(100% + 6px)}
-@media(max-height:580px),(pointer:coarse){
-  .rg-guide{top:clamp(58px,14vh,80px);gap:10px;min-width:235px;padding:8px 16px 9px 11px}
+@media(max-height:580px),(max-width:810px),(pointer:coarse){
+  .rg-guide{gap:10px;min-width:235px;padding:8px 16px 9px 11px}
   .rg-badge{width:44px}
   .rg-step strong{font-size:18px;line-height:1.36}
   .rg-step small{font-size:10px}

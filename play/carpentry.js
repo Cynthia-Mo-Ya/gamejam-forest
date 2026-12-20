@@ -18,7 +18,6 @@ const white=[956,980,1,1], concrete=[535,531,195,196], cloth=[754,522,248,219];
 const planks=[774,771,44,234];
 // Lower left of the existing atlas. Leave a gutter around each mipmapped face.
 const flagstones=[[8,520,240,112],[264,520,240,112],[8,648,240,112],[264,648,240,112]];
-const tread=[8,776,288,192],steelWeb=[312,776,192,56];
 const {sin,cos,PI,hypot,abs}=Math;
 function random(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);}
 let grain;
@@ -51,38 +50,6 @@ function bridgeFinishes(c){
     for(let i=0;i<120;i++){
       c.fillStyle=i%3?'#82756430':'#ffffffad';
       c.fillRect(w*r(),h*r(),1+4*r(),1+1.5*r());
-    }
-  });
-  // Painted I-beams collect shade under the flanges.
-  patch(steelWeb,'#b4a497',(w,h)=>{
-    const shade=c.createLinearGradient(0,0,0,h);
-    for(const [k,v] of [[0,'#968882'],[.22,'#ded6cf'],[.88,'#fffaf0'],[1,'#bca99e']])shade.addColorStop(k,v);
-    c.fillStyle=shade;c.fillRect(0,0,w,h);
-    for(let i=0;i<55;i++){
-      c.fillStyle=i%2?'#71331f20':'#fff9e83d';
-      c.fillRect(w*r(),h*r(),2+23*r(),1+r());
-    }
-  });
-  patch(tread,'#98989a',(w,h)=>{
-    c.fillStyle='#fcf8ec';c.fillRect(2,2,w-4,h-4);
-    c.fillStyle='#d8dcdd';c.fillRect(4,4,w-6,h-6);
-    for(let i=0;i<95;i++){
-      const x=r()*w,y=r()*h;
-      c.fillStyle=i%3?'#88705915':'#fffff631';
-      c.fillRect(x,y,1+2*r(),2+28*r());
-    }
-    // Shallow raised lozenges alternate direction. Bake both sides of the
-    // relief so distant plates filter down to a quiet midtone.
-    for(let i=0;i<18;i++)for(let j=0;j<12;j++){
-      const x=8+i*16,y=8+j*16,s=(i+j)%2?1:-1;
-      if((i===0||i===17)&&(j===0||j===11)){
-        c.fillStyle='#838689';c.beginPath();c.arc(x,y,4,0,2*PI);c.fill();
-        c.fillStyle='#fff9e8';c.fillRect(x-2,y-3,4,4);
-        continue;
-      }
-      const l=[x-5,y-5*s],t=[x+5,y+5*s];
-      facet('#acb1b4',l,[x-2*s,y+2],t);
-      facet('#fffdf5',l,[x+2*s,y-2],t);
     }
   });
 }
@@ -759,166 +726,6 @@ function storefront(b,id,layout,names){
   return low;
 }
 
-// A tube swept through points on a bridge side. Share the rings at each
-// turn so even an oblique walk along the railing never exposes a gap.
-function cable(b,f,path,d,r,col,sides=6){
-  let prev;
-  for(let i=0;i<path.length;i++){
-    const [x,y]=path[i],left=path[Math.max(0,i-1)],right=path[Math.min(path.length-1,i+1)];
-    const angle=Math.atan2(right[1]-left[1],right[0]-left[0]);
-    const ring=[];
-    for(let j=0;j<sides;j++){
-      const a=j*2*PI/sides,h=r*sin(a);
-      ring.push(f.point(x-h*sin(angle),y+h*cos(angle),d+r*cos(a)));
-    }
-    if(prev)for(let j=0;j<sides;j++){
-      const k=(j+1)%sides;
-      b.quad([prev[j],ring[j],ring[k],prev[k]],col,white,j%2?.86:1);
-    }
-    prev=ring;
-  }
-}
-
-function hangingWalk(b,f,detail,{post:half,end,length}){
-  const flax=0xd29a59,hemp=0x946337;
-  const bay=half/6;
-  // The suspension line is high at the timber saddles, with twelve equal
-  // hanger bays. The walking surface stays horizontal as in the simulation.
-  const sag=u=>1.592+3.061*(u/half)**2;
-  const main=[];
-  for(let i=-12;i<=12;i++)main.push([i*bay/2,sag(i*bay/2)]);
-  if(!detail){
-    f.box(0,-.195,0,length,.327,.289,edge,b.wood());
-    f.box(0,.139,0,length,.188,.246,oak,b.wood());
-    cable(b,f,main,-.031,.099,hemp,8);
-    for(const s of [-1,1]){
-      const u=s*half;
-      // The short backstay ends at its own iron shoe beside the walkway.
-      cable(b,f,[[u,4.65],[(end-.044)*s,.359]],-.072,.086,hemp);
-      f.box(s*(end-.13),.217,-.029,.287,.544,.341,iron);
-      f.box(u,1.938,0,6.069,.479,.479,0xb36a36,b.wood(),PI/2);
-      f.box(u,4.971,0,.603,.227,.592,edge,b.wood());
-      f.box(u,5.126,0,.501,.108,.501,0xf3b05c);
-      f.box(u,-.197,-.159,.689,1.013,.757,edge,b.wood());
-      for(const y of [.315,1.297,4.404,4.772])f.box(u,y,0,.541,.155,.541,iron);
-    }
-    for(let j=-6;j<=6;j++){
-      const u=j*bay;
-      if(abs(j)<6){
-        cable(b,f,[[u,.045],[u,sag(u)]],-.031,.039,flax);
-        f.box(u,sag(u),-.031,.111,.247,.232,iron);
-        if(j%2===0)f.box(u,.544,0,1.567,.197,.197,oak,b.wood(),PI/2);
-      }
-      if(j<6&&j%2===0)for(const h of [.646,1.208]){
-        const line=[];
-        for(let k=0;k<=4;k++)line.push([u+k*bay/2,h-.093*sin(k*PI/4)]);
-        cable(b,f,line,.059,h>1?.057:.037,h>1?flax:hemp);
-      }
-    }
-    return;
-  }
-  for(const s of [-1,1]){
-    const u=s*half;
-    // Iron collars, coiled rope and brass fasteners at both load points.
-    for(const y of [.315,1.297,4.404,4.772])for(const side of [-1,1]){
-      f.box(u,y,side*.285,.098,.098,.052,brass,white,PI/4);
-    }
-    for(const h of [.936,4.012])for(let j=0;j<4;j++){
-      f.box(u,h+j*.076,0,.543+(j%2)*.019,.062,.544,j%2?flax:0xedba72);
-    }
-    for(const h of [1.048,4.126]){
-      cable(b,f,[[u-.16,h+.11],[u-.064,h+.026],[u+.035,h-.026],[u+.13,h-.12]],.284,.039,hemp);
-      cable(b,f,[[u-.112,h-.129],[u-.042,h-.018],[u+.04,h+.071],[u+.083,h+.142]],.327,.038,flax);
-      f.box(u-.009,h+.011,.353,.117,.092,.057,hemp,white,.48);
-    }
-    // Compact lamps inset toward the posts, outside the whole walking lane.
-    f.box(u,3.011,.247,.192,.102,.183,iron);
-    f.box(u,2.799,.308,.266,.321,.155,0xffb744,white,0,3);
-    for(const k of [-1,1]){
-      f.box(u,2.799+k*.193,.298,.375,.077,.251,iron);
-      f.box(u+k*.131,2.799,.387,.033,.34,.041,iron);
-    }
-    f.box(u,2.799,.395,.245,.035,.021,iron);
-  }
-  for(let j=-5;j<=5;j++){
-    const u=j*bay,even=j%2===0;
-    if(even){
-      f.box(u,1.294,0,.247,.119,.247,edge);
-      f.box(u,1.355,0,.189,.026,.186,brass);
-      f.box(u,.29,0,.245,.155,.245,iron);
-    }
-    const y=even?1.162:1.069;
-    f.box(u,y,.047,.161,.219,.198,hemp,white,.28);
-    for(const side of [-1,1])f.box(u,y+side*.058,.052,.195,.051,.206,flax,white,-.173);
-    f.box(u,sag(u),.096,.082,.082,.047,brass,white,.785);
-  }
-}
-
-function freightTruss(b,f,detail,{post,length}){
-  // South steel bridge: open trusses stay readable from the chase camera
-  // without closing either of its broad vehicle lanes.
-  const red=0xa35037,lit=0xd28757,dark=0x503934;
-  // A through-span Warren truss on each edge, open above every cargo lane.
-  const dx=post/3,bottom=.353,top=3.32;
-  function beam(u,y,w,h,angle=0){
-    f.box(u,y,0,w,h,.188,red,steelWeb,angle);
-    for(const k of [-1,1]){
-      const t=k*(h/2-.014);
-      f.box(u-t*sin(angle),y+t*cos(angle),0,w,.058,.307,k<0?dark:lit,white,angle);
-    }
-  }
-  if(!detail){
-    f.box(0,-.174,0,length,.437,.36,dark);
-    beam(0,bottom,length-.173,.297);
-    beam(0,top,dx*4+.319,.348);
-    f.box(0,1.019,.139,length-.437,.131,.108,red,steelWeb);
-    f.box(0,1.103,.142,length-.424,.051,.146,cream);
-    for(let j=-3;j<=3;j++){
-      const u=j*dx,y=j%2?bottom:top;
-      if(abs(j)<3)f.box(u,(top+bottom)/2,-.118,.148,top-bottom,.141,dark);
-      if(j<3)beam(u+dx/2,(top+bottom)/2,hypot(dx,top-bottom)+.088,.312,Math.atan2(j%2?top-bottom:bottom-top,dx));
-      f.box(u,y,0,.571,.519,.371,red);
-    }
-    for(const s of [-1,1]){
-      const u=(post+.018)*s;
-      f.box(u,.768,0,.568,1.593,.5,red,steelWeb);
-      f.box(u,1.58,0,.642,.131,.571,iron);
-      f.box(u,1.733,0,.313,.211,.283,0xffaf26,white,0,1.86);
-      f.box(u,1.876,0,.359,.086,.344,iron);
-      // Squared stone bearing blocks extend below the waterline.
-      f.box(dx*2*s,-.866,-.027,1.112,1.298,.993,0x755845);
-      f.box(dx*2*s,-.431,-.027,1.301,.283,1.174,0xb78b63);
-      f.box(dx*2*s,-.253,-.027,1.021,.111,.903,iron);
-    }
-    return;
-  }
-  for(let j=-3;j<=3;j++){
-    const u=j*dx,y=j%2?bottom:top;
-    for(const side of [-1,1]){
-      f.box(u,y,side*.189,.469,.416,.044,0x864531,steelWeb);
-      for(const a of [-1,1])for(const v of [-1,1]){
-        f.box(u+a*.146,y+v*.113,side*.222,.078,.078,.044,0xe8b878,white,PI/4);
-      }
-    }
-    if(abs(j)<3){
-      f.box(u,1.007,.079,.216,.245,.29,dark);
-      f.box(u,1.066,.238,.115,.087,.062,brass);
-    }
-  }
-  for(const s of [-1,1]){
-    // Slashes are clipped to the yellow plate, facing traffic at either end.
-    const u=(post+.018)*s;
-    f.box(u+s*.304,.921,0,.087,1.181,.568,iron);
-    f.box(u+s*.361,.921,0,.051,1.089,.486,0xffc73a,white,0,1.31);
-    for(let i=0;i<3;i++){
-      const y=.398+i*.317,x=u+s*.394;
-      b.quad([f.point(x,y,-.239),f.point(x,y+.262,.239),f.point(x,y+.412,.239),f.point(x,y+.15,-.239)],0x342421);
-    }
-    f.box(u,.967,.286,.472,.831,.065,dark);
-    for(let j=0;j<3;j++)f.box(u,.689+j*.264,.328,.422,.103,.026,0xffc732,white,s*.42);
-  }
-}
-
 function stoneBridge(b,f,detail,{post,length}){
   const stone=0x938d81,cap=0xbfb69f;
   const bays=6,step=(post*2)/bays;
@@ -936,103 +743,39 @@ function stoneBridge(b,f,detail,{post,length}){
   for(let i=0;i<2*bays;i++)f.box((i-bays+.5)*span,.91,0,span,.26,.30,stone,flagstones[i%4]);
 }
 
-function pavedDeck(b,deck,{width,length,end},stone){
+function pavedDeck(b,deck,{width,length,end}){
   // A continuous bed under flush faces keeps the joints opaque from below.
-  deck.box(0,-.065,0,width,.36,length,stone?0x75695a:0x38484d);
-  const rows=Math.round(length/(stone?.88:1.38)),depth=length/rows;
-  const cols=Math.round(width/(stone?1.75:2)),span=width/cols;
+  deck.box(0,-.065,0,width,.36,length,0x75695a);
+  const rows=Math.round(length/.88),depth=length/rows;
+  const cols=Math.round(width/1.75),span=width/cols;
   const limestone=[0xb3ae9f,0xbcb6a3,0xa4a79e,0xb5aa97,0xb3b3a9];
   for(let j=0;j<rows;j++){
     const d=(j+.5)*depth-end;
-    const shift=stone && j%2 ? .5 : 0;
+    const shift=j%2 ? .5 : 0;
     for(let i=0;i<cols+shift;i++){
       const left=Math.max(0,i-shift)*span,right=Math.min(cols,i+1-shift)*span;
       const u=(left+right-width)/2;
-      const color=stone?limestone[Math.floor(b.r()*limestone.length)]:0x7b909c;
-      const face=stone?flagstones[Math.floor(b.r()*flagstones.length)]:tread;
+      const color=limestone[Math.floor(b.r()*limestone.length)];
+      const face=flagstones[Math.floor(b.r()*flagstones.length)];
       deck.top(u,.125,d,right-left,depth,color,face,.94+.12*b.r());
     }
-    if(!stone)for(const side of [-1,1]){
-      deck.top(side*(width/2-.38),.13,d,.105,depth-.23,0xf2bc62,steelWeb,.84+.15*b.r());
-    }
   }
 }
 
-function timberBridge(b,f,detail,{post,length}){
-  const oak=0x80502f,dark=0x40281d,iron=0x394448;
-  // Cross beams deliberately repeat at the same rhythm as surface()'s
-  // raised planks. Two shallow wheel ruts are visually apparent.
-  for(let u=-post+.45;u<post;u+=1.65){
-    f.box(u,.25,0,.22,.43,.46,dark);
-    f.box(u,.47,0,.36,.10,.62,oak);
-    if(detail){
-      f.box(u,.72,0,.12,.48,.13,oak);
-      f.box(u,.97,0,.42,.08,.16,iron);
-    }
-  }
-  for(const side of [-1,1]){
-    f.box(0,.57,side*.08,length-.42,.15,.18,oak);
-    if(detail)for(let u=-post+1;u<post;u+=3.3)f.box(u,.94,side*.1,.13,.62,.14,oak);
-  }
-}
-
-function crossing(b,names,plan,style,hide){
-  // New valley exports use the crossing key. Their plain slabs sit above
-  // the finished surfaces, hiding the paving and duplicating the rails.
-  for(const name of hide)if(names[name])names[name].visible=false;
-  const {x,y,width,length,end,post,rail}=plan;
-  const timber=style==='timber',stone=style==='stone';
+function crossing(b,names,plan){
+  for(const name of ['Bridge_NorthStone','Bridge_Freight'])if(names[name])names[name].visible=false;
+  const {x,y,width,length,post,rail}=plan;
   const deck=b.facade(x,y,1,0);
-  const build=stone?stoneBridge:timber?timberBridge:freightTruss;
   const sides=[-1,1].map(s=>b.facade(x,y+s*rail,0,-s));
-  const count=Math.ceil(length/.5),step=length/count;
-  const pieces=Math.ceil(width/4.75),span=width/pieces;
-  if(!timber)pavedDeck(b,deck,plan,stone);
-  else for(let i=0;i<pieces;i++){
-    const u=(i-(pieces-1)/2)*span;
-    for(let j=0;j<count;j++){
-      const d=(j+.5)*step-end,wave=.10*Math.cos((d-x)*Math.PI/1.65);
-      deck.box(u,.002+wave,d,span-.006,.246,step-.034,0xb77a47,b.wood(),0,.799+b.r()*.302);
-    }
-    if(i)deck.box(u-span/2,-.245,0,.33,.32,length,edge);
-  }
+  pavedDeck(b,deck,plan);
   for(const s of [-1,1]){
-    deck.box(s*(width/2+.255),-.04,0,.61,.314,length,stone?0x736659:timber?edge:0x394950);
-    deck.box(s*(width/2+.068),.181,0,.139,.115,length,stone?0xb5a788:timber?oak:0x94a5a5);
+    deck.box(s*(width/2+.255),-.04,0,.61,.314,length,0x736659);
+    deck.box(s*(width/2+.068),.181,0,.139,.115,length,0xb5a788);
   }
-  for(let j=-3;j<=3;j++)deck.box(0,-.347,j*post/3,2*rail+.602,.205,.266,timber?oak:stone?0x736659:iron,timber?b.wood():white);
-  for(const f of sides)build(b,f,false,plan);
+  for(let j=-3;j<=3;j++)deck.box(0,-.347,j*post/3,2*rail+.602,.205,.266,0x736659,white);
+  for(const f of sides)stoneBridge(b,f,false,plan);
   const low=b.count();
-  for(const f of sides)build(b,f,true,plan);
-  if(timber)for(let j=0;j<count;j++){
-    const d=(j+.5)*step-end;
-    for(const s of [-1,1]){
-      const u=s*(width/2-.298);
-      deck.top(u,.128,d,.086,.083,iron);
-      deck.top(u,.131,d,.044,.037,brass);
-    }
-    for(let i=1;i<pieces;i++)for(const s of [-1,1]){
-      deck.top(i*span-width/2+s*.103,.128,d,.061,.065,iron);
-    }
-  }
-  if(timber)for(const side of [-1,1]){
-    // Two pale, worn lanes make the low-jolt wheel ruts legible before a
-    // driver commits to the shortcut. They sit on the timber rather than
-    // changing steering or vehicle speed.
-    deck.top(side*2.45,.142,0,.72,length-.46,0xd6a568,b.wood(),1.12);
-    deck.top(side*2.45,.149,0,.15,length-.52,0xf4cd86,b.wood(),1.2);
-  }
-  if(style==='steel'){
-    // A small hollow warning board and brass bell distinguish the southern
-    // bridge; pursuit reads the sound elsewhere, this is its physical cue.
-    // Keep both objects on one shoulder at the eastern mouth, entirely out
-    // of the 16 m driving deck.
-    const f=b.facade(x+end-.72,y+width/2+.65,1,0);
-    f.box(0,1.08,0,.18,.71,.16,0x394348);
-    f.box(0,1.42,.1,.52,.34,.11,0xe4b84c);
-    f.box(0,1.71,.11,.26,.22,.14,0xffd56b);
-    f.box(0,1.54,.21,.08,.10,.06,0x513c25);
-  }
+  for(const f of sides)stoneBridge(b,f,true,plan);
   return low;
 }
 
@@ -1127,18 +870,20 @@ export function dressBuildings(scene,layout,names){
     // The cabin and bridge meshes are already world-height geometry. Mountain
     // buildings are local shells, so use the raw pad height rather than the
     // walkable room surface, which includes its .328 m indoor floor.
-    return !p||node==='H'||node==='U'||node==='M'||node==='S'?0:elevation(p.x,p.y);
+    return !p||node==='H'||node==='U'?0:elevation(p.x,p.y);
   };
   function group(name,build,node){
-    const surface=node==='U'||node==='S'?paving:material;
+    const surface=node==='U'?paving:material;
     const b=batch(scene,name==='Cabin'?cabinLight(material,layout):surface,name,232+updates.length);
     updates.push(b.finish(build(b),foundation(node)));
   }
   group('Cabin',b=>cabinDress(b,layout,names),'H');
   shops.forEach((row,i)=>group(row[1],b=>storefront(b,i,layout,names),row[2]));
-  group('NorthStone',b=>crossing(b,names,bridgePlan(layout,'U'),'stone',['Bridge_NorthStone','Bridge_Freight']),'U');
+  group('NorthStone',b=>crossing(b,names,bridgePlan(layout,'U')),'U');
   group('Scale',b=>unloading(b,layout,names),'T');
-  group('MiddleTimber',b=>crossing(b,names,bridgePlan(layout,'M'),'timber',['Bridge_Foot']),'M');
-  group('SouthSteel',b=>crossing(b,names,bridgePlan(layout,'S'),'steel',['Bridge_SouthSteel','Bridge_Steel']),'S');
+  // The middle ford is an event tree and the southern crossing has been
+  // removed from the route. Hide any legacy export meshes at both sites.
+  for(const name of ['Bridge_Foot','Bridge_MiddleTimber','Bridge_SouthSteel','Bridge_Steel'])
+    if(names[name])names[name].visible=false;
   return camera=>{for(const update of updates)update(camera);};
 }

@@ -7,15 +7,21 @@ export function cameraFollow(){
     const first=!last||reset||last.third!==s.thirdPerson||last.driving!==s.driving||
       Math.hypot(last.x-x,last.z-z)>4;
     const k=first?1:1-Math.exp(-dt*11);
+    // Keep a small amount of motion in frame. Distance is bounded even
+    // when a board is mounted or a low frame rate produces a large step.
+    const dxStep=first?0:x-last.x,dzStep=first?0:z-last.z;
     if(first){slideX=slideZ=0;boom=1}
-    else if(s.skating!==last.skating){
-      // Mounting moves the simulation to the wheelbase in one tick.
-      // Smooth the step without pulling the third-person view sideways.
-      slideX+=last.x-x;
-      slideZ+=last.z-z;
+    else{
+      if(s.thirdPerson||s.skating!==last.skating){
+        slideX-=dxStep;slideZ-=dzStep;
+      }
+      const decay=Math.exp(-dt*(s.thirdPerson&&!s.driving?7:11));
+      const scale=Math.min(decay,(s.driving?.86:.48)/Math.max(.001,Math.hypot(slideX,slideZ)));
+      slideX*=scale;slideZ*=scale;
     }
     last={x,z,skating:s.skating,third:s.thirdPerson,driving:s.driving};
-    slideX*=1-k;slideZ*=1-k;
+    // Dampen the boom only along the view direction. Sideways inertia and
+    // permanent shoulder offsets would move the player off the centre line.
     const glide=slideX*c+slideZ*v;
     function follow(p,i){
       const dx=p.x-x,dz=p.z-z;

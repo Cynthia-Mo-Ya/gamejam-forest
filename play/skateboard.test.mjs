@@ -56,7 +56,7 @@ test('只在滑板真正起跳时抽招，半空连按、打开地图都不会�
   }
 });
 
-test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，直接交货',()=>{
+test('首趟从木屋空手砍白桦，扛一根木头踩滑板过倒树桥，直接交货',()=>{
   const {state:s,step,ground}=createSim(layout);
   const wait=n=>{while(n--)step(.05)};
   assert.equal(s.truck,null);
@@ -110,9 +110,14 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
   assert.ok(Math.hypot(log.x-s.x,log.y-s.y)<.65);
   step(.05,{locate:true});
   assert.deepEqual([s.beacon.x,s.beacon.y],[layout.nodes.T.x,layout.nodes.T.y]);
-  // Leave room for the front of the log to turn past the cable post.
-  for(const p of [[43,81.1],[76,80],[85,72],[120,72],[188,72]])approach(...p);
+  // Enter the relocated terminal inside the south post. The right shoulder
+  // and the front of the log need more clearance than the board alone.
+  const [stationX,stationY]=layout.cable.to;
+  const bridge=layout.nodes.M;
+  for(const p of [[43,81.1],[stationX-3,stationY+2],[85,72],[120,72],[bridge.x,bridge.y]])approach(...p);
+  assert.equal(s.carrying,log);
   assert.equal(s.wading,0);
+  assert.equal(s.treeBridge.phase,'open');
   assert.ok(s.skateSpeed>6);
   assert.ok(Math.abs(log.height-ground(s.x,s.y)-deckHeight-1.01-log.radius)<.05);
   assert.ok(Math.abs(Math.hypot(log.x-s.x,log.y-s.y)-shoulderSide(log.radius))<.07);
@@ -123,6 +128,7 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
     if(i===22)assert.ok(s.flip>.45&&s.flip<.5&&log.height>ground(s.x,s.y)+2.9);
   }
   assert.ok(!s.flip&&!s.air);
+  assert.equal(s.crossed,'M');
   for(const p of [[224,72],...layout.edges.FT.path])approach(...p);
   assert.equal(s.carrying,log);
   assert.equal(s.target.stage,4);
