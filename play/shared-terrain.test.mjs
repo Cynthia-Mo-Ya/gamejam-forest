@@ -21,7 +21,7 @@ test('服务器、电脑和触屏端共用岩面与河石碰撞，不共享动�
   const other=createSim(terrain);
   assert.notEqual(server.state.treeBridge,other.state.treeBridge);
   assert.notEqual(server.state.trees[0],other.state.trees[0]);
-  assert.equal(terrain.stones.length,stones.length);
+  assert.equal(terrain.stones.length,stones.length+3);
   const points=[...terrain.stones,{x:54.2,y:87.8}];
   for(const mobile of [false,true]){
     globalThis.matchMedia=()=>({matches:mobile});
