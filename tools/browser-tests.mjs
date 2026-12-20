@@ -150,6 +150,34 @@ async function pressBean(page,action,mobile){
   else await page.mouse.click(x,y);
 }
 
+async function fullscreen(browser,base){
+  for(const denied of [false,true]){
+    const game=await openGame(browser,base+'/?test&renderer=webgl',{
+      mobile:true,init:denied?()=>{
+        Element.prototype.requestFullscreen=()=>Promise.reject(new TypeError('denied'));
+      }:undefined
+    });
+    const {page}=game;
+    const enter=page.locator('.rg-fullscreen');
+    await enter.tap();
+    if(denied){
+      const guide=page.locator('.rg-rotate[open]');
+      await guide.getByText('未能进入全屏').waitFor();
+      await guide.getByRole('button').tap();
+      await guide.waitFor({state:'hidden'});
+    }else{
+      await page.waitForFunction(()=>document.fullscreenElement===document.documentElement);
+      await enter.waitFor({state:'hidden'});
+      await page.evaluate(()=>document.exitFullscreen());
+      await enter.waitFor();
+    }
+    await checkMenu(page);
+    await game.clean();
+    await page.close();
+  }
+  console.log('PASS landscape fullscreen, exit and denied request');
+}
+
 async function menu(browser,base){
   // One continuous trip, already moving before the game bundle runs.
   const loading=await browser.newPage({javaScriptEnabled:false});
@@ -212,6 +240,7 @@ async function menu(browser,base){
     const {page}=game;
     const press=selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
     const choose=(action,bean)=>bean?pressBean(page,action,mobile):press('.rg-sign button[data-action="'+action+'"]:enabled');
+    assert.equal(await page.locator('.rg-fullscreen').isVisible(),mobile);
     await shot(game,mobile?'menu-touch':'menu');
     await checkMenu(page);
     if(mobile){
@@ -885,6 +914,7 @@ async function mobile(browser,base){
 await withGame(async (browser,base)=>{
   const gpu=process.env.SKIP_WEBGPU!=='1';
   if(selected('menu'))await menu(browser,base);
+  if(selected('fullscreen'))await fullscreen(browser,base);
   if(selected('opening'))await opening(browser,base);
   if(selected('resume'))await continueSolo(browser,base);
   for(const mode of ['webgl','webgpu','webgl2'])if(selected(mode)&&(mode!=='webgpu'||gpu)){
