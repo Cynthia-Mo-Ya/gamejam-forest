@@ -72,7 +72,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     displayBeds:displayBeds(layout),
     get displayId(){return this.onBed?nearDisplay()?.id:undefined},
     air:0, onRock:false, onBed:false, vertical:0, running:false, blocked:0,
-    reaction:null,playerGuard:0,rescue:null,rescueTarget:null,
+    reaction:null,playerGuard:0,rescue:null,rescueTarget:null,rescueTargets:[],
     action:"", hint:"", toast:"", swing:0, swingId:0, swingDuration:0, swingTool:-1, previousPunch:0, swingTree:-1, toolTime:0, contactId:0,
     prediction:null, stopCut:false, firstAlarm:0,
     viewYaw:0, orbitTime:0, mapOpen:false,mapPaused:false,heldTree:-1,dodge:0,dodgeReady:0,dodgeYaw:0,denimReady:0,
@@ -137,6 +137,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.playerSlot=net?.boardSlot??0;
     if(net&&near(state,home,.01)&&!state.driving&&!state.skating)placeAtHome();
     state.rescue=state.rescueTarget=null;
+    state.rescueTargets.length=0;
     if(!net&&state.defeat?.multiplayer&&!state.hp){
       // A disconnected player can no longer receive a rescue.
       state.defeat.multiplayer=false;
@@ -160,6 +161,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     cancelStroke();
     state.throwTime=0;
     state.rescue=state.rescueTarget=null;
+    state.rescueTargets.length=0;
     state.mapOpen=state.mapPaused=false;
     state.reaction=state.bearRecoil=null;state.playerGuard=0;specialPeer=null;
     ramming.clear();
@@ -685,7 +687,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       if(r&&r.targetId===id&&r.defeatId===fall&&performance.now()-peer.lastSeen<1000)return peer;
     }
   }
-  function rescueTarget(){
+  function rescueTarget(targets){
+    if(targets)targets.length=0;
     if(!net?.peers?.size||state.defeat||state.rescue)return null;
     let best=null,range=Infinity;
     for(const {id,target:p,lastSeen} of net.peers.values()){
@@ -693,10 +696,13 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       if(rescuerFor(id,p.defeat.id))continue;
       const distance=d2(state,p);
       const ready=canRescue(state,p)&&clearReach(p,3.1);
+      // Mark every available teammate, but keep a single interaction target.
+      const candidate={id,x:p.x,y:p.y,near:distance<=3.1,ready};
+      targets?.push(candidate);
       if(best?.ready&&!ready)continue;
       if(best?.ready===ready&&distance>=range)continue;
       range=distance;
-      best={id,x:p.x,y:p.y,near:distance<=3.1,ready};
+      best=candidate;
     }
     return best;
   }
@@ -705,6 +711,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     cancelStroke();stopTurning(state);
     state.rescue={targetId:id,defeatId:defeat.id,x,y,yaw,air,elapsed:0};
     state.rescueTarget=null;
+    state.rescueTargets.length=0;
     state.running=false;
     net.sendState();
   }
@@ -964,6 +971,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       s.onBed=s.onRock=s.running=s.repelPrompt=false;
       s.air=s.vertical=s.blocked=s.gasLeft=s.repelSkill=0;s.tryAttack=false;
       s.lockedTree=-1;s.moveBasis=s.rescueTarget=null;
+      s.rescueTargets.length=0;
       s.thirdPerson=views.passenger;
       cue('board',s.ride);
       say(s.ride===3?'坐上了电动车后座':'坐上了'+rides[s.ride].name+'副驾');
@@ -1177,7 +1185,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     }
     s.atMirror=facingMirror(s,mirror);
     if(s.atMirror)s.tradeAction="换装";
-    s.rescueTarget=rescueTarget();
+    s.rescueTarget=rescueTarget(s.rescueTargets);
     if(s.rescueTarget?.ready)s.tradeAction="救援";
     s.action=s.tradeAction||s.woodAction||s.boardAction||"";
     s.canCut=!!tree&&!s.driving&&!s.carrying&&!s.snapTime;

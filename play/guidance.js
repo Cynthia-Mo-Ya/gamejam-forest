@@ -73,8 +73,50 @@ export function guidance(root,touch,caption){
   const popup=root.querySelector('.rg-guide'),label=popup.querySelector('small');
   const title=popup.querySelector('strong'),message=popup.querySelector('p');
   const steps=popup.querySelectorAll('i');
-  const marker=root.querySelector('.rg-bearing'),range=marker.querySelector('span');
+  const markers=[root.querySelector('.rg-bearing')];
   const team=root.querySelector('.rg-team');
+  function edgeMarker(dx,dy,yaw){
+    const p=bearing(dx,dy,yaw,root.clientWidth,root.clientHeight,touch);
+    if(team&&!team.hidden){
+      // Slide the marker clear of a tall roster without changing its bearing.
+      const right=team.parentNode.offsetLeft+team.offsetWidth;
+      const bottom=team.parentNode.offsetTop+team.offsetTop+team.offsetHeight;
+      if(p.y<bottom+32&&p.x<right+46)p.x=Math.min(root.clientWidth/2,right+46);
+    }
+    return p;
+  }
+  function showRescues(s,yaw){
+    let count=0;
+    if(s.rescueTarget){
+      const bounds=root.getBoundingClientRect();
+      for(const target of s.rescueTargets){
+        // Only the current interaction target gets an off-screen arrow.
+        if(!target.screen&&target!==s.rescueTarget)continue;
+        const dx=target.x-s.x,dy=target.y-s.y;
+        let p;
+        if(target.screen){
+          // The canvas fills the viewport, while the HUD respects safe insets.
+          const x=Math.max(46,Math.min(bounds.width-46,target.screen.x*innerWidth-bounds.left));
+          const y=target.screen.y*innerHeight-bounds.top;
+          p=y<90?{x,y:Math.max(0,y)+42,angle:0,edge:'top'}:{x,y,angle:Math.PI,edge:'head'};
+        }else p=edgeMarker(dx,dy,yaw);
+        if(count===markers.length){
+          const next=markers[0].cloneNode(true);
+          markers[0].after(next);
+          markers.push(next);
+        }
+        const marker=markers[count++],range=marker.querySelector('span');
+        marker.hidden=false;
+        marker.style.left=p.x+'px';
+        marker.style.top=p.y+'px';
+        marker.style.setProperty('--bearing',p.angle+'rad');
+        marker.dataset.edge=p.edge;
+        const text='救援 '+Math.round(Math.hypot(dx,dy))+' 米';
+        if(range.textContent!==text)range.textContent=text;
+      }
+    }
+    for(let i=count;i<markers.length;i++)markers[i].hidden=true;
+  }
   let current='';
   return (s,yaw)=>{
     const step=objective(s,touch);
@@ -89,24 +131,7 @@ export function guidance(root,touch,caption){
       }
       caption(message,action);
     }
-    const rescue=s.rescueTarget;
-    const distance=rescue?Math.hypot(rescue.x-s.x,rescue.y-s.y):0;
-    marker.hidden=!rescue||rescue.ready||distance<1.5||!!s.rescue;
-    if(!marker.hidden){
-      const p=bearing(rescue.x-s.x,rescue.y-s.y,yaw,root.clientWidth,root.clientHeight,touch);
-      if(team&&!team.hidden){
-        // Slide the marker clear of a tall roster without changing its bearing.
-        const right=team.parentNode.offsetLeft+team.offsetWidth;
-        const bottom=team.parentNode.offsetTop+team.offsetTop+team.offsetHeight;
-        if(p.y<bottom+32&&p.x<right+46)p.x=Math.min(root.clientWidth/2,right+46);
-      }
-      marker.style.left=p.x+'px';
-      marker.style.top=p.y+'px';
-      marker.style.setProperty('--bearing',p.angle+'rad');
-      marker.dataset.edge=p.edge;
-      const text='救援 '+Math.round(distance)+' 米';
-      if(range.textContent!==text)range.textContent=text;
-    }
+    showRescues(s,yaw);
     return !!step;
   };
 }

@@ -254,5 +254,20 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
   function showHits(peers,enabled){
     for(const [id,v] of views)v.hit.show(peers.get(id)?.current,camera,enabled&&v.root.visible);
   }
-  return {update,showHits};
+  const point=new T.Vector3();
+  function projectRescues(targets){
+    for(const target of targets){
+      target.screen=null;
+      const v=views.get(target.id);
+      if(!v?.root.visible||!v.tag.sprite.visible)continue;
+      // The name tag follows the animated head even while falling. Leave
+      // room for the lettering, then let the HUD draw a fixed-size badge.
+      point.copy(v.tag.sprite.position);
+      point.y+=.16;
+      point.project(camera);
+      if(point.z>-1&&point.z<1&&Math.abs(point.x)<=1&&Math.abs(point.y)<=1)
+        target.screen={x:.5+.5*point.x,y:.5-.5*point.y};
+    }
+  }
+  return {update,showHits,projectRescues};
 }

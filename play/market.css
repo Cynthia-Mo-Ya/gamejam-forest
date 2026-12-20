@@ -85,7 +85,8 @@
 .rg-bearing i:before{content:"";position:absolute;left:50%;transform:translateX(-50%);border:solid transparent;border-width:0 9px 10px;border-bottom-color:#b84819;filter:drop-shadow(0 0 1px var(--paper))}
 .rg-bearing span{position:absolute;font-weight:750;font-size:13px;white-space:nowrap;padding:4px 9px}
 .rg-bearing[data-edge=top] span{top:calc(100% + 5px)}
-.rg-bearing[data-edge=bottom] span{bottom:calc(100% + 5px)}
+.rg-bearing[data-edge=head]{transform:translate(-50%,calc(-100% - 16px))}
+.rg-bearing[data-edge=head] span,.rg-bearing[data-edge=bottom] span{bottom:calc(100% + 5px)}
 .rg-bearing[data-edge=left] span{left:calc(100% + 6px)}
 .rg-bearing[data-edge=right] span{right:calc(100% + 6px)}
 @media(max-height:580px),(max-width:939px),(pointer:coarse){

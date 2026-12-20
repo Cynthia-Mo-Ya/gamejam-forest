@@ -338,6 +338,29 @@ test('联机救援限制距离和载具，过期的救援无效，断线后能�
   assert.deepEqual([a.state.hp,a.state.defeat,a.state.x,a.state.y],[100,null,18,97]);
 });
 
+test('多人倒地时标出所有待救队友，交互仍选近处，已有人施救的目标不再标出', async t => {
+  const join=await roomFixture(t);
+  const far=await join({x:43,y:94}),near=await join({x:35,y:94});
+  const observer=await join({x:34,y:95}),helper=await join({x:34,y:93});
+  for(const victim of [far,near]){
+    victim.caught({x:victim.state.x+1,y:94});
+    for(let i=0;i<12;i++)victim.step(.1);
+    victim.net.tick(.06);
+  }
+  await waitFor(()=>[observer,helper].every(p=>[far,near].every(v=>
+    p.net.peers.get(v.playerId)?.target.defeat?.elapsed>1)));
+  observer.step(.05);
+  const s=observer.state;
+  assert.deepEqual(new Set(s.rescueTargets.map(t=>t.id)),new Set([near.playerId,far.playerId]));
+  assert.equal(s.rescueTarget.id,near.playerId);
+  assert.ok(s.rescueTarget.ready);
+  helper.step(.05,{trade:true});
+  await waitFor(()=>observer.net.peers.get(helper.playerId)?.target.rescue);
+  observer.step(.05);
+  assert.deepEqual(s.rescueTargets.map(t=>t.id),[far.playerId]);
+  assert.equal(s.rescueTarget.id,far.playerId);
+});
+
 test('两人同时救援时只保留一个动作，后加入的队友能看到倒地和救起', async t => {
   const join=await roomFixture(t);
   const victim=await join({x:35,y:94});

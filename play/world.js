@@ -582,6 +582,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       draw.triangles=renderer.info.render.triangles;
       renderer.info.autoReset=true;
     }
+    if(s.rescueTarget)remotePlayers.projectRescues(s.rescueTargets);
     for(const [i,b] of s.bears.entries()){
       b.heartScreen=null;
       if(!b.visible||!b.heartTime||preview)continue;
