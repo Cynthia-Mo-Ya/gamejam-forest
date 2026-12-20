@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Box3,Object3D,PerspectiveCamera,Scene,Vector3} from './vendor/three.module.min.js';
 import {river} from './weather.js';
-import {logger} from './logger.js';
+import {logger,poseImpact} from './logger.js';
+import {reactions} from './player-combat.js';
 import {wakeTiming} from './defeat.js';
 import {armLength,carryTarget,gripOffset} from './carry.js';
 import {strokes} from './harvest.js';
@@ -72,6 +73,42 @@ test('穿裤子扛木上岸仍能甩水，托木手保持接触',async()=>{
     assert.ok(root.getObjectByName('Denim_Level_'+jeans).visible);
     assert.ok(hip.distanceTo(point('Hips'))>.06);
     assert.ok(hand.distanceTo(point('RightGrip'))<.005);
+  }
+});
+
+test('队友轻推、击倒和顶飞都带动躯干和四肢，按同步时间采样且起身后不残留姿势',async()=>{
+  const {body,pose,root}=await fixture();
+  const yaw=Math.PI/2-root.rotation.y;
+  const point=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3()));
+  const joints=['Head','LeftFoot','RightFoot','LeftHand','RightHand'];
+  const frame=(reaction=null)=>{
+    root.rotation.set(0,Math.PI/2-yaw,0,'YXZ');
+    root.position.set(0,-.05,0);
+    poseImpact(root,reaction);
+    pose({yaw,thirdPerson:true,reaction},0);
+    return joints.map(point);
+  };
+  pose({yaw,thirdPerson:true},.2);
+  const rest=frame();
+  for(const kind of ['push','down','launch']){
+    const {duration,travel}=reactions[kind];
+    const sample=t=>frame({kind,yaw:yaw+Math.PI,left:duration-travel*t});
+    const peak=sample(.26);
+    for(const [i,p] of peak.entries()){
+      assert.ok(p.distanceTo(rest[i])>.035,kind+' '+joints[i]);
+    }
+    const catchStep=sample(.82);
+    for(const [i,p] of catchStep.entries()){
+      assert.ok(p.distanceTo(peak[i])>.04,kind+' '+joints[i]);
+    }
+    for(const [i,p] of sample(.26).entries())assert.ok(p.distanceTo(peak[i])<1e-5);
+    if(kind!=='push'){
+      for(const side of [-1,1]){
+        frame({kind,yaw:yaw+side*Math.PI/2,left:duration-travel});
+        assert.ok(Math.abs(new Box3().setFromObject(body,true).min.y)<.09);
+      }
+    }
+    for(const [i,p] of frame().entries())assert.ok(p.distanceTo(rest[i])<1e-5);
   }
 });
 

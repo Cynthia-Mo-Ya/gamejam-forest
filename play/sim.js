@@ -13,11 +13,11 @@ import {createHints} from './hints.js';
 import {cableStops,terminal} from './cable-plan.js';
 import {atRear,displayBeds,displayDistance} from './tailgate.js';
 import {board as skateboard,deckHeight,rides} from './fleet.js';
-import {findPassengerSeat,passengerExit,passengerStopped} from './passenger.js';
+import {findPassengerSeat,hasPassenger,passengerExit,passengerStopped} from './passenger.js';
 import {trickPicker} from './skate-tricks.js';
 import {collisionMap} from './collision.js';
 import {bearContact} from './bear-body.js';
-import {canBeHit,meleeReach,moveReaction,playerImpact,reactions} from './player-combat.js';
+import {canBeHit,meleeReach,moveReaction,playerImpact,ramSpeed,reactions} from './player-combat.js';
 import {cabinMirror,facingMirror} from './cabin-mirror.js';
 import {rooms,smooth,waterDepth,surface as groundAt} from './travel.js';
 import {stepWaterShake} from './water-shake.js';
@@ -520,14 +520,14 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     cue('impact',action==='melee'?3:6);
     return true;
   }
-  // Test incoming speed before the solid body stops the board or truck.
+  // Test incoming speed before the solid body stops the vehicle.
   function checkRams(speed){
-    if(!net?.peers?.size||speed<6||state.reaction){
+    if(!net?.peers?.size||speed<ramSpeed||state.reaction){
       ramming.clear();return;
     }
     for(const peer of net.peers.values()){
       if(ramming.has(peer.id)){
-        if(!near(state,peer.target,state.driving?6:1.5))ramming.delete(peer.id);
+        if(!near(state,peer.target,6))ramming.delete(peer.id);
       }else if(hitPlayer(peer,'ram'))ramming.add(peer.id);
     }
   }
@@ -1185,7 +1185,6 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     s.skateSpeed=loading?target:mag?Math.min(target,s.skateSpeed+skateboard.launch*dt):Math.max(0,s.skateSpeed-28*dt);
     const x=s.x,y=s.y;
     if(s.skateSpeed||s.air)walk(s,s.skateSpeed*dt,s.skateYaw);
-    checkRams(dt?s.skateSpeed:0);
     if(dt>0)s.skateSpeed=Math.min(s.skateSpeed,Math.hypot(s.x-x,s.y-y)/dt);
   }
   const step = (dt, controls = {}) => {
@@ -1274,7 +1273,8 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
       }
       cue("home");
       parkBoard();
-      if(state.truck&&!state.cargo.length)Object.assign(state.truck,layout.loanTruck?loanParking:cableParking);
+      if(state.truck&&!state.cargo.length&&!hasPassenger(net?.peers,state.playerId))
+        Object.assign(state.truck,layout.loanTruck?loanParking:cableParking);
       homeReset("回到木屋");return state;
     }
     // Use simulation time. Simply walking, looking or locking a tree does not
@@ -1343,6 +1343,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     const motionYaw=orbit(state,controls,forward,dt);
     if(aiming&&state.thirdPerson)face(state,state.yaw+state.viewYaw);
     state.pitch = clamp(state.pitch + (Number(controls.pitch) || 0), state.driving||state.passenger?-.75:-1.52, .75);
+    if(!state.driving)ramming.clear();
     if (state.passenger) {
       if(controls.board)board();
     } else if (state.driving) {
@@ -1422,15 +1423,13 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
       else if(state.dodge>0){
         const speed=state.carrying?9:14;
         walk(state,Math.min(dt,state.dodge)*speed,state.dodgeYaw);
-        checkRams(dt?speed:0);
       }
       else if(state.skating)skate(dt,forward,right,mag,motionYaw,boost);
       else if(mag||vz){
         const stride=(state.carrying?3.8:5)*(1+.6*boost);
         const speed=Math.min(1,mag)*stride*(1-.38*waterDepth(layout,state.x,state.y));
         walk(state,speed*dt,motionYaw);
-        checkRams(dt?speed:0);
-      }else ramming.clear();
+      }
       if(state.onBed){
         const floor=bedHeight(state.x,state.y);
         if(floor)state.air=floor;

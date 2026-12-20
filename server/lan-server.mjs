@@ -34,6 +34,11 @@ export async function startLanServer({
   createWorld = createRoomWorld,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
+  // Windows can bind 0.0.0.0 alongside a loopback lobby on the same port.
+  // Route both launchers through their normal port reuse checks in that case.
+  if (process.platform === 'win32' && host === '0.0.0.0' && port && await existingLobby({port, tls})) {
+    throw Object.assign(new Error(`端口 ${port} 已有豆豆谷服务`), { code: 'EADDRINUSE', port });
+  }
   const serve = staticFiles(rootDir,{clientDir,development,quiet});
   const rooms = new Map();
   const clients = new Set();
@@ -293,9 +298,8 @@ export async function startLanServer({
         const now = performance.now();
         const at = Number.isFinite(msg.at) ? Math.min(now, Math.max(now - 200, msg.at)) : now;
         client.sampleAt = Math.max(client.sampleAt, at);
-        // Movement and reading the map are allowed after boarding. A seat
-        // belongs to one vehicle and cannot follow its owner onto another.
-        if (client.rider && (!payload.driving || payload.truck?.ride !== client.lastState.truck.ride ||
+        // The seat stays with the parked vehicle when its owner steps out.
+        if (client.rider && (payload.truck?.ride !== client.lastState.truck.ride ||
             payload.hp === 0 || payload.rideHome || payload.defeat)) setPassenger(client.rider, null);
         if (client.driver && (payload.driving || payload.skating || payload.rideHome || payload.defeat ||
             payload.rescue || payload.hp === 0 || payload.carryingKind || payload.reaction)) setPassenger(client, null);

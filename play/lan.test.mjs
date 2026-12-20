@@ -568,11 +568,12 @@ test('房主空手击退，成员持斧只让队友短暂原地眩晕，双方�
   assert.deepEqual([a.state.hp, b.state.hp], [1, 2]);
 });
 
-test('踩板高速撞飞队友，落地和起身后保留血量，旁观者同步高度与姿势', async t => {
+test('开车高速撞飞队友，落地和起身后保留血量，旁观者同步高度与姿势', async t => {
   const join = await roomFixture(t);
-  const a = await join({ x: 34, y: 96, yaw: 0, skating: true, skateSpeed: 9 });
+  const truck = { ride: 5, x: 32.2, y: 96, yaw: 0, speed: 12, tailgate: 0 };
+  const a = await join({ x: truck.x, y: truck.y, yaw: 0, driving: true, truck });
   const b = await join({ x: 35.3, y: 96, yaw: 0, hp: 1 });
-  const c = await join({ x: 32, y: 96 });
+  const c = await join({ x: 32, y: 92 });
   await waitFor(() => a.net.peers.get(b.playerId)?.target.x === 35.3);
   a.step(.05, { forward: 1, run: true });
   await waitFor(() => b.state.reaction);

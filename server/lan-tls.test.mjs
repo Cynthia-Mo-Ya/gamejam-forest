@@ -68,6 +68,21 @@ test('HTTPS 开发服提供修改器，普通服关闭修改器，启动时不�
   }
 });
 
+test('Windows 全网卡监听前通过 HTTPS 识别同端口的回环大厅', {skip}, async t => {
+  const tls = localCertificate([],await workspace(t));
+  const srv = await startLanServer({...options,tls});
+  t.after(() => srv.close());
+  const platform = Object.getOwnPropertyDescriptor(process,'platform');
+  try {
+    Object.defineProperty(process,'platform',{value:'win32'});
+    await assert.rejects(startLanServer({port:srv.port,tls,quiet:true}), {
+      code:'EADDRINUSE',message:/已有豆豆谷服务/
+    });
+  } finally {
+    Object.defineProperty(process,'platform',platform);
+  }
+});
+
 test('原始模块与增量开发服不能误复用对方的端口', {skip}, async t => {
   const tls = localCertificate([],await workspace(t));
   for (const incremental of [true,false]) {
