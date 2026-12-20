@@ -1,4 +1,4 @@
-// The room server validates the same preset indices as the game without loading Three.js.
+// Shared by the scene editor and the in-game day cycle.
 export const daylight = {
   sunColor: '#ffe3b7',
   sunIntensity: 3.7,
@@ -94,7 +94,3 @@ export const presets = [
     },
   },
 ];
-
-export function isRoomLighting(value) {
-  return value === 'base' || (Number.isInteger(value) && value >= 0 && value < presets.length);
-}

@@ -159,29 +159,35 @@ async function roomFixture(t, bears = [], serverWorld = true) {
   };
 }
 
-test('房间光照由房主切换，晚加入和房主交接都保留当前天气', async t => {
+test('新房间从白天起点开始，晚加入、移交和暂停都不断档', async t => {
   const join = await roomFixture(t);
-  const {net:host} = await join();
-  const {net:guest} = await join();
-  assert.equal(guest.getInfo().lighting, 'base');
-  assert.equal(guest.setLighting(1), false);
-  assert.equal(host.setLighting(-1), false);
-  assert.equal(host.setLighting(3), true);
-  await waitFor(() => [host,guest].every(n => n.getInfo().lighting === 3));
-  const {net:late} = await join();
-  assert.equal(late.getInfo().lighting, 3);
-  host.disconnect();
-  await waitFor(() => guest.isHost);
-  assert.equal(guest.getInfo().lighting, 3);
-  assert.equal(host.setLighting(1), false);
-  assert.equal(late.setLighting(1), false);
-  for (const preset of [0, 1, 2, 'base']) {
-    assert.equal(guest.setLighting(preset), true);
-    await waitFor(() => [guest,late].every(n => n.getInfo().lighting === preset));
-  }
+  const beforeCreate = performance.now();
+  const host = await join();
+  assert.ok(host.state.dayTime >= 0 && host.state.dayTime <= (performance.now() - beforeCreate) / 1000);
+  const guest = await join();
+  assert.equal(host.net.setLighting, undefined);
+  assert.equal(guest.net.setLighting, undefined);
+  const start = guest.state.dayTime;
+  await waitFor(() => {
+    guest.net.tick(0, true);
+    return guest.state.dayTime > start + .05;
+  });
+  const late = await join();
+  assert.ok(late.state.dayTime > start + .04);
+  host.net.tick(0);
+  guest.net.tick(0);
+  assert.ok(Math.abs(host.state.dayTime - guest.state.dayTime) < .1);
+  assert.ok(Math.abs(host.state.dayTime - late.state.dayTime) < .1);
+  const beforeMigration = guest.state.dayTime;
+  host.net.disconnect();
+  await waitFor(() => guest.net.isHost);
+  guest.net.tick(0);
+  late.net.tick(0);
+  assert.ok(guest.state.dayTime > beforeMigration);
+  assert.ok(Math.abs(guest.state.dayTime - late.state.dayTime) < .1);
 });
 
-test('服务器拒绝非房主直接改光照和房主发送的非法预设', async t => {
+test('服务器忽略旧的房主天气指令', async t => {
   const srv = await startLanServer({port:0, host:'127.0.0.1', quiet:true});
   const sockets = [];
   t.after(async () => { for (const socket of sockets) socket.close(); await srv.close(); });
@@ -198,7 +204,7 @@ test('服务器拒绝非房主直接改光照和房主发送的非法预设', as
   const host = await connect('create');
   const guest = await connect('join');
   guest.send({type:'lighting_change', lighting:2, isHost:true});
-  for (const lighting of [-1, 99, null, '1', 1.5]) host.send({type:'lighting_change', lighting});
+  for (const lighting of [3, 'base', 0]) host.send({type:'lighting_change', lighting});
   // Wait for both sockets to process their preceding messages, without a fixed delay.
   for (const {send,messages} of [host,guest]) {
     send({type:'clock',sent:1});
@@ -206,7 +212,11 @@ test('服务器拒绝非房主直接改光照和房主发送的非法预设', as
     assert.ok(!messages.some(m => m.type === 'lighting_change'));
   }
   const late = await connect('join');
-  assert.equal(late.messages[0].lighting, 'base');
+  assert.ok(Number.isFinite(late.messages[0].dayOrigin));
+  for (const {messages} of [host, guest, late]) {
+    assert.equal(messages[0].dayOrigin, host.messages[0].dayOrigin);
+    assert.ok(!('lighting' in messages[0]));
+  }
 });
 
 test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢复操作', async t => {

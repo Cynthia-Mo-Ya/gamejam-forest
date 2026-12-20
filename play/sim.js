@@ -51,6 +51,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   });
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
   const state = {
+    dayTime:0,
     rideHome:null, ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
     x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: maxHp, defeat:null,
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
@@ -202,8 +203,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const houses=rooms(layout);
   const roads=freight(layout);
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
-  const {obstacles,walk,drive,separatePlayers,supportHeight,bedHeight,canDrive,canStand,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
-  const physics=logPhysics(layout,state,obstacles,cue,PhysicsWorld,onLogHit);
+  const {obstacles,walk,drive,separatePlayers,supportHeight,bedHeight,canDrive,canStand,clearForLog,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
+  const physics=logPhysics(layout,state,obstacles,cue,PhysicsWorld,onLogHit,clearForLog);
   const table=createTable(layout,state,physics,say,cue,random);
   const displays=Object.values(state.displayBeds);
   const nearDisplay=()=>displays.find(t=>t.id===3?displayDistance(state,t)<1.4:atRear(state,t,t.id));
@@ -853,14 +854,13 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     cue("sale");state.alerted=false;state.noise=0;state.chopNoiseActive=false;noiseLimit=null;state.lastShop="";
     state.coins+=paid;state.trips=(state.trips||0)+1;
     state.tutorial=false;
-    if(truckHere)state.cargo=state.cargo.filter(log=>!logs.includes(log));
+    for(const log of logs)physics.removeLog(log);
     // Only timber counts toward the challenge, even when a log has won a multiplier.
     const value=logs.reduce((sum,log)=>sum+log.basePrice,0);
     const record=value>state.bestOrder;
     const achieved=state.bestOrder<state.orderGoal&&value>=state.orderGoal;
     state.bestOrder=Math.max(state.bestOrder,value);
     state.lastOrder={count:logs.length,paid,value,record,achieved};
-    state.carrying = null;
     state.braced=false;state.crossed="";state.ramLost=false;
     net?.onSell?.(logs,paid,value);
     let note=record?" · 单趟新纪录！":"";
@@ -1106,7 +1106,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       if(s.noise>=yellowLine)return "黄区可能惊熊，停手降噪";
       if(s.prediction.level>=yellowLine&&s.noise>0)return "下一击可能惊熊";
       const action=isSaw(s.axe)?"按住左键 锯切":"左键 "+equipped(s).action;
-      return (s.lockedTree===tree.index?"已锁定"+tree.wood.name+" · ":"")+action+" · 还需 "+s.prediction.remaining+" 次";
+      return (s.lockedTree===tree.index?"已锁定"+tree.wood.name+" · ":"")+action;
     }
     if(s.skating)return "W 滑行 · Shift 加速 · 空格 随机花式 · F 下板";
     if(s.boardAction)return "F 上车";
@@ -1233,6 +1233,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.openMirror=false;
     state.throwAim=null;
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, .12);
+    if(!net)state.dayTime+=dt;
     state.throwTime=Math.max(0,state.throwTime-dt);
     if(state.defeat){
       stepDefeat(state,dt,physics,cue,homeReset);

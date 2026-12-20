@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
 import {openGame,enterGame,skipOpening,withGame} from './browser-game.mjs';
 import {maxHp} from '../play/health.js';
+import {dayPhases, phaseSeconds, fadeSeconds} from '../play/day-cycle.js';
 import {Body} from '../play/vendor/cannon-es.min.js';
 
 const file=pathToFileURL('.work/dist/TimberValley.html').href;
@@ -28,6 +29,8 @@ async function backend(page,renderer,physics){
 async function checkDisplay(page){
   const panel=page.locator('#guide-display');
   await panel.waitFor();
+  assert.equal(await page.locator('.rg-settings select,.rg-lighting-note').count(),0);
+  assert.doesNotMatch(await page.locator('.rg-settings').innerText(),/光照|晴空|天气|仅房主/);
   assert.ok(await panel.evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1),
     'Display preferences overflow at '+JSON.stringify(page.viewportSize()));
 }
@@ -87,10 +90,19 @@ async function desktop(browser,base,mode){
   await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2',physics==='cannon'?'Cannon':'Rapier');
   await enterGame(page);
   await page.waitForFunction(()=>testRun.state.atMirror);
+  await page.locator('.rg-guide:visible').waitFor();
+  assert.equal(await page.locator('.rg-guide strong').textContent(),'走出木屋');
+  assert.match(await page.locator('.rg-hint:visible').innerText(),/换装/);
   await page.keyboard.down('s');
   await page.waitForFunction(()=>testRun.state.y>93);
   await page.keyboard.up('s');
+  await page.keyboard.press('e');
+  await page.locator('.rg-toast.show').waitFor();
   await shot(game,mode+'-guide');
+  const guide=await page.locator('.rg-guide').boundingBox();
+  const toast=await page.locator('.rg-toast').boundingBox();
+  assert.match(await page.locator('.rg-toast').textContent(),/在收木场圆台交货/);
+  assert.ok(toast.y>=guide.y+guide.height&&toast.y+toast.height<page.viewportSize().height/2);
   await page.keyboard.press('m');
   await page.waitForFunction(()=>testRun.state.mapOpen);
   await frames(page,64);
@@ -99,8 +111,10 @@ async function desktop(browser,base,mode){
   await page.waitForFunction(()=>!testRun.state.mapOpen);
   await page.keyboard.press('h');
   await page.locator('#tab-display').click();
+  const pausedAt=await page.evaluate(()=>testRun.state.dayTime);
   await shot(game,mode+'-display');
   await checkDisplay(page);
+  assert.equal(await page.evaluate(()=>testRun.state.dayTime),pausedAt);
   await page.locator('[name=quality][value=low]').check();
   await page.keyboard.press('h');
   await frames(page);
@@ -148,13 +162,17 @@ async function desktop(browser,base,mode){
   await frames(page,30);
   await shot(game,mode+'-den');
   await page.evaluate(()=>Object.assign(testRun.state,{x:36,y:96,yaw:0,pitch:0,viewYaw:0}));
+  // Sample all three presets and each transition, including night back to day.
+  for(const [i,label] of ['afternoon','sunset','night'].entries()){
+    await page.evaluate(time=>{testRun.state.dayTime=time},i*phaseSeconds);
+    await shot(game,mode+'-'+label);
+    await page.evaluate(time=>{testRun.state.dayTime=time},(i+1)*phaseSeconds-fadeSeconds/2);
+    await shot(game,mode+'-'+label+'-transition');
+  }
+  const cycle=dayPhases.length*phaseSeconds;
+  await page.evaluate(time=>{testRun.state.dayTime=time},cycle-.1);
+  await page.waitForFunction(end=>testRun.state.dayTime>=end,cycle);
   await page.keyboard.press('h');
-  const light=page.locator('.rg-settings select');
-  await light.selectOption({label:'月夜'});
-  await page.keyboard.press('h');
-  await shot(game,mode+'-night');
-  await page.keyboard.press('h');
-  await light.selectOption({label:'晴空'});
   await page.locator('.rg-photo').click();
   await page.locator('.rg-hud.is-photo').waitFor();
   await frames(page);
@@ -202,13 +220,20 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   const guest=await join(guestPhysics,'小木');
   const a=host.page,b=guest.page;
   for(const page of [a,b])await page.waitForFunction(()=>testRun.state.remotePeers?.size===1);
-  const lighting='.rg-settings select';
-  assert.ok(await a.locator(lighting).isEnabled());
-  assert.ok(await b.locator(lighting).isDisabled());
+  for(const page of [a,b]){
+    const mark=await page.locator('.rg-coin-count path').first().getAttribute('d');
+    assert.ok(mark);
+    assert.equal(await page.locator('.rg-lan-total b .rg-coin-sign path').getAttribute('d'),mark);
+  }
+  const readTime=page=>page.evaluate(()=>testRun.state.dayTime);
+  for(const page of [a,b])assert.equal(await page.locator('.rg-settings select').count(),0);
   await a.keyboard.press('h');
   await a.locator('#tab-display').click();
-  await a.locator(lighting).selectOption('3');
-  await b.waitForFunction(selector=>document.querySelector(selector).value==='3',lighting);
+  await checkDisplay(a);
+  const before=await readTime(a);
+  await b.waitForFunction(t=>testRun.state.dayTime>t+.3,before);
+  const [hostTime,guestTime]=await Promise.all([readTime(a),readTime(b)]);
+  assert.ok(hostTime>before && Math.abs(hostTime-guestTime)<.25,JSON.stringify({before,hostTime,guestTime}));
   await a.keyboard.press('h');
   await a.evaluate(()=>Object.assign(testRun.state,{x:35,y:94,hp:2}));
   await b.evaluate(()=>Object.assign(testRun.state,{x:44,y:91,yaw:Math.PI,viewYaw:0,pitch:-.09,thirdPerson:true,axe:2}));
@@ -257,10 +282,9 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await host.clean();
   await a.close();
   await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-badge .rg-lan-star:not([hidden])'));
-  assert.ok(await b.locator(lighting).isEnabled());
-  assert.equal(await b.locator(lighting).inputValue(),'3');
+  assert.ok(await readTime(b)>guestTime);
   await frames(b,60);
-  // Lighting follows the host. The server still simulates loose logs,
+  // The server still simulates loose logs,
   // so the new host must keep the same kinematic replica on the ground.
   const after=await b.evaluate(()=>{
     const {state,physics}=testRun,log=state.drops[0];
@@ -280,13 +304,20 @@ async function lan(browser,base,hostPhysics,guestPhysics){
 
 async function offline(browser,gpu){
   const query=gpu?'#full-progress':'?renderer=webgl&physics=cannon#new-game';
-  const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{window.DecompressionStream=undefined}});
+  const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{
+    window.DecompressionStream=undefined;
+    localStorage.setItem('doudou:first-trip:v1','seen');
+  }});
   const page=game.page;
   await backend(page,gpu?'WebGPU':'WebGL 2',gpu?'Rapier':'Cannon');
   assert.equal(await page.locator('.rg-lan').count(),0);
   assert.match(await page.title(),gpu?/100%/:/重新玩/);
   await enterGame(page);
   await page.waitForSelector('.rg-performance:visible');
+  assert.equal(await page.locator('.rg-guide').isVisible(),!gpu);
+  const balance=gpu?'9999':'0';
+  assert.equal(await page.locator('.rg-coin').getAttribute('aria-label'),balance+' 豆豆币');
+  assert.equal(await page.locator('.rg-coin-count path').count(),balance.length+1);
   await shot(game,gpu?'offline-gpu':'offline-cpu');
   assert.equal(await page.evaluate(()=>'testRun' in window),false);
   await page.close();
@@ -371,6 +402,16 @@ async function mobile(browser,base){
   await page.waitForFunction(()=>!testRun.state.mapOpen);
   await frames(page,50);
   await shot(game,'touch');
+  const viewport=page.viewportSize();
+  await page.setViewportSize({width:480,height:270});
+  await page.evaluate(()=>testRun.state.coins=36954);
+  await page.locator('.rg-coin[data-amount="36954"]').waitFor();
+  const coin=await page.locator('.rg-coin').boundingBox();
+  const guide=await page.locator('.rg-guide:visible').boundingBox();
+  assert.ok(coin.x+coin.width<guide.x,'Currency overlaps the first-trip guide');
+  assert.equal(await page.locator('.rg-coin-count path').count(),6);
+  await page.evaluate(()=>testRun.state.coins=0);
+  await page.setViewportSize(viewport);
   await page.locator('.rg-quick-toggle').tap();
   await page.locator('#tab-display').tap();
   await shot(game,'touch-menu');

@@ -57,16 +57,13 @@
   .rg-welcome .rg-welcome-start{font-size:19px;min-height:46px}
   .rg-welcome-skip{font-size:14px}
 }
+.rg-hud{--guide-space:122px}
 .rg-guide{
-  position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);
+  position:absolute;left:50%;top:8px;transform:translateX(-50%);
   display:flex;align-items:center;gap:16px;min-width:306px;padding:13px 24px 14px 17px;
   background:var(--ink-paper) center/100% 100% no-repeat;color:#26372a;
   text-shadow:none;filter:drop-shadow(0 3px 1px #5034168a) drop-shadow(0 4px 8px #21160840);
   pointer-events:none;z-index:1;
-}
-/* Keep both corners anchored when the guide needs a second row. */
-@media(max-width:725px){
-  .rg-guide{top:calc(env(safe-area-inset-top,0px) + 55px)}
 }
 .rg-badge{width:58px;filter:drop-shadow(0 2px 0 #593a2224)}
 .rg-step{flex:1}
@@ -90,6 +87,7 @@
 .rg-bearing[data-edge=left] span{left:calc(100% + 6px)}
 .rg-bearing[data-edge=right] span{right:calc(100% + 6px)}
 @media(max-height:580px),(max-width:939px),(pointer:coarse){
+  .rg-hud{--guide-space:92px}
   .rg-guide{gap:10px;min-width:235px;padding:8px 16px 9px 11px}
   .rg-badge{width:44px}
   .rg-step strong{font-size:18px;line-height:1.36}
@@ -100,8 +98,16 @@
   .rg-bearing span{font-size:11px}
   .rg-bearing[data-edge=top]:not([hidden])~.rg-center .rg-toast{top:max(126px,24%)}
 }
-/* The tutorial replaces the bottom hint. Use its vacant space for feedback. */
-.rg-guide:not([hidden])~.rg-center .rg-toast{top:auto;bottom:9%}
+/* The guide is inside the safe area. Feedback is fixed to the viewport. */
+.rg-guide:not([hidden])~.rg-center .rg-toast:not(.is-hit-note){
+  top:calc(env(safe-area-inset-top,0px) + var(--guide-space))
+}
+/* Fit the first row between the coin and the wider health meter. */
+@media(max-width:599px){
+  .rg-guide{left:calc(50% - 36px);min-width:0;width:max-content}
+  .rg-badge{display:none}
+  .rg-center .rg-toast:not(.is-hit-note){max-width:70vw}
+}
 
 /* Each settled log has a value tied to its own projected position. */
 .rg-wagers{position:fixed;inset:0;overflow:hidden;pointer-events:none}

@@ -3,7 +3,6 @@ import {sameLog,packLog,packBear,validThrow,withinThrowReach,maxLogBatch} from '
 import {onRug} from './casino.js';
 import {addMark} from './harvest.js';
 import {peerBody} from './collision.js';
-import {isRoomLighting} from './lighting-presets.js';
 import {maxHp,takeBearHit} from './health.js';
 import {hasTimber} from './delivery.js';
 import {actionKey,createRoomClock,queuePose,renderPeer} from './player-sync.js';
@@ -39,7 +38,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   let hostId = null;
   let isHost = false, serverWorld = false;
   const ownsWorld = () => isHost && !serverWorld;
-  let lighting = 'base';
+  let dayOrigin = 0;
   let myName = '';
   let myColor = 0xffde34;
   let logSeq = 1;
@@ -70,7 +69,10 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       if (log === s.carrying) { attached.delete(log); continue; }
       const load = attachment(log);
       if (load !== 'cargo' && !s.drops.includes(log)) {
-        send({type:'log_lost',logId:log.netId});
+        // Keep live bodies indexed so the next world update reuses them.
+        // Only the actual roulette settlement can consume a missing log.
+        if (!physics.getLogBody(log)) logsById.delete(log.netId);
+        send({type:log.wagerLost?'log_wager_lost':'log_recover',logId:log.netId});
         attached.delete(log);
         continue;
       }
@@ -172,7 +174,6 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       room: roomCode,
       hostId,
       isHost,
-      lighting,
       name: myName,
       color: myColor,
       coins: s.coins,
@@ -505,7 +506,9 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         fullIn = 0;
         const now = performance.now();
         clock = createRoomClock(msg.serverTime, now);
-        probeClock(now);
+        // Opening the face studio blocks the main thread. Start probing on the
+        // first game tick so loading time isn't mistaken for network latency.
+        nextProbe = now;
         connected = true;
         suspended = false;
         stateTimer = worldTimer = speed = 0;
@@ -513,7 +516,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         roomCode = msg.room;
         hostId = msg.hostId;
         isHost = !!msg.isHost;
-        lighting = isRoomLighting(msg.lighting) ? msg.lighting : 'base';
+        dayOrigin = Number.isFinite(msg.dayOrigin) ? msg.dayOrigin : 0;
+        s.dayTime = (clock.now(now) - dayOrigin) / 1000;
         serverWorld = msg.serverWorld === true;
         logBatch = serverWorld && msg.logBatch === true;
         refreshIn = 0;
@@ -566,12 +570,6 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
           }
         }
         if (p) sim.say(`${p.name} 离开了林场`, 2.2);
-        emitChange();
-        break;
-      }
-      case 'lighting_change': {
-        if (!isRoomLighting(msg.lighting) || lighting === msg.lighting) return;
-        lighting = msg.lighting;
         emitChange();
         break;
       }
@@ -790,6 +788,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         if (ownsWorld()) releaseRemoteLog(msg);
         break;
       }
+      case 'log_wager_lost':
       case 'log_sold': {
         for (const id of msg.logIds || []) {
           const log = logsById.get(id);
@@ -1115,6 +1114,9 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     const now = performance.now();
     if (now >= nextProbe) probeClock(now);
     const roomTime = clock.now(now);
+    // This continues while the local simulation is paused, so opening a menu
+    // never makes a player fall behind the room's day/night cycle.
+    s.dayTime = (roomTime - dayOrigin) / 1000;
     for (const peer of peers.values()) {
       if (peer.frames.length) peer.current = renderPeer(peer, s, roomTime, dt);
     }
@@ -1158,11 +1160,6 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     traffic,
     peers,
     getInfo,
-    setLighting(value) {
-      if (!connected || !isHost || !isRoomLighting(value)) return false;
-      send({ type: 'lighting_change', lighting: value });
-      return true;
-    },
     get connected() { return connected; },
     get isHost() { return isHost; },
   };

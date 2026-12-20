@@ -10,7 +10,8 @@ import {createRoomWorld} from '../server/room-world.mjs';
 // Drive the production serializer without waiting for wall-clock refreshes.
 async function client(t,logBatch){
   const original=globalThis.WebSocket,messages=[];
-  let hooks,receive,now=performance.now();
+  // An integer origin keeps 40 steps of 50 ms exactly on the release boundary.
+  let hooks,receive,now=1000;
   t.mock.method(performance,'now',()=>now);
   globalThis.WebSocket=class extends EventTarget{
     static OPEN=1;
@@ -71,7 +72,7 @@ test('满载只发变化，微小位移累积，翻滚、外露和两秒补发�
   assert.equal(tick()[0].logs.length,21);
 });
 
-test('地毯倍率立即同步且不被迟到的快照覆盖，卸车、丢失、拾回、交货结束托管',async t=>{
+test('地毯倍率立即同步且不被迟到的快照覆盖，卸车、押错、拾回、交货结束托管',async t=>{
   const {s,add,tick,hooks,receive,messages}=await client(t,true);
   const log=add(),rug=add(layout.nodes.Z.x+rugDepth,layout.nodes.Z.y+rugU,false);
   messages.length=0;
@@ -87,14 +88,32 @@ test('地毯倍率立即同步且不被迟到的快照覆盖，卸车、丢失�
   assert.equal(release.type,'log_drop');
   assert.equal(release.local,false);
   assert.equal(release.logId,log.netId);
+  rug.wagerLost=true;
   s.drops.splice(s.drops.indexOf(rug),1);
   hooks.onStakesSettled();
-  assert.deepEqual(messages.shift(),{type:'log_lost',logId:rug.netId});
+  assert.deepEqual(messages.shift(),{type:'log_wager_lost',logId:rug.netId});
   const picked=add(),sold=add();
   hooks.onLogPick(picked);
   hooks.onSell([sold],10,10);
   assert.deepEqual(messages.splice(0).map(m=>m.type),['log_drop','log_drop','log_pick','coins_add']);
   assert.deepEqual(tick(80),[]);
+});
+
+test('批量同步中丢失的本地原木请求找回，收到同一编号后只恢复一次',async t=>{
+  const {s,add,tick,messages,receive}=await client(t,true);
+  const log=add(),other=add();
+  messages.length=0;
+  tick();
+  s.cargo.splice(s.cargo.indexOf(log),1);
+  other.x+=.1;
+  const [recovery,batch]=tick();
+  assert.deepEqual(recovery,{type:'log_recover',logId:log.netId});
+  assert.deepEqual(batch.logs.map(l=>l.logId),[other.netId]);
+  const update={type:'world_delta',logs:[{...log,carrierId:null}]};
+  receive(update);
+  receive(update);
+  assert.deepEqual(s.drops.map(l=>l.netId),[log.netId]);
+  assert.deepEqual(tick(),[]);
 });
 
 test('大批货物按上限拆分，不漏发尾项',async t=>{
@@ -168,16 +187,18 @@ function room(t,count=1){
 
 test('同房两车独立，批量包不能取得归属，晚加入、卸货、断线与旧客户端兼容',t=>{
   const {players:[a,b],world,poses:[u,v],snapshot,drop,batch}=room(t,2);
+  Object.assign(a.lastState,{x:u.x-1,y:u.y});
+  Object.assign(b.lastState,{x:v.x-1,y:v.y});
   batch(a,u);
   assert.equal(snapshot().logs[0].carrierId,a.id);
   drop(a,u);
   b.logBatch=false;
   drop(b,v);
   batch(b,{...v,x:777});
-  batch(a,null,{...v,x:777},{...u,x:54,multiplier:2},{...u,rotation:[0,0,0,0]},
-    {...u,x:777,throwSpec:{}},{...u,height:999});
+  batch(a,null,{...v,x:777},{...u,x:79,multiplier:2},{...u,rotation:[0,0,0,0]},
+    {...u,x:78,throwSpec:{}},{...u,height:23},{...u,x:54});
   batch(a,...Array(maxLogBatch+1).fill(u));
-  assert.deepEqual(snapshot().logs.map(l=>[l.x,l.multiplier]),[[54,2],[90,1]]);
+  assert.deepEqual(snapshot().logs.map(l=>[l.x,l.multiplier]),[[79,2],[90,1]]);
   batch(a,u);
   assert.equal(snapshot().logs[0].multiplier,2);
   world.handle(a,{...u,type:'log_drop',local:false});
@@ -185,6 +206,22 @@ test('同房两车独立，批量包不能取得归属，晚加入、卸货、�
   batch(a,{...u,x:777});
   assert.deepEqual(snapshot().logs.map(l=>[l.x,l.carrierId]),[[80,null],[90,null]]);
   assert.equal(world.sell(a,[u.logId,v.logId]).delta,0);
+});
+
+test('旧版丢失消息恢复原木，非法装载不能把刚拾起的原木留在地下',t=>{
+  const {players:[a,b],world,poses:[u,v],events,snapshot,drop,batch}=room(t,2);
+  a.logBatch=false;
+  Object.assign(a.lastState,{x:u.x,y:u.y});
+  Object.assign(b.lastState,{x:v.x,y:v.y});
+  drop(a,u);
+  world.handle(a,{type:'log_lost',logId:u.logId});
+  drop(b,{...v,load:'invalid'});
+  assert.equal(events.at(-1).type,'log_denied');
+  batch(b,{...v,x:v.x+1});
+  const {logs}=snapshot();
+  assert.deepEqual(logs.map(l=>[l.netId,l.x,l.carrierId]),[[u.logId,u.x,null],[v.logId,v.x,null]]);
+  assert.ok(logs.every(l=>l.height>0));
+  assert.equal(world.sell(a,[u.logId]).delta,0);
 });
 
 test('两车同时上报载货时，只追有真实车货的司机，跳过地毯、车旁和远处的原木',t=>{
@@ -200,7 +237,9 @@ test('两车同时上报载货时，只追有真实车货的司机，跳过地�
   drop(b,{...v,load:'near'});
   advance(2);
   assert.deepEqual(targets(),[]);
-  batch(a,{...u,x:140});
+  // Within the accepted update range of the truck, but outside its bed.
+  batch(a,{...u,x:99});
+  assert.equal(snapshot().logs[0].x,99);
   batch(b,v);
   advance(2);
   assert.deepEqual(targets(),[b.id]);

@@ -392,6 +392,9 @@ export function collisionMap(layout,standing,state){
       if(driver&&(s.label==='Road_Reflector'||s.label==='Road_Flag'))continue;
       if(s.stand&&s.stand===query?.inside)continue;
       if(query?.overStumps&&s.tree?.cut)continue;
+      // A log can rest on a table, rock or showroom deck. Only test the
+      // ground footprint when looking for a new, empty recovery spot.
+      if(query?.logHeight!=null&&(s.stand||topAt(s,x,y)<=query.logHeight))continue;
       // Keep the rounded contacts for wading around submerged boulders.
       // Vehicles, bears, access checks and tools still use solid contours.
       if(player&&!query&&s.label==='rock')continue;
@@ -482,6 +485,11 @@ export function collisionMap(layout,standing,state){
   }
   function canStand(x,y,radius=foot){
     return x>=1&&x<=width-1&&y>=1&&y<=height-1&&clearsRock(x,y)&&!contact(x,y,radius,false,true);
+  }
+  // Static scenery only. A passing bear or a player jumping nearby must
+  // never cause a resting log to move.
+  function clearForLog(x,y,radius,logHeight){
+    return !contact(x,y,radius,false,false,logHeight==null?null:{logHeight});
   }
   // Trace a narrow tool path to the selected spot on the bark. The target's
   // own walking collider includes its flared base and must not shield it.
@@ -712,5 +720,5 @@ export function collisionMap(layout,standing,state){
     return true;
   }
   const obstacles=(x,y)=>cells.get(floor(x/4)+floor(y/4)*128)??[];
-  return {obstacles,walk,drive,separatePlayers,rockHeight:terrainHeight,supportHeight,bedHeight,canStand,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
+  return {obstacles,walk,drive,separatePlayers,rockHeight:terrainHeight,supportHeight,bedHeight,canStand,clearForLog,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }
