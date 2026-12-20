@@ -198,6 +198,6 @@ export function bindCover({resume,begin,lanUi,save,sound}){
     sound.dispose();
   }
   return {buttons,planks,advance,hits,dispose,suspend,
-    attach(loop){frames=loop},reveal(){frames.start()},
+    attach(loop){frames=loop},reveal(){frames?.start()},
     get selected(){return selected},get moving(){return moving}};
 }

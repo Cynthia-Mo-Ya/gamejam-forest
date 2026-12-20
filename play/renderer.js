@@ -1,5 +1,36 @@
 import {WebGLRenderer} from './vendor/three.module.min.js';
 
+// Three's WebGPURenderer treats both native device loss and loss of its
+// WebGL fallback as terminal. Only WebGLRenderer rebuilds a restored context.
+export function watchRenderer(renderer,{failed,interrupted,restored}){
+  const state={renderer,failed:false,restoring:null};
+  if(renderer.isWebGPURenderer){
+    const report=renderer.onDeviceLost;
+    renderer.onDeviceLost=info=>{
+      if(state.failed)return;
+      state.failed=true;
+      report.call(renderer,info);
+      failed();
+    };
+  }else{
+    const canvas=renderer.domElement;
+    let resume;
+    canvas.addEventListener('webglcontextlost',event=>{
+      event.preventDefault();
+      if(state.restoring)return;
+      state.restoring=new Promise(resolve=>{resume=resolve});
+      interrupted();
+    });
+    canvas.addEventListener('webglcontextrestored',()=>{
+      if(!state.restoring)return;
+      state.restoring=null;
+      resume();
+      restored();
+    });
+  }
+  return state;
+}
+
 // Resolve the backend before creating HUD listeners or any materials. When
 // device creation fails the old canvas may already own a GPU context.
 export async function initRenderer(canvas,mode){

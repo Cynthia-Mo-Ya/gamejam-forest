@@ -108,6 +108,23 @@ function buttonsAndCanvas(t){
   return {buttons,back,lines};
 }
 
+test('加载纸揭开前设备丢失，已停用的封面不会重新开始绘制',async t=>{
+  const {motion,pending,step}=browser(t);
+  motion.matches=true;
+  buttonsAndCanvas(t);
+  const cover=bindCover({sound:{play:noop,dispose:noop}});
+  let released=0;
+  cover.attach(coverFrames(motion,()=>assert.fail(),noop,()=>released++));
+  const trip=finishLoadingTrip(cover);
+  cover.suspend();
+  await trip;
+  emit(window,'resize');
+  step();
+  assert.equal(pending.size,0);
+  assert.equal(released,1);
+  cover.dispose();
+});
+
 test('封面只预热一次，存档、联机与横屏缩放均可唤醒，交接回收私有资源并保留林木和角色',async t=>{
   const data=await readFile(new URL('../assets/characters/doudou.glb',import.meta.url));
   const player=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');

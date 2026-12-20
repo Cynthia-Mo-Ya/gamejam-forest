@@ -1,5 +1,5 @@
 import {engineOptions,engineControls,initPhysics} from './engines.js';
-import {initRenderer} from './renderer.js';
+import {initRenderer,watchRenderer} from './renderer.js';
 import {gameClock,tickSeconds} from './game-clock.js';
 import {frameQueue} from './frame-queue.js';
 import {loadAssets} from './assets.js';
@@ -34,10 +34,35 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
   else if(newGame)document.title='豆豆谷 · 每次重新玩';
   const paper=document.querySelector('.rg-map-paper');
   const options=engineOptions(params);
-  const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art,renderer,PhysicsWorld]=await Promise.all([
+  // The device can be ready before the assets. Install its loss handler
+  // immediately, including while the scene is being built between tasks.
+  let cover,initialized=false;
+  const watch=renderer=>watchRenderer(renderer,{
+    failed(){
+      warn('图形设备已断开，请重新打开豆豆谷。');
+      if(initialized)audio.pause(true);
+      cover?.suspend();
+    },
+    interrupted(){
+      if(initialized)audio.pause(true);
+      if(warning.hidden)warn('画面恢复中，请稍候。',false);
+    },
+    restored(){
+      if(!retry.hidden)return;
+      warning.hidden=true;
+      if(!initialized)return;
+      resetClock();
+      audio.pause(paused);
+      window.dispatchEvent(new Event('resize'));
+    }
+  });
+  const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art,graphics,PhysicsWorld]=await Promise.all([
     loadAssets(),loadFaceArt(faceAssets),
-    initRenderer(document.querySelector('#view'),options.renderer),initPhysics(options.physics),paper.decode()
+    initRenderer(document.querySelector('#view'),options.renderer).then(watch),initPhysics(options.physics),paper.decode()
   ]);
+  if(graphics.restoring)await graphics.restoring;
+  if(graphics.failed)return;
+  const {renderer}=graphics;
   const canvas=renderer.domElement;
   canvas.dataset.physics=PhysicsWorld?'Rapier':'Cannon';
   layout.paperArt=paper;
@@ -60,6 +85,8 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
   },audio.peerTreeHit):{connected:false};
   const devTools=devServer&&!draft
     ? (await import('./dev-tools.js')).installDevTools(sim,net,hud) : null;
+  if(graphics.restoring)await graphics.restoring;
+  if(graphics.failed)return;
   followEditor(draft,live=>draw.previewScene(live));
   const display=setupDisplay(draw,net,canvas,devServer);
   engineControls(options,canvas);
@@ -85,22 +112,8 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     draw.motion.reset();
     display.reset();
   }
+  initialized=true;
   document.addEventListener('visibilitychange',resetClock);
-  canvas.addEventListener('webglcontextlost',event=>{
-    event.preventDefault();
-    audio.pause(true);
-    warn('画面恢复中，请稍候。',false);
-  });
-  canvas.addEventListener('webglcontextrestored',()=>{
-    warning.hidden=true;
-    resetClock();
-    audio.pause(paused);
-    window.dispatchEvent(new Event('resize'));
-  });
-  if(renderer.isWebGPURenderer)renderer.onDeviceLost=()=>{
-    audio.pause(true);
-    warn('图形设备已断开，请重新打开豆豆谷。');
-  };
   function tick(dt){
     const c=controls=hud.read();
     const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
@@ -128,6 +141,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
   }
   function resume(){
+    if(graphics.failed)return;
     hud.start();
     audio.pause(false);
     resetClock();
@@ -183,6 +197,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
   idle(()=>{
     sim.physics.prepare();
     function prepareNext(){
+      if(graphics.failed||graphics.restoring)return;
       draw.prepareLog(kinds.shift());
       if(kinds.length)idle(prepareNext);
     }
@@ -203,6 +218,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     await Promise.all([...document.querySelectorAll('.rg-inscriptions,.rg-maple')].map(image=>image.decode()));
     const save=fullProgress||newGame?null:soloSave(sim);
     function begin(slot,reset=false){
+      if(graphics.failed)return;
       if(reset||s.tutorial)draw(0,{reset},0);
       hud.update(s,draw.heading);
       hud.start(s,net.connected);
@@ -230,12 +246,16 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
       enter({slot:save,showStudio:!save?.available});
     }
     function enter({slot,showStudio}){
+      if(graphics.failed)return;
       cover.suspend();
       // Another tab may have saved a game since this tab warmed the mirror.
       if(!showStudio)enterStudio.discardPrepared();
-      playOpening(()=>{
+      playOpening(function handoff(){
+        if(graphics.failed)return;
+        if(graphics.restoring)return graphics.restoring.then(handoff);
         closeCover();
         cover.dispose();
+        cover=null;
         // A saved appearance skips the mirror, never the film. Keep the
         // restored position (or the fresh cabin spawn) and start saving now.
         if(!showStudio)return begin(slot,true);
@@ -247,19 +267,25 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
         enterStudio(()=>begin(slot));
       });
     }
-    const cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
+    cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
     // Keep the loading paper opaque while the three first renders upload
     // their textures and shaders. Give the browser a turn between batches.
-    await yieldForLoading();
+    async function nextBatch(){
+      await yieldForLoading();
+      if(graphics.restoring)await graphics.restoring;
+      return !graphics.failed;
+    }
+    if(!await nextBatch())return;
     draw.prepareCabin();
     if(!save?.available){
-      await yieldForLoading();
+      if(!await nextBatch())return;
       enterStudio.prepare();
     }
     if(renderer.backend?.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
-    await yieldForLoading();
+    if(!await nextBatch())return;
     const closeCover=draw.openCover(cover);
     await finishLoadingTrip(cover);
+    if(graphics.failed)return;
     lanUi?.ready(net,()=>enter({showStudio:true}));
     const detail=fullProgress?'9999 金币 · 全装备与招式已解锁 · 不影响普通开局':
       newGame?'零金币新局 · 保留你的捏脸偏好':'';
