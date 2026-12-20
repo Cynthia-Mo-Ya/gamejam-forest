@@ -87,3 +87,7 @@ export function renderCover(renderer,scene,camera,render){
     geometry.dispose();
   }
 }
+
+// Break up the CPU work so the loading illustration can paint between
+// batches. Unlike an animation frame, a task can also run in a hidden tab.
+export const yieldForLoading=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));

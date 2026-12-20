@@ -32,14 +32,14 @@ export function packLog(log) {
   };
 }
 
-export function packBear(b, hostId) {
+export function packBear(b, driverId) {
   return {
     x: +((b.x ?? 0).toFixed(3)),
     y: +((b.y ?? 0).toFixed(3)),
     yaw: +((b.yaw ?? 0).toFixed(3)),
     visible: !!b.visible,
     chasing: !!b.chasing,
-    targetId: b.chasing ? b.targetId ?? hostId : null,
+    targetId: b.chasing ? b.targetId ?? driverId : null,
     cargoChase: !!b.cargoChase,
     walking: !!b.walking,
     legs: +((b.legs ?? 0).toFixed(3)),

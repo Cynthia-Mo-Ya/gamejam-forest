@@ -1,7 +1,7 @@
+import {renderCover,yieldForLoading} from './world-loading.js';
 import {openForestMenu} from './cover-scene.js';
 import {gpuTimer} from './performance.js';
 import {releaseClone} from './release-view.js';
-import {renderCover} from './material-warmup.js';
 import {motionHistory} from './motion.js';
 import {sceneEffects,placeProps} from './editor/runtime.js';
 import {healthColor} from './health.js';
@@ -55,10 +55,6 @@ import {createRemotePlayers} from './remote-players.js';
 import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
-
-// Break up the CPU work so the loading illustration can paint between
-// batches. Unlike an animation frame, a task can also run in a hidden tab.
-export const yieldForLoading=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
 
 export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);

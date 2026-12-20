@@ -1,5 +1,84 @@
+import {hasTimber} from './delivery.js';
 import {playerSpacing} from './collision.js';
 import {rescueDuration} from './rescue.js';
+
+export function packSelfState(s, speed, suspended) {
+  // Never serialize the live stroke: its target can reference a tree, bear
+  // or peer (including that peer's entire playback buffer).
+  const stroke = s.stroke;
+
+  return {
+    x: +(s.x.toFixed(3)),
+    y: +(s.y.toFixed(3)),
+    yaw: +(s.yaw.toFixed(3)),
+    pitch: +((s.pitch || 0).toFixed(3)),
+    air: +((s.air || 0).toFixed(3)),
+    vertical: +s.vertical.toFixed(3),
+    speed, hp: s.hp, paused: suspended || !!s.mapPaused,
+    defeat: s.defeat && !s.hp ? { id: s.defeat.id, elapsed: s.defeat.elapsed, returning:s.defeat.returning }
+      : s.defeat?.wake!=null ? { wake:s.defeat.wake } : null,
+    rescue: s.rescue,
+    jumpVelocity: s.jumpVelocity, onBed: !!s.onBed, onRock: !!s.onRock,
+    trick: s.trick ? { id: s.trick.id } : null,
+    flip: s.flip, carve: s.carve, impacts: s.impacts,
+    swingId: s.swingId, previousPunch: s.previousPunch, swingPoint: s.swingPoint,
+    toolTime: s.toolTime, toolIdle: s.toolIdle, approach: !!s.approach,
+    heldTree: s.heldTree, stopCut: s.stopCut,
+    stroke: stroke ? {
+      tool: stroke.tool, duration: stroke.duration, contact: stroke.contact,
+      saw: !!stroke.saw, landed: stroke.landed, cutTime: stroke.cutTime,
+      ending: !!stroke.ending, frozen: stroke.frozen,
+    } : null,
+    reaction: s.reaction,
+    bearRecoil: s.bearRecoil,
+    playerGuard: s.playerGuard > 0,
+    rideHome: !!s.rideHome,
+    mapOpen: !!s.mapOpen,
+    riderYaw: +((s.riderYaw ?? s.yaw).toFixed(3)),
+    skating: !!s.skating,
+    skateSpeed: +s.skateSpeed.toFixed(3),
+    skateYaw: +s.skateYaw.toFixed(3),
+    driving: !!s.driving,
+    loaded: !!s.driving && hasTimber(s),
+    running: !!s.running,
+    axe: s.axe, pet: s.pet, deliveryChase: s.deliveryChase, deliveryPace: s.deliveryPace,
+    jeans: s.jeans,
+    swing: +((s.swing || 0).toFixed(3)),
+    swingTool: s.swingTool ?? -1,
+    swingDuration: s.swingDuration,
+    punchSide: s.punchSide,
+    snapTime: +((s.snapTime || 0).toFixed(3)),
+    repelSkill: s.repelSkill || 0,
+    repelTime: +((s.repelTime || 0).toFixed(3)),
+    repelYaw: +((s.repelYaw || 0).toFixed(3)),
+    shakeTime: +((s.shakeTime || 0).toFixed(3)),
+    clampReach: +((s.clampReach ?? 2.25).toFixed(3)),
+    springReach: +((s.springReach ?? 1.45).toFixed(3)),
+    gasLeft: +((s.gasLeft || 0).toFixed(3)),
+    dodge: +((s.dodge || 0).toFixed(3)),
+    dodgeYaw: +((s.dodgeYaw || 0).toFixed(3)),
+    carryingKind: s.carrying ? s.carrying.kind : null,
+    throwTime: s.throwTime,
+    carryingRadius: s.carrying ? +(s.carrying.radius.toFixed(3)) : 0.21,
+    face: s.characterFace || null,
+    truck: s.truck ? {
+      ride: s.truck.ride,
+      x: +(s.truck.x.toFixed(3)),
+      y: +(s.truck.y.toFixed(3)),
+      yaw: +(s.truck.yaw.toFixed(3)),
+      speed: +((s.truck.speed || 0).toFixed(2)),
+      tailgate: +((s.truck.tailgate || 0).toFixed(3)),
+      bend: +((s.truck.bend || 0).toFixed(3)),
+      lean: +((s.truck.lean || 0).toFixed(3)),
+    } : null,
+    skateboard: s.skateboard ? {
+      starter: s.starterBoard || undefined,
+      x: +(s.skateboard.x.toFixed(3)),
+      y: +(s.skateboard.y.toFixed(3)),
+      yaw: +(s.skateboard.yaw.toFixed(3)),
+    } : null,
+  };
+}
 
 // All timestamps in this module are monotonic milliseconds on the LAN server.
 // Keep a little more than one 20 Hz interval for packet jitter.

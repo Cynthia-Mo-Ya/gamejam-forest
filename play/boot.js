@@ -17,9 +17,14 @@ document.querySelector('.rg-error button').addEventListener('click', () => {
 async function boot() {
   const snapshot = JSON.parse(document.querySelector('#snapshot').textContent);
   const editorBuild = typeof __DEV_EDITOR__ === 'undefined' ? undefined : __DEV_EDITOR__;
-  mode = launchMode(location, document.documentElement.hasAttribute('data-development'), editorBuild, snapshot);
+  const root = document.documentElement;
+  mode = launchMode(location, {
+    editorBuild, snapshot,
+    localEditor:root.hasAttribute('data-development'),
+    devServer:root.hasAttribute('data-dev-tools'),
+  });
   if (!mode.editor) {
-    if (mode.development && !mode.playtest) {
+    if (mode.canEdit && !mode.playtest) {
       const edit = document.querySelector('.rg-map-editor');
       edit.onclick = () => switchMode('#scene-editor');
       edit.hidden = false;
@@ -50,7 +55,7 @@ boot().catch(error => {
   const warning = document.querySelector('.rg-error');
   warning.hidden = false;
   const text = warning.querySelector('p');
-  if (mode?.playtest && mode.development) {
+  if (mode?.playtest && mode.canEdit) {
     text.textContent = '试玩载入失败，请检查场景坐标和参数。';
     const back = document.createElement('button');
     back.textContent = '返回编辑器';

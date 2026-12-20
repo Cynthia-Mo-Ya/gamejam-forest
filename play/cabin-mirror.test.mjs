@@ -10,6 +10,41 @@ import {loadValleyLayout} from './test-layout.mjs';
 const layout=await loadValleyLayout(),mirror=cabinMirror(layout);
 const front={x:mirror.x,y:mirror.y+1.8,yaw:-Math.PI/2};
 
+test('穿衣镜复用阴影，把昼夜过渡的刷新留给主相机，绘制异常也恢复原状态',()=>{
+  for(const isWebGPURenderer of [false,true]){
+    const scene=new T.Scene(),sun=new T.DirectionalLight();
+    sun.castShadow=true;
+    scene.add(sun);
+    const camera=new T.PerspectiveCamera(70,1.8,.04,620);
+    camera.position.set(mirror.x-96,1.6,mirror.y-64+2);
+    const shadowMap={autoUpdate:true,needsUpdate:false};
+    const shadow=isWebGPURenderer?sun.shadow:shadowMap;
+    let fail=false,draws=0;
+    const renderer={
+      isWebGPURenderer,shadowMap,
+      getRenderTarget:()=>null,setRenderTarget(){},getClearColor(){},getClearAlpha:()=>1,setClearColor(){},
+      render(){
+        draws++;
+        assert.equal(shadow.autoUpdate,false);
+        assert.equal(shadow.needsUpdate,false);
+        if(fail)throw Error('mirror');
+      }
+    };
+    const reflect=dressingMirror(scene,layout,()=>0,renderer,true);
+    for(const autoUpdate of [true,false]){
+      shadow.autoUpdate=autoUpdate;
+      shadow.needsUpdate=true;
+      fail=!autoUpdate;
+      if(fail)assert.throws(()=>reflect(camera),/mirror/);
+      else reflect(camera);
+      assert.equal(shadow.autoUpdate,autoUpdate);
+      assert.equal(shadow.needsUpdate,true);
+      assert.ok(scene.getObjectByName('Cabin_MirrorFrame').visible);
+    }
+    assert.equal(draws,2);
+  }
+});
+
 test('远处穿衣镜复用同一视点，靠近、重入、拍照和捏脸立即更新',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1.8,.04,620);
   let renders=0;

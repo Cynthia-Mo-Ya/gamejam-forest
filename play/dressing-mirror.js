@@ -85,22 +85,28 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
     last=time??-Infinity;
     previousEye.copy(camera.position);
     skip=interval-1;
-    sunShadow??=renderer.isWebGPURenderer?scene.children.find(o=>o.isDirectionalLight&&o.castShadow)?.shadow:renderer.shadowMap;
-    const previous=renderer.getRenderTarget(),shadows=sunShadow?.autoUpdate;
+    if(renderer.isWebGPURenderer)sunShadow??=scene.children.find(o=>o.isDirectionalLight&&o.castShadow)?.shadow;
+    else sunShadow=renderer.shadowMap;
+    const previous=renderer.getRenderTarget();
+    const autoUpdate=sunShadow?.autoUpdate,needsUpdate=sunShadow?.needsUpdate;
     const alpha=renderer.getClearAlpha();
     renderer.getClearColor(clear);
     try{
-      // The sun shadow is shared with the player view. Reuse it here.
-      if(sunShadow)sunShadow.autoUpdate=false;
+      // A lighting change requests a pass even with autoUpdate off. Keep
+      // that request for the main view, which has the full caster list.
+      if(sunShadow)sunShadow.autoUpdate=sunShadow.needsUpdate=false;
       frame.visible=false;
       renderer.setRenderTarget(target);
       renderer.setClearColor(0xc4e6f1,1);
       renderer.render(scene,reflected);
     }finally{
+      if(sunShadow){
+        sunShadow.autoUpdate=autoUpdate;
+        sunShadow.needsUpdate=needsUpdate;
+      }
+      frame.visible=true;
       renderer.setRenderTarget(previous);
       renderer.setClearColor(clear,alpha);
-      if(sunShadow)sunShadow.autoUpdate=shadows;
-      frame.visible=true;
     }
   };
 }

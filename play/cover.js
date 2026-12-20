@@ -61,22 +61,8 @@ export function bindCover({resume,begin,lanUi,save,sound}){
   const gear=load.querySelector('.rg-options');
   const hits=[],lines=[],planks=[],ink=[];
   let page='home',choices=pages.home,progress=0,selected=-1,moving=false,focus=-1;
-  let reveal=0,portrait=false,frames;
+  let reveal=0,frames;
   const cues=[.34,.445],duration=.60;
-  function paint(){
-    if(page==='home')return;
-    choices.forEach(([id],i)=>{
-      if(ink[i]===id)return;
-      speechInk(lines[i],id,i,portrait);
-      ink[i]=id;
-    });
-  }
-  function layout(vertical){
-    if(portrait===vertical)return;
-    portrait=vertical;
-    ink.length=0;
-    paint();
-  }
   function show(next,keyboard=false){
     const closer=next!=='home';
     reveal=closer&&page!=='home'?Math.min(.21,progress*duration):0;
@@ -86,7 +72,6 @@ export function bindCover({resume,begin,lanUi,save,sound}){
     if(next!==page)sound.play(closer?'board':'back',selected);
     page=next;
     choices=page==='solo'&&!save?.available?[pages.solo[1]]:pages[page];
-    paint();
     load.classList.toggle('is-closer',closer);
     sign.setAttribute('aria-label',next==='home'?'游戏主菜单':next==='solo'?'孤腚伐木':'群腚伐木');
     back.hidden=!closer;
@@ -105,7 +90,13 @@ export function bindCover({resume,begin,lanUi,save,sound}){
       button.dataset.action=id;
       button.setAttribute('aria-label',label);
       button.setAttribute('aria-description',closer?(i?'蓝豆豆':'红豆豆'):(i?'多人游戏':'单人游戏'));
-      if(closer)lines[i].style.scale=0;
+      if(closer){
+        if(ink[i]!==id){
+          speechInk(lines[i],id,i);
+          ink[i]=id;
+        }
+        lines[i].style.scale=0;
+      }
     });
     frames?.request();
   }
@@ -206,7 +197,7 @@ export function bindCover({resume,begin,lanUi,save,sound}){
     back.onclick=null;
     sound.dispose();
   }
-  return {buttons,planks,advance,hits,layout,dispose,suspend,
+  return {buttons,planks,advance,hits,dispose,suspend,
     attach(loop){frames=loop},reveal(){frames.start()},
     get selected(){return selected},get moving(){return moving}};
 }

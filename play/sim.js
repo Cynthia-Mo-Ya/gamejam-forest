@@ -1,15 +1,15 @@
 import {orbit,face,stopTurning} from './orbit.js';
 import {maxHp,stepRecovery} from './health.js';
-import {canFell,timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,noiseWarning,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
+import {canFell,timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
 import {throwDelay,throwSpec} from './log-throw.js';
 import {createPetWork} from './pet-work.js';
 import {stock,lookAtStock,verb,transact} from './market.js';
 import {moves,moveLevel,repelMode,repelRange} from './jeans.js';
 import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from './denim-action.js';
-import {passBridge,nearLift,liftPrompt,boardLift,rideStep,stepTreeBridge} from './commute.js';
+import {passBridge,nearLift,boardLift,rideStep,stepTreeBridge} from './commute.js';
 import {deliveryRun,chasingPlayer} from './delivery.js';
-import {inTutorial} from './guidance.js';
+import {createHints} from './hints.js';
 import {cableStops,terminal} from './cable-plan.js';
 import {atRear,displayBeds,displayDistance} from './tailgate.js';
 import {board as skateboard,deckHeight,rides} from './fleet.js';
@@ -34,8 +34,8 @@ const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const near = (a, b, r) => d2(a, b) <= r;
 
 /** A deliberately small, renderer-agnostic first playable simulation. */
-export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
-  layout={...layout,treeBridge:{phase:'standing',progress:0,age:0}};
+export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
+  const layout={...terrain,treeBridge:{phase:'standing',progress:0,age:0}};
   const nodes = layout.nodes ?? {};
   const mirror=cabinMirror(layout);
   // The optional loaner starts at the loading bay, independent of the lift.
@@ -157,7 +157,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(state.passenger)setPassenger(null);
     state.seatPending=false;
     state.playerId=hooks?.playerId??null;
-    state.serverWorld=!!hooks?.serverWorld;
+    state.serverWorld=!!hooks?.isClient;
     net=hooks;
     state.remotePeers=net?.peers??null;
     state.playerSlot=net?.boardSlot??0;
@@ -212,7 +212,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.onBed=state.onRock=false;state.wading=state.air=0;
     delivery.reset();
     petWork.reset();
-    if(!net?.serverWorld)pursuit.reset();
+    if(!net?.isClient)pursuit.reset();
   }
   const homeReset = (why = "被护林熊抓住，回到木屋复活") => {
     state.tutorial=false;
@@ -233,7 +233,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const houses=rooms(layout);
   const roads=freight(layout);
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
-  const {obstacles,walk,drive,separatePlayers,roofCeiling,supportHeight,bedHeight,canDrive,canStand,clearForLog,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
+  const {obstacles,walk,drive,separatePlayers,roofCeiling,supportHeight,bedHeight,canDrive,canStand,clearForLog,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state,terrain);
   const physics=logPhysics(layout,state,obstacles,cue,PhysicsWorld,onLogHit,clearForLog);
   const table=createTable(layout,state,physics,say,cue,random);
   const displays=Object.values(state.displayBeds);
@@ -360,8 +360,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(net?.isClient){
       // Display the confirmed total, including strikes made by other players
       // while this one was in flight. The echo also paints the mark once.
-      net.onTreeHit?.(tree.index,damage,mark,!!petDamage,loud);
-      if(!net.serverWorld&&!petDamage)treeHealth(tree,true);
+      net.onTreeHit?.(tree.index,mark,!!petDamage,loud);
       return;
     }
     addMark(tree,mark,damage);
@@ -380,12 +379,10 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       }
     }
     if(tree.hits<tree.wood.hp){
-      net?.onHostTreeState?.(tree,mark,null);
       if(!warning)treeHealth(tree,!petDamage);
       return;
     }
-    const log=physics.fell(tree,{netId:net?.nextLogId?.()});
-    net?.onHostTreeState?.(tree,mark,log);
+    physics.fell(tree);
     if(!warning&&!state.tutorial)say(tree.wood.name+"倒下了 · 靠近原木按右键抬起");
   };
   function treeAlarm(){
@@ -487,7 +484,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   function meleeContact(b,source){
     if(!reachableBear(b,source)||!(Math.cos(Math.atan2(b.y-source.y,b.x-source.x)-source.yaw)>.4))return false;
     if(net?.isClient){
-      // The host validates the contact pose for both fists and tools.
+      // The server validates the contact pose for both fists and tools.
       net.onBearRepel(bears.indexOf(b),0);
       cue('bearHit',{kind:b.kind,id:b.id,melee:source.axe?'tool':'punch',distance:d2(source,b),pan:0});
       return true;
@@ -595,7 +592,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     return true;
   }
   function onLogHit(log,target,owner,yaw){
-    // A guest predicts the flight for immediate feedback. Only the host
+    // A guest predicts the flight for immediate feedback. Only the server
     // commits the first contact, even if the thrower has since moved.
     if(net?.isClient)return;
     const local=owner===state.playerId,peer=net?.peers.get(owner);
@@ -705,14 +702,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       say("响指震倒 "+total+" 棵树");
       return;
     }
-    const felledLogs=[];
-    for(const tree of snapTargets){
-      const log=physics.fell(tree,{netId:net?.nextLogId?.()});
-      if(log){
-        felledLogs.push(log);
-        net?.onHostTreeState?.(tree,null,log);
-      }
-    }
+    for(const tree of snapTargets)physics.fell(tree);
     state.quiet=0;state.noise=1;state.chopNoiseActive=false;
     state.lastAlertTree=snapTargets[0].index;
     snapTargets=[];
@@ -901,7 +891,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.bestOrder=Math.max(state.bestOrder,value);
     state.lastOrder={count:logs.length,paid,value,record,achieved};
     state.braced=false;state.crossed="";state.ramLost=false;
-    net?.onSell?.(logs,paid,value);
+    net?.onSell?.(logs);
     let note=record?" · 单趟新纪录！":"";
     if(needsScissors())note=suggestScissors()?" · 去工具铺买剪刀":" · 剪刀还差 "+(scissors.price-state.coins)+" 金";
     if(achieved)note=" · 300 金大单达成！";
@@ -1106,84 +1096,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       cue("deny"); say("车边太挤，挪一下车再下车");
     }else cue("deny");
   };
-  // Targets are places, never the lane sample used by the driving simulation.
-  function lesson(s,tree,shop,safe,east){
-    // Context actions remain available after the one-time coaching is done.
-    if(s.repelPrompt&&!shop)return "按 1 攻击";
-    if(s.cableAction)return liftPrompt(layout,s);
-    if(s.chase&&s.carrying&&s.danger<6)return s.dodgeReady?"横移躲开 · 长按右键抛木":"X 闪避 · 长按右键抛木";
-    if(s.tradeAction==="交货")return "E 交货";
-    if(shop==="Z"&&!s.chase)return table.hint();
-    if(s.approach)return "正在靠近"+trees[s.approach.hit.index].wood.name+(isSaw(s.axe)?" · 松开取消":" · 移动或转向取消");
-    if(s.stroke?.saw&&!s.stroke.ending)return "持续锯切 · 松开停止";
-    if(s.skating&&(s.onBed||s.onRock)&&!s.carrying)return "滑回地面再下板";
-    if(!s.driving&&!s.chase&&!s.onBed&&(s.carrying||!s.woodAction)){
-      const display=nearDisplay();
-      if(display)return display.id===3?"对准后座按空格跳上去，向侧架放木":"朝车斗按空格跳上去";
-    }
-    if(s.target?.scissors&&!s.chase){
-      if(shop)return s.offer?"":"剪刀在后墙最左边，走近对准它";
-      if(s.driving&&near(s,nodes.L,12))return "停稳后按 F 下车，进工具铺买剪刀";
-      return "去工具铺 · 剪刀 "+scissors.price+" 金币";
-    }
-    if(shop&&!s.onBed)return s.offer?"":"走近商品看价格";
-    const route=inTutorial(s)?"沿虚线":"";
-    if(s.carrying){
-      if(s.onBed)return "站稳后右键放下";
-      if(s.truck?.ride===3&&atTruck(3.4))return "对准后座按空格跳上去，向侧架放木";
-      if(s.truck&&atRear(s,s.truck,s.truck.ride))return "朝车斗按空格跳上去";
-      if(s.boardAction==="上板")return "F 上板 · 右键放下 · 长按抛木";
-      if(!s.skating)return route+(s.target?.board?"找滑板":"去收木场")+" · 右键放下 · 长按抛木";
-      if(s.x>=nodes.Q?.x&&s.x<nodes.M?.x)return "北走石桥 · 中路沿倒树过河";
-      return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":route+"滑到红顶棚";
-    }
-    if(!s.chase&&s.truck?.tailgate>0&&!s.onBed&&!s.driving&&!s.woodAction&&!s.cargo.length)
-      return "朝车斗按空格跳上去 · F 驾驶";
-    if(s.blocked>.64)return s.driving?"S 倒车，转动方向":"空格 跳过矮障碍";
-    if(s.driving){
-      if(s.windup)return "A 或 D 侧转，躲开撞击！";
-      if(s.truck.bounce>.56)return "路面起伏，松油门护木";
-      if(nodes.O&&near(s,nodes.O,23))return "前方双缆站 · 人车一起回家";
-      if(Math.abs(s.truck.speed)>.8)learned.add("drive");
-      if(s.tutorial&&!learned.has("drive"))return "W 起步";
-      if(s.cargo.length&&!s.crossed&&nodes.M&&s.x>nodes.M.x-36&&s.x<nodes.M.x&&Math.abs(s.y-nodes.M.y)<8)
-        return s.treeBridge.phase==='open'?"沿树干中心直行":"等树倒稳，沿树干过河";
-      if(s.cargo.length&&s.x<east&&!s.crossed)return "北石桥护货 · 中路倒树过河";
-      if(!s.trips&&s.cargo.length)return "沿上山路牌找红顶木棚";
-      if(s.cargo.length)return route+"去收木场";
-      if(safe&&Math.abs(s.truck.speed)<.4)return "F 下车";
-      if(safe&&s.trips&&near(s,nodes.T,20))return "沿商铺上山，尽头坐缆车";
-      return "";
-    }
-    if(s.chase){
-      if(s.firstAlarm>0&&s.danger>6){
-        if(s.carrying)return s.dodgeReady?"绕树躲开":"X 闪避，先躲熊";
-        return "停手！绕树躲开，别硬扛";
-      }
-      if(s.dodge>0||s.repelTime>0)return "";
-      if(s.windup)return s.dodgeReady<=0?"X 闪避":"空格 跳开";
-      if(s.tutorial&&!learned.has("dodge"))return "X 朝移动方向闪避";
-      return s.boardAction&&s.cargo.length?"F 上车":"";
-    }
-    if(s.skating&&s.skateSpeed>1&&!s.woodAction&&!s.swing)return "空格 随机花式 · F 下板";
-    if(s.woodAction&&s.boardAction==="上板")return "F 上板 · 右键 抬起";
-    if(s.woodAction)return s.boardAction&&s.cargo.length?"F 上车 · 右键 重新抬起":"右键 "+s.woodAction;
-    if(s.boardAction==="上板")return "F 上板";
-    if(!shop&&s.axe===glove.level)return "左键 出拳 · "+(s.snapCooldown>0?"响指 "+Math.ceil(s.snapCooldown)+" 秒":"R 打响指");
-    if(s.drops.some(d=>d.falling))return "树正在倒下 · 落地后按右键抬起";
-    if(s.boardAction&&s.cargo.length)return "F 上车运木";
-    if(tree&&s.prediction){
-      const warning=noiseWarning(s);
-      if(warning)return warning;
-      if(s.prediction.level>=yellowLine&&s.noise>0)return "下一击可能惊熊";
-      const action=isSaw(s.axe)?"按住左键 锯切":"左键 "+equipped(s).action;
-      return (s.lockedTree===tree.index?"已锁定"+tree.wood.name+" · ":"")+action;
-    }
-    if(s.skating)return "W 滑行 · Shift 加速 · 空格 随机花式 · F 下板";
-    if(s.boardAction)return "F 上车";
-    // Movement tips live in the manual. The first trip has one pinned goal.
-    return "";
-  }
+  const lesson=createHints({layout,learned,table,nearDisplay,atTruck,scissors,near});
   function updateTarget(){
     if(state.passenger){
       const s=state;
@@ -1286,11 +1199,11 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     toastTime=0;
     updateTarget();
   }
-  function skate(dt,forward,right,mag,motionYaw){
+  function skate(dt,forward,right,mag,motionYaw,boost){
     // Use walking clearances on the narrow bridge. Ease up to cruising speed,
     // coast briefly on release and allow precise positioning at the tailgate.
     const s=state,loading=s.air<3&&((s.truck&&atRear(s,s.truck,s.truck.ride))||nearDisplay());
-    const top=loading?3.8:s.running?skateboard.speed:6.5;
+    const top=loading?3.8:6.5+(skateboard.speed-6.5)*boost;
     const target=Math.min(1,mag)*top*(1-.38*waterDepth(layout,s.x,s.y));
     if(mag)s.skateYaw=motionYaw;
     const turning=loading||!mag||s.thirdPerson?0:Math.atan2(forward<0?-right:right,Math.abs(forward));
@@ -1342,7 +1255,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       // Keep the reading pause at rest, in the cab and mid-trick. As
       // soon as the player moves, use the regular locomotion and physics
       // tick, including the board's short roll after releasing the stick.
-      const {forward,right,run,turn,look,mouseLook}=controls;
+      const {forward,right,run,turn,look,mouseLook,touch}=controls;
       const moving=forward||right||turn||look||state.skateSpeed;
       const pause=state.driving||!!state.passenger||!!state.trick||!moving;
       state.mapPaused=state.mapOpen&&pause;
@@ -1351,7 +1264,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
         if(!state.mapOpen)updateTarget();
         return state;
       }
-      controls={forward,right,run,turn,look,mouseLook};
+      controls={forward,right,run,turn,look,mouseLook,touch};
     }
     state.playerGuard=Math.max(0,state.playerGuard-dt);
     const recoil=state.bearRecoil;
@@ -1359,7 +1272,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     const reactingAtStart=!!(state.reaction||recoil);
     if(state.reaction||recoil&&recoil.duration-recoil.left<recoil.travel)
       controls={reset:controls.reset,look:controls.look,pitch:controls.pitch,
-        mouseLook:controls.mouseLook,orbiting:controls.orbiting};
+        mouseLook:controls.mouseLook,touch:controls.touch,orbiting:controls.orbiting};
 
     if(controls.trade&&net){
       const target=rescueTarget();
@@ -1408,7 +1321,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.toolIdle=usingTool?0:Math.min(3,state.toolIdle+dt);
     lastTool=state.axe;
     state.ramShake=Math.max(0,(state.ramShake||0)-dt);
-    if(!net?.serverWorld)stepTreeBridge(layout,state,dt,say,cue);
+    if(!net?.isClient)stepTreeBridge(layout,state,dt,say,cue);
     const beforeX=state.driving?state.truck.x:state.x,beforeY=state.driving?state.truck.y:state.y;
     // A pickup press never becomes a throw. A lost grip, pause or new
     // piece of wood invalidates the original press before it can fire.
@@ -1527,16 +1440,19 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
           state.trick=null;
         }
       }
-      state.running=!!controls.run&&mag>.1;
+      // Shift supplies the full bonus. A stick supplies a fraction, with
+      // hysteresis on the running state so small thumb movements do not toggle it.
+      const boost=clamp(Number(controls.run)||0,0,1);
+      state.running=mag>.1&&boost>(state.running ? .5 : .7);
       separatePlayers();
       if(state.reaction)moveReaction(state,dt,walk);
       else if(state.dodge>0){
         const speed=state.carrying?9:14;
         walk(state,Math.min(dt,state.dodge)*speed,state.dodgeYaw);
       }
-      else if(state.skating)skate(dt,forward,right,mag,motionYaw);
+      else if(state.skating)skate(dt,forward,right,mag,motionYaw,boost);
       else if(mag||vz){
-        const stride=(state.carrying?3.8:5)*(state.running?1.6:1);
+        const stride=(state.carrying?3.8:5)*(1+.6*boost);
         const speed=Math.min(1,mag)*stride*(1-.38*waterDepth(layout,state.x,state.y));
         walk(state,speed*dt,motionYaw);
       }
@@ -1712,7 +1628,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     }
     let log=null;
     if(tree.hits>=tree.wood.hp){
-      log=physics.fell(tree,{netId:net?.nextLogId?.(),from});
+      log=physics.fell(tree,{from});
     }
     treeHealth(tree);
     return {tree,log};
@@ -1722,7 +1638,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     for(const index of indices){
       const tree=trees[index];
       if(!canFell(tree))continue;
-      const log=physics.fell(tree,{netId:net?.nextLogId?.(),from});
+      const log=physics.fell(tree,{from});
       if(log)felled.push({tree,log});
     }
     if(felled.length&&from?.playerId){

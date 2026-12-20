@@ -5,44 +5,6 @@ import {riverX,riverBed,waterLevel,smooth,crossings} from './travel.js';
 const {cos,sin,PI,abs,min,max}=Math;
 const rng=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 
-// The GLB combines all the old ellipsoids, water and whitecaps into one mesh.
-// Weld just the exposed peaks to recover each original stone's x/z and height.
-export function riverStones(model,layout){
-  if(!model)return [];
-  const {index,attributes:{position:p}}=model.geometry;
-  const peaks=new Map(),other=new Set(),stones=[];
-  const key=i=>Math.round(p.getX(i)*10000)+','+Math.round(p.getZ(i)*10000);
-  for(let j=0;j<index.count;j+=3){
-    const tri=[index.getX(j),index.getX(j+1),index.getX(j+2)];
-    const top=max(...tri.map(i=>p.getY(i)));
-    if(top+model.position.y<waterLevel+.06)continue;
-    for(const i of tri){
-      if(p.getY(i)<top-.0001)other.add(key(i));
-      else peaks.set(key(i),i);
-    }
-  }
-  const rand=rng(131),offset=rng(885);
-  const spans=Object.values(crossings(layout));
-  for(const [id,i] of peaks){
-    if(other.has(id))continue;
-    let x=p.getX(i)+model.position.x+96,y=p.getZ(i)+model.position.z+64;
-    const top=p.getY(i)+model.position.y;
-    const radius=(top+.73)/.43;
-    const angle=(rand()-.5)*2.8;
-    // Move old source stones clear of every bridge mouth.  The GLB still
-    // contains the former ford row, but no crossing is a ford any longer.
-    for(const span of spans){
-      const clearance=span.halfWidth+radius+.55;
-      if(abs(y-span.y)>=clearance)continue;
-      const ny=span.y+(Math.sign(y-span.y)||1)*(clearance+offset()*2.1);
-      if(layout)x+=riverX(layout,ny)-riverX(layout,y);
-      y=ny;
-    }
-    stones.push({x,y,angle,rx:radius,rz:radius*(.57+.28*rand()),top});
-  }
-  return stones;
-}
-
 // Keep detailed sampling local to the river, regardless of valley width.
 // These same bounds map terrain shadows and the water's surface ripples.
 export function riverBounds(layout){
@@ -93,16 +55,18 @@ function bedSampler(layout,mobile){
 
 // The large stones come first in the render batch. A separate builder with
 // the same seed can reproduce just those surfaces without generating gravel.
-function stoneBuilder(bed,mobile){
+function stoneBuilder(layout,mobile=false,gravelBed){
+  const rockBed=bedSampler(layout,false);
   const palette=[0x9f8975,0x84786c,0x728181,0xc7ae8c,0x696973,0x988470,0x857366,0xbc8054];
   const tone=new T.Color();
   const randShape=rng(205);
   return (b,positions,indices,colors)=>{
     const {x,y,angle,rx,rz,top,small}=b;
     const rand=rng(Math.floor(randShape()*4294967296));
+    const bed=small&&gravelBed?gravelBed:rockBed;
     const floorY=bed(x,y);
     const c=cos(angle),s=sin(angle),bottom=min(floorY-.19*rx,top-rx*.91);
-    const base=positions.length/3, n=small?(mobile?5:6):(mobile?10:14);
+    const base=positions.length/3, n=small?(mobile?5:6):14;
     // A tilted crown, worn shoulders, chipped rim and a deeply buried foot.
     const rings=small?[[.0,.67],[.64,1],[.97,.59]]:
       [[0,1.12],[.24,1.14],[.52,1],[.74,.93],[.89,.78],[.98,.55],[1,.22]];
@@ -153,8 +117,8 @@ function stoneBuilder(bed,mobile){
   };
 }
 
-export function riverRockFaces(layout,mobile,visit){
-  const build=stoneBuilder(bedSampler(layout,mobile),mobile);
+export function riverRockFaces(layout,visit){
+  const build=stoneBuilder(layout);
   for(const stone of layout.stones??[]){
     const positions=[],indices=[];
     build(stone,positions,indices);
@@ -196,7 +160,9 @@ export function riverbed(scene,layout,grain,mobile){
   const uniforms={riverTime:{value:0},shore:{value:mask},grain:{value:grain},
     shoreRect:{value:new T.Vector3(left,right-left,layout.height)},
     shallow:{value:new T.Vector2(-100,-1)}};
-  const build=stoneBuilder(bed,mobile);
+  // Only decorative gravel follows the render tier. Walkable surfaces
+  // use the same bed sampling, seed and geometry on every device.
+  const build=stoneBuilder(layout,mobile,bed);
   for(const b of stones)build(b,positions,indices,colors);
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));

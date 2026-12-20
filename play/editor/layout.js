@@ -29,12 +29,6 @@ function project(items, prefix, layout, scene, convert, appendCopies = false) {
       target.push({ ...item, x, y, paint, ...convert(item, index, scale, turn, pose, instance) });
     }
   });
-  if (appendCopies) {
-    // Scene 6 assigned copies 1–83 in source order. Keep that stable prefix
-    // for saves and room IDs, then append newer trees in creation order.
-    const order = tree => Math.max(83, Number(tree.instanceId.slice('copy-'.length)));
-    copies.sort((a, b) => order(a) - order(b));
-  }
   return originals.concat(copies);
 }
 export function playtestLayout(layout, scene, published = false) {

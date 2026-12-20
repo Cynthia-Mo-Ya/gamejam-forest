@@ -36,7 +36,7 @@ test('发布地图的染色树和复制树按树种批量提交，保留树号�
     scale.setFromMatrixScale(matrix);
     close(scale.x,tree.scale);
     close(scale.z,tree.depthScale);
-    if(tree.instanceId==='copy-81'){
+    if(tree.heightScale!==tree.scale||tree.depthScale!==tree.scale){
       close(scale.y,cutSource(i).scaleY);
       assert.equal(trees[i].parent,null);
     }
@@ -47,6 +47,48 @@ test('发布地图的染色树和复制树按树种批量提交，保留树号�
       assert.ok(!source.attributes.treeTint&&batch.geometry.attributes.treeTint.isInstancedBufferAttribute);
     }
   }
+});
+
+test('大批不同颜色的树按树种合批，批量砍伐后矩阵、颜色与树号仍逐棵匹配',()=>{
+  // Synthetic grid independent of the published map and editor copy IDs.
+  const width=31,kinds=['pine','birch','maple','oak'];
+  const data=Array.from({length:width*21},(_,i)=>({
+    x:80+i%width,y:30+Math.floor(i/width),kind:kinds[i%kinds.length],scale:1,
+    paint:i%7?{all:coat('#'+(0x305300+i).toString(16),60+i%41)}:null,
+  }));
+  const scene=new T.Scene(),color=new T.Color();
+  const {trees,update,prepareForest}=plantForest(scene,{trees:data},{},()=>0);
+  function check(){
+    const seen=new Uint8Array(data.length);
+    const draws=scene.children.filter(o=>o.isInstancedMesh&&o.visible);
+    assert.equal(draws.length,kinds.length*4);
+    for(const batch of draws){
+      const {treeDye}=batch.geometry.attributes,m=batch.instanceMatrix.array;
+      for(let slot=0;slot<batch.count;slot++){
+        const column=Math.round(m[slot*16+12]+96)-80,row=m[slot*16+14]+64-30;
+        const index=row*width+column,tree=data[index];
+        assert.ok(batch.name.startsWith('Woodland_'+tree.kind+'_'));
+        assert.equal(!!treeDye,!!tree.paint);
+        if(treeDye){
+          assert.equal('#'+color.fromBufferAttribute(treeDye,slot).getHexString(),tree.paint.all.tint);
+          close(treeDye.getW(slot),tree.paint.all.mix/100);
+        }
+        seen[index]++;
+      }
+    }
+    for(const [i,tree] of data.entries()){
+      assert.equal(seen[i],tree.cut||tree.hits?0:2);
+      assert.equal(!!trees[i].parent,!!tree.hits&&!tree.cut);
+    }
+  }
+  check();
+  for(const [i,tree] of data.entries()){
+    tree.cut=i%11===0;
+    tree.hits=i%17===0?1:0;
+  }
+  update({trees:data},null,1);prepareForest();check();
+  for(const tree of data){tree.cut=false;tree.hits=0}
+  update({trees:data},null,2);prepareForest();check();
 });
 
 // Compare against the editor's independent, per-vertex CPU paint path.

@@ -10,9 +10,9 @@ const hash = (x, y, z = 0) => fract(Math.sin(x * 127.1 + y * 311.7 + z * 74.7) *
 
 // Bevelled, sheared strata. Stations around each ring are shared across
 // elevations so the same fractures travel up the full height of a face.
-function sandstone(seed, slab, mobile) {
+function sandstone(seed, slab) {
   const points=[],colors=[],indices=[];
-  const count=mobile?9:13, c=new T.Color();
+  const count=13, c=new T.Color();
   const rings=slab?
     [[-.95,.62],[-.69,.92],[-.24,1],[.34,.93],[.79,.82],[.96,.66],[1,.12]]:
     [[-.88,.81],[-.42,1.02],[.03,1],[.39,.91],[.79,.8],[.94,.68],[1,.37],[1.03,.07]];
@@ -77,37 +77,35 @@ function rockMaterial(grain){
   return m;
 }
 
-// Verify the authored positions against both actual meshes. Never hide a
+// Verify the authored positions against the shared mesh. Never hide a
 // harvest target to compensate for an intersection with the canyon.
 export function buriedTrees(layout, ground) {
   const buried=new Set();
   const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
   const box=new T.Box3(), local=new T.Matrix4(), hits=[];
   const probe=new T.Mesh();
-  for(const mobile of [false,true]){
-    const rocks=new T.Group();
-    cliffs(rocks,null,mobile,layout);
-    for(const wall of rocks.children){
-      probe.geometry=wall.geometry;
-      probe.geometry.computeBoundingBox();
-      for(let i=0;i<wall.count;i++){
-        wall.getMatrixAt(i,local);
-        probe.matrixWorld.copy(local);
-        box.copy(probe.geometry.boundingBox).applyMatrix4(local);
-        layout.trees.forEach(({x,y,scale},id)=>{
-          x-=96;y-=64;
-          const r=scale*.41;
-          if(x<box.min.x-r||x>box.max.x+r||y<box.min.z-r||y>box.max.z+r||buried.has(id))return;
-          const base=ground(x+96,y+64);
-          ray.far=50-.21;
-          for(const [u,v] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]]){
-            ray.ray.origin.set(x+u,base+50,y+v);
-            hits.length=0;
-            probe.raycast(ray,hits);
-            if(hits.length){buried.add(id);break}
-          }
-        });
-      }
+  const rocks=new T.Group();
+  cliffs(rocks,null,false,layout);
+  for(const wall of rocks.children){
+    probe.geometry=wall.geometry;
+    probe.geometry.computeBoundingBox();
+    for(let i=0;i<wall.count;i++){
+      wall.getMatrixAt(i,local);
+      probe.matrixWorld.copy(local);
+      box.copy(probe.geometry.boundingBox).applyMatrix4(local);
+      layout.trees.forEach(({x,y,scale},id)=>{
+        x-=96;y-=64;
+        const r=scale*.41;
+        if(x<box.min.x-r||x>box.max.x+r||y<box.min.z-r||y>box.max.z+r||buried.has(id))return;
+        const base=ground(x+96,y+64);
+        ray.far=50-.21;
+        for(const [u,v] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]]){
+          ray.ray.origin.set(x+u,base+50,y+v);
+          hits.length=0;
+          probe.raycast(ray,hits);
+          if(hits.length){buried.add(id);break}
+        }
+      });
     }
   }
   return buried;
@@ -270,9 +268,9 @@ export function cliffs(scene,grain,mobile,layout,terrain) {
     mesh.receiveShadow=true;
     mesh.computeBoundingSphere();scene.add(mesh);batches.push(mesh);
   }
-  paint(hard,sandstone(71,false,mobile),'Canyon_HardFaces');
-  paint(soft,sandstone(181,true,mobile),'Canyon_SoftShoulders');
-  paint(ledges,sandstone(106,true,mobile),'Canyon_Strata',true);
+  paint(hard,sandstone(71,false),'Canyon_HardFaces');
+  paint(soft,sandstone(181,true),'Canyon_SoftShoulders');
+  paint(ledges,sandstone(106,true),'Canyon_Strata',true);
   if(terrain)scene.add(foothills(terrain));
   return batches;
 }

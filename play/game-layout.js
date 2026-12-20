@@ -1,3 +1,4 @@
+import riverStones from '../design/river-stones.json' with {type:'json'};
 import defaultScene from '../design/default-scene.json' with {type:'json'};
 import {playtestLayout} from './editor/layout.js';
 
@@ -19,5 +20,5 @@ function playableScene(scene) {
 // Both the room simulation and each player start from the source map.
 // A private editor preview replaces the published scene, never layers over it.
 export function gameLayout(layout, draft) {
-  return playtestLayout(layout, playableScene(draft ?? defaultScene), !draft);
+  return playtestLayout({stones:riverStones,...layout}, playableScene(draft ?? defaultScene), !draft);
 }

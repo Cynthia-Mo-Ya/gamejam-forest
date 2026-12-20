@@ -95,16 +95,10 @@ function roomDialog(creating) {
   return panel;
 }
 
-// Only replace loopback hosts, or upgrade the same LAN IP when the server
-// advertises a matching certificate. Preserve an HTTPS reverse proxy's origin.
-export function invitationBase(page, {lanUrls = [], httpsUrls = []}) {
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(page.hostname);
-  if (!local && page.protocol === 'https:') return page.origin;
-  const secure = httpsUrls.find(url => url.startsWith('https://') &&
-    (local || new URL(url).hostname === page.hostname));
-  if (secure) return secure;
-  if (local) return lanUrls.find(url => url.startsWith(page.protocol + '//')) || page.origin;
-  return page.origin;
+// A loopback address cannot be shared. Keep the current LAN or proxy origin.
+export function invitationBase(page, {lanUrls = []}) {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(page.hostname)) return page.origin;
+  return lanUrls.find(url => url.startsWith(page.protocol + '//')) || page.origin;
 }
 
 // The lobby exists only on the cover. The room drawer stays available in-game.
@@ -191,12 +185,7 @@ export function createLanUi() {
         connected = true;
         base = invitationBase(location, data);
         if (!creating) renderRooms(data.rooms);
-        else if (!window.isSecureContext && base.startsWith('https://')) {
-          const link = document.createElement('a');
-          link.href = base + '/' + location.search;
-          link.textContent = '用 HTTPS 打开 ' + base;
-          shareBox.replaceChildren('已信任房主证书后可', link);
-        } else shareBox.textContent = '同一局域网的朋友可访问 ' + base;
+        else shareBox.textContent = '同一局域网的朋友可访问 ' + base;
       } catch {
         if (request !== controller || pending) return;
         connected = false;

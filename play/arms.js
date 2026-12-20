@@ -39,7 +39,7 @@ function bodyRanges(body){
 
 // Solve the elbow in shoulder space. Allow elastic reach for punches
 // without scaling the hand or carrying the correction into the next clip.
-function arm(root,side){
+export function arm(root,side){
   const name=side>0?'Right':'Left';
   const upper=root.getObjectByName(name+'UpperArm'),fore=root.getObjectByName(name+'ForeArm');
   const hand=root.getObjectByName(name+'Hand');

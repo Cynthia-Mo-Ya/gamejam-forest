@@ -21,7 +21,6 @@ const server=createServer(async (request,res)=>{
     const path=resolve(root,'.'+pathname);
     if(!path.startsWith(root+sep)||pathname.includes('/.'))throw Error();
     let content=await readFile(path);
-    if(pathname==='/play/arms.js')content=content.toString().replace('function arm(root,side)','export function arm(root,side)');
     if(pathname==='/play/world.js'){
       // Expose the game's scene to the dolly on this loopback server only.
       const hook='    const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);';

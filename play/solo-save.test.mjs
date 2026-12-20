@@ -47,24 +47,26 @@ test('正式地图可在北侧山洞内保存和续玩，其他区域仍拒绝�
   assert.equal(save.flush(),false);
 });
 
-test('扩林后可续玩第六版存档，旧存档不能引用新增的树',()=>{
-  const scope=browser(),sim=createSim(gameLayout(layout));
-  assert.equal(sim.state.trees[551].instanceId,'copy-62');
+test('回退地图后可续玩扩林版存档，只忽略已移除的树，仍校验原有树木',()=>{
+  const scope=browser(),map=gameLayout(layout),sim=createSim(map);
+  sim.state.coins=123;
   sim.state.trees[551].hits=1;
-  sim.state.trees[552].hits=1;
   assert.ok(soloSave(sim,scope).start());
-  const old=JSON.parse(scope.text);
-  old.map=`valley:${layout.width}:${layout.height}:552`;
-  scope.text=JSON.stringify(old);
-  const resumed=createSim(gameLayout(layout)),save=soloSave(resumed,scope);
+  const expanded=JSON.parse(scope.text);
+  expanded.map=`valley:${layout.width}:${layout.height}:651`;
+  expanded.trees.push({index:552,x:318.60281721719093,y:149.39347871446608,kind:'oak',hits:1,regrowIn:null});
+  const resumed=createSim(map),save=soloSave(resumed,scope);
+  scope.text=JSON.stringify({...expanded,trees:[{...expanded.trees[0],x:0}]});
   assert.equal(save.available,false);
-  old.trees=old.trees.filter(t=>t.index<552);
-  scope.text=JSON.stringify(old);
+  scope.text=JSON.stringify(expanded);
   assert.ok(save.restore());
+  assert.equal(resumed.state.coins,123);
   assert.equal(resumed.state.trees[551].hits,1);
-  assert.equal(resumed.state.trees[552].hits,0);
+  assert.equal(scope.text,JSON.stringify(expanded));
   assert.ok(save.start());
-  assert.equal(JSON.parse(scope.text).map,`valley:${layout.width}:${layout.height}:651`);
+  const current=JSON.parse(scope.text);
+  assert.equal(current.map,`valley:${layout.width}:${layout.height}:552`);
+  assert.deepEqual(current.trees,[expanded.trees[0]]);
 });
 
 test('第四版存档中移动过的四棵树保留砍伐进度，续存时使用新位置',()=>{

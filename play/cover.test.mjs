@@ -93,7 +93,7 @@ function buttonsAndCanvas(t){
   const ctx=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},
     {get:(context,key)=>context[key]??noop});
   const node=()=>Object.assign(new EventTarget(),{
-    dataset:{},style:{setProperty:noop},classList:{toggle:noop},
+    dataset:{},style:{setProperty(key,value){this[key]=value}},classList:{toggle:noop},
     setAttribute:noop,removeAttribute:noop,append(line){lines.push(line)},insertBefore:noop,
     matches:()=>false,contains:()=>false,getContext:()=>ctx,remove(){this.removed=true}
   });
@@ -169,6 +169,21 @@ test('封面只预热一次，存档、联机与横屏缩放均可唤醒，交�
   step();
   assert.deepEqual(buttons.map(b=>b.dataset.action),['continue','new']);
   assert.ok(buttons.every(b=>!b.disabled));
+  // In the close-up, resizing must reproject both sets of controls without
+  // rerasterizing the wording or keeping the reduced-motion loop alive.
+  for(const [width,height] of [[1280,720],[640,360],[844,390]]){
+    innerWidth=width;innerHeight=height;
+    emit(window,'resize');step();
+    assert.equal(pending.size,0);
+    const inside=(x,y,w,h)=>assert.ok(w>0&&h>0&&x>=0&&y>=0&&x+w<=width&&y+h<=height);
+    for(const {style} of buttons){
+      const w=parseFloat(style['--label-w']);
+      inside(parseFloat(style['--label-x']),parseFloat(style['--label-y']),w,w*42/117);
+    }
+    for(const {style} of cover.planks){
+      inside(...[style.left,style.top,style.width,style.height].map(parseFloat));
+    }
+  }
   assert.equal(raster.mock.callCount(),2);
   click(back);
   click(buttons[1]);
