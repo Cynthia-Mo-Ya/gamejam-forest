@@ -13,16 +13,18 @@ async function load(path){
   return new GLTFLoader().parseAsync(f.buffer.slice(f.byteOffset,f.byteOffset+f.byteLength),'');
 }
 
-test('表情屋的 12 个色号同步到豆豆、空手及持工具的手，牛仔裤保持原色',async()=>{
+test('表情屋的 12 个色号和自定义色同步到豆豆、空手及持工具的手，牛仔裤保持原色',async()=>{
   const player=logger(await load('characters/doudou.glb'));
   const pose=createArms(player,(await load('tools/forestry.glb')).scene);
   const body=player.root.getObjectByName('DoudouBody');
   const hands=player.root.getObjectByName('HandPoses');
   const jeans=player.root.getObjectByName('Denim_Level_2').material.color;
   const dye=jeans.getHex(),paint=bindFace(body,{});
-  for(const [i,hex] of skins.entries()){
+  const colors=skins.map((hex,i)=>[i+1,hex]);
+  for(const hex of ['#000000','#ffffff','#07c9b5'])colors.push([hex,hex]);
+  for(const [skin,hex] of colors){
     const state={axe:0,jeans:0,swing:0,repelTime:0,thirdPerson:false};
-    const color=paint({...defaults(),skin:i+1},{drawFace(){}});
+    const color=paint({...defaults(),skin},{drawFace(){}});
     assert.equal(color,Number('0x'+hex.slice(1)));
     for(const axe of [0,1,2,4]){
       state.axe=axe;

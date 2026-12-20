@@ -35,6 +35,10 @@ test('同一阶段反复按 T 也不改落点，靠近另一棵树时柱子留�
 test('首趟只引导当前动作，亮柱以后让路给视野，交货后停止教学',()=>{
   const {state:s,step}=createSim(layout);
   assert.equal(objective(s,false)[1],'走出木屋');
+  Object.assign(s.bears[0],{heartStage:3,heartTime:1.1});
+  assert.equal(objective(s,false),undefined);
+  s.bears[0].heartTime=0;
+  assert.equal(objective(s,false)[1],'走出木屋');
   for(let i=0;i<21;i++)step(.1,{forward:1});
   assert.match(objective(s,false)[2],/T/);
   assert.match(objective(s,true)[2],/点「光柱」/);

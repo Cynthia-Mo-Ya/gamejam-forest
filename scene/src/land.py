@@ -123,7 +123,7 @@ def roads(m,data):
                         c='#BD935D' if j in [0,slices-1] else '#A88158'
                         m.face([ring[j],row[j],row[j+1],ring[j+1]],c)
                 ring=row
-            if k not in ('WJ','JX','XM','UT','NU'):
+            if k not in ('WJ','JX','XM','UT','0U'):
                 x,y=a
                 if k not in ('HE','HW') and abs(x-river_x(y))>9:
                     m.cyl((x,y,ground(x,y)+.011),w/2,.065,'#AE875D',18)
@@ -173,15 +173,8 @@ def roads(m,data):
         for xx in [x-8.9,x-4.1,x+.7,x+5.2]:
             m.rod((xx,y-1.24,z+.03),(xx+.8,y-2.45,z+.64),.22,bark_dark,6)
             m.rod((xx,y+1.24,z+.03),(xx+.8,y+2.45,z+.64),.22,bark_dark,6)
-        # Root flare stays on the west bank and the leafy crown lands beyond
-        # the east bank, leaving the central trunk visually readable.
+        # The canopy sheds on impact. Leave the eastern ramp clear.
         m.ball((x-13.2,y,z-.35),(2.55,2.15,1.12),bark_dark,8,4)
-        for i in range(13):
-            a=i*2.399
-            cx=x+11.0+cos(a)*(2.5+(i%3)*.52)
-            cy=y+sin(a)*(3.0+(i%4)*.42)
-            m.ball((cx,cy,z+.76+(i%3)*.26),(.82+(i%3)*.16,.82+(i%2)*.14,.65),
-                   ['#35593A','#4D743F','#607E43'][i%3],7,4)
         for xx in [x-11.7,x-5.8,x+.2,x+6.3]:
             m.rod((xx,y-1.43,z+.84),(xx,y+1.43,z+.84),.045,bark_light,6)
     # The mill bell is a visual reference for the safe-zone event in play.

@@ -3,6 +3,7 @@ import {sawReleaseTime} from './harvest.js';
 import {glove} from './snap.js';
 import {denimRig} from './denim.js';
 import {repelMode} from './jeans.js';
+import {landTime} from './defeat.js';
 
 // Phase, ankle X, sole lift, ankle Z, toe angle. +X is the rider's left,
 // +Z points toward the nose. The rear foot scoops the tail on a shove-it.
@@ -103,6 +104,42 @@ function skateLegs(root){
   return new T.AnimationClip('SkateLegs',starts.size,tracks);
 }
 
+// Hip travel in metres, then backwards tilt, thigh lift, knee bend, arm
+// spread and reach in radians. The legs kick up just as the back hits.
+function knockdownClip(root){
+  const times= [   0,  .09,  .18,  .32,  .43, landTime,  .57,  .69,  .76];
+  const up=    [.660, .600, .685, .620, .490,     .375, .428, .386, .386];
+  const back=  [   0,  .06,  .19,  .39,  .55,      .62,  .66,  .68,  .68];
+  const tilt=  [   0,  .22,  .35,  .72, 1.19,     1.67, 1.52, 1.69, 1.69];
+  const thigh= [   0,  .55,  .47,  .94, 1.41,     1.90, 1.97, 1.29, 1.29];
+  const bend=  [   0,  .99,  .65, 1.08, 1.02,      .78,  .62,  .56,  .56];
+  const spread=[   0,  .49,  .97, 1.18,  .96,      .60,  .48,  .48,  .44];
+  const reach= [   0,  .20,  .56,  .74,  .45,     -.25, -.04, -.45, -.48];
+  const nod=   [   0, -.18,    0,    0,  .19,     -.10,  .06,    0,    0];
+  // Root maps local Y to forward and Z to up. Author rotations in the
+  // model's axes, then convert each one through its parent's bind pose.
+  const tracks=[new T.VectorKeyframeTrack('Hips.position',times,up.flatMap((y,i)=>[0,-back[i],y]))];
+  function joint(name,angles){
+    const bone=root.getObjectByName(name);
+    const parent=bone.parent.getWorldQuaternion(new T.Quaternion()).invert();
+    const bind=bone.getWorldQuaternion(new T.Quaternion());
+    const keys=times.flatMap((_,i)=>{
+      const q=new T.Quaternion().setFromEuler(new T.Euler(...angles(i),'YXZ'));
+      return q.premultiply(parent).multiply(bind).toArray();
+    });
+    tracks.push(new T.QuaternionKeyframeTrack(name+'.quaternion',times,keys));
+  }
+  joint('Hips',i=>[-tilt[i],0,0]);
+  joint('Head',i=>[nod[i],0,0]);
+  for(const [side,k] of [['Left',1],['Right',-1]]){
+    joint(side+'UpperLeg',i=>[tilt[i]-thigh[i],0,k*bend[i]*.19]);
+    joint(side+'LowerLeg',i=>[bend[i],0,0]);
+    joint(side+'UpperArm',i=>[0,-k*reach[i],k*spread[i]]);
+    joint(side+'ForeArm',i=>[0,-k*reach[i]*.54,0]);
+  }
+  return new T.AnimationClip('Knockdown',-1,tracks);
+}
+
 // One player per world. Keep the mesh, skin, and sockets in the same hierarchy.
 // The authored GLB faces +Z, has its origin between the feet, and is in metres.
 export function logger({scene:root,animations}){
@@ -113,6 +150,8 @@ export function logger({scene:root,animations}){
   const mixer=new T.AnimationMixer(root);
   const clips=Object.fromEntries(animations.map(c=>[c.name,mixer.clipAction(c)]));
   const legs=mixer.clipAction(skateLegs(root));
+  const down=mixer.clipAction(knockdownClip(root)).setLoop(T.LoopOnce,1);
+  down.clampWhenFinished=true;
   // The torso can cut and recover while the stance or flip keeps playing.
   function upperBody(action){
     const clip=action.getClip();
@@ -129,7 +168,10 @@ export function logger({scene:root,animations}){
     lastRepel=s.repelTime;
     lastImpacts=s.impacts;
     let action,phase;
-    if(s.driving)action=clips.Idle;
+    if(s.defeat&&!s.hp){
+      action=down;
+      phase=s.defeat.elapsed/down.getClip().duration;
+    }else if(s.driving)action=clips.Idle;
     else if(s.repelTime>0&&!counter&&!s.flip){
       action=clips.Bump;
       phase=1-s.repelTime/.72;
@@ -162,7 +204,9 @@ export function logger({scene:root,animations}){
       // The board appears immediately, even in the middle of a running
       // stride. No weight from a fading step may lift a foot off the deck.
       const wasSkating=active===idle||active===chop;
-      if(skating&&!wasSkating){
+      if(active===down){
+        mixer.stopAllAction();active=null;
+      }else if(skating&&!wasSkating){
         mixer.stopAllAction();active=null;
         legs.reset().play();legs.paused=true;
       }else if(!skating&&wasSkating)legs.fadeOut(.09);

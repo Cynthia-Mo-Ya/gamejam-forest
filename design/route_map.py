@@ -96,10 +96,10 @@ def poly(points, fill, stroke, width=2, extra=''):
 
 def main():
     add(f'<svg xmlns="http://www.w3.org/2000/svg" width="{CANVAS_W}" height="{CANVAS_H}" viewBox="0 0 {CANVAS_W} {CANVAS_H}" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">')
-    add('<title>响木谷 · 关卡结构图</title>')
+    add('<title>豆豆谷 · 关卡结构图</title>')
     add(f'<rect width="{CANVAS_W}" height="{CANVAS_H}" fill="{PAPER}"/>')
     add(f'<defs><clipPath id="mapclip"><rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" rx="16"/></clipPath><g id="fir"><path d="M0 -8 -6 5H6Z" stroke-width="1.5" stroke="#497766" fill="#7ca586"/><path d="M0 5V8" stroke="#497766" stroke-width="2"/></g></defs>')
-    screen_text(80, 74, '响木谷', 56, INK, 'start', 900)
+    screen_text(80, 74, '豆豆谷', 56, INK, 'start', 900)
     screen_text(294, 75, '关卡结构图', 34, INK, 'start')
     screen_text(80, 122, '全林地都能伐木。北石桥稳过河，中路第一次靠近会倒树成桥，送木进镇引来熊。', 22, INK, 'start', 500)
     for x, color, label, dash in [(1035, TEAL, '林区车道', ''), (1250, '#7b6547', '两处过河', ''), (1460, RED, '送木追逐', ''), (1670, BLUE, '沿山商街', ''), (1870, '#9d5d35', '双缆返程', 'stroke-dasharray="7 7"')]:
@@ -186,8 +186,8 @@ def main():
     bx,by=p((NODES['T']['x']+4,NODES['T']['y']-6))
     add(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="8" fill="#ffdf8a" stroke="{INK}" stroke-width="2"/>')
     add(f'<path d="M{bx-4:.1f} {by+2:.1f}h8l-1-6a3 3 0 0 0-6 0Z" fill="none" stroke="{INK}" stroke-width="1.7"/>')
-    text((331,50),'工具铺',18,BLUE);text((331,113),'车行',18,BLUE);text((347,157),'宠物店',18,BLUE)
-    text((371,112),'牛仔裤店',18,BLUE,'end');text((371,44),'响木赌场',18,BLUE,'end')
+    for key,point in [('L',(331,50)),('V',(330,119)),('Y',(347,157)),('I',(371,112)),('Z',(371,44))]:
+        text(point,NODES[key]['name'],18,BLUE,'end' if key in 'IZ' else 'middle')
     if 'O' in NODES:
         text((NODES['O']['x']-3,NODES['O']['y']-7),'双缆站 · 人车返程',18,'#9d5d35')
     add('<rect x="80" y="1082" width="970" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')

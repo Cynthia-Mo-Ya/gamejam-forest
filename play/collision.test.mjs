@@ -146,7 +146,7 @@ test('河中主石挡路，北石桥和倒树桥可以往返',()=>{
   assert.ok(layout.stones.length>20,'桥区清石后仍保留河中主石');
   for(const b of layout.stones)assert.ok(!field.canStand(b.x,b.y));
   s.treeBridge.phase='open';
-  for(const y of [51,72]){
+  for(const {y} of [layout.nodes.U,layout.nodes.M]){
     const x=riverX(layout,y)-9;
     Object.assign(s,{x,y});
     field.walk(s,18,0);
@@ -154,7 +154,7 @@ test('河中主石挡路，北石桥和倒树桥可以往返',()=>{
     field.walk(s,18,Math.PI);
     assert.ok(Math.abs(s.x-x)<.01);
   }
-  for(const y of [51,72]){
+  for(const {y} of [layout.nodes.U,layout.nodes.M]){
     const x=riverX(layout,y)-10;
     Object.assign(s.truck,{x,y,yaw:0});
     assert.ok(field.drive(25,0));
@@ -164,10 +164,10 @@ test('河中主石挡路，北石桥和倒树桥可以往返',()=>{
 
 test('北货桥入口允许载货车带一点转向通过，桥栏仍封住边缘',()=>{
   const {s,field}=setup({loanTruck:true});
-  Object.assign(s.truck,{x:166,y:55.8,yaw:-.15});
-  assert.ok(field.drive(31,.12),'bridge mouth has a steering funnel');
-  assert.ok(s.truck.x>196&&s.truck.y>51&&s.truck.y<55);
   const {x,y}=layout.nodes.U;
+  Object.assign(s.truck,{x:x-28,y:y+4.8,yaw:-.15});
+  assert.ok(field.drive(31,.12),'bridge mouth has a steering funnel');
+  assert.ok(s.truck.x>x+2&&s.truck.y>y&&s.truck.y<y+4);
   assert.equal(field.canDrive(x,y+6.8,0),false,'edge rail blocks a truck');
 });
 

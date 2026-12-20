@@ -25,7 +25,9 @@ export function bearing(east,south,yaw,width,height,touch=false){
 }
 
 export function objective(s,touch){
-  if(s.atMirror)return;
+  // The final hit ends the chase immediately. Leave the air above the
+  // fleeing bear clear until its split-heart animation finishes.
+  if(s.atMirror||s.bears?.some(b=>b.heartStage===3&&b.heartTime>0))return;
   const stage=s.target?.stage;
   if(!stage||s.trips||stage>4||s.driving||s.chase||s.shop||s.cableAction||s.trick||s.onBed||s.repelTime>0)return;
   const show=(title,keys,finger)=>[stage,title,touch?finger:keys];

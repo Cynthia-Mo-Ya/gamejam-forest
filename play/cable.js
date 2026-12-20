@@ -2,7 +2,8 @@ import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {batchRigid} from './batch.js';
 import {buildTerminal} from './cable-station.js';
-import {cableStops,terminal} from './cable-plan.js';
+import {cablePoint,cableStops,cableTowers,terminal,towerFoot} from './cable-plan.js';
+export {cablePoint} from './cable-plan.js';
 
 const {max,min,PI}=Math;
 const clamp=v=>max(0,min(1,v));
@@ -20,19 +21,29 @@ function add(p,g,c,x=0,y=0,z=0,r=[]){
 const box=(p,c,x,y,z,w,h,d)=>add(p,new T.BoxGeometry(w,h,d),c,x,y,z);
 const cyl=(p,c,x,y,z,r,h,n=8,rot=[])=>add(p,new T.CylinderGeometry(r,r,h,n),c,x,y,z,rot);
 const W=(x,y,h=0)=>new T.Vector3(x-96,h,y-64);
-export function cablePoint(q,top={x:362,y:34},home={x:79,y:76}){
-  const t=clamp(q),u=1-t,a=top,b=home,
-    c={x:a.x-63,y:a.y+29},d={x:b.x+93,y:b.y+10};
-  return {x:u*u*u*a.x+3*u*u*t*c.x+3*u*t*t*d.x+t*t*t*b.x,
-    y:u*u*u*a.y+3*u*u*t*c.y+3*u*t*t*d.y+t*t*t*b.y};
-}
 function beam(p,c,a,b,r=.12){
   const d=b.clone().sub(a),m=a.clone().add(b).multiplyScalar(.5);
   const o=cyl(p,c,m.x,m.y,m.z,r,d.length(),8);
   o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());
   return o;
 }
-function tower(parent,cableMap,ground,index){const shifts=[{x:-12,y:12},{x:4,y:-4},{x:-12,y:10}],s=shifts[(index-1)%3],base={x:cableMap.x+s.x,y:cableMap.y+s.y},h=ground(base.x,base.y),p=W(base.x,base.y,h),top=W(cableMap.x,cableMap.y,max(ground(cableMap.x,cableMap.y)+24,28)),g=new T.Group();g.name='Cable_Tower_'+index;g.userData.base=base;parent.add(g);for(const side of[-1,1]){beam(g,M.steel,new T.Vector3(p.x+side*.75,h,p.z),new T.Vector3(p.x+side*.75,h+12.8,p.z),.15);beam(g,M.steel,new T.Vector3(p.x+side*.75,h+.3,p.z),new T.Vector3(p.x+side*2.8,h,p.z),.09)}beam(g,M.steel,new T.Vector3(p.x,h+12.8,p.z),top,.13);beam(g,M.brass,top.clone().add(new T.Vector3(0,0,-3.2)),top.clone().add(new T.Vector3(0,0,3.2)),.14);return top}
+function tower(parent,{anchor,base},ground,index){
+  const g=new T.Group();
+  g.name='Cable_Tower_'+index;g.userData.base=base;parent.add(g);
+  const {leg,radius,reach,brace}=towerFoot;
+  const {x,y}=base,h=ground(x,y);
+  const top=W(anchor.x,anchor.y,max(ground(anchor.x,anchor.y)+24,28));
+  // The two feet may land on different contours of the mountain.
+  for(const side of [-1,1]){
+    const u=x+side*leg,v=x+side*reach,floor=ground(u,y);
+    beam(g,M.steel,W(u,y,floor-.1),W(u,y,h+12.8),radius);
+    beam(g,M.steel,W(u,y,floor+.3),W(v,y,ground(v,y)),brace);
+  }
+  beam(g,M.steel,W(x-leg,y,h+12.8),W(x+leg,y,h+12.8),radius);
+  beam(g,M.steel,W(x,y,h+12.8),top,.13);
+  beam(g,M.brass,top.clone().add(new T.Vector3(0,0,-3.2)),top.clone().add(new T.Vector3(0,0,3.2)),.14);
+  return top;
+}
 
 // The last few metres run level between the rollers. Keep the original
 // spline at the towers so both the rope and the moving grip share one path.
@@ -111,7 +122,7 @@ export function createCable(scene,layout,ground){
   const [top,home]=cableStops(layout);
   const mountain=buildTerminal(root,top,ground,true),valley=buildTerminal(root,home,ground,false);
   const point=q=>cablePoint(q,top,home);
-  const high=[.22,.46,.69].map(point).map((p,i)=>tower(root,p,ground,i+1));
+  const high=cableTowers(layout).map((site,i)=>tower(root,site,ground,i+1));
   const anchors=[W(top.x,top.y,mountain.ground+terminal.ropeHeight),...high,
     W(home.x,home.y,valley.ground+terminal.ropeHeight)];
   const curve=side=>new HaulRope(anchors.map(p=>p.clone().add(new T.Vector3(0,0,side))));

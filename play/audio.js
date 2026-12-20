@@ -31,7 +31,7 @@ export function createAudio(layout,mix=createMixer()){
   let elapsed=0,lastCrash=-1,lastDeny=-1;
   let gait=.96,side=1,wasWet=false,lastSpeed=0,braking=false;
   let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,roarDuck=0;
-  let wind=null,pass=0;
+  let wind=null,pass=0,mapPaused=false;
   const bearSteps=new Map();
 
   function windup(tool){
@@ -42,6 +42,14 @@ export function createAudio(layout,mix=createMixer()){
   function cue(name,value){
     switch(name){
       case 'enter': ui('note',.19,.75);ui('note',.15,1.125,.085);break;
+      case 'paperDraw': play('paperDraw',.21,variation(.03),.22,0,'ui','paper:hand');break;
+      case 'paperTurn': {
+        const side=value<0?-1:1;
+        play('paperTurn',.19,1+side*.067,.32*side,0,'ui','paper:'+side);
+        break;
+      }
+      case 'paperFold': play('paperFold',.21,variation(.03),0,0,'ui','paper:fold');break;
+      case 'paperStow': play('paperDraw',.16,.91,.22,0,'ui','paper:hand');break;
       case 'snap':
         play('snap',.94,variation(.018),.14);
         if(value>0){
@@ -250,11 +258,15 @@ export function createAudio(layout,mix=createMixer()){
   }
 
   function update(s,c,dt,dist){
+    // Fade stationary world audio once, keeping page turns audible.
+    if(s.mapPaused&&!mapPaused)mix.clear();
+    mapPaused=s.mapPaused;
+    if(mapPaused)return;
     elapsed+=dt;
     roarDuck=max(0,roarDuck-dt);
     // The compressor catches peaks. This small bus dip makes the arrival roar
     // intelligible without permanently muting engine or forest feedback.
-    mix.volume('ambience',menu?.28:roarDuck>.01?.48:1);
+    mix.volume('ambience',menu?.28:roarDuck>.01?.48:s.mapOpen?.55:1);
     mix.volume('vehicle',roarDuck>.01?.68:1);
     const dx=riverX(layout,s.y)-s.x;
     const room=buildings.some(h=>h.contains(s.x,s.y));

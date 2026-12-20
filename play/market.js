@@ -50,7 +50,7 @@ export function prerequisite(s,item){
 export function stock(layout){
   const offers=[];
   function add(shop,id,name,detail,price,x,y,stand){
-    offers.push({key:shop+id,shop,id,name,detail,price,x,y,stand,slot:slot[shop]});
+    offers.push({key:shop+id,shop,shopName:layout.nodes[shop].name,id,name,detail,price,x,y,stand,slot:slot[shop]});
   }
   const {L,I,Y}=layout.nodes??{};
   if(L){
@@ -155,5 +155,5 @@ export function transact(s,item,say,cue,canPark){
   if(shop==='Y')s.petWork=null;
   if(shop!=='V')s[slot]=id;
   cue(price?'buy':'equip');
-  say(shop==='V'?name+' 已停在车行正门外':'已装备「'+name+'」');
+  say(shop==='V'?name+' 已停在'+item.shopName+'正门外':'已装备「'+name+'」');
 }

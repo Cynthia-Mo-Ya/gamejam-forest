@@ -10,11 +10,12 @@ export const baleRise=(ground,x)=>(ground(x,93)-ground(x,91))*.5;
 export const rackAnchor=layout=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
 
 export function bendReflectors(layout,place){
-  for(const key of ['NU','JX']){
+  for(const key of ['0U','JX']){
     const road=layout.edges?.[key];
     if(!road)continue;
     const {path,width}=road;
-    for(let i=1;i<path.length-2;i+=2){
+    // Leave the crossing and both turning radii clear for long trailers.
+    for(let i=key==='0U'?5:1;i<path.length-2;i+=2){
       const [x,y]=path[i],[a,b]=path[i-1],[u,v]=path[i+1];
       if(x>path.at(-1)[0]-14)break;
       const angle=Math.atan2(v-b,u-a);

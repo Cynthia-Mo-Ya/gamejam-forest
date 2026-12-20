@@ -132,7 +132,7 @@ test("六栋建筑从正门步行进出，墙体和车行立柱阻挡，进门�
 
 test("实际河流沿不同河段双向涉水，携带木材不丢失",()=>{
   // Leave clearance around the river boulders at y=60 and y=83.4.
-  for(const [x,y] of [[198,30],[191,62],[185,82]]){
+  for(const [x,y] of [[194,51],[191,62],[185,82]]){
     const sim=createSim(layout),s=sim.state;
     const log={kind:'maple',basePrice:36};
     Object.assign(s,{x:x-8,y,yaw:0,carrying:log});

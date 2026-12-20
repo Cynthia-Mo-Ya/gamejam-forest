@@ -35,6 +35,7 @@ test("四只熊开局就在林里巡游，远处慢砍和停放空车不会引�
   sim.step(.05,{wood:true});assert.equal(s.drops.length,1);
   sim.step(.05,{wood:true});assert.equal(s.carrying.basePrice,10);
   sim.step(.05,{reset:true});
+  assert.deepEqual([s.x,s.y,s.defeat],[18,97,null],"紧急回家不播放淘汰动画");
   wait(sim,.2);
   Object.assign(s,{x:s.truck.x,y:s.truck.y});
   sim.step(.05,{board:true});wait(sim,4);
@@ -81,19 +82,56 @@ test("远处伐木惊动巡逻熊，原地吼叫再跑来，甩开后步行回�
   assert.ok(returned&&!s.chase&&s.bears.every(b=>b.visible));
   assert.equal(s.hp,3);
 });
-test("连续被前顶三次在木屋复活，清除追逐和警报，熊仍然留在林中",()=>{
+test("最后一颗心耗尽时先原地倒下，全黑时才回木屋，淡出后可行动",()=>{
   const sim=clearing(),s=sim.state;
   swing(sim);swing(sim);swing(sim);
   assert.ok(s.chase);
   const hearts=[];
-  for(let n=0;n<400&&s.chase;n++){
+  for(let n=0;n<400&&s.hp>0;n++){
     const hp=s.hp;
     sim.step(.05);
     if(s.hp!==hp)hearts.push(s.hp);
+    if(s.hp>0)assert.equal(s.defeat,null);
   }
-  assert.deepEqual(hearts,[2,1,3]);
-  assert.deepEqual([s.x,s.y],[18,97]);
+  assert.deepEqual(hearts,[2,1,0]);
+  const spot=[s.x,s.y];
+  assert.notDeepEqual(spot,[18,97]);
+  sim.step(.05,{reset:true});
+  assert.deepEqual([s.hp,s.defeat.black],[0,0],"保留可见的倒地过程，不能用重置跳过");
+  let fading=false;
+  for(let n=0;n<100&&s.defeat;n++){
+    const hp=s.hp;
+    sim.step(.05,{forward:1,jump:true,strike:true,map:true,camera:true});
+    assert.deepEqual([s.x,s.y],s.hp===0?spot:[18,97]);
+    assert.ok(!s.mapOpen&&!s.swing&&!s.air&&s.thirdPerson);
+    if(hp===0&&s.hp===3)assert.equal(s.defeat.black,1);
+    if(s.hp===3&&s.defeat?.black>0&&s.defeat.black<1)fading=true;
+  }
+  assert.ok(fading);
+  assert.deepEqual([s.hp,s.defeat],[3,null]);
   assert.ok(!s.chase&&!s.alerted&&s.bears.every(b=>b.visible&&!b.chasing&&!b.rush&&!b.windup));
+  sim.step(.05,{forward:1});
+  assert.ok(s.x>18);
+});
+test("扛木滑行读图时被重扑淘汰，收图下板，木头留在林中，装备和金币保留",()=>{
+  const sim=clearing(),s=sim.state;
+  sim.physics.fell(s.trees[0]);wait(sim,4);
+  const log=s.drops[0];
+  assert.ok(sim.physics.pick(log));
+  Object.assign(s.skateboard,{x:s.x,y:s.y});
+  sim.step(.05,{board:true,camera:true});
+  Object.assign(s,{hp:1,coins:50});
+  Object.assign(s.bears[0],{chasing:true,x:77,y:70,rage:true,raged:true});
+  sim.step(.05,{map:true,forward:.1});
+  assert.ok(s.skating&&s.mapOpen&&!s.thirdPerson&&s.carrying===log);
+  assert.equal(s.bears[0].attack,"heavy");
+  for(let i=0;i<40&&s.hp===1;i++)sim.step(.05,{forward:.1});
+  assert.equal(s.hp,0);
+  assert.ok(s.defeat&&s.thirdPerson&&!s.mapOpen&&!s.skating&&!s.carrying);
+  assert.deepEqual(s.drops,[log]);
+  wait(sim,5);
+  assert.deepEqual([s.x,s.y,s.coins,s.axe],[18,97,50,7]);
+  assert.ok(s.drops.includes(log)&&Math.hypot(log.x-80,log.y-70)<5&&s.trees[0].cut);
 });
 function closePursuit({air=0,dodge=0}={}){
   const bear={id:"ranger",name:"巡林熊",kind:"ranger",x:2.7,y:0,homeX:20,homeY:0};
@@ -104,6 +142,15 @@ function closePursuit({air=0,dodge=0}={}){
     sprint:0,rest:0,howl:0,retreat:0,pouncing:false,yaw:Math.PI});
   return {state,bear,pursuit};
 }
+
+test("使用工具不会清空反击后的三秒抗性",()=>{
+  const {bear,pursuit}=closePursuit();
+  assert.ok(pursuit.repel(bear,0,.6));
+  assert.ok(pursuit.hitWithTool(bear));
+  assert.equal(bear.resist,3);
+  assert.equal(pursuit.launch(bear,.6),false);
+  assert.equal(bear.toolHits,1);
+});
 
 test("工具命中熊逐级显示心碎，第三击后撤离且短时间不再接战",()=>{
   const {state,bear,pursuit}=closePursuit();

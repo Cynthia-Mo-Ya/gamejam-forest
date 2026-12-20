@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
-import {crossings,onBridge,surface,waterDepth} from './travel.js';
+import {crossings,distances,onBridge,surface,waterDepth} from './travel.js';
 import {freight} from './routes.js';
 import {createSim} from './sim.js';
 import {collisionMap} from './collision.js';
@@ -18,16 +18,61 @@ function trip(ride=5,x=147,y=72,yaw=0){
   return {sim,s,events,field,map:sim.layout};
 }
 
-test('北石桥常开，南线并到倒树桥，旧南桥恢复水面且没有隐形车道',()=>{
+test('北石桥常开且与倒树桥相距四十米以上，旧桥位恢复水面且没有隐形车道',()=>{
   const {map,field}=trip();
   assert.deepEqual(Object.keys(crossings(map)),['U','M']);
   assert.equal(U.halfWidth*2,14);
   assert.equal(M.halfWidth*2,5.6);
+  assert.ok(M.y-U.y>=40);
   assert.equal(map.nodes.S,undefined);
   assert.ok(!map.edges.JS&&!map.edges.SF&&map.edges.JX&&map.edges.XM);
   assert.ok(onBridge(U.x,U.y,map)&&field.canDrive(U.x,U.y,0));
-  assert.ok(!onBridge(185,101,map)&&waterDepth(map,185,101)>.8);
-  assert.ok(!field.canDrive(185,101,0)&&field.bearBlocked(185,101));
+  for(const [x,y] of [[194,51],[185,101]]){
+    assert.ok(!onBridge(x,y,map)&&waterDepth(map,x,y)>.8);
+    assert.ok(!field.canDrive(x,y,0)&&field.bearBlocked(x,y));
+  }
+});
+
+test('西岸两条斜路穿过同一片路面，步行和长车都能直穿十字路口',()=>{
+  const {field,map}=trip(6);
+  const {x,y}=map.nodes[0],road=distances(map);
+  for(const [enter,exit] of [['N0','0X'],['Q0','0U']]){
+    const a=map.edges[enter].path,b=map.edges[exit].path;
+    assert.deepEqual(a.at(-1),[x,y]);
+    assert.deepEqual(b[0],[x,y]);
+    const yaw=Math.atan2(b[1][1]-a.at(-2)[1],b[1][0]-a.at(-2)[0]);
+    for(let d=-9;d<=9;d+=.5){
+      const u=x+d*Math.cos(yaw),v=y+d*Math.sin(yaw);
+      assert.ok(road(u,v)[0]<-4&&field.canStand(u,v),enter+' → '+exit+' 路面断开');
+      assert.ok(field.canDrive(u,v,yaw)&&field.canDrive(u,v,yaw+Math.PI),enter+' → '+exit+' 车道受阻');
+    }
+  }
+});
+
+test('北线两岸的弯道都算进镇方向，四款载具载木过桥汇入山路时不触发倒树',()=>{
+  const {N,F}=layout.nodes,roads=freight(layout);
+  for(const key of ['N0','0U','UF']){
+    const {path}=layout.edges[key];
+    for(let i=1;i<path.length;i++){
+      const [x,y]=path[i],[u,v]=path[i-1];
+      assert.ok(roads.towardTown({x,y},x-u,y-v)>0,key+' '+x+','+y);
+    }
+  }
+  for(const ride of [3,4,5,6]){
+    const {sim,s,map,events}=trip(ride,N.x,N.y);
+    const log=preload(sim,map,ride===3?{x:-.45,z:.56,radius:.24}:{x:ride===4?-1.5:-.7});
+    for(let i=0;i<480&&s.x<F.x+4;i++){
+      const p=roads.guide(s),angle=Math.atan2(p.y-s.y,p.x-s.x)-s.yaw;
+      const right=Math.max(-1,Math.min(1,Math.atan2(Math.sin(angle),Math.cos(angle))*4));
+      // Carry a log on one scooter rack at cruising speed. The approach
+      // should not bounce it free at the point where the rack is braced.
+      sim.step(.05,{forward:ride===3?.85:1,right});
+    }
+    assert.ok(s.x>=F.x+4&&s.cargo.includes(log)&&!events.includes('impact'),'车型 '+ride);
+    assert.equal(s.crossed,'U');
+    assert.ok(s.braced);
+    assert.equal(s.treeBridge.phase,'standing');
+  }
 });
 
 for(const east of [false,true])test((east?'东':'西')+'岸首次靠近时巨木落稳才可通过，往返和紧急回家不重播',()=>{
@@ -84,5 +129,26 @@ test('北石桥保留斜入和倒车，沿北线通过不触发倒树',()=>{
     sim.step(.05);
     assert.ok(field.drive(-22,0)&&s.truck.x<U.x-8);
     assert.equal(s.treeBridge.phase,'standing');
+  }
+});
+
+test('中线四款载具从 Q 满油门穿过十字路口，沿导航驶上已落稳的倒树桥',()=>{
+  const {Q,0:intersection}=layout.nodes,roads=freight(layout);
+  for(const ride of [3,4,5,6]){
+    const {sim,s,map,events}=trip(ride,Q.x,Q.y);
+    const log=preload(sim,map,ride===3?{x:-.45,z:.56,radius:.24}:{x:ride===4?-1.5:-.7});
+    let near=Infinity;
+    for(let i=0;i<300&&s.x<M.x+M.halfLength+5;i++){
+      const p=roads.guide(s),angle=Math.atan2(p.y-s.y,p.x-s.x)-s.yaw;
+      const right=Math.max(-1,Math.min(1,Math.atan2(Math.sin(angle),Math.cos(angle))*4));
+      near=Math.min(near,Math.hypot(s.x-intersection.x,s.y-intersection.y));
+      if(s.x<M.x)assert.match(p.label,/倒树桥/,'车型 '+ride);
+      sim.step(.05,{forward:1,right});
+    }
+    assert.ok(near<5,'车辆必须经过交叉口，车型 '+ride);
+    assert.equal(s.crossed,'M');
+    assert.equal(s.treeBridge.phase,'open');
+    assert.ok(s.x>M.x+M.halfLength&&s.cargo.includes(log),'载木抵达对岸，车型 '+ride);
+    assert.ok(!events.includes('impact'),'满油门时不应撞上正在倒下的树，车型 '+ride);
   }
 });

@@ -6,6 +6,11 @@ export const skins=[
   '#2f66ca','#6821d9','#9e26c8','#cf2f6f',
 ];
 
+// Preserve the original 1-based swatch IDs. A custom skin stores its sRGB hex directly.
+export function skinColor({skin}){
+  return typeof skin==='string'?skin:skins[skin-1];
+}
+
 // Each row keeps its own original save IDs, independent of button order.
 export const expressionIds={
   eyes:[1,2,3,4,5,6,7,8,10],
@@ -20,7 +25,8 @@ export function shuffleFace(face,random=Math.random){
   face.mouth=mouth[next%mouth.length];
   face.eyes=eyes[Math.floor(next/mouth.length)%eyes.length];
   face.nose=1+Math.floor(next/pairs);
-  face.skin=1+other(face.skin-1,skins.length);
+  const swatch=skins.indexOf(skinColor(face));
+  face.skin=1+(swatch<0?Math.floor(random()*skins.length):other(swatch,skins.length));
 }
 
 // Maximum offsets in thousandths of body height, then maximum scale.
@@ -47,6 +53,7 @@ export function normalizeFace(data){
     if(expressionIds[key].includes(id))face[key]=id;
   }
   if(Number.isFinite(data.skin))face.skin=clamp(Math.trunc(data.skin),1,skins.length);
+  else if(typeof data.skin==='string'&&/^#[\da-f]{6}$/i.test(data.skin))face.skin=data.skin.toLowerCase();
   for(const [part,[x,y,scale]] of Object.entries(bounds)){
     const v=data[part];
     if(Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)){

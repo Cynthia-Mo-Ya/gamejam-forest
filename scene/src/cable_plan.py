@@ -37,27 +37,41 @@ def build(data,ground):
     col=bpy.data.collections.new('Cable_Plan');bpy.context.scene.collection.children.link(col)
     timber=_mat('Cable_Plan_Timber',(.31,.13,.055,1));steel=_mat('Cable_Plan_Steel',(.09,.15,.18,1));roof=_mat('Cable_Plan_Roof',(.72,.19,.07,1));rope=_mat('Cable_Plan_Rope',(.025,.035,.04,1))
     root=bpy.data.objects.new('Cable_Plan_Root',None);col.objects.link(root)
-    top=data.get('nodes',{}).get('O',{'x':362,'y':34});home_xy=data.get('cable',{}).get('to',[79,76]);home={'x':home_xy[0],'y':home_xy[1]}
+    top=data.get('nodes',{}).get('O',{'x':362,'y':34});home_xy=data.get('cable',{}).get('to',[39,84]);home={'x':home_xy[0],'y':home_xy[1]}
     def station(label,p):
-        x,y=p['x'],p['y'];h=ground(x,y);w=world((x,y,h));base=_cube(col,'Cable_Plan_'+label+'_Platform',w,(7.5,6,.08),timber);base.parent=root
+        x,y=p['x'],p['y'];h=ground(x,y);w=world((x,y,h));base=_cube(col,'Cable_Plan_'+label+'_Platform',(w.x,w.y,h-.08),(5.9,5.6,.08),timber);base.parent=root
         # Two roof wings leave the central twin-line boarding channel open.
         for side in (-1,1):
-            wing=_cube(col,'Cable_Plan_'+label+'_RoofWing_'+str(side),(w.x,w.y+side*5.05,h+4.18),(7.65,.9,.19),roof);wing.parent=root
-            for dx in (-5.7,5.7):
-                post=_cyl(col,'Cable_Plan_'+label+'_Post', (w.x+dx,w.y+side*5.05,h+2),.16,4,timber);post.parent=root
+            # Map +Y points south, Blender +Y north. At the valley end
+            # leave the diagonal road open between the two pairs of supports.
+            z=w.y-side*4.92
+            wing=_cube(col,'Cable_Plan_'+label+'_RoofWing_'+str(side),(w.x,z,h+5.56),(6.64,.9,.19),roof);wing.parent=root
+            posts=(-5.32,5.32) if label=='Mountain' else (side*5.32,side*6.24)
+            for dx in posts:
+                post=_cyl(col,'Cable_Plan_'+label+'_Post',(w.x+dx,z,h+2.74),.24,5.48,timber);post.parent=root
         return h
     ht=station('Mountain',top);hh=station('Home',home)
     tower_points=[]
-    shifts=((0,10),(-9,7),(-12,10))
+    shifts=((-12,12),(4,-13),(3,8))
     for i,t in enumerate((.22,.46,.69),1):
         x,y=_point(t,top,home);sx,sy=shifts[i-1];bx,by=x+sx,y+sy;bh=ground(bx,by);anchor=world((x,y,max(ground(x,y)+24,28)));base=world((bx,by,bh))
-        post=_cyl(col,'Cable_Plan_Tower_%d'%i,base,.23,12.8,steel);post.parent=root
-        # angled yoke demonstrates road-clear tower base and high twin sheave.
-        arm=_cube(col,'Cable_Plan_Tower_%d_Yoke'%i,((base.x+anchor.x)/2,(base.y+anchor.y)/2,(base.z+12.8+anchor.z)/2),(.09,.09,(Vector((base.x,base.y,base.z+12.8))-anchor).length/2),steel);arm.parent=root
+        def beam(name,start,end,r):
+            axis=end-start
+            rod=_cyl(col,'Cable_Plan_Tower_%d_'%i+name,(start+end)/2,r,axis.length,steel)
+            rod.rotation_euler=axis.to_track_quat('Z','Y').to_euler()
+            rod.parent=root
+        crossbar=base+Vector((0,0,12.8))
+        for sign in (-1,1):
+            u=bx+sign*.75;v=bx+sign*2.8
+            foot=world((u,by,ground(u,by)))
+            beam('Leg',foot,crossbar+Vector((sign*.75,0,0)),.15)
+            beam('Brace',foot+Vector((0,0,.3)),world((v,by,ground(v,by))),.09)
+        beam('Crossbar',crossbar-Vector((.75,0,0)),crossbar+Vector((.75,0,0)),.15)
+        beam('Yoke',crossbar,anchor,.13)
         tower_points.append(anchor)
-    endpoints=[world((top['x'],top['y'],ht+2.52)),*tower_points,world((home['x'],home['y'],hh+2.52))]
+    endpoints=[world((top['x'],top['y'],ht+4.42)),*tower_points,world((home['x'],home['y'],hh+4.42))]
     for side,name in ((-2.5,'Passenger'),(2.5,'Vehicle')):
-        pts=[(p.x,p.y+side,p.z) for p in endpoints]
+        pts=[(p.x,p.y-side,p.z) for p in endpoints]
         cable=_line(col,'Cable_Plan_Rope_'+name,pts,rope);cable.parent=root
     # Empty anchors make tower/terminal selection easy in the Blender outliner.
     for i,p in enumerate(endpoints):

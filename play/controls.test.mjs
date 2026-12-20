@@ -113,12 +113,13 @@ test("光柱手动触发，固定指向交货点，转弯不跟随，十二秒�
 });
 
 test("小卡车斜擦北石桥边缘后仍能出桥，反向倒车也能退出",()=>{
+  const {x,y}=layout.nodes.U;
   for(const sign of [1,-1]){
     const {state:s}=createSim({...layout,loanTruck:true}),field=collisionMap(layout,s.trees,s);
-    Object.assign(s.truck,{x:194-8*sign,y:55.9,yaw:sign*.21});
+    Object.assign(s.truck,{x:x-8*sign,y:y+4.9,yaw:sign*.21});
     for(let i=0;i<60;i++)assert.ok(field.drive(.4*sign,0),"卡在 "+s.truck.x+","+s.truck.y);
-    assert.ok(sign*(s.truck.x-194)>12);
-    assert.ok(s.truck.y<57.1);
+    assert.ok(sign*(s.truck.x-x)>12);
+    assert.ok(s.truck.y<y+6.1);
   }
 });
 
@@ -172,9 +173,27 @@ test("防身招式能救急，连续命中三次也不会赶走熊",()=>{
       step(.04,{attack:true});
       for(let j=0;j<6;j++)step(.04);
       assert.equal(b.bumps,i);
+      assert.equal(b.toolHits,0);
+      assert.equal(b.heartStage,0);
+      assert.equal(b.hitFlee,0);
       assert.ok(s.chase&&b.visible&&b.chasing&&b.resist>2);
     }
   }
+});
+
+test('原皮 Q 只留出短暂脱身距离，恢复追击后同一只熊仍抵抗连顶',()=>{
+  const {state:s,step}=createSim({...layout,trees:[]});
+  Object.assign(s,{x:80,y:70,yaw:0,chase:true});
+  const bear=s.bears[0];
+  Object.assign(bear,{x:82.5,y:70,visible:true,chasing:true,windup:.8,tutorial:true});
+  for(let i=0;i<4;i++)step(.05,{attack:i===0});
+  assert.equal(bear.windup,0);
+  assert.ok(bear.stun>.54&&bear.stun<=.6);
+  for(let i=0;i<8;i++)step(.05);
+  assert.ok(Math.abs(bear.x-85.1)<.01);
+  assert.equal(bear.launchHeight,0);
+  for(let i=0;i<6;i++)step(.05);
+  assert.ok(!bear.stun&&bear.chasing&&bear.resist>2);
 });
 
 test('移动、准星锁定不会打断两秒收手计时，出手、换工具或持续按锯会重新计时',()=>{

@@ -4,8 +4,8 @@ import * as T from './vendor/three.module.min.js';
 const iron=0x474745,linen=0xeee3cb,brass=0x997c52;
 const glow=new T.MeshBasicMaterial({color:0xffefcf});
 const styles={
-  tools:[3.74,0x504942,'工具铺'],pets:[3.58,0x596961,'宠物店'],
-  prize:[3.66,0x444c46,'响木赌场'],denim:[4.4,0x485561,'牛仔裤店']
+  tools:[3.74,0x504942],pets:[3.58,0x596961],
+  prize:[3.66,0x444c46],denim:[4.4,0x485561]
 };
 
 function pendant(r,u,v,h,color){
@@ -18,9 +18,9 @@ function pendant(r,u,v,h,color){
 }
 
 export function shopDetails(r){
-  const [eave,color,title]=styles[r.kind];
+  const [eave,color]=styles[r.kind];
   const lights=r.kind==='prize'?[[wheelU,wheelDepth],[rugU,rugDepth]]:
     r.kind==='pets'?[[-2.5,9],[2.5,9]]:[[-2.15,8.7],[2.15,8.7]];
   for(const [u,v] of lights)pendant(r,u,v,eave-.437,color);
-  r.sign(title,0,.289,2.716,1.494,.32,color,linen,'back');
+  r.sign(r.title,0,.289,2.716,1.494,.32,color,linen,'back');
 }

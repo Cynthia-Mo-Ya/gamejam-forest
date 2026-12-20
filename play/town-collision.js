@@ -3,7 +3,7 @@ import {jeanStands} from './jeans.js';
 import {wheelU,wheelDepth,wheelRadius,wheelHeight} from './casino.js';
 import {entrances,crossings} from './travel.js';
 import {showroom} from './fleet.js';
-import {cableStops,stationPosts,terminal} from './cable-plan.js';
+import {cableStops,cableTowers,stationPosts,terminal,towerFoot} from './cable-plan.js';
 
 // Metres along each storefront, relative to its door. Shared with the renderer.
 export const shopWindows={
@@ -129,8 +129,16 @@ export function bellSite(layout){
 }
 
 export function townObstacles(layout,add){
-  if(layout.cable)for(const stop of cableStops(layout)){
-    stationPosts((x,z)=>add.box(stop.x+x,stop.y+z,terminal.foot,terminal.foot,0,'Cable_Post'));
+  if(layout.cable){
+    for(const [i,stop] of cableStops(layout).entries()){
+      stationPosts(i===0,(x,z)=>add.box(stop.x+x,stop.y+z,terminal.foot,terminal.foot,0,'Cable_Post'));
+    }
+    const {leg,radius,reach,brace}=towerFoot;
+    for(const {base:{x,y}} of cableTowers(layout))for(const side of [-1,1]){
+      const u=x+side*leg;
+      add.circle(u,y,radius,'Cable_Tower');
+      add.segment(u,y,x+side*reach,y,brace,'Cable_Brace').hop=.3+brace;
+    }
   }
   if(layout.nodes.F){
     const {x,y,width,depth}=millSite(layout);

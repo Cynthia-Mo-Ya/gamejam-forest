@@ -1,80 +1,154 @@
 import * as T from './vendor/three.module.min.js';
+import {createMapArt,paperWidth,paperHeight} from './paper-art.js';
+import {pointerArt} from './paper-markers.js';
+import {foldedSheet} from './paper-material.js';
 
-const {sin,min,max}=Math;
-const PANEL_W=.72;
+const {sin,cos,PI,min,max}=Math;
+const {smoothstep,lerp}=T.MathUtils;
+const ratio=paperHeight/paperWidth;
 
-// Coordinates in the hand-drawn map's 870 x 539 reference frame. Preserve
-// its transparent edges and lettering. Only the crossing changes in play.
-function inkMap(canvas,image,crossed){
-  const ctx=canvas.getContext('2d');
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  ctx.drawImage(image,0,0);
-  ctx.save();
-  ctx.scale(canvas.width/870,canvas.height/539);
-  ctx.lineJoin=ctx.lineCap='round';
-  const ink=(d,color,width,fill)=>{
-    const path=new Path2D(d);
-    if(fill){ctx.fillStyle=fill;ctx.fill(path)}
-    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(path);
-  };
-  // Draw the far approach to the stone bridge and the bend on the west bank.
-  ink('M435 200 Q451 218 438 240 L428 267 M288 268 Q298 281 317 288','#80683dbb',2);
-  ink('M439 215 l8 -2 M432 244 l7 3 M303 277 l-4 7','#6b513e',1.6);
-  if(crossed){
-    // The standing pine becomes a cut stump and a single fallen log.
-    ink('M319 248 L360 246 344 307 321 306Z','#eed397',1,'#eed397');
-    ink('M320 297 L327 292 337 294 351 286 361 287 L403 253 415 248 410 261 354 298 335 302Z','#553e28',2.2,'#97633a');
-    ink('M339 296 Q366 287 402 259 M357 290 L382 275 M375 275 l-4 -8 M390 273 l7 1','#efba71',1.9);
-    ink('M328 292 Q336 288 339 295 C343 303 333 309 327 302 Q324 297 328 292Z','#543c25',2,'#f4c57a');
-    ink('M331 295 Q336 292 336 298 Q334 304 331 299','#945d31',1.5);
-    ink('M398 251 L397 240 405 243 404 233 416 237 417 230 426 243 422 251 428 257 413 259Z','#52532d',1.8,'#697238');
-  }
-  ctx.restore();
+export function turnCues(from,to,cue){
+  if(from<.235&&to>=.235)cue('paperDraw');
+  if(from<.65&&to>=.65)cue('paperTurn',-1);
+  if(from<.765&&to>=.765)cue('paperTurn',1);
+  if(from>.94&&to<=.94)cue('paperTurn',1);
+  if(from>.79&&to<=.79)cue('paperFold');
+  if(from>.43&&to<=.43)cue('paperStow');
 }
 
-export function createPaper(camera,layout,image){
-  const root=new T.Group();root.name='FoldedPaperMap';camera.add(root);
-  root.renderOrder=20;
-  const canvas=document.createElement('canvas');
-  canvas.width=image.width;canvas.height=image.height;
-  let crossed=layout.treeBridge?.phase==='open';
-  inkMap(canvas,image,crossed);
-  const base=new T.CanvasTexture(canvas);
-  base.colorSpace=T.SRGBColorSpace;base.anisotropy=4;
-  const height=PANEL_W*3*canvas.height/canvas.width;
-  const pages=[],pivots=[];
-  for(let i=0;i<3;i++){
-    const pivot=new T.Group();pivot.position.x=(i-1)*PANEL_W/2;root.add(pivot);pivots.push(pivot);
-    const map=base.clone();map.repeat.set(1/3,1);map.offset.set(i/3,0);
-    const face=new T.Mesh(new T.PlaneGeometry(PANEL_W+.0003,height),
-      new T.MeshBasicMaterial({map,side:T.DoubleSide,transparent:true,alphaTest:.1}));
-    face.position.set((i-1)*PANEL_W/2,0,.018);face.renderOrder=22;
-    pivot.add(face);pages.push(face);
+// The prop and the camera both travel in the rider's frame (+Z forward,
+// -X right). The ordinary follow camera keeps its own independent state.
+export function paperMotion(camera,person,sheet,cue,canWalk){
+  const {paper,fold}=sheet;
+  const gaze=new T.Vector3(),eye=new T.Vector3(),point=new T.Vector3();
+  const view=new T.Quaternion(),euler=new T.Euler();
+  const pocket=person.getObjectByName('RightGlute');
+  const normalNear=camera.near;
+  const pose={paper,reach:0,take:0,twist:0,gripL:0,gripR:0,hold:0};
+  let phase=0,lower=0;
+  paper.visible=false;
+  function near(value){
+    if(camera.near===value)return;
+    camera.near=value;camera.updateProjectionMatrix();
   }
-  let amount=0;
-  return (open,dt,time,aspect=16/9)=>{
-    amount=open?min(1,amount+dt*3.4):max(0,amount-dt*6.6);
-    if(open&&crossed!==(layout.treeBridge?.phase==='open')){
-      crossed=!crossed;
-      inkMap(canvas,image,crossed);
-      for(const face of pages)face.material.map.needsUpdate=true;
+  return (s,dt,time,reduced=false,speed=0,bob=0)=>{
+    const previous=phase;
+    phase=s.mapOpen?min(1,phase+dt/(reduced?.42:1.04)):max(0,phase-dt/(reduced?.28:.59));
+    if(!s.mapOpen&&(s.swing||s.rideHome||s.openMirror||s.defeat))phase=0;
+    else if(phase!==previous)turnCues(previous,phase,cue);
+    const p=phase;
+    // The hand comes forward empty. Reveal the folded sheet between
+    // the palms as they part, and hide it there again on the way back.
+    paper.visible=p>.60;
+    if(!p){lower=0;if(previous)near(normalNear);return null}
+    const left=smoothstep(p,.64,.898),right=smoothstep(p,.758,1);
+    if(previous!==p)fold(left,right);
+    const open=smoothstep(p,.63,.985);
+    const reading=smoothstep(p,.57,.92);
+    const flutter=reduced?0:sin(time*1.8)*reading;
+    // Drop the sheet below the horizon during a stride. Ease back to the
+    // full-size reading position when the stick or movement keys are released.
+    const walking=!s.driving&&(s.skating?s.skateSpeed>.1:speed>.02);
+    lower=T.MathUtils.damp(lower,walking?1:0,12,dt);
+    const moving=lower*reading;
+    const step=reduced?0:moving*bob;
+    const depth=.45,height=depth*2*Math.tan(camera.fov*PI/360);
+    const width=height*min(1.015*camera.aspect,(.975-.36*moving)/ratio);
+    const lift=-.003+.002*flutter-.187*height*moving+.004*step;
+    // Closed cabs have no visible avatar; keep the prop in the driver's
+    // view. Don't rotate the world with an inverted rider or a dodge.
+    const seated=s.driving||s.repelTime||s.flip||s.dodge||!person.visible||reduced;
+    // Let the fingers overlap the corners unless space is too tight to
+    // hold the sheet clear of a wall, a load or the dashboard.
+    const yaw=s.riderYaw??s.yaw;
+    const overlay=p>.94&&(seated||s.carrying||camera.aspect<1.25||
+      !canWalk(s.x+depth*cos(yaw),s.y+depth*sin(yaw)));
+    paper.material.depthFunc=overlay?T.AlwaysDepth:T.LessEqualDepth;
+    paper.renderOrder=overlay?110:0;
+    if(seated){
+      near(normalNear);
+      const show=smoothstep(p,.595,.88);
+      paper.position.set(.37*(1-show),-.62*(1-show)+lift,-depth);
+      paper.rotation.set(.62*(1-show),-.3*(1-show),-.6*(1-show));
+      paper.scale.setScalar(lerp(.4,width,show));
+      paper.position.applyQuaternion(camera.quaternion).add(camera.position);
+      paper.quaternion.premultiply(camera.quaternion);
+      paper.updateMatrixWorld(true);
+      return null;
     }
-    const p=amount*amount*(3-2*amount);
-    root.visible=amount>.008;
-    // The side pages hinge in towards the centre on put-away.  A gentle page
-    // ripple stops the map from reading as a HUD card once fully open.
-    pivots[0].rotation.y=-(1-p)*2.64;pivots[2].rotation.y=(1-p)*2.64;
-    pivots[1].rotation.x=(1-p)*-.28;
-    const flutter=p*(1-p)*sin(time*2.1)*.018;
-    pages[0].rotation.z=-flutter;pages[1].rotation.z=flutter*.4;pages[2].rotation.z=-flutter;
-    root.position.y=-.19+(p*.15)+sin(time*1.7)*p*.007;
-    root.rotation.x=(1-p)*.55;root.rotation.y=sin(time*.9)*p*.012;
-    // Use a real arm's reach while retaining the map's angular size.
-    root.userData.halfGrip=.46+.53*p;
-    root.position.z=-1.16;
-    root.position.multiplyScalar(.48);
-    root.scale.setScalar(.48*min(1,aspect/1.5));
-    root.updateWorldMatrix(true,false);
-    return root;
+
+    // Swing in from the existing orbit, following the right wrist past
+    // the hip. Ease through the shoulder into the same eyes in both views.
+    const third=s.thirdPerson,look=third?smoothstep(p,0,.365):smoothstep(p,0,.62);
+    const shoulder=smoothstep(p,.385,.725),eyes=smoothstep(p,.67,.965);
+    const seat=s.skating?-.065:0;
+    eye.copy(camera.position);person.worldToLocal(eye);
+    if(third){
+      const radius=lerp(Math.hypot(eye.x,eye.z),1.53,look);
+      const bearing=lerp(Math.atan2(eye.x,-eye.z),-.29,look);
+      eye.set(radius*sin(bearing),lerp(eye.y,1.48+seat,look),-radius*cos(bearing));
+      eye.lerp(point.set(-.52,1.44+seat,-.01),shoulder);
+      eye.lerp(point.set(0,1.38+seat,.015),eyes);
+      gaze.set(-.16,1+seat,-.19).lerp(point.set(-.295,1.19+seat,.50),shoulder);
+      gaze.lerp(point.set(0,1.205+seat,.65),eyes);
+    }else{
+      eye.lerp(point.set(0,1.38+seat,.015),look);
+      gaze.set(-.17*(1-eyes),1.205+seat-.13*(1-eyes),.65);
+    }
+    eye.y+=.014*step;
+    gaze.y+=.014*step;
+    camera.position.copy(person.localToWorld(eye));
+    view.copy(camera.quaternion);
+    camera.lookAt(person.localToWorld(gaze));
+    camera.quaternion.slerp(view,1-look);
+    // Clip the near side of the head as the camera enters first person.
+    near(lerp(normalNear,.218,third?smoothstep(p,.62,.758)*(1-smoothstep(p,.83,.945)):0));
+    camera.updateMatrixWorld();
+
+    // Use the hidden centre panel as a moving grip target on the way
+    // back to the hip. Follow the animated pelvis in the riding stance too.
+    const pull=smoothstep(p,.205,.417),sweep=smoothstep(p,.37,.66);
+    const front=smoothstep(p,.585,.867);
+    pocket.getWorldPosition(paper.position);person.worldToLocal(paper.position);
+    paper.position.x-=.04+.125*pull;
+    paper.position.y+=-.087+.28*pull;
+    paper.position.z-=.087+.19*pull;
+    paper.position.lerp(point.set(-.45,1.075+seat,.39),sweep);
+    paper.position.x-=.19*sin(PI*sweep);
+    paper.position.y+=.06*sin(PI*sweep);
+    paper.rotation.set(-.13-.31*sweep,PI+.25+.67*sin(PI*sweep),.28-.66*sweep,'YXZ');
+    paper.position.applyQuaternion(person.quaternion).add(person.position);
+    paper.quaternion.premultiply(person.quaternion);
+    point.set(0,lift,-depth).applyQuaternion(camera.quaternion).add(camera.position);
+    paper.position.lerp(point,front);
+    view.setFromEuler(euler.set(-.08*moving,.006*flutter,-.004*flutter+.006*step)).premultiply(camera.quaternion);
+    paper.quaternion.slerp(view,front);
+    paper.scale.setScalar(lerp(.50,width,open));
+    if(p>.60&&p<.675)paper.scale.y*=smoothstep(p,.60,.675);
+    paper.updateMatrixWorld(true);
+    pose.reach=smoothstep(p,0,.226);
+    pose.take=smoothstep(p,.43,.735);
+    pose.twist=smoothstep(p,.015,.25)*(1-smoothstep(p,.4,.655));
+    pose.gripL=.19+.278*left;
+    pose.gripR=.107+.358*right;
+    pose.lower=moving;
+    pose.hold=smoothstep(p,.30,.675);
+    return pose;
+  };
+}
+
+export function createPaper(scene,camera,person,layout,grain,cue,canWalk){
+  const art=createMapArt(layout,layout.paperArt);
+  const map=new T.CanvasTexture(art.canvas);
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  const pointer=new T.CanvasTexture(pointerArt());
+  pointer.colorSpace=T.SRGBColorSpace;
+  const sheet=foldedSheet(map,grain,pointer);
+  scene.add(sheet.paper);
+  const motion=paperMotion(camera,person,sheet,cue,canWalk);
+  return (s,dt,time,reduced,speed,bob)=>{
+    const pose=motion(s,dt,time,reduced,speed,bob);
+    if(sheet.paper.visible&&art.update(s,sheet.pin))map.needsUpdate=true;
+    return pose;
   };
 }

@@ -168,4 +168,35 @@ def make(rate):
     layer(snap,.006,noise(t,300,880)*env(t,.00045,.018)*.37)
     layer(snap,.036,palm*.1)
     put('snap',snap)
+    # Thin paper flexing: short, irregular fibre crackles ride on a
+    # broad midrange sweep, then the edge flaps against another sheet.
+    def flap(x,at,level):
+        t=time(.084)
+        y=noise(t,150,530)*env(t,.0016,.014)
+        y+=noise(t,710,2850)*env(t,.0005,.009)*.69
+        layer(x,at,level*norm(y))
+        grain(x,at,.038,18,level*.27,True)
+    t=time(.235)
+    x=noise(t,390,1270)*.065+noise(t,1890,6200)*.035
+    x*=np.interp(t,[0,.022,.048,.097,.126,.165,.235],[0,.6,.28,1,.38,.22,0])
+    grain(x,.001,.075,32,.26,True)
+    grain(x,.072,.111,46,.31)
+    flap(x,.126,.82)
+    flap(x,.159,.39)
+    put('paperTurn',x)
+    # A stack scraping past cloth, with a small catch on release.
+    t=time(.245)
+    x=.43*cloth(.245)
+    layer(x,.018,.21*cloth(.081))
+    grain(x,.013,.127,38,.17)
+    grain(x,.101,.116,64,.15,True)
+    flap(x,.158,.29)
+    put('paperDraw',x)
+    # Two folds meet in quick succession, then thumbs rub the crease.
+    t=time(.215)
+    x=noise(t,1370,4600)*env(t,.055,.075)*.14
+    flap(x,.012,.72)
+    flap(x,.076,1)
+    grain(x,.094,.115,54,.34,True)
+    put('paperFold',x)
     return bank

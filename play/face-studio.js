@@ -1,5 +1,6 @@
-import {bounds,defaults,shuffleFace} from './face-config.js';
-import {createHandheldArt} from './handheld-art.js';
+import {bounds,defaults,shuffleFace,skinColor} from './face-config.js';
+import {brightnessAt,colorHex,readColor,wheelPoint} from './skin-palette.js';
+import {createHandheldArt,visibleControl} from './handheld-art.js';
 import {createHandheld,panelTransform} from './handheld-renderer.js';
 import {createBean} from './handheld-bean.js';
 import {handheldSound} from './handheld-sound.js';
@@ -15,7 +16,7 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   const bean=createBean(renderer,assets,art);
   const screen=createHandheld(renderer,assets,layers,bean.texture);
   const sound=handheldSound(assets.sounds);
-  const state={face:initial,part:'face',editing:false,zoom:false,notice:'',saved:false,
+  const state={face:initial,part:'face',editing:false,palette:null,zoom:false,notice:'',saved:false,
     hover:null,pressed:null,focus:null,scales:{}};
   const root=document.createElement('dialog');
   root.className='face-studio';
@@ -23,7 +24,10 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   root.innerHTML='<div class="fs-space"><div class="fs-machine"><div class="fs-top"></div><div class="fs-bottom"></div><div class="fs-keys"></div><div class="fs-boot"></div></div></div>';
   const get=key=>root.querySelector('.fs-'+key);
   const machine=get('machine'),space=get('space'),boot=get('boot'),top=get('top');
-  for(const [layer,map] of Object.entries(layerMaps))get(layer).style.transform=map.css;
+  for(const [layer,map] of Object.entries(layerMaps))get(layer).style.setProperty('--projection',map.css);
+  // Small screens can display the same control canvas enlarged above the case.
+  layers.bottom.setAttribute('aria-hidden','true');
+  get('bottom').prepend(layers.bottom);
   backdrop.className='fs-backdrop';
   backdrop.setAttribute('aria-hidden','true');
   root.prepend(backdrop);
@@ -63,6 +67,7 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   }
   function refresh(animate=false){
     dirty=modelDirty=true;
+    nodes.palette.setAttribute('aria-pressed',String(typeof state.face.skin==='string'));
     for(const node of Object.values(nodes)){
       const {part,id,key}=node.dataset;
       if(part)node.setAttribute('aria-pressed',String(state.face[part]===Number(id)));
@@ -90,26 +95,75 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     play('tick',.95+.05*axis);
     dirty=modelDirty=true;
   }
+  function showPage(){
+    drag=null;
+    root.classList.toggle('fs-editing',state.editing);
+    root.classList.toggle('fs-color-open',!!state.palette);
+    for(const btn of layers.controls)nodes[btn.id].hidden=!visibleControl(btn,state);
+    if(!root.contains(document.activeElement))root.focus();
+    const labels=state.editing?['向左移','向右移','向上移','向下移']:['左转','右转','看近点','看全身'];
+    labels.push(state.editing||state.palette?'返回 (Esc)':'调整位置 (F2)');
+    [...directions.map(key=>'key-'+key),'tweak'].forEach((id,i)=>{
+      nodes[id].title=labels[i];nodes[id].setAttribute('aria-label',labels[i]);
+    });
+    refresh();
+  }
   function edit(active,audible=true){
     if(state.editing===active)return;
     if(audible)play(active?'pick':'back');
     state.editing=active;
-    drag=null;
-    root.classList.toggle('fs-editing',active);
-    for(const {mode,id} of layers.controls){
-      nodes[id].hidden=mode!=='both'&&mode!==(active?'edit':'pick');
-    }
-    if(!root.contains(document.activeElement))root.focus();
-    const labels=active?['向左移','向右移','向上移','向下移','返回 (Esc)']:['左转','右转','看近点','看全身','调整位置 (F2)'];
-    [...directions.map(key=>'key-'+key),'tweak'].forEach((id,i)=>{
-      nodes[id].title=labels[i];nodes[id].setAttribute('aria-label',labels[i]);
-    });
+    showPage();
     if(active){
       oldZoom=state.zoom;
       turn(0,true);setTab('face',false);
     }
     setZoom(active||oldZoom,false);
     dirty=true;
+  }
+  function syncColor(){
+    const {h,s,v}=state.palette;
+    const hue=Math.round(h)%360;
+    nodes.wheel.setAttribute('aria-valuenow',hue);
+    nodes.wheel.setAttribute('aria-valuetext',`色相 ${hue}°，饱和度 ${Math.round(s*100)}%，${skinColor(state.face)}`);
+    nodes.brightness.setAttribute('aria-valuenow',Math.round(v*255));
+    nodes.brightness.setAttribute('aria-valuetext',Math.round(v*100)+'%');
+    dirty=modelDirty=true;
+  }
+  function tint(values){
+    Object.assign(state.palette,values);
+    state.face.skin=colorHex(state.palette);
+    syncColor();
+  }
+  function colorKey(event){
+    const key=event.code;
+    if(event.target!==nodes.wheel&&event.target!==nodes.brightness)return;
+    if(!key.startsWith('Arrow')&&!['Home','End','PageUp','PageDown'].includes(key))return;
+    event.preventDefault();
+    state.focus=event.target===nodes.wheel?'wheel':'brightness';
+    const {h,s,v}=state.palette;
+    const up=key==='ArrowUp'||key==='ArrowRight'||key==='PageUp';
+    const delta=(up?1:-1)*(key.startsWith('Page')?10:1);
+    if(event.target===nodes.brightness){
+      tint({v:key==='Home'?0:key==='End'?1:clamp(v+delta/255,0,1)});
+    }else if(key==='ArrowUp'||key==='ArrowDown'){
+      tint({s:clamp(s+.02*delta,0,1)});
+    }else{
+      tint({h:key==='Home'?0:key==='End'?359:(h+delta+360)%360});
+    }
+    return true;
+  }
+  function openPalette(){
+    state.palette={skin:state.face.skin,...readColor(skinColor(state.face))};
+    syncColor();showPage();
+    nodes.wheel.focus({preventScroll:true});
+    play('pick');
+  }
+  function closePalette(apply,audible=true){
+    if(!apply)state.face.skin=state.palette.skin;
+    state.palette=null;
+    showPage();
+    nodes.palette.focus({preventScroll:true});
+    if(audible)play(apply?'color':'back');
   }
   function replay(){
     sound.stop();
@@ -138,6 +192,7 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     root.append(back);
   }
   function reset(){
+    if(state.palette)closePalette(false,false);
     state.face=defaults();state.notice='';
     oldZoom=false;edit(false,false);setTab('face',false);setZoom(false,false);
     tweens.clear();state.scales={};
@@ -167,6 +222,9 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
       play(part==='skin'?'color':'pick',part==='skin'?.91+(value-1)*.032:part==='eyes'?1.12:part==='nose'?.90:1);
       refresh(part!=='skin');
     }else if(key)setTab(key);
+    else if(id==='palette')openPalette();
+    else if(id==='color-apply')closePalette(true);
+    else if(id==='color-cancel'||id==='tweak'&&state.palette)closePalette(false);
     else if(id.startsWith('key-'))direction(directions.indexOf(id.slice(4)));
     else if(id==='left'||id==='right')direction(id==='left'?0:1);
     else if(id==='zoom')setZoom(!state.zoom);
@@ -180,6 +238,7 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     }else if(id==='sound')toggleSound();
     else if(id==='coin')reset();
     else if(id==='confirm'){
+      if(state.palette)closePalette(true,false);
       edit(false,false);
       state.saved=onConfirm(state.face);
       play('confirm');state.notice='';turn(0,true);pop();
@@ -189,6 +248,10 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   }
 
   function point(event,layer){
+    if(layer==='bottom'&&state.palette&&layers.bottom.offsetWidth){
+      const box=layers.bottom.getBoundingClientRect();
+      return [(event.clientX-box.left)*layers.bottom.width/box.width,(event.clientY-box.top)*layers.bottom.height/box.height];
+    }
     const box=machine.getBoundingClientRect();
     return layerMaps[layer].point((event.clientX-box.left)*1527/box.width,(event.clientY-box.top)*1079/box.height);
   }
@@ -199,13 +262,22 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     if(to!==from)tween(id,.10,t=>{state.scales[id]=from+(to-from)*(1-(1-t)**2);dirty=true});
     else tweens.delete(id);
   }
-  function addControl({id,layer,label,x,y,w,h,mode}){
-    const slide=id.startsWith('slider-');
-    const node=nodes[id]=document.createElement(slide?'input':'button');
-    node.type=slide?'range':'button';
+  function addControl({id,layer,label,x,y,w,h,mode='both'}){
+    const color=id==='wheel'||id==='brightness',slide=id.startsWith('slider-');
+    // A native range can snap to the finger's horizontal position after a
+    // touch event, overriding the wheel angle or the vertical brightness.
+    const node=nodes[id]=document.createElement(color?'div':slide?'input':'button');
     node.className='fs-'+id;
-    node.hidden=mode==='edit';
+    node.hidden=!visibleControl({mode},state);
     node.setAttribute('aria-label',label);
+    if(color){
+      node.tabIndex=0;
+      node.setAttribute('role','slider');
+      node.setAttribute('aria-valuemin',0);
+      node.setAttribute('aria-valuemax',id==='wheel'?359:255);
+      if(id==='brightness')node.setAttribute('aria-orientation','vertical');
+    }else node.type=slide?'range':'button';
+    if(id==='palette')node.title=label;
     Object.assign(node.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
     const option=id.match(/^(eyes|nose|mouth|skin)-(\d+)$/);
     if(option){node.dataset.part=option[1];node.dataset.id=option[2]}
@@ -222,20 +294,29 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     };
     const axis=Number(id.slice(-1));
     function moveSlider(event){
-      const ratio=clamp((point(event,layer)[0]-x-12)/(w-24),0,1);
+      const [px,py]=point(event,layer);
+      if(color){
+        const dx=px-x-w/2,dy=py-y-h/2;
+        tint(id==='wheel'?wheelPoint(dx,dy,w):{v:brightnessAt(dy,h)});
+        return;
+      }
+      const ratio=clamp((px-x-12)/(w-24),0,1);
       change(axis,Number(node.min)+ratio*(node.max-node.min));
     }
     node.onpointerdown=event=>{
       if(event.button||!event.isPrimary||closing)return;
+      state.focus=null;
       state.pressed=id;highlight(id);
-      if(slide){
+      if(slide||color){
         event.preventDefault();node.setPointerCapture(event.pointerId);
+        if(color)node.focus({preventScroll:true});
         moveSlider(event);
+        if(color)play('color',.95+.1*state.palette.v);
       }else if(id==='coin'||id==='sound')activate(id);
     };
-    if(slide){
-      node.onpointermove=event=>{if(node.hasPointerCapture(event.pointerId))moveSlider(event)};
-      node.oninput=()=>change(axis,Number(node.value));
+    if(slide||color){
+      node.onpointermove=event=>{if(!node.hidden&&node.hasPointerCapture(event.pointerId))moveSlider(event)};
+      if(slide)node.oninput=()=>change(axis,Number(node.value));
     }else node.onclick=event=>{
       if(event.detail===0||id!=='coin'&&id!=='sound')activate(id);
     };
@@ -272,17 +353,19 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     else if(elapsed<bootEnd){
       if(['Enter','Space','Escape'].includes(key)&&!event.repeat)skip();
       event.preventDefault();
-    }else if(event.target.type==='range'&&key.startsWith('Arrow'))return;
+    }else if(state.palette&&colorKey(event))return;
+    else if(event.target.type==='range'&&key.startsWith('Arrow'))return;
     else if(key.startsWith('Arrow')){
       event.preventDefault();if(!event.repeat||state.editing)direction(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].indexOf(key));
     }else if(!event.repeat){
       if(key==='KeyB')replay();
-      if(key==='KeyR'&&!state.editing)activate('dice');
+      if(key==='KeyR'&&!state.editing&&!state.palette)activate('dice');
       if(key==='Home'){event.preventDefault();play('turn');turn(0,true)}
-      if(key==='F2'){event.preventDefault();edit(!state.editing)}
+      if(key==='F2'){event.preventDefault();activate('tweak')}
       if(key==='Escape'){
         event.preventDefault();
-        if(fromMirror&&!state.editing)leaveMirror();
+        if(state.palette)closePalette(false);
+        else if(fromMirror&&!state.editing)leaveMirror();
         else edit(false);
       }
     }

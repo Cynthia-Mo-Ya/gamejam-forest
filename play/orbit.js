@@ -61,9 +61,12 @@ export function orbit(s,controls,forward,dt){
   }
   if(s.driving)s.moveBasis=null;
   else if(turn){
-    // Explicit turn input (arrow keys, controller) steers the character.
-    s.yaw+=turn;s.moveBasis=s.yaw;
-    if(s.orbitTime)s.viewYaw=wrap(s.viewYaw-turn);
+    // During a map drag, rotate the stick basis by the swipe, not by
+    // the swipe plus the thumb's current angle every frame.
+    s.yaw+=turn;
+    s.moveBasis=s.mapOpen&&s.moveBasis!=null?s.moveBasis+turn:s.yaw;
+    if(s.mapOpen)s.viewYaw=0;
+    else if(s.orbitTime)s.viewYaw=wrap(s.viewYaw-turn);
   }
   if(!s.driving&&(forward||right)){
     s.moveBasis??=s.yaw+s.viewYaw;

@@ -2,70 +2,64 @@
 .rg-offer{
   position:absolute;bottom:6%;left:50%;transform:translateX(-50%);display:flex;
   align-items:center;width:max-content;max-width:min(67%,640px);gap:16px;
-  padding:10px 16px;color:#fff4d5;background:#162f29f0;
-  border:1px solid #efd5a187;border-radius:9px;text-align:center;
+  padding:12px 26px;text-align:center;
   font-size:16px;line-height:1.45;font-weight:600
 }
 .rg-offer:not([hidden])~.rg-center .rg-toast{top:auto;bottom:calc(6% + 58px)}
 .rg-offer span{text-wrap:balance}
-.rg-price{white-space:nowrap;color:var(--rg-gold);font-variant-numeric:tabular-nums}
+.rg-price{white-space:nowrap;color:#813d17;font-variant-numeric:tabular-nums}
 .rg-price:empty{display:none}
-.rg-offer b{white-space:nowrap;color:#ffda8b;border-left:1px solid #efd5a160;padding-left:14px}
+.rg-offer b{white-space:nowrap;color:#973815;border-left:1px solid #ae783f99;padding-left:14px}
 @media(pointer:coarse),(max-width:810px){
-  .rg-offer{max-width:46%;font-size:13px;gap:8px;bottom:4%;padding:6px 10px}
+  .rg-offer{max-width:46%;font-size:13px;gap:8px;bottom:4%;padding:8px 14px}
   .rg-offer b{padding-left:8px}
 }
 @media(pointer:coarse) and (orientation:portrait){
   .rg-offer{max-width:92vw;bottom:196px}
   .rg-offer:not([hidden])~.rg-center .rg-toast{bottom:262px}
 }
-.rg-hint.guide{bottom:18%;font-size:18px;padding:12px 22px;background:#142b25f5;border-color:#ffce7e}
+.rg-hint.guide{bottom:18%;font-size:18px;padding:12px 22px}
 .rg-hint.guide kbd{font-size:20px;min-width:33px;height:35px}
-.rg-hint.urgent{border-color:#ffc77c;color:#fff1c7;bottom:14%}
-.rg-top .rg-locate.active{background:#064951;border-color:#87fffb;color:#d6ffff}
+.rg-hint.urgent{bottom:14%}
 .rg-guide{
   position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);
   display:flex;align-items:center;gap:16px;min-width:306px;padding:13px 24px 14px 17px;
-  border:2px solid #694c2a;outline:2px solid #f9d994;border-radius:15px;
-  background:linear-gradient(110deg,#ffefc0,#fff6db 64%,#ffe7b5);color:#163c33;
-  text-shadow:none;box-shadow:0 6px 0 #51362299,0 12px 34px #15261c57;
+  background:var(--ink-paper) center/100% 100% no-repeat;color:#26372a;
+  text-shadow:none;filter:drop-shadow(0 3px 1px #5034168a) drop-shadow(0 4px 8px #21160840);
   pointer-events:none;z-index:1;
 }
 /* Keep a free lane for the top edge of the tutorial at narrow widths. */
 @media (min-width:1050px) and (max-width:1280px) and (pointer:fine){
-  .rg-guide{left:max(50%,655px)}
+  .rg-guide{left:max(50%,570px)}
 }
 @media (min-width:726px) and (max-width:1049px) and (pointer:fine){
-  .rg-hud:has(.rg-guide:not([hidden])) .rg-brand{display:none}
   .rg-hud:has(.rg-guide:not([hidden])) .rg-top kbd{display:none}
-  .rg-guide{left:max(50%,510px)}
+  .rg-guide{left:max(50%,437px)}
 }
 @media (pointer:coarse){
-  .rg-guide{left:max(50%,445px)}
+  .rg-guide{left:max(50%,406px)}
 }
 @media (max-width:725px){
   .rg-hud:has(.rg-guide:not([hidden])) .rg-top{top:calc(env(safe-area-inset-top,0px) + 94px)}
   .rg-guide{left:50%}
 }
-.rg-guide:after{content:"";position:absolute;inset:4px;border:1px solid #c7984c80;border-radius:10px}
 .rg-badge{width:58px;filter:drop-shadow(0 2px 0 #593a2224)}
 .rg-step{flex:1}
 .rg-step>div{display:flex;align-items:center;gap:4px}
 .rg-step small{font-size:12px;letter-spacing:.08em;color:#825123;font-weight:800;margin-right:auto}
-.rg-step i{width:12px;height:5px;transform:skew(-20deg);background:#d8c599}
+.rg-step i{width:12px;height:6px;transform:skew(-18deg) rotate(-3deg);background:#d8be8b;clip-path:polygon(2% 11%,95% 0,100% 82%,0 100%)}
 .rg-step i.on{background:#c75a22}
-.rg-step strong{display:block;font-size:23px;line-height:1.45;letter-spacing:.045em}
+.rg-step strong{display:block;font-size:24px;line-height:1.38;letter-spacing:.045em}
 .rg-step p{font-size:15px;line-height:1.5;margin:2px 0 0;font-weight:650;white-space:nowrap}
-.rg-guide kbd{font:800 15px system-ui;display:inline-block;padding:1px 6px;border-radius:5px;background:#194639;color:#fff2c9;box-shadow:0 2px 0 #977343}
 .rg-bearing{
   position:absolute;display:grid;place-items:center;width:40px;height:40px;transform:translate(-50%,-50%);
-  border-radius:50%;color:#acffff;border:2px solid #99ffff;background:#083a42f5;
-  box-shadow:0 0 0 2px #0f3137,0 0 20px 5px #49fafa88;pointer-events:none;z-index:3
+  color:#673820;background:var(--ink-round) center/100% 100% no-repeat;
+  filter:var(--paper-shadow);pointer-events:none;z-index:3
 }
 .rg-bearing svg{width:66%}
 .rg-bearing i{position:absolute;inset:-14px;transform:rotate(var(--bearing))}
-.rg-bearing i:before{content:"";position:absolute;left:50%;transform:translateX(-50%);border:solid transparent;border-width:0 9px 10px;border-bottom-color:#bdffff;filter:drop-shadow(0 1px 2px #07373a)}
-.rg-bearing span{position:absolute;font-weight:750;font-size:13px;white-space:nowrap;background:#102e34ef;padding:2px 7px;border-radius:6px;color:white}
+.rg-bearing i:before{content:"";position:absolute;left:50%;transform:translateX(-50%);border:solid transparent;border-width:0 9px 10px;border-bottom-color:#b84819;filter:drop-shadow(0 0 1px var(--paper))}
+.rg-bearing span{position:absolute;font-weight:750;font-size:13px;white-space:nowrap;padding:4px 9px}
 .rg-bearing[data-edge=top] span{top:calc(100% + 5px)}
 .rg-bearing[data-edge=bottom] span{bottom:calc(100% + 5px)}
 .rg-bearing[data-edge=left] span{left:calc(100% + 6px)}
@@ -91,15 +85,13 @@
 .rg-wagers{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 .rg-wagers span{
   position:absolute;left:0;top:0;white-space:nowrap;padding:3px 9px;
-  background:#192e29ef;color:#fff2cc;border-radius:7px;
-  font:750 16px/1.25 system-ui,sans-serif;font-variant-numeric:tabular-nums;
-  box-shadow:0 2px 5px #25150c46
+  font:750 16px/1.25 var(--hud-font);font-variant-numeric:tabular-nums
 }
 .rg-wagers span:after{
   content:"";position:absolute;top:100%;left:50%;width:2px;height:var(--stem);
-  background:#192e29cc
+  background:#5e3927
 }
 .rg-wagers span.waiting{opacity:.6}
 @media(max-height:540px),(pointer:coarse){
-  .rg-wagers span{font-size:13px;padding:2px 6px;border-radius:6px}
+  .rg-wagers span{font-size:13px;padding:3px 7px}
 }

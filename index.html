@@ -3,18 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#133831">
-<title>响木谷</title>
+<meta name="theme-color" content="#fff2d1">
+<title>豆豆谷</title>
 <link rel="icon" href="data:,">
-<style>body{margin:0;overflow:hidden;background:#123b36}body>#view{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}</style>
+<style>body{margin:0;overflow:hidden;background:#fff2d1}body>#view{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}</style>
 <link rel="stylesheet" href="./play/hud.css">
 <link rel="stylesheet" href="./play/face-studio.css">
 <link rel="stylesheet" href="./play/market.css"></head>
 <body>
-<canvas id="view" aria-label="响木谷"></canvas>
+<canvas id="view" aria-label="豆豆谷"></canvas>
 <div class="rg-hud is-loading">
-  <div class="rg-load"><div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">森林伐木派对</p><h1>响木谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div><button class="rg-enter" type="button" disabled>准备中</button></div>
-  <header class="rg-top"><div class="rg-brand"><b>响木谷</b></div>
+  <div class="rg-load"><div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">森林伐木派对</p><h1>豆豆谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div><button class="rg-enter" type="button" disabled>准备中</button></div>
+  <header class="rg-top">
   <button class="rg-sound" type="button" aria-label="音效开关" aria-keyshortcuts="N"><svg aria-hidden="true" viewBox="0 0 24 24">
     <path fill="currentColor" d="M3.4 8.2H7l4.3-3.7a1 1 0 0 1 1.6.76v13.48a1 1 0 0 1-1.6.76L7 15.8H3.4A1.4 1.4 0 0 1 2 14.4V9.6a1.4 1.4 0 0 1 1.4-1.4Z"/>
     <g fill="none" stroke-width="2.2" stroke-linecap="round">
@@ -28,11 +28,17 @@
   <button class="rg-locate" type="button" aria-keyshortcuts="T" aria-label="点亮目的地光柱"><span>光柱</span></button>
   <div class="rg-stats"><span class="rg-coin">◎ 0</span><span class="rg-heart">♥♥♥</span></div></header>
   <section class="rg-guide" role="status" aria-live="polite" hidden>
-    <svg class="rg-badge" viewBox="0 0 64 72" aria-hidden="true">
-      <path fill="#143e35" stroke="#efb562" stroke-width="2" d="M3 11Q32 -4 61 11v29Q57 59 32 70Q7 59 3 40Z"/>
-      <circle cx="39" cy="25" r="12" fill="#ffbe5e"/>
-      <path fill="#86baa0" d="M16 22 7 40h6l-5 8h19L18 32h4Zm31 0-8 18h5l-6 10h18l-6-12h5Z"/>
-      <path fill="#fff2cc" d="M29 10 18 30h6L14 44h9l-5 8h10v7h5v-7h10l-7-10h8L34 29h6Z"/>
+    <svg class="rg-badge" viewBox="0 0 68 70" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 30Q12 6 37 6C67 5 70 46 46 56Q13 66 10 30Z" fill="#f6c468" stroke="#9e632a" stroke-width="2.2"/>
+      <path d="M33 9Q52 7 58 25 M17 21L24 14" stroke="#ffefb9" stroke-width="3.2"/>
+      <path d="M4 51L19 21L26 33L39 14L63 52Z" fill="#92a47b" stroke="#44301f" stroke-width="2.6"/>
+      <path d="M30 28L39 14L49 30L42 27L39 31L36 26Z" fill="#fff5d3"/>
+      <path d="M39 21L45 31M42 32L53 47M45 42L51 50M13 49L21 34" stroke="#52623d" stroke-width="1.7"/>
+      <path d="M24 59L25 48M53 57L54 46" stroke="#593626" stroke-width="4"/>
+      <path d="M25 22L14 40L19 39L9 51L37 50L29 39L34 40ZM53 30L47 42L50 42L43 50L62 50L57 42L60 42Z" fill="#22614b" stroke="#352e20" stroke-width="2.5"/>
+      <path d="M24 29L19 37M23 37L16 47M53 36L51 40" stroke="#b7d597" stroke-width="2"/>
+      <path d="M4 58Q27 55 63 57M17 62L44 60" stroke="#624527" stroke-width="2.6"/>
+      <path d="M52 10L56 4M58 15L64 11M9 17L5 14" stroke="#a9461f" stroke-width="2.5"/>
     </svg>
     <div class="rg-step"><div><small></small><i></i><i></i><i></i><i></i></div><strong></strong><p></p></div>
   </section>
@@ -70,14 +76,54 @@
     <div class="rg-homeward">山顶双缆站　→　木屋站</div>
   </div>
   <dialog class="rg-manual" aria-labelledby="manual-title">
-    <header><div><small>响木谷　 /　已暂停</small><h2 id="manual-title">操作指南</h2></div><button type="button" class="rg-resume" autofocus>继续游戏</button></header>
-    <ol></ol>
-    <footer>
-      <span class="rg-shortcuts"></span>
-      <div class="rg-rescue">
-        <span id="home-note">肩上的木头和已装货的车会留在原地</span>
-        <button type="button" class="rg-home" aria-describedby="home-note">紧急回家</button>
-      </div>
+    <header>
+      <h2 id="manual-title">操作指南</h2>
+      <small>已暂停</small>
+      <button type="button" class="rg-resume" autofocus>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2 17 10 4 18Z" fill="#507b4b"/><path d="M4 7 4 2 17 10 4 18 4 6"/></svg>
+        继续游戏
+      </button>
+    </header>
+    <div role="tablist" aria-label="指南分类">
+      <button type="button" role="tab" id="tab-basics">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M13 7Q12 1 18 2T22 7" fill="#f0b451"/>
+          <path d="M16 6C-2 8 1 35 19 33S35 3 16 6Z" fill="#eda94a"/>
+          <path d="M17 9C3 10 5 31 19 30S32 8 17 9Z" fill="#fff8de"/>
+          <path d="M12 27 15 17 25 12 21 22Z" fill="#5a907b"/><path d="M15 17 25 12 21 22Z" fill="#e5663b"/>
+        </svg>基础操作
+      </button>
+      <button type="button" role="tab" id="tab-logging">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path fill="#5d885b" d="M10 2 4 12 7 12 1 20 5 20 2 25 19 24 15 19 18 19 13 12 16 12Z"/>
+          <path fill="#b3733d" d="M10 22 25 15Q31 12 34 20T29 29L16 34Z"/>
+          <path fill="#f7c778" d="M10 22C1 26 12 39 18 32 22 27 16 19 10 22Z"/>
+          <path d="M12 25Q8 26 12 30T15 26M20 21 27 18M22 27 31 24"/>
+        </svg>砍树运木
+      </button>
+      <button type="button" role="tab" id="tab-bears">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M5 15C-3 8 8 0 12 8Q19 5 24 8C31 0 39 10 31 15 39 36 0 38 4 18Z" fill="#be7a45"/>
+          <path d="M12 15 12 17M24 15 24 17" stroke-width="3"/>
+          <path d="M10 23C10 15 26 15 26 23S10 31 10 23Z" fill="#ffe1a6"/>
+          <path d="M15 21Q18 20 21 21L18 24Z" fill="#3c271b"/><path d="M18 24V26M6 11 7 10M28 10 29 11"/>
+        </svg>遇熊自救
+      </button>
+      <button type="button" role="tab" id="tab-town">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M6 15 7 31 30 30 29 14 18 5Z" fill="#efc67e"/>
+          <path d="M23 10 23 4 28 4 28 14M2 16 18 3 34 16 31 19 18 9 5 20Z" fill="#db633c"/>
+          <path d="M12 30 12 20 18 20 18 30" fill="#a86431"/><path d="M22 19 27 19 27 24 22 24Z" fill="#98c4b0"/>
+          <path d="M3 31 33 30"/>
+        </svg>小镇探索
+      </button>
+    </div>
+    <footer class="rg-rescue">
+      <button type="button" class="rg-home" aria-describedby="home-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11 12 3 22 11 M5 10 5 21 10 21 10 14 14 14 14 21 19 21 19 10"/></svg>
+        紧急回家
+      </button>
+      <span id="home-note">回家后，肩上的木头和已装货的车会留在原地。</span>
     </footer>
   </dialog>
 </div>

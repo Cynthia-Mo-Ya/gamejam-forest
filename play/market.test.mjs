@@ -41,6 +41,7 @@ test('步入四间商店，站在可通行位置面对每件商品，逐一选�
       assert.equal(s.coins,coins-price,item.name);
       assert.equal(verb(s,item),shop==='Y'?'送回':shop==='I'?'卸下':'已装备');
       if(shop==='V'){
+        assert.equal(s.toast,item.name+' 已停在豆豆车行正门外');
         assert.equal(s.ride,1);
         assert.equal(s.truck.ride,item.id);
       }

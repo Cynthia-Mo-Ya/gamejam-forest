@@ -114,7 +114,7 @@ export function buildTerminal(parent,point,ground,mountain){
     for(const z of [3.95,3.45])box(deck,cream,s*.36,.016,z,.83,.009,.14).rotation.y=-s*.48;
   }
 
-  stationPosts((x,z,s,f)=>{
+  stationPosts(mountain,(x,z,s,f)=>{
     const g=section('Post_'+s+'_'+f);
     box(g,steel,x,.2,z,foot,.42,foot);
     box(g,iron,x,.48,z,.64,.25,.64);
@@ -126,7 +126,15 @@ export function buildTerminal(parent,point,ground,mountain){
     }
     // Lower chevron paint, bolted knee brace and a cage lantern.
     for(let i=0;i<3;i++)box(g,i===1?cream:roof,x,1.36+.21*i,z,.485,.212,.485);
-    rail(g,oak,x,4.18,x-s*1.38,5.48,z,.28,.3);
+    if(!mountain&&s!==f){
+      // Bind the outboard leg to the inner post under the eave. A single
+      // long knee brace and lantern serve each pair at the valley end.
+      const gap=Math.abs(x)-postX;
+      for(const y of [1.07,4.18,5.43])
+        box(g,iron,x-f*gap/2,y,z,gap+.54,.17,.55);
+      return;
+    }
+    rail(g,oak,x,4.18,x-s*(mountain?1.38:3.6),5.48,z,.28,.3);
     const a=x-s*.67;
     box(g,iron,a,4.2,z+f*.24,.075,1.48,.086);
     part(g,new T.CylinderGeometry(.13,.36,.22,12),iron,a,3.57,z+f*.24);

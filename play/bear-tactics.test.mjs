@@ -211,8 +211,9 @@ test('岩背见过滚动的木头才动钩，瞄准弯折半挂的尾门，一�
 
 test('同一渡口需要分趟目击，必须亲自到拦截点才会升级木耙',()=>{
   const {b,s,p,tick}=trial('river');
-  Object.assign(s,{x:190,y:51,driving:true,truck:{x:190,y:51,yaw:0,speed:5,ride:5}});
-  b.x=185;b.y=51;b.cooldown=100;
+  const {x,y}=layout.nodes.U;
+  Object.assign(s,{x:x-4,y,driving:true,cargo:[{}],truck:{x:x-4,y,yaw:0,speed:5,ride:5}});
+  b.x=x-9;b.y=y;b.cooldown=100;
   tick(10);
   assert.equal(b.memory.crossings.length,1);
   assert.equal(b.memory.skills.shortcut,undefined);
@@ -220,12 +221,12 @@ test('同一渡口需要分趟目击，必须亲自到拦截点才会升级木�
   assert.equal(b.memory.skills.shortcut,1);
   assert.equal(b.tool,'');
   p.reset();s.trips++;
-  Object.assign(s,{x:125,y:51});Object.assign(s.truck,{x:s.x,y:s.y});
+  Object.assign(s,{x:x-69,y});Object.assign(s.truck,{x:s.x,y:s.y});
   assert.ok(p.alarm(true));
   for(let i=0;i<320&&!b.memory.intercept;i++)tick();
   assert.equal(b.memory.intercept,'U');
   assert.equal(b.tool,'');
-  for(let i=0;i<110&&s.x<190;i++){
+  for(let i=0;i<110&&s.x<x-4;i++){
     s.x+=.62;s.truck.x=s.x;tick();
   }
   assert.equal(b.tool,'rake');
@@ -245,7 +246,8 @@ test('北石桥的'+label+'从路肩向内移动，历时至少三秒，留出�
     b.memory.bridge=to;
     b.memory.barricades=type==='rock'?1:0;
     const w=s.bearBarriers.find(p=>p.bridge===to&&p.type===type);
-    assert.ok(!blocksBarrier(s,w.x,y,1.5));
+    const laneY=layout.nodes[to].y;
+    assert.ok(!blocksBarrier(s,w.x,laneY,1.5));
     sim.step(.05,{board:true});
     // This tactic is tested in place. The separate delivery tests cover the
     // directional start condition, while the river ranger needs an active
@@ -267,12 +269,11 @@ test('北石桥的'+label+'从路肩向内移动，历时至少三秒，留出�
     assert.equal(contacts.length,type==='rock'?15:11);
     assert.ok(contacts[0].time-sounds.find(a=>a.event==='windup').time>=3);
     assert.equal(contacts.at(-1).detail.progress,1);
-    const sign=1;
-    assert.ok(blocksBarrier(s,w.x,y+sign*2,1.4));
-    assert.ok(!blocksBarrier(s,w.x,y-sign*2.7,1.4));
+    assert.ok(blocksBarrier(s,w.x,laneY+2,1.4));
+    assert.ok(!blocksBarrier(s,w.x,laneY-2.7,1.4));
     s.truck.ride=6;
-    assert.ok(!sim.canWalk(w.x,y+sign*2));
-    assert.ok(sim.canWalk(w.x,y-sign*2.7));
+    assert.ok(!sim.canWalk(w.x,laneY+2));
+    assert.ok(sim.canWalk(w.x,laneY-2.7));
     for(let i=0;i<250;i++)sim.step(.05);
     assert.equal(w.progress,0);
   }

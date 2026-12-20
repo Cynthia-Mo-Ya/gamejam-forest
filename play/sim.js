@@ -16,6 +16,7 @@ import {rooms,waterDepth,surface as groundAt} from './travel.js';
 import { freight } from "./routes.js";
 import {glove,snapTrees} from "./snap.js";
 import { createPursuit } from "./pursuit.js";
+import {startDefeat,stepDefeat} from './defeat.js';
 import {logPrice,createTable,newTable,canStakeAll,lockedStake} from './casino.js';
 import { vehicleHandling } from "../scene/logic/timber.mjs";
 
@@ -44,7 +45,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
   const state = {
     rideHome:null, ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
-    x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: 3,
+    x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: 3, defeat:null,
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
     thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 0, pet: "", shop: "", driving: false,
@@ -64,7 +65,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     air:0, onRock:false, onBed:false, vertical:0, running:false, beacon:null, blocked:0,
     action:"", hint:"", toast:"", swing:0, swingDuration:0, swingTool:-1, previousPunch:0, swingTree:-1, toolTime:0, contactId:0,
     prediction:null, stopCut:false, firstAlarm:0,
-    viewYaw:0, orbitTime:0, mapOpen:false,heldTree:-1,dodge:0,dodgeReady:0,dodgeYaw:0,denimReady:0,
+    viewYaw:0, orbitTime:0, mapOpen:false,mapPaused:false,heldTree:-1,dodge:0,dodgeReady:0,dodgeYaw:0,denimReady:0,
     quiet:0, lastAlertTree:-1, roars:0, impacts:0, snorts:0,
   };
   // A separate, in-memory playtest profile selected by the offline launcher.
@@ -84,12 +85,13 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const learned=new Set();
   let noiseLimit=null;
   const views={walk:!!state.skateboard,drive:true,shop:false};
-  function clearActivity(){
+  function stopPlayer(){
     cancelStroke();
+    state.mapOpen=state.mapPaused=false;
     stopTurning(state);
     state.moveBasis=null;state.viewYaw=state.orbitTime=0;
-    state.onBed=state.onRock=false;state.trick=null;
-    state.wading=state.repelTime=state.air=state.vertical=state.blocked=0;
+    state.trick=state.springTarget=null;
+    state.repelTime=state.vertical=state.blocked=0;
     state.running=false;state.skateSpeed=state.carve=0;state.beacon=null;state.dodge=0;
     state.firstAlarm=0;state.stopCut=false;
     state.snapTime=0;snapTargets=[];
@@ -98,17 +100,21 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     state.driving=state.skating=false;
     state.pitch=state.noise=state.quiet=0;noiseLimit=null;
     state.lastAlertTree=-1; state.ramShake=0; state.repelPrompt=false;
+  }
+  function clearActivity(){
+    stopPlayer();
+    state.onBed=state.onRock=false;state.wading=state.air=0;
     delivery.reset();
     petWork.reset();
     pursuit.reset();
   }
-  const homeReset = (why = "被熊撞回家") => {
-    cue(why==="回到木屋"?"home":"caught");
+  const homeReset = (why = "被护林熊抓住，回到木屋复活") => {
     clearActivity();
     physics.release();
     Object.assign(state,home,{hp:3,dodgeReady:0,denimReady:0});
     views.walk=!!state.skateboard;views.drive=true;views.shop=false;state.thirdPerson=views.walk;
     say(why);
+    updateTarget();
   };
   const houses=rooms(layout);
   const roads=freight(layout);
@@ -127,7 +133,16 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     return undefined;
   };
   state.strikeCargo=(bear,kind)=>physics.strikeCargo(bear,kind);
-  const pursuit=createPursuit(state,bearBlocked,say,homeReset,roads.safe,cue,layout,walk);
+  function caught(bear){
+    if(state.skating){
+      Object.assign(state.skateboard,{x:state.x,y:state.y,yaw:state.riderYaw});
+      if(!state.onBed&&!state.onRock)state.air+=deckHeight+.05;
+    }
+    stopPlayer();
+    startDefeat(state,bear,stepAccess,obstructed);
+    physics.release();
+  }
+  const pursuit=createPursuit(state,bearBlocked,say,caught,roads.safe,cue,layout,walk);
   const delivery=deliveryRun(state,roads,pursuit,cue);
   const petWork=createPetWork(state,applyHit,say,canStand,canStrikeTree);
   // A chassis samples both wheel contacts on the same surface that is rendered.
@@ -454,7 +469,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(mode<=2)targets.length=1;
     let pushed=false;
     for(const bear of targets){
-      const hit=mode===1?pursuit.launch(bear,.95):
+      const hit=mode===1?pursuit.launch(bear,.6):
         pursuit.repel(bear,[0,5,.25,3.2,2][mode],[0,.85,1.85,1.4,1.5][mode]);
       if(hit)pushed=true;
     }
@@ -776,16 +791,32 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const step = (dt, controls = {}) => {
     state.openMirror=false;
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, .12);
+    if(state.defeat){
+      stepDefeat(state,dt,physics,cue,homeReset);
+      return state;
+    }
     if(state.rideHome){
       rideStep(state,dt,disembark);
       return state;
     }
-    if(controls.map){
-      cancelStroke();state.mapOpen=!state.mapOpen;learned.add("map");
-      if(!state.mapOpen)updateTarget();
-      return state;
+    if(controls.map||state.mapOpen){
+      if(controls.map){
+        cancelStroke();state.mapOpen=!state.mapOpen;learned.add("map");
+      }
+      // Keep the reading pause at rest, in the cab and mid-trick. As
+      // soon as the player moves, use the regular locomotion and physics
+      // tick, including the board's short roll after releasing the stick.
+      const {forward,right,run,turn,look,mouseLook}=controls;
+      const moving=forward||right||turn||look||state.skateSpeed;
+      const pause=state.driving||!!state.trick||!moving;
+      state.mapPaused=state.mapOpen&&pause;
+      if(pause){
+        if(!state.driving&&!state.trick)state.running=false;
+        if(!state.mapOpen)updateTarget();
+        return state;
+      }
+      controls={forward,right,run,turn,look,mouseLook};
     }
-    if(state.mapOpen)return state;
 
     if(controls.trade&&facingMirror(state,mirror)){
       cancelStroke();
@@ -802,10 +833,10 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     state.snapCooldown=Math.max(0,state.snapCooldown-dt);
     if(state.snapCooldown<1e-8)state.snapCooldown=0;
     if(controls.reset){
-      homeReset("回到木屋");
+      cue("home");
       if(state.skateboard)Object.assign(state.skateboard,boardParking);
       if(state.truck&&!state.cargo.length)Object.assign(state.truck,layout.loanTruck?loanParking:cableParking);
-      updateTarget();return state;
+      homeReset("回到木屋");return state;
     }
     // Use simulation time. Simply walking, looking or locking a tree does not
     // prolong a raised grip. Holding a saw starts the idle timer on release.
@@ -1021,6 +1052,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       state.springTarget=null;
     }
     pursuit.tick(dt);
+    if(state.defeat)return state;
     pursuit.status();
     if(!state.skating){state.skateSpeed=state.carve=0;state.trick=null}
     else{

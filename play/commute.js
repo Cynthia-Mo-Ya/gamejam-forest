@@ -8,12 +8,16 @@ export function stepTreeBridge(layout,s,dt,say,cue){
   const b=s.treeBridge,m=layout.nodes?.M;
   if(!m||b.age>=3.5)return;
   if(b.phase==='standing'){
-    const dx=s.x-(b.lastX??s.x),side=Math.abs(s.y-m.y),span=crossings(layout).M;
-    b.lastX=s.x;
-    if(side>13||Math.hypot(Math.max(0,Math.abs(s.x-m.x)-span.halfLength),side)>27)return;
-    // The north road bends into this approach on its way uphill. Beyond
-    // the east bank, only trigger when coming back towards the river.
-    if(s.x>m.x+span.halfLength+8&&(dx>0||!dx&&Math.cos(s.yaw)>=0))return;
+    const dx=s.x-(b.lastX??s.x),dy=s.y-(b.lastY??s.y);
+    const side=Math.abs(s.y-m.y),span=crossings(layout).M;
+    b.lastX=s.x;b.lastY=s.y;
+    // Leave room for a fully accelerated truck exiting the west junction.
+    const triggerDistance=s.x<m.x?30:27;
+    if(side>13||Math.hypot(Math.max(0,Math.abs(s.x-m.x)-span.halfLength),side)>triggerDistance)return;
+    // The north road dips southwest before merging. A small correction
+    // there shouldn't drop the tree until the player turns back west.
+    const westbound=dx||dy?dx < -Math.abs(dy):Math.cos(s.yaw) < -Math.SQRT1_2;
+    if(s.x>m.x+span.halfLength+8&&!westbound)return;
     b.phase='falling';
     cue('trunkSnap');
     say('河边的大树要倒了！',1.6);

@@ -113,6 +113,33 @@ export function createArms(player,toolModels){
   const target=new T.Vector3(),fingers=new T.Vector3(),inverseRoot=new T.Quaternion();
   const aimFrame=new T.Quaternion(),start=new T.Vector3(),end=new T.Vector3();
   const restWrist=new T.Vector3();
+  const spine=root.getObjectByName('Spine'),untwisted=new T.Quaternion();
+  let twisted=false;
+  function readMap({paper,reach,take,twist,gripL,gripR,hold,lower}){
+    // Turn the right shoulder back, then untwist as the left hand meets
+    // the folded edge. Always derive the reach from this frame's wrist.
+    if(twist>0){
+      untwisted.copy(spine.quaternion);twisted=true;
+      spine.rotateY(-.42*twist);spine.rotateX(-.18*twist);
+    }
+    inverseRoot.copy(root.quaternion).invert();
+    for(const side of [-1,1]){
+      const joint=side===1?right:left,weight=side===1?reach:take;
+      if(!weight)continue;
+      joint.hand.getWorldPosition(restWrist);
+      target.set(side*(side===1?gripR:gripL),T.MathUtils.lerp(.075,-.32-.085*lower,hold),.012-.016*lower);
+      paper.localToWorld(target);
+      fingers.set(-side*.23,1,-.24).transformDirection(paper.matrixWorld);
+      fingers.applyQuaternion(inverseRoot);
+      if(side===1){
+        fingers.lerp(start.set(.7,-.4,-.54),1-hold).normalize();
+        target.lerp(root.localToWorld(start.set(-.28,.856,-.345)),1-T.MathUtils.smoothstep(reach,0,1));
+      }
+      target.addScaledVector(end.copy(fingers).applyQuaternion(root.quaternion),-gripOffset);
+      target.lerp(restWrist,1-weight);
+      joint.solve(target,fingers);
+    }
+  }
   let lowered=0,raised=0;
   function follow(joint,mitten,weight){
     if(mitten.children[0].morphTargetInfluences)target.set(.021,-.165,0);
@@ -145,7 +172,14 @@ export function createArms(player,toolModels){
   }
   return function update(dt,s,speed,bob,time,aspect,paper){
     left.restore();right.restore();
-    if(!s.mapOpen)player.animate(dt,s,speed);
+    if(twisted){spine.quaternion.copy(untwisted);twisted=false}
+    if(!s.mapPaused)player.animate(dt,s,speed);
+    if(s.defeat&&!s.hp){
+      raised=lowered=0;
+      ranges(false);
+      pose(s,0,0,time,false);
+      return;
+    }
     const holding=!!s.carrying;
     const holdingInAir=holding&&s.skating&&s.flip>0;
     // The original Walk / Run / Idle clips already animate both arms.
@@ -170,7 +204,7 @@ export function createArms(player,toolModels){
     const relax=rest&&!balancing?(glovePunch&&!continuing?Math.min(1,lowered+dt/.09)
       :T.MathUtils.smoothstep(s.toolIdle??0,2,2.26)):0;
     lowered=holding||s.driving||s.repelTime?0:Math.max(relax,lowered-dt/.10);
-    const active=!balancing&&!s.mapOpen&&(bare?raised>0:lowered<1)&&!s.driving&&!s.repelTime&&!holding;
+    const active=!balancing&&!s.mapOpen&&!paper&&(bare?raised>0:lowered<1)&&!s.driving&&!s.repelTime&&!holding;
     ranges(active);
     const swing=Math.sin(Math.min(1,remaining/duration)*Math.PI);
     frame.aspect=aspect;
@@ -189,13 +223,7 @@ export function createArms(player,toolModels){
     }
     const hands=pose(s,swing,bob,time,active);
     if(paper){
-      // Hold the two lower corners with the same skinned mittens.
-      for(const side of [-1,1]){
-        target.set(side*paper.userData.halfGrip,-.66,.09);
-        fingers.set(-side*.16,1,-.22).transformDirection(paper.matrixWorld);
-        fingers.applyQuaternion(inverseRoot.copy(root.quaternion).invert());
-        (side===1?right:left).solve(paper.localToWorld(target),fingers);
-      }
+      readMap(paper);
     }else if(active){
       const weight=bare?raised:1;
       follow(left,hands.left,weight);

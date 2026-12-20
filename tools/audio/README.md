@@ -19,6 +19,7 @@ python3 -X utf8 tools/package.py
 | [motors.py](motors.py) | vehicle、sfx | 车门、点火、熄火、倒车提示、轮胎、制动、撞击和货架震动。卡车和半挂使用不同发动机，转速随油门、速度和档位变化。 |
 | [motors.py](motors.py) | vehicle、sfx | 滑板接地移动时循环播放轮声，速度控制音量与音高。起跳时板尾拍地，腾空后停止轮声，落地时从三种前后轮接地声中轮换，间隔分别为 35、26、41 毫秒。上下板复用较轻的接地和板尾声。 |
 | [foley.py](foley.py) | ui | 进入、商店开关、购买、换装备、抽奖、交货和无法操作提示。打开商店时暂时降低环境及场景音效。 |
+| [foley.py](foley.py) | ui | 纸图动作触发抽图、左右翻页、合折和收图。翻页按左右分配声像和音高，收图复用减速的抽图声。读图时淡出场景音，纸声仍受全局静音和暂停控制。 |
 
 [触发逻辑](../../play/audio.js) 与 [混音器](../../play/mixer.js) 分离，四条总线共用静音、动态压缩与页面暂停控制。事件来源包括 [玩法](../../play/sim.js) 和 [商店](../../play/market.js)。静音和切后台会清掉正在播放的循环。
 
@@ -58,6 +59,9 @@ python3 -X utf8 tools/package.py
 | servo | 0.450 | 单次 |
 | charge | 0.450 | 单次 |
 | snap | 0.180 | 无限手套的中指弹向手心时播放一次，同步触发倒树声 |
+| paperDraw | 0.245 | 抽出时单次，收回时以 0.91 倍速再播 |
+| paperTurn | 0.235 | 左右页分别翻过时各一次 |
+| paperFold | 0.215 | 合折时单次 |
 | bearRoar_ranger | 1.130 | 单次 |
 | bearWarn_ranger | 0.760 | 单次 |
 | bearHit_ranger | 0.430 | 单次 |

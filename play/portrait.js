@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {skins} from './face-config.js';
+import {skinColor} from './face-config.js';
 
 // Project the ink in the rig's bind pose. The head and chest can then bend
 // together without a floating decal or a second face on the back of the head.
@@ -33,7 +33,7 @@ export function bindFace(body,canvas){
     art.drawFace(canvas,config);
     ink.needsUpdate=true;
     // Mutate the existing Color: the first-person mittens share it by reference.
-    material.color.set(skins[config.skin-1]);
+    material.color.set(skinColor(config));
     return material.color.getHex();
   };
 }

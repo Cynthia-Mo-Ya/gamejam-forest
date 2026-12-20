@@ -17,7 +17,7 @@ async function start(){
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(layout,(...args)=>audio.cue(...args)),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable);
-  const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools);
+  const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
   const reticle={x:0,y:0};
@@ -30,8 +30,7 @@ async function start(){
     if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
     if(!c.paused&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
-      const wasReading=s.mapOpen;
-      if(!wasReading&&!c.map&&!s.driving&&!s.carrying){
+      if(!s.defeat&&!s.mapOpen&&!c.map&&!s.driving&&!s.carrying){
         const center=draw.aim();
         c.lock=center?.index??-1;
         c.aimPoint=center?.point;
@@ -57,11 +56,10 @@ async function start(){
         },true);
         return;
       }
-      if(wasReading!==s.mapOpen)audio.pause(s.mapOpen);
       const distance=Math.hypot(s.x-x,s.y-y);
       // Ignore entering/exiting the vehicle, respawns and other teleports.
       const movement=driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
-      if(!s.mapOpen)audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
+      audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
       draw(dt,c,now/1000);hud.update(s,draw.heading);
     }
     requestAnimationFrame(animate);
@@ -88,7 +86,7 @@ const warn=text=>{
   warning.querySelector('p').textContent=text;
   warning.hidden=false;
 };
-window.addEventListener('error',()=>warn('画面遇到了问题，请重新打开响木谷。'));
+window.addEventListener('error',()=>warn('画面遇到了问题，请重新打开豆豆谷。'));
 canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault();
   warn('画面恢复中，请稍候。');

@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {batchRigid} from './batch.js';
+import {entrances} from './travel.js';
 
 const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
 const box=new T.BoxGeometry(),sphere=mobile?new T.SphereGeometry(1,8,5):new T.SphereGeometry(1,10,6);
@@ -73,7 +74,8 @@ export function shopRoom(layout,kind,ground){
     g.userData.anchor=new T.Vector3(...at(0,depth*.5,1.4));
     return g;
   }
-  return {kind,g,width,depth,front,at,add,round,orb,cyl,stick,ring,sign,finish};
+  const title=layout.nodes[entrances[kind]].name;
+  return {kind,title,g,width,depth,front,at,add,round,orb,cyl,stick,ring,sign,finish};
 }
 
 // Print all the enamel labels for one shop in one draw.

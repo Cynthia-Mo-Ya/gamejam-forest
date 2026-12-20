@@ -1,4 +1,4 @@
-"""Build a self-contained 响木谷 HTML and a ZIP with that page as its sole entry."""
+"""Build a self-contained 豆豆谷 HTML and a ZIP with that page as its sole entry."""
 
 from __future__ import annotations
 

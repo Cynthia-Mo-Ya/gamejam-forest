@@ -1,6 +1,7 @@
 // Logical pixels from DoudouFace/studio.gd. A single set of rectangles drives
 // both the artwork and the hit targets on the two perspective displays.
-import {bounds,expressionIds,skins} from './face-config.js';
+import {bounds,expressionIds,skinColor,skins} from './face-config.js';
+import {colorHex,inset} from './skin-palette.js';
 
 const ink='#312b26',soft='#80786a',red='#f36748',gold='#ffcb4a',paper='#fffdf5';
 const navy='#233e47',aqua='#68b3ac',white='#ffffff';
@@ -166,6 +167,54 @@ function swatch(c,color,hot,chosen){
     pixels(c,check,0,0,3.5,.2126*r+.7152*g+.0722*b>.56*255?ink:white);
   }
 }
+function paletteButton(c,hot,{face}){
+  const custom=typeof face.skin==='string';
+  cap(c,69,63,custom?face.skin:hot?gold:paper,navy,6,4);
+  icon(c,'palette',-1,-3,1.34);
+  if(custom){
+    block(c,10,-38,30,30,3,navy);
+    pixels(c,check,25,-23,2.8,white);
+  }
+}
+function colorWheel(c,hot,{palette,face},{w}){
+  const {h,s}=palette,r=w/2-inset,angle=h*Math.PI/180;
+  arc(c,0,5,r+12,navy);
+  arc(c,0,0,r+12,navy);
+  arc(c,0,0,r+6,hot?gold:paper);
+  const hue=c.createConicGradient(0,0,0);
+  for(let i=0;i<=6;i++)hue.addColorStop(i/6,colorHex({h:i*60,s:1,v:1}));
+  arc(c,0,0,r,hue);
+  const saturation=c.createRadialGradient(0,0,0,0,0,r);
+  saturation.addColorStop(0,white);
+  saturation.addColorStop(1,'#ffffff00');
+  arc(c,0,0,r,saturation);
+  c.translate(r*s*Math.cos(angle),r*s*Math.sin(angle));
+  arc(c,0,0,24,navy);arc(c,0,0,19,white);
+  arc(c,0,0,13,navy);arc(c,0,0,10,skinColor(face));
+}
+function brightness(c,hot,{palette,face},{h}){
+  const r=h/2-inset,shade=c.createLinearGradient(0,-r,0,r);
+  shade.addColorStop(0,colorHex({...palette,v:1}));
+  shade.addColorStop(1,'#000000');
+  block(c,-43,-r-11,86,2*r+26,8,navy);
+  block(c,-38,-r-6,76,2*r+12,6,paper);
+  block(c,-32,-r,64,2*r,4,shade);
+  c.translate(0,r*(1-2*palette.v));
+  block(c,-60,-20,120,40,6,navy);
+  block(c,-55,-15,110,30,4,hot?gold:paper);
+  block(c,-35,-9,70,18,3,navy);
+  c.fillStyle=skinColor(face);c.fillRect(-31,-5,62,10);
+}
+function colorPreview(c,{palette,face}){
+  c.save();
+  c.translate(699,101);cap(c,92,82,skinColor(palette),navy,10,5);
+  c.translate(92,0);
+  path(c,[[-21,0],[21,0]],navy,8);
+  path(c,[[5,-15],[21,0],[5,15]],navy,8);
+  c.translate(92,0);cap(c,92,82,skinColor(face),navy,10,5);
+  c.restore();
+  text(c,skinColor(face).toUpperCase(),791,193,40,navy);
+}
 function slider(c,w,hot,face,part,axis){
   const scale=axis===2;
   const value=Math.round(face[part][axis]*(scale?100:1));
@@ -211,15 +260,23 @@ function decorations(top,bottom,state){
     pixels(top,check,82,481,3,gold);
     text(top,'已保存',155,481,32,white);
   }
+  if(state.palette){
+    colorPreview(bottom,state);
+    return;
+  }
   if(state.editing){
     sliderNames.forEach((name,i)=>text(bottom,name,119,163+80*i,34,navy));
   }else{
     ['eyes','nose','mouth'].forEach((name,i)=>icon(bottom,name,75,89+121*i,1.68));
-    icon(bottom,'palette',75,446,1.59);
   }
   bottom.save();bottom.setLineDash([11,11]);
   path(bottom,state.editing?[[60,371],[931,371]]:[[53,395],[949,395]],aqua,3);
   bottom.restore();
+}
+
+export function visibleControl({mode},state){
+  if(mode==='view')return !state.editing;
+  return mode==='both'||mode===(state.palette?'palette':state.editing?'edit':'pick');
 }
 
 export function createHandheldArt(art){
@@ -232,7 +289,7 @@ export function createHandheldArt(art){
     draw.push(paint);
   }
   ['left','right'].forEach((id,i)=>{
-    add('top','pick',id,i?'右转':'左转',72+762*i,237,94,94,(c,hot)=>{
+    add('top','view',id,i?'右转':'左转',72+762*i,237,94,94,(c,hot)=>{
       cap(c,84,84,hot?gold:'#f4fff3',navy,9,5);
       if(i)c.scale(-1,1);
       pixels(c,arrow,0,0,5.1,navy);
@@ -242,7 +299,7 @@ export function createHandheldArt(art){
     if(hot)block(c,-40,-40,80,80,8,'#ffea9b');
     pixels(c,dice,0,0,5.4,navy);
   });
-  add('top','pick','zoom','看近点',841,41,100,100,(c,hot,state)=>{
+  add('top','view','zoom','看近点',841,41,100,100,(c,hot,state)=>{
     if(hot)block(c,-40,-40,80,80,8,'#ffea9b');
     pixels(c,state.zoom?minus:lens,0,0,5.2,navy);
   });
@@ -261,10 +318,21 @@ export function createHandheldArt(art){
         (c,hot,state,button)=>option(c,button.w,button.h,hot,state.face[part]===id,stamp));
     });
   });
+  add('bottom','pick','palette','自定义肤色',24,396,96,100,paletteButton);
   skins.forEach((color,i)=>{
     add('bottom','pick','skin-'+(i+1),'肤色 '+labels.skin[i]+'色',120+69.5*i,407,69.5,78,
       (c,hot,state)=>swatch(c,color,hot,state.face.skin===i+1));
   });
+  add('bottom','palette','wheel','色盘，左右调色相，上下调饱和度',42,43,420,420,colorWheel);
+  add('bottom','palette','brightness','亮度',470,43,150,420,brightness);
+  for(const [id,label,y] of [['color-cancel','取消',230],['color-apply','选好了',348]]){
+    const apply=id==='color-apply';
+    add('bottom','palette',id,label,638,y,306,116,(c,hot)=>{
+      cap(c,298,94,apply?(hot?'#ffdb62':gold):(hot?'#fff3cd':paper),navy,9,5);
+      icon(c,apply?'check':'undo',apply?-71:-54,0,apply?1.55:1.16);
+      text(c,label,24,0,40,navy,apply?1.3:.4);
+    });
+  }
   const tabs=[['face','整张脸',''],['upper','眉眼','eyes'],['nose_transform','鼻子','nose'],['lower','嘴巴','mouth']];
   tabs.forEach(([part,label,symbol],i)=>{
     add('bottom','edit','tab-'+part,label,68+219*i,37,199,67,(c,hot,state)=>{
@@ -296,26 +364,28 @@ export function createHandheldArt(art){
     ['tweak','调整位置 (F2)',1268,849],['confirm','保存造型',1397,846]
   ]){
     const [w,h]=id.startsWith('key-')?[67,66]:[116,81];
-    add('keys','both',id,label,x-w/2,y-h/2,w,h,(c,hot,state)=>shellButton(c,id,hot,state.pressed===id,state.editing));
+    add('keys','both',id,label,x-w/2,y-h/2,w,h,(c,hot,state)=>shellButton(c,id,hot,state.pressed===id,state.editing||state.palette));
   }
 
   function paint(state){
     for(const c of Object.values(contexts))c.clearRect(0,0,c.canvas.width,c.canvas.height);
     decorations(contexts.top,contexts.bottom,state);
-    const mode=state.editing?'edit':'pick';
     controls.forEach((btn,i)=>{
       const {id,layer,x,y,w,h}=btn;
-      if(btn.mode!=='both'&&btn.mode!==mode)return;
+      if(!visibleControl(btn,state))return;
       const c=contexts[layer],hot=state.hover===id;
       c.save();
       c.translate(x+w/2,y+h/2);
       const scale=state.scales?.[id]??1;
-      if(layer!=='keys'&&!id.startsWith('slider-'))c.scale(scale,scale);
-      draw[i](c,hot,state,btn);
+      if(layer!=='keys'&&!id.startsWith('slider-')&&id!=='wheel'&&id!=='brightness')c.scale(scale,scale);
       if(state.focus===id&&!hot){
-        c.strokeStyle=red;c.lineWidth=2;
-        c.strokeRect(-w/2-5,-h/2-5,w+10,h+10);
+        if(id==='wheel')arc(c,0,0,w/2-2,red,4);
+        else{
+          c.strokeStyle=red;c.lineWidth=2;
+          c.strokeRect(-w/2-5,-h/2-5,w+10,h+10);
+        }
       }
+      draw[i](c,hot,state,btn);
       c.restore();
     });
   }

@@ -18,7 +18,7 @@ export function garageShop(r,layout){
   // One painted timber board on the front tie beam.
   for(const u of [-2.36,2.36])r.add(brass,u,.2,6.75,.14,.42,.22);
   r.round(timber,0,.02,6.95,6.26,1.62,.24,.055);
-  r.sign('响木车行',0,-.11,6.95,6.14,1.5,sage,linen);
+  r.sign(r.title,0,-.11,6.95,6.14,1.5,sage,linen);
 
   // One recessed light above each vehicle, with a longer fixture over the semi.
   for(const [u,v,length] of [[-6.8,1,2.8],[3.15,1,1.6],[7.75,1,2],[3.92,2,4.8]]){

@@ -20,12 +20,13 @@ function ready(x,y,yaw=0,speed=0,bears=layout.bears){
 }
 
 test("北石桥抵消一次撞击，倒回桥面不重复领取",()=>{
-  const {step,s,load}=ready(193.8,51,0,12);load();
+  const {x,y}=layout.nodes.U;
+  const {step,s,load}=ready(x-.2,y,0,12);load();
   step(.05,{forward:1});
   assert.ok(s.braced);
   s.shock=1.6;step(.04);
   assert.ok(!s.braced);
-  Object.assign(s.truck,{x:193.8,y:51,yaw:0});
+  Object.assign(s.truck,{x:x-.2,y,yaw:0});
   step(.05,{forward:1});
   assert.ok(!s.braced);
 });

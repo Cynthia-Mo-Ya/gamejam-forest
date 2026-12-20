@@ -110,11 +110,9 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过倒树桥，�
   assert.ok(Math.hypot(log.x-s.x,log.y-s.y)<.65);
   step(.05,{locate:true});
   assert.deepEqual([s.beacon.x,s.beacon.y],[layout.nodes.T.x,layout.nodes.T.y]);
-  // Enter the relocated terminal inside the south post. The right shoulder
-  // and the front of the log need more clearance than the board alone.
-  const [stationX,stationY]=layout.cable.to;
+  // Carry the log diagonally through the home terminal along the HE road.
   const bridge=layout.nodes.M;
-  for(const p of [[43,81.1],[stationX-3,stationY+2],[85,72],[120,72],[bridge.x,bridge.y]])approach(...p);
+  for(const p of [...layout.edges.HE.path.slice(1),[76,80],[85,72],[120,72],[bridge.x,bridge.y]])approach(...p);
   assert.equal(s.carrying,log);
   assert.equal(s.wading,0);
   assert.equal(s.treeBridge.phase,'open');

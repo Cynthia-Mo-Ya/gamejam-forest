@@ -1,4 +1,4 @@
-"""检查响木谷的路网、林内空地和商店接入。仅需 Python 3.9+。"""
+"""检查豆豆谷的路网、林内空地和商店接入。仅需 Python 3.9+。"""
 import heapq
 import json
 import math
@@ -161,7 +161,7 @@ def main():
     # Mountain pursuit layout: the west forest is fixed, while the timber yard
     # and all five shops sit on one continuous, downhill-readable mountain road.
     assert (data["width"], data["height"]) == (378, 176), "盘山地图尺寸异常"
-    expected_nodes = {"U": (194, 51), "M": (188, 72), "X": (148, 72), "F": (224, 72), "T": (276, 82),
+    expected_nodes = {"U": (198, 30), "M": (188, 72), "X": (148, 72), "F": (224, 72), "T": (276, 82),
                       "1": (312, 60), "2": (312, 102), "3": (330, 137), "4": (348, 102), "5": (348, 54), "O": (362, 34)}
     assert all(nodes[key] == value for key, value in expected_nodes.items()), "盘山路节点异常"
     assert all(nodes[key] == value for key, value in {"H": (27, 95), "N": (126, 51), "Q": (120, 72), "W": (65, 100), "J": (99, 101)}.items()), "西岸节点被移动"
@@ -188,8 +188,21 @@ def main():
         assert abs(m - route["m"]) < 0.01
     assert data["example_routes"]["北桥到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 22, "北线追逐时间不足22秒"
     assert data["example_routes"]["南线到山腰"]["m"] / data["assumed_speed_mps"]["vehicle"] >= 26, "南线追逐时间不足26秒"
-    assert all(y == 72 for key in ("QX", "XM") for _, y in edges[key]["path"]), "东林口至倒树桥必须直走"
-    assert edges["NU"]["path"][-1] == [194.0, 51.0] and edges["XM"]["path"][-1] == [188.0, 72.0], "桥头必须摆直"
+    assert {k for k, _ in net["0"]} == {"N", "Q", "U", "X"}, "西岸十字路口必须连通两条林道和两座桥"
+    assert nodes["N"][1] < nodes["0"][1] < nodes["Q"][1]
+    assert nodes["U"][1] < nodes["0"][1] < nodes["X"][1]
+    assert all(y == 72 for _, y in edges["XM"]["path"]), "合流弯至倒树桥必须直走"
+    for key, west, east in (("U", "0U", "UF"), ("M", "XM", "MF")):
+        x, y = nodes[key]
+        axis = data["river_axis"]
+        assert any(segment_distance((x, y), a, b) < 0.01 for a, b in zip(axis, axis[1:])), "桥心偏离河道"
+        half = data["crossings_width_length_name"][key][1] / 2
+        for edge, sign in ((west, -1), (east, 1)):
+            path = edges[edge]["path"][::sign]
+            for px, py in path:
+                assert py == y, f"{edge} 桥头必须摆直"
+                if sign * (px - x) >= half:
+                    break
     assert max(y for _, y in edges["FT"]["path"]) == 132.0 and edges["FT"]["width"]==14 and 140<edges["FT"]["m"]<143, "FT 回头弯未经过南侧山坳"
     assert max(y for _, y in edges["23"]["path"]) == 137.0 and edges["23"]["path"][-1] == [330.0, 137.0], "2至3回头弯方向异常"
     assert edges["T1"]["path"][-1] == [312.0, 60.0] and min(y for _, y in edges["T1"]["path"]) == 20.0, "T至1上行回头弯异常"

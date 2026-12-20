@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {expressionIds,skins} from './face-config.js';
+import {expressionIds,skinColor} from './face-config.js';
 
 // The illustrated handheld uses the original 390-triangle display mesh.
 // Smooth coincident normals without changing the source geometry or topology.
@@ -62,7 +62,7 @@ function expression(u,art,face){
     region.value.fromArray(row);
     place(box,part,0,row[5],row[4],row[4]*row[3]/row[2]);
   }
-  u.skin_rgb.value.set(skins[face.skin-1]).convertLinearToSRGB();
+  u.skin_rgb.value.set(skinColor(face)).convertLinearToSRGB();
   u.extra_eyes.value=e>=6;
   u.extra_mouth.value=m>=6;
   sheet(u.brows,u.eyes_box,face.upper,art.eyes[e]);

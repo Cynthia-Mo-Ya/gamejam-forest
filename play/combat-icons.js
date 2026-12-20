@@ -1,42 +1,82 @@
-// Key and touch share a short, winged brass keycap. Its outline stays
-// readable against both tree shadows and bright ground.
+// Fixed pen strokes keep the ink still as the cue follows the player.
+// Single keys share the same 48-unit drawing in the HUD and at full size.
+const letters={
+  Q:'M27 12 C20 9 14 14 14 23 C13 31 17 36 23 36 C31 37 35 29 34 21 Q34 14 27 12 L24 12 M26 29 Q30 34 37 39',
+  A:'M13 36 Q18 20 24 11 L26 12 Q31 25 35 35 M17 28 L31 27',
+  D:'M16 12 Q17 24 16 36 M15 12 C39 9 39 35 17 36',
+  E:'M32 12 L16 13 Q17 24 16 36 L33 35 M17 24 L29 23',
+  F:'M17 36 Q18 24 17 13 L34 12 M17 24 L29 23',
+  H:'M15 12 Q16 23 15 36 M33 11 L32 36 M15 25 Q21 23 33 23',
+  M:'M11 36 L14 12 Q19 19 24 28 L34 11 L36 36',
+  N:'M14 36 L15 12 Q25 24 33 36 L34 11',
+  P:'M16 36 L16 13 C39 6 38 29 17 26',
+  R:'M16 36 L16 13 C37 7 39 28 17 25 M24 25 L34 36',
+  S:'M32 15 C26 8 14 12 15 18 C15 24 33 22 33 29 C33 37 19 39 14 33',
+  T:'M12 13 Q23 12 36 12 M24 13 L23 36',
+  V:'M13 12 Q17 24 23 36 L35 11',
+  W:'M10 12 L16 36 L24 17 Q28 28 31 36 L38 11',
+  X:'M14 12 L34 36 M34 11 Q25 25 14 36',
+  1:'M17 18 L25 12 L24 36 M17 36 L31 36',
+  2:'M15 18 C18 7 37 11 31 21 Q28 27 15 35 L34 35',
+  3:'M15 15 C29 6 42 15 22 23 C40 21 34 43 15 34',
+  tap:'M13 30 L24 19 L35 30 M24 20 L24 37 M16 16 L24 9 L32 16',
+};
+const frame='M8 5 Q20 4 37 4 Q44 4 43 10 L44 37 Q44 43 39 43 Q25 42 10 44 Q4 44 5 38 L4 12 Q4 5 10 5 L16 5';
+const retrace='M5 28 L6 39 Q6 43 12 42 L21 42 M28 6 L39 5 Q42 5 42 10 L42 17';
+const wide='M11 5 Q41 3 82 4 Q88 4 87 12 L88 37 Q88 43 82 43 Q51 42 11 44 Q4 44 5 37 L4 12 Q4 4 12 5 L22 5';
+const words={
+  Shift:'M26 15 C20 9 11 13 12 18 C12 23 28 22 27 30 C26 37 16 37 11 33 M33 12 L32 36 Q34 20 42 21 Q46 22 44 35 M51 20 L50 35 M51 13 L51 14 M58 36 L59 18 Q59 11 65 12 M55 22 L65 21 M73 14 L72 30 Q72 38 80 34 M68 21 L80 20',
+  Esc:'M35 12 L19 13 L18 36 L35 35 M19 24 L32 23 M54 21 C49 16 40 18 41 23 C42 27 55 26 55 31 C55 36 46 38 40 34 M74 20 C64 14 56 35 68 35 Q71 36 75 32',
+};
+function inkKey(label,large=false){
+  const long=label.length>1&&label!=='tap',d=long?words[label]:letters[label];
+  return `<svg viewBox="0 0 ${long?92:48} 48" preserveAspectRatio="none" aria-hidden="true"
+    stroke="#fff" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="${large?2.7:3.5}" d="${long?wide:frame}"/>
+    <path stroke-width="1.3" d="${retrace}"/>
+    ${d?`<path stroke-width="${long?3.4:large?3.65:4.6}" d="${d}"/>`:''}
+    ${large&&label==='Q'?'<path stroke-width="1.1" d="M17 16 Q12 33 22 34 M28 11 Q34 13 35 19 M26 31 L35 39"/>':''}
+  </svg>`.replace(/>\s+</g,'><');
+}
 export function springBadge(touch){
-  const glyph=touch?
-    '<path d="M34 35 43 25l8 9m-8-8v17M34 24l9-9 8 9" stroke="#203c35" stroke-width="4.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>':
-    '<g fill="none" stroke="#20392e" stroke-width="4.8"><ellipse cx="42" cy="29" rx="8.3" ry="10.4"/><path d="m45 35 7 7" stroke-linecap="round"/></g>';
-  return `<svg viewBox="0 0 86 62" aria-hidden="true">
-    <defs>
-      <linearGradient id="rg-key" x2="0" y2="1"><stop stop-color="#fff7ba"/><stop offset=".62" stop-color="#ffda4a"/><stop offset="1" stop-color="#ffac2e"/></linearGradient>
-      <g id="rg-fin" stroke-linejoin="round">
-        <path d="M24 26 4 18Q4 26 13 31l-5-1q2 9 13 10l-5 1q5 6 14 3" stroke="#183e33" stroke-width="4" fill="#fff4cd"/>
-        <path d="m13 30 9 3m-4 7 6-1" stroke="#b48b4e" stroke-width="2"/>
-      </g>
-    </defs>
-    <use href="#rg-fin"/><use href="#rg-fin" transform="translate(86 0) scale(-1 1)"/>
-    <rect x="21" y="8" width="44" height="46" rx="15" fill="#ce691e" stroke="#14372f" stroke-width="4"/>
-    <rect x="23" y="9" width="40" height="39" rx="13" fill="url(#rg-key)" stroke="#fff9cd" stroke-width="2.8"/>
-    ${glyph}<path fill="white" d="M62 1l2.5 6L71 9l-6.5 2.3L62 18l-2.6-6.7L53 9l6.4-2z"/>
-  </svg>`;
+  return inkKey(touch?'tap':'Q',true);
 }
 
-// The first nick grows into a zigzag, then the two halves pull apart.
-// Each stage is an independent silhouette so the gap shows the world.
-const cracks=[
-  'M36 17 31 24 37 26 35 33 43 24 37 22 40 16',
-  'M36 17 28 27 37 31 30 41 40 43 35 52 46 39 37 37 45 28 36 25 41 16'
-];
+export function keycap(label){
+  const key=document.createElement('kbd');
+  key.textContent=label; // Keep the real key name for assistive technology.
+  if(letters[label]||words[label])key.className='rg-letter';
+  if(label.length>1)key.classList.add('rg-wide');
+  key.insertAdjacentHTML('beforeend',inkKey(label));
+  return key;
+}
+
+// The bear has one heart. The notch grows into a lightning-shaped
+// fracture, then the two red halves separate along that same line.
+const outline='M36 17 C23 0 2 10 6 28 Q8 40 35 58 C51 48 65 37 66 23 C68 8 48 1 36 17 Z';
+const crack=['M36 17 L30 24 38 26 35 32','M36 17 L29 25 39 28 31 38 40 40 35 50'];
+const slashLeft='M11 26 L24 13 M13 33 L29 17 M16 38 L27 27 M21 43 L31 32 M26 48 L30 44';
+const slashRight='M43 22 L54 11 M43 32 L61 15 M44 40 L63 21 M43 48 L60 31';
+function redPencil(d,hatching,detail){
+  return `<path d="${d}" stroke="#fff" stroke-width="7"/>
+    <path d="${d}" stroke="#542a22" stroke-width="3.3" fill="#ed5241"/>
+    <path d="${hatching}" stroke="#b91f24" stroke-width="2.6"/>
+    <path d="${detail}" stroke="#ffedc2" stroke-width="3.1"/>`;
+}
 export function brokenHeart(stage){
-  const fill=stage===3?'#fb555d':'#ff5662';
-  const edge='stroke="#562732" stroke-width="3" stroke-linejoin="round"';
-  const body=stage<3?
-    `<path d="M36 17C23 0 4 9 5 25Q6 41 36 59Q66 41 67 25C68 9 49 0 36 17Z" fill="${fill}" ${edge}/>
-     <path d="${cracks[stage-1]}Z" fill="#57232d"/>`:
-    `<path class="shard-left" d="M32 17C19 1 0 10 2 26Q4 42 29 58L34 43 23 40 31 29 23 26Z" fill="${fill}" ${edge}/>
-     <path class="shard-right" d="M42 14C57 0 73 12 70 28Q66 42 37 59L43 40 33 37 42 26 34 23Z" fill="${fill}" ${edge}/>`;
-  return `<svg viewBox="-6 0 84 68" aria-hidden="true">${body}
-    <path d="M${stage===3?10:13} 23q2-8 10-8" stroke="#fff4d5" stroke-width="4.8" stroke-linecap="round" fill="none"/>
-    <path d="M47 45q9-5 13-14" stroke="#b22443" stroke-width="4" stroke-linecap="round" fill="none"/>
-  </svg>`;
+  const split=stage===3;
+  const body=split?`
+    <g transform="translate(-8 2) rotate(-10 20 30)">
+      ${redPencil('M35 17 C23 0 2 10 6 28 Q8 40 34 58 L39 41 30 38 38 28 28 25Z',slashLeft,'M12 23 Q13 15 21 14')}
+    </g>
+    <g transform="translate(8 -2) rotate(10 52 30)">
+      ${redPencil('M37 17 C48 1 68 8 66 23 C65 37 51 48 36 58 L41 40 32 37 40 27 31 24Z',slashRight,'M50 13 Q55 11 58 16')}
+    </g>
+    <path d="M31 7 L28 1 M40 6 L44 1 M-4 13 L-8 9 M76 35 L81 31" stroke="white" stroke-width="3.1"/>`:
+    `${redPencil(outline,slashLeft+' '+slashRight,'M12 23 Q13 15 21 14 M50 13 L55 14')}
+     <path d="${crack[stage-1]}" stroke="#552620" stroke-width="6.7"/>
+     <path d="${crack[stage-1]}" stroke="#fff4de" stroke-width="2.7"/>`;
+  return `<svg viewBox="-9 -2 90 68" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${body}</svg>`;
 }
 
 export function heartOverlays(root){
@@ -51,17 +91,19 @@ export function heartOverlays(root){
       }
       if(!el){
         el=document.createElement('div');el.className='rg-heart-hit';
+        el.setAttribute('role','img');
         root.append(el);views.set(b,el);
       }
       el.hidden=false;
       if(el.dataset.stage!==String(b.heartStage)){
         el.dataset.stage=String(b.heartStage);
+        el.setAttribute('aria-label',b.name+['','的心出现裂口','的心裂纹加深','的心碎开，正在逃跑'][b.heartStage]);
         el.innerHTML=brokenHeart(b.heartStage);
       }
       // Move in simulation time so the last hit follows the fleeing bear
       // even on a slow frame or with the pause menu open.
       const t=1-b.heartTime/1.1;
-      el.style.left=100*p.x+'%';el.style.top=100*p.y+'%';
+      el.style.setProperty('--pin-x',100*p.x+'%');el.style.setProperty('--pin-y',100*p.y+'%');
       el.style.opacity=Math.min(1,b.heartTime/.25);
       const size=.96+Math.sin(Math.min(1,t*5)*Math.PI)*.25;
       el.style.transform=`translate(-50%,-${90+t*58}%) scale(${size})`;

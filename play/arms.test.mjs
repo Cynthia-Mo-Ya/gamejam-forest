@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {PerspectiveCamera,Vector3} from './vendor/three.module.min.js';
+import {Box3,PerspectiveCamera,Vector3} from './vendor/three.module.min.js';
 import {logger} from './logger.js';
 import {armLength,carryTarget,gripOffset} from './carry.js';
 import {strokes} from './harvest.js';
@@ -101,6 +101,33 @@ test('扛木时展开右臂托住树干，放下后恢复双手',async()=>{
   pose({carrying:null,axe:1});
   assert.equal(frame.children[0].visible,true);
   assert.ok(body.geometry.drawRange.count<body.geometry.index.count);
+});
+
+test('致命一击收起工具，豆豆仰倒贴地停住，复活后恢复站姿和握持',async()=>{
+  const {frame,body,pose,root}=await fixture();
+  const bounds=new Box3(),head=root.getObjectByName('Head');
+  const height=()=>head.getWorldPosition(new Vector3()).y-root.position.y;
+  const toolVisible=()=>frame.visible&&frame.children[0].visible;
+  pose({thirdPerson:true,axe:7,swing:.16});
+  assert.ok(toolVisible());
+  const defeat={elapsed:0};
+  pose({defeat,hp:0,swing:0});
+  assert.ok(!toolVisible());
+  assert.equal(body.geometry.drawRange.count,body.geometry.index.count);
+  for(let i=1;i<=24;i++){
+    defeat.elapsed=i/25;
+    pose({},.04);
+    if(i===6)assert.ok(height()>.85);
+    if(i>=19){
+      bounds.setFromObject(body,true);
+      assert.ok(Math.abs(bounds.min.y-root.position.y)<.03);
+      assert.ok(bounds.max.y-root.position.y<.75&&height()<.45);
+    }
+  }
+  pose({hp:3});
+  assert.ok(height()>1&&toolVisible());
+  pose({defeat:null,swing:.16});
+  assert.ok(toolVisible()&&body.geometry.drawRange.count<body.geometry.index.count);
 });
 
 test('第三人称开局空手自然下垂，单拳在回程中放下双手，瞄准不会把手举回来',async()=>{

@@ -6,7 +6,7 @@ export const smooth=t=>(t=Math.max(0,Math.min(1,t)),t*t*(3-2*t));
 // Share the deck footprints and the shallow channel between rendering,
 // collision sampling and sound. Small simulation fixtures omit dimensions.
 const spans=new WeakMap();
-const defaults={U:[194,51,14,22],M:[188,72,5.6,22]};
+const defaults={U:[198,30,14,22],M:[188,72,5.6,22]};
 // Static map previews show the completed route. Every simulation owns its
 // own tree, shared by the river, vehicles, ground sampler and render loop.
 export const passable=(layout,id)=>id!=='M'||!layout?.treeBridge||layout.treeBridge.phase==='open';
@@ -25,7 +25,7 @@ export function crossings(layout=defaults){
 
 export function riverX(layout,y){
   const banks=layout.river_axis;
-  if(!banks)return (layout.nodes?.U?.x??194)-3;
+  if(!banks)return (layout.nodes?.U?.x??defaults.U[0])-3;
   for(let i=1;i<banks.length;i++){
     const [x0,y0]=banks[i-1],[x1,y1]=banks[i];
     if(y<=y1)return x0+(x1-x0)*(y-y0)/(y1-y0);
@@ -53,7 +53,9 @@ export function onBridge(x,y,layout){
 export function bridgeApproach(layout,x,y){
   for(const [id,span] of Object.entries(crossings(layout))){
     if(!passable(layout,id)||Math.abs(y-span.y)>span.halfWidth)continue;
-    return smooth((span.halfLength-Math.abs(x-span.x))/3.4);
+    // Spread the stone approach over the first five metres. A shorter
+    // rise can bounce a scooter's load clear of its rack at midspan.
+    return smooth((span.halfLength-Math.abs(x-span.x))/(id==='U'?5:3.4));
   }
   return 0;
 }

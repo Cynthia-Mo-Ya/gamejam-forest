@@ -1,4 +1,4 @@
-"""响木谷镇建筑。坐标与 design/layout.json 相同，+x 向东，+y 向南。"""
+"""豆豆谷镇建筑。坐标与 design/layout.json 相同，+x 向东，+y 向南。"""
 from math import cos, pi, sin
 from mountain import elevation
 

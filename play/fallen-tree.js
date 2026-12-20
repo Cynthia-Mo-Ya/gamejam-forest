@@ -70,7 +70,7 @@ export function fallenTree(scene,layout){
   const root={x:middle.x-middle.halfLength-2.15,y:middle.y};
   const rootY=surface(layout,root.x,root.y)+.018;
   const length=2*middle.halfLength+3.8,halfLane=middle.halfWidth;
-  const bark=0x673b24,dark=0x342018,light=0xa66a36,leaf=[0x234b35,0x35683c,0x557a3d,0x789044];
+  const bark=0x673b24,leaf=[0x234b35,0x35683c,0x557a3d,0x789044];
   const standingMats=[],fallenDecorMats=[],standing=new T.Group();
   standing.name='Event_FallenTree_Standing';standing.position.set(root.x-96,rootY,root.y-64);scene.add(standing);
   const add=(parent,geo,color,name,items=standingMats)=>{
@@ -145,19 +145,7 @@ export function fallenTree(scene,layout){
       tip.position.copy(stub.position);tip.rotation.copy(stub.rotation);tip.translateY(.705);
     }
   }
-  // The far crown uses the same pine meshes as the standing tree. It starts
-  // beyond the usable deck, leaving the entire 5.6 m travel strip open.
-  const farCrown=new T.Group();farCrown.name='Event_FallenTree_FarCrown';fallen.add(farCrown);
-  const crownStart=length-9.6,crownY=deckHeight(root.x+crownStart,0)+.34;
-  for(const [name,geo,base,scale] of [
-    ['Event_FallenTree_FallenBranches',pine.wood,pine.woodMaterial,new T.Vector3(1.18,1.04,1.18)],
-    ['Event_FallenTree_FallenFoliage',pine.foliage,pine.foliageMaterial,new T.Vector3(1.22,1.08,1.22)],
-  ]){
-    const mesh=new T.Mesh(geo,base.clone());
-    mesh.name=name;mesh.position.set(crownStart,crownY,0);mesh.rotation.z=-PI/2;
-    mesh.scale.copy(scale);mesh.castShadow=mesh.receiveShadow=true;farCrown.add(mesh);
-    fallenDecorMats.push(mesh.material);
-  }
+  // The canopy breaks away on impact. Only transient leaves remain over the exit.
   const looseLeaves=[],spray=[];
   const particleRoot=new T.Group();particleRoot.name='Event_FallenTree_Particles';scene.add(particleRoot);
   for(let i=0;i<24;i++){

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {createCable,cablePoint} from './cable.js';
-import {terminal,cableStops,stationPosts} from './cable-plan.js';
+import {terminal,cableStops,stationPosts,towerFoot} from './cable-plan.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
 import {collisionMap} from './collision.js';
@@ -18,9 +18,11 @@ function setup(){
   return {scene,camera,cable,player,truck};
 }
 
-test('双索在脱离主路的两端贴合各自的滑轮，过站台的索段水平，吊架不扫到站柱',()=>{
+test('双索在两端贴合各自的滑轮，过站台的索段水平，吊架不扫到站柱',()=>{
   const {scene,cable}=setup();
   assert.deepEqual(cable.cablePoint(0),{x:stops[0].x,y:stops[0].y});
+  assert.deepEqual(stops[1],{x:39,y:84});
+  assert.deepEqual(cablePoint(1),stops[1]);
   assert.deepEqual(cable.cablePoint(1),stops[1]);
   assert.ok(cable.passengerCurve.getPoint(.5).y>15);
   for(const name of ['Cable_Left_Rope','Cable_Right_Rope','Cable_Mountain_Sign','Cable_Valley_Sign'])
@@ -88,8 +90,8 @@ test('站内第三人称只让遮住人物的近侧构件让开，转身或切�
 test('站台齐平、柱脚有碰撞，小卡车和半挂都能进站并从木屋站驶离',()=>{
   const {state:s}=createSim(layout);
   const field=collisionMap(layout,s.trees,s);
-  for(const p of stops){
-    stationPosts((x,z)=>{
+  for(const [i,p] of stops.entries()){
+    stationPosts(i===0,(x,z)=>{
       assert.ok(!field.canStand(p.x+x,p.y+z));
       assert.ok(Math.abs(ground(p.x+x,p.y+z)-ground(p.x,p.y))<.01);
     });
@@ -105,7 +107,7 @@ test('站台齐平、柱脚有碰撞，小卡车和半挂都能进站并从木�
   }
 });
 
-test('两座缆车站与索塔不占主路，车辆只从路边进入站台',()=>{
+test('木屋站跨路通行，所有站柱、灯笼和索塔地脚都在路边',()=>{
   const road=(x,y)=>{
     let nearest=Infinity;
     for(const edge of Object.values(layout.edges))if(edge.use==='road')for(let i=1;i<edge.path.length;i++){
@@ -115,11 +117,43 @@ test('两座缆车站与索塔不占主路，车辆只从路边进入站台',()=
     }
     return nearest;
   };
-  for(const stop of stops)assert.ok(road(stop.x,stop.y)>terminal.halfWidth+.9,'站台压进主路');
-  const {scene}=setup();
+  assert.ok(road(stops[0].x,stops[0].y)>terminal.halfWidth+.9,'山顶站压进主路');
+  const {scene}=setup(),{state:s}=createSim(layout),field=collisionMap(layout,s.trees,s);
+  // Check the rendered structure below truck clearance, including the edges
+  // of the feet and the overhanging lanterns, not just the post centrelines.
+  scene.updateMatrixWorld(true);
+  for(const name of ['Cable_Mountain_Terminal','Cable_Valley_Terminal']){
+    const station=scene.getObjectByName(name);
+    const vertex=new T.Vector3();
+    for(const part of station.children.filter(g=>g.name.startsWith('Cable_Post_'))){
+      part.traverse(o=>{
+        if(!o.isMesh)return;
+        const a=o.geometry.attributes.position;
+        for(let j=0;j<a.count;j++){
+          vertex.fromBufferAttribute(a,j).applyMatrix4(o.matrixWorld);
+          if(vertex.y-station.position.y<4)
+            assert.ok(road(vertex.x+96,vertex.z+64)>.5,name+' '+part.name);
+        }
+      });
+    }
+  }
   for(let i=1;i<=3;i++){
     const p=scene.getObjectByName('Cable_Tower_'+i).userData.base;
     assert.ok(road(p.x,p.y)>4,'索塔落到主路 '+i);
+    for(const sign of [-1,1])for(const d of [towerFoot.leg,towerFoot.reach]){
+      const x=p.x+sign*d;
+      assert.ok(road(x,p.y)>1&&!field.canStand(x,p.y),'索塔地脚 '+i);
+    }
+  }
+  // Begin at the fork outside the cabin, beyond its door and porch.
+  s.driving=true;s.truck={ride:6,x:39,y:84,yaw:0};
+  for(const key of ['HE','HW']){
+    const {path}=layout.edges[key];
+    for(let i=2;i<path.length;i++){
+      const [x,y]=path[i-1],dx=path[i][0]-x,dy=path[i][1]-y;
+      for(let j=0;j<=40;j++)
+        assert.ok(field.canDrive(x+dx*j/40,y+dy*j/40,Math.atan2(dy,dx)),key+' 半挂无法通行');
+    }
   }
 });
 

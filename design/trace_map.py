@@ -178,7 +178,8 @@ def svg_tree(tree):
 
 
 def font(size):
-    for candidate in (Path("C:/Windows/Fonts/msyh.ttc"), Path("C:/Windows/Fonts/msyhbd.ttc")):
+    for candidate in (Path("C:/Windows/Fonts/msyh.ttc"), Path("C:/Windows/Fonts/msyhbd.ttc"),
+                      Path("/System/Library/Fonts/STHeiti Medium.ttc")):
         if candidate.exists():
             return ImageFont.truetype(str(candidate), size)
     return ImageFont.load_default()
@@ -193,7 +194,7 @@ def main():
     image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">',
-           '<title>响木谷关卡描摹线稿</title>', '<g id="terrain" fill="none">']
+           '<title>豆豆谷关卡描摹线稿</title>', '<g id="terrain" fill="none">']
 
     # Mountain-side contour lines first. Roads drawn later create their own
     # white breathing room, so a hand illustrator can read the ascent curve.
@@ -333,7 +334,7 @@ def main():
         svg.append(text_svg(i,(DATA["nodes"][i]["x"],DATA["nodes"][i]["y"]+1.4),16))
 
     # Building outlines are literal layout footprints with a pitched roof line.
-    building_names={"cabin":"木屋","tools":"工具","garage":"车行","pets":"宠物","denim":"牛仔","prize":"抽奖"}
+    building_names={"cabin":"木屋","tools":"工具","garage":DATA["nodes"]["V"]["name"],"pets":"宠物","denim":"牛仔","prize":"抽奖"}
     for kind, bounds in DATA["buildings_minxy_maxxy"].items():
         x0,y0,x1,y1=bounds;shape=house_shape(bounds)
         draw.polygon([px(p) for p in shape],fill=(255,255,255,255),outline=(20,20,20,255),width=2)
@@ -347,7 +348,8 @@ def main():
         if kind in building_names:
             cx,cy=(x0+x1)/2,(y0+y1)/2
             label=building_names[kind]
-            draw.text(px((cx,cy-.2)),label,font=font(15),fill=(20,20,20,255),anchor='mm')
+            draw.text(px((cx,cy-.2)),label,font=font(15),fill=(20,20,20,255),anchor='mm',
+                      stroke_width=2,stroke_fill=PAPER)
             svg.append(text_svg(label,(cx,cy+1.2),13))
 
     labels=[('可采伐林地',(49,61)),('云杉林 · 可采伐',(91,35)),('熊洞',(79,15)),

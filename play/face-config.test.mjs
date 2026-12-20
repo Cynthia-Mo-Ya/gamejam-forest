@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {skins,bounds,defaults,expressionIds,shuffleFace,normalizeFace,loadFace,saveFace} from './face-config.js';
+import {skins,skinColor,bounds,defaults,expressionIds,shuffleFace,normalizeFace,loadFace,saveFace} from './face-config.js';
 
 test('肤色顺序、初始造型和微调范围与表情屋工程一致',()=>{
   const source=file=>readFileSync(new URL('../DoudouFace/'+file,import.meta.url),'utf8');
@@ -81,6 +81,36 @@ test('确认后 12 种肤色和全部五官可原样读回，未确认的编辑�
     assert.deepEqual(loadFace(storage),data);
   }
   assert.equal(map.size,1);
+});
+
+test('自定义肤色只接受六位十六进制，确认保存后可重进换装和切回色块',()=>{
+  let saved;
+  const storage={setItem:(_,value)=>{saved=value},getItem:()=>saved};
+  const face={...defaults(),skin:'#05AfDE',mouth:8};
+  assert.ok(saveFace(face,storage));
+  const edit=loadFace(storage);
+  assert.deepEqual(edit,{...face,skin:'#05afde'});
+  assert.equal(skinColor(edit),'#05afde');
+  edit.skin=3;
+  assert.equal(skinColor(edit),skins[2]);
+  assert.equal(skinColor(loadFace(storage)),'#05afde');
+  assert.ok(saveFace(edit,storage));
+  assert.deepEqual(loadFace(storage),edit);
+  for(const skin of ['#fff','fff000','#00abcg','#ffffff00','red','4',' #112233',null,{},['#112233']]){
+    assert.equal(normalizeFace({...face,skin}).skin,defaults().skin);
+  }
+});
+
+test('自定义肤色可随机到全部预设，恰好等于预设时避开同色',()=>{
+  for(const [i,hex] of skins.entries()){
+    const face={...defaults(),skin:'#000000'};
+    shuffleFace(face,()=>(i+.5)/skins.length);
+    assert.equal(face.skin,i+1);
+    assert.equal(skinColor(face),hex);
+    face.skin=hex;
+    shuffleFace(face,()=>(i+.5)/skins.length);
+    assert.notEqual(skinColor(face),hex);
+  }
 });
 
 test('存储被禁用或记录损坏仍能捏脸进游戏',()=>{

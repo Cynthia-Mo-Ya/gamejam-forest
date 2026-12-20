@@ -4,6 +4,7 @@ import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {stumpHeight} from './harvest.js';
 import {waterDepth} from './travel.js';
+import {bridgePlan} from './town-collision.js';
 
 const layout={...await loadValleyLayout(),bears:[]};
 const near=(a,b,tolerance=.002)=>assert.ok(Math.abs(a-b)<tolerance,a+' ≠ '+b);
@@ -22,15 +23,16 @@ function checkStanding(sim,height){
   near(s.air,height);
 }
 test('柴堆、栅栏、桥栏、货架和工具铺柜台能挡住步行，跳上后能再跳和走下',()=>{
+  const stone=bridgePlan(layout,'U');
   for(const fps of [20,60,120]){
     const sim=createSim(layout),s=sim.state;
     for(const [x,y,yaw,h] of [[28,104.825,south,1.493],[20,81,south,1.085],
-      [194,58.39,south,1.033],[266,76,0,1.025],[334,60,0,.8825]]){
+      [stone.x,stone.y+stone.rail,south,1.033],[266,76,0,1.025],[334,60,0,.8825]]){
       place(s,x-2.5*Math.cos(yaw),y-2.5*Math.sin(yaw),yaw);
       assert.ok(!sim.canWalk(x,y));
       jump(sim,fps);
       checkStanding(sim,h);
-      if(x===194){
+      if(x===stone.x){
         assert.equal(waterDepth(layout,s.x,s.y),0);
         assert.ok(sim.ground(s.x,s.y)>0);
       }

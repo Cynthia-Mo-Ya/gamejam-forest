@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
 import {createAudio} from './audio.js';
+import {turnCues} from './paper.js';
 import {clips,sampleRate} from './sound-bank.js';
 import {gates} from './tailgate.js';
 
@@ -12,12 +13,12 @@ function probe(options){
   const mixer={
     play(...a){assert.ok(clips[a[0]],a[0]);ones.push(a)},
     loop(...a){assert.ok(clips[a[0]],a[0]);if(a[1]>.001)loops.push(a)},
-    finish(){}, clear(){}, volume(){}
+    finish(){}, clears:0, clear(){this.clears++}, volume(){}
   };
   const audio=createAudio(layout,mixer);
   const sim=createSim({...layout,...options},(name,v)=>{events.push(name);audio.cue(name,v)});
   const frame=(travel,forward=0)=>audio.update(sim.state,{forward},.05,travel);
-  return {events,ones,loops,frame,sim,s:sim.state,audio};
+  return {events,ones,loops,frame,sim,s:sim.state,audio,mixer};
 }
 
 test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
@@ -29,6 +30,44 @@ test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
     const amp=x=>(x-128)*Math.abs(x-128)/(127*127);
     if(seamless.includes(id))assert.ok(Math.abs(amp(bytes[0])-amp(bytes.at(-1)))<.15,id);
   }
+});
+
+test('驾驶位读图时场景音淡出，抽图、左右翻页、合折和收图随动作播放',()=>{
+  const {audio,mixer,ones,loops,frame,s,sim}=probe({loanTruck:true});
+  s.driving=true;
+  for(const fps of [20,60,120]){
+    ones.length=0;
+    frame(0);
+    assert.ok(loops.length);
+    loops.length=0;
+    const clears=mixer.clears;
+    sim.step(.05,{map:true});frame(0);
+    for(let i=0;i<fps;i++)turnCues(i/fps,(i+1)/fps,audio.cue);
+    turnCues(1,1,audio.cue);
+    frame(.5,1);
+    assert.equal(loops.length,0);
+    sim.step(.05,{map:true});
+    frame(0);
+    for(let i=fps;i>0;i--)turnCues(i/fps,(i-1)/fps,audio.cue);
+    assert.equal(mixer.clears,clears+1);
+    assert.ok(loops.length);
+    assert.deepEqual(ones.map(a=>a[0]),['paperDraw','paperTurn','paperTurn','paperTurn','paperFold','paperDraw']);
+    assert.ok(ones.every(([,gain,rate,,delay,bus])=>gain>0&&gain<=.25&&rate>0&&delay===0&&bus==='ui'));
+    const [draw,left,right,,,stow]=ones;
+    assert.ok(left[3]<0&&right[3]>0&&left[2]!==right[2]&&left[6]!==right[6]);
+    assert.ok(stow[1]<draw[1]&&stow[2]<draw[2]);
+  }
+});
+
+test('边走边看图仍有脚步，上板读图保留轮声',()=>{
+  const {s,sim,frame,mixer,loops,ones}=probe();
+  sim.step(.05,{map:true,forward:1});
+  frame(.25,1);
+  assert.ok(ones.some(([id])=>id.startsWith('wood')));
+  s.skating=true;
+  frame(.25,1);
+  assert.ok(loops.some(([id])=>id==='roll'));
+  assert.equal(mixer.clears,0);
 });
 
 test('缆车进站时电机声渐弱，到站后停止且不触发重生音效',()=>{
@@ -133,7 +172,7 @@ test('响指按键在冷却期间不重复发声，也不会触发普通拳',()=
 test('四款商店载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
   for(const [ride,key] of [[3,'electric'],[4,'chain'],[5,'engine'],[6,'diesel']]){
     const {s,loops,frame}=probe({loanTruck:true});
-    Object.assign(s,{driving:true,x:194,y:51});
+    Object.assign(s,{driving:true,x:layout.nodes.U.x,y:layout.nodes.U.y});
     s.truck.ride=ride;
     for(let k=0;k<15;k++)frame(0);
     const idle=loops.find(a=>a[0]===key);
