@@ -181,9 +181,6 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         ?(st.passenger===local?.playerId?local.truck:peers.get(st.passenger)?.current.truck)
         :null;
       st.carrying=st.carryingKind?{radius:st.carryingRadius}:null;
-      const time=Number.isFinite(peer.playAt)?peer.playAt:performance.now();
-      v.arms(dt,st,st.speed||0,0,time/1000,16/9);
-      v.cloud(st,dx,z,dz);
 
       // 扛木渲染
       if(st.carryingKind){
@@ -207,6 +204,9 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       }else if(v.carryMesh){
         v.carryMesh.visible=false;
       }
+      const time=Number.isFinite(peer.playAt)?peer.playAt:performance.now();
+      v.arms(dt,st,st.speed||0,0,time/1000,16/9,null,v.carryMesh);
+      v.cloud(st,dx,z,dz);
 
       // 头顶昵称铭牌
       // The low defeat camera can be right behind a helper's head. A

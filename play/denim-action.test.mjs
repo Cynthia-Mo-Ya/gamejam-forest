@@ -49,6 +49,32 @@ test('招式随最高裤装等级累计解锁，换回旧款或原皮后仍可�
   }
 });
 
+test('扛木时四招都能击中熊，冷却期间不重放，收招后仍能放下同一根原木',()=>{
+  for(const attack of [1,2,3,4]){
+    const {sim,s,b,step}=encounter(0);
+    const log=sim.physics.spawnRemoteLog({x:s.x,y:s.y,height:sim.ground(s.x,s.y)+.25});
+    assert.ok(sim.physics.pick(log));
+    sim.physics.moveGrip();
+    step(.02,{attack:4});
+    assert.equal(s.denimReady,0,'扛木不解锁招式');
+    s.owned.I=[2,3,4];
+    step(.05,{attack});
+    assert.equal(s.repelSkill,attack);
+    const cooldown=s.denimReady;
+    step(.05,{attack:1});
+    assert.ok(s.denimReady<cooldown&&s.repelSkill===attack);
+    for(let i=0;i<26;i++){
+      step(.05);
+      assert.equal(s.carrying,log);
+      assert.ok(!s.drops.length&&!s.cargo.length);
+    }
+    assert.equal(b.bumps,1);
+    if(attack===4)assert.ok(b.gasFlee>0);
+    step(.05,{wood:true});
+    assert.equal(s.drops[0],log);
+  }
+});
+
 test('四招出手就切第三人称，收招当帧恢复第一人称，冷却和残留白烟不占用镜头',()=>{
   for(const attack of [1,2,3,4]){
     const {s,step}=encounter(0);

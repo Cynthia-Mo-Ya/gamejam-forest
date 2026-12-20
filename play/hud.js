@@ -636,7 +636,7 @@ export function createHud(canvas, audio, faceArt) {
         skills.dataset.level=level;
         for(let i=0;i<attacks.length;i++)attacks[i].hidden=i>=level;
       }
-      skills.hidden=seated||!!state.carrying;
+      skills.hidden=seated;
       const cooling=state.denimReady>0;
       if(attacks[0].disabled!==cooling)for(const button of attacks)button.disabled=cooling;
       refs.stick.classList.toggle("running",state.running);
