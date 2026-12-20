@@ -208,6 +208,63 @@ test('初始形态保留完整身体和伸缩，三款牛仔裤分别只遮住�
   }
 });
 
+test('三条裤子的腰线盖住所有受臀骨影响的顶点，包括弯腰时被拉开的上沿',async()=>{
+  const {scene}=await realDoudou(),dress=denimRig(scene);
+  const body=scene.getObjectByName('DoudouBody');
+  const {skinIndex,skinWeight}=body.geometry.attributes;
+  const seat=new Set();
+  // Include secondary weights on the transition to the spine, not just
+  // vertices displaced by the first skill's spring morph.
+  for(let i=0;i<skinIndex.count;i++)for(let j=0;j<4;j++){
+    const bone=body.skeleton.bones[skinIndex.getComponent(i,j)];
+    if(bone.name.endsWith('Glute')&&skinWeight.getComponent(i,j)>0)seat.add(i);
+  }
+  assert.ok(seat.size>0);
+  for(const jeans of [2,3,4]){
+    const garment=scene.getObjectByName('Denim_Level_'+jeans);
+    const sewn=new Set(garment.geometry.index.array);
+    for(const repelSkill of [1,2,3,4]){
+      dress({jeans,repelSkill,repelTime:duration[repelSkill]-.3});
+      assert.ok(garment.visible);
+      const inset=body.geometry.attributes.denimInset;
+      for(const i of seat){
+        assert.ok(sewn.has(i)&&inset.getX(i)>.03,'裤腰应高出臀部至少 3 厘米，款式 '+jeans+' 顶点 '+i);
+      }
+    }
+  }
+  dress({jeans:0,repelSkill:1,repelTime:.52});
+  assert.ok([...seat].every(i=>body.geometry.attributes.denimInset.getX(i)===0));
+});
+
+test('夹击和横扫只收平腰后接合处，三款裤料和身体同步，动作结束还原',async()=>{
+  const {scene}=await realDoudou(),dress=denimRig(scene);
+  const body=scene.getObjectByName('DoudouBody');
+  const {position:p}=body.geometry.attributes;
+  const tuck=body.morphTargetDictionary.SeatTuck;
+  const delta=body.geometry.morphAttributes.position[tuck];
+  let checked=0;
+  for(let i=0;i<p.count;i++){
+    const y=p.getY(i),z=p.getZ(i);
+    if(z>=0||y<=.61||y>=1.02)assert.equal(delta.getZ(i),0);
+    if(z<-.3&&y>.73&&y<.9&&Math.abs(p.getX(i))<.22){
+      assert.ok(z+delta.getZ(i)>-.1,'变形时腰后原有鼓包应收进布料连接处');
+      checked++;
+    }
+  }
+  assert.ok(checked>10);
+  for(const jeans of [2,3,4]){
+    const cloth=scene.getObjectByName('Denim_Level_'+jeans);
+    assert.deepEqual(cloth.geometry.morphAttributes.position[tuck].array,delta.array);
+    for(const repelSkill of [2,3,1,4]){
+      for(const [elapsed,want] of [[0,0],[.42,repelSkill===2||repelSkill===3?1:0],[duration[repelSkill],0]]){
+        dress({jeans,repelSkill,repelTime:duration[repelSkill]-elapsed});
+        assert.equal(body.morphTargetInfluences[tuck],want);
+        assert.equal(cloth.morphTargetInfluences[tuck],want);
+      }
+    }
+  }
+});
+
 test('三款裤料完整覆盖被裁掉的身体三角面，裤脚以下保留自然露腿',async()=>{
   const {scene}=await realDoudou(),dress=denimRig(scene);
   const body=scene.getObjectByName('DoudouBody'),source=body.geometry.index.array;

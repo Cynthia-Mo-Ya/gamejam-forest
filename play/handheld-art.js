@@ -282,7 +282,7 @@ export function visibleControl({mode},state){
 export function createHandheldArt(art){
   const top=canvas(1000,570),bottom=canvas(1000,510),keys=canvas(1527,1079),marquee=canvas(286,38);
   const contexts={top:top.getContext('2d'),bottom:bottom.getContext('2d'),keys:keys.getContext('2d')};
-  text(marquee.getContext('2d'),'请选择进入豆豆王国的形象',143,18,25,white,-.45);
+  text(marquee.getContext('2d'),'请选择进入豆豆谷的形象',143,18,25,white,-.45);
   const controls=[],draw=[];
   function add(layer,mode,id,label,x,y,w,h,paint){
     controls.push({layer,mode,id,label,x,y,w,h});

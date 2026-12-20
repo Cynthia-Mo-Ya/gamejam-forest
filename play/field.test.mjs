@@ -28,12 +28,12 @@ test("四类原补给点不再发放物资，旧地图数据也不能重新启�
 test("步行开局默认第三人称，拿图能继续走，收图、换视角和一次性教学互不冲突",()=>{
   const {step,state:s}=createSim(layout);
   assert.ok(!s.skating&&s.thirdPerson&&!s.carrying&&s.skateboard);
-  assert.match(s.hint,/W A S D.*走出木屋/);
+  assert.equal(s.hint,"");
   for(let i=0;i<20;i++)step(.1,{forward:1});
-  assert.equal(s.hint,"按 1 攻击");
-  step(.05,{locate:true});assert.equal(s.trialTime,0);assert.ok(s.beacon);assert.match(s.hint,/Shift/);
-  step(.1,{forward:1,run:true});assert.match(s.hint,/空格/);
-  step(.1,{jump:true});assert.match(s.hint,/纸图/);
+  assert.ok(s.tryAttack);
+  step(.05,{locate:true});assert.equal(s.tryAttack,false);assert.ok(s.beacon);assert.equal(s.hint,"");
+  step(.1,{forward:1,run:true});assert.equal(s.hint,"");
+  step(.1,{jump:true});assert.equal(s.hint,"");
   step(.1,{map:true});const x=s.x;
   step(.12,{forward:1,camera:true,strike:true,reset:true});
   assert.ok(s.x>x&&s.mapOpen&&s.thirdPerson&&!s.swing);

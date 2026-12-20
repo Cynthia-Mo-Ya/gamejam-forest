@@ -1,4 +1,4 @@
-import {repelSkill,actionJeans} from './denim-action.js';
+import {repelSkill,actionJeans,denimPose} from './denim-action.js';
 import * as T from './vendor/three.module.min.js';
 
 // Coordinates in Doudou's bind pose (metres). The same surface and original
@@ -6,7 +6,7 @@ import * as T from './vendor/three.module.min.js';
 // Keep the saved IDs for workwear, flared jeans and gathered bloomers.
 const cuts={
   2:{dye:0x172f50,hip:1.047,waist:1.118,cuff:.22,edge:.024,fade:1.38},
-  3:{dye:0x5489ae,hip:1.019,waist:.953,cuff:.111,edge:.017,fade:1.27},
+  3:{dye:0x5489ae,hip:1.019,waist:1.06,cuff:.111,edge:.017,fade:1.27},
   4:{dye:0x43415d,hip:1.036,waist:1.045,cuff:.326,edge:.037,fade:.67}
 };
 const levels=Object.keys(cuts).map(Number);
@@ -134,7 +134,8 @@ export function denimSample(level,body){
   if(!body)return group;
   const {geo,mat}=tailor(body,level);
   const sample=new T.Mesh(geo,mat);
-  sample.position.y=-.81;
+  // Anchor the shop sample at its waistband, including higher-rise cuts.
+  sample.position.y=-cuts[level].waist;
   sample.rotation.y=Math.PI;
   sample.receiveShadow=true;
   group.add(sample);
@@ -154,6 +155,7 @@ export function springExtension(timeLeft,reach=1.45){
 
 function bodyShapes(body){
   const {position:p,skinIndex}=body.geometry.attributes;
+  const tuck=new T.BufferAttribute(new Float32Array(p.count*3),3);
   const values=new Float32Array(p.count*3),dent=new T.BufferAttribute(new Float32Array(p.count*3),3);
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
@@ -164,16 +166,22 @@ function bodyShapes(body){
     const head=smooth(y,1.05,1.54);
     dent.setXYZ(i,x*(.24*middle+.07*head),.27*head,
       -.235*middle*smooth(z,-.29,.3)+.13*head);
-    if(z>-.09||y>.95||y<.61||Math.abs(x)>.36)continue;
+    if(z>0||y>1.02||y<.61||Math.abs(x)>.36)continue;
     if(/Arm|Hand|Shoulder/.test(body.skeleton.bones[skinIndex.getX(i)].name))continue;
+    // Taper both the wearer and the cloth into the existing fabric pieces.
+    // Keep the waistband, thighs and front of the body fixed.
+    const rear=smooth(y,.61,.715)*(1-smooth(y,.928,1.02));
+    const side=rear*smooth(-z,.015,.26);
+    tuck.setXYZ(i,-.59*x*side,(.81-y)*.3*side,-.78*z*rear);
     const f=smooth(-z,.105,.294)*smooth(y,.61,.72)*(1-smooth(y,.865,.951));
     values[i*3+2]=-f;
   }
   const delta=new T.BufferAttribute(values,3);
   delta.name='SeatSpring';
   dent.name='RescueDent';
+  tuck.name='SeatTuck';
   body.geometry.morphTargetsRelative=true;
-  body.geometry.morphAttributes.position=[delta,dent];
+  body.geometry.morphAttributes.position=[delta,dent,tuck];
   body.updateMorphTargets();
 }
 
@@ -204,13 +212,16 @@ export function denimRig(root){
     const equipped=levels.indexOf(actionJeans(s));
     const skill=repelSkill(s);
     const spring=skill===1?springExtension(s.repelTime,s.springReach):0;
+    const tuck=(skill===2||skill===3)&&s.repelTime>0&&!s.flip?smooth(denimPose(s).reach,0,.60):0;
     mask(equipped);
     wardrobe.forEach((mesh,i)=>{
       mesh.visible=i===equipped;
       mesh.morphTargetInfluences[0]=spring;
       mesh.morphTargetInfluences[1]=squash;
+      mesh.morphTargetInfluences[2]=tuck;
     });
     body.morphTargetInfluences[0]=spring;
     body.morphTargetInfluences[1]=squash;
+    body.morphTargetInfluences[2]=tuck;
   };
 }

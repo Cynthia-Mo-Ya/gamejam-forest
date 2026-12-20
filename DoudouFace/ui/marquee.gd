@@ -2,7 +2,7 @@
 extends TextureRect
 
 # Light the individual letters directly on the illustrated shell.
-const MESSAGE="请选择进入豆豆王国的形象"
+const MESSAGE="请选择进入豆豆谷的形象"
 const ART=preload("res://assets/handheld.jpg")
 const TYPE=preload("res://assets/Kuaile.ttf")
 

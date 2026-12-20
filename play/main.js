@@ -3,6 +3,7 @@ import {makeWorld} from './world.js';
 import {riverStones} from './riverbed.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
+import {needsIntro,rememberIntro} from './guidance.js';
 import {createAudio} from './audio.js';
 import {loadFaceArt} from './face-art.js';
 import {faceAssets} from './face-assets.mjs';
@@ -39,6 +40,7 @@ async function start(){
   const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art]=await Promise.all([loadAssets(),loadFaceArt(faceAssets),paper.decode()]);
   layout.paperArt=paper;
   layout.fullProgress=fullProgress;
+  layout.tutorial=needsIntro(profile,draft);
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args)),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable,art,!!draft);
@@ -120,7 +122,9 @@ async function start(){
   hud.ready(()=>{
     window.removeEventListener('resize',cover);
     enterStudio(()=>{
-      hud.start();
+      if(s.tutorial)draw(0,{},0);
+      hud.start(s,net.connected);
+      if(s.tutorial&&!newGame)rememberIntro();
       audio.start();
       last=performance.now();
       requestAnimationFrame(animate);

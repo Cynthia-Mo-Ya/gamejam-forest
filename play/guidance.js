@@ -24,36 +24,52 @@ export function bearing(east,south,yaw,width,height,touch=false){
   return {x,y,angle,edge};
 }
 
+const introKey='doudou:first-trip:v1';
+export function needsIntro(profile,draft,scope=globalThis){
+  if(draft||profile==='#full-progress')return false;
+  if(profile==='#new-game')return true;
+  try{return scope.localStorage.getItem(introKey)!=='seen'}
+  catch{return true}
+}
+
+export function rememberIntro(scope=globalThis){
+  // Refusing browser storage must never prevent starting a game.
+  try{scope.localStorage.setItem(introKey,'seen')}catch{}
+}
+
 export function objective(s,touch){
-  if(s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==="搭车")return;
-  // The final hit ends the chase immediately. Leave the air above the
-  // fleeing bear clear until its split-heart animation finishes.
-  if(s.atMirror||s.bears?.some(b=>b.heartStage===3&&b.heartTime>0))return;
+  if(!s.tutorial||s.trips||s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==='搭车')return;
   const stage=s.target?.stage;
-  if(!stage||s.trips||stage>4||s.driving||s.chase||s.shop||s.cableAction||s.trick||s.onBed||s.repelTime>0)return;
-  const show=(title,keys,finger)=>[stage,title,touch?finger:keys];
-  if(s.trialTime>0&&stage===1&&!s.beacon&&!s.carrying)return show('试试屁屁攻击','按 1 攻击','点「顶开」试一试');
-  const find=(title,place)=>s.beacon?null:show(title,'按 T 点亮'+place+'的光柱','设置里点「光柱」找'+place);
-  if(s.tradeAction==='交货')return show('交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
-  if(s.carrying){
-    if(s.woodAction==='装车')return;
-    if(s.boardAction==='上板')return show('带着木头上滑板','按 F 上板','点「上板」');
-    if(s.target.board)return find('扛着木头去找滑板','滑板');
-    return find('把木头送到山腰','收木场');
+  if(!stage||stage>4||s.shop||s.cableAction||s.atMirror||s.onBed||s.axe===6)return;
+  // Keep the goal steady. Only the action line changes when the beam lights
+  // up or the player gets close enough to interact.
+  const show=(n,title,keys,finger=keys)=>[n,title,touch?finger:keys];
+  const find=(n,title,place)=>s.beacon?show(n,title,'跟着光柱靠近'+place):
+    show(n,title,'按 T 找'+place,'设置里点「光柱」找'+place);
+  if(s.tradeAction==='交货')return show(4,'交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
+  if(s.carrying||s.cargo.length){
+    const title='运到收木场';
+    if(s.carrying&&s.boardAction==='上板')return show(3,title,'按 F 扛木上板','点「上板」扛木滑行');
+    if(!s.carrying&&!s.driving&&s.boardAction==='上车')return show(3,title,'按 F 上车','点「上车」');
+    return find(3,title,s.target.board?'滑板':!s.carrying&&!s.driving?'货车':'收木场');
   }
   if(stage===2){
-    if(s.drops.some(d=>d.falling))return show('等树倒下','先离树干远一点','先离树干远一点');
-    if(s.woodAction==='抬起')return show('扛起原木','按右键抬起','点「抬起」');
-    return find('靠近倒下的木头','原木');
+    const title='扛起原木';
+    if(s.woodAction==='抬起')return show(2,title,'按右键抬起','点「抬起」');
+    if(s.drops.some(d=>d.falling))return show(2,title,'退后一步，等树倒稳');
+    return find(2,title,'原木');
   }
-  if(s.canCut&&!s.skating){
+  if(stage!==1||s.driving)return;
+  if(!s.leftHome&&!s.canCut)return show(1,'走出木屋','按 W 前进，移动鼠标环视','推左摇杆前进，右侧拖动环视');
+  const title='砍倒第一棵树';
+  if(s.canCut){
+    if(s.skating)return show(1,title,'按 F 下板','点「下板」');
     if(s.stopCut||s.noise>=yellowLine||s.prediction?.level>=yellowLine&&s.noise>0)
-      return show('停手，别惊动熊','松开按键，等噪声降低','松开手指，等噪声降低');
-    return show('砍倒第一棵树','按住左键，连点更快','按住「出拳」，连点更快');
+      return show(1,title,'先停手，等噪声降低');
+    return show(1,title,'按住左键，连点更快','按住「出拳」，连点更快');
   }
-  if(s.boardAction==='上板'||s.skating||s.axe===6||s.drops.some(d=>d.falling))return;
-  if(!s.leftHome&&!s.beacon)return show('走出木屋','按 W 前进，移动鼠标环视','推左摇杆前进，右侧拖动环视');
-  return find('去砍第一棵树','树旁');
+  if(s.tryAttack)return show(1,title,'按 1 攻击 · T 找树','点「顶开」试招 · 光柱找树');
+  return find(1,title,'树干');
 }
 
 export function guidance(root,touch,caption){
@@ -62,9 +78,20 @@ export function guidance(root,touch,caption){
   const steps=popup.querySelectorAll('i');
   const marker=root.querySelector('.rg-bearing'),range=marker.querySelector('span');
   const team=root.querySelector('.rg-team');
-  const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let current='',animation;
+  let current='';
   return (s,yaw)=>{
+    const step=objective(s,touch);
+    popup.hidden=!step;
+    if(step){
+      const [stage,heading,action]=step;
+      if(current!==heading){
+        current=heading;
+        label.textContent='首趟运木　'+stage+' / 4';
+        steps.forEach((bar,i)=>bar.classList.toggle('on',i<stage));
+        title.textContent=heading;
+      }
+      caption(message,action);
+    }
     const rescue=s.rescueTarget;
     const light=rescue||s.beacon;
     const distance=light?Math.hypot(light.x-s.x,light.y-s.y):0;
@@ -74,6 +101,8 @@ export function guidance(root,touch,caption){
     if(!marker.hidden){
       marker.classList.toggle('to-rescue',!!rescue);
       const p=bearing(light.x-s.x,light.y-s.y,yaw,root.clientWidth,root.clientHeight,touch);
+      if(step&&p.edge==='top'&&Math.abs(p.x-popup.offsetLeft)<popup.offsetWidth/2+34)
+        p.y=Math.max(p.y,popup.offsetTop+popup.offsetHeight+36);
       if(rescue&&team&&!team.hidden){
         // Slide the marker clear of a tall roster without changing its bearing.
         const right=team.parentNode.offsetLeft+team.offsetWidth;
@@ -87,24 +116,6 @@ export function guidance(root,touch,caption){
       const text=(rescue?'救援 ':'')+Math.round(distance)+' 米';
       if(range.textContent!==text)range.textContent=text;
     }
-    const step=objective(s,touch);
-    popup.hidden=!step;
-    if(!step){current='';return false}
-    const [stage,heading,action]=step;
-    if(current!==heading){
-      current=heading;
-      label.textContent='首趟运木　'+stage+' / 4';
-      steps.forEach((bar,i)=>bar.classList.toggle('on',i<stage));
-      title.textContent=heading;
-      caption(message,action);
-      animation?.cancel();
-      if(!motion.matches){
-        animation=popup.animate([
-          {opacity:0,translate:'0 3px'},
-          {opacity:1,translate:'0 0'}
-        ],{duration:160,easing:'ease-out'});
-      }
-    }
-    return true;
+    return !!step;
   };
 }
