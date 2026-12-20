@@ -4,6 +4,20 @@ import {mkdtemp, mkdir, copyFile, writeFile, rm, stat, utimes} from 'node:fs/pro
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startLanServer} from '../server/lan-server.mjs';
+import {invitationBase} from './lan-ui.js';
+
+test('邀请优先用同一网卡的 HTTPS 地址，保留反代域名和旧服务的 HTTP 入口',()=>{
+  const lanUrls = ['http://10.1.0.4:8173', 'http://192.168.0.5:8173'];
+  const httpsUrls = ['https://10.1.0.4:8443', 'https://192.168.0.5:8443'];
+  const base = url => invitationBase(new URL(url), {lanUrls, httpsUrls});
+  assert.equal(base('http://127.0.0.1:8173'), httpsUrls[0]);
+  assert.equal(base('https://localhost:8443'), httpsUrls[0]);
+  assert.equal(base(lanUrls[1]+'/?room=V'), httpsUrls[1]);
+  assert.equal(base('https://games.example:9443'), 'https://games.example:9443');
+  assert.equal(base('http://10.1.0.40:8173'), 'http://10.1.0.40:8173');
+  assert.equal(invitationBase(new URL('http://localhost:8173'), {lanUrls}), lanUrls[0]);
+  assert.equal(invitationBase(new URL('https://localhost'), {lanUrls}), 'https://localhost');
+});
 
 async function fixture(t) {
   const rootDir = await mkdtemp(join(tmpdir(), 'forest-lan-'));

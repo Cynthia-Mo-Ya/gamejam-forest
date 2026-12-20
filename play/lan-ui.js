@@ -2,6 +2,18 @@ import { playOpening } from './opening.js';
 import { keycap } from './combat-icons.js';
 import { rescueWindow } from './rescue.js';
 
+// Only replace loopback hosts, or upgrade the same LAN IP when the server
+// advertises a matching certificate. Preserve an HTTPS reverse proxy's origin.
+export function invitationBase(page, {lanUrls = [], httpsUrls = []}) {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(page.hostname);
+  if (!local && page.protocol === 'https:') return page.origin;
+  const secure = httpsUrls.find(url => url.startsWith('https://') &&
+    (local || new URL(url).hostname === page.hostname));
+  if (secure) return secure;
+  if (local) return lanUrls.find(url => url.startsWith(page.protocol + '//')) || page.origin;
+  return page.origin;
+}
+
 // The lobby exists only on the cover. The room drawer stays available in-game.
 export function createLanUi() {
   let net, resume, update, onEnter;
@@ -114,8 +126,15 @@ export function createLanUi() {
       const data = await res.json();
       if (request !== controller || pending) return;
       connected = true;
-      if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) base = data.lanUrls[0] || location.origin;
-      shareBox.textContent = '同一局域网的朋友可访问 ' + base;
+      base = invitationBase(location, data);
+      if (!window.isSecureContext && base.startsWith('https://')) {
+        const link = document.createElement('a');
+        link.href = base + '/' + location.search;
+        link.textContent = '用 HTTPS 打开 ' + base;
+        shareBox.replaceChildren('已信任房主证书后可', link);
+      } else {
+        shareBox.textContent = '同一局域网的朋友可访问 ' + base;
+      }
       renderRooms(data.rooms);
     } catch {
       if (request !== controller || pending) return;

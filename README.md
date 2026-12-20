@@ -4,6 +4,8 @@
 
 在项目根目录运行 `npm start`，保持终端开启，打开 [豆豆谷首页](http://127.0.0.1:8173/)。只需 Node.js 和 npm，无需安装项目依赖。同一局域网的朋友可用终端显示的局域网地址加入。
 
+**要在其他设备上用 WebGPU 联机，房主运行 `npm run https`。** 首次启动会自动生成证书，无需购买域名。请先看[局域网 WebGPU](#局域网-webgpu)。
+
 选择任一模式都会播放 46 秒的《一腚要发柴》。按住画面任意位置约 0.9 秒即可跳过，右下角圆环显示进度。也可以按住空格键或回车键。提前松开会继续播放。
 
 动画结束或跳过后，单人模式直接进入豆豆表情屋，多人模式先选房间再捏脸。选好眉眼、鼻子、嘴巴和肤色，点掌机右下角的「确认」进入林场。造型会保存在当前浏览器，下次打开仍可以重新捏脸。
@@ -17,6 +19,23 @@
 [其他发行包](https://github.com/Cynthia-Mo-Ya/gamejam-forest/releases)　·　[关卡说明](design/field-guide.pdf)　·　[实机工作分区图](design/zones.png)　·　[无标注俯视图](design/overhead.png)　·　[关卡结构图](design/map.png)　·　[手绘透明底图](design/trace.png)　·　[分层地图](design/map.svg)　·　[场景坐标](design/layout.json)　·　[Blender 工程](scene/valley.blend)
 
 [主流程与数值](design/主流程与数值首测.md)　·　[巡林、前顶与工具动作](design/响木谷-熊步态前顶与工具.mp4)　·　[黄区与近身追逐实测](design/响木谷-黄区与近身追逐.mp4)　·　[桥头滚石近景](design/响木谷-桥头滚石验收.mp4)
+
+## 局域网 WebGPU
+
+1. **房主开服**　在实际开服的电脑上停止旧服务，在项目根目录运行 `npm run https`。自动签发需要命令行能运行 `openssl version`。终端会打印局域网 HTTPS 地址、公开根证书路径和 SHA-256 指纹。重启会清空当前房间。
+2. **首次信任**　房主通过可信渠道分享 `~/.doudou-valley/lan-ca/share/Doudou-LAN.cer`。每台使用 HTTPS 的设备先与房主核对指纹，再按下表导入。只信任自己认可的开服电脑。**不要发送 `ca.key` 或整个目录**，持有根私钥的人能签发受信任的证书。停止使用时可以移除该根证书。
+3. **开始游戏**　打开终端打印的 `https://房主局域网IP:8443/`，确认没有证书警告，再选单人或多人。多人自动连接同一地址下的 `wss://…/ws`。房主在本机也可直接用 [回环地址](http://127.0.0.1:8173/)，邀请链接优先使用 HTTPS。旧 HTTP 地址继续支持 WebGL 2 和 WS，同一进程共用房间。
+
+| 设备 | 如何信任房主的公开证书 |
+| --- | --- |
+| 桌面 Chrome | 在地址栏输入 `chrome://certificate-manager`，选择「本地证书 → 由您安装 → 可信证书 → 导入」。可用独立测试配置。 |
+| Mac | 导入登录钥匙串，在[钥匙串访问](https://support.apple.com/zh-cn/guide/keychain-access/kyca11871/mac)中检查证书，设置 SSL 信任。 |
+| iPhone / iPad | 安装证书描述文件后，在「设置 → 通用 → 关于本机 → 证书信任设置」中[启用完全信任](https://support.apple.com/zh-cn/102390)。 |
+| Android | 在系统设置中搜索「安装证书」，按设备提供的入口安装 CA 证书。可参考 [Pixel 证书管理](https://support.google.com/pixelphone/answer/2844832?hl=zh-Hans)。 |
+
+**排查**　局域网 IP 改变后，重启 `npm run https` 并分享新地址。原根证书仍可用，换开服电脑后需重新核对。遇到证书警告请检查 IP、设备时间和信任状态，不要跳过警告。普通局域网 HTTP 缺少 [WebGPU 所需的安全上下文](https://developer.chrome.com/docs/web-platform/webgpu/troubleshooting-tips?hl=zh-cn)，即使加上 `?renderer=webgpu` 也无法开启。游戏设置会显示实际渲染器和回退原因。不同协议或端口的浏览器本地设置各自保存。
+
+**已有证书**　可同时设置 `LAN_TLS_CERT`（PEM 证书链）和 `LAN_TLS_KEY`（项目目录外的 PEM 私钥）后运行 `npm start`，无需 OpenSSL 自动签发。请用证书覆盖的域名或 IP 访问。HTTP 与 HTTPS 默认分别监听 8173 和 8443，可用 `PORT` 和 `HTTPS_PORT` 更改。仅在可信局域网开服。
 
 ## 一趟完整流程
 
@@ -89,7 +108,7 @@ npm run dev
 
 打开 [本地试玩](http://127.0.0.1:8173/)。修改代码后刷新页面，esbuild 会增量构建并提供源码映射。开发服务器与离线版共用场景转换和无损压缩，模型、着色器或打包代码变化时自动重建资源。第一次转换比后续刷新慢。用 `npm run dev -- 8180` 可以换端口。
 
-局域网玩家在同一 Wi-Fi 下打开终端打印的局域网地址。普通 HTTP 局域网地址通常使用 WebGL 2。在本机回环地址或 HTTPS 环境下可以测试 WebGPU。`npm run dev:raw` 可直接运行原始模块和 GLB，忽略已生成的联机加速包。
+局域网开发用 `npm run dev:https`，证书与[局域网 WebGPU](#局域网-webgpu)共用。`npm run dev:raw -- --https` 可直接运行原始模块和 GLB，忽略已生成的联机加速包。仅使用 HTTP 时运行 `npm run dev` 或 `npm run dev:raw`。
 
 - [渲染入口](play/renderer.js)使用 Three.js r187。原生 WebGPU 使用 [TSL 材质](play/gpu/)，WebGL 2 保留原有 GLSL 路径。掌机捏脸界面使用 WebGL 2。可以通过 [WebGPU](http://127.0.0.1:8173/?renderer=webgpu)、[WebGL 2](http://127.0.0.1:8173/?renderer=webgl) 和 [TSL 的 WebGL 后端](http://127.0.0.1:8173/?renderer=webgl2) 单独对照。
 - [游戏时钟](play/game-clock.js)按 60 Hz 推进玩法，原木求解器按 90 Hz 推进。画面按浏览器刷新率绘制，[运动插值](play/motion.js)只影响显示。开发压测解除的是浏览器的绘制限制。

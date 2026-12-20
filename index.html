@@ -289,8 +289,8 @@
       </fieldset>
       <fieldset>
         <legend>引擎</legend>
-        <label><input type="checkbox" id="use-webgpu"><b>WebGPU</b><span>不支持时自动切回 WebGL 2</span></label>
-        <label><input type="checkbox" id="use-rapier"><b>Rapier WASM</b><span>加速原木碰撞，关闭后使用 Cannon</span></label>
+        <label><input type="checkbox" id="use-webgpu"><b>WebGPU</b><span>不可用时切回 WebGL 2</span></label>
+        <label title="加速原木碰撞"><input type="checkbox" id="use-rapier"><b>Rapier WASM</b><span>关闭后用 Cannon</span></label>
         <p id="engine-status" role="status"></p>
       </fieldset>
       <label><input type="checkbox" id="show-performance"><b>显示性能数据</b><span>帧率、P95 帧间隔、模拟耗时、绘制次数和联机网速</span></label>

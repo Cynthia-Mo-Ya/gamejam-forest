@@ -1,9 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, writeFile, rm} from 'node:fs/promises';
+import {mkdir, mkdtemp, symlink, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startLanServer} from './lan-server.mjs';
+
+test('不公开密钥、隐藏文件和指向站点外的符号链接', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'tv-private-'));
+  const rootDir = join(dir,'public');
+  await mkdir(join(rootDir,'.work'),{recursive:true});
+  const server = await startLanServer({rootDir, host:'127.0.0.1', port:0, quiet:true});
+  t.after(async () => {
+    await server.close();
+    await rm(dir, {recursive:true});
+  });
+  const status = async path => (await fetch('http://127.0.0.1:'+server.port+path)).status;
+  for (const file of ['server.key','chain.PEM','.env','.work/secret.txt']) {
+    await writeFile(join(rootDir,file),'secret');
+    assert.equal(await status('/'+file),403);
+  }
+  assert.equal(await status('/%2ework/secret.txt'),403);
+  if (process.platform !== 'win32') {
+    await writeFile(join(dir,'private'),'secret');
+    await symlink('../private',join(rootDir,'alias.txt'));
+    await symlink('.work/secret.txt',join(rootDir,'hidden.txt'));
+    assert.equal(await status('/alias.txt'),403);
+    assert.equal(await status('/hidden.txt'),403);
+  }
+});
 
 test('局域网压缩模型和 WASM，支持条件请求和 HEAD，同名资源更新后立即失效', async t => {
   const rootDir = await mkdtemp(join(tmpdir(), 'tv-static-'));

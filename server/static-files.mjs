@@ -30,6 +30,14 @@ const compressible = /\.(?:js|mjs|html|css|json|glb|gltf|ttf|svg|wasm|wav|gdshad
 
 const budget = 32 * 1024 * 1024;
 
+// Check both the URL and the resolved target. A symlink in the project must
+// never publish the server's private credentials or a hidden workspace.
+function privatePath(root, file) {
+  const name = path.relative(root, file);
+  return path.isAbsolute(name) || name.split(path.sep).some(part => part.startsWith('.')) ||
+    /\.(?:pem|key|p12|pfx|jks|crt|cer)$/i.test(name);
+}
+
 // A specific refusal takes precedence over the wildcard.
 function acceptsGzip(header = '') {
   let wildcard = false;
@@ -89,6 +97,7 @@ async function currentBuild(project, dir) {
 
 export function staticFiles(directory,{clientDir=null,development=false}={}) {
   const root = path.resolve(directory);
+  let realRoot, realClientDir;
   const cache = new Map(), pending = new Map();
   let size = 0;
 
@@ -122,12 +131,11 @@ export function staticFiles(directory,{clientDir=null,development=false}={}) {
     try {
       const name = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
       const asset = clientDir && name.match(packFile);
-      const file = asset ? path.join(clientDir, asset[1]) : path.resolve(root, '.' + name);
-      const relative = path.relative(root,file);
-      if (!asset && (relative.startsWith('..') || relative.startsWith('.work' + path.sep))) {
-        res.writeHead(403).end('Forbidden');
-        return;
-      }
+      const target = asset ? path.join(clientDir, asset[1]) : path.resolve(root, '.' + name);
+      if (!asset && privatePath(root, target)) return res.writeHead(403).end('Forbidden');
+      const file = await fs.realpath(target);
+      const base = asset ? (realClientDir ??= await fs.realpath(clientDir)) : (realRoot ??= await fs.realpath(root));
+      if (privatePath(base, file)) return res.writeHead(403).end('Forbidden');
       const stat = await fs.stat(file);
       if (!stat.isFile()) return res.writeHead(404).end('Not Found');
       const html = name === '/index.html';
