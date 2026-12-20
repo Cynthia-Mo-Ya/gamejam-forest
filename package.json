@@ -6,8 +6,11 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "prestart": "node --test play/hud.test.mjs",
     "start": "node server/lan-server.mjs",
+    "predev": "node --test play/hud.test.mjs",
     "dev": "node tools/dev.mjs",
+    "predev:raw": "node --test play/hud.test.mjs",
     "dev:raw": "node server/lan-server.mjs --raw",
     "build": "python3 tools/package.py",
     "vendor": "node tools/vendor.mjs",

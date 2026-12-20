@@ -23,6 +23,7 @@ test('剪刀和啄木鸟在 2.77 秒共同砍倒白桦，末击只扣余量，�
   assert.equal(tree.hits,12);
   assert.equal(tree.marks.length,1);
   assert.equal(tree.marks[0].damage,3);
+  assert.ok(s.chopNoiseActive,'伙伴补刀时保留玩家已触发的噪声条');
   run(226,held);
   assert.equal(tree.hits,48);
   run(1,held);

@@ -9,12 +9,11 @@ import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from './guidance.js';
 import {setupPhoto} from './photo.js';
-import {equipped,yellowLine,redLine,isSaw} from './harvest.js';
+import {equipped,isSaw} from './harvest.js';
 import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
 import {repelMode,moves} from './jeans.js';
 import {glove} from './snap.js';
-import {board,rides} from './fleet.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 function touchTransport(text){
@@ -42,42 +41,47 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   const alert=root.querySelector(".rg-alert");
   const gauge=root.querySelector(".rg-noise");
   const meter=gauge.querySelector(".rg-meter");
-  const amount=gauge.querySelector("b");
-  const increment=gauge.querySelector("small");
+  const empty=gauge.querySelector(".rg-noise-empty");
+  const pointer=gauge.querySelector(".rg-noise-pointer");
+  const amount=gauge.querySelector(".rg-noise-amount");
+  const increment=gauge.querySelector(".rg-noise-add");
   const percent=n=>Math.floor(100*clamp(n,0,1)+.00001);
-  meter.style.setProperty("--yellow",100*yellowLine+"%");
-  meter.style.setProperty("--limit",100*redLine+"%");
+  let lastLevel=-1,lastBonus=-1;
   function readNoise(s){
-    const level=s.noise??0, next=s.chase?null:s.prediction;
-    gauge.hidden=!!(s.driving||s.passenger||s.chase&&!(s.alarm>0)||s.mapOpen||!next&&level<.01);
+    const level=s.noise??0;
+    gauge.hidden=!s.chopNoiseActive||level<=0||!!(s.driving||s.passenger||s.chase&&!(s.alarm>0)||s.mapOpen);
     if(gauge.hidden)return;
-    const value=percent(level), hit=percent(next?.level??level);
-    const label=next?"下一击 +"+(hit-value)+"%":"";
-    if(meter.getAttribute("aria-valuenow")===String(value)&&increment.textContent===label)return;
-    meter.style.setProperty("--value",value+"%");
-    meter.style.setProperty("--next",hit+"%");
-    meter.setAttribute("aria-valuenow",value);
-    gauge.classList.toggle("is-warning",level>=yellowLine);
-    gauge.classList.toggle("is-danger",level>=redLine);
-    gauge.classList.toggle("can-predict",!!next);
-    amount.textContent="噪声 "+value+"%";
-    increment.textContent=label;
+    const value=percent(level);
+    const extra=s.chase||!s.prediction?0:percent(s.prediction.level)-value;
+    if(value===lastLevel&&extra===lastBonus)return;
+    if(value!==lastLevel){
+      // The ink rim runs from y=154 to y=4 in the SVG's viewBox.
+      const move='translate(0 '+(154-1.5*value)+')';
+      empty.setAttribute("transform",move);
+      pointer.setAttribute("transform",move);
+      meter.setAttribute("aria-valuenow",value);
+      drawDigits(amount,value+'%');
+      lastLevel=value;
+    }
+    if(extra!==lastBonus){
+      increment.style.display=extra>0?'':'none';
+      if(extra>0)drawDigits(increment,'+'+extra+'%');
+      lastBonus=extra;
+    }
+    meter.setAttribute('aria-valuetext',value+'%'+(extra>0?'，下一击增加'+extra+'%':''));
   }
   const offer=root.querySelector(".rg-offer");
   const price=offer.querySelector(".rg-price");
   const center = root.querySelector(".rg-center");
   const cross=center.querySelector(".rg-cross");
-  const carry = root.querySelector(".rg-carry");
   const controls = root.querySelector(".rg-controls");
   const refs = {
     enter: load.querySelector(".rg-enter"), loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), heart: top.querySelector(".rg-heart"),
     toast: center.querySelector(".rg-toast"), moveLearn:center.querySelector(".rg-move-learn"),
     hint: center.querySelector(".rg-hint"),
-    gear: carry.querySelectorAll(".rg-gear b"), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
+    stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
   };
-  const toolLabel=document.createElement('span');
-  refs.gear[0].previousSibling.replaceWith(toolLabel);
   const result = { touch, look:0, forward: 0, right: 0, turn: 0, pitch: 0, zoom: 0, run:false };
   const held = new Set();
   const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight']);
@@ -378,7 +382,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       root.classList.add("is-live");
       if(initial?.tutorial){
         loseFocus();
-        welcome.querySelector('small').textContent=online?'联机中 · 仅暂停自己的操作':'游戏已暂停';
+        welcome.querySelector('small').hidden=!online;
         welcome.querySelector('.rg-welcome-skip').onclick=()=>{initial.tutorial=false;welcome.close()};
         welcome.querySelector('.rg-welcome-start').onclick=()=>welcome.close();
         root.classList.add('is-welcoming');
@@ -511,7 +515,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       caption(favors,boosts.join("　"));
       const snapping=state.axe===glove.level,seconds=Math.ceil(state.snapCooldown||0);
       holdSaw=isSaw(state.axe)&&!seated&&!state.carrying;
-      carry.hidden=!state.skating&&!seated&&!state.carrying&&!state.cargo?.length&&!state.canCut&&!snapping&&!state.approach&&!(state.lockedTree>=0);
       alert.hidden=!state.chase;
       readNoise(state);
       const teaching=live&&guide(state,heading);
@@ -523,18 +526,8 @@ export function createHud(canvas, audio, faceArt, draft=false) {
         drawDigits(refs.coin.querySelector('.rg-coin-count'),coins);
       }
       updateHealth(refs.heart,state);
-      const truckLoad=state.truck&&(state.driving||state.onBed||(!state.skating&&state.cargo.length>0));
-      const display=state.displayId;
-      const vehicle=state.passenger?rides[state.ride]:display?rides[display]:truckLoad?rides[state.truck.ride]:state.skating?board:null;
       const tool=equipped(state);
-      caption(toolLabel,snapping?(seconds?seconds+" 秒":touch?"响指就绪":"R 响指"):"工具");
-      refs.gear[0].textContent=tool.name;
-      refs.gear[1].parentNode.firstChild.textContent=display?"展车":vehicle?"载具":"移动";
-      refs.gear[1].textContent=vehicle?.name??"徒步";
       const moving=seated||state.skating;
-      const speed=seated?Math.abs((state.passengerTruck??state.truck).speed):state.skateSpeed;
-      refs.gear[2].parentNode.firstChild.textContent=moving?"时速":tool.tapInterval?"连点":"连锯";
-      refs.gear[2].textContent=moving?Math.round(speed*3.6)+" km/h":(tool.tapInterval??tool.cycle).toFixed(2)+"秒";
       for(const name of ["board","wood","trade"]){
         const label=state[name+"Action"];
         actions[name].hidden=!label;

@@ -64,7 +64,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     get riderYaw(){return this.skating&&!this.approach&&!this.swing?this.yaw+this.carve:this.yaw},
     // Match the jump arc. A repeated press in the air can't restart the flip.
     get flip(){return this.trick?clamp(.5-.5*this.vertical/this.jumpVelocity,0,1):0},
-    roulette:newTable(),carrying: null, trees, bears, drops: [], chase: false, noise: 0, repelTime:0, wading:0,
+    roulette:newTable(),carrying: null, trees, bears, drops: [], chase: false, noise: 0, chopNoiseActive:false, repelTime:0, wading:0,
     target: { x: nodes.E?.x ?? 42, y: nodes.E?.y ?? 82, label: "沿路去白桦林" },
     displayBeds:displayBeds(layout),
     get displayId(){return this.onBed?nearDisplay()?.id:undefined},
@@ -167,7 +167,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.lockedTree=-1;state.aimPoint=null;state.toolIdle=0;
     if(state.truck)state.truck.tailgate=state.truck.speed=0;
     state.driving=state.skating=false;
-    state.pitch=state.noise=state.quiet=0;noiseLimit=null;
+    state.pitch=state.noise=state.quiet=0;state.chopNoiseActive=false;noiseLimit=null;
     state.lastAlertTree=-1; state.ramShake=0; state.repelPrompt=false;
   }
   function clearActivity(){
@@ -288,6 +288,9 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(tree.cut)return;
     if(!petDamage)state.swingTree=tree.index;
     const next=nextHit(state,tree,petDamage),damage=next.hits-tree.hits;
+    // Only local contact starts the meter. A helper's stroke must not
+    // make it flicker off while the player is still chopping.
+    if(!petDamage&&damage>0)state.chopNoiseActive=true;
     const mark=hit?{x:hit.x,y:hit.y,z:hit.z,damage}:null;
     if(net?.isClient){
       state.contactId++;
@@ -612,7 +615,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(net?.isClient){
       const indices=snapTargets.map(t=>t.index);
       snapTargets=[];
-      state.quiet=0;state.noise=1;
+      state.quiet=0;state.noise=1;state.chopNoiseActive=false;
       net.onSnapTrees?.(indices);
       say("响指震倒 "+total+" 棵树");
       return;
@@ -625,7 +628,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
         net?.onHostTreeState?.(tree,null,log);
       }
     }
-    state.quiet=0;state.noise=1;
+    state.quiet=0;state.noise=1;state.chopNoiseActive=false;
     state.lastAlertTree=snapTargets[0].index;
     snapTargets=[];
     const warning=pursuit.alarm(false,state,{snap:true,total});
@@ -797,7 +800,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if (state.chase) { cue("deny");say("先摆脱护林熊，才可交货"); return; }
     if (!logs.length) { cue("deny");say("没有木头可交货"); return; }
     const paid=logs.reduce((total, log) => total + logPrice(log), 0);
-    cue("sale");state.alerted=false;state.noise=0;noiseLimit=null;state.lastShop="";
+    cue("sale");state.alerted=false;state.noise=0;state.chopNoiseActive=false;noiseLimit=null;state.lastShop="";
     state.coins+=paid;state.trips=(state.trips||0)+1;
     state.tutorial=false;
     if(truckHere)state.cargo=state.cargo.filter(log=>!logs.includes(log));
@@ -1464,6 +1467,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.quiet+=dt;
     if(!state.petWork&&!state.stroke&&!controls.strike&&(!held||state.stopCut||state.carrying||state.heldTree===-1))
       state.noise=Math.max(0,state.noise-Math.max(0,state.quiet-Math.max(elapsed,quietDelay))*cooling);
+    if(!state.noise)state.chopNoiseActive=false;
     if(state.noise<yellowLine)noiseLimit=null;
     if(state.snapTime>0){
       const before=state.snapTime;

@@ -109,16 +109,40 @@
   <div class="rg-favors"></div>
   <aside class="rg-offer" hidden><strong class="rg-price"></strong><span></span><b></b></aside>
   <div class="rg-noise" hidden>
-    <div class="rg-meter" role="meter" aria-label="伐木噪声" aria-valuemin="0" aria-valuemax="100">
-      <i class="rg-current" aria-hidden="true"></i>
-      <i class="rg-forecast" aria-hidden="true"></i>
-      <em aria-hidden="true"></em>
+    <div class="rg-meter" role="meter" aria-label="伐木噪声" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <svg class="rg-noise-bar" viewBox="0 0 48 158" aria-hidden="true">
+        <defs>
+          <path id="noise-rim" d="M4 154 3 109 4 83 3 28 3 16C3 0 26-2 27 15L27 42 28 80 27 115 28 154Z"/>
+          <clipPath id="noise-trim"><use href="#noise-rim"/></clipPath>
+          <pattern id="noise-hatch" width="16" height="16" patternUnits="userSpaceOnUse">
+            <path d="M0 16 16 0M-8 16 8 0M8 16 24 0" stroke="#433629" stroke-width="1.5" stroke-dasharray="7 2 5 2"/>
+          </pattern>
+        </defs>
+        <g clip-path="url(#noise-trim)">
+          <path fill="#60dbaa" d="M0 0H30V158H0Z"/>
+          <path fill="#d7ef70" d="M0 0H30V84L0 85Z"/>
+          <path fill="#ffe44d" d="M0 0H30V63L0 65Z"/>
+          <path fill="#ffae49" d="M0 0H30V49L0 50Z"/>
+          <path fill="#ff4937" d="M0 0H30V33L0 35Z"/>
+          <g class="rg-noise-empty">
+            <path fill="#fff9eb" d="M0 0H30V155H0Z"/>
+            <path fill="url(#noise-hatch)" d="M0 0H30V155H0Z"/>
+            <path d="M2 1 28 0" stroke="#251d16" stroke-width="2"/>
+          </g>
+          <path d="M2 35 26 33 20 34M4 50 28 49M2 65Q15 63 29 63M3 85 24 84 28 85M2 105 29 104M3 124 28 123" class="rg-noise-ink"/>
+        </g>
+        <use href="#noise-rim" class="rg-noise-ink"/>
+        <path d="M3 132 4 152 27 151 27 154 5 154M3 17Q3 6 12 4M26 50 27 78" class="rg-noise-ink"/>
+        <path class="rg-noise-pointer" d="M21 0 33-1 44-8 45 8 33 2 21 2Z" fill="#1a1612" stroke="#1a1612" stroke-linejoin="round"/>
+      </svg>
     </div>
-    <div class="rg-noise-label"><b>噪声 0%</b><small></small></div>
+    <div class="rg-noise-values" aria-hidden="true">
+      <svg class="rg-noise-amount" preserveAspectRatio="xMinYMid meet"></svg>
+      <svg class="rg-noise-add" preserveAspectRatio="xMinYMid meet"></svg>
+    </div>
   </div>
   <div class="rg-alert"><div><b>林区警戒</b><span class="rg-alert-text">安静</span></div><i><u></u></i></div>
   <div class="rg-center"><div class="rg-cross"><i></i></div><div class="rg-toast"></div><div class="rg-move-learn" role="status" aria-live="polite" hidden></div><div class="rg-hint"></div></div>
-  <div class="rg-carry"><div class="rg-gear"><span>工具 <b>空手</b></span><span>移动 <b>徒步</b></span><span>噪声 <b>·</b></span></div></div>
   <div class="rg-controls">
     <div class="rg-stick rg-move"><i></i></div><div class="rg-look" aria-label="转动视角"></div>
     <div class="rg-actions">
@@ -140,36 +164,45 @@
   <div class="rg-performance" hidden></div>
   <dialog class="rg-welcome" aria-labelledby="welcome-title" aria-describedby="welcome-goal">
     <header>
-      <div>
-        <small></small>
-        <h2 id="welcome-title">第一趟运木</h2>
-        <p id="welcome-goal">把一根原木送到山腰的收木场，<br>赚到第一笔金币。</p>
-      </div>
-      <svg viewBox="0 0 184 126" stroke="#44301f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">
-        <path d="M45 42Q37 12 73 10C112 9 108 66 74 68Q48 69 45 42Z" fill="#f8bd51" stroke="#b46828"/>
-        <path d="M55 30Q59 20 69 19" stroke="#ffedab" stroke-width="5"/>
-        <path d="m7 87 44-48 16 16 37-39 68 72" fill="#a3af86"/>
-        <path d="m76 46 28-30 26 28-20-8-7 7-7-9Z" fill="#fff3ce" stroke-width="2"/>
-        <path d="M34 69v36m119-47 3 39" stroke-width="6"/>
-        <path d="M17 61 34 25l14 34-7-1 16 24-47 2 14-25Zm125-2 11-26 13 26-6-1 15 26-37-1 10-25Z" fill="#31725a"/>
-        <path d="m33 38-7 15m3 8-8 13m132-28-3 8" stroke="#b9d38d"/>
-        <path d="M10 108q64-8 125-4l38-2m-106 12 83-3" stroke="#836135"/>
-        <path d="m53 68 86-3-1 36-86 3Z" fill="#d79752"/>
-        <path d="m94 73 34-2v29l-34 1Z" fill="#704527"/>
-        <path d="M44 72 72 43l56-3 20 28-53 2-23-19-20 23Z" fill="#c8522f"/>
-        <path d="m84 48 39-2" stroke="#ffbb79"/>
-        <path d="m60 77 17-1v13H60Z" fill="#ffe599"/>
-        <path d="M121 85 147 82q13 4 6 15l-31 3Z" fill="#90502a"/>
-        <path d="m133 98 27-2q13 4 6 15l-30 3Zm-25 2 15-1q13 4 6 15l-22 2Z" fill="#aa6135"/>
-        <path d="M111 93q-1-13 11-10c11 4 6 19-3 17q-7-1-8-7Zm14 14q0-12 10-10c13 3 9 19-2 18q-7 0-8-8Zm-26 1q-1-12 10-10c13 2 10 19-1 18q-8 0-9-8Z" fill="#ffcf7d"/>
-        <path d="M119 94q-5-6 2-5m12 21q-5-6 1-6m-26 6q-5-6 0-6" stroke="#955c32" stroke-width="2"/>
+      <svg class="rg-hauler" viewBox="0 0 154 146" aria-hidden="true" fill="none" stroke="#2b2118" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <!-- A running bean and one freshly cut log. Keep the outlines loose,
+             like the ink drawings on the folded map. -->
+        <path d="M21 132Q59 126 120 129L93 132 123 133 56 136 67 133 29 134Z" fill="#c78b42" stroke="none" opacity=".44"/>
+        <path d="M89 105 99 117 114 112Q124 111 122 118L104 126Q99 129 95 125L82 114 M65 106 51 120 36 112Q30 108 34 104L48 109 57 99" fill="#f4ac35"/>
+        <path d="M64 44C46 54 46 80 52 99Q57 117 80 115C99 115 107 100 104 85L100 63Q96 36 76 40L63 45Z" fill="#ffbb39"/>
+        <path d="M52 70Q53 105 74 109L92 111Q56 126 51 91Z" fill="#e88a27" stroke="none"/>
+        <path d="M55 98Q46 73 56 56M73 114Q99 117 104 94" stroke-width="1.6"/>
+        <path d="M44 60Q44 77 54 82L61 72M101 78Q119 77 117 45L108 46Q108 65 100 67" fill="#ffbe39"/>
+        <path d="M66 70C65 56 78 56 78 69C79 80 66 82 66 70ZM85 66C83 54 96 53 96 65Q96 74 91 75Q86 76 85 66Z" fill="#fff9de" stroke-width="2.25"/>
+        <path d="M74 67 74 71M92 63 92 67" stroke-width="4"/>
+        <path d="M75 85Q83 89 91 81Q89 92 84 93Q80 94 75 85Z" fill="#dd6130" stroke-width="2.3"/>
+        <path d="M63 82 67 80M67 84 71 82M95 78 99 76" stroke="#d97221" stroke-width="2"/>
+        <g transform="rotate(-15 71 41)">
+          <path d="M29 20 55 21 72 19 81 11 90 15 88 20 117 19Q133 21 131 39Q132 54 119 57L86 56 57 58 26 56Z" fill="#ae5a29"/>
+          <path d="M37 27 63 25 57 29 115 24 121 29 94 30 74 34 43 35Z" fill="#dc883b" stroke="none"/>
+          <path d="M40 50 111 48 121 45Q122 53 115 54L42 56Z" fill="#793c22" stroke="none"/>
+          <path d="M43 33 70 30M61 37 80 36M91 27 109 26M89 48 115 47" stroke="#66341b" stroke-width="2"/>
+          <path d="M118 21Q128 33 120 50M42 46 68 43 54 46M50 24 66 24" stroke-width="1.65"/>
+          <path d="M29 20C10 20 8 52 25 56Q44 61 45 40C46 28 39 18 28 20Z" fill="#ffd985"/>
+          <path d="M30 26C17 24 13 49 29 49C46 50 39 23 29 26M31 33Q24 29 24 39Q26 46 32 42L30 37M18 49 23 46" stroke="#9b582b" stroke-width="2"/>
+          <path d="M77 22 85 16M81 14Q81 7 69 5Q68 14 81 14ZM86 13Q89 2 102 6Q99 15 86 13Z" fill="#77a645" stroke-width="2"/>
+        </g>
+        <path d="M43 72Q35 65 39 57Q42 51 48 55Q53 51 55 59L56 64 50 72M107 47Q102 42 103 37Q106 30 111 34Q116 30 118 37Q122 44 115 49" fill="#ffc946" stroke-width="2.7"/>
+        <path d="M42 77 51 81M11 87 33 82M19 94 38 90M7 123 27 120M72 131 90 130" stroke="#865435" stroke-width="2.3"/>
+        <path d="m130 48 13-6m-14 14 9 1m-78 69-5 5" stroke="#ca571d" stroke-width="3.8"/>
+        <path d="M123 131 120 125 128 129 131 117 133 129 144 123 139 131" fill="#85a34a" stroke-width="2.2"/>
       </svg>
+      <div>
+        <small hidden>联机中，游戏继续</small>
+        <h2 id="welcome-title">送木头<span>赚金币</span></h2>
+        <p id="welcome-goal">转身，沿虚线去砍树</p>
+      </div>
     </header>
-    <p>转身离开穿衣镜，沿地面虚线出门。</p>
-    <p>噪声变黄就停一停，别惊动护林熊。</p>
     <footer>
       <button type="button" class="rg-welcome-skip">跳过引导</button>
-      <button type="button" class="rg-welcome-start" autofocus>出发</button>
+      <button type="button" class="rg-welcome-start" autofocus>出发
+        <svg viewBox="0 0 32 22" aria-hidden="true"><path d="M2 11 27 10 17 2M28 11 17 20M3 13 21 11 19 13"/></svg>
+      </button>
     </footer>
   </dialog>
   <dialog id="game-menu" class="rg-manual" aria-labelledby="manual-title">

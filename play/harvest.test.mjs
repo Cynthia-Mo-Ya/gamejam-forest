@@ -35,6 +35,7 @@ test("空手和七种工具按实际接触帧扣耐久、出声并累计噪声�
     const sim=stand(axe,"birch",{bears:[]}),{s,events}=sim;
     const tree=s.trees[0],count=Math.ceil(50/damage);
     assert.equal(s.prediction.remaining,count);
+    assert.equal(s.chopNoiseActive,false);
     for(let frame=1;frame<=first+(count-1)*cycle;frame++){
       sim.step(.01,frame===1?start:held);
       const hits=frame<first?0:1+Math.floor((frame-first)/cycle);
@@ -43,6 +44,7 @@ test("空手和七种工具按实际接触帧扣耐久、出声并累计噪声�
       assert.equal(events.filter(e=>e.event==="chop").length,hits);
       assert.equal(tree.hits,total);
       assert.equal(tree.cut,total===50);
+      assert.equal(s.chopNoiseActive,hits>0);
       close(s.noise,Math.min(1,1.08*total/50*noise));
     }
     const chops=events.filter(e=>e.event==="chop");
@@ -57,6 +59,43 @@ test("空手和七种工具按实际接触帧扣耐久、出声并累计噪声�
     assert.equal(s.drops[0],log);
     assert.equal(s.carrying,null);
   }
+});
+
+test('砍树噪声标记只在本人实际碰到树皮后出现，冷却、响指和重生都会清掉',()=>{
+  const sim=stand(2,'birch',{bears:[]}),{s}=sim;
+  // 预瞄和斧头尚未到接触帧时不能点亮。
+  sim.step(.01,{strike:true,holdStrike:true});
+  wait(sim,17,{holdStrike:true});
+  assert.equal(s.chopNoiseActive,false);
+  sim.step(.01,{holdStrike:true});
+  assert.equal(s.chopNoiseActive,true);
+  wait(sim,600);
+  assert.equal(s.noise,0);
+  assert.equal(s.chopNoiseActive,false);
+
+  const snap=stand(6,'birch',{bears:[]}),snapState=snap.s;
+  snapState.chopNoiseActive=true;
+  snap.step(.01,{snap:true});
+  wait(snap,60);
+  assert.equal(snapState.noise,1);
+  assert.equal(snapState.chopNoiseActive,false);
+
+  const helper=stand(0,'birch',{bears:[]}),helperState=helper.s;
+  helperState.pet='Naiwa';
+  helper.step(.01,{pet:true});
+  wait(helper,200);
+  assert.ok(helperState.trees[0].hits>0);
+  assert.equal(helperState.chopNoiseActive,false);
+
+  const bear=stand(1,'birch',{bears:[{x:81.2,y:70}]}),bearState=bear.s;
+  bearState.trees[0].cut=true;
+  Object.assign(bearState.bears[0],{visible:true,chasing:true});
+  bear.step(.01,{strike:true,bearIndex:0});
+  assert.equal(bearState.chopNoiseActive,false);
+
+  s.chopNoiseActive=true;
+  sim.homeReset();
+  assert.equal(s.chopNoiseActive,false);
 });
 
 test('快速点按缩短回程，每次只命中一次，工具仍在碰到树皮时结算',()=>{

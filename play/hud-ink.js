@@ -25,6 +25,10 @@ export function installHudInk(root){
     <path d="M4 4 Q42 2 85 3 L99 2 Q102 3 101 9 L102 39 Q102 43 96 43 L38 42 7 44 Q2 44 3 38 L2 9 Q2 4 5 4Z"
       fill="#fff2d1" stroke="#463223" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
     ${line('M6 14 L6 7 39 6 M66 39 L97 40 98 29 M8 39 L13 39','#ae783f99',1)}`);
+  paint('depart',180,52,`
+    <path d="M4 5Q46 2 82 4L157 2 177 4 176 24 178 47 85 48 15 50 3 48 4 27 2 13Z" fill="#ffbf41" stroke="#362414" stroke-width="2.3" vector-effect="non-scaling-stroke"/>
+    ${line('M9 12 L10 9 71 7 M146 6 L171 7 171 13','#ffed99',2.3)}
+    ${line('M5 37 L7 46 87 45 170 43 173 33 M14 43 L21 38 M24 42 L28 39','#b4602399',1.8)}`);
   paint('round',64,64,`<path d="M31 3 C13 4 3 14 3 33 C3 51 18 62 34 61 C50 60 62 47 61 31 Q59 3 31 3Z"
     fill="#fff2d1" stroke="#463223" stroke-width="1.9" vector-effect="non-scaling-stroke"/>
     ${line('M9 23 Q13 10 28 9 M39 55 Q51 52 55 39','#ae783fa8',1)}`);
