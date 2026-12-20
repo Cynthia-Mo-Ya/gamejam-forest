@@ -25,6 +25,15 @@ function close(actual,expected){
   assert.ok(Math.abs(actual-expected)<1e-8,actual+" ≠ "+expected);
 }
 
+test("伐木提示保留操作和锁定树种，只在耐久提示中显示进度",()=>{
+  const sim=stand(0,"birch",{bears:[],tutorial:false}),{s}=sim;
+  assert.equal(s.hint,"左键 出拳");
+  for(let i=0;i<3;i++)tap(sim);
+  sim.step(.01,{lock:0});
+  assert.equal(s.hint,"已锁定白桦 · 左键 出拳");
+  assert.equal(s.toast,"白桦 · 耐久 47/50");
+});
+
 test("空手和七种工具按实际接触帧扣耐久、出声并累计噪声，白桦倒地后需手动拾取",()=>{
   // 100 Hz。锯的首击包含长按起锯，拳头、剪刀按下即命中。
   // 工具编号、伤害、首击帧、后续间隔帧。

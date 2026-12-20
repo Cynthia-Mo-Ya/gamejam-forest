@@ -1106,7 +1106,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       if(s.noise>=yellowLine)return "黄区可能惊熊，停手降噪";
       if(s.prediction.level>=yellowLine&&s.noise>0)return "下一击可能惊熊";
       const action=isSaw(s.axe)?"按住左键 锯切":"左键 "+equipped(s).action;
-      return (s.lockedTree===tree.index?"已锁定"+tree.wood.name+" · ":"")+action+" · 还需 "+s.prediction.remaining+" 次";
+      return (s.lockedTree===tree.index?"已锁定"+tree.wood.name+" · ":"")+action;
     }
     if(s.skating)return "W 滑行 · Shift 加速 · 空格 随机花式 · F 下板";
     if(s.boardAction)return "F 上车";
