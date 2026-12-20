@@ -48,7 +48,7 @@ export function objective(s,touch){
     return show('砍倒第一棵树','按住左键，连点更快','按住「出拳」，连点更快');
   }
   if(s.boardAction==='上板'||s.skating||s.axe===6||s.drops.some(d=>d.falling))return;
-  if(!s.leftHome&&!s.beacon)return show('走出木屋','按 W 前进，拖动鼠标环视','推左摇杆前进，右侧拖动环视');
+  if(!s.leftHome&&!s.beacon)return show('走出木屋','按 W 前进，移动鼠标环视','推左摇杆前进，右侧拖动环视');
   return find('去砍第一棵树','树旁');
 }
 

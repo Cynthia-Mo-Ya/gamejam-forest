@@ -1,6 +1,11 @@
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const delay=2.4;
+export function stopTurning(s){
+  s.turnGoal=null;
+  s.turnRate=0;
+}
 export function face(s,heading){
+  stopTurning(s);
   if(s.thirdPerson&&!s.driving){
     s.viewYaw=wrap(s.viewYaw+s.yaw-heading);
     if(Math.abs(s.viewYaw)>.02)s.orbitTime=delay;
@@ -8,12 +13,43 @@ export function face(s,heading){
   s.yaw=heading;
 }
 
-// The movement axes stay put during a continuous key / stick gesture.
+// Exact critically damped spring on the shortest arc. Feet respond to the
+// keys immediately, while the body and anything in its hands turn together.
+function turnBody(s,dt){
+  if(s.turnGoal==null)return;
+  const error=wrap(s.turnGoal-s.yaw);
+  const omega=30;
+  const rate=(s.turnRate||0)*error>0?s.turnRate:0;
+  const residual=(error+(omega*error-rate)*dt)*Math.exp(-omega*dt);
+  if(Math.abs(residual)<.001||residual*error<=0){
+    s.yaw+=error;
+    stopTurning(s);
+    return;
+  }
+  s.yaw+=error-residual;
+  s.turnRate=(rate+omega*(omega*error-rate)*dt)*Math.exp(-omega*dt);
+}
+
+// The movement axes stay put during a continuous touch-stick gesture.
 // Otherwise rotating the view would also curve a held W, and auto-alignment
 // would steer a held A or S in a perpetual circle.
 export function orbit(s,controls,forward,dt){
   const look=Number(controls.look)||0,turn=Number(controls.turn)||0;
   const right=Number(controls.right)||0;
+  if(controls.mouseLook&&s.thirdPerson&&!s.driving){
+    // Keep world-space camera yaw independent of the avatar. Holding W
+    // follows the mouse, and a long strafe can never rotate the camera.
+    const view=s.yaw+s.viewYaw+look+turn;
+    const moving=forward||right;
+    const heading=moving?view+Math.atan2(right,forward):s.yaw+turn;
+    s.moveBasis=null;
+    s.orbitTime=0;
+    if(moving||turn)s.turnGoal=heading;
+    turnBody(s,dt);
+    s.viewYaw=wrap(view-s.yaw);
+    return heading;
+  }
+  stopTurning(s);
   if(!s.thirdPerson&&!s.driving){
     s.moveBasis=null;s.viewYaw=s.orbitTime=0;
     s.yaw+=look+turn;
