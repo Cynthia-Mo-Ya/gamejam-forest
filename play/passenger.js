@@ -29,6 +29,12 @@ export function canBoardPassenger(s,driver){
     passengerCab(t)&&passengerStopped(t)&&doorDistance(s,t)<=3);
 }
 
+export function hasPassenger(peers,ownerId){
+  if(!peers||!ownerId)return false;
+  for(const peer of peers.values())if(peer.target.passenger===ownerId)return true;
+  return false;
+}
+
 // A parked personal vehicle stays where it was. Only the driver owns the
 // moving chassis, its load and engine. The guest follows the same render pose.
 export function findPassengerSeat(s,peers,obstructed){
@@ -39,9 +45,7 @@ export function findPassengerSeat(s,peers,obstructed){
     if(!canBoardPassenger(s,peer.target)||peer.lastSeen==null||performance.now()-peer.lastSeen>1000)continue;
     const d=doorDistance(s,t);
     if(d>=distance||obstructed(s,besideCab(t,passengerCab(t))))continue;
-    let taken=false;
-    for(const other of peers.values())if(other.target.passenger===peer.id){taken=true;break}
-    if(!taken){best=peer;distance=d}
+    if(!hasPassenger(peers,peer.id)){best=peer;distance=d}
   }
   return best;
 }

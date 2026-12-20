@@ -13,7 +13,7 @@ import {inTutorial} from './guidance.js';
 import {cableStops,terminal} from './cable-plan.js';
 import {atRear,displayBeds,displayDistance} from './tailgate.js';
 import {board as skateboard,deckHeight,rides} from './fleet.js';
-import {findPassengerSeat,passengerExit,passengerStopped} from './passenger.js';
+import {findPassengerSeat,hasPassenger,passengerExit,passengerStopped} from './passenger.js';
 import {trickPicker} from './skate-tricks.js';
 import {collisionMap} from './collision.js';
 import {bearContact} from './bear-body.js';
@@ -1360,7 +1360,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       }
       cue("home");
       parkBoard();
-      if(state.truck&&!state.cargo.length)Object.assign(state.truck,layout.loanTruck?loanParking:cableParking);
+      if(state.truck&&!state.cargo.length&&!hasPassenger(net?.peers,state.playerId))
+        Object.assign(state.truck,layout.loanTruck?loanParking:cableParking);
       homeReset("回到木屋");return state;
     }
     // Use simulation time. Simply walking, looking or locking a tree does not
