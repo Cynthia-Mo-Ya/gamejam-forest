@@ -59,7 +59,7 @@ function clampPanels(root){
       pad.rotation.set(0,side*(PI/2-.12+.05*pinch),side*(.17*pinch-.14));
       pad.scale.set(span*reach,reach*(1+.09*squash),reach*(1-.22*pinch));
       // Only the short folded base stretches, the contact faces stay flat.
-      hinge.position.set(side*.1,hip.y,hip.z+.06);
+      hinge.position.set(side*.1,hip.y,hip.z+.24);
       axis.copy(pad.position);
       axis.z+=span*.37*reach;
       axis.x-=side*span*.06*reach;
@@ -74,7 +74,7 @@ function clampPanels(root){
 // A single flattened baton with tapered tips. The four bias-cut seams
 // share its surface profile and rotate with it throughout the sweep.
 function sweepBaton(root){
-  const radius=u=>Math.sqrt(Math.max(0,1-(2*u-1)**6))*(.23+.104*u);
+  const radius=u=>Math.sqrt(Math.max(0,1-(2*u-1)**6))*(.23+.104*u+.095*(1-ease(u,0,.15)));
   const profile=Array.from({length:49},(_,i)=>{
     const u=(1-cos(PI*i/48))/2;
     return new T.Vector2(radius(u),u);
@@ -83,9 +83,15 @@ function sweepBaton(root){
   geo.rotateX(-PI/2);
   const points=geo.attributes.position,colors=[];
   for(let k=0;k<points.count;k++){
+    // Extend only the root under the waistband. The sweep and seams from
+    // the first gold stripe to the far tip keep their original positions.
+    const join=1-ease(-points.getZ(k),0,.15);
+    points.setY(k,points.getY(k)+.078*join);
+    points.setZ(k,points.getZ(k)+.042*join);
     const fade=.76+.72*ease(points.getY(k),-.13,.3);
     colors.push(fade,fade,fade);
   }
+  geo.computeVertexNormals();
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   const denim=new T.MeshStandardMaterial({roughness:.83,vertexColors:true});
   const baton=fabric(root,'SweepBaton',geo,denim);

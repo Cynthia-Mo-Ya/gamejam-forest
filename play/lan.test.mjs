@@ -248,6 +248,7 @@ test('联机救援：队员和房主都能救人，旁观者看到坐压，原�
     assert.equal(s.hp,0,'动作未结束不能提前救起');
     for(let i=0;i<Math.ceil((rescueDuration-rescueImpact)/.05)&&h.rescue;i++)helper.step(.05);
     await waitFor(()=>s.hp===3&&down.target.hp===3&&h.toast.includes('救起了'));
+    assert.equal(s.tutorial,false,'队友救起后不重放引导');
     assert.equal(sounds.length,2,'双方都只应听到一次坐压');
     assert.deepEqual([s.x,s.y,s.defeat,s.invulnerable,s.playerGuard],[...origin,null,3,3]);
     assert.equal(h.rescue,null);

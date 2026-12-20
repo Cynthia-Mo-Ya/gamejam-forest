@@ -21,6 +21,44 @@
 .rg-hint.guide{bottom:18%;font-size:18px;padding:12px 22px}
 .rg-hint.guide kbd{font-size:20px;min-width:33px;height:35px}
 .rg-hint.urgent{bottom:14%}
+.rg-hud.is-welcoming>:not(.rg-welcome){visibility:hidden}
+.rg-welcome{
+  pointer-events:auto;box-sizing:border-box;max-height:calc(100dvh - 18px);width:min(512px,94vw);
+  padding:28px 36px 24px;margin:auto;background:#fff1cf;color:#3e301f;text-shadow:none;
+  border:3px solid #48331f;border-radius:16px 24px 15px 21px / 22px 14px 22px 15px;
+  box-shadow:inset 0 0 0 5px #ffecc0,inset 0 0 0 6px #daae67,0 6px #54361d,0 14px 36px #1f160f59;
+  font:600 17px/1.6 var(--hud-font)
+}
+.rg-welcome::backdrop{background:#221c14a3;backdrop-filter:blur(4px)}
+.rg-welcome header,.rg-welcome footer{display:flex;align-items:center;justify-content:space-between}
+.rg-welcome header{padding-bottom:16px;margin-bottom:13px;border-bottom:2px dashed #dab67f}
+.rg-welcome header svg{width:41%;transform:rotate(-3deg)}
+.rg-welcome small{display:flex;align-items:center;gap:7px;color:#8d491c;font-size:14px;letter-spacing:.06em}
+.rg-welcome small:before{content:"";height:12px;width:4px;border-inline:4px solid}
+.rg-welcome h2{font:900 36px/1.3 var(--hud-font);letter-spacing:.05em;margin:4px 0 8px;color:#214735}
+.rg-welcome p{margin:0}
+.rg-welcome header p{font-size:15px}
+.rg-welcome>p{display:flex;align-items:center;min-height:34px}
+.rg-welcome>p:before{content:"";margin:0 13px 0 3px;width:9px;height:9px;background:#c26023;transform:rotate(39deg)}
+.rg-welcome footer{margin-top:20px}
+.rg-welcome button{font:700 16px var(--hud-font);min-height:44px;cursor:pointer}
+.rg-welcome-skip{color:#735438;border:0;background:transparent;padding:0 5px}
+.rg-welcome-skip:hover{text-decoration:underline}
+.rg-welcome-start{
+  letter-spacing:.16em;color:#fff5cf;background:#24543e;width:42%;padding:8px 12px;
+  border-radius:12px 8px 14px 9px;border:2px solid #192f25;box-shadow:0 3px #192f25
+}
+.rg-welcome-start:hover{background:#306c4e}
+.rg-welcome button:focus-visible{outline:2px solid #b96922;outline-offset:4px}
+@media(max-height:460px),(max-width:520px){
+  .rg-welcome{font-size:14px;padding:19px 23px 18px;width:min(440px,94vw)}
+  .rg-welcome h2{font-size:27px;margin:2px 0 4px}
+  .rg-welcome header{padding-bottom:10px;margin-bottom:6px}
+  .rg-welcome header p,.rg-welcome small{font-size:13px}
+  .rg-welcome header svg{width:36%}
+  .rg-welcome>p{min-height:26px}
+  .rg-welcome footer{margin-top:9px}
+}
 .rg-guide{
   position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);
   display:flex;align-items:center;gap:16px;min-width:306px;padding:13px 24px 14px 17px;
@@ -39,9 +77,24 @@
 @media (pointer:coarse){
   .rg-guide{left:max(50%,406px)}
 }
+/* A long room name must not share the middle of the bar with the goal. */
+.rg-hud:has(.rg-guide:not([hidden])) .rg-top .rg-lan-badge:not([hidden]){
+  position:absolute;right:0;top:calc(100% + 6px);margin:0
+}
+.rg-hud:has(.rg-guide:not([hidden])) .rg-top .rg-stats{margin-left:auto}
+.rg-hud.is-chase:has(.rg-guide:not([hidden])) .rg-top .rg-lan-badge:not([hidden]){top:calc(100% + 70px)}
+@media (max-width:939px){
+  .rg-hud:has(.rg-guide:not([hidden])) .rg-stats .rg-heart{width:140px}
+}
+@media (min-width:726px) and (max-width:810px){
+  .rg-guide{left:max(50%,378px)}
+}
 @media (max-width:725px){
   .rg-hud:has(.rg-guide:not([hidden])) .rg-top{top:calc(env(safe-area-inset-top,0px) + 94px)}
   .rg-guide{left:50%}
+}
+@media (max-width:665px){
+  .rg-hud:has(.rg-guide:not([hidden])) .rg-top .rg-lan-badge:not([hidden]){top:80px}
 }
 .rg-badge{width:58px;filter:drop-shadow(0 2px 0 #593a2224)}
 .rg-step{flex:1}
@@ -64,7 +117,7 @@
 .rg-bearing[data-edge=bottom] span{bottom:calc(100% + 5px)}
 .rg-bearing[data-edge=left] span{left:calc(100% + 6px)}
 .rg-bearing[data-edge=right] span{right:calc(100% + 6px)}
-@media(max-height:580px),(max-width:810px),(pointer:coarse){
+@media(max-height:580px),(max-width:939px),(pointer:coarse){
   .rg-guide{gap:10px;min-width:235px;padding:8px 16px 9px 11px}
   .rg-badge{width:44px}
   .rg-step strong{font-size:18px;line-height:1.36}

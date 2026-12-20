@@ -97,6 +97,12 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
   const help=top.querySelector(".rg-help"),manual=root.querySelector(".rg-manual");
   const paper=top.querySelector(".rg-paper"),favors=root.querySelector(".rg-favors");
+  const welcome=root.querySelector('.rg-welcome');
+  welcome.addEventListener('close',()=>{
+    root.classList.remove('is-welcoming');
+    stopInput();
+    captureMouse();
+  });
   function caption(node,text){
     if(node.dataset.caption===text)return;
     node.dataset.caption=text;
@@ -113,7 +119,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
   caption(help,touch?"菜单":"H 菜单");
   let reading=false,walkingMap=false,defeated=false,rescuing=false;
   help.onclick=()=>{
-    if(!live||reading||defeated||rescuing||!ride.hidden)return;
+    if(!live||welcome.open||reading||defeated||rescuing||!ride.hidden)return;
     if(manual.open){resume();return}
     releaseMouse();stopInput();openManual(deliveryStep,ownedMoves);
   };
@@ -181,7 +187,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
   // One-shot actions can come from keys, the mouse, touch or the pause menu.
   // Consume them together so a mouse-only action never sticks across frames.
   let pending={};
-  const pulse = (action,value=true) => { if (live&&!manual.open&&(!reading||action==="map")) pending[action] = value; };
+  const pulse = (action,value=true) => { if (live&&!welcome.open&&!manual.open&&(!reading||action==="map")) pending[action] = value; };
   let toolPointer=null,holdSaw=false,mouseHeld=false;
   const releaseTool=event=>{
     if(event.pointerId===toolPointer){toolPointer=null;pulse("released")}
@@ -210,7 +216,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
   window.addEventListener("blur",loseFocus);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)loseFocus()});
   window.addEventListener("keydown", event => {
-    if (!live||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    if (!live||welcome.open||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
     // A page turn is one press, including while downed. If the last page
     // disappears before keyup, key repeat must not start walking backwards.
     if(event.code==="ArrowDown"&&!manual.open&&!reading&&ride.hidden){
@@ -255,7 +261,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
     if(action&&!event.repeat)pulse(action);
   });
   window.addEventListener("keyup", event => held.delete(event.code));
-  const playing=()=>live&&!defeated&&!reading&&!manual.open;
+  const playing=()=>live&&!welcome.open&&!defeated&&!reading&&!manual.open;
   const mouse=touch?null:mouseLook(canvas,(dx,dy)=>{
     if(!playing())return;
     result.look+=dx*.004;
@@ -351,10 +357,20 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
       load.classList.add("ready");
       refs.enter.addEventListener("click",openStudio,{once:true});
     },
-    start() {
+    start(initial,online) {
       live = true;
       root.classList.remove("is-loading");
       root.classList.add("is-live");
+      if(initial?.tutorial){
+        loseFocus();
+        welcome.querySelector('small').textContent=online?'联机中 · 仅暂停自己的操作':'游戏已暂停';
+        caption(welcome.querySelector('.rg-welcome-locate'),touch?'点「光柱」就能找到下一站。':'按 T 点亮光柱，找到下一站。');
+        welcome.querySelector('.rg-welcome-skip').onclick=()=>{initial.tutorial=false;welcome.close()};
+        welcome.querySelector('.rg-welcome-start').onclick=()=>welcome.close();
+        root.classList.add('is-welcoming');
+        welcome.showModal();
+        return;
+      }
       // The studio just moved the canvas out of its modal dialog. Let the
       // document settle before requesting pointer lock on that canvas.
       requestAnimationFrame(()=>{if(document.hasFocus())captureMouse()});
@@ -365,6 +381,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
       releaseMouse();
     },
     read() {
+      if(welcome.open)return {paused:true};
       if(defeated)return {paused:false};
       const forward = Number(held.has("KeyW")||held.has("ArrowUp"))
         -Number(held.has("KeyS")||held.has("ArrowDown"))+stick.y;
@@ -551,9 +568,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
           .replace("R 打响指","点「响指」").replace("P 派工","点「派工」").replace("左键 ","点")
           .replace("W 加速 · S 倒车 · A / D 转向","左摇杆控制前进、倒车和转向").replace("S 倒车 · A / D 调整车头","摇杆向后倒车 · 左右调整车头")
           .replace("Shift 跑开","推满摇杆跑开").replace("空格跳过","点跳跃越过")
-          .replace("Shift 按住加速","推满摇杆加速")
-          .replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
-          .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点「地图」")
+          .replace("空格 ","跳跃 · ")
           .replace("T 看目的地光柱","点「点亮目的地」").replace("W 起步","向上推摇杆起步")
           .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击","点「"+touchAttack+"」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
           .replace("X 闪避","点「闪避」");
@@ -575,7 +590,8 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
       }
       // Keep the bear's head clear. The impact text takes the lower hint
       // slot, but an incoming attack always gets that space first.
-      const toast=learnedMove||rescuing?"":state.toast;
+      const urgent=state.repelPrompt||state.windup||state.chase&&state.carrying&&state.danger<6;
+      const toast=learnedMove||rescuing||urgent?"":state.toast;
       if(!toast)refs.toast.dataset.value="";
       if(toast&&toast!==refs.toast.dataset.value){
         refs.toast.dataset.value=toast;
@@ -586,7 +602,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
       const note=!!toast&&performance.now()<toastUntil;
       const impact=note&&refs.toast.classList.contains('is-hit-note');
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
-      refs.hint.hidden=teaching||!!item||!hint||impact&&!state.windup||!!state.beacon&&hint.startsWith("T ");
+      refs.hint.hidden=teaching&&!urgent||!!item||!hint||impact&&!state.windup||!!state.beacon&&hint.startsWith("T ");
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
       refs.hint.classList.toggle("guide",!touch&&hint.startsWith("T "));
       const danger = Number.isFinite(state.danger) ? state.danger : Infinity;

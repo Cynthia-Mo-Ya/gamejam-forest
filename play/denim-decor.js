@@ -6,12 +6,11 @@ import {woodwork} from './tool-decor.js';
 const walnut=0x583b2d,oak=0x916245,top=0xb8895f,iron=0x363534,hide=0x965633;
 const brass=0xc9995d,thread=0xd7b580;
 
-// Waistband offset, shadow length and room for folded stock depend on
-// the cut, not on the order of the stands.
+// Match the shadow and folded stock to the cut on each stand.
 const displayCuts={
-  2:{beltOffset:.308,shadow:129,folds:1},
-  3:{beltOffset:.143,shadow:120,folds:1},
-  4:{beltOffset:.235,shadow:95,folds:2}
+  2:{shadow:129,folds:1},
+  3:{shadow:140,folds:1},
+  4:{shadow:95,folds:2}
 };
 
 // Share one sheet of linen inserts with soft shadows under each cut.
@@ -108,7 +107,7 @@ function folded(r,color,u,v,h){
 
 function jeansDisplay(r,body,u,index){
   const v=10.05,belt=2.354;
-  const [name,,,id]=jeans[index],{beltOffset,folds}=displayCuts[id];
+  const [name,,,id]=jeans[index],{folds}=displayCuts[id];
   displayCase(r,u,v);hanger(r,u,v);
   r.round(walnut,u,v-.19,2.949,1.528,.383,.129,.061);
   r.round(brass,u,v-.253,2.949,1.478,.34,.034,.017);
@@ -117,7 +116,7 @@ function jeansDisplay(r,body,u,index){
   sample.rotation.y=r.front;
   // Hang the fabric flatter than it sits on the rounded character.
   sample.scale.set(1.772,1.894,.689);
-  sample.position.set(...r.at(u,v,belt-beltOffset*sample.scale.y));
+  sample.position.set(...r.at(u,v,belt));
   sample.traverse(part=>{
     if(!part.isMesh)return;
     // Preserve the original twill shader and its cutPoint attribute. A
