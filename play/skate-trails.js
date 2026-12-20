@@ -74,7 +74,7 @@ export function skateTrails(scene,camera,reduced){
       vertices.needsUpdate=colors.needsUpdate=true;
       mesh.visible=count>1;
     }else{count=0;mesh.visible=false}
-    if(airborne&&!s.trick&&!s.air){
+    if(airborne&&!s.trick&&(!s.air||s.onRock)){
       origin.copy(board.position);direction.copy(board.quaternion);age=0;
     }
     airborne=!!s.trick;

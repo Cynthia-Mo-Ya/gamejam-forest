@@ -1,31 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveTimberImpact, sellLog, vehicleHandling } from "./timber.mjs";
+import {sellLog,vehicleHandling} from "./timber.mjs";
 
-test("木材售价夹在完整度范围内并只给整数金币", () => {
-  assert.equal(sellLog(19.9, 50), 9);
-  assert.equal(sellLog(-2, 100), 0);
-  assert.equal(sellLog(10, 160), 10);
+test('每根原木按树种原价结算，只给整数金币',()=>{
+  assert.equal(sellLog(19.9),19);
+  for(const value of [-1,NaN,undefined])assert.equal(sellLog(value),0);
+  for(const price of [10,16,24,36])assert.equal(sellLog(price),price);
 });
-
-test("满载会降低起步和极速，并延长同速刹车距离", () => {
-  const empty = vehicleHandling(0, 8);
-  const full = vehicleHandling(6, 8);
-  assert.ok(full.launch < empty.launch && full.topSpeed < empty.topSpeed);
-  assert.ok(full.brakeDistance > empty.brakeDistance);
-});
-
-test("一次熊撞只处理一次，绑带减伤且不掉木", () => {
-  const cargo = [{ id: "a", integrity: 100 }, { id: "b", integrity: 100 }];
-  const hit = { id: "hit-1", source: "bear", strength: 9, position: [2, 0, 3] };
-  const bump = resolveTimberImpact(cargo, { ...hit, source: "road" });
-  assert.equal(bump.dropped.length, 0);
-  assert.ok(bump.cargo[0].integrity < 100);
-  const first = resolveTimberImpact(cargo, hit);
-  assert.equal(first.dropped[0].id, "b");
-  assert.equal(first.cargo.length, 1);
-  assert.equal(resolveTimberImpact(first.cargo, hit, { seenImpactIds: first.seenImpactIds }).processed, false);
-  const belted = resolveTimberImpact(cargo, { ...hit, id: "hit-2", seatbelt: true });
-  assert.equal(belted.dropped.length, 0);
-  assert.ok(belted.cargo[0].integrity > first.cargo[0].integrity);
+test('增加质量连续改变加速与制动，相同车型的巡航速度不变',()=>{
+  for(const id of [3,4,5,6]){
+    let prev=vehicleHandling(0,8,{id});
+    for(const kg of [16,32,130,385,618]){
+      const current=vehicleHandling(kg,8,{id});
+      assert.ok(current.launch<prev.launch&&current.brakeDistance>prev.brakeDistance);
+      assert.equal(current.topSpeed,prev.topSpeed);
+      prev=current;
+    }
+  }
 });

@@ -341,8 +341,6 @@ def main():
             draw.text(px((cx,cy-.2)),label,font=font(15),fill=(20,20,20,255),anchor='mm')
             svg.append(text_svg(label,(cx,cy+1.2),13))
 
-    # Wildlife is intentionally absent from the paper base: encounters are
-    # live, evenly distributed discoveries, not a checklist of map pins.
     labels=[('可采伐林地',(49,61)),('云杉林 · 可采伐',(91,35)),('熊洞',(79,15)),
             ('北石桥 · 重货保护',(193,39)),('中木桥 · 直达颠簸',(188,88)),('南钢桥 · 摇铃引熊',(185,113)),
             ('山腰收木场',(264,82)),('盘山路',(252,121)),('南林地 · 可采伐',(80,145)),('宠物店',(330,171))]

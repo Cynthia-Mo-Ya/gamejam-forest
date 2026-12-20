@@ -136,7 +136,7 @@ export function logger({scene:root,animations}){
     }else if(s.skating&&(!s.swing||!s.axe||s.carrying))action=idle;
     else if(s.swing>0&&s.axe!==0){
       action=s.skating?chop:clips.Chop;
-      const p=1-s.swing/(s.snapTime ? glove.duration : s.stroke?.duration??.32);
+      const p=1-s.swing/(s.snapTime?glove.duration:s.stroke?.duration||s.swingDuration||.32);
       // Match the torso's peak to the contact phase of the shared hand rig.
       const contact=s.snapTime?glove.contact/glove.duration:s.stroke?.contact??.5;
       const arc=p<contact?.5*p/contact:.5+.5*(p-contact)/(1-contact);
@@ -151,7 +151,7 @@ export function logger({scene:root,animations}){
       }
       else if(s.axe===5||s.axe===6)phase=p<contact?.5*(p/contact)**3:arc;
       else phase=arc;
-    }else if(s.air>0&&!s.onBed){
+    }else if(s.air>0&&!s.onRock&&!s.onBed){
       action=clips.Jump;
       // Vertical velocity reaches zero at the apex, including loaded jumps.
       phase=.5-.5*s.vertical/(s.jumpVelocity||(s.carrying ? 8.7 : 9.4));

@@ -32,11 +32,11 @@ test('空手走到车尾也开栏，挡板拦住脚步，离开或上车后收�
   assert.ok(s.driving&&!s.truck.tailgate);
 });
 
-test('靠近开栏仍保持肩扛，E 和 G 都在原位松手，车外木头不进车斗',()=>{
-  for(const drop of [false,true]){
+test('靠近开栏仍保持肩扛，右键在原位松手，车外木头不进车斗',()=>{
+  for(const pitch of [-.9,.75]){
     const {state:s,step}=createSim({...layout,loanTruck:true,trees:[{...tree,x:32,y:84}],bears:[]});
     const wait=n=>{for(let i=0;i<n;i++)step(1/60)};
-    Object.assign(s,{x:30.5,y:84,yaw:0,axe:5});
+    Object.assign(s,{x:30.5,y:84,yaw:0,axe:5,pitch});
     step(.05,{strike:true});wait(180);
     const log=s.drops[0];
     s.x=32.75;
@@ -49,7 +49,7 @@ test('靠近开栏仍保持肩扛，E 和 G 都在原位松手，车外木头不
     assert.equal(s.carrying,log);
     assert.ok(Math.abs(log.x-s.x)<.1);
     const pose=()=>[log.x,log.height,log.y,...log.rotation],start=pose();
-    step(0,drop?{drop:true}:{wood:true});
+    step(0,{wood:true});
     assert.deepEqual(pose(),start);
     assert.equal(s.carrying,null);
     wait(90);
@@ -72,10 +72,10 @@ function walkTo(s,step,{x,y},jump=false){
   assert.fail(`走不到 ${x}, ${y}`);
 }
 
-test('斜停的小卡车手动旋转升降和推拉原木，松手落稳后计货，三根可叠放',()=>{
+test('斜停的小卡车只靠走位和转身摆木，松手落稳后计货，三根可叠放',()=>{
   const yaw=.8,c=Math.cos(yaw),v=Math.sin(yaw);
-  const point=(x,z)=>({x:48+x*c-z*v,y:85+x*v+z*c});
-  const along=log=>(log.x-48)*c+(log.y-85)*v;
+  const point=(x,z)=>({x:86+x*c-z*v,y:70+x*v+z*c});
+  const along=log=>(log.x-86)*c+(log.y-70)*v;
   const sides=[0,-4,4];
   for(const radius of [.235,.272,.32]){
     const trees=sides.map(z=>({...point(-7.5,z),kind:'birch',scale:radius/timber.birch.radius}));
@@ -95,23 +95,17 @@ test('斜停的小卡车手动旋转升降和推拉原木，松手落稳后计�
       move(-9,side+1.35);move(-6,side+1.35);
       tick(1,{wood:true});tick(30);
       assert.equal(s.carrying,log);
-      tick(1,{rotate:true});tick(15);
-      assert.ok(Math.abs(log.axis.x*c+log.axis.z*v)<.85);
-      tick(14,{twist:-1});tick(20);
-      const low=log.height;
-      tick(6,{lift:1});tick(20);
-      assert.ok(log.height>low+.1);
       move(-6,0);
       if(i===1){tick(25,{turn:Math.PI/25});tick(15)}
       move(-3.55,0);tick(18);
       assert.equal(s.truck.tailgate,1);
-      move(-.62,0,true);tick(20);
+      // Use the clear stretch outside the yard. Place both bottom logs
+      // inboard of the rails and step sideways to drop the third between them.
+      const stand=[-.22,.22,-.40][i];
+      move(-.62,stand,true);tick(20);
       assert.ok(s.onBed);
-      const rest=along(log);
-      tick(5,{reach:.042});tick(25);
-      assert.ok(Math.abs(along(log)-rest)>.15);
-      tick(5,{reach:-.042});tick(25);
-      assert.ok(Math.abs(along(log)-rest)<.04);
+      assert.ok(Math.abs(log.axis.x*c+log.axis.z*v)>.98);
+      assert.ok(Math.abs(along(log)+.62)<.12);
       assert.equal(s.carrying,log);
       assert.ok(!s.cargo.includes(log));
       const start=[log.x,log.height,log.y];
@@ -131,7 +125,7 @@ test('斜停的小卡车手动旋转升降和推拉原木，松手落稳后计�
 
 test('四种木材的耐久和七档伤害按升级顺序增加，最后一击只扣剩余耐久',()=>{
   for(const [kind,hp] of Object.entries({birch:50,oak:100,pine:160,maple:250})){
-    for(const [axe,damage] of [[0,1],[1,3],[2,7],[3,12],[7,20],[4,32],[5,52]]){
+    for(const [axe,damage] of [[0,1],[1,3],[2,9],[3,15],[7,20],[4,32],[5,52]]){
       const {s,t,wait}=setup(kind);
       s.axe=axe;
       assert.equal(t.wood.hp,hp);
@@ -177,7 +171,7 @@ test('原木倒伏后树冠才消退，原木静止在地面，抬起和松手�
   assert.equal(s.carrying,log);assert.deepEqual(position(),rest);
   wait(25);assert.ok(log.height>rest[1]+.6);
   const held=position();
-  step(0,{drop:true});
+  step(0,{wood:true});
   assert.equal(s.carrying,null);assert.deepEqual(position(),held);
   wait(7);assert.ok(log.height<held[1]-.25);
   resetTimber();wait(10);
@@ -202,10 +196,10 @@ test('在车边松手不会自动装车，跳进车斗后可调整位置，装�
   move(38.01,84,true);wait(20);
   assert.ok(s.onBed&&s.carrying===log&&!s.cargo.length);
   const x=log.x;
-  wait(1,{reach:.32});wait(20);
+  move(38.33,84);wait(20);
   assert.ok(log.x>x+.23);
   const held=log.height;
-  step(0,{drop:true});
+  step(0,{wood:true});
   assert.equal(log.height,held);assert.equal(s.cargo.length,0);
   wait(35);
   assert.equal(s.cargo[0],log);

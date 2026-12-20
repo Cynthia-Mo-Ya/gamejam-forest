@@ -1,3 +1,4 @@
+import {preload} from './test-cargo.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
@@ -5,7 +6,7 @@ import {createSim} from "./sim.js";
 import {collisionMap} from "./collision.js";
 
 const layout=await loadValleyLayout();
-const log={basePrice:10,integrity:100,kind:"birch"};
+const log={basePrice:10,kind:"birch"};
 
 test("木屋直行能出门，按住跑比走快，斜跑不额外加速，跳跃最高点和落点正常",()=>{
   const sim=createSim(layout),s=sim.state;
@@ -28,8 +29,8 @@ test("木屋直行能出门，按住跑比走快，斜跑不额外加速，跳�
 });
 
 test("扛木靠近只开栏，跳进车斗仍需手动放下",()=>{
-  for(const key of ["wood","drop"]){
-    const {state:s,step}=createSim({...layout,loanTruck:true}),wood={...log};
+  for(const kind of ["birch","pine"]){
+    const {state:s,step}=createSim({...layout,loanTruck:true}),wood={...log,kind};
     Object.assign(s,{x:35.3,y:84,yaw:0,carrying:wood});
     for(let i=0;i<10;i++)step(.05);
     assert.ok(!s.skateboard&&!s.skating);
@@ -40,24 +41,25 @@ test("扛木靠近只开栏，跳进车斗仍需手动放下",()=>{
     assert.ok(s.onBed&&s.air>0&&!s.driving);
     assert.equal(s.carrying,wood);
     assert.equal(s.cargo.length,0);
-    assert.match(s.hint,/转木.*升降.*放下/);
-    step(.05,{[key]:true});
+    assert.match(s.hint,/右键.*放下/);
+    step(.05,{wood:true});
     assert.equal(s.carrying,null);
     assert.ok(s.drops.includes(wood));
   }
 });
 
 test("放木、上下车、交易不串键，驾驶时不跳，圆台下车不误卖",()=>{
-  const {state:s,step}=createSim({...layout,loanTruck:true});
+  const sim=createSim({...layout,loanTruck:true}),{state:s,step}=sim;
   const press=key=>{step(.04,{[key]:true});step(.12);step(.12)};
   Object.assign(s,{x:39,y:82.35,carrying:{...log}});
   press("board");press("trade");assert.ok(s.carrying&&!s.driving);
   press("wood");assert.equal(s.cargo.length,0);assert.ok(!s.driving&&!s.carrying);
   // A separate, already loaded truck exercises the board/trade input boundary.
-  s.cargo.push({...log});
+
   press("board");assert.ok(s.driving);
   press("jump");assert.equal(s.air,0);
   Object.assign(s.truck,{x:276,y:82,yaw:-Math.PI/2});
+  Object.assign(s,{x:276,y:82});preload(sim,layout);
   press("board");assert.ok(!s.driving&&s.cargo.length===1&&!s.coins);
   press("trade");assert.equal(s.coins,10);
   Object.assign(s,{x:323,y:60});press("wood");assert.equal(s.shop,"");
@@ -73,6 +75,27 @@ test("只有挥工具会砍树，牛仔招式和木材键不会触发砍伐",()=
   assert.equal(tree.hits,0);
   for(let n=0;n<5;n++)step(.1);
   step(.1,{strike:true});assert.equal(tree.hits,1);
+});
+
+test("连续按右键、F、X 时能立刻带木上板并闪避，视角单独切换",()=>{
+  const {state:s,step,physics}=createSim({...layout,trees:[],bears:[]});
+  const dt=1/60;
+  Object.assign(s,{x:34,y:96,yaw:0});
+  physics.fell({x:33.5,y:96,kind:'birch',index:0,wood:{hp:50,radius:.235,value:10}});
+  for(let i=0;i<180;i++)step(dt);
+  const wood=s.drops[0];
+  assert.ok(wood&&!wood.falling);
+  step(dt,{wood:true});
+  assert.equal(s.carrying,wood);
+  step(dt,{board:true});
+  assert.ok(s.skating&&s.thirdPerson);
+  step(dt,{dodge:true,right:1});
+  assert.ok(s.dodge>0&&s.y>96);
+  assert.equal(s.carrying,wood);
+  step(dt,{camera:true});
+  assert.ok(!s.thirdPerson&&s.skating);
+  step(dt,{wood:true});
+  assert.ok(!s.carrying&&s.drops.includes(wood));
 });
 
 test("光柱手动触发，固定指向交货点，转弯不跟随，十二秒后消失",()=>{
@@ -121,30 +144,21 @@ test("真实起跳越过木屋北栏，落地可行走，扛木亦能跳",()=>{
     assert.ok(s.y<80.5&&s.air===0&&canWalk(s.x,s.y),JSON.stringify([s.y,s.air]));
   }
 });
-test("同一只熊三次被牛仔招式命中会眩晕退场，空放无效，开车不会立即召回",()=>{
+test("牛仔招式能救急，连续命中三次也不会赶走熊",()=>{
   for(const jeans of [1,2,3,4]){
-    const {state:s,step}=createSim({...layout,loanTruck:true,trees:[],encounters:[]});
-    const bear=s.bears[0];
+    const {state:s,step}=createSim({...layout,trees:[]});
+    const b=s.bears[0];
     Object.assign(s,{x:80,y:70,yaw:0,jeans,chase:true,alerted:true});
-    Object.assign(bear,{x:88,y:70,visible:true,chasing:true,entry:{x:99,y:70}});
-    step(.04,{attack:true});assert.equal(bear.bumps,0);
-    let hit=0;
-    for(let frame=0;frame<400&&s.chase;frame++){
-      const bump=s.danger<2.63&&s.denimReady===0;
-      step(.04,{attack:bump});
-      if(bump){
-        hit++;
-        if(jeans===1)for(let i=0;i<4;i++)step(.04);
-        assert.equal(bear.bumps,hit);
-        if(hit<3)assert.ok(s.chase);
-      }
+    Object.assign(b,{x:88,y:70,visible:true,chasing:true,entry:{x:99,y:70}});
+    step(.04,{attack:true});assert.equal(b.bumps,0);
+    for(let i=1;i<=3;i++){
+      Object.assign(b,{x:82,y:70,windup:.7,stun:0,resist:0,launchHeight:0,flight:null});
+      Object.assign(s,{denimReady:0,repelTime:0});
+      step(.04,{attack:true});
+      for(let j=0;j<6;j++)step(.04);
+      assert.equal(b.bumps,i);
+      assert.ok(s.chase&&b.visible&&b.chasing&&b.resist>2);
     }
-    assert.equal(hit,3,"jeans "+jeans);
-    assert.ok(!s.alerted&&!bear.chasing&&bear.visible&&bear.stun>4.8&&s.hp===3&&!s.chase);
-    Object.assign(s,{x:39,y:82.3,cargo:[log]});step(.1,{board:true});
-    assert.ok(s.driving&&!s.chase);
-    for(let i=0;i<110;i++)step(.1);
-    assert.ok(!bear.visible&&bear.bumps===0&&!s.chase);
   }
 });
 
@@ -166,7 +180,7 @@ test('移动、准星锁定不会打断两秒收手计时，出手、换工具�
 
 test('空手、剪刀到电锯都不能打熊，初始 Q 在伸长后命中并让熊离地',()=>{
   for(let axe=0;axe<=7;axe++){
-    const {state:s,step}=createSim({...layout,trees:[],encounters:[]});
+    const {state:s,step}=createSim({...layout,trees:[]});
     Object.assign(s,{x:80,y:70,yaw:0,axe,chase:true});
     const bear=s.bears[0];
     Object.assign(bear,{x:82.5,y:70,visible:true,chasing:true,windup:.8});

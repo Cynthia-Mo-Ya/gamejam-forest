@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {collisionMap} from './collision.js';
 import {showroom} from './fleet.js';
 import {vehicleFiles} from './vehicle-assets.mjs';
+import {vehicleModel} from './vehicle-models.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Box3,Vector3} from './vendor/three.module.min.js';
 
@@ -15,8 +16,9 @@ test('展车碰撞框覆盖行人高度内的真实车身，车轮不伸进车�
     const {scene}=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
     const bounds=new Box3(),point=new Vector3();
     let west=Infinity;
-    scene.updateMatrixWorld(true);
-    scene.traverse(o=>{
+    const model=vehicleModel({[id]:scene},id);
+    model.updateMatrixWorld(true);
+    model.traverse(o=>{
       if(!o.isMesh)return;
       const vertices=o.geometry.attributes.position;
       for(let i=0;i<vertices.count;i++){
@@ -37,8 +39,8 @@ function fixture(ride=6,trees=[]){
 }
 
 test('步行时按实际载具尺寸阻挡，滑板尾部没有货台',()=>{
-  for(const [ride,half,rear,front] of [[1,.16,.46,.46],[3,.295,.955,.905],
-    [4,.704,1.704,1.264],[5,.93,2.38,2.18],[6,1.30,7.99,4.23]]){
+  for(const [ride,half,rear,front] of [[1,.16,.46,.46],[3,.943,1.733,.958],
+    [4,.76,2.90,1.27],[5,.93,2.38,2.18],[6,1.30,7.99,4.23]]){
     const {field}=fixture(ride);
     for(const [x,y,d] of [[0,1,half],[-1,0,rear],[1,0,front]]){
       assert.equal(field.canStand(40+x*(d+.33),40+y*(d+.33)),false);

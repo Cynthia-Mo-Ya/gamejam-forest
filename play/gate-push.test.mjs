@@ -7,7 +7,7 @@ const layout={width:192,height:128},rear=gates[5].x;
 function parked({x=39,y=84,yaw=0,fps=60,blocked=false}={}){
   const c=Math.cos(yaw),v=Math.sin(yaw),truck={x,y,yaw,tailgate:0};
   const point=(along,side)=>({x:x+along*c-side*v,y:y+along*v+side*c});
-  const s={air:0,yaw,pitch:0,ride:5,capacity:3,truck,drops:[],cargo:[]};
+  const s={air:0,yaw,pitch:0,ride:5,truck,drops:[],cargo:[]};
   // A fixed crossbar in the bed simulates a blocked path to the cab.
   const wall={ax:x-.52,ay:y-1,dx:0,dy:2,r:.08,hop:2};
   const physics=logPhysics(layout,s,()=>blocked?[wall]:[],()=>{});
@@ -48,7 +48,7 @@ test('原木伸出半截时上车或走远，后栏沿车斗推回同一根木�
     assert.ok(start.tail<rear-1&&start.head>rear+.8);
     assert.equal(s.truck.tailgate,1);
     if(options.fps===60){
-      assert.ok(s.drops.includes(log),'未计货的原木也有后栏碰撞');
+      assert.ok(s.cargo.includes(log)&&log.loose,'平放后栏也能支承露尾木头');
       s.driving=true;
     }else Object.assign(s,point(-7,0),{onBed:false,air:0});
     wait(.25);

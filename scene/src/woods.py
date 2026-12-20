@@ -48,7 +48,7 @@ def grow(m,data):
         x,y,s,k=t['x'],t['y'],t['scale'],t['kind']
         z=m.ground(x,y)
         if t['grove']:
-            m.group('Tree_%s_%03d'%(t['grove'],i),(x,y,z),grove=t['grove'],species=k,tree_index=i,integrity=100)
+            m.group('Tree_%s_%03d'%(t['grove'],i),(x,y,z),grove=t['grove'],species=k,tree_index=i)
             tree(m,(x,y,z),s,k)
         else:
             thickets.setdefault((int(x/25),int(y/25)),[]).append(((x,y,z),s,k))

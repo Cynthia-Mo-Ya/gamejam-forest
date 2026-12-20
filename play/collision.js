@@ -10,9 +10,10 @@ import {rockObstacles} from './rock-collision.js';
 import {roadsideObstacles} from './roadside-collision.js';
 import {townObstacles} from './town-collision.js';
 import {denObstacles} from './den.js';
+import {blocksBarrier} from './bear-tactics.js';
 
 const {abs,cos,sin,min,max,sqrt,ceil,hypot,floor}=Math;
-const step=.17,foot=.34;
+const step=.17,foot=.34,ankle=.08;
 // A jump is deliberately useful in the woods.  Values are the actual top
 // height above the walking surface in metres.  The movement solver keeps low
 // rails solid while grounded, then lets the player clear them when their feet
@@ -37,7 +38,7 @@ const hopHeights={
   Cargo_Yard_RackRail:.34,Cargo_Yard_RackPost:.82
 };
 // Half-width and endpoints of each vehicle's rounded longitudinal spine.
-const vehicles=[null,[.16,-.30,.30],[.27,-.58,.63],[.295,-.66,.61],[.704,-1,.56],
+const vehicles=[null,[.16,-.30,.30],[.27,-.58,.63],[.943,-.79,.015],[.76,-2.14,.51],
   [.93,-1.45,1.25],[1.30,-6.69,2.93]];
 const probeRadius=max(...vehicles.slice(1).map(v=>v[0]));
 const semi=6;
@@ -86,6 +87,9 @@ function polygonContact(hit,x,y,r,shape){
 
 function buildings(layout,add){
   for(const [key,[x0,y0,x1,y1]] of Object.entries(layout.buildings_minxy_maxxy??{})){
+    add.box((x0+x1)*.5,(y0+y1)*.5,x1-x0,y1-y0,0,'NoParking');
+    // The dealership is a roof on four posts, without enclosing walls.
+    if(key==='garage')continue;
     const door=layout.nodes[entrances[key]];
     for(const x of [x0,x1]){
       if(door.x===x){
@@ -99,7 +103,6 @@ function buildings(layout,add){
         add.segment(door.x+1.2,y,x1,y,.14,'Wall');
       }else add.segment(x0,y,x1,y,.15,'Wall');
     }
-    add.box((x0+x1)*.5,(y0+y1)*.5,x1-x0,y1-y0,0,'NoParking');
   }
 }
 
@@ -143,12 +146,12 @@ export function collisionMap(layout,standing,state){
     roadsideObstacles(layout,add);
     townObstacles(layout,add);
     denObstacles(layout,add);
-    rockObstacles(layout,add,(x,y)=>surface(layout,x,y));
     // Guardrails use the exact same segmented path as the rendered beams.
     // Gaps remain at all pull-outs, so a truck can enter each shop safely.
     for(const [[x,y],[u,v]] of railLayout(layout).rails)
       add.segment(x,y,u,v,.13,'Guardrail');
   }
+  const rockHeight=rockObstacles(layout,add,(x,y)=>surface(layout,x,y));
   for(const b of layout.stones??[]){
     const {x,y,rx,rz,angle}=b;
     const reach=(rx-rz)*.91,c=cos(angle)*reach,s=sin(angle)*reach;
@@ -175,17 +178,18 @@ export function collisionMap(layout,standing,state){
     if(ride===semi)placeSpine(trailer,truck.yaw-(truck.bend||0),lo,0,r);
   }
 
-  // The loan vehicle pitches with the road. Display beds are level.
+  // Active beds follow the road. Semi cargo rides behind the articulated hitch.
   const stands=Object.values(state.displayBeds??{});
   const semiStand=state.displayBeds?.[semi];
   const rail=segment(0,0,0,0,.045,'BedRail');
   let parked;
   function bedFrame(x,y){
     const t=state.truck;
-    if(t?.ride!==5||state.driving||abs(x-t.x)>5||abs(y-t.y)>5)return;
-    if(!parked||parked.x!==t.x||parked.y!==t.y||parked.yaw!==t.yaw){
+    if(!t||!decks[t.ride]||state.driving||abs(x-t.x)>13||abs(y-t.y)>13)return;
+    const yaw=t.yaw-(t.ride===semi?t.bend||0:0);
+    if(!parked||parked.x!==t.x||parked.y!==t.y||parked.yaw!==yaw||parked.id!==t.ride||parked.bend!==t.bend){
       const pitch=truckPitch(layout,t);
-      parked={x:t.x,y:t.y,yaw:t.yaw,c:cos(t.yaw),v:sin(t.yaw),
+      parked={id:t.ride,x:t.x,y:t.y,yaw,bend:t.bend,c:cos(yaw),v:sin(yaw),
         base:truckBase(layout,t),up:cos(pitch),rise:sin(pitch)};
     }
     return parked;
@@ -215,9 +219,10 @@ export function collisionMap(layout,standing,state){
       return f.base+(local>deck.front?deck.seatTop:deck.top)-surface(layout,x,y);
     }
     if(local>deck.front)return 0;
-    // Let a toe catch the lowered lip even when a long frame crosses its edge.
     const shelf=local<gate.x;
-    if(shelf&&((f.tailgate??state.truck?.tailgate??0)<.99||local<gate.x-gate.length-.055))return 0;
+    // Vertical landing is sampled before the horizontal step. Let the front
+    // half of a foot catch the lip when the player is still moving forward.
+    if(shelf&&((f.tailgate??state.truck?.tailgate??0)<.99||local<gate.x-gate.length-foot/2))return 0;
     const top=shelf?deck.lip:deck.top;
     return max(0,f.base+(top+f.rise*a)/f.up-surface(layout,x,y));
   }
@@ -240,10 +245,7 @@ export function collisionMap(layout,standing,state){
     }
     // Never enter the cab on foot, even at the apex of a jump.
     if(local>=deck.front){
-      if(stand)return false;
-      placeSpine(car,f.yaw,1.10,1.25,.93);
-      lineContact(hit,x,y,r,car);
-      return true;
+      return false;
     }
     function barrier(start,end,side,width){
       const front=start*f.up-f.rise*deck.top;
@@ -265,6 +267,10 @@ export function collisionMap(layout,standing,state){
 
   function contact(x,y,r,driver,player,query){
     hit.depth=0;hit.label='';
+    if((driver||player&&(query?.height??state.air??0)<.62)&&blocksBarrier(state,x,y,r)){
+      // A stopped driver may back out. Walkers can also jump the timber.
+      hit.label='BearBarrier';hit.depth=.001;hit.nx=hit.ny=0;
+    }
     const bucket=cells.get(floor(x/4)+floor(y/4)*128);
     if(bucket)for(const s of bucket){
       if(x+r<s.x0||x-r>s.x1||y+r<s.y0||y-r>s.y1||(!driver&&s.label==='NoParking'))continue;
@@ -274,6 +280,16 @@ export function collisionMap(layout,standing,state){
       if(driver&&(s.label==='Road_Reflector'||s.label==='Road_Flag'))continue;
       if(s.stand&&s.stand===query?.inside)continue;
       if(query?.overStumps&&s.tree?.cut)continue;
+      // Keep the rounded contacts for wading around submerged boulders.
+      // Vehicles, bears, access checks and tools still use solid contours.
+      if(player&&!query&&s.label==='rock')continue;
+      if(player&&!query&&s.label==='River_Cobbles'){
+        if(state.air>0)continue;
+        // A foot can land inside the rounded skirt when stepping into
+        // the water. Leave it freely instead of snapping to its perimeter.
+        const t=along(state.x,state.y,s);
+        if((state.x-s.ax-s.dx*t)**2+(state.y-s.ay-s.dy*t)**2<(s.r+r)**2)continue;
+      }
       if(player&&(query?.height??state.air??0)>=(s.tree?.cut?stumpHeight(s.tree):s.hop))continue;
       if(s.stand&&player&&!query&&aboveChassis(x,y,r,state.air,s.stand))continue;
       if(s.edges)polygonContact(hit,x,y,r,s);
@@ -312,8 +328,16 @@ export function collisionMap(layout,standing,state){
     if(abs(x-riverX(layout,y))<6.8&&!roads.crossing(y,false))return true;
     return !!contact(x,y,.49,false,false,ignoreTrees?{ignoreTrees}:undefined);
   }
+  function clearsRock(x,y){
+    // Follow gentle rises once landed. Only probe *ahead* of the shins:
+    // the higher lip behind a descending foot must never trap it.
+    const dx=x-state.x,dy=y-state.y,d=hypot(dx,dy);
+    const feet=state.air?state.air+.001+(state.onRock?min(.18,d*1.1):0):ankle;
+    if(rockHeight(x,y)>feet)return false;
+    return d<1e-6||rockHeight(x+.22*dx/d,y+.22*dy/d)<=feet+.26;
+  }
   function canStand(x,y){
-    return x>=1&&x<=width-1&&y>=1&&y<=height-1&&!contact(x,y,foot,false,true);
+    return x>=1&&x<=width-1&&y>=1&&y<=height-1&&clearsRock(x,y)&&!contact(x,y,foot,false,true);
   }
   // Trace a narrow tool path to the selected spot on the bark. The target's
   // own walking collider includes its flared base and must not shield it.
@@ -352,7 +376,7 @@ export function collisionMap(layout,standing,state){
   function nearTruck(r){
     if(!state.truck)return false;
     const p=accessPoint(state.x,state.y);
-    const extra=state.truck.ride===5&&state.truck.tailgate>0?.45:0;
+    const extra=state.truck.tailgate>0?.5:0;
     return hypot(p.x-state.x,p.y-state.y)<=r+extra&&clearPath(p,state,foot);
   }
   // A standing player can reach over the low cut surface.
@@ -367,7 +391,7 @@ export function collisionMap(layout,standing,state){
   function safeLanding(x,y){
     const wasAir=state.air;
     state.air=0;
-    const blocked=x<1||y<1||x>width-1||y>height-1||!!contact(x,y,foot,false,true);
+    const blocked=x<1||y<1||x>width-1||y>height-1||rockHeight(x,y)>ankle||!!contact(x,y,foot,false,true);
     state.air=wasAir;
     return !blocked;
   }
@@ -378,7 +402,7 @@ export function collisionMap(layout,standing,state){
     // A low prop can be crossed during the jump arc.  If the player lands in
     // it, look for the nearest legal ground before falling back to the last
     // known safe position.  This prevents a later collision from trapping the
-    // player in a stump or cobble.
+    // player in a stump or rail.
     for(let radius=.24;radius<=2.2;radius+=.24){
       for(let k=0;k<16;k++){
         const a=k*Math.PI/8,x=state.x+Math.cos(a)*radius,y=state.y+Math.sin(a)*radius;
@@ -390,8 +414,8 @@ export function collisionMap(layout,standing,state){
   // A shoulder log can slide under the semi's horizontal gate. Limit
   // only forward movement until the jump lifts the wood clear. This does
   // not push the player sideways or change contacts on the rigid body.
-  function blockedAdvance(dx,dy,log){
-    const f=semiStand,gate=gates[semi],advance=dx*f.c+dy*f.v;
+  function blockedAdvance(f,dx,dy,log){
+    const gate=gates[semi],advance=dx*f.c+dy*f.v;
     if(advance<=0)return 0;
     const back=gate.x-gate.length-(state.x-f.x)*f.c-(state.y-f.y)*f.v;
     if(back<=0||back>3+advance)return 0;
@@ -405,12 +429,16 @@ export function collisionMap(layout,standing,state){
   }
   function walk(actor,amount,yaw){
     const player=actor===state,r=player?foot:.49;
-    if(player&&(state.air??0)<.04)recoverPlayer();
+    if(player&&!state.air)recoverPlayer();
     const n=max(1,ceil(abs(amount)/step));
     let dx=amount*cos(yaw),dy=amount*sin(yaw);
-    if(player&&semiStand&&state.carrying?.axis&&!state.onBed){
-      const stop=blockedAdvance(dx,dy,state.carrying);
-      dx-=semiStand.c*stop;dy-=semiStand.v*stop;
+    if(player&&state.carrying?.axis&&!state.onBed){
+      const active=state.truck?.ride===semi&&bedFrame(state.x,state.y);
+      const f=active||semiStand;
+      if(f){
+        const stop=blockedAdvance(f,dx,dy,state.carrying);
+        dx-=f.c*stop;dy-=f.v*stop;
+      }
     }
     dx/=n;dy/=n;
     for(let j=0;j<n;j++){
@@ -420,21 +448,27 @@ export function collisionMap(layout,standing,state){
         if(!h)break;
         x+=h.nx*(h.depth+.0001);y+=h.ny*(h.depth+.0001);
       }
-      if(contact(x,y,r,false,player)||x<1||x>width-1||y<1||y>height-1){
+      if((player&&!clearsRock(x,y))||contact(x,y,r,false,player)||x<1||x>width-1||y<1||y>height-1){
         // Resolve a diagonal into the longer free axis.  It gives the player
         // a predictable wall slide at bridge mouths and shop corners instead
         // of stopping them on an almost invisible contact.
         const tryAxis=(ax,ay)=>{
           const qx=max(1,min(width-1,actor.x+ax)),qy=max(1,min(height-1,actor.y+ay));
-          return !contact(qx,qy,r,false,player)&&{x:qx,y:qy};
+          return (!player||clearsRock(qx,qy))&&!contact(qx,qy,r,false,player)&&{x:qx,y:qy};
         };
         const first=abs(dx)>=abs(dy)?tryAxis(dx,0):tryAxis(0,dy);
         const second=first||(abs(dx)>=abs(dy)?tryAxis(0,dy):tryAxis(dx,0));
         if(!second)break;
         x=second.x;y=second.y;
       }
+      if(player&&state.onRock){
+        const top=rockHeight(x,y);
+        // Step down small changes in height, fall from a real edge.
+        if(top>0&&state.air-top<=min(.22,.025+1.1*hypot(x-actor.x,y-actor.y)))state.air=top;
+        else state.onRock=false;
+      }
       actor.x=x;actor.y=y;
-      if(player&&(state.air??0)<.04)lastSafe={x,y};
+      if(player&&!state.air)lastSafe={x,y};
     }
   }
   function clearSpine(x,y,yaw,r,lo,hi){
@@ -502,5 +536,5 @@ export function collisionMap(layout,standing,state){
     return true;
   }
   const obstacles=(x,y)=>cells.get(floor(x/4)+floor(y/4)*128)??[];
-  return {obstacles,walk,drive,bedHeight,canStand,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
+  return {obstacles,walk,drive,rockHeight,bedHeight,canStand,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }

@@ -41,12 +41,23 @@ export function onBridge(x,y,layout){
     Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
 }
 
+// Ease the wheels from the soil onto each deck over the approach slab.
+// Share the blend with the vehicle's tyre offset to avoid a second step.
+export function bridgeApproach(layout,x,y){
+  for(const span of Object.values(crossings(layout))){
+    if(Math.abs(y-span.y)>span.halfWidth)continue;
+    return smooth((span.halfLength-Math.abs(x-span.x))/3.4);
+  }
+  return 0;
+}
+
 export function waterDepth(layout,x,y){
   const d=Math.abs(x-riverX(layout,y));
   return d>=7.2||onBridge(x,y,layout)?0:Math.max(0,waterLevel-riverBed(d,y,layout));
 }
 
 export const entrances={cabin:'H',tools:'L',pets:'Y',denim:'I',garage:'V',prize:'Z'};
+const mountainFloor=.055;
 export function rooms(layout){
   return Object.entries(layout.buildings_minxy_maxxy??{}).map(([key,bounds])=>{
     const id=entrances[key],door=layout.nodes[id];
@@ -55,6 +66,8 @@ export function rooms(layout){
     const h=key==='cabin'?.29:.328;
     const contains=(x,y,margin=0)=>x>x0+margin&&x<x1-margin&&y>y0+margin&&y<y1-margin;
     const floor=(x,y)=>{
+      // The open showroom is flush with its approach on all four sides.
+      if(key==='garage')return contains(x,y)?mountainFloor:0;
       if(contains(x,y))return h;
       const dx=Math.abs(x-door.x),dy=Math.abs(y-door.y);
       if((across?dy:dx)>1.24||(across?dx:dy)>1.1)return 0;
@@ -72,14 +85,15 @@ export function surface(layout,x,y) {
     Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
   if(bridge){
     const [id,span]=bridge;
+    const approach=bridgeApproach(layout,x,y);
     // North stone and south steel decks are deliberately near-flat.  The
     // central timber shortcut has raised cross boards; choosing either wheel
     // rut (about 2.5 m off centre) markedly reduces the chassis curvature.
     if(id==='M'){
       const rut=1-.82*smooth((Math.abs(y-span.y)-1.55)/.72);
-      return .13+.10*Math.cos((x-span.x)*Math.PI/1.65)*rut;
+      return .055+approach*(.075+.10*Math.cos((x-span.x)*Math.PI/1.65)*rut);
     }
-    return .13;
+    return .055+.075*approach;
   }
   const d=Math.abs(x-riverX(layout,y));
   // The ford has a long gravel apron instead of a step at the bank.
@@ -93,7 +107,7 @@ export function surface(layout,x,y) {
       if(floor)return elevation(room.door.x,room.door.y)+floor;
     }
   }
-  if(x>=220)return elevation(x,y)+.055;
+  if(x>=220)return elevation(x,y)+mountainFloor;
   let h=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047);
   h+=3.95*exp(-(((x-32)/23)**2+((y-25)/17)**2))+2.2*exp(-(((x-69)/36)**2+((y-15)/12)**2));
   h*=.18+.82*smooth((hypot(x-84,y-70)-9)/10);

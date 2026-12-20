@@ -60,7 +60,7 @@ test('人车在各自吊厢底部，进入木屋站后恢复静态展示',()=>{
       assert.ok(scene.getObjectByName('Cable_Valley_Terminal').getObjectByName('Cable_Entrance').visible);
     }
   }
-  s.rideHome.arrived=true;
+  s.rideHome=null;
   cable(s,player,truck,camera);
   assert.equal(p.visible,false);
   assert.equal(scene.getObjectByName('Cable_Idle_Cabin').visible,true);

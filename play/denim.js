@@ -115,6 +115,9 @@ function tailor(body,id){
   return {geo,mat};
 }
 
+// Folded shop stock can use the cut's dye even without a character model.
+export const denimDye=level=>cuts[level-1].dye;
+
 export function denimSample(level,body){
   const group=new T.Group();
   group.name='Denim_Level_'+level;

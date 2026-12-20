@@ -1,12 +1,13 @@
 import * as T from './vendor/three.module.min.js';
+import {mountTool} from './ranger-tools.js';
 import {copySkin} from './copy-skin.js';
 import {coatMaterial} from './bear-palette.mjs';
-import {bearProfiles, howlSeconds, swipeRecovery} from './pursuit.js';
-
-const shoulder = {ranger:2.02, heavy:2.29, brush:1.91, river:1.84};
+import {bearProfiles, howlSeconds} from './pursuit.js';
+import {stridePose} from './bear-stride.js';
+import {bearSize,strideLength} from './bear-gait.js';
 
 export function guardian(kind, {scene,animations}) {
-  const size=shoulder[kind]/shoulder.ranger;
+  const size=bearSize(kind);
   const root=new T.Group(), actor=copySkin(scene);
   actor.traverse(mesh=>{
     if(!mesh.isSkinnedMesh)return;
@@ -17,36 +18,90 @@ export function guardian(kind, {scene,animations}) {
   actor.rotation.y=-Math.PI/2; // The artist's +X corresponds to the valley's +Z.
   actor.scale.setScalar(size);
   root.add(actor);
+  const poseTool=mountTool(root,actor,size);
+  const legs=stridePose(root,actor,size);
   const mixer=new T.AnimationMixer(actor);
   const actions=Object.fromEntries(animations.map(clip=>[clip.name,mixer.clipAction(clip)]));
   const profile=bearProfiles[kind];
   const impact=actions.Swipe.getClip().duration*2/3;
   const follow=actions.Swipe.getClip().duration-impact;
-  let active;
-  root.userData.animate=(dt,b)=>{
+  const hips=['Thigh_L','Thigh_R'].map(name=>{
+    const bone=actor.getObjectByName(name);
+    return {bone,base:new T.Quaternion(),axis:new T.Vector3()};
+  });
+  const q=new T.Quaternion(),frame=new T.Quaternion();
+  const neck=['Neck','Head'].map(name=>({bone:actor.getObjectByName(name),base:new T.Quaternion()}));
+  let active,stepping=false,lowered=false,gait=0;
+  root.userData.animate=(dt,b,toothHeight)=>{
+    // Mixer tracks can be constant between frames. Restore all additive
+    // poses before sampling, otherwise holding a tool changes the bind pose.
+    poseTool.restore();
+    legs.restore();
+    if(lowered)for(const part of neck)part.bone.quaternion.copy(part.base);
+    const bow=b.attack==='bow'&&(b.windup>0||b.rush>0||b.followThrough>0);
+    lowered=bow&&!(b.stun>0||b.ram>0);
+    if(stepping)for(const h of hips)h.bone.quaternion.copy(h.base);
+    stepping=b.toolAction==='drag'||b.toolAction==='push';
     let action, phase;
     if(b.stun>0||b.ram>0) action=actions.Stagger;
-    else if(b.howl>0){
+    else if(stepping){
+      // Keep the left or right forepaw bearing down while stepping back.
+      action=actions.RearUp;
+      phase=.228+.01*Math.sin(9*Math.PI*b.toolProgress);
+    }else if(b.tool==='branch'&&b.plan&&b.toolAction==='sweep'&&!b.windup){
+      action=actions.RearUp;phase=.167+.013*Math.sin(4*Math.PI*b.toolProgress);
+    }else if(b.rise>0){
+      action=actions.RearUp;phase=.08+.59*(1-b.rise/1.2);
+    }else if(b.howl>0&&(b.howlDuration??howlSeconds)>=howlSeconds){
       action=actions.RearUp;
       phase=1-b.howl/howlSeconds;
-    }else if(b.windup>0 || b.cooldown>swipeRecovery-follow){
+    }else if(bow||b.attack==='ram'&&b.windup>0){
+      action=b.walking||b.rush>0?actions.Run:actions.Idle;
+    }else if(b.rush>0){
+      action=actions.Run;
+    }else if(b.windup>0||b.followThrough>0&&['swipe','cargo'].includes(b.attack)){
       // Match the contact frame to the existing damage check, even when a
       // heavier bear telegraphs its attack for longer. No new hit logic.
       action=actions.Swipe;
-      phase=(b.windup>0 ? impact*(1-b.windup/profile.delay) : impact+swipeRecovery-b.cooldown)/(impact+follow);
+      const progress=1-b.windup/(b.windupTotal||profile.delay);
+      const contact=b.toolAction==='sweep'?(b.attack==='cargo'?.552:.58):impact/(impact+follow);
+      phase=b.windup>0?contact*progress:contact+(1-contact)*(1-b.followThrough/.26);
     }else action=b.walking?actions.Run:actions.Idle;
     if(active!==action){
       action.reset().play();
       if(active)action.crossFadeFrom(active,.095,false);
       active=action;
     }
+    if(action===actions.Run){
+      const speed=b.sprint>0?10.5:profile.speed;
+      gait=b.gait??gait+dt*speed/strideLength(kind,speed);
+      phase=gait%1;
+    }
     if(phase!=null){
       action.paused=true;
       action.time=T.MathUtils.clamp(phase,0,.99999)*action.getClip().duration;
-    }else if(action===actions.Run){
-      action.timeScale=profile.speed/(4.32*size)*(b.sprint>0?1.38:1);
     }
     mixer.update(dt);
+    if(action===actions.Run&&b.stride>0)legs.pose(phase,b.stride,action.getEffectiveWeight());
+    if(lowered){
+      const dip=b.windup>0?T.MathUtils.smoothstep(1-b.windup/b.windupTotal,0,.72):
+        b.rush>0?1:T.MathUtils.smoothstep(b.followThrough,0,.26);
+      for(const {bone,base} of neck){
+        base.copy(bone.quaternion);
+        bone.rotateZ((bone.name==='Neck'?.48:-.16)*dip);
+      }
+    }
+    if(stepping){
+      // Backpedal under tension on the rake. Reverse the gait when pushing.
+      const stride=.36*Math.sin((b.toolAction==='drag'?10:-12)*Math.PI*b.toolProgress);
+      hips[0].bone.parent.getWorldQuaternion(q).invert().multiply(root.getWorldQuaternion(frame));
+      for(const [i,h] of hips.entries()){
+        h.base.copy(h.bone.quaternion);
+        h.axis.set(1,0,0).applyQuaternion(q);
+        h.bone.rotateOnWorldAxis(h.axis,i?stride:-stride);
+      }
+    }
+    poseTool(b,dt,toothHeight);
   };
   return root;
 }

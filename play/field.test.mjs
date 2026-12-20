@@ -2,58 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "./sim.js";
-import {favors} from "./discovery.js";
+import {logPrice} from "./casino.js";
 const layout=await loadValleyLayout();
-const log={basePrice:10,integrity:100,kind:"birch"};
+const log={basePrice:10,radius:.24,kind:"birch"};
 
-test("林地按可通行格验收到最近奇遇的距离，山路含停车点验收连续空段",t=>{
-  const {canWalk}=createSim(layout);
-  const width=layout.width,at=(x,y)=>x+y*width;
-  const dist=new Float32Array(width*layout.height).fill(Infinity);
-  const queue=[];
-  for(const p of layout.encounters){
-    assert.ok(canWalk(p.x,p.y),JSON.stringify(p));
-    const cell=at(p.x,p.y);
-    dist[cell]=0;queue.push(cell);
-  }
-  for(let i=0;i<queue.length;i++){
-    const cell=queue[i],x=cell%width,y=Math.floor(cell/width);
-    for(const dx of [-1,0,1])for(const dy of [-1,0,1]){
-      const next=at(x+dx,y+dy),cost=dist[cell]+(dx&&dy?1.415:1);
-      if(dist[next]<=cost+.001||!canWalk(x+dx,y+dy)||!canWalk(x+dx*.5,y+dy*.5))continue;
-      if(dx&&dy&&(!canWalk(x+dx,y)||!canWalk(x,y+dy)))continue;
-      dist[next]=cost;queue.push(next);
+test("四类原补给点不再发放物资，旧地图数据也不能重新启用它们",()=>{
+  assert.ok(!("encounters" in layout));
+  const oldPoints=[
+    {x:20,y:22,kind:"deer"},{x:50,y:24,kind:"fox"},
+    {x:92,y:24,kind:"owl"},{x:116,y:25,kind:"hare"}
+  ];
+  for(const map of [layout,{...layout,encounters:oldPoints}]){
+    const events=[];
+    const {step,state:s}=createSim(map,name=>events.push(name));
+    for(const {x,y} of oldPoints){
+      Object.assign(s,{x,y});
+      step(.1);
+      for(const key of ["encounters","velvet","belt","feather","fleet"])assert.ok(!(key in s),key);
+      assert.equal(s.coins,0);
     }
-  }
-  const inside=(x,y,polygon)=>polygon.reduce((inArea,[u,v],i)=>{
-    const [a,b]=polygon[(i+1)%polygon.length];
-    return ((b>y)!==(v>y)&&x<(a-u)*(y-v)/(b-v)+u)?!inArea:inArea;
-  },false);
-  let far=0,point,n=0,outdoor=0;
-  const polys=[layout.forest_polygon,layout.forest.south_polygon,...layout.forest.foothills];
-  for(let y=1;y<layout.height;y++)for(let x=1;x<layout.width;x++){
-    if(!canWalk(x,y))continue;
-    const indoors=Object.values(layout.buildings_minxy_maxxy).some(([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d);
-    if(!indoors&&Number.isFinite(dist[at(x,y)]))outdoor=Math.max(outdoor,dist[at(x,y)]);
-    if(!polys.some(p=>inside(x,y,p)))continue;
-    if(!Number.isFinite(dist[at(x,y)]))continue; // isolated floor samples inside scenery
-    n++;
-    if(dist[at(x,y)]>far){far=dist[at(x,y)];point=[x,y]}
-  }
-  t.diagnostic(n+" 个可达林地格，最远 "+point+"，距离 "+far.toFixed(1)+"m");
-  t.diagnostic("全图室外可达地面最远 "+outdoor.toFixed(1)+"m");
-  assert.ok(outdoor<=38);
-  assert.ok(n>22000);
-  assert.ok(far/3.8<=10);
-});
-
-test("四种散落补给品各给不同效果，重复靠近不刷奖励",()=>{
-  const {step,state:s}=createSim(layout);
-  for(const [kind,gift] of Object.entries(favors)){
-    const p=s.encounters.find(p=>p.kind===kind);
-    Object.assign(s,{x:p.x,y:p.y});
-    step(.01);assert.equal(s[gift.stat],gift.duration);
-    step(.1);assert.ok(s[gift.stat]<=gift.duration&&p.cooldown<75);
+    assert.ok(!events.includes("equip"));
   }
 });
 
@@ -83,13 +51,13 @@ test("步行切换到驾驶时自动进入第三人称，仍能切回第一人�
   step(.05,{camera:true});assert.ok(!s.thirdPerson&&s.driving);
 });
 
-test("扛木时不能顶熊，G 放木后可立即用初始牛仔裤 Q 顶开熊，X 方向闪避有冷却",()=>{
+test("扛木时不能顶熊，右键放木后可立即用初始牛仔裤 Q 顶开熊，X 方向闪避有冷却",()=>{
   const {step,state:s}=createSim(layout);
   Object.assign(s,{x:84,y:70,yaw:0,carrying:{...log}});
   const bear=s.bears[0];
   Object.assign(bear,{visible:true,chasing:true,x:86.5,y:70,windup:.8});
-  step(.05,{attack:true});assert.ok(s.hint.includes("G")&&!bear.stun);
-  step(.05,{drop:true});assert.equal(s.drops.length,1);
+  step(.05,{attack:true});assert.ok(s.hint.includes("右键")&&!bear.stun);
+  step(.05,{wood:true});assert.equal(s.drops.length,1);
   step(.05,{strike:true});assert.ok(!bear.stun&&!s.carrying);
   step(.05,{attack:true});
   for(let i=0;i<11;i++)step(.05);
@@ -100,19 +68,27 @@ test("扛木时不能顶熊，G 放木后可立即用初始牛仔裤 Q 顶开熊
   assert.ok(s.dodgeReady>0&&s.hp===3);
 });
 
-test("相同油门同车巡航一致，实际坑洼高速损货，慢行或换平稳一侧可保护木材",()=>{
-  const across=(x,speed,load)=>{
-    const {state:s,step}=createSim({...layout,loanTruck:true,bears:[]});
-    Object.assign(s,{x,y:86,driving:true,engineAlert:true,cargo:Array.from({length:load},()=>({...log}))});
+test("同车稳态巡航按油门控制，坑洼高速颠簸更强，原木售价保持不变",()=>{
+  function across(x,speed,load){
+    const sounds=[];
+    const {state:s,step}=createSim({...layout,loanTruck:true,bears:[]},name=>sounds.push(name));
+    // Probe suspension and alerts with a fixed mass. The physical cargo
+    // suite separately checks which logs actually stay on a moving bed.
+    const logs=Array.from({length:load},()=>({...log}));
+    Object.assign(s,{x,y:86,driving:true,engineAlert:true,cargo:logs.slice()});
     Object.assign(s.truck,{x,y:86,yaw:Math.PI/2,speed});
+    let peak=0;
     for(let i=0;i<190&&s.y<107;i++){
       step(.04,{forward:speed/13});
       assert.ok(Math.abs(s.truck.speed-speed)<.001,"unexpected speed at "+s.x+","+s.y);
+      peak=Math.max(peak,s.truck.bounce);
     }
-    assert.ok(s.y>=107);return s.cargo[0]?.integrity??0;
-  };
-  assert.ok(across(243,13,1)<100);
-  assert.equal(across(243,4,1),100);
-  assert.equal(across(237,13,3),100);
-  assert.equal(across(237,13,0),0);
+    assert.ok(s.y>=107);
+    for(const piece of logs)assert.equal(logPrice(piece),10);
+    return {peak,jolt:sounds.includes("jolt")};
+  }
+  const fast=across(243,13,1),slow=across(243,4,1),smooth=across(237,13,3);
+  assert.ok(fast.jolt&&!slow.jolt&&!smooth.jolt);
+  assert.ok(fast.peak>slow.peak&&slow.peak>smooth.peak);
+  assert.equal(smooth.peak,across(237,13,0).peak);
 });

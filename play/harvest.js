@@ -1,5 +1,6 @@
 // Asset ids are stable even though electric (7) was added after gas (4).
-export const damageByTool=[1,3,7,12,32,52,0,20];
+export const damageByTool=[1,3,9,15,32,52,65,20];
+export const noiseByTool=[1,.85,1,.70,1.25,1.10,1.10,1];
 // Time in seconds, blade contact as a fraction of the stroke, and
 // working distance from the bark in metres. Ids follow the tool assets.
 export const lockRange=5.5;
@@ -8,7 +9,8 @@ export const strokes={
   3:{saw:true,duration:.42,contact:.39,reach:.87},
   7:{saw:true,duration:.38,contact:.41,reach:.96},
   4:{saw:true,duration:.42,contact:.41,reach:1.02},
-  5:{duration:.35,contact:.42,reach:.82}
+  5:{duration:.35,contact:.42,reach:.82},
+  6:{duration:.36,contact:.43,reach:.72}
 };
 export const isSaw=level=>!!strokes[level]?.saw;
 export const sawHoldTime=.16,sawReleaseTime=.15;
@@ -22,25 +24,40 @@ export const timber={
 };
 
 // The prediction and the actual strike share durability, bonuses and noise.
-export const redLine=.8,quietDelay=1.05,cooling=.30;
+export const yellowLine=.6,redLine=.8,quietDelay=1.05,cooling=.30;
+// One roll per noisy spell. Waiting in yellow or running a saw at a higher
+// frame rate cannot create additional rolls.
+export function alarmThreshold(random){
+  const roll=random();
+  return roll<.2?yellowLine+(redLine-yellowLine)*roll/.2:redLine+(.97-redLine)*(roll-.2)/.8;
+}
+// A new click can shorten recovery. Holding keeps the normal cycle, and
+// blades must still reach their original contact frame before another cut.
 const tools=[
-  ['空手','出拳'],['剪刀','合剪'],['短柄斧','劈砍'],['手锯','推拉'],
-  ['油锯','连锯'],['机械臂','冲压'],['有限手套','打响指'],['电锯','连锯']
-].map(([name,action],id)=>({name,action,cycle:strokes[id]?.duration??(id===6?.68:.23)}));
+  ['空手','出拳',.10],['剪刀','合剪',.12],['短柄斧','劈砍',.28],['手锯','推拉'],
+  ['油锯','连锯'],['机械臂','冲压',.22],['无限手套','出拳',.23],['电锯','连锯']
+].map(([name,action,tapInterval],id)=>({name,action,tapInterval,cycle:strokes[id]?.duration??.23}));
 export const equipped=s=>tools[s.axe]??tools[0];
 // Store order covers every authored tool id, including the free initial hand.
 export const catalog=[
-  ['空手','初始免费 · 不用工具也能慢慢砍',0,0],
-  ['剪刀','免费 · 3 点伤害，安静利落',0,1],
-  ['短柄斧','7 点伤害',8,2],['手锯','12 点伤害，按住推拉',16,3],
-  ['油锯','32 点伤害，噪声更高',28,4],['机械臂','52 点伤害',42,5],
-  ['有限手套','响指震倒附近树木',68,6],['电锯','20 点伤害，连续锯切',22,7]
+  ['空手','工具忘带了？拳头还在，慢慢捶吧。',0,0],
+  ['剪刀','给树修刘海，咔嚓咔嚓，动静小。',0,1],
+  ['短柄斧','告别修刘海，抡圆了直接给树剃光头。',14,2],
+  ['手锯','按住来回拉，锯得起劲，熊还在打呼噜。',34,3],
+  ['电锯','按住别松手，锯子干活，你负责扶稳。',76,7],
+  ['油锯','下嘴快，嗓门大，隔壁的熊都听见了。',140,4],
+  ['机械臂','铁拳落下，白桦当场躺平。',280,5],
+  ['无限手套','打个响指，附近的树集体请病假。',620,6]
 ];
-export function nextHit(s,tree){
-  const power=damageByTool[s.axe]+(['beaver','Woodpecker'].includes(s.pet)?1:0);
+export function nextHit(s,tree,petDamage){
+  // A pet's own contact uses its own damage, even while the player is
+  // operating a different tool on a second tree.
+  const power=petDamage??(damageByTool[s.axe]+(s.pet==='beaver'?1:0));
   const left=tree.wood.hp-tree.hits,damage=Math.min(left,power);
-  const quiet=(s.pet==='cat'?.52:s.pet==='Maodie'?.5:1);
-  const noise=tree.wood.noise*3*damage/tree.wood.hp*quiet*(s.velvet>0?.4:1);
+  const sameTree=s.petWork?.index===tree.index&&s.petWork?.id==='Maodie';
+  const quiet=s.pet==='cat'?.52:sameTree?.75:1;
+  const factor=petDamage==null?noiseByTool[s.axe]:1;
+  const noise=tree.wood.noise*3*damage/tree.wood.hp*quiet*factor;
   return {hits:tree.hits+damage,remaining:power?Math.ceil(left/power):0,
     level:Math.min(1,s.noise+noise),noise};
 }

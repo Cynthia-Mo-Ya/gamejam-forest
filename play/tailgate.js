@@ -1,13 +1,23 @@
 import {showroom} from './fleet.js';
-import {onBridge,surface} from './travel.js';
+import {bridgeApproach,smooth,surface} from './travel.js';
 
 // GLB hinge in vehicle space (+X forward), panel length and half width.
 // The semi's coordinates belong to the trailer, not the tractor.
 export const gates={
-  4:{x:-1.624,length:.627,width:.54},
+  4:{x:-2.83,length:.627,width:.69},
   5:{x:-2.117,length:1.037,width:.87},
   6:{x:-7.872,length:1.416,width:1.25}
 };
+
+// Low side cradles. The same tuples drive the visible carrier and the
+// rigid body. Each row is centre (forward, up, right), then dimensions.
+export const scooterRails=[];
+for(const sign of [-1,1]){
+  scooterRails.push([-.42,.395,.56*sign,2.62,.07,.735]);
+  for(const side of [.205,.913])scooterRails.push([-.42,.57,sign*side,2.62,.31,.055]);
+  for(const x of [-1.70,.86])scooterRails.push([x,.57,sign*.56,.06,.31,.735]);
+  for(const x of [-1.18,.34])scooterRails.push([x,.342,sign*.46,.083,.075,.91]);
+}
 
 // Loan truck surfaces, in the same +X frame as the rigid-body boxes.
 // The open gate's inner face is a small step above the bed.
@@ -41,13 +51,16 @@ export function displayDistance(player,stand){
   return Math.hypot(dy*c-dx*v,Math.max(0,rear-a,a-deck.front));
 }
 
-export function truckPitch(layout,{x,y,yaw}){
-  const c=Math.cos(yaw),v=Math.sin(yaw);
-  return Math.atan2(surface(layout,x+c,y+v)-surface(layout,x-c,y-v),2);
+export function truckPitch(layout,t){
+  const {x,y,yaw}=t;
+  const rear=t.ride===6?6:1,back=yaw-(t.ride===6?t.bend||0:0);
+  const a=truckBase(layout,{x:x+Math.cos(yaw),y:y+Math.sin(yaw)});
+  const b=truckBase(layout,{x:x-rear*Math.cos(back),y:y-rear*Math.sin(back)});
+  return Math.atan2(a-b,1+rear);
 }
 
 export function truckBase(layout,{x,y}){
-  return surface(layout,x,y)-(x>=220||onBridge(x,y,layout)?0:.035);
+  return surface(layout,x,y)-.035*(1-bridgeApproach(layout,x,y))*(1-smooth((x-216)/4));
 }
 
 export function atRear(player,vehicle,id){

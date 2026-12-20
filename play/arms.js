@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {createHandPoses} from './hands.js';
 import {palmPoint,shoulderSide,gripOffset} from './carry.js';
+import {glove} from './snap.js';
 
 const Y=new T.Vector3(0,1,0);
 
@@ -92,7 +93,7 @@ function arm(root,side){
       hand.matrix.premultiply(compensate).setPosition(0,b,0);
     }
   }
-  return {restore,solve};
+  return {restore,solve,hand};
 }
 
 // Lean over the feet as the gaze drops. The wrists follow the same pivot
@@ -109,11 +110,23 @@ export function createArms(player,toolModels){
   const pose=createHandPoses(frame,color,toolModels,.68);
   const target=new T.Vector3(),fingers=new T.Vector3(),inverseRoot=new T.Quaternion();
   const aimFrame=new T.Quaternion(),start=new T.Vector3(),end=new T.Vector3();
-  let lowered=0;
-  function follow(joint,mitten){
+  const restWrist=new T.Vector3();
+  let lowered=0,raised=0;
+  function follow(joint,mitten,weight){
     if(mitten.children[0].morphTargetInfluences)target.set(.021,-.165,0);
     else target.set(.136,-.112,.117);
-    joint.solve(mitten.localToWorld(target));
+    mitten.localToWorld(target);
+    if(weight<1){
+      // Blend the punching hand into the actual walk/idle wrist. Moving
+      // both the mesh and its IK target avoids a jump at the handoff.
+      joint.hand.getWorldPosition(restWrist);
+      mitten.parent.worldToLocal(restWrist);
+      mitten.parent.worldToLocal(target);
+      restWrist.sub(target).multiplyScalar(1-weight);
+      mitten.position.add(restWrist);
+      mitten.parent.localToWorld(target.add(restWrist));
+    }
+    joint.solve(target);
   }
   function balance(s,joint,x,y,z){
     target.set(x,y,z);
@@ -136,19 +149,36 @@ export function createArms(player,toolModels){
     // The original Walk / Run / Idle clips already animate both arms.
     // Lower the equipment, then give the whole skeleton back to the mixer.
     const rest=!s.approach&&!s.swing&&!holding&&!s.driving&&!s.repelTime;
-    const balancing=s.skating&&rest&&!s.axe&&!s.toolTime;
-    const relax=rest&&!balancing?T.MathUtils.smoothstep(s.toolIdle??0,2,2.26):0;
+    const bare=s.thirdPerson&&!s.axe;
+    const duration=s.stroke?.duration||s.swingDuration||.32;
+    const remaining=s.swing||0;
+    const continuing=s.heldTree>=0&&!s.stopCut&&!s.trees?.[s.heldTree]?.cut;
+    if(bare){
+      // Rise into the jab, then lower during its return, not after a
+      // separate idle delay. Keep the guard between consecutive punches.
+      const rise=T.MathUtils.smoothstep(duration-remaining,0,.09);
+      const fall=T.MathUtils.smoothstep(remaining,0,.10);
+      const previous=T.MathUtils.smoothstep(s.previousPunch||0,0,.10);
+      const guard=continuing?raised:Math.max(0,raised-dt/.085);
+      const blend=Math.min(1,rise*fall+previous);
+      raised=holding||s.driving||s.repelTime||s.mapOpen?0:Math.max(blend,guard);
+    }else raised=0;
+    const balancing=s.skating&&rest&&!s.axe&&(bare?!raised:!s.toolTime);
+    const glovePunch=s.thirdPerson&&s.axe===glove.level&&s.swingTool===glove.level;
+    const relax=rest&&!balancing?(glovePunch&&!continuing?Math.min(1,lowered+dt/.09)
+      :T.MathUtils.smoothstep(s.toolIdle??0,2,2.26)):0;
     lowered=holding||s.driving||s.repelTime?0:Math.max(relax,lowered-dt/.10);
-    const active=!balancing&&!s.mapOpen&&lowered<1&&!s.driving&&!s.repelTime&&!holding;
+    const active=!balancing&&!s.mapOpen&&(bare?raised>0:lowered<1)&&!s.driving&&!s.repelTime&&!holding;
     ranges(active);
-    const swing=Math.sin(Math.min(1,(s.swing||0)/(s.stroke?.duration??.32))*Math.PI);
+    const swing=Math.sin(Math.min(1,remaining/duration)*Math.PI);
     frame.aspect=aspect;
     const pitch=s.pitch||0;
     const tilt=pitch<0?pitch:Math.min(pitch,.5)*.68;
     frame.position.set(0,(s.skating?1.31:1.36)+.024*bob,viewLean(pitch));
-    frame.position.z*=1-lowered;
-    frame.position.y-=.13*lowered;
-    frame.rotation.set(T.MathUtils.lerp(tilt,-.94,lowered),Math.PI,0,'YXZ');
+    const drop=bare?0:lowered;
+    frame.position.z*=1-drop;
+    frame.position.y-=.13*drop;
+    frame.rotation.set(T.MathUtils.lerp(tilt,-.94,drop),Math.PI,0,'YXZ');
     if(active&&s.skating&&s.yaw!=null){
       // Match the camera ray even when carving or crossing a slope.
       aimFrame.setFromAxisAngle(Y,Math.PI/2-s.yaw).premultiply(inverseRoot.copy(root.quaternion).invert());
@@ -165,8 +195,9 @@ export function createArms(player,toolModels){
         (side===1?right:left).solve(paper.localToWorld(target),fingers);
       }
     }else if(active){
-      follow(left,hands.left);
-      if(hands.right)follow(right,hands.right);
+      const weight=bare?raised:1;
+      follow(left,hands.left,weight);
+      if(hands.right)follow(right,hands.right,weight);
       else{
         // The socket is on the moving cuff itself, including blade extension.
         // Enter through its lower rim and point the hand up the sleeve axis.

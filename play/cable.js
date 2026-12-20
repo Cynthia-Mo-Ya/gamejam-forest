@@ -123,7 +123,7 @@ export function createCable(scene,layout,ground){
   passenger.root.visible=carrier.root.visible=false;
   const target=new T.Vector3(),arrival=W(home.x+8,home.y+16.8,valley.ground+6.1);
   function update(s,playerRoot,cart,camera){
-    const ride=s.rideHome,active=ride&&!ride.arrived;
+    const ride=s.rideHome,active=!!ride;
     passenger.root.visible=!!active;
     carrier.root.visible=!!active&&!!cart;
     idlePassenger.root.visible=idleCarrier.root.visible=!active;

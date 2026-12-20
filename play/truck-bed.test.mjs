@@ -46,7 +46,7 @@ test('从后栏起跳，落在斗底站稳，能再跳、走上后栏、退回�
   }
 });
 
-test('空手可以越过侧栏，落地后侧栏与驾驶室仍然挡人，V 从车斗进入驾驶',()=>{
+test('空手可以越过侧栏，落地后侧栏与驾驶室仍然挡人，F 从车斗进入驾驶',()=>{
   const {sim,s,start,along,side,move}=fixture();
   start(-.62,-2);
   move(.6,{right:1});
@@ -73,7 +73,7 @@ test('从车斗回家清除站立高度，不影响地面跳跃',()=>{
   move(.9);assert.equal(s.air,0);
 });
 
-test('在斗内下调肩上原木只改变高度，按 E 后从松手处下落，落稳才算车货',()=>{
+test('在斗内抬头时原木仍在肩上，右键松手后从原位下落，落稳才算车货',()=>{
   for(const kind of ['birch','pine']){
     const {state:s,step}=createSim({...layout,trees:[{x:32,y:84,kind,scale:1}]});
     const wait=(frames,c={})=>{for(let i=0;i<frames;i++)step(1/60,c)};
@@ -88,8 +88,8 @@ test('在斗内下调肩上原木只改变高度，按 E 后从松手处下落�
     step(1/60,{jump:true,forward:1});wait(46,{forward:1});wait(70);
     assert.ok(s.onBed&&s.carrying===log&&!s.cargo.length);
     const {x,y,height}=log;
-    wait(50,{lift:-1});wait(32);
-    assert.ok(log.height<height-.20&&log.height>height-.32&&Math.hypot(log.x-x,log.y-y)<.1,'升降不应自动前推到车头');
+    wait(50,{pitch:.03});wait(32);
+    assert.ok(Math.abs(log.height-height)<.03&&Math.hypot(log.x-x,log.y-y)<.03,'观察车斗不应移动原木');
     const release=[log.x,log.height,log.y];
     step(0,{wood:true});
     assert.deepEqual([log.x,log.height,log.y],release);

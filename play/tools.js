@@ -221,7 +221,10 @@ function gauntlet(parent,models){
   }
   geometry.setAttribute('uv',uv);
   const thumbBase=new T.Vector3(-.105,.052,-.046);
-  const turns=[new T.Euler(0,-1.19,0,'YXZ'),new T.Euler(0,-.22,-.46,'YXZ')];
+  // Pinch, release and a separate four-finger fist. Each stone follows
+  // the same deformation as its knuckle, including the wrapped thumb.
+  const turns=[new T.Euler(0,-1.19,0,'YXZ'),new T.Euler(0,-.22,-.46,'YXZ'),
+    new T.Euler(.12,-1.42,-.57,'YXZ')];
   const folded=new T.Vector3();
   function bend(point,phase,rotation){
     const {x,y,z}=point;
@@ -229,14 +232,15 @@ function gauntlet(parent,models){
       const weight=T.MathUtils.smoothstep(-x,.113,.164)*T.MathUtils.smoothstep(y,0,.10);
       folded.copy(point).sub(thumbBase).applyEuler(turns[phase]).add(thumbBase);
       if(!phase){folded.y+=.037;folded.x+=.011;folded.z-=.012}
+      if(phase===2){folded.y+=.017;folded.x+=.03;folded.z-=.026}
       if(rotation)rotation.copy(turns[phase]);
       return point.lerp(folded,weight);
     }
     const distance=y-.18;
     if(distance<=0)return point;
-    const index=1-T.MathUtils.smoothstep(x,-.08,-.053);
+    const index=phase===2?0:1-T.MathUtils.smoothstep(x,-.08,-.053);
     const middle=1-T.MathUtils.smoothstep(x,.021,.043);
-    const curve=T.MathUtils.lerp(11.8,phase?13.7:9.25,middle);
+    const curve=phase===2?T.MathUtils.lerp(14.6,12.4,middle):T.MathUtils.lerp(11.8,phase?13.7:9.25,middle);
     const angle=distance*curve;
     const radius=1/curve+z+.025+.054*middle*(distance/.28)**2;
     point.y=T.MathUtils.lerp(.18+Math.sin(angle)*radius,y,index);
@@ -248,7 +252,7 @@ function gauntlet(parent,models){
   const point=new T.Vector3();
   geometry.morphAttributes.position=[];
   geometry.morphAttributes.normal=[];
-  for(const phase of [0,1]){
+  for(const phase of [0,1,2]){
     const positions=rest.clone();
     for(let index=0;index<rest.count;index++){
       bend(point.fromBufferAttribute(rest,index),phase);
@@ -279,11 +283,17 @@ function gauntlet(parent,models){
     stones.push({socket,start,poses});
   }
   const neutral=new T.Quaternion();
-  return (amount,time,release=0)=>{
-    const hold=amount*(1-release),flick=amount*release;
+  return (amount,time,release=0,fist=false)=>{
+    const hold=fist?0:amount*(1-release),flick=fist?0:amount*release;
     body.morphTargetInfluences[0]=hold;
     body.morphTargetInfluences[1]=flick;
-    for(const {socket,start,poses:[before,after]} of stones){
+    body.morphTargetInfluences[2]=fist?amount:0;
+    for(const {socket,start,poses:[before,after,closed]} of stones){
+      if(fist){
+        socket.position.lerpVectors(start,closed.position,amount);
+        socket.quaternion.slerpQuaternions(neutral,closed.rotation,amount);
+        continue;
+      }
       socket.position.copy(start).multiplyScalar(1-amount)
         .addScaledVector(before.position,hold).addScaledVector(after.position,flick);
       socket.quaternion.slerpQuaternions(before.rotation,after.rotation,release);
@@ -300,7 +310,7 @@ export function tool(level=1,models){
   model.name='Tool_'+level;
   model.userData.replacesHand=level===5||level===6;
   const animate=builders[level]?.(model,models);
-  model.userData.swing=(amount,time=0,release=0)=>animate?.(T.MathUtils.clamp(amount,0,1),time,release);
+  model.userData.swing=(amount,time=0,release=0,fist=false)=>animate?.(T.MathUtils.clamp(amount,0,1),time,release,fist);
   model.userData.swing(0);
   return model;
 }

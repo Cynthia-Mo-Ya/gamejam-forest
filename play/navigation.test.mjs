@@ -41,9 +41,9 @@ test('首趟只引导当前动作，亮柱以后让路给视野，交货后停�
   step(.05,{locate:true});
   assert.ok(!objective(s,false));
   Object.assign(s,{beacon:null,carrying:{},boardAction:'上板',target:{stage:3}});
-  assert.match(objective(s,false)[2],/V/);
+  assert.match(objective(s,false)[2],/F/);
   Object.assign(s,{tradeAction:'交货',target:{stage:4}});
-  assert.match(objective(s,false)[2],/B/);
+  assert.match(objective(s,false)[2],/E/);
   s.trips=1;
   assert.ok(!objective(s,false));
 });

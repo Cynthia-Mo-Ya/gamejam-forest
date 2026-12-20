@@ -60,51 +60,6 @@ def _bear(m, x, y, z, heavy, colors, kind, variant):
           (x + .19 * scale, y + .997 * scale, head_z - .42 * scale), .035 * scale, '#362A27', n=6)
 
 
-def _beaver(m, x, y, z):
-    """面朝南方的河狸。方形尾和门牙让它可从远处辨认。"""
-    fur, belly = '#714832', '#CE9D69'
-    m.ball((x, y, z + .75), (.54, .75, .66), fur, n=8, rings=5)
-    m.ball((x, y - .39, z + 1.18), (.5, .48, .47), fur, n=8, rings=5)
-    for sx in (-1, 1):
-        m.ball((x + sx * .32, y - .43, z + 1.53), (.18, .18, .18), fur, n=7, rings=4)
-        m.ball((x + sx * .18, y - .82, z + 1.28), (.08, .045, .085), '#1C2927', n=7, rings=4)
-        m.ball((x + sx * .49, y - .04, z + .61), (.14, .2, .31), fur, n=7, rings=4)
-    m.ball((x, y - .86, z + 1.1), (.18, .1, .13), '#302522', n=8, rings=5)
-    m.box((x - .16, y - .84, z + .93), (.14, .07, .2), '#FFF6D7')
-    m.box((x + .16, y - .84, z + .93), (.14, .07, .2), '#FFF6D7')
-    for side in (-1,1):
-        m.ball((x+side*.28,y-.24,z+.16),(.19,.26,.17), '#422917',n=7,rings=4)
-    # 尾巴贴地伸向身后，采用扁方体而不是熊的圆尾，轮廓差别明确。
-    m.box((x, y + .82, z + .27), (.58, 1.1, .14), '#573927', rot=0)
-    for off in (-.28, 0, .28):
-        m.rod((x + off, y + .36, z + .37), (x + off, y + 1.24, z + .37), .025, '#A87550', n=5)
-    # 小工具腰包，表达“帮忙砍树”的功能，但不引用既有角色。
-    m.box((x, y + .31, z + .92), (.67, .2, .28), '#D78435', rot=0)
-    m.rod((x - .18, y - .18, z + .73), (x - .57, y - .37, z + .39), .06, '#7B9A4E', n=6)
-
-
-def _dog(m, x, y, z):
-    """面朝南方的牧羊犬。竖耳、双色被毛、卷尾方便与河狸区分。"""
-    fur, dark, cream = '#D9C28D', '#344D43', '#FFF0C6'
-    m.ball((x, y, z + .73), (.48, .75, .59), fur, n=8, rings=5)
-    m.ball((x, y - .52, z + 1.16), (.42, .48, .45), fur, n=8, rings=5)
-    m.ball((x, y - .88, z + 1.03), (.31, .31, .25), cream, n=8, rings=5)
-    for sx in (-1, 1):
-        m.face([(x + sx * .26, y - .61, z + 1.44), (x + sx * .53, y - .44, z + 1.9),
-                (x + sx * .08, y - .55, z + 1.7)], dark)
-        m.ball((x + sx * .19, y - .88, z + 1.28), (.075, .045, .08), '#1A2927', n=7, rings=4)
-        # 前后腿采用深色袜子，移动时的腿部节奏清楚。
-        for yy in (-.31, .42):
-            m.ball((x + sx * .31, y + yy, z + .35), (.16, .18, .43), dark, n=7, rings=4)
-            m.ball((x + sx * .31, y + yy - .06, z + .08), (.19, .24, .12), cream, n=7, rings=4)
-    m.ball((x, y - 1.12, z + 1.03), (.13, .09, .11), '#1D2726', n=8, rings=5)
-    m.box((x, y - .18, z + 1.13), (.82, .15, .16), '#D94D35', rot=0)
-    m.cyl((x, y - .27, z + 1.02), .09, .05, '#F2CA57', n=7)
-    # 卷尾竖起，巡逻时作为很醒目的方向提示。
-    m.rod((x, y + .61, z + .9), (x, y + .92, z + 1.38), .11, dark, n=7)
-    m.rod((x, y + .92, z + 1.38), (x + .23, y + .8, z + 1.57), .1, dark, n=7)
-
-
 # 毛皮、口鼻和腹部、服装、金属件、体宽、身高、朝向。
 BEARS = {
     "Ranger1": ("#A45A38","#F4C77E","#267553","#F9CA56",.98,1.02,14),
@@ -136,21 +91,3 @@ def build_bears(m, data):
         m.flush()
         m.groups[name].scale=(width, width, height)
         m.groups[name].rotation_euler.z=yaw*0.01745329252
-
-def build(m, data):
-    """Legacy full wildlife build; authoring map now calls build_bears only."""
-    build_bears(m,data)
-    x, y = 153, 62.8
-    m.group('Animal_Beaver',(x,y,m.ground(x,y)))
-    _beaver(m, x, y, m.ground(x, y))
-
-    x, y = 161, 62.8
-    m.group('Animal_Dog',(x,y,m.ground(x,y)))
-    _dog(m, x, y, m.ground(x, y))
-
-def build_pets(m):
-    """The shop's two static animal mascots; no wildlife encounters."""
-    x,y=153,62.8
-    m.group('Animal_Beaver',(x,y,m.ground(x,y)));_beaver(m,x,y,m.ground(x,y))
-    x,y=161,62.8
-    m.group('Animal_Dog',(x,y,m.ground(x,y)));_dog(m,x,y,m.ground(x,y))

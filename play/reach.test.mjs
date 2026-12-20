@@ -60,9 +60,14 @@ test("真实 sim 从出生网格可达并可砍倒全部 513 棵树", () => {
       if (!reachable.has(id) && navigation.canWalk(...next)&&navigation.canWalk(x+dx/2,y+dy/2)) { reachable.add(id); queue.push(next); }
     }
   }
-  for(const p of layout.encounters){
-    assert.ok(reachable.has(key(p.x,p.y)),"奇遇被障碍隔开 "+JSON.stringify(p));
-  }
+  // Measure the forest from the cabin instead of using pickup locations as anchors.
+  const inside=(x,y,polygon)=>polygon.reduce((inArea,[u,v],i)=>{
+    const [a,b]=polygon[(i+1)%polygon.length];
+    return ((b>y)!==(v>y)&&x<(a-u)*(y-v)/(b-v)+u)?!inArea:inArea;
+  },false);
+  const polys=[layout.forest_polygon,layout.forest.south_polygon,...layout.forest.foothills];
+  const forestCells=queue.filter(([x,y])=>polys.some(p=>inside(x,y,p))).length;
+  assert.ok(forestCells>22000,`出生点可达林地过少 ${forestCells}`);
   const failures = [];
   for (let index = 0; index < layout.trees.length; index++) {
     const tree = layout.trees[index]; let stance = null;

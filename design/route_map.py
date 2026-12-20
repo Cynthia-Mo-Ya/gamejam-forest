@@ -2,7 +2,6 @@
 import html
 import json
 import sys
-from math import hypot
 from pathlib import Path
 
 import contourpy
@@ -96,17 +95,6 @@ def poly(points, fill, stroke, width=2, extra=''):
     add(f'<polygon points="{coords}" fill="{fill}" stroke="{stroke}" stroke-width="{width}" {extra}/>')
 
 
-def route_point(path, fraction):
-    lengths = [hypot(b[0]-a[0], b[1]-a[1]) for a, b in zip(path, path[1:])]
-    remaining = sum(lengths) * fraction
-    for a, b, length in zip(path, path[1:], lengths):
-        if remaining <= length:
-            q = remaining / length if length else 0
-            return a[0] + (b[0]-a[0])*q, a[1] + (b[1]-a[1])*q
-        remaining -= length
-    return tuple(path[-1])
-
-
 def main():
     add(f'<svg xmlns="http://www.w3.org/2000/svg" width="{CANVAS_W}" height="{CANVAS_H}" viewBox="0 0 {CANVAS_W} {CANVAS_H}" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">')
     add('<title>响木谷 · 关卡结构图</title>')
@@ -114,8 +102,8 @@ def main():
     add(f'<defs><clipPath id="mapclip"><rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" rx="16"/></clipPath><g id="fir"><path d="M0 -8 -6 5H6Z" stroke-width="1.5" stroke="#497766" fill="#7ca586"/><path d="M0 5V8" stroke="#497766" stroke-width="2"/></g></defs>')
     screen_text(80, 74, '响木谷', 56, INK, 'start', 900)
     screen_text(294, 75, '关卡结构图', 34, INK, 'start')
-    screen_text(80, 122, '全林地树木可采伐；任选一座车桥过河，盘山交货后沿街补给，缆车带人车回木屋。', 22, INK, 'start', 500)
-    for x, color, label, dash in [(1035, TEAL, '林区车道', ''), (1250, '#7b6547', '三座车桥', ''), (1460, RED, '盘山追逐', ''), (1670, BLUE, '沿街补给', ''), (1870, '#9d5d35', '双缆返程', 'stroke-dasharray="7 7"')]:
+    screen_text(80, 122, '全林地都能伐木。任选一座桥过河，沿盘山路交货、逛店，再搭缆车回木屋。', 22, INK, 'start', 500)
+    for x, color, label, dash in [(1035, TEAL, '林区车道', ''), (1250, '#7b6547', '三座车桥', ''), (1460, RED, '盘山追逐', ''), (1670, BLUE, '沿山商街', ''), (1870, '#9d5d35', '双缆返程', 'stroke-dasharray="7 7"')]:
         add(f'<path d="M{x} 94h58" stroke="{color}" stroke-width="10" stroke-linecap="round" {dash}/>')
         screen_text(x+76,100,label,22,INK,'start',600)
     add(f'<path d="M{CANVAS_W-74} 52l-15 42 15-10 15 10Z" fill="{INK}"/>')
@@ -175,8 +163,6 @@ def main():
     for index,key in enumerate('LVYIZ',1):
         a=(NODES[str(index)]['x'],NODES[str(index)]['y']);b=(NODES[key]['x'],NODES[key]['y'])
         line([a,b],BLUE,3,'stroke-dasharray="4 6"');dot(b,6,BLUE);dot(a,18,BLUE);text(a,str(index),20,PAPER,halo=False)
-    for fraction in (.19,.48,.78):
-        q=route_point(EDGES['FT']['path'],fraction);dot(q,14,PAPER,RED,3);text(q,'★',18,RED,halo=False)
     add('</g>')
     add(f'<rect x="{OX}" y="{OY}" width="{W*SCALE}" height="{H*SCALE}" rx="16" fill="none" stroke="#95ad84" stroke-width="3"/>')
     text((20,108),'家 · 出生点',20);text((49,62),'全林地 · 可采伐',22);text((90,39),'云杉林 · 可采伐',22);text((73,15),'双熊洞',20)
@@ -191,15 +177,15 @@ def main():
     yard=(NODES['T']['x'],NODES['T']['y']);dot(yard,15,PAPER,RED,3);text(yard,'木',16,RED,halo=False)
     text((264,94),'收木场 · 交货',20,RED);text((252,125),'短盘山追逐',20,RED);text((297,25),'北回头弯',18,BLUE);text((318,123),'沿山商街',20,BLUE)
     text((331,50),'工具铺',18,BLUE);text((331,113),'车行',18,BLUE);text((347,157),'宠物店',18,BLUE)
-    text((371,112),'牛仔裤店',18,BLUE,'end');text((371,44),'抽奖铺',18,BLUE,'end')
+    text((371,112),'牛仔裤店',18,BLUE,'end');text((371,44),'响木赌场',18,BLUE,'end')
     if 'O' in NODES:
         text((NODES['O']['x']-3,NODES['O']['y']-7),'双缆站 · 人车返程',18,'#9d5d35')
     add('<rect x="80" y="1082" width="970" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')
-    screen_text(110,1121,'★　全图物资箱',24,RED,'start')
-    screen_text(110,1158,'林地、河岸、山路与店铺周边会出现物资箱；可获得绑带、静音手套和轻羽靴。',19,INK,'start',500)
+    screen_text(110,1121,f"林地共 {len(DATA['trees'])} 棵树，砍倒后各自再生",24,TEAL,'start',800)
+    screen_text(110,1158,'白桦 20～30 分钟　/　橡树 30～40 分钟　/　云杉 40～50 分钟　/　红枫 50～70 分钟',19,INK,'start',600)
     add('<rect x="1080" y="1082" width="1048" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>')
     screen_text(1110,1121,'地图读法',24,INK,'start',800)
-    screen_text(1110,1158,'石板桥：护货　/　木桥：直达但颠簸　/　钢桥：摇铃引熊　/　双缆：次日回木屋',19,INK,'start',600)
+    screen_text(1110,1158,'石板桥：护货　/　木桥：直达但颠簸　/　钢桥：摇铃引熊　/　双缆：乘车回木屋',19,INK,'start',600)
     screen_text(80,1222,f'{W} × {H} 米　/　北向朝上　/　地标和路网按实际坐标绘制',22,INK,'start',500)
     add(f'<path d="M1800 1201v15h250v-15M1925 1205v11" fill="none" stroke="{INK}" stroke-width="3"/>')
     for x,label in [(1800,'0'),(1925,'25'),(2050,'50 米')]: screen_text(x,1240,label,17)

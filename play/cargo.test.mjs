@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {logPhysics} from './log-physics.js';
+import {woodMass} from './cargo.js';
+import {truckBase} from './tailgate.js';
+import {crossings} from './travel.js';
+import {preload,preloadLayer} from './test-cargo.mjs';
+import {collisionMap} from './collision.js';
+
+const layout={width:378,height:176};
+function fixture(ride=5){
+  const truck={x:39,y:84,yaw:0,speed:0,ride,tailgate:0};
+  const s={air:0,x:39,y:84,yaw:0,driving:true,truck,cargo:[],drops:[],bears:[]};
+  const physics=logPhysics(layout,s,()=>[],()=>{});
+  const sim={state:s,physics};
+  const tick=seconds=>{for(let i=0;i<60*seconds;i++)physics.tick(1/60,{})};
+  return {s,truck,physics,tick,add:o=>preload(sim,layout,o),layer:o=>preloadLayer(sim,layout,o)};
+}
+
+test('过三座桥两端时轮胎高度连续，中央桥保留纵向板纹',()=>{
+  const map=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
+  for(const p of Object.values(crossings(map)))for(const sign of [-1,1]){
+    const x=p.x+sign*p.halfLength,y=p.y;
+    assert.ok(Math.abs(truckBase(map,{x:x-.01,y})-truckBase(map,{x:x+.01,y}))<.001);
+  }
+  const middle=crossings(map).M;
+  assert.ok(truckBase(map,middle)>truckBase(map,{x:middle.x+1.65,y:middle.y})+.1);
+});
+
+test('电动车两侧实体托架，粗木加重，偏载随重新摆放而变',()=>{
+  const {truck,physics:p,add}=fixture(3);
+  assert.equal(woodMass(.25),21);
+  assert.ok(Math.abs(woodMass(.30)/woodMass(.25)-1.44)<1e-6);
+  const right=add({x:-.45,z:.56,radius:.275});
+  assert.ok(!('integrity' in right));
+  assert.equal(p.cargoLoad(),woodMass(.275));assert.ok(truck.bias>.3);
+  const left=add({x:-.45,z:-.56,radius:.275});
+  assert.equal(p.cargoLoad(),2*woodMass(.275));
+  assert.ok(Math.abs(truck.bias)<.15);
+  assert.ok(p.pick(right));p.cargoLoad();
+  assert.ok(truck.bias<-.3);assert.deepEqual(p.saleCargo(),[left]);
+});
+
+test('20、60、120 帧匀速行驶时原木不随物理步前后跳动，急停仍会惯性前滑',()=>{
+  for(const fps of [20,60,120]){
+    const {truck,physics,add}=fixture();
+    const log=add({});
+    let previous=log.x-truck.x;
+    for(let i=1;i<=4*fps;i++){
+      truck.x+=Math.min(8,4*i/fps)/fps;
+      physics.tick(1/fps);
+      const offset=log.x-truck.x;
+      if(i>2.5*fps)assert.ok(Math.abs(offset-previous)<.002,`${fps} fps, ${offset-previous} m`);
+      previous=offset;
+    }
+    assert.deepEqual(physics.saleCargo(),[log]);
+    const x=log.x;
+    physics.tick(.05);
+    assert.ok(log.x>x+.01);
+  }
+});
+
+test('三轮和小卡间接承托上层，半挂可以平放三排共十二根',()=>{
+  for(const ride of [4,5,6]){
+    const {s,physics:p,layer,truck}=fixture(ride);
+    const poses=[];
+    const xs=ride===6?[-.15,-3.21,-6.29]:[ride===4?-1.5:-.62];
+    const zs=ride===6?[-.845,-.277,.277,.845]:ride===4?[-.29,.29]:[-.54,0,.54];
+    for(const x of xs)for(const z of zs)poses.push({x,z,radius:.262});
+    layer(poses.reverse());
+    if(ride!==6)layer((ride===4?[0]:[-.27,.27]).map(z=>({x:xs[0],z,height:.61,radius:.262})));
+    const count=({4:3,5:5,6:12})[ride];
+    assert.equal(s.cargo.length,count);
+    assert.equal(p.saleCargo().length,count);
+    p.cargoLoad();
+    if(ride!==6)assert.ok(truck.topHeavy>0);
+  }
+});
+
+test('只有车身或木段链条承托且落稳后才可结算，飞过、落地和已收货物均排除',()=>{
+  const {s,physics:p,add,tick}=fixture(5);
+  const ground=add({z:1.76});
+  assert.ok(s.drops.includes(ground));
+  const falling=add({height:2,settle:.05});
+  assert.equal(p.saleCargo().length,0);
+  tick(2);
+  assert.deepEqual(p.saleCargo(),[falling]);
+  s.cargo=[];tick(.15);
+  assert.equal(p.saleCargo().length,0);assert.ok(!p.pick(falling));
+  assert.ok(s.drops.includes(ground));
+});
+
+test('实际拍击要够到木头，够不到不耗护架，命中只施力，小浣熊的绑带靠弹力留货',()=>{
+  for(const guard of ['none','pet','braced']){
+    const {s,truck,physics:p,add,tick}=fixture(3);
+    const log=add({x:-.45,z:.56,radius:.262});
+    if(guard==='pet')s.pet='Raccoon';
+    if(guard==='braced')s.braced=true;
+    tick(.3);
+    assert.ok(!p.strikeCargo({x:30,y:84},'cargo'));
+    if(guard==='braced')assert.ok(s.braced);
+    const x=log.x;
+    assert.ok(p.strikeCargo({x:36.45,y:84.55},'cargo'));
+    assert.equal(s.cargo[0],log);assert.equal(log.x,x);
+    assert.equal(p.saleCargo().length,0);
+    tick(2.5);
+    if(guard==='none'){
+      assert.ok(s.drops.includes(log)&&!s.cargo.length);
+    }else{
+      assert.deepEqual(p.saleCargo(),[log]);
+      if(guard==='braced')assert.ok(!s.braced);
+      else assert.ok(truck.strap.length>=3);
+    }
+  }
+});
+
+test('熊拖出的路障拦车、留半幅绕行，人可以跳过',()=>{
+  const {s,truck}=fixture(6);
+  Object.assign(truck,{x:50,y:55});
+  s.bearBarriers=[{x:58,y:54,length:4.5,radius:.29,yaw:Math.PI/2}];
+  const field=collisionMap({},[],s);
+  assert.equal(field.canDrive(56,55,0),false);
+  assert.equal(field.canDrive(56,59,0),true);
+  s.driving=false;
+  assert.equal(field.canStand(58,55),false);
+  s.air=.85;
+  assert.equal(field.canStand(58,55),true);
+});

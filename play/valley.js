@@ -40,7 +40,7 @@ function roots(layout){
 function field(layout,ground){
   const stops=layout.cable?cableStops(layout):[];
   const rootDist=roots(layout),lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
-  // Keep the forecourt clear under both trucks, beyond the shop walls.
+  // Keep the approach clear between the street and the open showroom.
   const garage=layout.nodes.V;
   const forecourt=(x,y)=>garage&&x>=garage.x-5&&x<garage.x+9&&Math.abs(y-garage.y)<14;
   const shade=new T.Color('#46673a'),sun=new T.Color('#a7c957'),straw=new T.Color('#e6bd62');
@@ -328,9 +328,8 @@ function meadow(scene,sample,mobile,{width,height}){
   };
 }
 
-export function sunlitValley(scene,layout,names,ground,renderer){
+export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering()){
   const mobile=typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches;
-  const grain=weathering();
   const sky=summerSky(scene);
   const water=names.River_Water?riverbed(scene,layout,grain,mobile):null;
   const current=river(scene,layout,names.River_Water,water);

@@ -7,7 +7,7 @@ import {shoulderSide} from './carry.js';
 import {tricks,trickPicker} from './skate-tricks.js';
 
 const layout=await loadValleyLayout();
-const wood=()=>({integrity:100,basePrice:10,kind:'birch'});
+const wood=()=>({basePrice:10,kind:'birch'});
 
 test('一轮内每招只出一次，换轮、扛起和放下木头也不会连出同一招',()=>{
   for(const random of [()=>0,()=>.999999,Math.random]){
@@ -70,7 +70,7 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
     assert.fail('无法抵达 '+[x,y]+'，停在 '+[s.x,s.y]);
   }
   assert.equal(s.ride,board.id);
-  assert.equal(s.capacity,1);
+  assert.ok(!('capacity' in s));
   assert.ok(!s.skating&&s.thirdPerson&&!s.driving&&s.target.stage===1);
   const parked={...s.skateboard};
   for(const p of [[27,95],[35.3,87],[35.3,79],[32.11,78.2]])approach(...p);
@@ -208,7 +208,7 @@ test('扛木时每次起跳只出一招，半空再按不会重启，落地前�
     assert.ok(peak>1.7&&peak<1.73&&phase>.90);
     assert.ok(!s.flip&&!s.air&&s.skating&&s.thirdPerson);
     step(dt,{camera:true});assert.ok(!s.thirdPerson&&s.skating);
-    step(dt,{drop:true});assert.ok(s.skating&&s.drops.includes(log)&&!s.skateSpeed);
+    step(dt,{wood:true});assert.ok(s.skating&&s.drops.includes(log)&&!s.skateSpeed);
     assert.deepEqual(events.filter(e=>e==='pop'||e==='land'),['pop','land']);
   }
 });

@@ -56,7 +56,7 @@ python3 -X utf8 tools/package.py
 | chainsaw | 0.448 | 单次 |
 | servo | 0.450 | 单次 |
 | charge | 0.450 | 单次 |
-| snap | 0.180 | 有限手套的中指弹向手心时播放一次，同步触发倒树声 |
+| snap | 0.180 | 无限手套的中指弹向手心时播放一次，同步触发倒树声 |
 | bearRoar_ranger | 1.130 | 单次 |
 | bearWarn_ranger | 0.760 | 单次 |
 | bearHit_ranger | 0.430 | 单次 |

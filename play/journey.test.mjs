@@ -81,11 +81,11 @@ test("从木屋砍白桦，经南钢桥和盘山公路送到山腰收木场", ()
   assert.ok(s.onBed&&s.carrying===log&&s.cargo.length===0);
   press(sim,"wood");wait(23);
   assert.equal(s.cargo[0],log,"木料应落到车斗底板上");
-  press(sim,"board"); assert.equal(sim.state.driving, true, "按 V 应上车");
+  press(sim,"board"); assert.equal(sim.state.driving, true, "按 F 应上车");
   // 严格沿南路、南钢桥和车场口；中木桥也已是可选捷径。
   for (const point of [[50,100], ...["WJ","JS","SF","FT"].flatMap(k=>layout.edges[k].path)]) drive(sim, ...point, "南路送货");
   assert.equal(sim.state.cargo.length, 1, `运输途中掉货 ${JSON.stringify(sim.state.drops)}`);
-  // 停到收木场后交整车货。先将车速磨到可下车，再用 B 结算。
+  // 停到收木场后交整车货。先将车速磨到可下车，再用 E 结算。
   for (let i = 0; i < 50; i++) sim.step(.1, { forward: 0 });
   press(sim,"trade");
   assert.equal(sim.state.cargo.length, 0, "收木场应清空车货");
@@ -103,19 +103,27 @@ test("回旋同时击退近身的两只熊，基础弹开只影响一只",()=>{
   }
 });
 
-test("六栋建筑从正门步行进出，墙体阻挡，进门自动识别对应商店",()=>{
+test("六栋建筑从正门步行进出，墙体和车行立柱阻挡，进门自动识别对应商店",()=>{
   for(const [id,dx,dy] of [['H',-1,0],['L',1,0],['Y',0,1],['I',1,0],['V',1,0],['Z',1,0]]){
     const {x,y}=layout.nodes[id],sim=createSim({...layout,loanTruck:true}),s=sim.state;
     const place=offset=>Object.assign(s,{x:x-2*dx+offset*dy,y:y-2*dy-offset*dx,yaw:Math.atan2(dy,dx)});
     const advance=(count,forward=1)=>{while(count--)sim.step(.1,{forward})};
     const distance=()=>(s.x-x)*dx+(s.y-y)*dy;
     place(0);advance(20);
-    assert.ok(distance()>5,id+' 进门');
+    assert.ok(distance()>7,id+' 进门');
     if(id!=="H")assert.equal(s.shop,id);
+    if(id==="Z")assert.ok(s.roulette.near);
     advance(20,-1);
     assert.ok(distance()<-1,id+' 出门');
-    place(2.5);advance(14);
-    assert.ok(distance()<0,id+' 墙体不透人');
+    if(id==='V'){
+      place(2.5);advance(11);
+      assert.ok(distance()>3,'车行临街面敞开');
+      place(12.55);advance(14);
+      assert.ok(distance()<0,'车行立柱不透人');
+    }else{
+      place(2.5);advance(14);
+      assert.ok(distance()<0,id+' 墙体不透人');
+    }
     place(0);Object.assign(s.truck,{x:s.x,y:s.y,yaw:s.yaw});
     s.driving=s.engineAlert=true;advance(14);
     assert.ok(distance()<0,id+' 车辆禁入');
@@ -126,7 +134,7 @@ test("实际河流沿不同河段双向涉水，携带木材不丢失",()=>{
   // Leave clearance around the river boulders at y=60 and y=83.4.
   for(const [x,y] of [[198,30],[191,62],[185,82]]){
     const sim=createSim(layout),s=sim.state;
-    const log={kind:'maple',integrity:100,basePrice:18};
+    const log={kind:'maple',basePrice:36};
     Object.assign(s,{x:x-8,y,yaw:0,carrying:log});
     for(const direction of [1,-1]){
       let wet=false;

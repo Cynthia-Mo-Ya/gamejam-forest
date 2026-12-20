@@ -123,12 +123,12 @@ test('第一人称双手跟随角色颜色，剪刀握点随铰链运动，换�
   draw({axe:1},0,0,0,false);assert.equal(root.visible,false);
 });
 
-test('有限手套先捏指再弹开，铠甲与宝石使用哑光材质',()=>{
+test('无限手套先捏指再弹开，铠甲与宝石使用哑光材质',()=>{
   const camera=new T.PerspectiveCamera(),draw=createHandPoses(camera,new T.Color(),toolModels);
   const pose=elapsed=>draw({axe:glove.level,snapTime:glove.duration-elapsed},0,0,elapsed,true);
   pose(.17);
   const armor=camera.getObjectByName('Gauntlet'),model=armor.getObjectByName('Forestry6');
-  assert.deepEqual(model.morphTargetInfluences,[1,0]);
+  assert.deepEqual(model.morphTargetInfluences,[1,0,0]);
   assert.ok(model.material.roughness>=.7&&model.material.map);
   assert.equal(armor.children.filter(part=>part.name==='Socket').length,6);
   armor.traverse(part=>{
@@ -136,9 +136,9 @@ test('有限手套先捏指再弹开，铠甲与宝石使用哑光材质',()=>{
   });
   assert.ok(snapPose(glove.duration-glove.contact).release>.5);
   pose(.30);
-  assert.deepEqual(model.morphTargetInfluences,[0,1]);
+  assert.deepEqual(model.morphTargetInfluences,[0,1,0]);
   pose(glove.duration);
-  assert.deepEqual(model.morphTargetInfluences,[0,0]);
+  assert.deepEqual(model.morphTargetInfluences,[0,0,0]);
 });
 
 test('机械腕刀伸出，独立手甲收拢并复位，两把动力锯的双手握住把手且链条随动作走动',()=>{
@@ -163,7 +163,7 @@ test('机械腕刀伸出，独立手甲收拢并复位，两把动力锯的双�
       if(axe===5)return [item.getObjectByName('WristBlade').position.y];
       if(axe===6){
         assert.equal(model.getVertexPosition(base,new T.Vector3()).y,positions.getY(base));
-        return [model.morphTargetInfluences[0],model.getVertexPosition(tip,new T.Vector3()).z];
+        return [model.morphTargetInfluences[2],model.getVertexPosition(tip,new T.Vector3()).z];
       }
       const links=item.getObjectByName('Chain').children[0];
       assert.ok(links.isInstancedMesh);
@@ -250,6 +250,19 @@ test("四种护林熊共享网格，独立绑骨，和剪刀能逐帧播放动�
       model.userData.animate(.14,state);
       model.updateMatrixWorld(true);
       assert.ok(mesh.getVertexPosition(0,new T.Vector3()).toArray().every(Number.isFinite));
+    }
+    const tool={ranger:'club',brush:'branch',heavy:'hook',river:'rake'}[bear.kind];
+    const drag=tool==='rake';
+    for(const t of [.35,.7,.95]){
+      model.userData.animate(.25,{tool,toolAction:drag?'drag':'sweep',toolProgress:t,windup:1-t,windupTotal:1,drag:drag?{side:1}:null});
+      model.updateMatrixWorld();
+      const grip=model.getObjectByName('FrontPaw_'+(drag?'L':'R')).localToWorld(new T.Vector3(-.226,.191,0));
+      const prop=model.getObjectByName('FieldTool_'+tool);
+      assert.ok(prop.visible&&prop.getWorldPosition(new T.Vector3()).distanceTo(grip)<.0001);
+      if(drag){
+        const tip=prop.localToWorld(new T.Vector3(0,1.52,.495));
+        assert.ok(Math.abs(Math.hypot(tip.x-1.1,tip.y-.29)-.29)<.075&&tip.z>1&&tip.z<3);
+      }
     }
     model.updateMatrixWorld();
     model.traverse(o => assert.ok(o.matrixWorld.elements.every(Number.isFinite)));

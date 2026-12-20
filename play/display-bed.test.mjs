@@ -94,7 +94,9 @@ for(const [id,name] of [[3,'电动车'],[4,'三轮车'],[5,'小卡车'],[6,'半�
 }
 
 test('半挂和小卡车按各自铰链方向把半截伸出的木头顶回车斗',()=>{
-  for(const id of [5,6])for(const fps of [20,60]){
+  // At a 55 ms step the toe reaches the semi's gate just before the centre
+  // of the feet. Exercise that landing as well as the 20 and 60 FPS cases.
+  for(const id of [5,6])for(const fps of [1000/55,20,60]){
     const {s,gate,deck,along,move,jump,leave,log,stand}=fixture(id,true,fps);
     jump(gate.x-.04);
     move(1/fps,{wood:true});move(1.5);

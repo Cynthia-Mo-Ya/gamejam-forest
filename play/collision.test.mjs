@@ -60,27 +60,46 @@ test('硬物挡路，留下的低树桩可跳过，门洞保持开放',()=>{
   }
 });
 
-test('四台室内展车有碰撞，西门与三米主过道保持畅通',()=>{
-  const {s,field}=setup();
+test('展车在车行棚内的平地上有碰撞，入口和双向盘山路保持畅通',()=>{
+  const {s,field}=setup({loanTruck:true});
   const displays=showroom(layout),door=layout.nodes.V,road=layout.nodes['2'];
   const buildings={...layout.buildings_minxy_maxxy};
   delete buildings.garage;
   const empty=collisionMap({...layout,buildings_minxy_maxxy:buildings},s.trees,s);
   assert.equal(displays.length,4);
   const [x0,y0,x1,y1]=layout.buildings_minxy_maxxy.garage;
+  assert.ok(field.canStand(door.x-2.25,door.y-2.08),'原滑板展台位置可以通行');
+  const edge=road.x+layout.edges['23'].width/2;
   for(const {id,x,y,yaw,offset,length,width} of displays){
     const c=Math.cos(yaw),v=Math.sin(yaw),cx=x+offset*c,cy=y+offset*v;
     assert.equal(field.canStand(cx,cy),false,'展车 '+id);
     assert.ok(empty.canStand(cx,cy),'无车行时不生成展车 '+id);
     for(const a of [-length/2,length/2])for(const b of [-width/2,width/2]){
       const px=cx+a*c-b*v,py=cy+a*v+b*c;
-      assert.ok(px>x0+.8&&px<x1-.2&&py>y0+.2&&py<y1-.2,'展车不越室内墙 '+id);
+      assert.ok(px>x0+.8&&px<x1-.2&&py>y0+.2&&py<y1-.2,'展车不越棚边 '+id);
+      assert.ok(px>edge,'展车不占车道 '+id);
+      assert.equal(elevation(px,py),elevation(door.x,door.y),'展车四角同高 '+id);
       assert.ok(empty.canStand(px,py),'展车四角在空地 '+id);
       assert.equal(field.canStand(px,py),false,'展车车尾和前端碰撞 '+id);
     }
   }
   // Door and the first 3 m of the showroom stay clear for entry / turning.
-  for(const y of [door.y-1,door.y,door.y+1])assert.ok(field.canStand(x0+.6,y),'west door '+y);
+  for(const y of [door.y-1,door.y,door.y+1])for(let dx=0;dx<=3;dx+=.25){
+    assert.ok(field.canStand(x0+dx,y),'车行西侧入口 '+[dx,y]);
+  }
+  Object.assign(s,{x:road.x,y:road.y});
+  field.walk(s,door.x-road.x+2,0);
+  assert.ok(s.x>door.x+1.99);
+  s.truck.ride=6;
+  // The R18 bend begins at y=119. Include the entire trailer in the
+  // straight section when starting northbound in the outer lane.
+  const mid=road.y-8;
+  for(const x of [road.x-4.5,road.x,road.x+4.5]){
+    for(const sign of [-1,1]){
+      Object.assign(s.truck,{x,y:mid-sign*18,yaw:sign*Math.PI/2,bend:0});
+      assert.ok(field.drive(36,0),'长车双向通过 '+[x,sign]);
+    }
+  }
 });
 
 test('熊洞可以从南侧进入，后壁挡住玩家，原路能退出',()=>{
@@ -190,7 +209,7 @@ function crossLowBarrier(field,s,{x,y,nx,ny,air=1.85,span=2.7,label}){
   assert.ok(field.canStand(s.x,s.y),label+' landing recovers to clear ground');
 }
 
-test('真实木屋栅栏、盘山护栏与两座桥栏可以跳越，车辆仍被护栏拦住',()=>{
+test('真实木屋栅栏、盘山护栏与三座桥栏可以跳越，车辆仍被护栏拦住',()=>{
   const {s,field}=setup({loanTruck:true});
   // Wood fence, map coordinate (20,81). This midpoint is deliberately away
   // from the actual 1.57m fence posts.

@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {broadCrown} from './broadleaf.js';
 import {treeMaterials} from './needles.js';
+import {seeded,trunkFrame} from './trunk-frame.js';
 
 const specs = {
   pine:  {height:9.65, radius:.36, bark:'#985730', leaves:['#477f3e','#5e923c','#729d39','#428347']},
@@ -10,10 +11,6 @@ const specs = {
 };
 const {cos,sin,PI} = Math;
 const up = new T.Vector3(0,1,0);
-function seeded(value) {
-  let state = (value * 1103515245 + 12345) >>> 0;
-  return () => ((state = (state * 1664525 + 1013904223) >>> 0) / 4294967296);
-}
 function radial(angle,r,y) { return new T.Vector3(r*cos(angle),y,r*sin(angle)); }
 
 class Surface {
@@ -162,10 +159,10 @@ export function plantForest(scene,layout,names,ground) {
   const entries=[];
   const trees=layout.trees.map((tree,index)=>{
     const suffix=String(index).padStart(3,'0');
-    const {kind,scale,x,y,grove}=tree, rand=seeded(index*991+x*17);
+    const {kind,x,y,grove}=tree,{angle,scale,height,random:rand}=trunkFrame(tree,index);
     const origin=new T.Vector3(x-96,ground(x,y),y-64);
-    const rotation=new T.Quaternion().setFromAxisAngle(up,rand()*PI*2);
-    const size=new T.Vector3(scale,scale*(.94+rand()*.17),scale);
+    const rotation=new T.Quaternion().setFromAxisAngle(up,angle);
+    const size=new T.Vector3(scale,height,scale);
     const tint=grove ? new T.Color(1,1,1) : new T.Color(.88+rand()*.27,1,.82+rand()*.31).multiplyScalar(.81+rand()*.41);
     if(!assets.has(kind)) {
       const capacity=layout.trees.filter(t=>t.kind===kind).length;

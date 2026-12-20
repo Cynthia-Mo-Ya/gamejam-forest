@@ -13,7 +13,7 @@
 <canvas id="view" aria-label="响木谷"></canvas>
 <div class="rg-hud is-loading">
   <div class="rg-load"><div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">森林伐木派对</p><h1>响木谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div><button class="rg-enter" type="button" disabled>准备中</button></div>
-  <header class="rg-top"><div class="rg-brand"><b>响木谷</b><span>林场 · 第 <i>1</i> 天</span></div>
+  <header class="rg-top"><div class="rg-brand"><b>响木谷</b></div>
   <button class="rg-sound" type="button" aria-label="音效开关" aria-keyshortcuts="N"><svg aria-hidden="true" viewBox="0 0 24 24">
     <path fill="currentColor" d="M3.4 8.2H7l4.3-3.7a1 1 0 0 1 1.6.76v13.48a1 1 0 0 1-1.6.76L7 15.8H3.4A1.4 1.4 0 0 1 2 14.4V9.6a1.4 1.4 0 0 1 1.4-1.4Z"/>
     <g fill="none" stroke-width="2.2" stroke-linecap="round">
@@ -21,9 +21,9 @@
       <path class="rg-muted" d="m16.5 9.4 5.2 5.2m0-5.2-5.2 5.2"/>
     </g>
   </svg></button>
-  <button class="rg-camera" type="button" aria-label="切换第一和第三人称" aria-pressed="false" aria-keyshortcuts="C"><span>视角</span></button>
+  <button class="rg-camera" type="button" aria-label="切换第一和第三人称" aria-pressed="false" aria-keyshortcuts="V"><span>视角</span></button>
   <button class="rg-paper" type="button" aria-keyshortcuts="M" aria-pressed="false">地图</button>
-  <button type="button" class="rg-help" aria-keyshortcuts="H" aria-label="打开操作手册">玩法</button>
+  <button type="button" class="rg-help" aria-keyshortcuts="H" aria-label="打开暂停菜单和操作指南" aria-haspopup="dialog">菜单</button>
   <button class="rg-locate" type="button" aria-keyshortcuts="T" aria-label="点亮目的地光柱"><span>光柱</span></button>
   <div class="rg-stats"><span class="rg-coin">◎ 0</span><span class="rg-heart">♥♥♥</span></div></header>
   <section class="rg-guide" role="status" aria-live="polite" hidden>
@@ -40,7 +40,7 @@
     <span></span>
   </div>
   <div class="rg-favors"></div>
-  <aside class="rg-offer" hidden><strong></strong><span></span><b></b></aside>
+  <aside class="rg-offer" hidden><strong class="rg-price"></strong><span></span><b></b></aside>
   <div class="rg-noise" hidden>
     <div class="rg-meter" role="meter" aria-label="伐木噪声" aria-valuemin="0" aria-valuemax="100">
       <i></i><u></u><em></em>
@@ -54,6 +54,8 @@
     <div class="rg-stick rg-move"><i></i></div><div class="rg-look" aria-label="转动视角"></div>
     <div class="rg-actions">
       <button class="rg-strike" data-action="strike"><small>出拳</small></button>
+      <button data-action="snap" aria-keyshortcuts="R" hidden><small>响指</small></button>
+      <button data-action="pet" aria-keyshortcuts="P" hidden><small>派工</small></button>
       <button data-action="jump"><small>跳跃</small></button>
       <button data-action="dodge"><small>闪避</small></button>
       <button data-action="attack"><small>弹开</small></button>
@@ -61,20 +63,21 @@
       <button data-action="board" hidden><small>上车</small></button>
       <button data-action="wood" hidden><small>抬起</small></button>
       <button data-action="trade" hidden><small>交易</small></button>
-      <button data-action="drop" class="rg-drop" hidden><small>丢木</small></button>
-      <button data-action="raise" hidden><small>升高</small></button>
-      <button data-action="lower" hidden><small>降低</small></button>
-      <button data-action="reset"><small>回家</small></button>
     </div>
   </div>
   <div class="rg-ride" hidden>
-    <div class="rg-homeward">山顶双缆站　→　木屋</div>
-    <div class="rg-sunrise"><span>次日清晨　·　木屋</span><strong></strong></div>
+    <div class="rg-homeward">山顶双缆站　→　木屋站</div>
   </div>
   <dialog class="rg-manual" aria-labelledby="manual-title">
-    <header><div><small>响木谷　 /　林场手册</small><h2 id="manual-title">送出第一根木头</h2></div><button type="button" class="rg-resume">继续游戏</button></header>
+    <header><div><small>响木谷　 /　已暂停</small><h2 id="manual-title">操作指南</h2></div><button type="button" class="rg-resume" autofocus>继续游戏</button></header>
     <ol></ol>
-    <footer></footer>
+    <footer>
+      <span class="rg-shortcuts"></span>
+      <div class="rg-rescue">
+        <span id="home-note">肩上的木头和已装货的车会留在原地</span>
+        <button type="button" class="rg-home" aria-describedby="home-note">紧急回家</button>
+      </div>
+    </footer>
   </dialog>
 </div>
 <div class="rg-error" role="alert" hidden><p></p></div>

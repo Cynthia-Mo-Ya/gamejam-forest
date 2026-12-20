@@ -117,7 +117,7 @@ export function understory(scene,layout,sample,mobile){
     const rim=start+(rings.length-1)*sides;
     for(let i=1;i<sides-1;i++)indices.push(rim,rim+i+1,rim+i);
   }
-  const patches=[];
+  const patches=[],slab=layout.buildings_minxy_maxxy?.garage;
   const attempts=Math.ceil(layout.width*layout.height*(mobile?.098:.173));
   for(let i=0;i<attempts;i++){
     const x=rand()*layout.width,z=rand()*layout.height;
@@ -126,10 +126,15 @@ export function understory(scene,layout,sample,mobile){
     const start=indices.length,center=new T.Vector3(x-95.75,f.y,z-63.74);
     for(let j=0;j<3;j++){
       const xx=x+rand()*.49,zz=z+rand()*.52,y=sample(xx,zz).y;
-      const r=.032+rand()**2*.115;
+      const r=.032+rand()**2*.115,p=pos.length,k=indices.length;
       pebble(xx-96,y,zz-64,r,stones[Math.floor(rand()*stones.length)]);
+      // Discard only stones reaching the concrete after consuming their
+      // placement and wear samples so the rest of the valley stays identical.
+      if(slab&&xx+r>=slab[0]&&xx-r<=slab[2]&&zz+r>=slab[1]&&zz-r<=slab[3]){
+        pos.length=colors.length=p;indices.length=k;
+      }
     }
-    patches.push({start,end:indices.length,sphere:new T.Sphere(center,1.2)});
+    if(indices.length>start)patches.push({start,end:indices.length,sphere:new T.Sphere(center,1.2)});
   }
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3));

@@ -55,7 +55,8 @@ export function createAudio(layout,mix=createMixer()){
         const {tool,last,kind}=value;
         if(tool<2)windup(tool);
         const pitch=kind==='birch'?1.12:kind==='pine'?.96:.85;
-        if(tool===0)play(pick('wood'),.82,pitch*.83*variation(),.04,.105);
+        if(tool===6){play(pick('wood'),.96,.68*variation(),.08);play('servo',.25,1.18,.16,.055)}
+        else if(tool===0)play(pick('wood'),.82,pitch*.83*variation(),.04,.105);
         else play(pick('chop'),.77,pitch*variation(),.04,tool===1?.105:0);
         if(last){
           // The timber starts tipping now. Only a manual lift plays the pickup cue.
@@ -101,6 +102,34 @@ export function createAudio(layout,mix=createMixer()){
         }
         break;
       case 'jolt': play('rattle',.32,variation());break;
+      case 'scrape': {
+        // Two separate claw strokes share the bear's stereo position.
+        // A counter between strokes cancels the second at the source.
+        const {driving,distance,pan}=value,gain=1/(1+.055*max(0,distance-4));
+        if(driving){
+          play('rattle',.29*gain,variation(.065)*1.14,pan);
+          play(pick('wood'),.32*gain,.73,pan,.035);
+        }else{
+          play(pick('dirt'),.39*gain,variation(.055)*.82,pan);
+          play('rustle',.17*gain,variation(.06)*.83,pan,.027);
+        }
+        break;
+      }
+      case 'dragTimber':
+      case 'rollStone': {
+        const {distance,pan,progress}=value;
+        const rolling=name==='rollStone',stop=progress>=1;
+        const gain=(.88+.12*cos(progress*8*Math.PI))/(1+.038*max(0,distance-6));
+        if(rolling){
+          play(pick('stone'),gain*(stop?.52:.32),variation(.19)*.61,pan);
+          play(pick('dirt'),gain*.19,variation(.12)*.68,pan,.073);
+        }else{
+          play('rustle',gain*.22,variation(.13)*.55,pan);
+          play(pick('wood'),gain*.24,variation(.1)*.59,pan,.05);
+        }
+        if(stop)play(rolling?'crash':'drop',gain*.24,.77,pan);
+        break;
+      }
       case 'alert':
       case 'windup':
       case 'bearHit': {
@@ -158,6 +187,7 @@ export function createAudio(layout,mix=createMixer()){
         for(const [i,p] of [1,1.25,1.5,2].entries())ui('note',.205,p,.05+i*.078);
         ui('coin',.19,1.19,.3);break;
       case 'buy': ui('coin',.17,1);ui('coin',.13,1.25,.074);break;
+      case 'wheel':ui('tick',.09,value);break;
       case 'equip': ui('tick',.13,.68);ui('tick',.11,1,.062);break;
       case 'deny':
         if(elapsed-lastDeny>.27||menu){ui('deny',.112,.83);lastDeny=elapsed}
@@ -230,8 +260,8 @@ export function createAudio(layout,mix=createMixer()){
     if(!depth&&wasWet&&dist>.001&&!s.driving)play(pick('wet'),.26,1.16);
     wasWet=depth>0;
     if(depth&&dist>.002)loop('swash',s.driving?.206:.059+.052*depth,.86+dist*1.4,0,'sfx');
-    if(s.rideHome&&!s.rideHome.arrived){
-      loop('engine',.062*(1-s.rideHome.fade),.64,0,'vehicle');
+    if(s.rideHome){
+      loop('engine',.062*smooth((1-s.rideHome.progress)/.03),.64,0,'vehicle');
     }else {
       if(wind){
       const phase=s.flip;
@@ -251,7 +281,7 @@ export function createAudio(layout,mix=createMixer()){
       if(gait>=1){
         gait%=1;side*=-1;
         const floor=depth?'wet':room||onBridge(s.x,s.y,layout)?'wood':
-          cave||abs(dx)<8.9?'stone':s.x>layout.nodes.T.x-12||lane(s.x,s.y)[0]<.1?'dirt':'grass';
+          s.onRock||cave||abs(dx)<8.9?'stone':s.x>layout.nodes.T.x-12||lane(s.x,s.y)[0]<.1?'dirt':'grass';
         const level=depth?.193+.075*depth:floor==='grass'?.185:floor==='dirt'?.209:.251;
         play(pick(floor),level*variation(.083),variation(.084)*(1-depth*.135),side*(depth?.245:.105));
         if(s.carrying&&side>0)play('rustle',.106,variation(),.21,.104);
@@ -259,14 +289,14 @@ export function createAudio(layout,mix=createMixer()){
     }
     }
     for(const b of s.bears){
-      if(!b.chasing||b.stun){bearSteps.delete(b);continue}
-      const d=hypot(s.x-b.x,s.y-b.y),last=bearSteps.get(b)??{x:b.x,y:b.y,total:0};
-      last.total+=hypot(b.x-last.x,b.y-last.y);last.x=b.x;last.y=b.y;
-      if(last.total>1.51){
-        if(d<17)play(pick('dirt'),.33*(1-d/17),.64,panTo(s,b.x,b.y));
-        last.total=0;
-      }
-      bearSteps.set(b,last);
+      // Left and right forepaws touch down half a cycle apart. Skip
+      // airborne knockback, standing attacks and the separate rake sounds.
+      const step=Math.floor((b.gait??0)*2);
+      const last=bearSteps.get(b)??0;
+      bearSteps.set(b,step);
+      if(!b.walking||b.stun||b.drag||step<=last)continue;
+      const d=hypot(s.x-b.x,s.y-b.y),range=b.chasing?17:10;
+      if(d<range)play(pick('dirt'),(b.chasing?.38:.22)*(1-d/range),b.kind==='heavy'?.51:.59,panTo(s,b.x,b.y));
     }
     mix.finish(cave);
   }

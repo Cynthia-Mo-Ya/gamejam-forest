@@ -32,7 +32,7 @@ def _log_end(m, name, x, y, z, radius, east_facing):
 
 def _cargo_log(m, label, x1, x2, y, z, radius=0.26):
     """Independent, horizontal timber with bark and clearly visible cut ends."""
-    m.group("Cargo_" + label,((x1+x2)/2,y,z),integrity=100)
+    m.group("Cargo_" + label,((x1+x2)/2,y,z))
     m.rod((x1, y, z), (x2, y, z), radius, "#77502E", n=8)
     # A lighter strip makes the log legible at phone-camera distance.
     m.beam((x1 + 0.10, y - radius * 0.62, z + radius * 0.38),

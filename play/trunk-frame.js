@@ -1,0 +1,11 @@
+// Keep the bark-space frame shared by the renderer and off-camera pet hits.
+export function seeded(value) {
+  let state = (value * 1103515245 + 12345) >>> 0;
+  return () => ((state = (state * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+export function trunkFrame(tree,index=tree.index){
+  const random=seeded(index*991+tree.x*17);
+  const angle=random()*Math.PI*2,scale=tree.scale||1;
+  const height=scale*(.94+random()*.17);
+  return {angle,scale,height,random};
+}

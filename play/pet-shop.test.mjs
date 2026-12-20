@@ -5,15 +5,25 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {stock} from './market.js';
 import {petCatalog} from './pet-catalog.mjs';
+import {companion} from './stock-view.js';
 import {dressShops} from './interiors.js';
 import {entrances,rooms,surface} from './travel.js';
 
-test('宠物店四只新伙伴均有实物价签',()=>{
+test('宠物店只卖四只伙伴，四个实物与价签一一对应',()=>{
   const offers=stock({nodes:{Y:{}}});
-  for(const pet of petCatalog)assert.ok(offers.some(o=>o.id===pet.id&&o.price>0),pet.name);
+  assert.deepEqual(offers.map(o=>[o.id,o.name,o.price]),petCatalog.map(p=>[p.id,p.name,p.price]));
   assert.deepEqual(petCatalog.map(({id,name})=>[id,name]),[
     ['Woodpecker','啄木鸟'],['Maodie','耄耋'],['Raccoon','小浣熊'],['Naiwa','奶蛙']
   ]);
+  assert.deepEqual(petCatalog.map(p=>p.price),[8,32,90,240]);
+});
+
+test('工作触树位置和命中时间与烘焙动作逐一对应',()=>{
+  const {pets}=JSON.parse(readFileSync(new URL('../assets/pets/actions.json',import.meta.url)));
+  for(const {id,hits,surfaceZ} of petCatalog){
+    assert.equal(surfaceZ,pets[id].surfaceZ);
+    assert.deepEqual(hits,pets[id].hits.map(({time,x,y})=>[time,x,y]));
+  }
 });
 
 test('四只宠物都有待机与工作动作，店内展位可见且播放动画，远离后暂停',async()=>{
@@ -29,6 +39,27 @@ test('四只宠物都有待机与工作动作，店内展位可见且播放动�
     }
     glb.scene.traverse(o=>{if(o.isSkinnedMesh)skins.push(o);});
     pets[id]=glb;
+  }
+
+  for(const {id,duration,hits} of petCatalog){
+    const asset=pets[id],follower=companion(id,pets);
+    assert.ok(Math.abs(asset.animations.find(a=>a.name==='Work').duration-duration)<1e-5);
+    const mesh=follower.getObjectByProperty('isSkinnedMesh',true);
+    const original=asset.scene.getObjectByProperty('isSkinnedMesh',true);
+    assert.notEqual(mesh.skeleton.bones[0],original.skeleton.bones[0]);
+    const pose=()=>mesh.skeleton.bones.flatMap(b=>b.quaternion.toArray());
+    const tick=follower.userData.tick,ground=()=>1;
+    tick(.01,{},ground);
+    const before=pose(),job={id,x:88,y:81,yaw:.25,elapsed:hits[0][0]};
+    tick(.01,{petWork:job},ground);
+    assert.deepEqual(follower.position.toArray(),[-8,1,17]);
+    assert.equal(follower.rotation.y,Math.PI/2-.25);
+    const atContact=pose();
+    assert.notDeepEqual(atContact,before,id+' 工作动作没有播放');
+    tick(.12,{petWork:job},ground);
+    assert.deepEqual(pose(),atContact,id+' 模拟暂停时动画不能领先');
+    tick(.01,{},ground);
+    assert.notDeepEqual(pose(),atContact,id+' 作业结束后恢复待机');
   }
 
   const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));

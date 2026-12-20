@@ -130,7 +130,8 @@ export function createHandPoses(parent,characterColor,toolModels,size=.27){
   const root=new T.Group(),mount=new T.Group(),cache=new Map();
   parent.add(root);root.add(mount);root.scale.setScalar(size);
   const free=mitten(root,skin,-1);
-  const bark=new T.Vector3();
+  const bark=new T.Vector3(),knuckle=new T.Vector3(),guard=new T.Quaternion();
+  const straight=new T.Quaternion().setFromEuler(new T.Euler(-.87,.53,.31,'YXZ'));
   let tuck=0;
   function punch(hand,side,amount,reach,breath,bob,lowering){
     const weight=1-(1-amount)**2;
@@ -180,18 +181,25 @@ export function createHandPoses(parent,characterColor,toolModels,size=.27){
   }
   return function update(state,swing,bob,time,visible){
     root.visible=visible;
-    if(!visible)return;
+    // A switch to bare hands can happen with both arms already lowered.
+    // Keep the mount in sync even when the body supplies the visible hands.
     const level=state.axe,hands=cache.get(level)??equip(level),item=hands.item;
     if(item.parent!==mount){mount.clear();mount.add(item)}
+    if(!visible)return;
     const snap=level===glove.level&&state.snapTime?snapPose(state.snapTime):null;
     if(snap)swing=snap.amount;
-    item.userData.swing?.(state.stroke?.ending?0:swing,time,snap?.release);
+    const boxing=level===glove.level&&!snap;
+    const stroke=boxing&&state.stroke?.tool===glove.level?state.stroke:null;
+    const phase=stroke?1-state.swing/stroke.duration:0;
+    const ease=T.MathUtils.smoothstep;
+    const close=stroke?ease(phase,0,.25)*(1-ease(phase,.67,1)):swing;
+    item.userData.swing?.(boxing?close:state.stroke?.ending?0:swing,time,snap?.release,boxing);
     const shears=level===1,motor=level===4||level===7;
     // Measure in the same shoulder frame that drives the wrist IK.
     // Keep the tool and hands at their authored size, even at point blank.
     const point=state.stroke?.hit?.point??state.swingPoint??state.aimPoint;
     tuck=0;
-    if(point&&level!==glove.level){
+    if(point&&!snap){
       root.worldToLocal(bark.copy(point));
       bark.z=Math.min(-.39,bark.z);
       tuck=1-T.MathUtils.smoothstep(-bark.z,.57,1.20);
@@ -206,17 +214,38 @@ export function createHandPoses(parent,characterColor,toolModels,size=.27){
     if(!level){
       mount.position.set(0,0,0);mount.rotation.set(0,0,0);mount.scale.setScalar(1);
       const left=state.punchSide===-1;
-      punch(free,-1,left?swing:0,reach,breath,-bob,lowering);
-      punch(item.children[0],1,left?0:swing,reach,breath,bob,lowering);
+      const returning=state.previousPunch?Math.sin(Math.PI*state.previousPunch/state.swingDuration):0;
+      punch(free,-1,left?swing:returning,reach,breath,-bob,lowering);
+      punch(item.children[0],1,left?returning:swing,reach,breath,bob,lowering);
       return hands;
     }
-    const lateral=!!strokes[level],withdraw=lateral&&!motor;
+    const lateral=!!strokes[level]&&level!==glove.level,withdraw=lateral&&!motor;
     free.position.set((-.46+(withdraw?-.035:.045)*swing)*reach,
       -.275-lowering+breath-.018*bob-(withdraw?.14:0)*swing,-.73+(withdraw?.14:-.06)*swing);
     free.position.z+=.195*tuck;free.position.y+=.073*tuck;
     free.scale.setScalar(.535);free.scale.x*=-1;
     free.rotation.set(-.37-.45*lowering-.25*swing,-.32,-.58-.16*swing);
     const {scale,position,rotation,travel,turn}=poses[level];
+    if(boxing){
+      // The shoulder leads the straight punch. Bring the cuff back to guard
+      // while the fingers are still closed, opening only on recovery.
+      const extension=stroke?ease(phase,.13,stroke.contact)*(1-ease(phase,stroke.contact+.075,.93)):swing;
+      const pull=stroke?ease(phase,0,.14)*(1-ease(phase,.14,stroke.contact)):0;
+      const size=scale*.81*Math.min(1,.65+reach*.4);
+      mount.scale.setScalar(size);
+      mount.position.set((position[0]+.11*pull)*reach,position[1]+breath+.015*bob-lowering*1.24+.12*pull+.07*tuck,
+        -.73+.14*pull+.21*tuck);
+      mount.rotation.set(rotation[0]-.39*lowering-.18*pull,rotation[1],rotation[2]+pull*.27);
+      guard.copy(mount.quaternion);
+      mount.quaternion.slerpQuaternions(guard,straight,extension);
+      if(point)bark.set(T.MathUtils.clamp(bark.x,-.3,.3),T.MathUtils.clamp(bark.y,-.58,.55),Math.max(-1.48,bark.z));
+      else bark.set(.035,-.06,-1.15);
+      knuckle.set(-.015,.298,-.054).applyQuaternion(straight).multiplyScalar(size);
+      mount.position.lerp(bark.sub(knuckle),extension);
+      free.children[0].morphTargetInfluences[0]=close;
+      free.position.y+=.14*close;free.position.z+=.10*close;
+      return hands;
+    }
     if(lateral){
       mount.scale.setScalar(scale*.81*Math.min(1,.65+reach*.4));
       mount.position.set(position[0]*reach,position[1]+breath+.015*bob-lowering*(motor?.87:1),-.73);

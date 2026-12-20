@@ -4,7 +4,7 @@
 <defs><clipPath id="mapclip"><rect x="159.0" y="170" width="1890" height="880" rx="16"/></clipPath><g id="fir"><path d="M0 -8 -6 5H6Z" stroke-width="1.5" stroke="#497766" fill="#7ca586"/><path d="M0 5V8" stroke="#497766" stroke-width="2"/></g></defs>
 <text x="80.0" y="74.0" font-size="56" font-weight="900" text-anchor="start" fill="#163e37">响木谷</text>
 <text x="294.0" y="75.0" font-size="34" font-weight="700" text-anchor="start" fill="#163e37">关卡结构图</text>
-<text x="80.0" y="122.0" font-size="22" font-weight="500" text-anchor="start" fill="#163e37">全林地树木可采伐；任选一座车桥过河，盘山交货后沿街补给，缆车带人车回木屋。</text>
+<text x="80.0" y="122.0" font-size="22" font-weight="500" text-anchor="start" fill="#163e37">全林地都能伐木。任选一座桥过河，沿盘山路交货、逛店，再搭缆车回木屋。</text>
 <path d="M1035 94h58" stroke="#117d80" stroke-width="10" stroke-linecap="round" />
 <text x="1111.0" y="100.0" font-size="22" font-weight="600" text-anchor="start" fill="#163e37">林区车道</text>
 <path d="M1250 94h58" stroke="#7b6547" stroke-width="10" stroke-linecap="round" />
@@ -12,7 +12,7 @@
 <path d="M1460 94h58" stroke="#d65727" stroke-width="10" stroke-linecap="round" />
 <text x="1536.0" y="100.0" font-size="22" font-weight="600" text-anchor="start" fill="#163e37">盘山追逐</text>
 <path d="M1670 94h58" stroke="#386497" stroke-width="10" stroke-linecap="round" />
-<text x="1746.0" y="100.0" font-size="22" font-weight="600" text-anchor="start" fill="#163e37">沿街补给</text>
+<text x="1746.0" y="100.0" font-size="22" font-weight="600" text-anchor="start" fill="#163e37">沿山商街</text>
 <path d="M1870 94h58" stroke="#9d5d35" stroke-width="10" stroke-linecap="round" stroke-dasharray="7 7"/>
 <text x="1946.0" y="100.0" font-size="22" font-weight="600" text-anchor="start" fill="#163e37">双缆返程</text>
 <path d="M2134 52l-15 42 15-10 15 10Z" fill="#163e37"/>
@@ -62,10 +62,10 @@
 <circle cx="1437.0" cy="1018.9" r="5" fill="#eff3c4" stroke="#71945d" stroke-width="1.2"/>
 <use href="#fir" transform="translate(543.7,328.4)"/>
 <circle cx="458.9" cy="446.9" r="5" fill="#eff3c4" stroke="#71945d" stroke-width="1.2"/>
-<circle cx="411.5" cy="608.5" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
+<circle cx="428.6" cy="554.8" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
 <use href="#fir" transform="translate(664.9,358.8)"/>
 <circle cx="810.2" cy="380.4" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
-<circle cx="393.5" cy="627.4" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
+<circle cx="393.5" cy="547.4" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
 <use href="#fir" transform="translate(443.4,710.2)"/>
 <circle cx="301.1" cy="270.1" r="5" fill="#cd7850" stroke="#71945d" stroke-width="1.2"/>
 <circle cx="736.0" cy="934.0" r="5" fill="#eff3c4" stroke="#71945d" stroke-width="1.2"/>
@@ -160,7 +160,7 @@
 <circle cx="479.9" cy="318.6" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
 <circle cx="1019.3" cy="262.9" r="5" fill="#cd7850" stroke="#71945d" stroke-width="1.2"/>
 <circle cx="245.2" cy="506.4" r="5" fill="#eff3c4" stroke="#71945d" stroke-width="1.2"/>
-<use href="#fir" transform="translate(446.4,584.5)"/>
+<use href="#fir" transform="translate(463.4,551.0)"/>
 <circle cx="667.8" cy="783.3" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
 <circle cx="485.9" cy="550.1" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
 <circle cx="1183.0" cy="788.2" r="5" fill="#eff3c4" stroke="#71945d" stroke-width="1.2"/>
@@ -231,7 +231,7 @@
 <use href="#fir" transform="translate(678.0,504.7)"/>
 <circle cx="933.4" cy="368.4" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
 <use href="#fir" transform="translate(1256.8,377.6)"/>
-<use href="#fir" transform="translate(480.9,580.5)"/>
+<use href="#fir" transform="translate(470.8,529.7)"/>
 <use href="#fir" transform="translate(504.7,974.0)"/>
 <use href="#fir" transform="translate(706.4,356.9)"/>
 <use href="#fir" transform="translate(729.5,388.0)"/>
@@ -255,7 +255,7 @@
 <circle cx="242.9" cy="257.6" r="5" fill="#cd7850" stroke="#71945d" stroke-width="1.2"/>
 <use href="#fir" transform="translate(605.1,445.7)"/>
 <use href="#fir" transform="translate(289.1,201.2)"/>
-<circle cx="420.5" cy="627.7" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
+<circle cx="480.5" cy="637.7" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
 <circle cx="362.9" cy="547.3" r="5" fill="#eff3c4" stroke="#71945d" stroke-width="1.2"/>
 <use href="#fir" transform="translate(561.2,401.7)"/>
 <circle cx="807.6" cy="884.7" r="5" fill="#eff3c4" stroke="#71945d" stroke-width="1.2"/>
@@ -315,7 +315,7 @@
 <circle cx="425.2" cy="443.4" r="5" fill="#eff3c4" stroke="#71945d" stroke-width="1.2"/>
 <circle cx="554.2" cy="606.5" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
 <circle cx="709.8" cy="711.2" r="5" fill="#94ba71" stroke="#71945d" stroke-width="1.2"/>
-<use href="#fir" transform="translate(515.6,589.2)"/>
+<use href="#fir" transform="translate(505.6,535.7)"/>
 <use href="#fir" transform="translate(596.5,630.5)"/>
 <use href="#fir" transform="translate(945.1,252.8)"/>
 <use href="#fir" transform="translate(554.0,373.9)"/>
@@ -621,16 +621,16 @@
 <polyline points="1144.0,639.4 1144.0,659.4" fill="none" stroke="#fff9e9" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" />
 <rect x="224.0" y="615" width="70.0" height="60" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
 <polyline points="229.0,645.0 289.0,645.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
-<rect x="1774.0" y="440" width="70.0" height="60" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
+<rect x="1774.0" y="445" width="70.0" height="50" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
 <polyline points="1779.0,470.0 1839.0,470.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
-<rect x="1954.0" y="645" width="60.0" height="70" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
-<polyline points="1959.0,680.0 2009.0,680.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
-<rect x="1774.0" y="620" width="90.0" height="120" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
-<polyline points="1779.0,680.0 1859.0,680.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="1954.0" y="655" width="70.0" height="50" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
+<polyline points="1959.0,680.0 2019.0,680.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="1774.0" y="615" width="70.0" height="130" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
+<polyline points="1779.0,680.0 1839.0,680.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
 <rect x="1774.0" y="910" width="70.0" height="60" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
 <polyline points="1779.0,940.0 1839.0,940.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
-<rect x="1954.0" y="415" width="60.0" height="50" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
-<polyline points="1959.0,440.0 2009.0,440.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="1954.0" y="415" width="70.0" height="50" rx="4" fill="#b56948" stroke="#fff9e9" stroke-width="4"/>
+<polyline points="1959.0,440.0 2019.0,440.0" fill="none" stroke="#ffdb9b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
 <polyline points="1719.0,470.0 1774.0,470.0" fill="none" stroke="#386497" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 6"/>
 <circle cx="1774.0" cy="470.0" r="6" fill="#386497" stroke="#fff9e9" stroke-width="2"/>
 <circle cx="1719.0" cy="470.0" r="18" fill="#386497" stroke="#fff9e9" stroke-width="2"/>
@@ -651,12 +651,6 @@
 <circle cx="1954.0" cy="440.0" r="6" fill="#386497" stroke="#fff9e9" stroke-width="2"/>
 <circle cx="1899.0" cy="440.0" r="18" fill="#386497" stroke="#fff9e9" stroke-width="2"/>
 <text x="1899.0" y="447.0" font-size="20" font-weight="700" text-anchor="middle" fill="#fff9e9">5</text>
-<circle cx="1359.0" cy="610.1" r="14" fill="#fff9e9" stroke="#d65727" stroke-width="3"/>
-<text x="1359.0" y="616.4" font-size="18" font-weight="700" text-anchor="middle" fill="#d65727">★</text>
-<circle cx="1388.7" cy="806.5" r="14" fill="#fff9e9" stroke="#d65727" stroke-width="3"/>
-<text x="1388.7" y="812.8" font-size="18" font-weight="700" text-anchor="middle" fill="#d65727">★</text>
-<circle cx="1539.0" cy="735.5" r="14" fill="#fff9e9" stroke="#d65727" stroke-width="3"/>
-<text x="1539.0" y="741.8" font-size="18" font-weight="700" text-anchor="middle" fill="#d65727">★</text>
 </g>
 <rect x="159.0" y="170" width="1890" height="880" rx="16" fill="none" stroke="#95ad84" stroke-width="3"/>
 <text x="259.0" y="717.0" font-size="20" font-weight="700" text-anchor="middle" fill="#163e37" stroke="#fff9e9" stroke-width="7" paint-order="stroke" stroke-linejoin="round">家 · 出生点</text>
@@ -677,14 +671,14 @@
 <text x="1814.0" y="741.3" font-size="18" font-weight="700" text-anchor="middle" fill="#386497" stroke="#fff9e9" stroke-width="7" paint-order="stroke" stroke-linejoin="round">车行</text>
 <text x="1894.0" y="961.3" font-size="18" font-weight="700" text-anchor="middle" fill="#386497" stroke="#fff9e9" stroke-width="7" paint-order="stroke" stroke-linejoin="round">宠物店</text>
 <text x="2014.0" y="736.3" font-size="18" font-weight="700" text-anchor="end" fill="#386497" stroke="#fff9e9" stroke-width="7" paint-order="stroke" stroke-linejoin="round">牛仔裤店</text>
-<text x="2014.0" y="396.3" font-size="18" font-weight="700" text-anchor="end" fill="#386497" stroke="#fff9e9" stroke-width="7" paint-order="stroke" stroke-linejoin="round">抽奖铺</text>
+<text x="2014.0" y="396.3" font-size="18" font-weight="700" text-anchor="end" fill="#386497" stroke="#fff9e9" stroke-width="7" paint-order="stroke" stroke-linejoin="round">响木赌场</text>
 <text x="1884.0" y="311.3" font-size="18" font-weight="700" text-anchor="middle" fill="#9d5d35" stroke="#fff9e9" stroke-width="7" paint-order="stroke" stroke-linejoin="round">双缆站 · 人车返程</text>
 <rect x="80" y="1082" width="970" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>
-<text x="110.0" y="1121.0" font-size="24" font-weight="700" text-anchor="start" fill="#d65727">★　全图物资箱</text>
-<text x="110.0" y="1158.0" font-size="19" font-weight="500" text-anchor="start" fill="#163e37">林地、河岸、山路与店铺周边会出现物资箱；可获得绑带、静音手套和轻羽靴。</text>
+<text x="110.0" y="1121.0" font-size="24" font-weight="800" text-anchor="start" fill="#117d80">林地共 513 棵树，砍倒后各自再生</text>
+<text x="110.0" y="1158.0" font-size="19" font-weight="600" text-anchor="start" fill="#163e37">白桦 20～30 分钟　/　橡树 30～40 分钟　/　云杉 40～50 分钟　/　红枫 50～70 分钟</text>
 <rect x="1080" y="1082" width="1048" height="104" rx="12" fill="#fff9e9" stroke="#ded0aa" stroke-width="2"/>
 <text x="1110.0" y="1121.0" font-size="24" font-weight="800" text-anchor="start" fill="#163e37">地图读法</text>
-<text x="1110.0" y="1158.0" font-size="19" font-weight="600" text-anchor="start" fill="#163e37">石板桥：护货　/　木桥：直达但颠簸　/　钢桥：摇铃引熊　/　双缆：次日回木屋</text>
+<text x="1110.0" y="1158.0" font-size="19" font-weight="600" text-anchor="start" fill="#163e37">石板桥：护货　/　木桥：直达但颠簸　/　钢桥：摇铃引熊　/　双缆：乘车回木屋</text>
 <text x="80.0" y="1222.0" font-size="22" font-weight="500" text-anchor="start" fill="#163e37">378 × 176 米　/　北向朝上　/　地标和路网按实际坐标绘制</text>
 <path d="M1800 1201v15h250v-15M1925 1205v11" fill="none" stroke="#163e37" stroke-width="3"/>
 <text x="1800.0" y="1240.0" font-size="17" font-weight="700" text-anchor="middle" fill="#163e37">0</text>

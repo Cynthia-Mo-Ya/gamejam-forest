@@ -7,6 +7,7 @@ import {logger} from './logger.js';
 import {armLength,carryTarget,gripOffset} from './carry.js';
 import {strokes} from './harvest.js';
 import {createArms,viewLean} from './arms.js';
+import {createSim} from './sim.js';
 
 async function load(path){
   const data=readFileSync(new URL('../assets/'+path,import.meta.url));
@@ -70,13 +71,13 @@ test('低头看树根直到脚下，空手时双腕留在画面下沿',async()=>
   }
 });
 
-test('腕刀和有限手套的袖口跟随右腕，整段出刀和响指都不脱开',async()=>{
+test('腕刀和无限手套的袖口跟随右腕，整段出刀、出拳和响指都不脱开',async()=>{
   const {frame,body,pose}=await fixture();
   const hand=body.skeleton.getBoneByName('RightHand');
   const localY=new Vector3(0,1,0),wrist=new Vector3(),rim=new Vector3();
-  for(const axe of [5,6])for(const aspect of [16/9,9/16])for(let i=0;i<=32;i++){
-    const swing=(1-i/32)*(axe===6?.68:.32);
-    pose({axe,swing,snapTime:axe===6?swing:0,pitch:.75-i*2.27/32,thirdPerson:i%2===0},.016,aspect);
+  for(const [axe,punch] of [[5,false],[6,false],[6,true]])for(const aspect of [16/9,9/16])for(let i=0;i<=32;i++){
+    const swing=(1-i/32)*(punch?.36:axe===6?.68:.32);
+    pose({axe,swing,stroke:punch?{duration:.36,contact:.43,tool:6}:null,snapTime:axe===6&&!punch?swing:0,pitch:.75-i*2.27/32,thirdPerson:i%2===0},.016,aspect);
     const socket=frame.getObjectByName('WristSocket');
     assert.equal(socket.parent.name,axe===5?'WristBlade':'Gauntlet');
     assert.ok(hand.getWorldPosition(wrist).distanceTo(socket.getWorldPosition(rim))<.001);
@@ -102,7 +103,66 @@ test('扛木时展开右臂托住树干，放下后恢复双手',async()=>{
   assert.ok(body.geometry.drawRange.count<body.geometry.index.count);
 });
 
-test('停手两秒后交还原生走跑动画，左右手交替前后摆，再次出手立即抬起',async()=>{
+test('第三人称开局空手自然下垂，单拳在回程中放下双手，瞄准不会把手举回来',async()=>{
+  for(const fps of [30,50,60,120]){
+    const {frame,body,pose,root}=await fixture();
+    const {state:s,step}=createSim({width:192,height:128,trees:[{x:19,y:97,kind:'birch'}]});
+    const dt=1/fps;
+    const wrist=()=>root.worldToLocal(body.skeleton.getBoneByName('RightHand').getWorldPosition(new Vector3()));
+    const down=()=>{
+      assert.equal(frame.children[0].visible,false,'fps '+fps);
+      assert.equal(body.geometry.drawRange.count,body.geometry.index.count);
+      assert.ok(wrist().y<.85&&wrist().z<.12);
+    };
+    assert.equal(s.thirdPerson,true);
+    pose(s,0);down();
+    for(let n=1;n<=fps*.2;n++){
+      step(dt,{strike:n===1,lock:0});pose(s,dt);
+      if(n===fps*.1)assert.ok(wrist().y>1.2&&wrist().z>.5);
+      if(n===Math.ceil(fps*.16))assert.ok(wrist().y<1.08);
+    }
+    down();
+    assert.equal(s.trees[0].hits,1);
+    step(dt,{lock:0});pose(s,dt);down();
+    step(dt,{camera:true});pose(s,dt);
+    assert.ok(frame.children[0].visible,'第一人称保留原有待机姿势');
+  }
+});
+
+test('第三人称左右连拳时上一拳继续回收，长按连打期间保持抬手，松手后放下',async()=>{
+  const {frame,pose}=await fixture();
+  const {state:s,step}=createSim({width:192,height:128,trees:[{x:19,y:97,kind:'birch'}]});
+  pose(s,0);
+  const tick=controls=>{step(.01,controls);pose(s,.01)};
+  for(let i=0;i<10;i++)tick({strike:i===0,lock:0});
+  tick({strike:true,lock:0,holding:true});
+  assert.equal(s.punchSide,-1);
+  assert.ok(frame.getObjectByName('RightHand').children[0].morphTargetInfluences[0]>.9);
+  for(let i=0;i<50;i++){
+    tick({holding:true,lock:0});
+    assert.ok(frame.children[0].visible);
+  }
+  for(let i=0;i<20;i++)tick({lock:0});
+  assert.equal(frame.children[0].visible,false);
+  assert.equal(s.trees[0].hits,4);
+});
+
+test('第三人称无限手套普通拳收招即放下，响指仍保留装备展示',async()=>{
+  const {frame,pose}=await fixture();
+  const {state:s,step}=createSim({width:192,height:128,trees:[{x:19,y:97,kind:'maple'}]});
+  s.axe=6;
+  const tick=controls=>{step(.01,controls);pose(s,.01)};
+  tick({strike:true,lock:0});
+  for(let i=0;i<15;i++)tick({});
+  assert.ok(frame.children[0].visible);
+  for(let i=0;i<18;i++)tick({});
+  assert.equal(frame.children[0].visible,false);
+  tick({snap:true});
+  for(let i=0;i<84;i++)tick({});
+  assert.ok(frame.children[0].visible);
+});
+
+test('工具停手两秒后交还原生走跑动画，左右手交替前后摆，再次出手立即抬起',async()=>{
   const {frame,body,pose,root}=await fixture();
   const front=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3())).z;
   for(const running of [false,true]){
@@ -172,14 +232,14 @@ test('锯条持续接触树干时肩膀跟着推拉或振动，切换视角不�
   }
 });
 
-test('托木时腕关节按骨长活动，手掌始终能托住升降极限的树皮',async()=>{
+test('托木时腕关节按骨长活动，手掌能托住肩扛和从地毯上横向取回的原木',async()=>{
   const {body,root,pose}=await fixture();
   const upper=body.skeleton.getBoneByName('RightUpperArm'),fore=body.skeleton.getBoneByName('RightForeArm');
   const wrist=body.skeleton.getBoneByName('RightHand'),grip=body.skeleton.getBoneByName('RightGrip');
   assert.ok(Math.abs(fore.position.length()+wrist.position.length()-armLength)<.0001);
   assert.ok(Math.abs(grip.position.length()-gripOffset)<.0001);
-  for(const radius of [.19,.32])for(const angle of [0,-.8,Math.PI/2])for(const reach of [0,3])for(const lift of [-5,0,5]){
-    const {front,right,height}=carryTarget({angle,reach,lift},radius);
+  for(const radius of [.19,.32])for(const angle of [0,-.8,Math.PI/2]){
+    const {front,right,height}=carryTarget(radius);
     const axis={x:Math.cos(angle),z:Math.sin(angle),y:0};
     const carrying={radius,x:front,y:right,height:root.position.y+.05+height,axis,rotation:true};
     pose({x:0,y:0,yaw:0,carrying},.15);

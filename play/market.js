@@ -1,40 +1,87 @@
 import {catalog} from './harvest.js';
 import {showroom,rides} from './fleet.js';
+import {jeans,jeanStands} from './jeans.js';
+import {petCatalog} from './pet-catalog.mjs';
+export {jeans};
 
-// All interactions and physical price cards read the same shelf coordinates.
-// The tag height is relative to the finished floor in the shop.
-export const jeans=[
-  ['蹦床小短裤','初始款 · 伸长再回弹，弹飞一只熊',0],
-  ['铁钳工装裤','夹住一只熊，眩晕 3.4 秒',10],
-  ['龙卷喇叭裤','回旋一圈，推开周围的熊',18],
-  ['漏气灯笼裤','臭气从破洞冲出，晕住周围的熊',22]
+// Door-local coordinates shared with the fixtures. Keep the bare-hand
+// option on the side bench, away from the seven priced wall displays.
+export const toolBays=[
+  [1,1.08,.21],[2,1.09,.45],[3,1.28,-.71],[7,1.6,-.59],
+  [4,1.65,-.59],[5,1.17,.47],[6,1.17,.19]
 ];
-const pets=[
-  ['cat','花猫','伐木噪声减少 48%',6,326,154,1.85],
-  ['dog','牧羊犬','每次追逐吠叫引开熊一次',12,334,150.8,1.95],
-  ['beaver','河狸','每击额外砍掉一格',10,326,150.8,1.95],
-  ['Woodpecker','啄木鸟','帮忙啄树，每击多一格',15,334.5,159,2.45],
-  ['Maodie','耄耋','静步同行，伐木噪声减半',14,331.5,159,2.45],
-  ['Raccoon','小浣熊','稳住车货，减轻颠簸损伤',18,328.5,159,2.45],
-  ['Naiwa','奶蛙','闪避冷却缩短至 0.68 秒',12,325.5,159,2.45]
-];
-const prices={3:9,4:15,5:20,6:32};
+const prices={3:20,4:60,5:140,6:460};
 const slot={L:'axe',I:'jeans',Y:'pet',V:'ride'};
+
+// The best unlocked item is the credit on that track, regardless of what
+// is currently equipped. Denim is purchased by the pair.
+const tracks={
+  L:new Map(catalog.map(([, ,price,id])=>[id,price])),
+  Y:new Map(petCatalog.map(({id,price})=>[id,price])),
+  V:new Map(Object.entries(prices).map(([id,price])=>[Number(id),price]))
+};
+function invested(s,shop){
+  const track=tracks[shop];
+  let total=0;
+  for(const id of s.owned?.[shop]??[]){
+    total=Math.max(total,track.get(id==='raccoon'?'Raccoon':id)??0);
+  }
+  return total;
+}
+export function cost(s,item){
+  if(s.owned?.[item.shop]?.includes(item.id))return 0;
+  if(!tracks[item.shop]?.has(item.id))return item.price;
+  return Math.max(0,item.price-invested(s,item.shop));
+}
+export function grantScissors(s){
+  if(s.owned.L.includes(1))return false;
+  s.owned.L.push(1);
+  if(!s.axe)s.axe=1;
+  return true;
+}
 
 export function stock(layout){
   const offers=[];
-  function add(shop,id,name,detail,price,x,y,h){
-    offers.push({key:shop+id,shop,id,name,detail,price,x,y,h,slot:slot[shop]});
+  function add(shop,id,name,detail,price,x,y,stand){
+    offers.push({key:shop+id,shop,id,name,detail,price,x,y,stand,slot:slot[shop]});
   }
-  if(layout.nodes?.L)catalog.forEach(([name,detail,price,id],i)=>add('L',id??i,name,detail,price,333.6,55.75+i*1.7,2.37));
-  if(layout.nodes?.I)jeans.forEach(([name,detail,price],i)=>add('I',i+1,name,detail,price,367.28,97.5+i*3,2.25));
-  if(layout.nodes?.Y)for(const p of pets)add('Y',...p);
+  const {L,I,Y}=layout.nodes??{};
+  if(L){
+    let edge=-4.52;
+    const bays={0:[-3.94,7]};
+    for(const [id,width] of toolBays){
+      // Keep reach on the near edge of the shelf so the cash desk does
+      // not put the central displays beyond the interaction range.
+      bays[id]=[edge+width/2,12.62];
+      edge+=width;
+    }
+    for(const [name,detail,price,id] of catalog){
+      const [u,v]=bays[id];
+      add('L',id,name,detail,price,L.x+v,L.y+u);
+    }
+  }
+  if(I)jeans.forEach(([name,detail,price],i)=>add('I',i+1,name,detail,price,I.x+9.6,I.y+jeanStands[i]));
+  // The four animated companions are the entire pet shop inventory.
+  if(Y)petCatalog.forEach(({id,name,note,price},i)=>{
+    add('Y',id,name,note,price,Y.x+4.5-3*i,Y.y+11);
+  });
   if(layout.nodes?.V)for(const d of showroom(layout)){
     const v=rides[d.id];
-    add('V',v.id,v.name,v.note+' · 载 '+v.capacity+' 根 · '+Math.round(v.speed*3.6)+' km/h',prices[v.id],d.tagX,d.tagY,d.tagH);
+    add('V',v.id,v.name,v.note,prices[v.id],d.tagX,d.tagY,d);
   }
-  if(layout.nodes?.Z)add('Z',2,'原木摇奖','用一根木头换金币或护木带','1 根木头',366.26,55.45,1.92);
   return offers;
+}
+
+// Project onto the long axis of an exhibit, so approaching a truck from
+// either bumper works as well as walking up to the cab from the side.
+export function priceAnchor(s,item){
+  const stand=item.stand;
+  if(!stand)return item;
+  const {x,y,yaw,length,offset}=stand,c=Math.cos(yaw),v=Math.sin(yaw);
+  const reach=length/2-.45;
+  const along=(s.x-x)*c+(s.y-y)*v-offset;
+  const t=offset+Math.max(-reach,Math.min(reach,along));
+  return {x:x+c*t,y:y+v*t};
 }
 
 export function lookAtStock(s,inside,items){
@@ -43,7 +90,8 @@ export function lookAtStock(s,inside,items){
   let best=Infinity,chosen=null;
   for(const item of items){
     if(item.shop!==inside)continue;
-    const dx=item.x-s.x,dy=item.y-s.y,dist=Math.hypot(dx,dy);
+    const {x,y}=priceAnchor(s,item);
+    const dx=x-s.x,dy=y-s.y,dist=Math.hypot(dx,dy);
     const dot=(vx*dx+vy*dy)/Math.max(.001,dist);
     if(dist>3.45||dot<.35)continue;
     const score=dist+(1-dot)*5;
@@ -56,31 +104,30 @@ export function equippedItem(s,item){
 }
 export function verb(s,item){
   if(!item)return '';
-  if(item.shop==='Z')return '抽奖';
-  if(equippedItem(s,item))return '已装备';
-  return s.owned[item.shop].includes(item.id)?'换上':'购买';
+  if(equippedItem(s,item))return item.shop==='Y'?'送回':'已装备';
+  if(item.key==='L1'&&!s.owned.L.includes(1)&&!s.trips)return '首单赠送';
+  return cost(s,item)>0?'购买':'换上';
+}
+// The action hint already covers gifts, owned and equipped items.
+export function priceLabel(s,item){
+  const amount=cost(s,item);
+  return amount>0?(amount<item.price?'补 ':'')+'◎ '+amount:'';
 }
 export function transact(s,item,say,cue,canPark){
-  s.owned??={L:[0,1],I:[1],Y:[],V:[]};
+  s.owned??={L:[0],I:[1],Y:[],V:[]};
   for(const key of ['L','I','Y','V'])s.owned[key]??=[];
-  const {id,shop,name,slot,price}=item;
+  const {id,shop,name,slot}=item;
+  const action=verb(s,item),price=cost(s,item);
   function reject(text){say(text);cue('deny')}
-  if(shop==='Z'){
-    if(s.carrying)s.carrying=null;
-    else if(s.cargo.length&&s.truck&&Math.hypot(s.truck.x-348,s.truck.y-54)<13)s.cargo.pop();
-    else return reject('扛木进店，或把载货车停在抽奖铺前');
-    cue('prize');
-    const r=Math.random();
-    if(r<.28){s.belt+=2;say('抽到护木带 ×2')}
-    else{const n=r<.4?26:r<.72?12:7;s.coins+=n;say('抽到 '+n+' 枚金币')}
-    return;
+  if(action==='已装备')return say('正在使用「'+name+'」');
+  if(action==='首单赠送')return reject('交付第一单木材后自动获得剪刀');
+  if(action==='送回'){
+    s.pet='';s.petWork=null;cue('equip');
+    return say(name+' 回到宠物店了');
   }
-  if(equippedItem(s,item))return say('正在使用「'+name+'」');
-  const owned=s.owned[shop].includes(id);
-  if(!owned&&s.coins<price)return reject('还差 '+(price-s.coins)+' 枚金币');
+  if(s.coins<price)return reject('还差 '+(price-s.coins)+' 枚金币');
   if(shop==='V'){
-    if(s.cargo.length>rides[id].capacity)return reject('装不下现有木材，先交货再换车');
-    if(s.cargo.length&&(!s.truck||Math.hypot(s.truck.x-312,s.truck.y-102)>15))return reject('请先把货车停到车行门前');
+    if(s.cargo.length)return reject('先卸下车上的木材再换车');
     const old=s.truck;
     const yaw=-Math.PI/2;
     s.truck={x:312,y:102,yaw,speed:0,bounce:0,bend:0,ride:id,tailgate:0};
@@ -89,8 +136,16 @@ export function transact(s,item,say,cue,canPark){
       return reject('交车位受阻，请稍后再试');
     }
   }
-  if(!owned){s.coins-=price;s.owned[shop].push(id)}
+  s.coins-=price;
+  const owned=s.owned[shop],track=tracks[shop];
+  if(track?.has(id)){
+    const total=Math.max(item.price,invested(s,shop));
+    for(const [level,value] of track){
+      if(value<=total&&!owned.includes(level))owned.push(level);
+    }
+  }else if(!owned.includes(id))owned.push(id);
+  if(shop==='Y')s.petWork=null;
   if(shop!=='V')s[slot]=id;
-  cue(owned?'equip':'buy');
+  cue(price?'buy':'equip');
   say(shop==='V'?name+' 已停在车行正门外':'已装备「'+name+'」');
 }

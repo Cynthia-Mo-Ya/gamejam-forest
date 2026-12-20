@@ -1,4 +1,6 @@
 import {gates} from './tailgate.js';
+import {jeanStands} from './jeans.js';
+import {wheelU,wheelDepth,wheelRadius} from './casino.js';
 import {entrances,crossings} from './travel.js';
 import {showroom} from './fleet.js';
 import {cableStops,stationPosts,terminal} from './cable-plan.js';
@@ -6,8 +8,39 @@ import {cableStops,stationPosts,terminal} from './cable-plan.js';
 // Metres along each storefront, relative to its door. Shared with the renderer.
 export const shopWindows={
   tools:[-3.12,3.12],pets:[-4,4],denim:[-3.12,3.12],
-  garage:[-3.03,3.03],prize:[-3.12,3.12]
+  garage:[],prize:[-3.12,3.12]
 };
+
+// Floor footprints in metres [along the facade, inward, width, depth, label].
+// Kept in door space so the floor shadows, camera and walking agree, including
+// the north-facing pet lodge. Decorations on top of a fixture share its bounds.
+export function shopFixtures(kind){
+  const fixtures=[];
+  if(kind==='garage'){
+    for(const u of [-12.55,12.55])for(const v of [.45,13.55]){
+      fixtures.push([u,v,.8,.8,'Garage_Post']);
+    }
+    return fixtures;
+  }
+  if(kind==='prize'){
+    return [[wheelU,wheelDepth,2*wheelRadius,2*wheelRadius,'Shop_Wheel']];
+  }
+  if(kind==='pets'){
+    fixtures.push([0,11.2,12,1.55,'Shop_Kennels']);
+    for(const s of [-1,1]){
+      fixtures.push([s*5.68,6,1.94,3.35,'Shop_Shelf'],[s*5.69,8.79,1.9,1.86,'Shop_Bench']);
+    }
+    return fixtures;
+  }
+  for(const s of [-1,1]){
+    fixtures.push([s*3.94,3.36,1.42,2.4,'Shop_Bench'],[s*3.94,7,1.42,3.9,'Shop_Shelf']);
+  }
+  fixtures.push([0,13.25,9.3,.86,'Shop_Backwall']);
+  if(kind==='denim'){
+    for(const u of jeanStands)fixtures.push([u,10.05,1.62,1.15,'Shop_Display']);
+  }else fixtures.push([0,11,4.45,1.65,'Shop_Counter']);
+  return fixtures;
+}
 
 // The deck dimensions are usable space. Mount the guardrails and entrance
 // posts on a pair of edge beams, clear of the walking and driving lanes.
@@ -30,30 +63,20 @@ function storefronts(layout,add){
       if(vertical)add.box(door.x+sign*d,u,depth,w,0,label);
       else add.box(u,door.y+sign*d,w,depth,0,label);
     };
+    for(const [u,v,w,d,label] of shopFixtures(kind)){
+      if(label==='Shop_Wheel')add.circle(door.x+v,door.y+u,w/2,label);
+      else box(mid+u,-v,w,d,label);
+    }
+    if(kind==='garage')continue;
     for(const side of [-1,1]){
       box(mid+side*(span/2-.345),.406,.348,.334,'Shop_AwningPost');
       box(mid+side*1.32,.032,.232,.615,'Shop_Jamb');
     }
     for(const offset of offsets){
       const u=mid+offset;
-      if(kind==='garage'){
-        box(u,.0705,2.94,.786,'Garage_Shutter');
-      }else{
-        box(u,.529,1.354,.512,'Shop_Planter');
-        box(u,.046,1.972,.716,'Shop_Sill');
-        for(const s of [-1,1])box(u+s*1.08,.236,.395,.073,'Shop_Shutter');
-      }
-    }
-    // Keep a clear approach of 8 m or more from the doorway. Only large
-    // fixtures project into the aisle. The small shelf props have no collider.
-    if(kind==='tools')box(mid,-10.6,10,1.3,'Tool_Rack');
-    // The garage is a walk-in showroom; keep its former interior counter out
-    // of the west-door aisle and let the four vehicle footprints own the room.
-    if(kind==='denim')for(const u of [-4.5,-1.5,1.5,4.5])box(mid+u,-8.28,1.3,.85,'Denim_Display');
-    if(kind==="pets")box(mid,-11.2,12,1.55,"Shop_Kennels");
-    if(kind==='prize'){
-      box(mid,-7.26,1.69,1.45,'Prize_Drum');
-      box(mid,-9.42,3.9,1.7,'Prize_Counter');
+      box(u,.529,1.354,.512,'Shop_Planter');
+      box(u,.046,1.972,.716,'Shop_Sill');
+      for(const s of [-1,1])box(u+s*1.08,.236,.395,.073,'Shop_Shutter');
     }
     // The other three walls have inset windows. Include the projecting
     // ledges, keeping the spaces between them and all floor space open.
@@ -103,17 +126,6 @@ export function townObstacles(layout,add){
   }
   storefronts(layout,add);
   bridges(layout,add);
-
-  // Pet shop static pair and the seven price-tag plinths keep the entrance
-  // aisle free while matching market.js pet coordinates.
-  const lodge=layout.nodes?.Y??{x:157,y:59},beaver=lodge.x-4,dog=lodge.x+4,animalY=lodge.y+2.8;
-  add.segment(beaver,animalY-.15,beaver,animalY+.34,.61,'Animal_Beaver');
-  add.box(beaver,animalY-.82,.58,1.1,0,'Animal_Beaver_Tail');
-  add.segment(dog,animalY-.4,dog,animalY+.52,.48,'Animal_Dog');
-  add.circle(dog,animalY+.88,.31,'Animal_Dog_Snout');
-  add.segment(dog,animalY-.61,dog,animalY-.92,.11,'Animal_Dog_Tail');
-  add.segment(dog,animalY-.92,dog-.23,animalY-.8,.1,'Animal_Dog_Tail');
-  for(const [x,y,label] of [[326,154,'Cat'],[334,154,'Beaver'],[334,150.8,'Dog'],[326,150.8,'Woodpecker'],[331.5,159,'Maodie'],[328.5,159,'Raccoon'],[325.5,159,'Naiwa']])add.circle(x,y,.62,'Pet_Display_'+label);
 
   // Display vehicles share the model placements, including the trailer's
   // off-centre origin at the fifth wheel.

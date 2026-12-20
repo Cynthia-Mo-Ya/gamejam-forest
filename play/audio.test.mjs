@@ -30,6 +30,24 @@ test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
   }
 });
 
+test('缆车进站时电机声渐弱，到站后停止且不触发重生音效',()=>{
+  const {sim,s,frame,loops,events}=probe();
+  Object.assign(s,{x:layout.nodes.O.x,y:layout.nodes.O.y});
+  sim.step(.05,{cable:true});
+  function motor(){
+    loops.length=0;
+    frame(0);
+    return loops.find(([name])=>name==='engine')?.[1]??0;
+  }
+  const cruise=motor();
+  for(let i=0;i<94;i++)sim.step(.1);
+  const docking=motor();
+  assert.ok(cruise>docking&&docking>0);
+  for(let i=0;i<6;i++)sim.step(.1);
+  assert.equal(motor(),0);
+  assert.deepEqual(events,['cable']);
+});
+
 test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥面不溅水',()=>{
   for(const [x,y,wading,prefix] of [[22,95,0,'wood'],[188,72,0,'wood'],[70,15,0,'stone'],[185,92,.86,'wet'],[62,100,0,'dirt'],[70,38,0,'grass']]){
     const {s,ones,frame}=probe();
@@ -48,10 +66,12 @@ test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥�
 
 test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上车各触发一次',()=>{
   const {sim,s,events,ones}=probe({loanTruck:true});
-  Object.assign(s,{x:38.8,y:75.46,yaw:0,pet:'cat'});
+  Object.assign(s,{x:38.8,y:75.46,yaw:0});
   const wait=n=>{for(let i=0;i<n;i++)sim.step(.05)};
   function press(key="strike"){sim.step(.1,{[key]:true});wait(4)}
-  for(let i=0;i<50;i++)press();
+  for(let i=0;i<25;i++)press();
+  wait(40); // Let the chopping noise subside before the second half.
+  for(let i=0;i<25;i++)press();
   assert.equal(events.filter(e=>e==='chop').length,50);
   assert.equal(ones.filter(([name])=>name==='snip').length,0);
   assert.equal(ones.filter(([name])=>name.startsWith('wood')).length,50);
@@ -87,20 +107,20 @@ test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上�
   assert.equal(events.filter(e=>e==='board').length,1);
 });
 
-test('响指和成片倒树声只播放一次，冷却期间不会触发普通劈砍',()=>{
-  const {sim,s,ones}=probe();
+test('响指按键在冷却期间不重复发声，也不会触发普通拳',()=>{
+  const {sim,s,ones,events}=probe();
   Object.assign(s,{axe:6,x:45,y:74});
-  sim.step(.1,{strike:true});
+  sim.step(.1,{snap:true});
   assert.ok(!ones.some(([name])=>name==='snap'));
-  for(let index=0;index<12;index++)sim.step(.1,{strike:true});
+  for(let index=0;index<12;index++)sim.step(.1,{snap:true});
   assert.equal(ones.filter(([name])=>name==='snap').length,1);
   assert.ok(ones.some(([name])=>name==='fell'));
-  assert.ok(!ones.some(([name])=>name.startsWith('chop')||name==='charge'));
+  assert.ok(!events.includes('chop'));
+  assert.equal(events.filter(e=>e==='snap').length,1);
 });
 
-test('六类载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
-  for(const [ride,key] of ['','roll','chain','electric','chain','engine','diesel'].entries()){
-    if(!ride)continue;
+test('四款商店载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
+  for(const [ride,key] of [[3,'electric'],[4,'chain'],[5,'engine'],[6,'diesel']]){
     const {s,loops,frame}=probe({loanTruck:true});
     Object.assign(s,{driving:true,x:185,y:101});
     s.truck.ride=ride;
@@ -153,7 +173,7 @@ test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
   const {sim,s,ones}=probe();
   Object.assign(s,{x:38.8,y:75.46,axe:7});
   for(let i=0;i<26;i++)sim.step(.05,{strike:true});
-  const b=s.bears.find(actor=>actor.visible);
+  const b=s.bears.find(actor=>actor.chasing);
   assert.ok(b);
   assert.deepEqual(ones.filter(a=>a[0].startsWith('bearRoar_')).map(a=>a[0]),['bearRoar_'+b.kind]);
 });
@@ -163,9 +183,9 @@ test('空手 Q 可试招，四款牛仔裤分开出声，扛木时不会误触',
   for(let jeans=1;jeans<=4;jeans++){
     const {sim,s,ones}=probe();
     s.jeans=jeans;
-    s.carrying={integrity:100,basePrice:10};sim.step(.04,{attack:true});
+    s.carrying={basePrice:10};sim.step(.04,{attack:true});
     assert.ok(!s.repelTime&&!ones.some(([key])=>key.startsWith('repel')));
-    sim.step(.04,{drop:true});sim.step(.04,{attack:true});
+    sim.step(.04,{wood:true});sim.step(.04,{attack:true});
     assert.ok(s.repelTime>0&&ones.some(([key])=>key==='repel'+jeans));
     samples.add(clips['repel'+jeans]);
   }
@@ -227,7 +247,7 @@ test('半途回家或提前落地会取消剩余的掠风声',()=>{
   }
 });
 
-for(const carrying of [null,{integrity:100}]){
+for(const carrying of [null,{basePrice:10}]){
   test((carrying?'扛木':'空手')+'上板按滚动距离发声，跳起时只听掠风，落地恢复轮声，下板恢复脚步',()=>{
     const {sim,s,frame,loops,events,ones}=probe();
     Object.assign(s,{x:s.skateboard.x,y:s.skateboard.y,yaw:0,carrying});
@@ -260,3 +280,35 @@ for(const carrying of [null,{integrity:100}]){
     assert.ok(ones.some(([name])=>/^(grass|dirt)\d/.test(name)));
   });
 }
+
+test('刨地、掏木和搬动路障分别按距离与方向播放，声音不会盖掉熊吼',()=>{
+  const {ones,audio}=probe();
+  const play=(name,extra={})=>{
+    ones.length=0;
+    audio.cue(name,{distance:5,pan:-.78,progress:.5,...extra});
+    assert.ok(ones.length>=2&&ones.every(a=>a[3]===-.78&&!a[6]));
+    return ones[0];
+  };
+  const dirt=play('scrape');
+  assert.match(dirt[0],/^dirt/);
+  assert.ok(play('scrape',{distance:28})[1]<dirt[1]);
+  assert.equal(play('scrape',{driving:true})[0],'rattle');
+  assert.equal(play('dragTimber')[0],'rustle');
+  assert.match(play('rollStone',{progress:1})[0],/^stone/);
+  assert.ok(ones.some(a=>a[0]==='crash'));
+});
+
+test('护林熊左右前爪轮流落地时各响一次，巡林能听见，停步和击飞安静',()=>{
+  const {s,ones,frame}=probe();
+  const b=s.bears[0];
+  Object.assign(s,{x:80,y:70});
+  Object.assign(b,{x:84,y:70,walking:true,chasing:false});
+  const steps=()=>ones.filter(([name])=>name.startsWith('dirt')).length;
+  for(const gait of [.12,.49,.5,.6,.99,1]){b.gait=gait;frame(0)}
+  assert.equal(steps(),2);
+  Object.assign(b,{chasing:true,walking:false,x:87});frame(0);
+  Object.assign(b,{stun:1,x:82,gait:1.51});frame(0);
+  assert.equal(steps(),2);
+  Object.assign(b,{walking:true,stun:0,gait:2});frame(0);frame(0);
+  assert.equal(steps(),3);
+});

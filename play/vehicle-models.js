@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {atRear,gateAngle,gateStep} from './tailgate.js';
+import {atRear,gateAngle,gateStep,gates,scooterRails} from './tailgate.js';
 import {board,deckHeight} from './fleet.js';
 
 const {PI,cos,sin}=Math;
@@ -50,8 +50,76 @@ function flipDeck(model,id,t){
   }
   model.translateY(.035-deckHeight);
 }
-export function vehicleModel(vehicles,id){
+const cube=new T.BoxGeometry();
+const steel=new T.MeshLambertMaterial({color:0x355761});
+const timber=new T.MeshLambertMaterial({color:0xba7641});
+const yellow=new T.MeshLambertMaterial({color:0xffb342});
+function carrier(vehicles,id){
   const cart=vehicles[id].clone(true);
+  if(id!==3&&id!==4)return cart;
+  const rack=new T.Group();
+  rack.name='TimberRack';
+  function beam(x,y,z,length,height,width,mat){
+    const o=new T.Mesh(cube,mat);
+    o.scale.set(length,height,width);o.position.set(x,y,z);rack.add(o);
+  }
+  if(id===3){
+    for(const row of scooterRails)beam(...row,row[4]===.07?timber:steel);
+    for(const x of [-1.12,.28])for(const sign of [-1,1]){
+      beam(x,.734,sign*.913,.19,.02,.058,yellow);
+    }
+  }else{
+    // Widen only the stock box, leaving the front fork and wheel spacing
+    // alone. Extend the floor back to the relocated hinge on steel skids.
+    const gate=cart.getObjectByName('Tailgate'),panel=gates[4];
+    const old=gate.position.x,start=(panel.x+old)/2,span=old-panel.x;
+    const body=cart.getObjectByName('Trike');
+    body.geometry=body.geometry.clone();
+    const a=body.geometry.getAttribute('position');
+    for(let i=0;i<a.count;i++){
+      if(a.getX(i)<-.10&&a.getY(i)>.45&&Math.abs(a.getZ(i))<.66){
+        a.setZ(i,a.getZ(i)*panel.width/.54);
+      }
+    }
+    body.geometry.computeBoundingBox();body.geometry.computeBoundingSphere();
+    gate.position.x=panel.x;gate.scale.z*=panel.width/.54;
+    beam(start,.496,0,span,.08,2*panel.width,timber);
+    for(const sign of [-1,1]){
+      const side=sign*panel.width;
+      beam(-1.51,.407,.44*sign,2.69,.11,.105,steel);
+      for(const y of [.642,.835,1.073])beam(start,y,side,span,.155,.065,timber);
+      for(const x of [panel.x+.045,start,old]){
+        beam(x,.795,side,.072,.735,.09,steel);
+        beam(x,.852,side*1.069,.052,.13,.012,yellow);
+      }
+    }
+  }
+  batchRigid(rack);cart.add(rack);
+  return cart;
+}
+
+// Visible webbing follows the spring's live truck-space endpoints.
+function webbing(cart){
+  const band=new T.Group();
+  band.name='CargoStrap';band.visible=false;
+  cart.add(band);
+  const up=new T.Vector3(0,1,0),p=new T.Vector3(),q=new T.Vector3();
+  return points=>{
+    band.visible=!!points;
+    if(!points)return;
+    for(let i=1;i<points.length;i++){
+      let link=band.children[i-1];
+      if(!link){link=new T.Mesh(cube,yellow);band.add(link)}
+      p.copy(points[i-1]);q.copy(points[i]);
+      link.position.addVectors(p,q).multiplyScalar(.5);
+      link.scale.set(.08,p.distanceTo(q)+.015,.032);
+      link.quaternion.setFromUnitVectors(up,q.sub(p).normalize());
+    }
+  };
+}
+
+export function vehicleModel(vehicles,id){
+  const cart=carrier(vehicles,id);
   cart.updateMatrixWorld(true);
   const wheels=[];
   cart.traverse(o=>{
@@ -64,23 +132,15 @@ export function vehicleModel(vehicles,id){
   const seat=anchor('Seat')||anchor('Stand');
   const trailer=cart.getObjectByName('Trailer');
   const gate=cart.getObjectByName('Tailgate');
+  const strap=id===1?null:webbing(cart);
   if(bed&&trailer)bed[1]-=trailer.position.y;
-  if(!bed&&id===1){
-    // Skateboard's rear column is a tiny but real tie-down: the normal cargo
-    // placement path can therefore carry one log without a missing-anchor
-    // exception when this showroom item becomes the active ride.
-    const rack=new T.Group();rack.name='Skateboard_Cargo_Post';
-    const wood=new T.MeshLambertMaterial({color:0x80502e});
-    const post=new T.Mesh(new T.BoxGeometry(.09,.62,.09),wood);post.position.set(-.43,.31,0);rack.add(post);
-    const bar=new T.Mesh(new T.BoxGeometry(.36,.08,.12),wood);bar.position.set(-.43,.59,0);rack.add(bar);
-    cart.add(rack);bed=[-.28,.67,0];
-  }
   bed??=[0,.62,0];
   cart.userData={seat,bed,deck:trailer,
     update(truck,dt){
       for(const wheel of wheels)wheel.part.rotation.z-=truck.speed*dt/wheel.radius;
       if(trailer)trailer.rotation.y=truck.bend||0;
       if(gate)gate.rotation.z=gateAngle(truck.tailgate||0);
+      strap?.(truck.strap);
     }
   };
   return cart;
@@ -90,9 +150,6 @@ export function vehicleModel(vehicles,id){
 // neither foot separates from the grip tape on a slope or during a jump.
 export function riderBoard(scene,vehicles,ground,contact=null){
   const model=vehicleModel(vehicles,board.id),wheelMotion={speed:0};
-  // The active cargo board keeps its rear tie-down; the board beneath the
-  // rider stays clear so a kickflip has no false collision surface.
-  model.getObjectByName('Skateboard_Cargo_Post')?.removeFromParent();
   model.scale.setScalar(board.scale);
   const shadow=new T.Mesh(new T.PlaneGeometry(1.46,.6),new T.MeshBasicMaterial({
     map:contact,color:0x271608,transparent:true,opacity:.72,depthWrite:false,
@@ -110,7 +167,7 @@ export function riderBoard(scene,vehicles,ground,contact=null){
   let phase=0;
   return (s,person,dt,allowMarker=true)=>{
     const mounted=!!s.skating;
-    const onboard=s.rideHome&&!s.rideHome.arrived;
+    const onboard=!!s.rideHome;
     shadow.visible=!onboard&&!mounted&&!!s.skateboard;
     marker.visible=false;
     model.visible=!onboard&&(mounted?person.visible:shadow.visible);
@@ -174,7 +231,7 @@ export function displayFleet(scene,vehicles,stands,contact){
     const {id,x,y,yaw,length,width,offset}=stand;
     const base=new T.Group();lot.add(base);
     base.position.set(x-96,stand.base,y-64);base.rotation.y=-yaw;
-    const model=vehicles[id].clone(true);
+    const model=carrier(vehicles,id);
     // Lift the painted surfaces under the awning without changing the
     // material shared by the road model and the store thumbnails.
     model.traverse(o=>{

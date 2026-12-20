@@ -6,10 +6,10 @@ import {loadValleyLayout} from "./test-layout.mjs";
 
 const layout=await loadValleyLayout();
 const held={holdStrike:true},start={strike:true,...held};
-function stand(axe=2,kind="birch",options={}){
+function stand(axe=2,kind="birch",options={},random=()=>.99){
   const events=[];
-  const sim=createSim({...layout,encounters:[],trees:[{x:82,y:70,kind}],...options},
-    (event,details)=>events.push({event,details}));
+  const sim=createSim({...layout,trees:[{x:82,y:70,kind}],...options},
+    (event,details)=>events.push({event,details}),random);
   Object.assign(sim.state,{x:80,y:70,yaw:0,axe});
   sim.step(.01);
   return {...sim,s:sim.state,events};
@@ -25,12 +25,12 @@ function close(actual,expected){
   assert.ok(Math.abs(actual-expected)<1e-8,actual+" ≠ "+expected);
 }
 
-test("空手和六种工具按实际接触帧扣耐久、出声并累计噪声，白桦倒地后需手动拾取",()=>{
+test("空手和七种工具按实际接触帧扣耐久、出声并累计噪声，白桦倒地后需手动拾取",()=>{
   // 100 Hz。锯的首击包含长按起锯，拳头、剪刀按下即命中。
   // 工具编号、伤害、首击帧、后续间隔帧。
-  for(const [axe,damage,first,cycle] of [
-    [0,1,1,23],[1,3,1,23],[2,7,19,44],[3,12,32,42],
-    [7,20,31,38],[4,32,33,42],[5,52,15,35]
+  for(const [axe,damage,first,cycle,noise] of [
+    [0,1,1,23,1],[1,3,1,23,.85],[2,9,19,44,1],[3,15,32,42,.7],
+    [7,20,31,38,1],[4,32,33,42,1.25],[5,52,15,35,1.1],[6,65,16,36,1.1]
   ]){
     const sim=stand(axe,"birch",{bears:[]}),{s,events}=sim;
     const tree=s.trees[0],count=Math.ceil(50/damage);
@@ -43,7 +43,7 @@ test("空手和六种工具按实际接触帧扣耐久、出声并累计噪声�
       assert.equal(events.filter(e=>e.event==="chop").length,hits);
       assert.equal(tree.hits,total);
       assert.equal(tree.cut,total===50);
-      close(s.noise,Math.min(1,1.08*total/50));
+      close(s.noise,Math.min(1,1.08*total/50*noise));
     }
     const chops=events.filter(e=>e.event==="chop");
     assert.equal(chops.length,count);
@@ -59,28 +59,120 @@ test("空手和六种工具按实际接触帧扣耐久、出声并累计噪声�
   }
 });
 
-test("白桦六斧后预告下一击会惊熊，松手等待降噪能保留断口并安静砍倒",()=>{
+test('快速点按缩短回程，每次只命中一次，工具仍在碰到树皮时结算',()=>{
+  // At 100 Hz each entry lists the first contact, then the tap interval.
+  for(const [axe,first,interval,damage] of [[0,1,10,1],[1,1,12,3],[2,19,28,9],[5,15,22,52],[6,16,23,65]]){
+    const sim=stand(axe,'maple',{bears:[]}),{s}=sim;
+    assert.equal(equipped(s).tapInterval,interval/100);
+    const count=axe===0?10:3;
+    for(let i=0;i<count*interval;i++){
+      sim.step(.01,{strike:i%interval===0,lock:0});
+      const hits=i+1<first?0:1+Math.floor((i+1-first)/interval);
+      assert.equal(s.trees[0].hits,hits*damage,equipped(s).name+' frame '+i);
+      if(!axe)assert.equal(s.punchSide,hits%2?1:-1);
+    }
+    wait(sim,50);
+    assert.equal(s.contactId,count);
+    assert.equal(s.swing,0);
+  }
+});
+
+test('同一棵树只暂存下一击，换目标、移动、切工具、闪避或打开地图都不会补砍',()=>{
+  for(const action of ['stay','turn','move','change','dodge','map','cancel','felled']){
+    const sim=stand(0,'birch',{bears:[]}),{s}=sim;
+    sim.step(.01,{strike:true,lock:0});
+    wait(sim,4);
+    for(let n=0;n<3;n++)sim.step(.01,{strike:true,lock:0});
+    assert.equal(s.contactId,1);
+    if(action==='change')s.axe=1;
+    if(action==='felled')s.trees[0].cut=true;
+    sim.step(.01,({turn:{lock:-1},move:{right:1},dodge:{dodge:true},map:{map:true},cancel:{cancel:true}})[action]);
+    if(action==='map')sim.step(.01,{map:true});
+    wait(sim,50,{lock:0});
+    assert.equal(s.contactId,action==='stay'?2:1,action);
+  }
+});
+
+test('两次按下之间的松开落在同一帧也能接拳，松手后不会继续自动出拳',()=>{
+  const sim=stand(0,'birch',{bears:[]});
+  sim.step(.01,start);wait(sim,9,held);
+  sim.step(.01,{...start,released:true});
+  assert.equal(sim.s.contactId,2);
+  wait(sim,50);
+  assert.equal(sim.s.contactId,2);
+});
+
+test("白桦四斧后黄区预告，松手等待降噪能保留断口并安静砍倒",()=>{
   const sim=stand(),{s}=sim;
-  for(let i=0;i<6;i++)tap(sim);
-  close(s.noise,.9072);
-  assert.equal(s.prediction.level,1);
+  for(let i=0;i<4;i++)tap(sim);
+  close(s.noise,.7776);
+  close(s.prediction.level,.972);
   assert.match(s.hint,/停手/);
   wait(sim,70);
-  close(s.noise,.9072); // 距上次接触不足 1.05 秒
-  wait(sim,110);
-  assert.ok(s.prediction.level<1);
-  assert.equal(s.trees[0].hits,42);
+  close(s.noise,.7776); // 距上次接触不足 1.05 秒
+  wait(sim,220);
+  assert.ok(s.prediction.level<.6);
+  assert.equal(s.trees[0].hits,36);
   assert.equal(s.prediction.remaining,2);
   tap(sim);tap(sim);
   assert.ok(s.trees[0].cut&&!s.alerted&&!s.chase);
 });
 
-test("预报按树种、猫和苔绒叠加，挥击中离开原树不会误伤新目标",()=>{
+test("黄区和红区分别可能惊熊，连击只抽一次，退回绿色才重抽",()=>{
+  for(const [roll,hits] of [[.08,32],[.21,38],[.95,45]]){
+    let rolls=0;
+    const sim=stand(0,'birch',{},()=>{rolls++;return roll});
+    for(let i=1;i<=hits;i++){
+      tap(sim);
+      assert.equal(sim.s.chase,i===hits);
+    }
+    assert.equal(rolls,1);
+    assert.ok(sim.s.noise<1);
+  }
+  let draws=0;
+  const sim=stand(2,'birch',{},()=>++draws===1?.99:0);
+  for(let i=0;i<4;i++)tap(sim);
+  wait(sim,175);
+  assert.ok(sim.s.noise<.6&&!sim.s.chase);
+  tap(sim);
+  assert.ok(sim.s.chase&&sim.s.noise<.8);
+  assert.equal(draws,2);
+});
+
+test("绿区不会远程引熊，但十米内的熊会听到第一次轻击",()=>{
+  for(const close of [false,true]){
+    const sim=stand(0,'birch',{bears:[{...layout.bears[0],x:close?89:96,y:70}]},()=>assert.fail('绿区不抽警报'));
+    const b=sim.s.bears[0],x=b.x;
+    tap(sim);
+    assert.ok(sim.s.noise<.03);
+    assert.equal(sim.s.chase,close);
+    assert.ok(b.visible&&Math.abs(b.x-x)<2);
+  }
+});
+
+test("闪避从发动起冷却三秒，重复输入不会续期或中断砍树",()=>{
+  const sim=stand(2,'birch',{bears:[]}),{s}=sim;
+  sim.step(.01,{dodge:true});
+  close(s.dodgeReady,2.99);
+  wait(sim,39,{dodge:true});
+  assert.equal(s.dodge,0);
+  Object.assign(s,{x:80,y:70,yaw:0});
+  sim.step(.01,{strike:true});
+  wait(sim,259,{dodge:true});
+  assert.equal(s.trees[0].hits,9);
+  assert.equal(s.dodgeReady,0);
+  sim.step(.01,{dodge:true});
+  close(s.dodgeReady,2.99);
+});
+
+test("预报按树种和猫的降噪效果计算，挥击中离开原树不会误伤新目标",()=>{
   for(const kind of ["birch","oak","pine","maple"]){
     const sim=stand(2,kind),{s}=sim;
-    Object.assign(s,{velvet:20,pet:"cat"});
-    const tree=s.trees[0],{level}=nextHit(s,tree);
-    close(level,tree.wood.noise*3*7/tree.wood.hp*.52*.4);
+    const tree=s.trees[0],base=tree.wood.noise*3*9/tree.wood.hp;
+    close(nextHit(s,tree).level,base);
+    s.pet="cat";
+    const {level}=nextHit(s,tree);
+    close(level,base*.52);
     tap(sim);
     close(s.noise,level);
   }
@@ -113,17 +205,17 @@ test("机械臂第三击惊熊后中断红枫连砍，松手可继续，闪避�
 
 test("松开连砍取消尚未接触的追加挥击，河狸能减少挥击次数",()=>{
   const sim=stand(),{s}=sim;
-  assert.equal(s.prediction.remaining,8);
+  assert.equal(s.prediction.remaining,6);
   s.pet="beaver";
   sim.step(.01,start);
-  assert.equal(s.prediction.remaining,7);
+  assert.equal(s.prediction.remaining,5);
   wait(sim,49,held);
   assert.equal(s.contactId,1);
   assert.equal(s.stroke?.landed,false);
   wait(sim,140);
-  assert.equal(s.contactId,1);assert.equal(s.trees[0].hits,8);
-  assert.equal(s.prediction.remaining,6);
-  for(let i=0;i<6;i++)tap(sim);
-  assert.equal(s.contactId,7);
+  assert.equal(s.contactId,1);assert.equal(s.trees[0].hits,10);
+  assert.equal(s.prediction.remaining,4);
+  for(let i=0;i<4;i++)tap(sim);
+  assert.equal(s.contactId,5);
   assert.ok(s.trees[0].cut&&!s.carrying);
 });

@@ -1,3 +1,4 @@
+import {yellowLine} from './harvest.js';
 // Horizontal bearing, measured clockwise from the camera's actual view.
 // The player can turn around, change shoulders or look out a side window.
 export function bearing(east,south,yaw,width,height,touch=false){
@@ -28,22 +29,22 @@ export function objective(s,touch){
   if(!stage||s.trips||stage>4||s.driving||s.chase||s.shop||s.cableAction||s.trick||s.onBed||s.repelTime>0)return;
   const show=(title,keys,finger)=>[stage,title,touch?finger:keys];
   const find=(title,place)=>s.beacon?null:show(title,'按 T 点亮'+place+'的光柱','点「光柱」找'+place);
-  if(s.tradeAction==='交货')return show('交出第一根木头','按 B 卖给收木场','点「交货」卖给收木场');
+  if(s.tradeAction==='交货')return show('交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
   if(s.carrying){
     if(s.woodAction==='装车')return;
-    if(s.boardAction==='上板')return show('带着木头上滑板','按 V 上板','点「上板」');
+    if(s.boardAction==='上板')return show('带着木头上滑板','按 F 上板','点「上板」');
     if(s.target.board)return find('扛着木头去找滑板','滑板');
     return find('把木头送到山腰','收木场');
   }
   if(stage===2){
     if(s.drops.some(d=>d.falling))return show('等树倒下','先离树干远一点','先离树干远一点');
-    if(s.woodAction==='抬起')return show('扛起原木','按 E 抬起','点「抬起」');
+    if(s.woodAction==='抬起')return show('扛起原木','按右键抬起','点「抬起」');
     return find('靠近倒下的木头','原木');
   }
   if(s.canCut&&!s.skating){
-    if(s.stopCut||s.noise>=.75||s.prediction?.level>=1&&s.noise>0)
+    if(s.stopCut||s.noise>=yellowLine||s.prediction?.level>=yellowLine&&s.noise>0)
       return show('停手，别惊动熊','松开按键，等噪声降低','松开手指，等噪声降低');
-    return show('砍倒第一棵树','对准树干，按住 F','对准树干，按住「出拳」');
+    return show('砍倒第一棵树','按住左键，连点更快','按住「出拳」，连点更快');
   }
   if(s.boardAction==='上板'||s.skating||s.axe===6||s.drops.some(d=>d.falling))return;
   if(!s.leftHome&&!s.beacon)return show('走出木屋','按 W 前进，移动鼠标转向','推左摇杆前进，右侧滑动转向');

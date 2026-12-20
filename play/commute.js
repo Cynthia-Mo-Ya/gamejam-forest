@@ -33,10 +33,10 @@ export function nearLift(layout,s){
 }
 
 export function liftPrompt(layout,s){
-  if(!s.truck)return "L 带滑板回家 · 进入次日";
+  if(!s.truck)return "E 带滑板回家";
   if(!within(s.truck,layout.nodes.O,10))return '把车开进山顶双缆站';
   if(Math.abs(s.truck.speed)>=.4)return '松开油门，停稳坐缆车';
-  return 'L 乘缆车回家 · 进入次日';
+  return 'E 乘缆车回家';
 }
 
 export function boardLift(layout,s,say,cue){
@@ -44,25 +44,20 @@ export function boardLift(layout,s,say,cue){
   if(s.truck&&(!within(s.truck,layout.nodes.O,10)||Math.abs(s.truck.speed)>=.4)){
     say(liftPrompt(layout,s));return false;
   }
-  if(s.truck)s.truck.speed=s.truck.bounce=0;
-  s.air=s.vertical=s.dodge=s.repelTime=s.firstAlarm=0;
-  s.beacon=null;s.toast=s.hint='';s.running=s.driving=s.skating=false;s.thirdPerson=true;
-  s.skateSpeed=s.carve=0;s.trick=null;
-  s.rideHome={elapsed:0,progress:0,fade:0,arrived:false,day:s.day+1};
+  if(s.truck)s.truck.bounce=0;
+  s.toast=s.hint='';s.thirdPerson=true;
+  s.rideHome={elapsed:0,progress:0};
   cue('cable');
   return true;
 }
 
+const rideSeconds=10;
 export function rideStep(s,dt,arrive){
   const r=s.rideHome;
   r.elapsed+=dt;
-  // Show the docked cabins before the existing 11-second day change.
-  r.progress=smooth(r.elapsed/10);
-  r.fade=smooth((r.elapsed-10.2)/.8)*(1-smooth((r.elapsed-12.2)/.95));
-  if(!r.arrived&&r.elapsed>=11){
-    r.arrived=true;
-    s.day=r.day;
+  r.progress=smooth(r.elapsed/rideSeconds);
+  if(r.elapsed>=rideSeconds-1e-8){
+    s.rideHome=null;
     arrive();
   }
-  if(r.elapsed>=13.15)s.rideHome=null;
 }

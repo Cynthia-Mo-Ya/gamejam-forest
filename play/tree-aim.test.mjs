@@ -30,7 +30,7 @@ test('准心优先选择对准的树干，近边缘可锁定，背后、远处�
 });
 
 test('第一人称只瞄准不移动，出手后走近并保留命中点，刃口接触时才扣一次耐久',()=>{
-  for(const tool of [2,3,7,4,5]){
+  for(const tool of [2,3,7,4,5,6]){
     const {s,aim,step,events,wait}=clearing([[84,70]],{loanTruck:true});
     s.axe=tool;
     const tree=s.trees[0],hit=aim({x:0,y:.15});
@@ -97,8 +97,8 @@ test('近砍只忽略目标树本身，另一棵树、车身和起手后移入�
   }
 });
 
-test('驾驶、搬木和有限手套不自动向前，单独按住移动键也不会触发靠近',()=>{
-  for(const state of [{driving:true},{carrying:{kind:'oak'}},{axe:6}]){
+test('驾驶、搬木时不自动向前，单独按住移动键也不会触发靠近',()=>{
+  for(const state of [{driving:true},{carrying:{kind:'oak'}}]){
     const {s,step,aim}=clearing([[84,70]],{loanTruck:!!state.driving}),hit=aim();
     Object.assign(s,state);
     step(.02,{hit,strike:true});
@@ -110,7 +110,7 @@ test('驾驶、搬木和有限手套不自动向前，单独按住移动键也�
 });
 
 test('贴树时按原瞄准点出手，不退步，不拉镜头，身后有障碍也能挥砍',()=>{
-  for(const tool of [0,1,2,3,7,4,5]){
+  for(const tool of [0,1,2,3,7,4,5,6]){
     const {s,step,aim,camera}=clearing([[84,70],[82.45,70]]);
     const tree=s.trees[0];
     s.axe=tool;s.x=tree.x-.71;

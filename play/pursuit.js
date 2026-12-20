@@ -1,40 +1,57 @@
-// Sound summons a ranger. Until the first alarm there are no actors on the map.
+import {bearTactics,blocksBarrier,rearPoint} from './bear-tactics.js';
+import {advanceGait} from './bear-gait.js';
+import {gates} from './tailgate.js';
+import {crossings,riverX} from './travel.js';
+
+// Sound changes the behaviour of a resident ranger, never its position.
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const heading = (a,b) => Math.atan2(b.y-a.y,b.x-a.x);
 const point = (x,y) => ({x,y});
 const offset = (p,angle,d) => point(p.x+Math.cos(angle)*d,p.y+Math.sin(angle)*d);
-// A warning needs time to be understood. The ranger is visible at the edge
-// of the forest, roars for a beat, and only then starts covering ground.
-export const howlSeconds=1.12, swipeRecovery=1.12;
+const hearingRadius=10;
+const posts={ranger:'C',heavy:'B',brush:'K',river:'Q'};
+export const howlSeconds=1.12, swipeRecovery=1.12, bowSeconds=.18;
 export const bearProfiles = {
-  ranger: {speed:5.65, delay:.8},
-  heavy:  {speed:4.45, delay:1.1},
-  brush:  {speed:5.85, delay:.72},
-  river:  {speed:5.15, delay:.87},
+  ranger: {speed:7.55, delay:.30},
+  heavy:  {speed:7.2, delay:.34},
+  brush:  {speed:7.8, delay:.28},
+  river:  {speed:7.6, delay:.31},
 };
-export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
+export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},layout={},walk) {
   const profile=b=>bearProfiles[b.kind]||bearProfiles.ranger;
-  function hide(b) {
+  const blocked=(x,y,ignoreTrees)=>terrainBlocked(x,y,ignoreTrees,true)||blocksBarrier(s,x,y);
+  let quiet=null,knockback=null;
+  const wheelMarks=[];
+  function settle(b) {
+    tactics.cancel(b);
     Object.assign(b,{
-      visible:false, chasing:false, walking:false, x:b.homeX, y:b.homeY, yaw:0,
+      visible:true, chasing:false, walking:false, patrolGoal:null, pause:0, legs:0,
       stun:0, windup:0, lost:0, cooldown:0, retreat:0, hit:0, howl:0, distract:0,
       launchHeight:0,flight:null,bracing:0,dogCalled:false,approaching:false,acquiring:false,acquireTime:0,bumps:0,ram:0,path:[],
-      repath:0, sprint:0, rest:5,
+      repath:0, sprint:0, rest:1.6, resist:0, attack:'', windupTotal:.75, pouncing:false,
+      rise:0,rage:false,raged:false,misses:0,heavies:0,rush:0,chargeWait:0,probe:0,plan:null,
+      tutorial:false,sample:0,around:null,closing:null,noiseBurst:null,lastTrack:null,drag:null,
+      tripped:new WeakSet(),cautious:false,answerTime:0,engineTime:0,followThrough:0,
     });
+    tactics.equip(b);
   }
-  const trail=[];
+
   function reset() {
-    trail.length=0;
-    s.bears.forEach(hide);
+    quiet=knockback=null;wheelMarks.length=0;
+    for(const b of s.bears){
+      settle(b);
+      b.retreat=distance(b,b.home)>.7;
+    }
     Object.assign(s,{
       chase:false,alerted:false,danger:Infinity,windup:0,invulnerable:0,alarm:0,
       approachTime:0,approachDistance:Infinity,approachDirection:0,approachName:""
     });
   }
-  reset();
   // All displacement, including recoil, respects trunks, buildings and water.
   const clear=(a,b,ignoreTrees=false)=>{
-    const steps=Math.ceil(distance(a,b)/.18);
+    // A grazing trunk can fit between pursuit samples. Check short sight
+    // lines more closely so the bear steps around it before committing.
+    const gap=distance(a,b),steps=Math.ceil(gap/(b===s&&gap<5?.06:.18));
     for(let i=1;i<=steps;i++) {
       if(b===s && i===steps)break;
       const p=i/steps;
@@ -43,12 +60,13 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     return true;
   };
   function slide(b,angle,amount) {
-    const steps=Math.ceil(amount/.22);
+    const steps=Math.ceil(amount/.16);
     for(let i=0;i<steps;i++){
       const p=offset(b,angle,amount/steps);
-      if(blocked(p.x,p.y,false,true))break;
+      if(blocked(p.x,p.y,false))return false;
       Object.assign(b,p);
     }
+    return true;
   }
   // Local breadth-first steering, only when line of sight is obstructed.
   // The search seeks a visible exit, so a single tree never needs a full route.
@@ -73,7 +91,43 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     for(let p=best;p.prev;p=p.prev)path.push(point(p.x,p.y));
     return path.reverse();
   }
+  // A local search cannot see the next bridge from a dead-end riverbank.
+  // Approach the nearest usable span from outside its rails, then cross.
+  const spans=layout.river_axis?Object.values(crossings(layout)):[];
+  function waypoint(b,goal){
+    // The cabin's rear fence spans the entire south edge of the yard.
+    // Round the outside corner instead of following a sound into the yard.
+    const yard=layout.home_yard_minxy_maxxy;
+    if(yard){
+      const [west,north,east,south]=yard;
+      if((b.y<south&&goal.y>south||b.y>south&&goal.y<north)&&
+          Math.min(b.x,goal.x)<east&&Math.max(b.x,goal.x)>west){
+        const x=b.x<(west+east)/2?west-2:east+2;
+        if(b.y<=north&&b.x>west&&b.x<east)return point(x,north-2);
+        if(b.y>=south&&b.x>west&&b.x<east)return point(x,south+1);
+        return point(x,goal.y>south?south+1:north-2);
+      }
+    }
+    if(!spans.length)return goal;
+    const from=b.x-riverX(layout,b.y),to=goal.x-riverX(layout,goal.y);
+    if(from*to>=0&&Math.abs(from)>11)return goal;
+    const cost=p=>distance(b,p)+distance(p,goal);
+    const span=spans.reduce((a,c)=>cost(a)<cost(c)?a:c);
+    const side=Math.sign(to),reach=span.halfLength+5;
+    if((b.x-span.x)*side < -span.halfLength&&Math.abs(b.y-span.y)>span.halfWidth-2)
+      return point(span.x-side*reach,span.y);
+    return point(span.x+side*reach,span.y);
+  }
   function moveTo(b,goal,speed,dt,free) {
+    if(!free&&distance(b,goal)>6){
+      const via=waypoint(b,goal);
+      if(via!==goal){goal=via;free=clear(b,goal)}
+      // Probe the next few metres instead of casting every search ray
+      // across the entire valley toward a distant tree's solid centre.
+      if(!free&&distance(b,goal)>7){
+        goal=offset(b,heading(b,goal),7);free=clear(b,goal);
+      }
+    }
     if(free)b.path=[];
     else if(!b.path.length||b.repath<=0) {
       b.path=detour(b,goal);b.repath=.72;
@@ -93,101 +147,339 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
     }
     if(distance(b,next)<.15)b.path.shift();
   }
-  function entry(b) {
-    // The first ranger is placed beyond the immediate play space. Keep it in
-    // front or at a readable side of the player, never just behind their back.
-    // It must still have a real walkable line to the player after the roar.
-    const candidates=[];
-    for(const radius of [28,25,31,24,20,18])for(let i=0;i<28;i++){
-      // A forward arc gives a readable arrival even at a map edge. The
-      // endpoints allow a side entry when the player faces the boundary.
-      const angle=s.yaw+(-.46+.92*i/27)*Math.PI;
-      const pos=offset(s,angle,radius);
-      if(blocked(pos.x,pos.y,false,true)||s.bears.some(other=>other.visible&&distance(pos,other)<5))continue;
-      if(!clear(pos,s,true))continue;
-      const view=Math.cos(angle-s.yaw);
-      // A tree-clear sightline is best. A blocked line is still valid because
-      // the ranger can walk around the tree to the audible chop location.
-      const sight=clear(pos,s);
-      candidates.push({pos,score:(radius<24?90:0)+18*(1-view)+Math.abs(27-radius)+distance(b,pos)*.12+(sight?-35:0)});
+  // A return trail follows the same turns and bridge openings that the
+  // bear actually used. Discard turns once there is a clear route home.
+  function patrol(b,dt) {
+    if(b.retreat){
+      if(distance(b,b.home)<.7){
+        b.retreat=false;b.trail.length=0;b.pause=1.4;b.legs=0;
+      }else{
+        while(b.trail.length&&distance(b,b.trail.at(-1))<.5)b.trail.pop();
+        const target=b.trail.at(-1)||b.home;
+        b.walking=true;
+        moveTo(b,target,4.6,dt,clear(b,target));
+        return;
+      }
     }
-    return candidates.sort((a,b)=>a.score-b.score)[0]?.pos;
+    if(b.pause>0){b.pause-=dt;return}
+    // After two short legs by the den, visit the assigned grove. The
+    // southern forest and the loading roads get a moving patrol too.
+    if(b.post&&b.legs===2){
+      if(distance(b,b.post)>.7){
+        b.walking=true;
+        moveTo(b,b.post,2.4,dt,clear(b,b.post));
+        return;
+      }
+      b.legs++;
+    }
+    if(!b.patrolGoal){
+      // Alternate short and long legs around this bear's own den. Pick
+      // another sector if a tree, rock or building cuts across the leg.
+      for(let i=0;i<12;i++){
+        b.sector+=2.4;
+        const next=offset(b.legs>2&&b.post||b.home,b.sector,7+2*Math.cos(b.sector*2));
+        if(distance(next,b)<3||safe(next)||!clear(b,next))continue;
+        b.patrolGoal=next;break;
+      }
+      if(!b.patrolGoal){b.pause=1.2;return}
+    }
+    const goal=b.patrolGoal;
+    b.yaw=heading(b,goal);
+    b.walking=true;
+    if(!slide(b,b.yaw,Math.min(distance(b,goal),1.65*dt))||distance(b,goal)<.12){
+      b.patrolGoal=null;b.pause=1.6+.5*Math.sin(b.sector);
+      if(b.post&&++b.legs>=6)b.retreat=true;
+    }
+  }
+  function nearby(source=s){
+    return !safe(s)&&!safe(source)&&s.bears.some(b=>distance(b,source)<=hearingRadius);
   }
   // Use the actual calling bear even when a closer one is already pursuing.
   function call(b,name) {
-    cue(name,{kind:b.kind,id:b.id,driving:s.driving,distance:distance(s,b),
+    cue(name,{kind:b.kind,id:b.id,driving:s.driving,distance:distance(s,b),progress:b.toolProgress,
       pan:.82*Math.sin(heading(s,b)-s.yaw)});
   }
-  function alarm(engine=false) {
-    // Driving uphill is its own escalation: it never depends on having cut a
-    // tree or loaded cargo. The simulation decides when the engine is on the
-    // outbound leg; pursuit only rejects an alarm once the truck is safe.
-    if(engine&&safe(s))return false;
+  const tactics=bearTactics(s,layout,{clear,moveTo,call,say,gates});
+  for(const [i,b] of s.bears.entries()){
+    b.x??=b.homeX;b.y??=b.homeY;b.yaw??=0;
+    b.home=point(b.homeX??b.x,b.homeY??b.y);
+    const post=layout.nodes?.[posts[b.kind]];
+    if(post&&!safe(post)&&!blocked(post.x,post.y))b.post=point(post.x,post.y);
+    b.sector=i*1.57;b.trail=[];b.gait=0;
+  }
+  reset();
+  const searchTime=(b,source)=>Math.max(6,3+distance(b,source)/5);
+  function dispatch(b,source,engine,options,partner=false){
+    settle(b);
+    const howl=(options.nearby||engine)?.22:howlSeconds;
+    Object.assign(b,{chasing:true,howl,howlDuration:howl,yaw:heading(b,source),
+      approaching:true,acquiring:true,acquireTime:searchTime(b,source),tutorial:!s.roars});
+    tactics.announce(b,source,options);
+    if(partner)tactics.answer(b,source,partner.memory.exit);
+    else if(!options.nearby&&(!engine||!b.tutorial))tactics.shortcut(b);
+    s.chase=true;s.alarm=1.3;
+    s.approachTime=howl;
+    s.approachDistance=distance(b,s);
+    s.approachDirection=heading(s,b);
+    s.approachName=b.name;
+    s.roars=(s.roars||0)+1;
+    call(b,'alert');
+    if(!partner)say(options.nearby?b.name+'就在附近，快闪开！':
+      (engine?'引擎声惊动护林熊！':'伐木警报！')+b.name+'正在赶来');
+    if(!partner&&tactics.known(b,'pair'))b.answerTime=1.25;
+    return true;
+  }
+  function alarm(engine=false,source=s,options={}) {
+    if(safe(s)||safe(source))return false;
+    if(quiet&&distance(quiet,source)<25&&!options.nearby&&!options.snap&&!engine)return false;
     s.alerted=true;
     const active=s.bears.filter(b=>b.chasing);
-    for(const b of active){b.lost=0;b.last=point(s.x,s.y)}
-    if(active.length && (engine||s.alarm>0))return false;
-    const reserves=s.bears.filter(b=>!b.visible).sort((a,b)=>distance(s,a)-distance(s,b));
-    if(engine&&!reserves.length&&!active.length){
-      const returning=s.bears.filter(b=>b.visible&&!b.chasing&&!b.stun).sort((a,b)=>distance(a,s)-distance(b,s))[0];
-      if(returning){
-        Object.assign(returning,{chasing:true,retreat:0,last:point(s.x,s.y),lost:0});
-        s.chase=true;
+    for(const b of active){
+      if(engine&&b.plan?.kind==='intercept')continue;
+      tactics.announce(b,source,options);
+      if(!engine&&!b.windup&&!b.rush){
+        b.acquiring=true;b.acquireTime=searchTime(b,source);
       }
     }
-    for(const b of reserves) {
-      const pos=entry(b);
-      if(!pos)break;
-      hide(b);
-      Object.assign(b,pos,{visible:true,chasing:true,howl:howlSeconds,yaw:heading(pos,s),
-        entry:pos,last:point(s.x,s.y),approaching:true,acquiring:true,acquireTime:8.5});
-      s.chase=true;s.alarm=1.3;
-      s.approachTime=howlSeconds;
-      s.approachDistance=distance(pos,s);
-      s.approachDirection=heading(s,pos);
-      s.approachName=b.name;
-      s.roars=(s.roars||0)+1;
-      call(b,"alert");
-      say((engine?"引擎声惊动护林熊！":"伐木警报！")+b.name+"正在赶来");
+    if(active.length>=2||active.length&&!options.nearby)return false;
+    // Local sound is heard by the actual nearest bear, even during a
+    // retreat. Calling from far away still favours experienced observers.
+    if(options.nearby&&s.bears.length){
+      const closest=s.bears.reduce((a,b)=>distance(a,source)<distance(b,source)?a:b);
+      return !closest.chasing&&distance(closest,source)<=hearingRadius&&dispatch(closest,source,engine,options);
+    }
+    const favored=engine?(s.trips%3===1?'heavy':'river'):
+      s.truck&&s.roars%2===1?'brush':'ranger';
+    const score=b=>distance(b,source)-(b.kind===favored?8:0)-
+      (tactics.known(b,'pair')?95:0)-(tactics.known(b,'shortcut')&&b.ambush!==(s.trips||0)?120:0);
+    const reserves=s.bears.filter(b=>!b.chasing).sort((a,b)=>score(a)-score(b));
+    return reserves.length>0&&dispatch(reserves[0],source,engine,options);
+  }
+  function interrupt(b){
+    tactics.cancel(b);
+    Object.assign(b,{windup:0,rush:0,howl:0,rise:0,sprint:0,walking:false,lost:0,path:[],attack:''});
+  }
+  function repel(b,push,stun){
+    if(!b.chasing||b.resist>0)return false;
+    interrupt(b);
+    if(stun>0)call(b,'bearHit');
+    slide(b,heading(s,b),push);
+    Object.assign(b,{bumps:b.bumps+1,stun:Math.min(1.2,Math.max(0,stun)),resist:3,
+      rest:5,cooldown:.72,bracing:0});
+    return true;
+  }
+  function launch(b,stun){
+    if(!repel(b,0,stun))return false;
+    b.flight={age:0,yaw:heading(s,b)};
+    return true;
+  }
+  function withdraw(b) {
+    interrupt(b);
+    Object.assign(b,{chasing:false,retreat:true,acquiring:false,acquireTime:0,rage:false,answerTime:0});
+  }
+  function windup(b,attack,seconds,target=s){
+    b.attack=attack;b.windup=b.windupTotal=seconds;b.yaw=heading(b,target);
+    b.pouncing=attack==='ram'||attack==='charge'||attack==='heavy';
+    b.sprint=0;b.path=[];
+    if(b.tool&&(attack==='cargo'||attack==='swipe'||attack==='heavy')){
+      b.toolAction='sweep';b.toolProgress=0;
+    }
+    s.snorts=(s.snorts||0)+1;
+    call(b,'windup');
+    if(attack==='cargo'||attack==='charge')call(b,'scrape');
+    if(attack==='cargo')say('车尾两声抓挠，转向避开木钩！',1);
+    if(attack==='charge')say('前爪刨地，准备横移！',.8);
+    if(attack==='heavy')say('熊要重扑！横向闪避',1);
+  }
+  function finish(b,miss=false){
+    if(b.attack==='heavy'&&++b.heavies>=2){
+      b.rage=false;b.stun=1.5;
+    }
+    b.cooldown=miss?(b.attack==='bow'?.95:1.2):swipeRecovery;
+    b.misses=miss?b.misses+1:0;
+    b.rush=0;b.windup=0;b.followThrough=.26;
+    b.pouncing=false;
+    if(b.toolAction==='sweep')b.toolProgress=1;
+  }
+  function hurt(b){
+    const heavy=b.attack==='heavy';
+    finish(b);
+    if(s.invulnerable)return;
+    s.invulnerable=1.5;
+    cue('hurt');s.hp-=heavy?2:1;
+    if(s.hp<=0){respawn('被护林熊抓住，回到木屋复活');return}
+    const bow=b.attack==='bow';
+    if(bow)knockback={yaw:b.yaw,left:1};
+    else slide(b,heading(s,b),1.2);
+    say((heavy?'被重扑击中！':bow?'被熊顶开了！':'挨了一掌！')+'还剩 '+s.hp+' 颗心');
+  }
+  // Ease off the impulse over 160 ms, using the same swept contacts as walking.
+  function recoil(dt){
+    if(!knockback)return;
+    if(s.driving){knockback=null;return}
+    const {left,yaw}=knockback;
+    const next=Math.max(0,left-dt/.16);
+    const amount=1.55*(left*left-next*next);
+    if(walk)walk(s,amount,yaw);
+    else slide(s,yaw,amount);
+    knockback.left=next;
+    if(!next)knockback=null;
+  }
+  function evade(b){
+    const dodged=s.dodge>0||!s.onBed&&!s.onRock&&s.air>.65;
+    if(!dodged)return false;
+    if(s.dodge>0)s.dodge=0;
+    b.lost=.45;
+    finish(b,true);say('闪开了扑击！快拉开距离');
+    return true;
+  }
+  // Check the actual segment of a felled log. Contact once per log per
+  // encounter; getting up on the same timber cannot start an infinite stun.
+  function tripOver(b){
+    if(!s.drops?.length||!b.chasing||b.stun)return false;
+    for(const log of s.drops){
+      const a=log.axis;
+      if(!a||Math.abs(a.y)>.75||Math.abs(b.x-log.x)>2.4||b.tripped.has(log))continue;
+      const dx=b.x-log.x,dy=b.y-log.y;
+      const u=Math.max(-1.2,Math.min(1.2,(dx*a.x+dy*a.z)/(a.x*a.x+a.z*a.z)));
+      if(Math.hypot(dx-u*a.x,dy-u*a.z)>.48+log.radius)continue;
+      b.tripped.add(log);
+      interrupt(b);
+      b.memory.trap={x:b.x,y:b.y,trip:s.trips||0};
+      b.stun=3;b.acquiring=false;b.cautious=true;
+      call(b,'bearHit');say(b.name+'被倒木绊住了，快装车！');
       return true;
     }
     return false;
   }
-  // A regular bump only buys space. The third bump ends this pursuit.
-  function repel(b,push,stun) {
-    if(stun>0)call(b,"bearHit");
-    slide(b,heading(s,b),push);
-    Object.assign(b,{windup:0,stun:Math.max(0,stun),howl:0,sprint:0,rest:5,walking:false,lost:0,path:[],cooldown:.72});
+  function rush(b,dt){
+    const bow=b.attack==='bow',speed=bow?2.6/bowSeconds:b.attack==='heavy'?3/.38:7/.55;
+    let advance=Math.min(dt,b.rush)*speed;
+    b.rush=Math.max(0,b.rush-dt);
+    b.walking=true;
+    while(advance>1e-7){
+      const length=Math.min(.15,advance);
+      if(!slide(b,b.yaw,length)){
+        finish(b,true);b.stun=1.5;
+        call(b,'bearHit');say(b.name+'撞晕了！快撤');
+        return;
+      }
+      advance-=length;
+      if(tripOver(b))return;
+      // A lowered head only catches targets in its own lane. Sample the
+      // nose at each successful movement step so a blocked rush cannot hit.
+      const contact=bow?distance(offset(b,b.yaw,.76),s)<.82:distance(b,s)<1.23;
+      if(!s.driving&&contact&&clear(b,s)){
+        if(!evade(b))hurt(b);
+        return;
+      }
+    }
+    if(!b.rush)finish(b,true);
   }
-  function launch(b,stun){
-    repel(b,0,stun);
-    b.bracing=0;
-    b.flight={age:0,yaw:heading(s,b)};
+  // Use the actual rear of the vehicle, including the articulated trailer.
+  // Steering the cab away from the bear does not instantly move its tail.
+  const vehicleTarget=()=>s.truck?.ride?rearPoint(s.truck,gates):s;
+  function strikeVehicle(b){
+    const hook=b.attack==='cargo';
+    const target=vehicleTarget();
+    const d=distance(b,target),forward=Math.cos(heading(b,target)-b.yaw);
+    if(!s.driving||d>(hook?2.85:3.1)||forward<.815||!clear(b,target)){
+      finish(b,true);b.lost=.38;
+      say('侧转闪过熊扑！趁它扑空拉开距离');
+      return;
+    }
+    finish(b);
+    if(hook){
+      const hit=s.strikeCargo?.(b,'cargo');
+      cue(hit?'ram':'swipe');
+      say(hit?'木钩碰到了车尾的木头，稳住方向':'木钩扑空了！快走');
+      return;
+    }
+    s.ramShake=.5;cue('ram');
+    if(Math.abs(s.truck.speed)>6&&s.cargo?.length)s.strikeCargo?.(b,'ram');
+    s.truck.speed*=.57;
+    b.ram=.42;b.lost=.26;b.sprint=0;
+    slide(b,heading(s,b),Math.max(.75,3.78-d));
+    say('熊撞上车厢！向侧面转向，别让它贴住');
   }
-  function withdraw(b) {
-    // Leaving pursuit must preserve the stagger that ended it.
-    Object.assign(b,{chasing:false,windup:0,howl:0,sprint:0,walking:false,
-      retreat:4,acquiring:false,acquireTime:0,lost:0,path:[]});
+  function takeSwing(b,dt,seen){
+    const left=b.windup;
+    b.windup=Math.max(0,left-dt);
+    if(b.toolAction==='sweep')b.toolProgress=1-b.windup/b.windupTotal;
+    const vehicle=b.attack==='cargo'||b.attack==='ram'||!b.attack&&s.driving;
+    if(vehicle){
+      if(!s.driving){finish(b,true);return}
+      const hook=b.attack==='cargo',target=vehicleTarget();
+      if(b.attack&&left>.35&&seen)b.yaw=heading(b,target);
+      if(hook&&left>.5&&b.windup<=.5)call(b,'scrape');
+      if(Math.cos(heading(b,target)-b.yaw)>.45){
+        const pace=hook?Math.abs(s.truck.speed)+1.5:13.5;
+        slide(b,b.yaw,Math.max(0,Math.min(distance(b,target)-(hook?1.55:1.85),pace*dt)));
+        b.walking=true;
+      }
+      if(!b.windup)strikeVehicle(b);
+      return;
+    }
+    if(b.attack==='bow'){
+      // Keep the last strides of the chase, but lock the lane immediately.
+      const ahead=(s.x-b.x)*Math.cos(b.yaw)+(s.y-b.y)*Math.sin(b.yaw);
+      if(seen&&ahead>2.3)b.walking=slide(b,b.yaw,Math.min(ahead-2.3,5.4*Math.min(left,dt)));
+      if(!b.windup){
+        b.rush=bowSeconds;
+        if(dt>left)rush(b,dt-left);
+      }
+      return;
+    }
+    if(left>.35&&seen)b.yaw=heading(b,s);
+    if(b.attack==='charge'&&left>.35&&b.windup<=.35)call(b,'scrape');
+    if(b.windup)return;
+    if(b.attack==='charge'||b.attack==='heavy'){
+      b.rush=b.attack==='heavy'?.38:.55;
+      b.chargeWait=5;
+      return;
+    }
+    if(s.driving||evade(b)){
+      if(s.driving)finish(b,true);
+      return;
+    }
+    // A one-metre committed step closes the former 3.05m/2.66m blind gap.
+    // Sweep the forepaw's fan without steering after the direction lock.
+    const reach=b.tool==='club'?2.95:2.42;
+    for(let i=0;i<=6;i++){
+      const d=distance(b,s);
+      if(d<reach&&(d<.58||Math.cos(heading(b,s)-b.yaw)>.51)&&clear(b,s)){
+        hurt(b);return;
+      }
+      if(i===6||!slide(b,b.yaw,1/6))break;
+    }
+    finish(b,true);
   }
   function tick(dt) {
     s.invulnerable=Math.max(0,s.invulnerable-dt);
     s.alarm=Math.max(0,s.alarm-dt);
-    // Follow the truck's last clear wheel tracks around bends and trunks.
-    // Foot pursuit instead ends when the ranger loses sight of the player.
-    const hauling=s.driving;
-    if(!hauling)trail.length=0;
-    else if(!trail.length||distance(trail.at(-1),s)>.85){
-      trail.push(point(s.x,s.y));
-      if(trail.length>48)trail.shift();
+    if(quiet&&(quiet.life-=dt)<=0)quiet=null;
+    tactics.update(dt);
+    if(!s.driving)wheelMarks.length=0;
+    else if(!wheelMarks.length||distance(wheelMarks.at(-1),s)>.85){
+      wheelMarks.push(point(s.x,s.y));
+      if(wheelMarks.length>55)wheelMarks.shift();
     }
-    s.approachTime=0;s.approachDistance=Infinity;s.approachName="";
+    s.approachTime=0;s.approachDistance=Infinity;s.approachName='';
     for(const b of s.bears) {
-      if(!b.visible)continue;
-      if(b.chasing&&b.entry&&safe(s)&&(s.driving||!safe(b.entry))){
-        withdraw(b);say("到山腰了！甩掉追兵，去圆场交货");continue;
+      b.stepX=b.x;b.stepY=b.y;
+      // Keep only waypoints needed to get around obstacles on the way back.
+      if(!b.retreat&&(!b.trail.length||distance(b,b.trail.at(-1))>3)){
+        if(b.trail.length>1&&clear(b,b.trail.at(-2)))b.trail.pop();
+        b.trail.push(point(b.x,b.y));
+      }
+      if(b.chasing&&safe(s)){
+        tactics.rememberEscape(b);
+        withdraw(b);say('到山腰了！甩掉追兵，去圆场交货');continue;
       }
       b.walking=false;
-      for(const k of ["hit","stun","cooldown","howl","repath","distract","ram"])b[k]=Math.max(0,b[k]-dt);
+      for(const k of ['hit','stun','cooldown','howl','repath','distract','ram','resist','rest','sprint','chargeWait','followThrough'])
+        b[k]=Math.max(0,b[k]-dt);
+      if(!b.followThrough&&!b.windup&&!b.rush&&b.toolAction==='sweep'&&!b.plan)tactics.equip(b);
       if(b.howl>0){
         b.approaching=true;
         if(b.chasing&&b.howl>s.approachTime){
@@ -201,156 +493,107 @@ export function createPursuit(s, blocked, say, respawn, safe, cue=()=>{}) {
         const f=b.flight,a=f.age/.36;
         f.age=Math.min(.36,f.age+dt);
         const t=f.age/.36;
-        // Sweep the full path so trees, barriers and cliffs still block a launch.
         slide(b,f.yaw,5*((1-a)**2-(1-t)**2));
         b.launchHeight=4*.82*t*(1-t);
         if(t>=1)b.flight=null;
       }
-      if(b.bracing>0){b.bracing=Math.max(0,b.bracing-dt);continue}
+      if(b.bracing>0&&!b.resist){b.bracing=Math.max(0,b.bracing-dt);continue}
       if(b.stun||b.howl)continue;
-      if(!b.chasing) {
-        b.retreat-=dt;
-        if(!b.entry||b.retreat<=0||distance(b,b.entry)<.7||distance(s,b)>25){hide(b);continue}
-        if(distance(b,b.entry)>30)b.entry=offset(b,heading(b,b.entry),12);
-        b.walking=true;
-        moveTo(b,b.entry,4,dt,clear(b,b.entry));
-        continue;
+      if(!b.chasing){patrol(b,dt);continue}
+      if(b.answerTime>0&&(b.answerTime-=dt)<=0&&s.bears.filter(o=>o.chasing).length<2){
+        const other=s.bears.filter(o=>!o.chasing).sort((a,c)=>distance(a,b.last)-distance(c,b.last))[0];
+        if(other)dispatch(other,b.last||b,s.driving,{},b);
       }
-      const d=distance(b,s);
-      const seen=(hauling||d<26) && clear(b,s);
-      // A tree can hide the initial spawn from both sides. First navigate to
-      // the audible chop location. Once sight has been established, the
-      // normal lost timer resumes, so circling a trunk still breaks pursuit.
-      if(b.acquiring){
-        // A single distant gap in the trees is not enough to call this a
-        // sighting. Finish the run to the sound's local clearing first.
-        if(seen&&d<8){
-          b.acquiring=false;b.acquireTime=0;b.last=point(s.x,s.y);b.lost=0;
-        }else{
-          b.acquireTime=Math.max(0,b.acquireTime-dt);
-          const nearSound=distance(b,b.last)<2.2;
-          if(!nearSound&&b.acquireTime>0){
-            b.walking=true;
-            // This is the initial audible charge, so even the heavy ranger
-            // runs at a legible but decisive pace through the forest.
-            moveTo(b,b.last,Math.max(profile(b).speed,6.35),dt,false);
-            continue;
-          }
-          b.acquiring=false;b.lost=0;
-        }
-      }
-      if(seen){b.last=point(s.x,s.y);b.lost=0}
-      else if(hauling){
-        b.lost=0;
-        b.last=trail.findLast(p=>distance(b,p)>1.4&&clear(b,p))||point(s.x,s.y);
-      }else b.lost+=dt;
-      if(b.lost>2.35){
-        withdraw(b);say("甩掉了"+b.name+"，可以继续干活了");continue;
-      }
-      if(s.pet==="dog" && !b.dogCalled && d<3.7 && seen){
-        // The dog gets one bark per encounter.  It turns the ranger aside for
-        // a moment, without pushing, damaging or permanently locking it.
-        b.dogCalled=true;b.distract=1.15;b.sprint=0;b.windup=0;
-        cue("dog");say("牧羊犬吠叫引开了熊");continue;
-      }
+      const hauling=s.driving,d=distance(b,s);
+      const seen=d<(hauling?44:26)&&clear(b,s);
       if(b.distract){
+        if(b.windup||b.rush||b.plan)interrupt(b);
         b.walking=true;
         slide(b,heading(b,s)+Math.PI,Math.min(.38,2.9*dt));
         continue;
       }
-      // A loaded vehicle gives the ranger a few chances to sprint. At the
-      // warning it commits to its current heading, so a turn can dodge it.
-      if(hauling&&seen&&!b.windup){
-        b.rest=Math.max(0,b.rest-dt);
-        b.sprint=Math.max(0,b.sprint-dt);
-        if(!b.rest&&d<9&&d>3.5){
-          b.sprint=1.55;
-          b.rest=6.5+profile(b).delay;
+      if(b.rush){rush(b,dt);continue}
+      if(b.windup){takeSwing(b,dt,seen);continue}
+      if(b.rise){b.rise=Math.max(0,b.rise-dt);continue}
+      if(seen){
+        b.last=point(s.x,s.y);b.lost=0;b.acquiring=false;
+      }else if(hauling&&Math.abs(s.truck.speed)>2&&d<48){
+        // Intermittent engine sound gives a position, never a live target
+        // through a bend. Stopping or getting out breaks the trail.
+        b.engineTime-=dt;
+        if(b.engineTime<=0){
+          b.last=wheelMarks.findLast(p=>distance(b,p)>1.3&&clear(b,p))||point(s.x,s.y);
+          b.lost=0;b.engineTime=.28;
         }
-      }else b.sprint=0;
-      if(b.windup>0) {
-        if(hauling&&d>2.45&&Math.cos(heading(b,s)-b.yaw)>.45){
-          slide(b,b.yaw,Math.min(d-2.45,(b.pouncing?7.6:2.35)*dt));b.walking=true;
-        }
-        b.windup=Math.max(0,b.windup-dt);
-        if(b.windup===0){
-          b.cooldown=swipeRecovery;
-          // A committed pounce has a readable dodge window.  A jump over
-          // 65cm or one explicit dodge consumes the attempt and lets the bear
-          // overshoot.  Regular grabs require a closer hit than before so the
-          // player cannot be body-locked by a turning bear or truck camera.
-          const reach=b.pouncing?3.08:2.66;
-          const dodging=!s.driving&&((s.dodge??0)>0||!s.onBed&&(s.air??0)>.65);
-          if(dodging){
-            if((s.dodge??0)>0)s.dodge=0;
-            slide(b,b.yaw,Math.min(1.7,Math.max(.5,d-1.1)));
-            b.lost=.45;
-            say("闪开了扑击！快拉开距离");
-          }else if(seen&&distance(b,s)<reach&&!s.invulnerable){
-            if(s.driving){
-              // Windup preserves b.yaw. A sharp turn that leaves the truck
-              // off that line is a readable vehicle-side dodge, not damage.
-              if(Math.abs(Math.sin(heading(b,s)-b.yaw))>.58){
-                slide(b,b.yaw,1.15);b.lost=.38;
-                say('侧转闪过熊扑！趁它扑空拉开距离');
-                continue;
-              }
-              // A truck is a solid moving obstacle, never a bear-sized
-              // shortcut. Recoil before handling cargo, then leave the bear
-              // facing its committed line long enough for a side turn.
-              s.ramShake=.5;cue('ram');
-              const hard=b.pouncing&&Math.abs(s.truck.speed)>6;
-              s.truck.speed*=.42;
-              b.ram=.42;b.lost=.26;b.sprint=0;
-              slide(b,heading(s,b),Math.max(.75,reach-distance(b,s)+.7));
-              // Low-speed contact shakes the cab but cannot eject cargo.
-              if(!s.ramLost&&s.cargo?.length&&hard){
-                s.ramLost=true;
-                if(s.braced){
-                  s.braced=false;say('北石桥加固货架挡住追撞 · 加固已消耗');
-                }else if(s.belt>0){
-                  s.belt--;say('绑带护住木料 · 绑带已消耗');
-                }else{
-                  const log=s.cargo.pop();
-                  (s.drops??=[]).push(log);
-                  log.ejected=true;
-                  cue('drop');say('熊撞车厢！掉下一根木头，先甩开它再回来捡');
-                }
-              }else say('熊撞上车厢！向侧面转向，别让它贴住');
-              continue;
-            }
-            s.invulnerable=1.45;
-            cue("hurt");s.hp--;if(s.truck)s.truck.speed*=.38;
-            if(s.hp<=0){respawn("被护林熊抓住，回到木屋复活");return}
-            slide(b,heading(s,b),1.85);
-            say("挨了一掌！还剩 "+s.hp+" 颗心");
-          }else if(!s.invulnerable)say("擦身躲过熊掌！");
-        }
+      }else if(!b.acquiring)b.lost+=dt;
+      if(b.acquiring){
+        b.acquireTime-=dt;
+        if(distance(b,b.last)<2.25||b.acquireTime<=0)b.acquiring=false;
+      }
+      tactics.watch(b,dt,seen);
+      if(s.pet==='dog'&&!b.dogCalled&&d<3.7&&seen){
+        b.dogCalled=true;b.distract=1.15;b.sprint=0;
+        cue('dog');say('牧羊犬吠叫引开了熊');continue;
+      }
+      if(tripOver(b))continue;
+      const trap=b.memory.trap;
+      if(trap&&!b.cautious&&distance(b,trap)<4&&!b.plan){
+        b.cautious=true;
+        tactics.plan(b,'caution',offset(trap,heading(b,trap)+Math.PI/2,2.7),1.6);
+      }
+      if(tactics.perform(b,dt,seen))continue;
+      if(b.lost>2.35){
+        quiet={...(b.last||b),life:10};
+        withdraw(b);say('甩掉了'+b.name+'，可以继续干活了');continue;
+      }
+      // A single player gets only one committed rush or heavy warning.
+      const occupied=s.bears.some(o=>o!==b&&o.chasing&&(o.rise||o.windup||o.rush));
+      if(!occupied&&!hauling&&!b.tutorial&&!b.raged&&(b.bumps||b.misses>=2)&&seen){
+        b.rise=1.2;b.rage=b.raged=true;
+        call(b,'alert');say(b.name+'直立暴走，躲过两次重扑！');
         continue;
       }
-      if(seen&&d<3.05&&!b.cooldown){
-        b.yaw=heading(b,s);
-        b.windup=profile(b).delay;b.pouncing=b.sprint>0;b.sprint=0;
-        s.snorts=(s.snorts||0)+1;
-        call(b,"windup");
-        continue;
+      const hook=hauling&&seen&&b.tool==='hook'&&s.cargo?.some(l=>l.loose);
+      const goal=hauling&&seen?vehicleTarget():b.last;
+      if(!goal)continue;
+      const gap=distance(b,goal);
+      if(seen&&!b.cooldown&&!occupied){
+        if(hauling&&gap<(hook?3.6:3.05)){
+          windup(b,hook?'cargo':'ram',hook?.88:.62,goal);
+          continue;
+        }
+        if(!hauling){
+          if(b.rage&&d<4.3){windup(b,'heavy',.78);continue}
+          if(d<3.05&&s.invulnerable<=profile(b).delay){
+            windup(b,b.tool?'swipe':'bow',b.tool?.58:profile(b).delay);
+            continue;
+          }
+          if(!b.rage&&!b.chargeWait&&d<7.6&&d>4.1&&(b.misses||b.bumps||s.running||s.skating)){
+            windup(b,'charge',.65);continue;
+          }
+        }
       }
-      const goal=b.last||s;
-      if(distance(b,goal)>.28&&d>(hauling?2.45:1.95)){
+      if(!b.rest&&seen&&gap>3.05&&gap<(hauling?8.8:17)){
+        b.sprint=1.2;b.rest=6.2;
+      }
+      if(gap>.28&&(!seen||gap>(hauling?2.45:1.95))){
         b.walking=true;
-        const pace=profile(b).speed;
-        const speed=hauling?Math.max(pace,Math.min(18,Math.abs(s.truck.speed)+(b.sprint?4.5:.78*(d-6.2)))):pace;
-        moveTo(b,goal,speed,dt,seen||clear(b,goal));
-      }else b.yaw=heading(b,s)+Math.sin(b.lost*6)*.52;
+        const pace=b.sprint?10.5:profile(b).speed;
+        const speed=hauling?Math.max(pace,Math.min(18,Math.abs(s.truck.speed)+(b.sprint||hook?4.5:.84*(gap-5.4)))):pace;
+        moveTo(b,goal,speed,dt,seen&&!hauling||clear(b,goal));
+        tactics.track(b);
+      }else b.yaw=heading(b,goal)+Math.sin(b.lost*6)*.52;
     }
+    for(const b of s.bears)advanceGait(b,dt);
+    recoil(dt);
   }
   function status(){
     s.danger=Infinity;s.windup=0;
     for(const b of s.bears)if(b.visible&&b.chasing){
-      s.danger=Math.min(s.danger,distance(b,s));
+      s.danger=Math.min(s.danger,distance(b,s),s.driving?distance(b,vehicleTarget()):Infinity);
       s.windup=Math.max(s.windup,b.windup);
     }
     s.chase=s.danger<Infinity;
   }
-  return {alarm,repel,launch,withdraw,tick,reset,status};
+  return {alarm,nearby,repel,launch,withdraw,tick,reset,status};
 }

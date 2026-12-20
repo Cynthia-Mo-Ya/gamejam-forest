@@ -153,6 +153,7 @@ def main():
     for tree in data.get("trees", []):
         assert distance((tree["x"], tree["y"]), nodes["P"]) > data["clear_glade"]["radius_m"], "树压进林间草地"
     assert not data["forest"].get("hive_tree_indices"), "取消的蜂窝点不能进入地图"
+    assert not data.get("encounters"), "地图中仍有旧的随机事件点"
     bears = data.get("bears", [])
     expected = {"Ranger1": "ranger", "Heavy1": "heavy", "Brush1": "brush", "River1": "river"}
     assert len(bears) == 4 and {bear["id"]: bear["kind"] for bear in bears} == expected, "四只护林熊或种类异常"
@@ -214,7 +215,7 @@ def main():
 
     print(f"{len(nodes)} 个路点，{len(edges)} 段外部道路，{len(data.get('trees', []))} 个树位")
     print("白桦林 A 至各地标的避树平地距离 " + "，".join(f"{key} {value:.1f} m" for key, value in ground.items()))
-    print("无路林地、四个出口、盘山收木场与五家沿路店、林间物资箱及四只护林熊检查通过")
+    print("林地、四个出口、盘山收木场、五家沿路店及四只护林熊检查通过")
 
 
 if __name__ == "__main__":

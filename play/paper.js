@@ -49,7 +49,7 @@ function paperTexture(layout){
     inkPath(c,route,thick+6,'#f6e4b5');inkPath(c,route,thick,'#61482f');
     if(edge.use==='road')inkPath(c,route,1.3,'#d8b475',[8,10]);
   }
-  // Two thin aerial lines distinguish the next-day return from drivable
+  // Two thin aerial lines distinguish the cable return from drivable
   // roads.  `from` is the station node; `to` is the vehicle return point.
   const cable=layout.cableway||layout.cable||{};
   let cableStation=cable.station||cable.from||(layout.nodes?.O?[layout.nodes.O.x,layout.nodes.O.y]:null);
@@ -75,7 +75,6 @@ function paperTexture(layout){
     c.restore();
   }
   // The expanded southern woodland is deliberately a mass on the paper map.
-  // Encounter positions stay secret until the player reaches the real forest.
   if(layout.forest?.south_polygon?.length){
     c.save();c.beginPath();layout.forest.south_polygon.map(toMap).forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();
     c.fillStyle='#6e895327';c.fill();c.strokeStyle='#405f42';c.lineWidth=2;c.stroke();c.clip();
@@ -91,8 +90,7 @@ function paperTexture(layout){
     if(pine){c.beginPath();c.moveTo(x,y-3.7);c.lineTo(x+3,y+2.6);c.lineTo(x-3,y+2.6);c.closePath();c.fill();c.stroke()}
     else {c.beginPath();c.arc(x,y,2.35,0,PI*2);c.fill();c.stroke()}
   }
-  // `pets` is both the stable scene id and the player-facing pet shop.
-  const buildings={cabin:'木屋',tools:'工具',garage:'车行',pets:'宠物',denim:'牛仔',prize:'抽奖'};
+  const buildings={cabin:'木屋',tools:'工具',garage:'车行',pets:'宠物',denim:'牛仔',prize:'赌场'};
   c.font='600 22px "Microsoft YaHei", sans-serif';c.textAlign='center';c.textBaseline='middle';
   for(const [kind,bounds] of Object.entries(layout.buildings_minxy_maxxy||{})){
     const [x0,y0,x1,y1]=bounds,[ax,ay]=toMap([x0,y0]),[bx,by]=toMap([x1,y1]);

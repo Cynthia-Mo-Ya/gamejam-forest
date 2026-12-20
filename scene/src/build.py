@@ -86,7 +86,6 @@ def assemble():
         woods.landmarks(m)
     m.section('08 Team and guardians')
     animals.build_bears(m,data)
-    animals.build_pets(m)
     m.section('09 Transport')
     vehicles.build(m,data)
     if 'FT' not in data['edges']:
@@ -94,8 +93,6 @@ def assemble():
         meadow.build(m,data)
     m.flush()
     print('GEOMETRY',m.tri,len(m.groups),flush=True)
-    for k in ('Animal_Dog','Animal_Beaver'):
-        m.groups[k].rotation_euler.z=math.pi
     bpy.context.view_layer.update()
     for typ in ['RedLoaded','TealHalf','HandCart']:
         parent=m.groups.get('Vehicle_'+typ+'_body')
@@ -112,13 +109,6 @@ def assemble():
         ob.location=world((x,y,land.ground(x,y) if key not in 'UMS' else .11))
         ob['label']=v['name']
         ob.empty_display_size=.42
-        markers.objects.link(ob)
-    for i,event in enumerate(data.get('encounters',[])):
-        x,y=event['x'],event['y']
-        ob=bpy.data.objects.new('Encounter_%02d_%s'%(i+1,event['kind']),None)
-        ob.location=world((x,y,land.ground(x,y)))
-        ob.empty_display_type='SPHERE'
-        ob.empty_display_size=.44
         markers.objects.link(ob)
     for i,(x,y) in enumerate(data['interior_spawn_slots']):
         ob=bpy.data.objects.new('Spawn_'+str(i+1),None)
