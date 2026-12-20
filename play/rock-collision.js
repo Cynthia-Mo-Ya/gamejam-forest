@@ -2,7 +2,7 @@ import {caveNorth,caveWest,caveEast} from './north-cave.js';
 import * as T from './vendor/three.module.min.js';
 import {cliffs} from './cliffs.js';
 import {riverRockFaces} from './riverbed.js';
-import {waterLevel} from './travel.js';
+import {surface,waterLevel} from './travel.js';
 
 // Clip each sandstone block to body height above the local terrain. The
 // projection of a clipped triangle has only original vertices and edge cuts.
@@ -67,7 +67,7 @@ function addBody(stamp,points,seams) {
 
 // Bin the upper faces once. At runtime only the triangles under the player's
 // feet are tested, including both slabs where neighbouring rocks overlap.
-function rockSurfaces(ground,width,height,north){
+function rockSurfaces(width,height,north){
   const cells=new Map(),stride=width+2;
   function add(positions,index,slab=null){
     for(let i=0;i<index.length;i+=3){
@@ -88,7 +88,7 @@ function rockSurfaces(ground,width,height,north){
       }
     }
   }
-  function rockHeight(x,y){
+  function rockHeight(x,y,ground){
     const faces=cells.get(Math.floor(x)+Math.floor(y)*stride);
     if(!faces)return 0;
     // All faces of one slab are consecutive. Where only the high end of
@@ -116,21 +116,23 @@ function rockSurfaces(ground,width,height,north){
   return {add,rockHeight};
 }
 
-// Cache immutable contours across rooms. Each simulation builds its own grid.
+// Only static faces and contours belong to the shared map. A saved ground
+// callback would retain the first room and reuse its live bridge height.
 const contours=new WeakMap();
 export function rockObstacles(layout,add,ground) {
-  if(!contours.has(layout))contours.set(layout,projectRocks(layout,ground));
+  if(!contours.has(layout))contours.set(layout,projectRocks(layout));
   const {polygons,rockHeight}=contours.get(layout);
   for(const hull of polygons) add.polygon(hull,'rock');
-  return rockHeight;
+  return (x,y)=>rockHeight(x,y,ground);
 }
 
-function projectRocks(layout,ground) {
+function projectRocks(layout) {
+  const ground=(x,y)=>surface(layout,x,y);
   const rocks=new T.Group(), transform=new T.Matrix4(), polygons=[];
   if(layout.edges)cliffs(rocks,null,false,layout);
   const {width=192,height=128}=layout;
   const north=layout.sceneDraft?caveNorth:0;
-  const surfaces=rockSurfaces(ground,width,height,north);
+  const surfaces=rockSurfaces(width,height,north);
   riverRockFaces(layout,(_,positions,index)=>surfaces.add(positions,index));
   const bounds=new T.Box3();
   const stamp=hull=>{
