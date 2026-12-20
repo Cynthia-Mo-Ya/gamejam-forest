@@ -9,7 +9,7 @@ const stage='.work/package-stage';
 await prepareScene(stage);
 if(process.argv.includes('--lan')){
   const {buildLan}=await import('./build-lan.mjs');
-  await buildLan(esbuild,[...sceneInputs(),'tools/build-lan.mjs','tools/bundle.mjs','tools/scene-cache.mjs']);
+  await buildLan(esbuild,sceneInputs());
 }else await buildOffline(process.argv.includes('--editor'));
 
 async function buildOffline(editor){

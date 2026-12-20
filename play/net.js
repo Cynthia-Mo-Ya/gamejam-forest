@@ -1,14 +1,14 @@
 // LAN rooms use a server world when negotiated with the lobby.
-import {sameLog,packLog,packBear,validThrow,withinThrowReach} from './world-sync.js';
+import {sameLog,packLog,packBear,validThrow,withinThrowReach,maxLogBatch} from './world-sync.js';
 import {onRug} from './casino.js';
 import {addMark} from './harvest.js';
 import {peerBody} from './collision.js';
-import {isRoomLighting} from './lighting-presets.js';
 import {maxHp,takeBearHit} from './health.js';
 import {hasTimber} from './delivery.js';
 import {actionKey,createRoomClock,queuePose,renderPeer} from './player-sync.js';
 
 const STATE_INTERVAL = 0.05;   // 20 Hz 玩家状态同步
+const POSE_INTERVAL = 40;     // Full pose every ~2 s, sooner during action bursts.
 const WORLD_INTERVAL = 0.066;  // 15 Hz 房主世界（原木 + 护林熊）同步
 const FULL_INTERVAL = 30; // Refresh absolute poses about every two seconds.
 
@@ -38,7 +38,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   let hostId = null;
   let isHost = false, serverWorld = false;
   const ownsWorld = () => isHost && !serverWorld;
-  let lighting = 'base';
+  let dayOrigin = 0;
   let myName = '';
   let myColor = 0xffde34;
   let logSeq = 1;
@@ -55,22 +55,54 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   const logsById = new Map();
   // Only the owner's solver has their moving truck and betting table.
   const attached = new Map();
-  function syncAttachments() {
-    for (const [log, until] of attached) {
+  let logBatch = false, refreshIn = 0;
+  function attachment(log) {
+    if (s.cargo.includes(log)) return 'cargo';
+    return onRug(sim.layout.nodes?.Z, log.x, log.y) ? 'rug' : 'near';
+  }
+
+  function syncAttachments(now) {
+    const full = refreshIn === 0;
+    refreshIn = full ? POSE_INTERVAL - 1 : refreshIn - 1;
+    const logs = [];
+    for (const [log, entry] of attached) {
       if (log === s.carrying) { attached.delete(log); continue; }
-      if (!s.cargo.includes(log) && !s.drops.includes(log)) {
-        send({type:'log_lost',logId:log.netId});
+      const load = attachment(log);
+      if (load !== 'cargo' && !s.drops.includes(log)) {
+        // Keep live bodies indexed so the next world update reuses them.
+        // Only the actual roulette settlement can consume a missing log.
+        if (!physics.getLogBody(log)) logsById.delete(log.netId);
+        send({type:log.wagerLost?'log_wager_lost':'log_recover',logId:log.netId});
         attached.delete(log);
         continue;
       }
-      const local = s.cargo.includes(log) || onRug(sim.layout.nodes?.Z,log.x,log.y) || performance.now() < until;
-      send({type:'log_drop',logId:log.netId,...packLog(log),local});
-      if (!local) attached.delete(log);
+      const local = load !== 'near' || now < entry.until;
+      // Ownership changes always use the reliable, standalone event.
+      if (!local || !logBatch) {
+        send({type:'log_drop',logId:log.netId,...packLog(log),local});
+        if (!local) attached.delete(log);
+        continue;
+      }
+      const loose = load === 'cargo' && !!log.loose;
+      const prev = entry.last;
+      if (!full && prev?.load === load && prev.loose === loose && sameLog(log, prev)) continue;
+      const pose = entry.last = packLog(log);
+      pose.load = load;
+      pose.loose = loose;
+      // Absolute transforms let the room apply each item independently.
+      const {netId:logId,x,y,height,rotation,multiplier} = pose;
+      logs.push({logId,x,y,height,rotation,multiplier,load,loose});
+      if (logs.length === maxLogBatch) {
+        send({type:'log_batch',logs});
+        logs.length = 0;
+      }
     }
+    if (logs.length) send({type:'log_batch',logs});
   }
   const localLogs = new Set(), sentLogs = new Map(), seen = new Set();
   const traffic = { sent: 0, received: 0, enabled: false };
   let serverDelta = false, lastFace, fullIn = 0;
+  let poseBaseline, poseFullIn;
   // 成员端护林熊插值目标
   const bearTargets = [];
   const pendingHits = new Set();
@@ -142,7 +174,6 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       room: roomCode,
       hostId,
       isHost,
-      lighting,
       name: myName,
       color: myColor,
       coins: s.coins,
@@ -185,10 +216,30 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   function sendPose() {
     lastAction = actionKey(s);
     const state = packSelfState();
+    const at = clock.now(performance.now());
+    if (poseBaseline) {
+      // WebSockets preserve order. An empty patch still timestamps a sample
+      // for interpolation, contact checks and the room's liveness timeout.
+      const full = poseFullIn === 0;
+      poseFullIn = full ? POSE_INTERVAL - 1 : poseFullIn - 1;
+      const fields = full ? state : {};
+      for (const key in state) {
+        // A removed optional field must survive JSON as an explicit clear.
+        // Rescue, reaction and other nested objects can change in place.
+        const value = state[key] ?? null;
+        const signature = value && typeof value === 'object' ? JSON.stringify(value) : value;
+        if (full || poseBaseline[key] !== signature) {
+          fields[key] = value;
+          poseBaseline[key] = signature;
+        }
+      }
+      send({ type: full ? 'state' : 'state_delta', at, state: fields });
+      return;
+    }
     // The face editor replaces the configuration on confirmation.
     if (serverDelta && state.face === lastFace) state.face = undefined;
     else lastFace = state.face;
-    send({ type: 'state', at: clock.now(performance.now()), state });
+    send({ type: 'state', at, state });
   }
 
   function probeClock(now) {
@@ -340,6 +391,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     connected = false;
     clientHitCooldown = 0;
     pendingHits.clear();
+    attached.clear();
     sim.setNet(null);
     s.onTreeRegrow = null;
     peers.clear();
@@ -384,9 +436,10 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       // A delayed acknowledgment of our pickup must not pull the predicted
       // throw back underground before the host processes its release.
       if (log?.inFlight && spec.carrierId === playerId) continue;
-      // 本地正扛着或已装在自己车斗里的原木，保留本地物理权威
-      if (log && (log === s.carrying || s.cargo.includes(log) || attached.has(log))) {
-        if (spec.multiplier != null) log.multiplier = spec.multiplier;
+      // Keep the predicted pose through pickup and drop. A surviving stake
+      // can only gain value, even when an older sample arrives after pickup.
+      if (log && (attached.has(log) || log === s.carrying || s.cargo.includes(log))) {
+        if (spec.multiplier > (log.multiplier ?? 1)) log.multiplier = spec.multiplier;
         continue;
       }
       if (!log) {
@@ -446,12 +499,16 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         break;
       case 'welcome': {
         serverDelta = msg.deltaSync === true;
+        poseBaseline = msg.poseDelta === true ? Object.create(null) : null;
+        poseFullIn = 0;
         lastFace = undefined;
         sentLogs.clear();
         fullIn = 0;
         const now = performance.now();
         clock = createRoomClock(msg.serverTime, now);
-        probeClock(now);
+        // Opening the face studio blocks the main thread. Start probing on the
+        // first game tick so loading time isn't mistaken for network latency.
+        nextProbe = now;
         connected = true;
         suspended = false;
         stateTimer = worldTimer = speed = 0;
@@ -459,8 +516,11 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         roomCode = msg.room;
         hostId = msg.hostId;
         isHost = !!msg.isHost;
-        lighting = isRoomLighting(msg.lighting) ? msg.lighting : 'base';
+        dayOrigin = Number.isFinite(msg.dayOrigin) ? msg.dayOrigin : 0;
+        s.dayTime = (clock.now(now) - dayOrigin) / 1000;
         serverWorld = msg.serverWorld === true;
+        logBatch = serverWorld && msg.logBatch === true;
+        refreshIn = 0;
         if (serverWorld) {
           physics.reset();
           logsById.clear();
@@ -513,12 +573,6 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         emitChange();
         break;
       }
-      case 'lighting_change': {
-        if (!isRoomLighting(msg.lighting) || lighting === msg.lighting) return;
-        lighting = msg.lighting;
-        emitChange();
-        break;
-      }
       case 'host_change': {
         sentLogs.clear();
         fullIn = 0;
@@ -555,10 +609,12 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         applyWorldTick(msg);
         break;
       }
+      case 'player_state_delta':
       case 'player_state': {
         const peer = peers.get(msg.id);
         if (!peer || !msg.state) return;
         const previous = peer.lastSeen == null ? null : peer.target;
+        if (!previous && msg.type === 'player_state_delta') return;
         const now = performance.now();
         const target = { ...peer.target, ...msg.state };
         const at = msg.at ?? clock.now(now);
@@ -720,7 +776,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       }
       case 'log_claimed': {
         const log = logsById.get(msg.logId);
-        if (!log || (log.inFlight && msg.carrierId === playerId)) return;
+        if (!log || ((log.inFlight || attached.has(log)) && msg.carrierId === playerId)) return;
+        attached.delete(log);
         log.carrierId = msg.carrierId;
         if (msg.carrierId !== playerId && log !== s.carrying) {
           physics.setLogPose(log, { x: log.x, y: log.y, height: -50, rotation: log.rotation }, true);
@@ -731,6 +788,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         if (ownsWorld()) releaseRemoteLog(msg);
         break;
       }
+      case 'log_wager_lost':
       case 'log_sold': {
         for (const id of msg.logIds || []) {
           const log = logsById.get(id);
@@ -839,11 +897,14 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       // A grip snagged far behind the player can still be released normally.
       if (throwSpec && !ownsWorld() && !withinThrowReach(s, log, sim.ground)) throwSpec = undefined;
       if (throwSpec) sendPose();
-      const local = serverWorld && !throwSpec && (onRug(sim.layout.nodes?.Z,log.x,log.y) ||
+      const load = attachment(log);
+      const local = serverWorld && !throwSpec && (load !== 'near' ||
         !!s.truck && Math.hypot(log.x-s.truck.x,log.y-s.truck.y)<9);
-      if (local) attached.set(log, performance.now()+2000);
+      if (local) attached.set(log, {until:performance.now()+2000});
+      else attached.delete(log);
       send({
         type: 'log_drop', local,
+        ...(local && logBatch ? {load,loose:load==='cargo' && !!log.loose} : {}),
         logId: id,
         throwSpec,
         x: log.x,
@@ -851,6 +912,9 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         height: log.height,
         rotation: log.rotation,
       });
+    },
+    onStakesSettled() {
+      if (attached.size) syncAttachments(performance.now());
     },
     onLogHit(targetId, throwerId, yaw) {
       if (ownsWorld()) send({ type: 'log_hit', targetId, throwerId, yaw });
@@ -979,7 +1043,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     },
   };
 
-  function connect({ mode = 'join', room, name, wsUrl, serverWorld = true }) {
+  function connect({ mode = 'join', room, name, wsUrl, serverWorld = true, poseDelta = true, logBatch = true }) {
     disconnect();
     return new Promise((resolve, reject) => {
       const url = wsUrl || `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`;
@@ -988,7 +1052,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       let settled = false;
 
       socket.addEventListener('open', () => {
-        if (socket === ws) send({ type: 'join', mode, room, name, serverWorld, deltaSync: true });
+        if (socket === ws) send({ type: 'join', mode, room, name, serverWorld, deltaSync: true, poseDelta, logBatch });
       });
 
       socket.addEventListener('message', ev => {
@@ -1050,6 +1114,9 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     const now = performance.now();
     if (now >= nextProbe) probeClock(now);
     const roomTime = clock.now(now);
+    // This continues while the local simulation is paused, so opening a menu
+    // never makes a player fall behind the room's day/night cycle.
+    s.dayTime = (roomTime - dayOrigin) / 1000;
     for (const peer of peers.values()) {
       if (peer.frames.length) peer.current = renderPeer(peer, s, roomTime, dt);
     }
@@ -1066,7 +1133,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     const due = stateTimer >= STATE_INTERVAL;
     if (due) stateTimer %= STATE_INTERVAL;
     if (due || actionKey(s) !== lastAction) sendPose();
-    if (serverWorld && due && attached.size) syncAttachments();
+    if (serverWorld && due && attached.size) syncAttachments(now);
 
     if (ownsWorld() && peers.size > 0) {
       worldTimer += dt;
@@ -1093,11 +1160,6 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     traffic,
     peers,
     getInfo,
-    setLighting(value) {
-      if (!connected || !isHost || !isRoomLighting(value)) return false;
-      send({ type: 'lighting_change', lighting: value });
-      return true;
-    },
     get connected() { return connected; },
     get isHost() { return isHost; },
   };

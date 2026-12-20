@@ -1,15 +1,29 @@
 // Browser development entry. The offline build supplies an embedded implementation.
-import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {petCatalog} from './pet-catalog.mjs';
 import {vehicleFiles} from './vehicle-assets.mjs';
 import {studioModel,studioShaders} from './face-assets.mjs';
 import {cleanValleyModel} from './valley-model.mjs';
 
 export async function loadAssets() {
+  const layoutRequest = fetch('./design/layout.json').then(r => r.json());
+  const sceneLoader = document.documentElement.dataset.sceneLoader;
+  if (sceneLoader) {
+    try {
+      const [layout, {restoreScene}, [scene, bytes]] = await Promise.all([
+        layoutRequest,
+        import('./restore-scene.js'),
+        import(sceneLoader).then(m => m.readScene()),
+      ]);
+      return await restoreScene(layout, scene, bytes);
+    } catch (error) {
+      console.warn('场景包读取失败，改用原始模型', error);
+    }
+  }
+  const {GLTFLoader} = await import('./vendor/GLTFLoader.js');
   const loader = new GLTFLoader();
   const rig = path => loader.loadAsync(path).then(({scene,animations}) => ({scene,animations}));
   const [layout, gltf, vehicles, bear, doudou, pets, tools, bean, shaders] = await Promise.all([
-    fetch('./design/layout.json').then(r => r.json()),
+    layoutRequest,
     loader.loadAsync('./scene/valley.glb'),
     Promise.all(Object.entries(vehicleFiles).map(async ([level, name]) => {
       const {scene} = await loader.loadAsync(`./assets/vehicles/${name}.glb`);

@@ -1,5 +1,7 @@
 import * as T from './vendor/three.module.min.js';
+import {releaseClone} from './release-view.js';
 import {logPrice,rugTop,lockedStake} from './casino.js';
+import {coinSign} from './ink-digits.js';
 
 // Place the nearest labels first. Lift a label only where the projected
 // logs overlap, keeping its marker pointed at the actual piece of wood.
@@ -42,7 +44,7 @@ export function wagerView(scene,canvas,ground){
   return (s,camera)=>{
     const table=s.roulette;
     for(const [log,m] of markers)if(!table.logs.includes(log)){
-      m.shade.removeFromParent();m.node.remove();markers.delete(log);
+      releaseClone(m.shade);m.node.remove();markers.delete(log);
     }
     if(!table.logs.length)return;
     const visible=s.shop==='Z'&&!s.mapOpen&&!s.rideHome;
@@ -63,7 +65,7 @@ export function wagerView(scene,canvas,ground){
       if(node.hidden)continue;
       const amount=logPrice(log);
       if(amount!==m.amount){
-        node.textContent='◎ '+amount;
+        node.replaceChildren(coinSign(),String(amount));
         m.amount=amount;
       }
       node.classList.toggle('waiting',!!table.round?.rolling&&!lockedStake(table,log));

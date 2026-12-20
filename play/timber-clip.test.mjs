@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from './vendor/three.module.min.js';
+import {stumpHeight} from './harvest.js';
+import {stumpFrom,fallingCrown} from './timber.js';
+
+// The first two triangles share an edge crossing y=1. The branch at
+// vertex 4 touches the plane but must not enlarge the exposed trunk.
+const positions=[[1,0,0],[0,4,1],[-1,0,0],[0,4,-1],[8,1,0]];
+function stem(){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions.flat(),3));
+  for(const [name,size,offset] of [['normal',3,-8],['color',3,0],['uv',2,4]]){
+    const data=Array.from({length:positions.length*size},(_,i)=>(i+offset)/16);
+    g.setAttribute(name,new T.Float32BufferAttribute(data,size));
+  }
+  g.setIndex([0,1,2, 2,1,3, 0,2,4, 1,3,4]);
+  g.userData.stemIndexCount=6;
+  const near=new T.Group();
+  near.add(new T.Mesh(g),new T.Mesh());
+  new T.Group().add(near);
+  return near;
+}
+
+// A number denotes an original corner. A pair denotes the intersection
+// one quarter of the way from its lower endpoint to its upper endpoint.
+function checkBark(source,bark,corners,indices){
+  assert.deepEqual([...bark.index.array],indices);
+  for(const [key,{array,itemSize}] of Object.entries(source.attributes)){
+    const expected=[];
+    for(const corner of corners){
+      const [a,b]=Array.isArray(corner)?corner:[corner,corner];
+      for(let k=0;k<itemSize;k++)expected.push((3*array[a*itemSize+k]+array[b*itemSize+k])/4);
+    }
+    assert.equal(bark.attributes[key].itemSize,itemSize);
+    assert.deepEqual(bark.attributes[key].array,new Float32Array(expected),key);
+  }
+}
+
+test('树桩裁切保留四边形绕序、切面上的顶点和树皮属性，年轮只取主干轮廓',()=>{
+  const near=stem(),tree={kind:'oak',index:0};
+  near.scale.y=stumpHeight(tree);
+  const stump=stumpFrom(tree,near);
+  checkBark(near.children[0].geometry,stump.getObjectByName('RootBark').geometry,
+    [0,[0,1],[2,1],2, 2,[2,1],[2,3], 0,2,4, 4,4,4],
+    [0,1,2,0,2,3, 4,5,6, 7,8,9, 10,11,12]);
+  const cap=stump.getObjectByName('EndGrain').geometry;
+  cap.computeBoundingBox();
+  assert.ok(cap.boundingBox.max.x>.75&&cap.boundingBox.max.x<1);
+});
+
+test('树冠反向裁切时沿用原法线、颜色与 UV 插值，完全在切面以下的面被剔除',()=>{
+  const near=stem(),source=near.children[0].geometry,base=stumpHeight({index:0});
+  near.scale.y=base+2.36;
+  const crown=fallingCrown(near,base);
+  checkBark(source,crown.group.getObjectByName('UpperStem').geometry,
+    [[0,1],1,[2,1], [2,1],1,3,[2,3], 4,4,4, 1,3,4],
+    [0,1,2, 3,4,5,3,5,6, 7,8,9, 10,11,12]);
+  crown.dispose();
+  const empty=fallingCrown(near,10);
+  checkBark(source,empty.group.getObjectByName('UpperStem').geometry,[],[]);
+  empty.dispose();
+});

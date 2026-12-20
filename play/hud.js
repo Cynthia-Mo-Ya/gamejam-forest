@@ -1,7 +1,6 @@
 import {updateHealth} from './health.js';
 import {chasingPlayer} from './delivery.js';
-import {drawDigits} from './ink-digits.js';
-import {presets} from './editor/light.js';
+import {coinSign,drawDigits} from './ink-digits.js';
 import {setupManual} from './manual.js';
 import {landTime} from './defeat.js';
 import {rescueWindow} from './rescue.js';
@@ -70,7 +69,7 @@ export function bindWoodControl(canvas,button,playing,pulse){
   };
 }
 
-export function createHud(canvas, audio, faceArt, draft=false) {
+export function createHud(canvas, audio, faceArt) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
   const touch = matchMedia("(pointer:coarse)").matches;
@@ -154,9 +153,10 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     if(node.dataset.caption===text)return;
     node.dataset.caption=text;
     node.replaceChildren();
-    for(const token of text.split(/(Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|施放)))/)){
+    for(const token of text.split(/(◎\s*\d+|Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|施放)))/)){
       if(!token)continue;
-      if(!touch&&/^(Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
+      if(/^◎\s*\d+$/.test(token))node.append(coinSign(),token.slice(1).trimStart());
+      else if(!touch&&/^(Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
         node.append(keycap(token));
       }else node.append(document.createTextNode(token));
     }
@@ -185,10 +185,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   mapToggle.onclick=()=>pulse("map");
   let enabled = true;
   const settings=manual.querySelector('.rg-settings');
-  const level=settings.querySelector('select'),sensitivity=settings.querySelector('input');
-  if(draft)level.add(new Option('编辑场景','-1'));
-  else level.add(new Option('默认','base'));
-  presets.forEach(({name},i)=>level.add(new Option(name,i)));
+  const sensitivity=settings.querySelector('input');
   const menuSound=settings.querySelector('.rg-menu-sound');
   const menuCamera=settings.querySelector('.rg-menu-camera');
   menuSound.onclick=()=>toggleSound();
@@ -533,7 +530,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       offer.hidden=!item;
       if(item){
         const verb=state.tradeAction,required=prerequisite(state,item);
-        price.textContent=priceLabel(state,item);
+        caption(price,priceLabel(state,item));
         const shortcut=!touch&&item.shop==="I"?"按 "+item.id+" · ":"";
         offer.querySelector("span").textContent=shortcut+item.detail;
         caption(offer.querySelector("b"),required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
@@ -565,8 +562,8 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       const coins=String(Math.max(0,Math.floor(state.coins||0)));
       if(refs.coin.dataset.amount!==coins){
         refs.coin.dataset.amount=coins;
-        refs.coin.setAttribute('aria-label',coins+' 金币');
-        drawDigits(refs.coin.querySelector('.rg-coin-count'),coins);
+        refs.coin.setAttribute('aria-label',coins+' 豆豆币');
+        drawDigits(refs.coin.querySelector('.rg-coin-count'),'◎'+coins);
       }
       updateHealth(refs.heart,state);
       const tool=equipped(state);
@@ -663,7 +660,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       const note=!!toast&&performance.now()<toastUntil;
       const impact=note&&refs.toast.classList.contains('is-hit-note');
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
-      refs.hint.hidden=teaching&&!urgent&&!state.carrying||!!item||!hint||impact&&!state.windup;
+      refs.hint.hidden=teaching&&!urgent&&!state.carrying&&!state.atMirror||!!item||!hint||impact&&!state.windup;
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
       const danger = Number.isFinite(state.danger) ? state.danger : Infinity;
       const windup = Math.max(0, state.windup || 0);

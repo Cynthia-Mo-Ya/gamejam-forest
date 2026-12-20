@@ -37,3 +37,11 @@ export function preloadLayer(sim,layout,layer,settle=1){
 export function preload(sim,layout,options={}){
   return preloadLayer(sim,layout,[options],options.settle)[0];
 }
+
+// Identical two-tier load for the frame and network benchmarks.
+export function preloadSemi(sim){
+  const layer=(offsets,height)=>preloadLayer(sim,sim.layout,[-.15,-3.21,-6.29].flatMap(x=>
+    offsets.map(z=>({x,z,radius:.275,height}))));
+  layer([-.843,-.281,.281,.843],.05);
+  layer([-.562,0,.562],.59);
+}

@@ -7,7 +7,7 @@ const smooth=t=>(t=clamp(t),t*t*(3-2*t));
 
 // Dense samples round each switchback. Every adjacent pair has a continuous
 // height. The route passes F, the R12 bend, R18 bend, T, and five shop pads.
-const spine=[
+export const mountainRoad=[
   [220,72,0],[228,72,.35],[232.6,72.8,.72],[236.5,75.5,1.36],[239.2,79.4,1.86],[240,84,2.1],
   [240,96,3.05],[240,108,4.06],[240,114,4.55],[240.2,116.4,4.63],[242.4,123,4.9],[249,129.6,5.18],[258,132,5.45],
   [267,129.6,5.72],[273.6,123,6.0],[275.8,116.4,6.22],[276,114,6.3],
@@ -18,9 +18,9 @@ const spine=[
   [348,102,19.7],[348,78,20.28],[348,54,20.8],[348,44,21.18],
   [348,42,21.27],[350,39,21.38],[354,36,21.5],[358,34,21.57],[362,34,21.6],
 ];
-const seg=spine.slice(1).map((b,i)=>{
-  const a=spine[i],dx=b[0]-a[0],dy=b[1]-a[1],q=dx*dx+dy*dy||1;
-  return [a[0],a[1],a[2],dx,dy,b[2]-a[2],q,Math.sqrt(q)];
+const seg=mountainRoad.slice(1).map((b,i)=>{
+  const a=mountainRoad[i],dx=b[0]-a[0],dy=b[1]-a[1],q=dx*dx+dy*dy||1;
+  return [a[0],a[1],a[2],dx,dy,b[2]-a[2],q];
 });
 const edge=4.5,fade=18;
 const pads=[
@@ -29,9 +29,25 @@ const pads=[
 ];
 let metricDistance=Infinity,metricRoad=0,metricBlend=0;
 
+// Each distance changes by at most half a diagonal from the cell centre.
+// Keep every potential winner in spine order, including ties. Build just
+// once for the mountain part of the 378 × 176 map. Outside it, scan all.
+const cell=8,west=216,columns=21,rows=23;
+const roadCells=Array.from({length:columns*rows},(_,index)=>{
+  const x=west+(index%columns+.5)*cell,y=(Math.floor(index/columns)+.5)*cell;
+  const distances=seg.map(([ax,ay,,dx,dy,,q])=>{
+    const t=clamp(((x-ax)*dx+(y-ay)*dy)/q);
+    return hypot(x-(ax+dx*t),y-(ay+dy*t));
+  });
+  const limit=min(...distances)+cell*Math.SQRT2+1e-9;
+  return seg.filter((_,i)=>distances[i]<=limit);
+});
+
 function measureRoad(x,y){
+  const i=Math.floor((x-west)/cell),j=Math.floor(y/cell);
+  const candidates=i>=0&&i<columns&&j>=0&&j<rows?roadCells[j*columns+i]:seg;
   let nearest=Infinity,road=0;
-  for(const [ax,ay,az,dx,dy,dz,q] of seg){
+  for(const [ax,ay,az,dx,dy,dz,q] of candidates){
     const t=clamp(((x-ax)*dx+(y-ay)*dy)/q),px=ax+dx*t,py=ay+dy*t;
     const d=hypot(x-px,y-py);
     if(d<nearest){nearest=d;road=az+dz*t;}

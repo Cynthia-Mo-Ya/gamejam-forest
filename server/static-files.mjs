@@ -4,6 +4,7 @@ import path from 'node:path';
 import {promisify} from 'node:util';
 import {gzip} from 'node:zlib';
 import {localEditor} from './scene-backups.mjs';
+import {sceneFormat} from '../play/scene-format.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -83,24 +84,53 @@ function serveVideo(req, res, filePath, size, headers) {
   stream.pipe(res);
 }
 
-// A developer editing source should see those changes even before the next build.
+// A gameplay edit requires a fresh entry but can keep the converted models.
+// Old manifests have just one validity check and cannot safely split the two.
 async function currentBuild(project, dir) {
+  const raw = reason => ({mode:'source',reason});
   try {
-    const manifest = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
-    await Promise.all(Object.entries(manifest.sources).map(async ([name,mtime])=>{
-      if ((await fs.stat(path.resolve(project,name))).mtimeMs !== mtime) throw Error('Stale build');
-    }));
-    return manifest;
-  } catch {
-    return null;
+    const {entry,preload,sources,scene,files={}} = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
+    if (scene && scene.format !== sceneFormat) return raw('场景格式已变化');
+    const outputs = new Set([entry,...preload,...Object.keys(files)]);
+    if (scene) {
+      outputs.add(scene.loader);
+      for (const file of scene.files) outputs.add(file);
+    }
+    for (const name of outputs) {
+      if (typeof name !== 'string' || !packFile.test('/_lan/'+name)) return raw('资源文件名无效');
+    }
+    const changed = new Set(), missing = new Set();
+    await Promise.all([
+      ...Object.entries(sources).map(async ([name,mtime])=>{
+        const stat = await fs.stat(path.resolve(project,name)).catch(()=>null);
+        if (stat?.mtimeMs !== mtime) changed.add(name);
+      }),
+      ...Array.from(outputs, async name=>{
+        const stat = await fs.stat(path.join(dir,name)).catch(()=>null);
+        if (!stat?.isFile() || !stat.size || (files[name]!=null && stat.size!==files[name])) missing.add(name);
+      }),
+    ]);
+    if (scene) {
+      const stale = scene.sources.find(name=>!Object.hasOwn(sources,name)||changed.has(name));
+      if (stale) return raw('场景输入已变化 '+stale);
+      const lost = [scene.loader,...preload,...scene.files].find(name=>missing.has(name));
+      if (lost) return raw('场景文件缺失或不完整 '+lost);
+    }
+    const input = Object.keys(sources).find(name=>changed.has(name));
+    const absent = Array.from(outputs).find(name=>missing.has(name));
+    if (!input && !absent) return {mode:'bundle',entry,preload,reason:entry};
+    const reason = input ? '脚本或配置已变化 '+input : '构建文件缺失或不完整 '+absent;
+    return scene ? {mode:'scene',loader:scene.loader,preload,reason} : raw(reason);
+  } catch (error) {
+    return raw(error.code==='ENOENT'?'未生成联机包':'联机包清单无效');
   }
 }
 
-export function staticFiles(directory,{clientDir=null,development=false}={}) {
+export function staticFiles(directory,{clientDir=null,development=false,quiet=false}={}) {
   const root = path.resolve(directory);
   let realRoot, realClientDir;
   const cache = new Map(), pending = new Map();
-  let size = 0;
+  let size = 0, lastStatus, checking;
 
   // Reuse only finished, compressed assets. Players entering a new room
   // together share one read and one compression job per asset revision.
@@ -142,9 +172,18 @@ export function staticFiles(directory,{clientDir=null,development=false}={}) {
       const html = name === '/index.html';
       const backup = html && localEditor(req);
       const local = html && development && req.socket.remoteAddress === req.socket.localAddress;
-      const build = html && clientDir && await currentBuild(root, clientDir);
+      // Share concurrent lobby checks, but always recheck on the next refresh.
+      const build = html && clientDir && await (checking ??= currentBuild(root, clientDir)
+        .finally(()=>{checking=null}));
+      if (build && !quiet) {
+        const mode = {bundle:'完整加速包',scene:'最新源码和缓存场景',source:'源码和原始模型'}[build.mode];
+        const status = '[联机资源] '+mode+'（'+build.reason+'）';
+        if (status !== lastStatus) console.log(status);
+        lastStatus = status;
+      }
       const zip = stat.size > 700 && compressible.test(file) && acceptsGzip(req.headers['accept-encoding']);
-      const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${build?.entry || 'src'}-${+development}-${+local}-${+backup}-${+zip}"`;
+      const revision = build?.entry || build?.loader || 'src';
+      const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${revision}-${+development}-${+local}-${+backup}-${+zip}"`;
       const headers = {
         'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
@@ -163,10 +202,12 @@ export function staticFiles(directory,{clientDir=null,development=false}={}) {
         if (development) page = page.replace('<html ', '<html data-dev-tools ');
         if (backup) page = page.replace('<html ', '<html data-scene-backup ');
         if (local) page = page.replace('<html ', '<html data-development ');
-        if (build) {
+        if (build?.preload) {
           const links = build.preload.map(asset=>
             `<link rel="preload" as="fetch" crossorigin href="/_lan/${asset}">`).join('\n');
-          page = page.replace('./play/boot.js','/_lan/'+build.entry).replace('</head>',links+'\n</head>');
+          page = page.replace('</head>',links+'\n</head>');
+          if (build.entry) page = page.replace('./play/boot.js','/_lan/'+build.entry);
+          else page = page.replace('<html ',`<html data-scene-loader="/_lan/${build.loader}" `);
         }
         return Buffer.from(page);
       }

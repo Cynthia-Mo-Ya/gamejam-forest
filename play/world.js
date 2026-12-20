@@ -1,4 +1,5 @@
 import {gpuTimer} from './performance.js';
+import {releaseClone} from './release-view.js';
 import {motionHistory} from './motion.js';
 import {sceneEffects,placeProps} from './editor/runtime.js';
 import {healthColor} from './health.js';
@@ -50,6 +51,40 @@ import {createRemotePlayers} from './remote-players.js';
 import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
+
+// The first time an outdoor material casts a shadow, WebGL has to link a
+// second program. A synchronous uniform lookup can then wait for the whole
+// GPU backlog. Exercise both passes on the cover, with no visible triangles.
+function warmOutdoorMaterials(renderer,scene,camera){
+  if(!renderer.isWebGLRenderer)return;
+  const sources=[
+    scene.getObjectByName('Event_FallenTree_StandingCrown'),
+    scene.getObjectByName('Cable_Deck')?.children.find(o=>o.isMesh),
+    scene.children.find(o=>o.name.startsWith('RollingStone_'))
+  ];
+  const group=new T.Group(),geometry=new T.PlaneGeometry();
+  geometry.setDrawRange(0,0);
+  for(const source of sources){
+    if(!source)continue;
+    const mesh=new T.Mesh(geometry,source.material);
+    mesh.frustumCulled=false;
+    mesh.castShadow=source.castShadow;
+    mesh.receiveShadow=source.receiveShadow;
+    // Opaque casters share a depth material. Re-evaluate its map and side
+    // for each warm-up mesh instead of inheriting the preceding caster.
+    mesh.onBeforeShadow=(_renderer,_object,_eye,_sun,_geo,depth)=>{depth.needsUpdate=true};
+    group.add(mesh);
+  }
+  // Set up the scene lights before the first shadow pass. compile() alone
+  // doesn't initialize the shadow variants or their uniform locations.
+  renderer.compile(group,camera,scene);
+  scene.add(group);
+  return ()=>{
+    scene.remove(group);
+    geometry.dispose();
+  };
+}
+
 export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
@@ -145,7 +180,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     prepareForest(eye,reflection,openings);
     light.prepareView(eye,reflection,openings);
   };
-  const effects=sceneEffects(scene,renderer,layout.sceneDraft);
+  const effects=sceneEffects(scene,renderer,layout.sceneDraft,layout.playtest);
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
   gradient.addColorStop(0,'white');gradient.addColorStop(.4,'#ffffffcc');gradient.addColorStop(1,'#ffffff00');
@@ -177,6 +212,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
   const motion=motionHistory(s);
+  let firstRender=true;
   function draw(dt,controls,t,shot='game',alpha=1){
     const s=motion.frame(alpha);
     const qualityChanged=nextQuality!==quality;
@@ -190,7 +226,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     player.color.set(healthColor(s));
     if(s.truck&&oldRide!==s.truck.ride){
       oldRide=s.truck.ride;
-      if(cart)scene.remove(cart);
+      if(cart)releaseClone(cart);
       cart=vehicleModel(vehicles,oldRide);
       const [length,width]=({1:[.55,.17],3:[1.17,.36],4:[1.85,.93],5:[2.75,1.2],6:[4.6,1.62]})[oldRide];
       shadows[1].scale.set(length,width,1);
@@ -198,7 +234,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     if(oldPet!==s.pet){
       oldPet=s.pet;
-      if(partner)scene.remove(partner);
+      if(partner)releaseClone(partner);
       partner=s.pet?companion(s.pet,pets,canWalk):null;
       if(partner){
         petShadow.userData.radius=.42*petSize(s.pet);
@@ -243,7 +279,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     lastRound=round;
     for(const [d,o] of timberViews)if(!live.has(d)){
-      o.removeFromParent();timberViews.delete(d);
+      releaseClone(o);timberViews.delete(d);
     }
     for(const d of live){
       if(!d.rotation)continue;
@@ -280,7 +316,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
           scene.add(stumps[i]);
         }
       }else if(stumps[i]){
-        stumps[i].removeFromParent();
+        releaseClone(stumps[i]);
         for(const part of stumps[i].children)part.geometry.dispose();
         stumps[i]=null;
       }
@@ -545,7 +581,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       light(camera,{x:35,y:96,yaw:-.84});
     }else if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
-    effects.update();
+    effects.update(s.dayTime);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
     ringBell(s.bellTime,station.visible);
     updateBuildings(camera);
@@ -575,7 +611,11 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     const time=preview||photo||controls.reset||qualityChanged?undefined:t;
     if(!preview)reflect(camera,quality.mirrorFrames,time);
-    light.render(camera,time);
+    if(firstRender){
+      firstRender=false;
+      const cleanup=warmOutdoorMaterials(renderer,scene,camera);
+      try{light.render(camera,time)}finally{cleanup?.()}
+    }else light.render(camera,time);
     if(draw.monitor){
       timer?.end();
       draw.gpuMs=timer?.ms;
@@ -611,8 +651,8 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     });
     return chosen;
   };
-  draw.selectLighting=(index,live)=>{
-    effects.select(index,live);
+  draw.previewScene=live=>{
+    effects.preview(live);
     reflect(camera);
     light.render(camera);
   };

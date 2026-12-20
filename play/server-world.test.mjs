@@ -25,10 +25,10 @@ async function setup(t,development=true){
   const url='http://127.0.0.1:'+srv.port;
   const page=await (await fetch(url)).text();
   assert.equal(page.includes('data-dev-tools'),development);
-  return async(audio)=>{
+  return async(audio,logBatch=true)=>{
     const sim=createSim(gameLayout({...layout,tutorial:false}),audio?.cue);
     const net=createLanNet(sim,undefined,audio?.peerTreeHit);
-    const info=await net.connect({mode:clients.length?'join':'create',room:'Forest',name:'Player'+clients.length,
+    const info=await net.connect({mode:clients.length?'join':'create',room:'Forest',name:'Player'+clients.length,logBatch,
       wsUrl:url.replace('http:','ws:')+'/ws'});
     assert.equal(info.serverWorld,true);
     const tree=sim.state.trees.find(t=>t.kind==='birch'&&t.grove==='A');
@@ -74,6 +74,36 @@ test('四人共享耐久、砍痕和开发改动，房主停止更新后照常�
   Object.assign(b.state,{x:layout.nodes.T.x,y:layout.nodes.T.y,chase:false});
   b.step(.02,{trade:true});
   await until(()=>[b,c,d].every(p=>p.state.coins===240&&!p.state.drops.length),'交货清除原木并共享金币');
+});
+
+test('批量更新经真实房间同步给旧端，晚加入能看见最新位置，车主离开后重新落地',async t=>{
+  const sent=[],send=WebSocket.prototype.send;
+  t.mock.method(WebSocket.prototype,'send',function(text){
+    const msg=JSON.parse(text);
+    if(msg.type==='log_batch')sent.push(msg);
+    return send.call(this,text);
+  });
+  const join=await setup(t),a=await join(),b=await join(undefined,false);
+  a.net.devChange('tree',1,a.tree.index);
+  await until(()=>a.tree.hits===49,'调整耐久');
+  strike(a,-1);
+  await until(()=>a.state.drops.length&&!a.state.drops[0].falling,'倒树落地');
+  const log=a.state.drops[0],s=a.state;
+  Object.assign(s,{x:log.x-1,y:log.y,yaw:0});
+  a.step(.02,{wood:true});
+  await until(()=>b.state.drops[0]?.carrierId===a.info.playerId,'房间确认拾取');
+  s.truck={ride:5,x:s.x+4,y:s.y,yaw:0,speed:0};
+  a.step(.02,{wood:true});
+  assert.equal(s.carrying,null);
+  const pose={x:Math.round(s.truck.x-1),y:Math.round(s.truck.y),height:3,rotation:[0,0,0,1]};
+  a.physics.setLogPose(log,pose,false);
+  a.net.tick(.05);
+  assert.equal(sent[0]?.logs[0].logId,log.netId);
+  await until(()=>b.state.drops[0]?.x===pose.x,'旧端收到批量更新');
+  const late=await join();
+  await until(()=>late.state.drops[0]?.height===pose.height,'快照保留托管姿态');
+  a.net.disconnect();
+  await until(()=>late.state.drops[0]?.height<pose.height-.2,'断线解除托管');
 });
 
 test('普通服务拒绝开发消息，护林熊无需房主发帧也会移动',async t=>{
@@ -152,10 +182,94 @@ test('服务器房间不依赖房主发帧，成员抛出的原木只命中一�
   Object.assign(guest.lastState,{x:80,y:70});
   const drop={type:'log_drop',logId:log.netId,x:80,y:70,height:1.6,rotation:[0,0,0,1]};
   world.handle(guest,{...drop,throwSpec:{yaw:0,pitch:0,charge:5}});
+  const rejected=messages.at(-1);
+  assert.equal(rejected.type,'log_denied');
+  assert.equal(rejected.log.carrierId,null);
+  Object.assign(guest.lastState,{x:rejected.log.x-1,y:rejected.log.y});
+  world.handle(guest,{type:'log_pick',logId:log.netId});
+  Object.assign(guest.lastState,{x:80,y:70});
   world.handle(guest,{...drop,throwSpec:{yaw:0,pitch:-.07,charge:1}});
   advance(30);
   assert.ok(updates.some(m=>m.logs?.some(l=>l.inFlight)));
   assert.deepEqual(messages.filter(m=>m.type==='log_hit'),[{id:host.id,type:'log_hit',by:guest.id,yaw:0}]);
+});
+
+test('服务器房间只允许明确的押注结算消耗原木，错误抛出和本地丢体都会回落',t=>{
+  const replies=[],updates=[];
+  const guest={id:'guest',lastState:{x:0,y:0,hp:100,air:0,axe:1},lastUpdate:Date.now(),
+    send:msg=>replies.push(msg)};
+  const world=createRoomWorld(new Map([[guest.id,guest]]),packet=>updates.push(packet));
+  t.after(()=>world.dispose());
+  let now=performance.now();
+  const advance=n=>{
+    for(let i=0;i<n;i++){
+      guest.lastUpdate=Date.now();
+      world.advance(now+=50);
+    }
+  };
+  const index=layout.trees.findIndex(t=>t.kind==='birch'&&t.grove==='A');
+  const tree=layout.trees[index];
+  Object.assign(guest.lastState,{x:tree.x-1,y:tree.y});
+  world.setHealth(index,1);
+  world.handle(guest,{type:'tree_hit',index});
+  advance(55);
+  const log=updates.flatMap(m=>m.logs??[]).at(-1);
+  assert.ok(log&&!log.falling);
+  Object.assign(guest.lastState,{x:log.x-1,y:log.y});
+  world.handle(guest,{type:'log_pick',logId:log.netId});
+  // Invalid pose must release by the player, rather than leave the server
+  // copy hidden underground as a carried log.
+  world.handle(guest,{type:'log_drop',logId:log.netId,x:NaN,y:0,height:0,rotation:[0,0,0,1]});
+  const denied=replies.at(-1);
+  assert.equal(denied.type,'log_denied');
+  assert.equal(denied.log.carrierId,null);
+
+  // A log resting in the truck is locally owned even when the rider is no
+  // longer beside it. The server accepts that pose, then returns it to a
+  // reachable ground position if the rider disconnects.
+  Object.assign(guest.lastState,{x:denied.log.x-1,y:denied.log.y});
+  world.handle(guest,{type:'log_pick',logId:log.netId});
+  Object.assign(guest.lastState,{x:denied.log.x+24,y:denied.log.y,
+    truck:{x:denied.log.x,y:denied.log.y}});
+  world.handle(guest,{type:'log_drop',logId:log.netId,x:denied.log.x,y:denied.log.y,
+    height:denied.log.height,rotation:denied.log.rotation,local:true});
+  world.leave(guest);
+  const droppedOnLeave=[];
+  world.snapshot({send:packet=>droppedOnLeave.push(packet)});
+  assert.equal(droppedOnLeave[0].logs.some(item=>item.netId===log.netId&&item.carrierId===null),true);
+  const afterLeave=droppedOnLeave[0].logs.find(item=>item.netId===log.netId);
+  Object.assign(guest.lastState,{x:afterLeave.x-1,y:afterLeave.y,truck:null});
+  world.handle(guest,{type:'log_pick',logId:log.netId});
+  world.handle(guest,{type:'log_drop',logId:log.netId,x:afterLeave.x,y:afterLeave.y,
+    height:afterLeave.height,rotation:afterLeave.rotation,local:true});
+  world.handle(guest,{type:'log_wager_lost',logId:log.netId});
+  world.handle(guest,{type:'log_recover',logId:log.netId});
+  const start=updates.length;
+  advance(5);
+  const recovered=updates.slice(start).flatMap(m=>m.logs??[]).find(l=>l.netId===log.netId);
+  assert.ok(recovered&&!recovered.carrierId);
+  const snapshot=[];
+  world.snapshot({send:packet=>snapshot.push(packet)});
+  assert.equal(snapshot[0].logs.some(item=>item.netId===log.netId),true);
+
+  // Losing a wager is the one non-sale removal route. It sends no money and
+  // removes the authoritative log from every later snapshot.
+  Object.assign(guest.lastState,{x:recovered.x-1,y:recovered.y});
+  world.handle(guest,{type:'log_pick',logId:log.netId});
+  assert.equal(updates.at(-1).carrierId,guest.id);
+  const rug={x:layout.nodes.Z.x+9.94,y:layout.nodes.Z.y+2};
+  Object.assign(guest.lastState,rug);
+  const replyCount=replies.length;
+  world.handle(guest,{type:'log_drop',logId:log.netId,x:rug.x,y:rug.y,
+    height:22,rotation:recovered.rotation,local:true});
+  assert.equal(replies.length,replyCount);
+  const staked=[];
+  world.snapshot({send:packet=>staked.push(packet)});
+  assert.equal(staked[0].logs.find(item=>item.netId===log.netId)?.x,rug.x);
+  world.handle(guest,{type:'log_wager_lost',logId:log.netId});
+  world.snapshot({send:packet=>snapshot.push(packet)});
+  assert.equal(snapshot.at(-1).logs.some(item=>item.netId===log.netId),false);
+  assert.equal(updates.at(-1).type,'log_wager_lost');
 });
 
 test('服务器房间的护林熊锁定伐木成员，房主不会收到追击提示',async t=>{

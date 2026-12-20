@@ -1,5 +1,6 @@
 import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
+import {releaseClone} from './release-view.js';
 import {stumpHeight} from './harvest.js';
 import {barkTexture} from './needles.js';
 
@@ -122,34 +123,60 @@ function top(group,kind,outline,level,seed,stump=true){
 // Clip the original trunk at each end of the free log. Keep the bark UVs
 // and normals. Only the main trunk contributes to the ring of exposed wood.
 function clippedStem(g,height,outline=null){
-  const pos=[],uv=[],color=[],idx=[],normals=[];
-  const inside=y=>outline?y<=height:y>=height;
-  const vertex=i=>{
-    const j=g.index.getX(i);
-    return ['position','normal','color','uv'].flatMap(k=>{
-      const a=g.attributes[k];return Array.from(a.array.subarray(j*a.itemSize,(j+1)*a.itemSize));
-    });
-  };
-  for(let i=0;i<g.index.count;i+=3){
-    if(![0,1,2].some(j=>inside(g.attributes.position.getY(g.index.getX(i+j)))))continue;
-    const face=[vertex(i),vertex(i+1),vertex(i+2)],out=[];
-    for(let j=0;j<3;j++){
-      const a=face[j],b=face[(j+1)%3];
-      if(inside(a[1]))out.push(a);
-      if(inside(a[1])!==inside(b[1])){
-        const t=(height-a[1])/(b[1]-a[1]),v=a.map((x,k)=>x+t*(b[k]-x));
-        out.push(v);
-        if(outline&&i<g.userData.stemIndexCount)outline.push([v[0],v[2]]);
-      }
-    }
-    const start=pos.length/3;
-    for(const v of out){
-      pos.push(...v.slice(0,3));normals.push(...v.slice(3,6));
-      color.push(...v.slice(6,9));uv.push(...v.slice(9));
-    }
-    for(let j=2;j<out.length;j++)idx.push(start,start+j-1,start+j);
+  const indices=g.index.array,p=g.attributes.position.array;
+  const inside=new Uint8Array(g.attributes.position.count);
+  for(let i=0;i<inside.length;i++)inside[i]=outline?p[3*i+1]<=height:p[3*i+1]>=height;
+
+  // A triangle with two surviving corners becomes a quad. Size the final
+  // buffers up front so felling several trees needs no per-face scratch arrays.
+  let vertices=0,triangles=0;
+  for(let i=0;i<indices.length;i+=3){
+    const kept=inside[indices[i]]+inside[indices[i+1]]+inside[indices[i+2]];
+    if(!kept)continue;
+    vertices+=kept===2?4:3;
+    triangles+=kept===2?2:1;
   }
-  return geometry(pos,uv,color,idx,normals);
+  const result=new T.BufferGeometry();
+  const Index=vertices>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute;
+  const index=new Index(3*triangles,1);
+  result.setIndex(index);
+  const channels=['position','uv','color','normal'].map(key=>{
+    const src=g.attributes[key],size=src.itemSize;
+    const dst=new T.Float32BufferAttribute(vertices*size,size);
+    result.setAttribute(key,dst);
+    return {src,dst,size};
+  });
+  let vertex=0,offset=0;
+  for(let i=0;i<indices.length;i+=3){
+    const start=vertex;
+    for(let j=0;j<3;j++){
+      const a=indices[i+j],b=indices[i+(j+1)%3];
+      if(inside[a]){
+        for(const {src,dst} of channels)dst.copyAt(vertex,src,a);
+        vertex++;
+      }
+      if(inside[a]===inside[b])continue;
+      const y=p[3*a+1],t=(height-y)/(p[3*b+1]-y);
+      for(const {src,dst,size} of channels){
+        for(let k=0;k<size;k++){
+          const value=src.array[a*size+k];
+          dst.array[vertex*size+k]=value+t*(src.array[b*size+k]-value);
+        }
+      }
+      // Keep full precision until the stump rim has been sorted and welded.
+      if(outline&&i<g.userData.stemIndexCount){
+        const x=p[3*a],z=p[3*a+2];
+        outline.push([x+t*(p[3*b]-x),z+t*(p[3*b+2]-z)]);
+      }
+      vertex++;
+    }
+    for(let j=start+2;j<vertex;j++){
+      index.array[offset++]=start;
+      index.array[offset++]=j-1;
+      index.array[offset++]=j;
+    }
+  }
+  return result;
 }
 
 export function stumpFrom(tree,near){
@@ -194,7 +221,7 @@ export function fallingCrown(near,base=0){
       }
     },
     dispose(){
-      group.removeFromParent();wood.geometry.dispose();wood.material.dispose();crown.material.dispose();
+      releaseClone(group);wood.geometry.dispose();wood.material.dispose();crown.material.dispose();
     }
   };
 }

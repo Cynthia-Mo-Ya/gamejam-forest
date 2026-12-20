@@ -24,25 +24,23 @@ export function bearing(east,south,yaw,width,height,touch=false){
   return {x,y,angle,edge};
 }
 
-const introKey='doudou:first-trip:v1';
-export function needsIntro(profile,draft,scope=globalThis){
-  if(draft||profile==='#full-progress')return false;
-  try{return scope.localStorage.getItem(introKey)!=='seen'}
-  catch{return true}
-}
-
-export function rememberIntro(scope=globalThis){
-  // Refusing browser storage must never prevent starting a game.
-  try{scope.localStorage.setItem(introKey,'seen')}catch{}
+// Skipping the lesson only affects the current game.
+export function needsIntro(profile,draft){
+  return !draft&&profile!=='#full-progress';
 }
 
 export function objective(s,touch){
   if(!s.tutorial||s.trips||s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==='搭车')return;
   const stage=s.target?.stage;
-  if(!stage||stage>4||s.shop||s.cableAction||s.atMirror||s.onBed||s.axe===6)return;
+  if(!stage||stage>4||s.shop||s.cableAction||s.onBed||s.axe===6)return;
   // The dotted route always reads state.target; keep the action text steady.
   const show=(n,title,keys,finger=keys)=>[n,title,touch?finger:keys];
   const find=(n,title,place)=>show(n,title,'跟着地面虚线靠近'+place);
+  if(s.atMirror){
+    // A fresh, empty-handed player starts facing the glass after editing.
+    if(stage===1&&!s.leftHome&&!s.axe)return show(1,'走出木屋','移动鼠标转身，按 W 沿虚线出门','右侧滑动转身，推左摇杆出门');
+    return;
+  }
   if(s.tradeAction==='交货')return show(4,'交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
   if(s.carrying||s.cargo.length){
     const title='运到收木场';

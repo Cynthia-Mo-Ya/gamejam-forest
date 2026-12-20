@@ -1,9 +1,10 @@
 import * as T from './vendor/three.module.min.js';
 import {copySkin} from './copy-skin.js';
+import {meshResources,releaseClone,releaseModel} from './release-view.js';
 import {logger,poseImpact,poseDefeat,poseRescue} from './logger.js';
 import {createArms,seatRider} from './arms.js';
 import {riderBoard,vehicleModel} from './vehicle-models.js';
-import {deckHeight} from './fleet.js';
+import {board,deckHeight} from './fleet.js';
 import {truckBase,truckPitch} from './tailgate.js';
 import {carryTarget} from './carry.js';
 import {bindFace} from './portrait.js';
@@ -37,11 +38,17 @@ function makeNameTag(name,isHost){
   const sprite=new T.Sprite(mat);
   sprite.scale.set(2.1,.52,1);
   sprite.renderOrder=10;
-  return {sprite,tex,mat};
+  // Three.js sprites share their quad geometry across the entire scene.
+  return {sprite,dispose(){
+    releaseClone(sprite);
+    mat.dispose();
+    tex.dispose();
+  }};
 }
 
 export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet){
   const views=new Map();
+  const shared=meshResources(vehicles[board.id],meshResources(playerAsset.scene));
 
   function createView(peer){
     const root=copySkin(playerAsset.scene);
@@ -76,29 +83,16 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
   }
 
   function disposeView(v){
-    v.root.removeFromParent();
-    v.tag.sprite.removeFromParent();
-    v.tag.tex.dispose();
-    v.tag.mat.dispose();
-    v.shadow.removeFromParent();
-    v.shadow.geometry.dispose();
-    v.shadow.material.dispose();
-    v.board.removeFromParent();
-    for(const name of ['Skateboard_Shadow','Skateboard_Marker']){
-      v.board.getObjectByName(name).traverse(o=>{
-        o.geometry.dispose();
-        o.material.dispose();
-      });
-    }
+    v.tag.dispose();
+    releaseModel(v.shadow);
+    releaseModel(v.board,shared);
     v.cloud.dispose();
     v.hit.dispose();
-    v.root.traverse(o=>{
-      if(o.isInstancedMesh)o.dispose();
-      if(o.isSkinnedMesh)o.skeleton.dispose();
-      if(o.isMesh){o.geometry.dispose();o.material.dispose()}
-    });
-    if(v.truckMesh)v.truckMesh.removeFromParent();
-    if(v.carryMesh)v.carryMesh.removeFromParent();
+    v.arms.dispose();
+    releaseModel(v.root,shared);
+    v.paintFace?.dispose();
+    if(v.truckMesh)releaseClone(v.truckMesh);
+    if(v.carryMesh)releaseClone(v.carryMesh);
   }
 
   function update(peers,dt,local,localCart,photo=false){
@@ -117,8 +111,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         views.set(id,v);
       }
       if(v.lastName!==peer.name||v.lastHost!==peer.isHost){
-        v.tag.sprite.removeFromParent();
-        v.tag.tex.dispose();v.tag.mat.dispose();
+        v.tag.dispose();
         v.tag=makeNameTag(peer.name,peer.isHost);
         scene.add(v.tag.sprite);
         v.lastName=peer.name;v.lastHost=peer.isHost;
@@ -142,7 +135,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       // 载具渲染
       if(st.truck){
         if(v.truckRide!==st.truck.ride){
-          if(v.truckMesh)v.truckMesh.removeFromParent();
+          if(v.truckMesh)releaseClone(v.truckMesh);
           v.truckMesh=vehicleModel(vehicles,st.truck.ride);
           v.truckRide=st.truck.ride;
           scene.add(v.truckMesh);
@@ -195,15 +188,15 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       // 扛木渲染
       if(st.carryingKind){
         if(v.carryKind!==st.carryingKind){
-          if(v.carryMesh)v.carryMesh.removeFromParent();
+          if(v.carryMesh)releaseClone(v.carryMesh);
           v.carryMesh=logFactory(st.carryingKind);
-          const scale=(st.carryingRadius||.21)/.205;
-          v.carryMesh.scale.set(1,scale,scale);
           v.carryKind=st.carryingKind;
           scene.add(v.carryMesh);
         }
         const yaw=st.riderYaw??st.yaw,c=cos(yaw),sn=sin(yaw);
         const {front,right,height}=carryTarget(st.carryingRadius||.21);
+        const scale=(st.carryingRadius||.21)/.205;
+        v.carryMesh.scale.set(1,scale,scale);
         v.carryMesh.visible=true;
         v.carryMesh.position.set(
           st.x+c*front-sn*right-96,

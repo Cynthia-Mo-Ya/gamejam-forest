@@ -205,7 +205,7 @@ function tuft(level,mobile){
   return geometry;
 }
 
-function meadow(scene,sample,mobile,{width,height}){
+export function meadow(scene,sample,mobile,{width,height}){
   const tiers=[0,1,2].map(i=>tuft(i,mobile));
   let material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   const clock={value:0};
@@ -230,7 +230,7 @@ function meadow(scene,sample,mobile,{width,height}){
     };
   }
   const size=6,side=17,ob=new T.Object3D(),tint=new T.Color();
-  const batches=new Map(),pool=[];
+  const columns=Math.ceil(width/size),batches=[],cache=new Map(),pool=[];
   function populate(bx,by){
     const r=rnd(511+bx*1499+by*211);
     const shuffle=rnd(37+bx*211+by*1499);
@@ -259,11 +259,14 @@ function meadow(scene,sample,mobile,{width,height}){
     mesh.count=n;
     mesh.userData.blades=n;
     mesh.receiveShadow=true;
-    mesh.visible=n>0;
+    mesh.visible=mesh.userData.inRange=false;
     mesh.name='Meadow_'+bx+'_'+by;
     if(n){
       mesh.instanceMatrix.needsUpdate=true;
       mesh.instanceColor.needsUpdate=true;
+      // A recycled mesh can still have the distant tier from its last use.
+      // Use the same bounds regardless of how we approached this patch.
+      mesh.geometry=tiers[0];
       mesh.computeBoundingSphere();
       // A patch is only knee-high. Its enclosing sphere extends several
       // metres above it and would show through almost every window.
@@ -276,26 +279,51 @@ function meadow(scene,sample,mobile,{width,height}){
     if(!mesh.parent)scene.add(mesh);
     return mesh;
   }
-  // Recycle nearby 6 m patches as the camera moves. All random seeds are
-  // tied to map coordinates, so the same blades return on the downhill trip.
-  const reach=mobile?27:39,full=mobile?14:18;
-  let previous=-1;
-  function sway(camera,time,density=1){
-    clock.value=time;
-    const cx=Math.floor((camera.position.x+96)/size),cy=Math.floor((camera.position.z+64)/size);
-    if(previous!==cx+cy*256){
-      previous=cx+cy*256;
-      const wanted=new Map();
-      for(let i=cx-6;i<=cx+6;i++)for(let j=cy-6;j<=cy+6;j++){
-        if(i<0||j<0||i*size>=width||j*size>=height||(cx-i)**2+(cy-j)**2>42)continue;
-        wanted.set(i+j*256,[i*size,j*size]);
+  // Only the current disk participates in rendering. Keep its eight possible
+  // neighbours' overlapping patches for reversals (137 active, 193 total).
+  const radiusSquared=42;
+  function moveTo(cx,cy){
+    batches.length=0;
+    for(const [id,mesh] of cache){
+      mesh.visible=false;
+      const dx=max(0,abs(id%columns-cx)-1),dy=max(0,abs(Math.floor(id/columns)-cy)-1);
+      if(dx*dx+dy*dy>radiusSquared){
+        cache.delete(id);
+        pool.push(mesh);
       }
-      for(const [id,mesh] of batches)if(!wanted.has(id)){
-        mesh.visible=false;batches.delete(id);pool.push(mesh);
-      }
-      for(const [id,pos] of wanted)if(!batches.has(id))batches.set(id,populate(...pos));
     }
-    for(const mesh of batches.values()){
+    fill(cx,cy);
+  }
+  function fill(cx,cy,prefetch=0){
+    for(let i=cx-6;i<=cx+6;i++)for(let j=cy-6;j<=cy+6;j++){
+      if(i<0||j<0||i*size>=width||j*size>=height||(cx-i)**2+(cy-j)**2>radiusSquared)continue;
+      const id=i+j*columns;
+      let mesh=cache.get(id);
+      if(!mesh){
+        mesh=populate(i*size,j*size);
+        cache.set(id,mesh);
+        if(prefetch&&--prefetch===0)return;
+      }
+      if(!prefetch)batches.push(mesh);
+    }
+  }
+  const reach=mobile?27:39,full=mobile?14:18;
+  let lastCellX,lastCellY,lastX,lastY;
+  function sway(camera,time,density,state){
+    clock.value=time;
+    const x=(camera.position.x+96)/size,y=(camera.position.z+64)/size;
+    const cx=Math.floor(x),cy=Math.floor(y);
+    if(cx!==lastCellX||cy!==lastCellY){
+      moveTo(cx,cy);
+      lastCellX=cx;lastCellY=cy;
+    }else if(state.x!==lastX||state.y!==lastY){
+      // Look one cell ahead along player motion. Rotating the camera while
+      // standing still can reuse the cache without generating a new fringe.
+      const dx=state.x-lastX,dy=state.y-lastY,step=Math.hypot(dx,dy);
+      fill(Math.floor(x+dx/step),Math.floor(y+dy/step),step>size/20?2:1);
+    }
+    lastX=state.x;lastY=state.y;
+    for(const mesh of batches){
       if(!mesh.userData.blades)continue;
       const c=mesh.boundingSphere.center;
       const d=(c.x-camera.position.x)**2+(c.z-camera.position.z)**2
@@ -312,7 +340,7 @@ function meadow(scene,sample,mobile,{width,height}){
   let clipped=false;
   sway.prepareView=openings=>{
     if(!openings&&!clipped)return;
-    for(const mesh of batches.values()){
+    for(const mesh of batches){
       mesh.visible=mesh.count>0&&mesh.userData.inRange&&(!openings||openings(mesh.boundingBox));
     }
     clipped=!!openings;
@@ -363,7 +391,7 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
     const sz=Math.round((state.y-64+sin(state.yaw)*7)*2)/2;
     const sy=Math.round(ground(state.x,state.y)*2)/2;
     sun.position.set(sx-41,sy+49,sz+32);sun.target.position.set(sx,sy,sz);
-    sway(camera,t,density);wildflowers(camera);current(t,state);
+    sway(camera,t,density,state);wildflowers(camera);current(t,state);
   }
   light.render=sunlitView(renderer,scene,sun);
   light.prepareView=(camera,reflection,openings)=>{

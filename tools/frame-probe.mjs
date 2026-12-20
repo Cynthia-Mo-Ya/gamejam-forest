@@ -51,14 +51,19 @@ export function installFrameProbe(){
   }
   const raf=window.requestAnimationFrame.bind(window);
   // The LAN bundle minifies callback names. Compare the function itself.
-  let blocked=false,suspended,serial=0,skipped=0,gameFrame,listener;
+  let blocked=false,suspended,serial=0,skipped=0,skippedCpu=0,gameFrame,listener;
   // An older comparison checkout passed via --root has no registration hook.
   const isGame=fn=>gameFrame?fn===gameFrame:fn.name==='animate';
   window.requestAnimationFrame=fn=>!isGame(fn)?raf(fn):raf(now=>{
     if(blocked){suspended=fn;return}
     const start=performance.now();
-    if(fn(now)===false){skipped++;return}
-    window.lastCpu=performance.now()-start;
+    if(fn(now)===false){
+      skippedCpu+=performance.now()-start;
+      skipped++;
+      return;
+    }
+    window.lastCpu=performance.now()-start+skippedCpu;
+    skippedCpu=0;
     serial++;
     const done=listener;
     listener=undefined;
@@ -84,5 +89,24 @@ export function installFrameProbe(){
         if(suspended){requestAnimationFrame(suspended);suspended=null}
       }
     }
+  };
+}
+
+// One interval per submitted game frame, including any intervening RAF
+// callbacks that advanced the simulation but skipped drawing. Keep the trace
+// chronological so a long gap can be matched to its CPU and skip counts.
+export function frameStats(trace){
+  const gaps=trace.map(f=>f.gap);
+  const ordered=gaps.toSorted((a,b)=>a-b);
+  const tail=Math.ceil(ordered.length/100);
+  const slow=ordered.slice(-tail).reduce((a,b)=>a+b,0);
+  const percentile=p=>+ordered[Math.ceil(ordered.length*p)-1].toFixed(2);
+  return {
+    low1:+(1000*tail/slow).toFixed(1),slowFrames:tail,
+    p50:percentile(.5),p95:percentile(.95),p99:percentile(.99),maxGap:percentile(1),
+    over16:gaps.filter(t=>t>1000/60).length,
+    over16Skipped:trace.filter(f=>f.gap>1000/60&&f.skips>0).length,
+    over33:gaps.filter(t=>t>33.5).length,
+    over50:gaps.filter(t=>t>50).length
   };
 }

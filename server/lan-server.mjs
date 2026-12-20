@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url';
 import { canBeHit, playerImpact } from '../play/player-combat.js';
 import { canRescue, rescueDuration, rescueWindow } from '../play/rescue.js';
 import { canBoardPassenger, passengerStopped } from '../play/passenger.js';
-import { isRoomLighting } from '../play/lighting-presets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
@@ -197,7 +196,7 @@ export async function startLanServer({
   tls, httpsPort = 8443,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
-  const serve = staticFiles(rootDir,{clientDir,development});
+  const serve = staticFiles(rootDir,{clientDir,development,quiet});
   const rooms = new Map();
   const clients = new Set();
   let nextClientId = 1;
@@ -216,12 +215,13 @@ export async function startLanServer({
     return PALETTE[room.colorCursor++ % PALETTE.length];
   }
 
-  function broadcast(room, msg, excludeId = null) {
-    // Server frames are unmasked and identical for every recipient.
-    let frame;
+  function broadcast(room, msg, excludeId = null, posePatch) {
+    // Encode once per format, even in rooms with older clients.
+    let frame, patchFrame;
     for (const peer of room.players.values()) {
       if (peer.id === excludeId) continue;
-      frame = peer.send(msg, frame);
+      if (posePatch && peer.poseDelta) patchFrame = peer.send(posePatch, patchFrame);
+      else frame = peer.send(msg, frame);
     }
   }
 
@@ -284,7 +284,9 @@ export async function startLanServer({
         room = {
           code,
           hostId: client.id,
-          lighting: 'base',
+          // One monotonic origin keeps every client in the same part of the
+          // day, including late joins and host migration.
+          dayOrigin: performance.now(),
           players: new Map(),
           coins: 0,
           bestOrder: 0,
@@ -303,6 +305,8 @@ export async function startLanServer({
       if (room.world && !msg.serverWorld) return fail('请刷新游戏页面后加入服务器房间。');
       client.room = room;
       client.deltaSync = msg.deltaSync === true;
+      client.poseDelta = msg.poseDelta === true;
+      client.logBatch = !!room.world && msg.logBatch === true;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
       client.boardSlot = 0;
@@ -331,6 +335,8 @@ export async function startLanServer({
       client.send({
         type: 'welcome',
         deltaSync: true,
+        poseDelta: client.poseDelta,
+        logBatch: client.logBatch,
         serverWorld: !!room.world,
         serverTime: performance.now(),
         playerId: client.id,
@@ -338,7 +344,7 @@ export async function startLanServer({
         room: room.code,
         hostId: room.hostId,
         isHost: client.id === room.hostId,
-        lighting: room.lighting,
+        dayOrigin: room.dayOrigin,
         color: client.color,
         name: client.name,
         coins: room.coins,
@@ -373,13 +379,6 @@ export async function startLanServer({
     const hostClient = room.players.get(room.hostId);
 
     switch (msg.type) {
-      case 'lighting_change': {
-        if (room.hostId !== client.id || !isRoomLighting(msg.lighting) || msg.lighting === room.lighting) return;
-        room.lighting = msg.lighting;
-        // Echo the accepted setting to the host as well as the other players.
-        broadcast(room, { type: 'lighting_change', lighting: room.lighting });
-        break;
-      }
       case 'dev_change': {
         if (!development || !room.world) return;
         if (msg.action === 'coins' && Number.isInteger(msg.value) && msg.value >= 0 && msg.value <= 999999) {
@@ -417,14 +416,23 @@ export async function startLanServer({
         client.send({ type: 'passenger_denied' });
         break;
       }
+      case 'state_delta':
       case 'state': {
-        const payload = msg.state || {};
+        const delta = msg.type === 'state_delta';
+        const fields = msg.state;
+        if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return;
+        // The first full pose defines all fields, including nullable ones.
+        // Restore the whole pose before applying any gameplay checks.
+        if (delta && (!client.poseDelta || !client.lastState ||
+            Object.keys(fields).some(key => !Object.hasOwn(client.lastState, key)))) return;
+        // Older clients also merge face changes. Don't resend a cached face
+        // with every expanded pose. The welcome snapshot uses client.face.
+        const payload = delta ? { ...client.lastState, face:undefined, ...fields } : fields;
         // Preserve the capture interval across bursts, but bound clock errors
         // and keep the stream ordered even during a clock correction.
         const now = performance.now();
         const at = Number.isFinite(msg.at) ? Math.min(now, Math.max(now - 200, msg.at)) : now;
         client.sampleAt = Math.max(client.sampleAt, at);
-        if (typeof payload !== 'object' || Array.isArray(payload)) return;
         // Movement and reading the map are allowed after boarding. A seat
         // belongs to one vehicle and cannot follow its owner onto another.
         if (client.rider && (!payload.driving || payload.truck?.ride !== client.lastState.truck.ride ||
@@ -432,6 +440,8 @@ export async function startLanServer({
         if (client.driver && (payload.driving || payload.skating || payload.rideHome || payload.defeat ||
             payload.rescue || payload.hp === 0 || payload.carryingKind || payload.reaction)) setPassenger(client, null);
         payload.passenger = client.driver?.id ?? null;
+        // Seat changes are broadcast separately. A patch cannot override them.
+        if (delta && fields.passenger !== undefined) fields.passenger = payload.passenger;
         if (payload.defeat?.id !== client.lastState?.defeat?.id) {
           client.fellAt = Date.now();
           client.rescuer = null;
@@ -447,7 +457,9 @@ export async function startLanServer({
         if (payload.face !== undefined) client.face = payload.face;
         client.lastState = payload;
         client.lastUpdate = Date.now();
-        broadcast(room, { type: 'player_state', id: client.id, at: client.sampleAt, state: payload }, client.id);
+        const sample = { type: 'player_state', id: client.id, at: client.sampleAt, state: payload };
+        broadcast(room, sample, client.id, delta ?
+          { type: 'player_state_delta', id: client.id, at: client.sampleAt, state: fields } : undefined);
         break;
       }
       case 'player_rescue': {
@@ -778,7 +790,10 @@ export async function startLanServer({
 
   const actualPort = server.address().port;
   const lanIps = getLanAddresses();
-  if (!quiet) printLobby(actualPort, lanIps, secureUrls(lanIps), tls);
+  if (!quiet) {
+    printLobby(actualPort, lanIps, secureUrls(lanIps), tls);
+    if (!clientDir) console.log('[联机资源] '+(serveBuild?'开发增量构建':'源码和原始模型'));
+  }
   return {
     server, port:actualPort, lanIps, httpsServer, httpsPort:httpsServer?.address().port,
     async close() {

@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {sceneFormat} from './scene-format.mjs';
 
 // Typed views reference one embedded buffer. No vertex/color quantization.
 function attribute(bytes,[offset, length, width, size, normalized, uint32]) {
@@ -57,6 +58,7 @@ function restoreRig({nodes,clips},geometries,bytes,map=null){
 }
 
 export async function restoreScene(layout,scene,bytes) {
+  if(scene.format!==sceneFormat)throw Error('场景包版本不匹配，请重新构建');
   const coats=Promise.all([scene.bear,...Object.values(scene.pets)].map(p=>restoreTexture(p.image)));
   const materials = await Promise.all(scene.materials.map(async ({image,...spec})=>{
     const material=new T.MeshStandardMaterial(spec);

@@ -6,7 +6,7 @@ import {deckHeight} from './fleet.js';
 import {Body,Box,Material,Cylinder,Heightfield,Quaternion,SAPBroadphase,Vec3,World} from './vendor/cannon-es.min.js';
 import {canFell,stumpHeight} from './harvest.js';
 import {occupied,regrowthDelay} from './regrowth.js';
-import {surface} from './travel.js';
+import {surface,waterLevel} from './travel.js';
 import {atRear,gates,gateAngle,gateStep,decks,scooterRails,truckPitch,truckBase} from './tailgate.js';
 
 const {sin,cos,PI,abs,hypot}=Math;
@@ -113,8 +113,9 @@ function closeGate(truck,bodies,held,progress,id=5){
   return next;
 }
 
-export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
+export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,clearForLog=()=>true){
   const ground=(x,y)=>surface(layout,x,y);
+  const width=layout.width??192,height=layout.height??128;
   const bodies=new Map(),tiles=new Map(),solids=new Map(),stumps=new Map();
   let deckReady=s.treeBridge?.phase==='open';
   let world,truck,player,accumulator=0,grip,trace;
@@ -230,6 +231,68 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
   function terrain(p,reach=2){
     for(const x of [p.x-reach,p.x+reach])for(const z of [p.z-reach,p.z+reach])tile(16*Math.floor(x/16),16*Math.floor(z/16));
   }
+  // Search outwards from the impact, leaving room to walk up to the log
+  // and keeping both ends off steep banks. Reuse the same body and ID.
+  function recover(entry){
+    const {body,tree}=entry,{wood:log,position:p}=body;
+    const margin=1+half+log.radius;
+    const origin=(v,last,fallback,max)=>clamp(Number.isFinite(v)?v:Number.isFinite(last)?last:fallback,margin,max-margin);
+    const cx=origin(p.x,log.x,tree?.x??s.x,width),cy=origin(p.z,log.y,tree?.y??s.y,height);
+    function place(x,y){
+      if(x<margin||x>width-margin||y<margin||y>height-margin)return false;
+      if(!s.passenger&&hypot(x-s.x,y-s.y)<half+log.radius+playerRadius)return false;
+      const h=ground(x,y);
+      if(h<=waterLevel+.3||!clearForLog(x,y,margin-1))return false;
+      for(const d of [-half,half]){
+        if(abs(ground(x+d,y)-h)>.24||abs(ground(x,y+d)-h)>.24)return false;
+      }
+      for(const {body:other} of bodies.values()){
+        if(other!==body&&hypot(x-other.position.x,y-other.position.z)<2*half+log.radius)return false;
+      }
+      p.set(x,h+log.radius+.25,y);
+      return true;
+    }
+    let placed=place(cx,cy);
+    for(let r=1;!placed&&r<=24;r++){
+      for(let i=0;i<8*r&&!placed;i++){
+        const a=i*PI/(4*r);
+        placed=place(cx+r*cos(a),cy+r*sin(a));
+      }
+    }
+    // The home clearing is reachable even if the whole landing area is
+    // impassable or already packed with logs.
+    if(!placed)p.set(18,ground(18,97)+1.5,97);
+    body.quaternion.set(0,0,0,1);
+    body.velocity.setZero();body.angularVelocity.setZero();
+    body.force.setZero();body.torque.setZero();
+    body.aabbNeedsUpdate=true;
+    body.collisionFilterMask|=playerGroup;
+    body.wakeUp();
+    entry.flight=null;entry.rugTime=0;entry.checked=false;
+    log.falling=log.inFlight=false;
+    terrain(p);
+    sync(log,body);
+  }
+  function checkLanding(entry){
+    const {body}=entry,{wood:log,position:p}=body;
+    // A kinematic log is a remote pose, a hidden shoulder or a live bet.
+    if(body.type!==Body.DYNAMIC||log===s.carrying||s.cargo.includes(log))return;
+    const h=ground(p.x,p.z);
+    if(p.x<1||p.x>width-1||p.z<1||p.z>height-1||
+       p.y<h-.4||p.y+log.radius<waterLevel||p.y>h+80){
+      recover(entry);
+      return;
+    }
+    if(body.sleepState!==Body.SLEEPING||log.falling||log.inFlight){
+      entry.checked=false;
+    }else if(!entry.checked){
+      entry.checked=true;
+      // Either end of the cylinder is a valid pickup target. Only free a
+      // trapped log if the scenery covers its entire length.
+      if(p.y<h||![-half,0,half].some(d=>clearForLog(p.x+d*log.axis.x,p.z+d*log.axis.z,
+          .24,p.y+d*log.axis.y-h)))recover(entry);
+    }
+  }
   function fell(tree,opts={}){
     if(!canFell(tree))return null;
     if(!world)init();
@@ -329,7 +392,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
     if(kinematic&&body.type!==Body.KINEMATIC){
       body.type=Body.KINEMATIC;
       body.velocity.setZero();body.angularVelocity.setZero();
-    }else if(!kinematic&&body.type!==Body.DYNAMIC){
+    }else if(!kinematic){
       body.type=Body.DYNAMIC;
       body.wakeUp();
     }
@@ -340,7 +403,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
       body.quaternion.set(pose.rotation[0],pose.rotation[1],pose.rotation[2],pose.rotation[3]);
     }
     body.aabbNeedsUpdate=true;
-    entry.flight=null;
+    entry.flight=null;entry.checked=false;
     log.inFlight=!!pose.inFlight;
     log.falling=!!pose.falling;
     if(pose.multiplier!=null)log.multiplier=pose.multiplier;
@@ -516,14 +579,14 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
     body.type=Body.KINEMATIC;
   }
   function resolveStake(log,won){
-    const {body}=bodies.get(log);
+    const entry=bodies.get(log);
+    if(!entry)return;
     if(won){
-      body.type=Body.DYNAMIC;
-      body.wakeUp();
+      entry.body.type=Body.DYNAMIC;
+      entry.body.wakeUp();
     }else{
-      const index=s.drops.indexOf(log);
-      if(index!==-1)s.drops.splice(index,1);
-      world.removeBody(body);bodies.delete(log);
+      log.wagerLost=true;
+      removeLog(log);
     }
   }
 
@@ -667,13 +730,24 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
     if(picked&&grip){
       grip.elapsed+=dt;grip.age+=dt;
     }
-    for(const [log,entry] of bodies){
+    // Membership describes where the wood is, never whether it was sold.
+    // Only an explicit sale, lost bet or authoritative removal retires it.
+    if(bodies.size>s.drops.length+s.cargo.length+(s.carrying?1:0)){
+      for(const log of bodies.keys()){
+        if(log!==s.carrying&&!s.drops.includes(log)&&!s.cargo.includes(log)){
+          cargo.detach(log);
+          s.drops.push(log);
+        }
+      }
+    }
+    for(const entry of bodies.values()){
       const {body}=entry;
-      if(log!==s.carrying&&!s.drops.includes(log)&&!s.cargo.includes(log)){
-        if(entry.fall&&entry.tree.fall===entry.fall)entry.tree.fall=null;
-        cargo.detach(log);
-        world.removeBody(body);bodies.delete(log);
-      }else if(body.sleepState!==Body.SLEEPING)terrain(body.position,entry.flight?3.5:2);
+      const q=body.quaternion;
+      if(body.type===Body.DYNAMIC&&!Number.isFinite(body.position.lengthSquared()+body.velocity.lengthSquared()+
+          body.angularVelocity.lengthSquared()+q.x+q.y+q.z+q.w)){
+        recover(entry);
+      }
+      if(body.sleepState!==Body.SLEEPING)terrain(body.position,entry.flight?3.5:2);
     }
     accumulator+=dt;
     // Two 60 Hz frames should consume three 90 Hz steps. Floating-point
@@ -756,7 +830,11 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
     }
     for(const [log,entry] of bodies){
       const {body,fall,tree}=entry;
+      // Rapier can still move a sleeping log when its support moves away.
+      // A rest check is only valid for the exact pose we checked.
+      if(log.x!==body.position.x||log.y!==body.position.z||log.height!==body.position.y)entry.checked=false;
       sync(log,body);
+      if(body.sleepState!==Body.SLEEPING||!entry.checked)checkLanding(entry);
       if(fall){
         fall.age+=count*step;
         if(log.falling&&!s.serverWorld&&fall.age>.28){

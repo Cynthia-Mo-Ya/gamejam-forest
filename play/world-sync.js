@@ -1,3 +1,6 @@
+// Limit work per owner message. Large stacks are split, never truncated.
+export const maxLogBatch=64;
+
 // Compare against the last transmitted pose, so even very slow motion accumulates.
 export function sameLog(log, prev) {
   if (!prev || log.kind !== prev.kind || log.basePrice !== prev.basePrice ||

@@ -12,6 +12,19 @@ const markers=s=>paperMarkers(layout,s,project);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const exact=(pin,world)=>assert.deepEqual({x:pin.x,y:pin.y},project(world.x,world.y));
 
+test('散落原木在纸图保留位置，扛起或装车后不重复画',()=>{
+  const s=createSim(layout).state;
+  const loose={x:80,y:70},thrown={x:91,y:61},held={x:62,y:88,carrierId:'队友'};
+  s.drops.push(loose,thrown,held);
+  const {logs}=markers(s);
+  assert.deepEqual(logs.map(marker=>marker.log),[loose,thrown]);
+  exact(logs[0],loose);exact(logs[1],thrown);
+  loose.x+=11;loose.y-=7;
+  exact(markers(s).logs[0],loose);
+  loose.x=layout.width+20;loose.y=-20;
+  exact(markers(s).logs[0],{x:layout.width,y:0});
+});
+
 test('纸图按人物而非环视镜头的朝向落笔，踩板时只显示人物指针',()=>{
   const {state:s}=createSim(layout);
   const start=markers(s);

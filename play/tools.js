@@ -3,6 +3,7 @@ import * as T from './vendor/three.module.min.js';
 const paint=(color,metalness=.04,roughness=.62)=>new T.MeshStandardMaterial({color,metalness,roughness});
 const steel=paint(0xb2bdc2,.28,.4),silver=paint(0xdee3e1,.28,.4),iron=paint(0x536067,.28,.4);
 const red=paint(0xd44631),wood=paint(0xbb713b),chain=paint(0x393e40,.28,.4);
+export const toolMaterials=[steel,silver,iron,red,wood,chain];
 
 function group(parent,name,x=0,y=0,z=0){
   const part=new T.Group();
