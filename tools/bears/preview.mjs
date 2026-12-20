@@ -2,7 +2,7 @@
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import esbuild from '../../.work/packdeps/node_modules/esbuild/lib/main.js';
+import esbuild from 'esbuild';
 import {coats} from '../../play/bear-palette.mjs';
 import {clips,sampleRate} from '../../play/sound-bank.js';
 

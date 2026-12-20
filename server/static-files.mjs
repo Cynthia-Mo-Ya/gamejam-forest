@@ -3,14 +3,41 @@ import path from 'node:path';
 import {promisify} from 'node:util';
 import {gzip} from 'node:zlib';
 
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
+};
+
 const compress = promisify(gzip);
 const packFile = /^\/_lan\/([\w-]+-[A-Z0-9]{8}\.(?:js|bin|json))$/;
-const compressible = /\.(?:js|mjs|html|css|json|glb|gltf|bin|ttf|svg|wasm|wav|gdshader|gdshaderinc)$/i;
+const compressible = /\.(?:js|mjs|html|css|json|glb|gltf|ttf|svg|wasm|wav|gdshader|gdshaderinc)$/i;
 
-function acceptsGzip(value = '') {
-  const encodings = value.toLowerCase().split(',').map(s=>s.trim());
-  const accepted = encodings.find(s=>/^gzip(?:\s*;|$)/.test(s)) ?? encodings.find(s=>s.startsWith('*'));
-  return accepted !== undefined && !/;\s*q\s*=\s*0(?:\.0*)?\s*$/.test(accepted);
+const budget = 32 * 1024 * 1024;
+
+// A specific refusal takes precedence over the wildcard.
+function acceptsGzip(header = '') {
+  let wildcard = false;
+  for (const token of header.toLowerCase().split(',')) {
+    const [codec, quality] = token.trim().split(/\s*;\s*q\s*=\s*/);
+    const allowed = quality === undefined || Number(quality) > 0;
+    if (codec === 'gzip') return allowed;
+    if (codec === '*') wildcard = allowed;
+  }
+  return wildcard;
 }
 
 // A developer editing source should see those changes even before the next build.
@@ -26,42 +53,44 @@ async function currentBuild(project, dir) {
   }
 }
 
-export function createStaticFiles({rootDir, project, clientDir, development, mime}) {
-  const root = path.resolve(rootDir);
-  // Multiple browsers often ask for the same model at the same time. Share the
-  // in-flight compression and keep a bounded cache of completed responses.
-  const pending = new Map(), cache = new Map();
-  let total = 0;
-  const limit = 48 * 1024 * 1024;
-  async function encoded(key, read) {
-    if (cache.has(key)) return cache.get(key);
-    if (pending.has(key)) return pending.get(key);
-    const job = read().then(data=>compress(data, {level:5}));
-    pending.set(key, job);
-    try {
-      const bytes = await job;
-      if (bytes.length <= limit) {
-        while (total + bytes.length > limit) {
-          const oldest = cache.keys().next().value;
-          total -= cache.get(oldest).length;
-          cache.delete(oldest);
-        }
-        cache.set(key, bytes);
-        total += bytes.length;
-      }
+export function staticFiles(directory,{clientDir=null,development=false}={}) {
+  const root = path.resolve(directory);
+  const cache = new Map(), pending = new Map();
+  let size = 0;
+
+  // Reuse only finished, compressed assets. Players entering a new room
+  // together share one read and one compression job per asset revision.
+  function packed(file, tag, read) {
+    const key = file + tag;
+    if (cache.has(key)) {
+      const bytes = cache.get(key);
+      cache.delete(key);
+      cache.set(key, bytes);
       return bytes;
-    } finally {
-      pending.delete(key);
     }
+    if (pending.has(key)) return pending.get(key);
+    const job = read().then(bytes => compress(bytes, {level: 5})).then(bytes => {
+      if (bytes.length > budget) return bytes;
+      while (size + bytes.length > budget) {
+        const oldest = cache.keys().next().value;
+        size -= cache.get(oldest).length;
+        cache.delete(oldest);
+      }
+      cache.set(key, bytes);
+      size += bytes.length;
+      return bytes;
+    }).finally(() => pending.delete(key));
+    pending.set(key, job);
+    return job;
   }
 
   return async function serve(req, res, pathname) {
     try {
       const name = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
-      const packed = clientDir && name.match(packFile);
-      const file = packed ? path.join(clientDir, packed[1]) : path.resolve(root, '.' + name);
+      const asset = clientDir && name.match(packFile);
+      const file = asset ? path.join(clientDir, asset[1]) : path.resolve(root, '.' + name);
       const relative = path.relative(root,file);
-      if (!packed && (relative.startsWith('..') || relative.startsWith('.work' + path.sep))) {
+      if (!asset && (relative.startsWith('..') || relative.startsWith('.work' + path.sep))) {
         res.writeHead(403).end('Forbidden');
         return;
       }
@@ -69,12 +98,12 @@ export function createStaticFiles({rootDir, project, clientDir, development, mim
       if (!stat.isFile()) return res.writeHead(404).end('Not Found');
       const html = name === '/index.html';
       const local = html && development && req.socket.remoteAddress === req.socket.localAddress;
-      const build = html && clientDir && await currentBuild(project, clientDir);
+      const build = html && clientDir && await currentBuild(root, clientDir);
       const zip = stat.size > 700 && compressible.test(file) && acceptsGzip(req.headers['accept-encoding']);
-      const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${build?.entry || 'src'}-${+local}-${+zip}"`;
+      const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${build?.entry || 'src'}-${+local}-${+zip}"`;
       const headers = {
-        'Content-Type': mime[path.extname(file).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': packed ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+        'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
         'Vary':'Accept-Encoding', 'ETag':etag,
       };
       if (zip) headers['Content-Encoding'] = 'gzip';
@@ -93,9 +122,10 @@ export function createStaticFiles({rootDir, project, clientDir, development, mim
         }
         return Buffer.from(page);
       }
-      const data = zip ? await encoded(file+etag,read) : await read();
-      headers['Content-Length'] = data.length;
-      res.writeHead(200,headers).end(req.method==='HEAD' ? undefined : data);
+      const head = req.method === 'HEAD';
+      const data = zip ? await packed(file,etag,read) : head && !html ? null : await read();
+      headers['Content-Length'] = data?.length ?? stat.size;
+      res.writeHead(200,headers).end(head ? undefined : data);
     } catch (err) {
       if (err instanceof URIError) return res.writeHead(400).end('Bad Request');
       res.writeHead(404).end('Not Found');

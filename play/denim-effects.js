@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {denimDye} from './denim.js';
 import {repelSkill,actionJeans,denimPose,gasCloud,ease,gasLife,spinEnd,spinStart,duration,squeeze} from './denim-action.js';
@@ -174,7 +175,7 @@ function wind(root){
 // keep the rolling lobes legible against both the trees and the dirt road.
 function puffs(parent,count){
   const geo=new T.SphereGeometry(1,22,16);
-  const mat=new T.ShaderMaterial({
+  const mat=effects?effects.smoke():new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{density:{value:1}},
     vertexShader:`varying vec3 n;
       void main(){

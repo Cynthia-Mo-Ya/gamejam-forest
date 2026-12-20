@@ -394,6 +394,8 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       stopInput();
       releaseMouse();
     },
+    get paused(){return manual.open||welcome.open},
+    get resetPending(){return !!pending.reset},
     read() {
       if(welcome.open)return {paused:true};
       if(photo.active)return photo.read();

@@ -1,5 +1,6 @@
 // Adapted from the supplied 响木谷场景编辑器.html. Uses the game's shared Three.js runtime.
 import { Vector3, Vector2, Color, LinearToneMapping, MathUtils } from '../vendor/three.module.min.js';
+import { effects } from '../gpu/effects.js';
 var daylight = {
     sunColor: '#ffe3b7',
     sunIntensity: 3.7,
@@ -200,19 +201,25 @@ function sceneLighting(scene, renderer) {
     direction = new Vector3(),
     fog = { value: new Vector2() },
     uniforms = sky.uniforms;
-  (Object.assign(uniforms, {
+  Object.assign(uniforms, {
     zenith: { value: new Color() },
     horizon: { value: new Color() },
     sunDir: { value: direction },
     sunTint: { value: sun.color },
     cloudOpacity: { value: 1 },
     sunlight: { value: 1 },
-  }),
-    (sky.fragmentShader = skyFragment),
-    (sky.needsUpdate = true),
-    patchWater(scene, uniforms),
-    patchHeightFog(scene, fog),
-    (renderer.toneMapping = LinearToneMapping));
+  });
+  if (effects) {
+    effects.presetSky(sky, uniforms);
+    scene.getObjectByName('River_Current')?.material.setLighting(uniforms);
+    scene.fogNode = effects.heightFog(scene.fog, fog);
+  } else {
+    sky.fragmentShader = skyFragment;
+    patchWater(scene, uniforms);
+    patchHeightFog(scene, fog);
+  }
+  sky.needsUpdate = true;
+  renderer.toneMapping = LinearToneMapping;
   function update() {
     sun.position.copy(sun.target.position).addScaledVector(direction, 76);
   }

@@ -14,18 +14,18 @@ export function mirrorEntrance(mirror){
     thirdPerson:true,orbitTime:0,moveBasis:null};
 }
 
-// Keep the reflected face beside the handheld, or above it in portrait.
+// Keep the reflected face beside the handheld.
 // Offset the lens rather than turning the actor away from the glass.
 export function frameMirror(view,game,w,h,mix){
-  const aspect=w/h,wide=aspect>=1.2;
+  const aspect=w/h;
   view.copy(game,false);
   if(!mix)return;
   view.position.z-=.36*mix;
   view.position.y-=.09*mix;
   view.rotation.x+=.075*mix;
-  const scale=wide?Math.min(1.08,.54*aspect):Math.min(.62,1.08*aspect);
+  const scale=Math.min(1.08,.54*aspect);
   view.zoom=1+(scale-1)*mix;
-  view.setViewOffset(w,h,wide?.29*w*mix:0,wide?0:.265*h*mix,w,h);
+  view.setViewOffset(w,h,.29*w*mix,0,w,h);
 }
 
 export function facingMirror(s,mirror){

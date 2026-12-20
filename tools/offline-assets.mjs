@@ -1,8 +1,9 @@
-import {restoreAssets} from './packed-scene.mjs';
+import {restoreScene} from '../play/restore-scene.js';
 import layout from '../design/layout.json';
 import scene from '../.work/package-stage/scene.json';
-import bytes from '../.work/package-stage/geometry.bin';
+import {unpack} from './unpack.mjs';
+import packed from '../.work/package-stage/geometry.bin';
 
-export function loadAssets() {
-  return restoreAssets(layout,scene,bytes);
+export async function loadAssets(){
+  return restoreScene(layout,scene,await unpack(packed));
 }

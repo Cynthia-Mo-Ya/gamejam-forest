@@ -13,7 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / '.work'
-DEPS = WORK / 'packdeps'
 DIST = WORK / 'dist'
 OUT_HTML = DIST / 'TimberValley.html'
 OUT_ZIP = DIST / 'TimberValley.zip'
@@ -22,26 +21,12 @@ OUT_ZIP = DIST / 'TimberValley.zip'
 def bundle(editor: bool = False, lan: bool = False) -> str:
     node = shutil.which('node')
     if not node:
-        raise RuntimeError('Node.js 18+ is required to build the offline page')
-    # Use the JS API on every OS. The bin/esbuild launcher may be a native binary.
-    if not (DEPS / 'node_modules/esbuild/lib/main.js').is_file():
+        raise RuntimeError('Node.js 22.18+ is required to build the offline page')
+    if not (ROOT / 'node_modules').is_dir():
         npm = shutil.which('npm')
         if not npm:
-            raise RuntimeError('npm is required for the initial esbuild installation')
-        DEPS.mkdir(parents=True, exist_ok=True)
-        subprocess.run([npm, '--prefix', str(DEPS), 'install', '--no-save',
-                        '--no-package-lock', 'esbuild@0.25.0'], cwd=ROOT, check=True)
-    # Reuse the bear texture workflow's sharp when installed. Keep its
-    # dependencies separate from the esbuild prefix on clean checkouts.
-    pet_deps = WORK / 'pet-deps'
-    if not any((base / 'node_modules/sharp/package.json').is_file()
-               for base in (pet_deps, WORK / 'bears/variants-deps')):
-        npm = shutil.which('npm')
-        if not npm:
-            raise RuntimeError('npm is required for the initial sharp installation')
-        pet_deps.mkdir(parents=True, exist_ok=True)
-        subprocess.run([npm, '--prefix', str(pet_deps), 'install', '--no-save',
-                        '--no-package-lock', 'sharp@0.33.5'], cwd=ROOT, check=True)
+            raise RuntimeError('Run npm ci before building the offline page')
+        subprocess.run([npm, 'ci', '--ignore-scripts'], cwd=ROOT, check=True)
     command = [node, 'tools/bundle.mjs']
     if editor:
         command.append('--editor')
@@ -72,6 +57,9 @@ def inline_html(script: str) -> bytes:
     tag = entries[0]
     license_text = '\n'.join((ROOT / 'play/vendor' / name).read_text(encoding='utf-8')
                              for name in ('LICENSE', 'LICENSE.cannon-es'))
+    license_text += '\n' + (ROOT / 'node_modules/fflate/LICENSE').read_text(encoding='utf-8')
+    rapier = (ROOT / 'play/vendor/LICENSE.rapier').read_text(encoding='utf-8')
+    license_text += '\nRapier 3D · Dimforge\n' + rapier.replace('http://', '')
     # Keep the bundled typeface's copyright and full license with the page.
     ofl = (ROOT / 'DoudouFace/assets/OFL.txt').read_text(encoding='utf-8')
     license_text += '\n' + ofl.replace('https://', '')

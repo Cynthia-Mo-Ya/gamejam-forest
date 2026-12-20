@@ -11,7 +11,7 @@ import {GLTFLoader} from '../../play/vendor/GLTFLoader.js';
 import {coats} from '../../play/bear-palette.mjs';
 
 const root=new URL('../../assets/bears/',import.meta.url);
-const require=createRequire(new URL('../../.work/bears/variants-deps/package.json',import.meta.url));
+const require=createRequire(import.meta.url);
 let sharp;
 try { sharp=require('sharp'); } catch (e) {
   if(e.code!=='MODULE_NOT_FOUND') throw e;

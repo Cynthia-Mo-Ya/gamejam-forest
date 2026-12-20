@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import {southWindows} from './cabin-layout.js';
 import * as T from './vendor/three.module.min.js';
 import {bridgePlan,shopWindows} from './town-collision.js';
@@ -187,8 +188,9 @@ function batch(scene,material,name,seed){
     const {radius}=g.boundingSphere,center=g.boundingSphere.center.clone().add(mesh.position);
     return camera=>{
       const d=camera.position.distanceTo(center)-radius;
-      mesh.visible=d<158;
-      g.setDrawRange(0,d>54?farCount:g.index.count);
+      const count=d>54?farCount:g.index.count;
+      mesh.visible=d<158&&count>0;
+      g.setDrawRange(0,count);
     };
   }
   return {include,facade,quad,finish,r,wood,count:()=>index.length};
@@ -891,6 +893,7 @@ function crossing(b,names,plan){
 function cabinLight(base,layout){
   const mat=base.clone();
   const entry=layout.nodes.H;
+  if(effects)return effects.cabin(mat,entry);
   mat.customProgramCacheKey=()=> 'cabin-bounce';
   mat.onBeforeCompile=shader=>{
     const coords='varying vec3 cabin;\n';

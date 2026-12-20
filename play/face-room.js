@@ -4,7 +4,7 @@ import {loadFace,normalizeFace,saveFace} from './face-config.js';
 import {bindFace} from './portrait.js';
 
 // Keep the cover and the rigged game character on the same saved configuration.
-// The handheld renders the original Godot preview mesh in the same WebGL context.
+// The handheld renders the original Godot preview mesh with WebGL.
 export function prepareFaceRoom(studio,art,actor,state,draw){
   let current=loadFace();
   const paint=bindFace(actor.getObjectByName('DoudouBody'),document.createElement('canvas'));

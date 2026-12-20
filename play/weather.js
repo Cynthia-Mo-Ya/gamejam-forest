@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import {waterLevel} from './travel.js';
 import * as T from './vendor/three.module.min.js';
 
@@ -76,7 +77,7 @@ function cloudStrip(){
   map.wrapS=T.RepeatWrapping;return map;
 }
 export function summerSky(scene){
-  const sky=new T.Mesh(new T.SphereGeometry(250,40,20),new T.ShaderMaterial({
+  const sky=new T.Mesh(new T.SphereGeometry(250,40,20),effects?effects.sky(cloudStrip()):new T.ShaderMaterial({
     uniforms:{clouds:{value:cloudStrip()}},side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -185,7 +186,7 @@ export function river(scene,layout,model,water){
       diffuseColor.a=mix(diffuseColor.a,.96,flow);
       #include <opaque_fragment>`);
   };
-  const surface=new T.Mesh(g,m);surface.name='River_Current';surface.receiveShadow=true;
+  const surface=new T.Mesh(g,effects?effects.current(m,water,wake,feet):m);surface.name='River_Current';surface.receiveShadow=true;
   scene.add(surface);
   let next=0;
   return (time,state)=>{

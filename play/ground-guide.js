@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {effects} from './gpu/effects.js';
 import {groundRoute} from './ground-route.js';
 
 // One terrain-following ribbon. Its UVs are in metres so dashes keep the
@@ -14,7 +15,7 @@ export function groundGuide(scene,layout,canWalk,ground,reducedMotion){
   for(let i=0;i<steps*2;i+=2)indices.push(i,i+1,i+2,i+1,i+3,i+2);
   geometry.setIndex(indices);
   const uniforms={offset:{value:0},end:{value:0}};
-  const material=new T.ShaderMaterial({
+  const material=effects?effects.guide(uniforms):new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,
     vertexShader:`
       varying vec2 path;

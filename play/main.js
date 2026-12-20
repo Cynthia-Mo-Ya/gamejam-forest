@@ -1,3 +1,6 @@
+import {engineOptions,engineControls,initPhysics} from './engines.js';
+import {initRenderer} from './renderer.js';
+import {gameClock,tickSeconds} from './game-clock.js';
 import {loadAssets} from './assets.js';
 import {makeWorld} from './world.js';
 import {riverStones} from './riverbed.js';
@@ -13,7 +16,7 @@ import {createLanNet} from './net.js';
 import {readPlaytest,switchMode,followEditor} from './editor/session.js';
 import {playtestLayout} from './editor/layout.js';
 import {setupDisplay} from './quality.js';
-const canvas=document.querySelector('#view');
+const params=new URLSearchParams(location.search);
 export async function launch({development, editor, profile}, snapshot, lanUi){
   if(editor){
     const source=location.protocol==='file:'?'<!doctype html>\n'+document.documentElement.outerHTML:'';
@@ -27,12 +30,18 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   else if(newGame)document.title='豆豆谷 · 每次重新玩';
   const paper=new Image();
   paper.src=typeof __PAPER_URL__==='undefined'?'./assets/paper-map.png':__PAPER_URL__;
-  const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art]=await Promise.all([loadAssets(),loadFaceArt(faceAssets),paper.decode()]);
+  const options=engineOptions(params);
+  const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art,renderer,PhysicsWorld]=await Promise.all([
+    loadAssets(),loadFaceArt(faceAssets),
+    initRenderer(document.querySelector('#view'),options.renderer),initPhysics(options.physics),paper.decode()
+  ]);
+  const canvas=renderer.domElement;
+  canvas.dataset.physics=PhysicsWorld?'Rapier':'Cannon';
   layout.paperArt=paper;
   layout.fullProgress=fullProgress;
   layout.tutorial=needsIntro(profile,draft);
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
-  const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args)),s=sim.state;
+  const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,!!draft);
   const net=lanUi?createLanNet(sim,info=>lanUi.update(info)):{connected:false};
   const openEditor=()=>switchMode('#scene-editor');
@@ -45,7 +54,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     edit.onclick=openEditor;
     document.querySelector('.rg-load').append(edit);
   }
-  const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
+  const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
   const lighting=document.querySelector('.rg-settings select');
   lighting.onchange=()=>draw.selectLighting(lighting.value==='base'?'base':Number(lighting.value));
   followEditor(draft,live=>{
@@ -53,53 +62,101 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     draw.selectLighting(-1,live);
   });
   const display=setupDisplay(draw,net);
-  document.addEventListener('visibilitychange',display.reset);
-  if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
+  engineControls(options,canvas);
+
+  if(location.hostname==='127.0.0.1'&&params.has('test')){
+    window.testRun=sim;
+    window.testMetrics=()=>({calls:draw.calls,triangles:draw.triangles,gpu:draw.gpuMs});
+    window.frameProbe?.track(animate);
+  }
   const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
   const reticle={x:0,y:0};
-  let last,paused=false;
-  canvas.addEventListener('webglcontextlost',()=>audio.pause(true));
-  canvas.addEventListener('webglcontextrestored',()=>audio.pause(false));
-  function animate(now){
-    const dt=Math.max(0,Math.min(.06,(now-last)/1000));last=now;
-    const c=hud.read();
-    if(c.paused!==paused){paused=c.paused;audio.manual(paused,c.reset);display.reset()}
-    if(!c.paused&&!document.hidden&&warning.hidden){
-      const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
-      if(!s.defeat&&!s.rescue&&!s.mapOpen&&!c.map&&!s.driving&&!s.passenger&&!s.carrying){
-        const center=draw.aim();
-        c.lock=center?.index??-1;
-        c.aimPoint=center?.point;
-        if(c.strike||c.holding){
-          c.hit=c.aim?draw.aim(c.aim):center;
-          if(s.axe&&(c.aim||c.mouseLook)){
-            const index=draw.bearAt(c.aim||reticle);
-            if(index>=0){c.bearIndex=index;c.hit=null}
-          }
+  let last,paused=false,controls={},resetView=false,zoomDelta=0;
+  const clock=gameClock(tick);
+  function resetClock(){
+    last=performance.now();
+    zoomDelta=0;
+    resetView=false;
+    clock.reset();
+    draw.motion.reset();
+    display.reset();
+  }
+  document.addEventListener('visibilitychange',resetClock);
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    audio.pause(true);
+    warn('画面恢复中，请稍候。',false);
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    warning.hidden=true;
+    resetClock();
+    audio.pause(paused);
+    window.dispatchEvent(new Event('resize'));
+  });
+  if(renderer.isWebGPURenderer)renderer.onDeviceLost=()=>{
+    audio.pause(true);
+    warn('图形设备已断开，请重新打开豆豆谷。');
+  };
+  function tick(dt){
+    const c=controls=hud.read();
+    const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
+    resetView ||= !!c.reset;
+    // Deliver each wheel event once, even if this frame has several ticks.
+    zoomDelta+=c.zoom||0;
+    draw.motion.capture();
+    if(!s.defeat&&!s.rescue&&!s.mapOpen&&!c.map&&!s.driving&&!s.passenger&&!s.carrying){
+      const center=draw.aim();
+      c.lock=center?.index??-1;
+      c.aimPoint=center?.point;
+      if(c.strike||c.holding){
+        c.hit=c.aim?draw.aim(c.aim):center;
+        if(s.axe&&(c.aim||c.mouseLook)){
+          const index=draw.bearAt(c.aim||reticle);
+          if(index>=0){c.bearIndex=index;c.hit=null}
         }
-      }else c.lock=-1;
-      sim.step(dt,c);
-      if(net.connected)net.tick(dt);
+      }
+    }else c.lock=-1;
+    sim.step(dt,c);
+    if(s.openMirror)return false;
+    // Ignore entering/exiting the vehicle, respawns and other teleports.
+    const distance=Math.hypot(s.x-x,s.y-y);
+    const movement=s.passenger?Math.abs(s.passengerTruck.speed)*dt:driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
+    audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
+  }
+  function resume(){
+    hud.start();
+    audio.pause(false);
+    resetClock();
+    requestAnimationFrame(animate);
+  }
+  function animate(now){
+    let dt=Math.max(0,Math.min(.1,(now-last)/1000));
+    last=now;
+    if(hud.paused!==paused){
+      paused=hud.paused;
+      audio.manual(paused,hud.resetPending);
+      resetClock();
+      dt=0;
+    }
+    if(!paused&&!document.hidden&&warning.hidden){
+      const before=draw.monitor?performance.now():0;
+      const steps=clock.advance(dt);
+      if(net.connected&&steps)net.tick(steps*tickSeconds);
       if(s.openMirror){
-        // Hand the sole animation loop and the mouse to the handheld. Resume
-        // in place without resetting the run or advancing it by the edit time.
+        s.openMirror=false;
         hud.suspend();
-        display.reset();
         audio.pause(true);
-        enterStudio(()=>{
-          hud.start();
-          audio.pause(false);
-          last=performance.now();
-          requestAnimationFrame(animate);
-        },true);
+        enterStudio(resume,true);
         return;
       }
-      const distance=Math.hypot(s.x-x,s.y-y);
-      // Ignore entering/exiting the vehicle, respawns and other teleports.
-      const movement=s.passenger?Math.abs(s.passengerTruck.speed)*dt:driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
-      audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
-      draw(dt,c,now/1000);hud.update(s,draw.heading);
-      display.frame(now);
+      const simMs=draw.monitor?performance.now()-before:0;
+      controls.reset=resetView;
+      controls.zoom=zoomDelta;
+      draw(dt,controls,now/1000,'game',clock.alpha);
+      zoomDelta=0;
+      resetView=false;
+      hud.update(s,draw.heading);
+      display.frame(now,simMs,draw.monitor?performance.now()-before:0);
     }else if(net.connected)net.tick(dt);
     requestAnimationFrame(animate);
   }
@@ -119,7 +176,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       hud.start(s,net.connected);
       if(s.tutorial)rememberIntro();
       audio.start();
-      last=performance.now();
+      resetClock();
       requestAnimationFrame(animate);
     });
   };
@@ -133,7 +190,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     window.removeEventListener('resize',cover);
     hud.start();
     audio.start();
-    last=performance.now();
+    resetClock();
     requestAnimationFrame(animate);
   }else{
     const detail=fullProgress?'9999 金币 · 全装备与招式已解锁 · 不影响普通开局':
@@ -144,13 +201,10 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   }
 }
 const warning=document.querySelector('.rg-error');
-const warn=text=>{
+const retry=warning.querySelector('button');
+const warn=(text,allowRetry=true)=>{
+  retry.hidden=!allowRetry;
   warning.querySelector('p').textContent=text;
   warning.hidden=false;
 };
 window.addEventListener('error',()=>warn('画面遇到了问题，请重新打开豆豆谷。'));
-canvas.addEventListener('webglcontextlost',event=>{
-  event.preventDefault();
-  warn('画面恢复中，请稍候。');
-});
-canvas.addEventListener('webglcontextrestored',()=>{warning.hidden=true;window.dispatchEvent(new Event('resize'))});

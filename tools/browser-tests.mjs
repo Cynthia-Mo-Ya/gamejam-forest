@@ -1,0 +1,327 @@
+// Full-game tests use only disposable localhost rooms and browser profiles.
+// Run npm run build before testing the network-disabled shipping page.
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import sharp from 'sharp';
+import {openGame,enterGame,withGame} from './browser-game.mjs';
+
+const file=pathToFileURL('.work/dist/TimberValley.html').href;
+const only=process.argv.slice(2);
+const selected=name=>!only.length||only.includes(name);
+const frames=(page,n=12)=>page.evaluate(async n=>{
+  while(n-->0)await new Promise(requestAnimationFrame);
+},n);
+
+async function shot(game,label){
+  await frames(game.page);
+  await game.clean();
+  await game.page.screenshot({path:'.work/browser/qa-'+label+'.png'});
+}
+
+async function backend(page,renderer,physics){
+  const actual=await page.locator('#view').evaluate(el=>[el.dataset.renderer,el.dataset.physics]);
+  assert.deepEqual(actual,[renderer,physics]);
+}
+
+async function checkDisplay(page){
+  const panel=page.locator('#guide-display');
+  await panel.waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1),
+    'Display preferences overflow at '+JSON.stringify(page.viewportSize()));
+}
+
+async function desktop(browser,base,mode){
+  const native=mode==='webgpu';
+  const physics=mode==='webgl'?'cannon':'rapier';
+  const game=await openGame(browser,base+'/?test&renderer='+mode+'&physics='+physics);
+  const {page,clean}=game;
+  await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2',physics==='cannon'?'Cannon':'Rapier');
+  await enterGame(page);
+  await page.waitForFunction(()=>testRun.state.atMirror);
+  await page.keyboard.down('s');
+  await page.waitForFunction(()=>testRun.state.y>93);
+  await page.keyboard.up('s');
+  await shot(game,mode+'-guide');
+  await page.keyboard.press('m');
+  await page.waitForFunction(()=>testRun.state.mapOpen);
+  await frames(page,64);
+  await shot(game,mode+'-map');
+  await page.keyboard.press('m');
+  await page.waitForFunction(()=>!testRun.state.mapOpen);
+  await page.keyboard.press('h');
+  await page.locator('#tab-display').click();
+  await shot(game,mode+'-display');
+  await checkDisplay(page);
+  await page.locator('[name=quality][value=low]').check();
+  await page.keyboard.press('h');
+  await frames(page);
+  await page.keyboard.press('h');
+  await page.locator('[name=quality][value=high]').check();
+  await page.keyboard.press('h');
+  await page.evaluate(()=>Object.assign(testRun.state,{x:22,y:91.5,pitch:0,yaw:-Math.PI/2,viewYaw:0}));
+  await page.waitForFunction(()=>testRun.state.atMirror);
+  await frames(page,30);
+  await shot(game,mode+'-mirror');
+  await page.keyboard.press('e');
+  await page.locator('.face-studio[open] .fs-leave').waitFor();
+  await shot(game,mode+'-studio');
+  await page.locator('.fs-leave').click();
+  await page.locator('.face-studio').waitFor({state:'detached'});
+  assert.equal(await page.locator('body > #view').count(),1);
+  await page.evaluate(()=>{
+    const s=testRun.state;
+    Object.assign(s,{x:35,y:87,pitch:0,yaw:0,viewYaw:Math.PI,orbitTime:10,thirdPerson:true});
+  });
+  for(const id of [2,3,4]){
+    await page.evaluate(id=>{testRun.state.jeans=id},id);
+    await shot(game,mode+'-jeans'+id);
+  }
+  await page.keyboard.press('4');
+  await page.waitForFunction(()=>testRun.state.gasLeft>0);
+  await shot(game,mode+'-smoke');
+  await page.waitForFunction(()=>!testRun.state.gasLeft);
+  await page.evaluate(()=>{
+    const s=testRun.state,tree=s.trees.find(t=>t.x===40.77&&t.kind==='birch');
+    Object.assign(s,{x:tree.x-2.4,y:tree.y,yaw:0,pitch:-.16,viewYaw:0,orbitTime:0,jeans:0});
+    testRun.applyRemoteTreeHit(tree.index,1,{x:0,y:1,z:.25},s);
+  });
+  await shot(game,mode+'-notch');
+  await page.evaluate(()=>{
+    const s=testRun.state,tree=s.trees.find(t=>t.x===40.77&&t.kind==='birch');
+    testRun.physics.fell(tree);
+  });
+  await page.waitForFunction(()=>testRun.state.drops.some(l=>!l.falling));
+  await shot(game,mode+'-felled');
+  await page.evaluate(()=>{
+    testRun.resetTimber();
+    Object.assign(testRun.state,{x:70,y:24,yaw:-Math.PI/2,viewYaw:0,pitch:0});
+  });
+  await frames(page,30);
+  await shot(game,mode+'-den');
+  await page.evaluate(()=>Object.assign(testRun.state,{x:36,y:96,yaw:0,pitch:0,viewYaw:0}));
+  await page.keyboard.press('h');
+  const light=page.locator('.rg-settings select');
+  await light.selectOption({label:'月夜'});
+  await page.keyboard.press('h');
+  await shot(game,mode+'-night');
+  await page.keyboard.press('h');
+  await light.selectOption({label:'晴空'});
+  await page.locator('.rg-photo').click();
+  await page.locator('.rg-hud.is-photo').waitFor();
+  await frames(page);
+  const size=await page.locator('#view').evaluate(c=>[c.width,c.height]);
+  const download=page.waitForEvent('download');
+  await page.locator('.rg-shutter').click();
+  const image=sharp(await (await download).path());
+  const {format,width,height}=await image.metadata();
+  assert.deepEqual([format,width,height],['png',...size]);
+  assert.ok((await image.stats()).channels[0].stdev>5,'Photo should contain a rendered scene');
+  await page.locator('.rg-hud.is-photo').waitFor({state:'detached'});
+  await clean();
+  await page.close();
+  console.log('PASS',mode,'movement, map, quality, mirror, studio, clothing, smoke, felling, cave, lighting, photo');
+}
+
+async function editor(browser,base,gpu){
+  const game=await openGame(browser,base+'/?test&renderer='+(gpu?'webgpu':'webgl'));
+  const {page}=game;
+  await page.locator('.rg-editor').click();
+  await page.locator('#play-scene').waitFor();
+  await page.locator('#loading').waitFor({state:'hidden'});
+  await shot(game,'scene-editor');
+  await page.locator('#play-scene').click();
+  await page.locator('.rg-hud.is-live').waitFor();
+  await backend(page,gpu?'WebGPU':'WebGL 2','Rapier');
+  assert.equal(await page.locator('.rg-lan').count(),0);
+  await shot(game,'scene-play');
+  await page.keyboard.press('h');
+  await page.locator('.rg-back-edit').click();
+  await page.locator('#play-scene').waitFor();
+  await page.locator('#loading').waitFor({state:'hidden'});
+  await game.clean();
+  await page.close();
+  console.log('PASS scene editor, local playtest and return');
+}
+
+async function lan(browser,base,hostPhysics,guestPhysics){
+  const join=async(physics,name,create)=>{
+    const game=await openGame(browser,base+'/?test&physics='+physics+(create?'':'&room=REPLAY'));
+    await enterGame(game.page,{name,create});
+    return game;
+  };
+  const host=await join(hostPhysics,'大树','REPLAY');
+  const guest=await join(guestPhysics,'小木');
+  const a=host.page,b=guest.page;
+  for(const page of [a,b])await page.waitForFunction(()=>testRun.state.remotePeers?.size===1);
+  await a.evaluate(()=>Object.assign(testRun.state,{x:35,y:94,hp:2}));
+  await b.evaluate(()=>Object.assign(testRun.state,{x:34,y:95.5,axe:2}));
+  await b.waitForFunction(()=>[...testRun.state.remotePeers.values()][0].target.hp===2);
+  await a.evaluate(()=>testRun.caught({x:36,y:94}));
+  await b.waitForFunction(()=>testRun.state.rescueTarget?.ready);
+  await b.keyboard.press('e');
+  await b.waitForFunction(()=>testRun.state.rescue?.elapsed>1.42);
+  await b.screenshot({path:'.work/browser/qa-rescue-'+hostPhysics+'.png'});
+  await a.waitForFunction(()=>testRun.state.hp===3&&!testRun.state.defeat);
+  await b.waitForFunction(()=>!testRun.state.rescue);
+  await a.evaluate(()=>{
+    const s=testRun.state;
+    Object.assign(s,{x:39.8,y:75.46,yaw:0,axe:5});
+    testRun.step(1/60,{strike:true});
+  });
+  await a.waitForFunction(()=>testRun.state.drops.length===1);
+  await b.waitForFunction(()=>testRun.state.drops.length===1&&!testRun.state.drops[0].falling);
+  const id=await a.evaluate(()=>testRun.state.drops[0].netId);
+  assert.ok(id);
+  assert.equal(await b.evaluate(()=>testRun.state.drops[0].netId),id);
+  await b.evaluate(()=>{
+    const s=testRun.state,log=s.drops[0];
+    Object.assign(s,{x:log.x,y:log.y+1.15,yaw:-Math.PI/2});
+  });
+  await b.waitForFunction(()=>testRun.state.woodAction==='抬起');
+  const handleWood=()=>b.locator('#view').dispatchEvent('mousedown',{button:2});
+  await handleWood();
+  await b.waitForFunction(()=>!!testRun.state.carrying);
+  await a.waitForFunction(()=>!!testRun.state.drops[0]?.carrierId);
+  await frames(b,26);
+  await handleWood();
+  await a.waitForFunction(()=>testRun.state.drops[0]?.height>0&&!testRun.state.drops[0].carrierId);
+  await shot(guest,'lan-'+hostPhysics);
+  await host.clean();
+  await a.close();
+  await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-badge .rg-lan-star:not([hidden])'));
+  await frames(b,60);
+  assert.equal(await b.evaluate(()=>{
+    const {state,physics}=testRun,log=state.drops[0];
+    return log&&physics.getLogBody(log).type===1&&Number.isFinite(log.height)&&log.height>0;
+  }),true);
+  await guest.clean();
+  await b.close();
+  console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, felling, picking, dropping and host migration');
+}
+
+async function offline(browser,gpu){
+  const query=gpu?'#full-progress':'?renderer=webgl&physics=cannon#new-game';
+  const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{window.DecompressionStream=undefined}});
+  const page=game.page;
+  await backend(page,gpu?'WebGPU':'WebGL 2',gpu?'Rapier':'Cannon');
+  assert.equal(await page.locator('.rg-lan').count(),0);
+  assert.match(await page.title(),gpu?/100%/:/重新玩/);
+  await enterGame(page);
+  await page.waitForSelector('.rg-performance:visible');
+  await shot(game,gpu?'offline-gpu':'offline-cpu');
+  assert.equal(await page.evaluate(()=>'testRun' in window),false);
+  await page.close();
+  console.log('PASS offline',gpu?'full progress · WebGPU · Rapier':'fresh start · fallback decompressor');
+}
+
+async function fallback(browser,base){
+  const game=await openGame(browser,base+'/?test&renderer=webgpu&physics=rapier',{init:()=>{
+    Object.defineProperty(navigator,'gpu',{value:undefined});
+    Object.defineProperty(window,'WebAssembly',{value:undefined});
+  }});
+  const {page,clean}=game;
+  await backend(page,'WebGL 2','Cannon');
+  await enterGame(page);
+  await page.keyboard.press('h');
+  await page.locator('#tab-display').click();
+  assert.match(await page.locator('#engine-status').innerText(),/回退/);
+  await page.locator('#use-rapier').uncheck();
+  await page.locator('#use-webgpu').uncheck();
+  assert.equal(new URL(page.url()).search,'?test=');
+  await page.goto(base+'/?test');
+  await page.waitForSelector('.rg-enter:enabled');
+  await backend(page,'WebGL 2','Cannon');
+  await clean();
+  await page.close();
+  console.log('PASS missing GPU and WASM, stored compatibility settings');
+  const unsupported=await openGame(browser,base+'/?test',{init:()=>{
+    Object.defineProperty(navigator,'gpu',{value:{requestAdapter:async()=>null}});
+    Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Blocked','SecurityError')}});
+  }});
+  await backend(unsupported.page,'WebGL 2','Rapier');
+  await enterGame(unsupported.page,{name:'游客',create:'NOSTORAGE'});
+  await unsupported.page.keyboard.press('h');
+  await unsupported.page.locator('#tab-display').click();
+  await unsupported.page.locator('#use-webgpu').uncheck();
+  assert.match(await unsupported.page.locator('#engine-status').innerText(),/阻止/);
+  await unsupported.clean();
+  await unsupported.page.close();
+  console.log('PASS no GPU adapter, default Rapier and joining a room without storage');
+}
+
+async function defaults(browser,base){
+  const game=await openGame(browser,base+'/?test');
+  const {page,clean}=game;
+  await backend(page,'WebGPU','Rapier');
+  await enterGame(page);
+  await page.keyboard.press('h');
+  await page.locator('#tab-display').click();
+  const before=await page.evaluate(()=>[testRun.state.x,testRun.state.y]);
+  await page.keyboard.down('w');
+  await frames(page,15);
+  await page.keyboard.up('w');
+  assert.deepEqual(await page.evaluate(()=>[testRun.state.x,testRun.state.y]),before);
+  await page.locator('#use-rapier').uncheck();
+  await page.reload();
+  await page.waitForSelector('.rg-enter:enabled');
+  await backend(page,'WebGPU','Cannon');
+  await page.evaluate(()=>window.dispatchEvent(new Event('error')));
+  await page.locator('.rg-error button').click();
+  await page.waitForSelector('.rg-enter:enabled');
+  await backend(page,'WebGL 2','Cannon');
+  await clean();
+  await page.close();
+  console.log('PASS native defaults, pause, independent preferences and compatibility restart');
+}
+
+async function mobile(browser,base){
+  const game=await openGame(browser,base+'/?test&physics=rapier',{mobile:true,quality:'auto',dpr:2});
+  const {page}=game;
+  await page.locator('.rg-enter').tap();
+  await page.locator('.fs-confirm').tap();
+  await page.locator('.rg-hud.is-live').waitFor();
+  await page.locator('.rg-welcome-start').tap();
+  await page.locator('.rg-hud.is-welcoming').waitFor({state:'detached'});
+  await page.locator('[data-action=jump]').tap();
+  await page.waitForFunction(()=>testRun.state.air>0);
+  await page.locator('.rg-map-toggle').tap();
+  await page.waitForFunction(()=>testRun.state.mapOpen);
+  await page.locator('.rg-map-toggle').tap();
+  await page.waitForFunction(()=>!testRun.state.mapOpen);
+  await frames(page,50);
+  await shot(game,'touch');
+  await page.locator('.rg-quick-toggle').tap();
+  await page.locator('#tab-display').tap();
+  await shot(game,'touch-menu');
+  await checkDisplay(page);
+  for(const [width,height] of [[640,360],[896,414],[844,390]]){
+    await page.setViewportSize({width,height});
+    await checkDisplay(page);
+  }
+  await page.locator('[name=quality][value=low]').check();
+  await page.keyboard.press('h');
+  await frames(page,12);
+  assert.ok(await page.evaluate(()=>{const v=document.querySelector('#view');return v.width*v.height<602000}));
+  await game.clean();
+  await page.close();
+  console.log('PASS landscape touch input, map, menu, mobile quality');
+}
+
+await withGame(async (browser,base)=>{
+  const gpu=process.env.SKIP_WEBGPU!=='1';
+  for(const mode of ['webgl','webgpu','webgl2'])if(selected(mode)&&(mode!=='webgpu'||gpu)){
+    await desktop(browser,base,mode);
+  }
+  if(selected('defaults')&&gpu)await defaults(browser,base);
+  if(selected('fallback'))await fallback(browser,base);
+  if(selected('touch'))await mobile(browser,base);
+  if(selected('editor'))await editor(browser,base,gpu);
+  if(selected('lan')){
+    await lan(browser,base,'rapier','cannon');
+    await lan(browser,base,'cannon','rapier');
+  }
+  if(selected('offline')){
+    await offline(browser,false);
+    if(gpu)await offline(browser,true);
+  }
+},process.cwd(),true);

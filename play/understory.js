@@ -157,7 +157,7 @@ export function understory(scene,layout,sample,mobile){
     const frustum=new T.Frustum(),view=new T.Matrix4();
     o.onBeforeRender=(_renderer,_scene,camera)=>{
       view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(view.multiply(o.matrixWorld));
+      frustum.setFromProjectionMatrix(view.multiply(o.matrixWorld),camera.coordinateSystem);
       let changed=false;
       for(const p of patches){
         const visible=camera.position.distanceToSquared(p.sphere.center)<(mobile?34:54)**2&&

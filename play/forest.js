@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {effects} from './gpu/effects.js';
 import {paint} from './editor/paint.js';
 import {broadCrown} from './broadleaf.js';
 import {treeMaterials} from './needles.js';
@@ -159,7 +160,29 @@ function treePart(scene,name,geometry,material,capacity,shade) {
     shadow.onAfterShadow=()=>{shadow.count=0};
     scene.add(shadow);
   }
-  return {view,shadow};
+  const center=geometry.boundingBox.getCenter(new T.Vector3());
+  const half=geometry.boundingBox.getSize(new T.Vector3()).multiplyScalar(.5);
+  return {view,shadow,center,half};
+}
+
+// An affine transform maps the centre exactly. The absolute row sums of its
+// scaled axes give the same enclosing box as transforming all eight corners.
+function instanceBounds(box,{center,half},matrix){
+  const m=matrix.elements,{x,y,z}=half;
+  const dx=Math.abs(m[0])*x+Math.abs(m[4])*y+Math.abs(m[8])*z;
+  const dy=Math.abs(m[1])*x+Math.abs(m[5])*y+Math.abs(m[9])*z;
+  const dz=Math.abs(m[2])*x+Math.abs(m[6])*y+Math.abs(m[10])*z;
+  const c=box.min.copy(center).applyMatrix4(matrix);
+  box.max.set(c.x+dx,c.y+dy,c.z+dz);
+  box.min.set(c.x-dx,c.y-dy,c.z-dz);
+}
+
+// These attributes are packed anew from slot zero. Capacity includes the
+// entire valley, but only this pass's prefix is read by the GPU.
+function uploadInstances(attribute,count){
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0,count*attribute.itemSize);
+  attribute.needsUpdate=true;
 }
 
 export function plantForest(scene,layout,names,ground) {
@@ -190,8 +213,6 @@ export function plantForest(scene,layout,names,ground) {
     const group=new T.Group();
     group.name='ForestTree_'+suffix; group.position.copy(origin);
     group.userData.treeIndex=index; group.userData.grove=grove;
-    scene.add(group);
-
 
     // Every trunk has a gameplay pivot. Keep the same local transforms for
     // both the instanced woodland and its individually notched/falling trees.
@@ -221,11 +242,16 @@ export function plantForest(scene,layout,names,ground) {
         leaves.material.onBeforeCompile=original.onBeforeCompile;
         leaves.material.color.copy(tint);
       }
+      // Unhit trees render through the two batches. Only put a gameplay
+      // pivot in the scene graph once it has an individual mesh to render.
       group.add(near);
+      scene.add(group);
       return entry.near=near;
     }});
     if(tree.paint){
-      paint({id:'tree-'+suffix,object:group,category:'树木',originalKeys:{}},tree.paint);
+      // The shared-geometry dye uses a GLSL patch. On the TSL path bake
+      // the edited tree's colours into its own vertices once at load time.
+      paint({id:'tree-'+suffix,object:group,category:'树木',originalKeys:effects?null:{}},tree.paint);
       entry.painted=entry.near.visible;
     }
     return group;
@@ -253,17 +279,17 @@ export function plantForest(scene,layout,names,ground) {
     footprint.expandByPoint(p.copy(bounds.max).addScaledVector(ray,length));
     return eye.intersectsBox(footprint.expandByScalar(.5));
   }
-  function prepareForest(camera) {
+  function prepareForest(camera,reflection=false) {
     if(camera) {
       camera.updateMatrixWorld();
-      eye.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      eye.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
     }
-    if(sun) {
+    if(sun&&!reflection) {
       sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
       sun.shadow.updateMatrices(sun);
       ray.subVectors(sun.target.position,sun.position);
     }
-    const shade=sun?.shadow.getFrustum();
+    const shade=reflection?null:sun?.shadow.getFrustum();
     for(const {view,shadow} of batches) {
       view.count=0;
       if(shadow) shadow.userData.casters=0;
@@ -274,7 +300,7 @@ export function plantForest(scene,layout,names,ground) {
       for(let k=0;k<2;k++) {
         const {view,shadow}=parts[k];
         matrix.multiplyMatrices(group.matrix,local[k]);
-        bounds.copy(view.geometry.boundingBox).applyMatrix4(matrix);
+        instanceBounds(bounds,parts[k],matrix);
         const visible=!camera || eye.intersectsBox(bounds);
         if(visible) {
           view.setMatrixAt(view.count,matrix);
@@ -289,13 +315,13 @@ export function plantForest(scene,layout,names,ground) {
     for(const {view,shadow} of batches) {
       view.visible=view.count>0;
       if(view.visible) {
-        view.instanceMatrix.needsUpdate=true;
-        if(view.instanceColor) view.instanceColor.needsUpdate=true;
+        uploadInstances(view.instanceMatrix,view.count);
+        if(view.instanceColor) uploadInstances(view.instanceColor,view.count);
       }
       if(shadow) {
         shadow.visible=shadow.userData.casters>0;
         shadow.count=0;
-        if(shadow.visible) shadow.instanceMatrix.needsUpdate=true;
+        if(shadow.visible) uploadInstances(shadow.instanceMatrix,shadow.userData.casters);
       }
     }
   }

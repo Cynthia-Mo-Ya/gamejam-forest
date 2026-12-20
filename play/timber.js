@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {stumpHeight} from './harvest.js';
 import {barkTexture} from './needles.js';
@@ -253,7 +254,7 @@ export function notch(near){
       `);
   };
   m.customProgramCacheKey=()=> 'split-bark';
-  trunk.material=m;
+  trunk.material=effects?effects.notch(m,marks):m;
   return {
     update(tree){
       marks.forEach((v,i)=>{
@@ -262,7 +263,7 @@ export function notch(near){
         else v.w=0;
       });
     },
-    remove(){trunk.material=bark;m.dispose()}
+    remove(){trunk.material.dispose();trunk.material=bark}
   };
 }
 

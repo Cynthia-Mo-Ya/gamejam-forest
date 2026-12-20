@@ -14,13 +14,10 @@
 .face-studio [hidden] {display:none!important}
 .fs-space {position:relative; display:grid; place-items:center; grid-template:100% / 100%; width:100%; height:100%}
 .fs-machine {position:relative; width:1527px; height:1079px; flex:none; transform:scale(var(--scale,0))}
-.face-studio #view,.fs-machine {grid-area:1/1; min-width:0; min-height:0}
-.face-studio #view {display:block; width:var(--width); height:var(--height); filter:drop-shadow(0 9px 10px #190f0b66)}
+.face-studio :is(#view,.fs-screen),.fs-machine {grid-area:1/1; min-width:0; min-height:0}
+.face-studio :is(#view,.fs-screen) {display:block; width:var(--width); height:var(--height); filter:drop-shadow(0 9px 10px #190f0b66)}
 .fs-opening .fs-backdrop {inset:0;width:100%;height:100%;filter:none}
-.fs-opening .fs-space {width:100%;height:56%;position:absolute;bottom:0;left:0}
-@media (min-aspect-ratio:6/5) {
-  .fs-opening .fs-space {position:relative;width:60%;height:100%;margin-left:39%}
-}
+.fs-opening .fs-space {width:60%;margin-left:39%}
 .fs-saved .fs-space {pointer-events:none;animation:lower-handheld .58s both}
 @keyframes lower-handheld {
   0%,38% {transform:translateY(0);opacity:1}
@@ -32,7 +29,7 @@
 .fs-reveal .fs-space {display:none}
 .fs-reveal #view {position:absolute;inset:0;width:100%;height:100%;filter:none}
 .fs-keys,.fs-boot {position:absolute; inset:0; width:100%; height:100%}
-.face-studio #view,.fs-keys {pointer-events:none}
+.face-studio :is(#view,.fs-screen),.fs-keys {pointer-events:none}
 .fs-top,.fs-bottom {position:absolute; inset:0 auto auto 0; width:1000px; transform-origin:0 0; transform:var(--projection)}
 .fs-top {height:570px; cursor:grab}
 .fs-top:active {cursor:grabbing}
@@ -67,10 +64,4 @@
       0 9px 0 25px #34322c,0 13px 28px 30px #30282255;
   }
   .fs-color-open .fs-machine:has(.fs-boot[hidden]) .fs-bottom canvas {display:block}
-}
-@media (max-width:790px) and (orientation:portrait) {
-  .fs-color-open .fs-machine:has(.fs-boot[hidden]) .fs-bottom {
-    left:50%; top:50%; transform:scale(1.42) translateX(-50%);
-  }
-  .fs-color-open .fs-machine:has(.fs-boot[hidden]) .fs-keys button:not(.fs-coin,.fs-sound) {display:none}
 }

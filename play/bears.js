@@ -14,6 +14,11 @@ export function guardian(kind, {scene,animations}) {
     if(!mesh.isSkinnedMesh)return;
     mesh.material=coatMaterial(mesh.material,kind);
     mesh.castShadow=mesh.receiveShadow=true;
+    // The coat's local origin is at the feet. Allow for a full rear-up,
+    // swipe and recoil, without reskinning every vertex to refit each frame.
+    // Three tests this volume independently for the eye, mirror and sun.
+    mesh.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),4);
+    mesh.frustumCulled=true;
   });
   root.name='Guardian_'+kind;
   actor.rotation.y=-Math.PI/2; // The artist's +X corresponds to the valley's +Z.

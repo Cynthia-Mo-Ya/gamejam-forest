@@ -398,12 +398,15 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     canvas.removeEventListener('webglcontextrestored',resize);
     sound.stop();screen.destroy();bean.destroy();
     root.classList.add('fs-reveal');
-    root.append(canvas);
+    // On WebGPU the handheld owns a separate WebGL canvas. Reveal the
+    // world with the original renderer and return it to the page on exit.
+    const world=document.querySelector('#view');
+    root.append(world);
     onFinish(()=>{
       window.removeEventListener('keydown',keydown);
       backdrop.width=backdrop.height=0;
       root.close();root.remove();
-      document.body.prepend(canvas);
+      document.body.prepend(world);
     });
   }
   let last=0;

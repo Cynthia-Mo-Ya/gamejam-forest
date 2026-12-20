@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {paperWidth,paperHeight} from './paper-art.js';
 
@@ -42,6 +43,7 @@ function paperFibre(){
 function parchment(map,grain,pointer,pin){
   const mat=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.45,
     normalMap:paperFibre(),normalScale:new T.Vector2(.55,.55),roughness:.97,metalness:0});
+  if(effects)return effects.paper(mat,grain,pointer,pin,paperWidth,paperHeight);
   mat.customProgramCacheKey=()=> 'valley-parchment';
   mat.onBeforeCompile=shader=>{
     shader.uniforms.grain={value:grain};

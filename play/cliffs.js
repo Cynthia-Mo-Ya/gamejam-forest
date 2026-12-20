@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import {sceneInstances} from './editor/layout.js';
 import {elevation} from './mountain.js';
 import * as T from './vendor/three.module.min.js';
@@ -46,6 +47,7 @@ function sandstone(seed, slab, mobile) {
 
 function rockMaterial(grain){
   const m=new T.MeshLambertMaterial({vertexColors:true});
+  if(effects&&grain)return effects.sandstone(m,grain);
   m.customProgramCacheKey=()=> 'sandstone';
   m.onBeforeCompile=s=>{
     s.uniforms.grain={value:grain};
@@ -219,7 +221,7 @@ function foothills(terrain) {
 export function cliffs(scene,grain,mobile,layout,terrain) {
   const {hard,soft,ledges}=rockPlacement(layout);
   const object=new T.Object3D(), color=new T.Color();
-  const m=rockMaterial(grain);
+  const m=rockMaterial(grain),batches=[];
   function paint(items,geometry,name,flat){
     const instances=items.flatMap((rock,i)=>{
       const id='rock-'+name.slice(7)+'-'+String(i).padStart(3,'0');
@@ -258,10 +260,11 @@ export function cliffs(scene,grain,mobile,layout,terrain) {
     }
     mesh.castShadow=!flat||!mobile;
     mesh.receiveShadow=true;
-    mesh.computeBoundingSphere();scene.add(mesh);
+    mesh.computeBoundingSphere();scene.add(mesh);batches.push(mesh);
   }
   paint(hard,sandstone(71,false,mobile),'Canyon_HardFaces');
   paint(soft,sandstone(181,true,mobile),'Canyon_SoftShoulders');
   paint(ledges,sandstone(106,true,mobile),'Canyon_Strata',true);
   if(terrain)scene.add(foothills(terrain));
+  return batches;
 }

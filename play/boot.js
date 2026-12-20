@@ -6,6 +6,14 @@ import {switchMode} from './editor/session.js';
 const message = document.querySelector('.rg-loadcopy');
 let mode;
 
+// The renderer module may itself fail to load. Wire the retry before it.
+document.querySelector('.rg-error button').addEventListener('click', () => {
+  const url = new URL(location.href);
+  url.searchParams.set('renderer', 'webgl');
+  url.searchParams.set('physics', 'cannon');
+  location.replace(url.href);
+});
+
 async function boot() {
   const snapshot = JSON.parse(document.querySelector('#snapshot').textContent);
   const editorBuild = typeof __DEV_EDITOR__ === 'undefined' ? undefined : __DEV_EDITOR__;
@@ -39,6 +47,8 @@ boot().catch(error => {
     back.onclick = () => switchMode('#scene-editor');
     warning.append(back);
   } else {
+    const retry = warning.querySelector('button');
+    if (retry) retry.hidden = false;
     text.textContent = '林场载入失败，请重新打开，或换用支持三维图形的浏览器。';
   }
 });

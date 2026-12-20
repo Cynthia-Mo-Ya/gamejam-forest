@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import http from 'node:http';
-import { createStaticFiles } from './static-files.mjs';
+import {staticFiles} from './static-files.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -11,25 +11,6 @@ import { canBoardPassenger, passengerStopped } from '../play/passenger.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.glb': 'model/gltf-binary',
-  '.gltf': 'model/gltf+json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
-  '.wav': 'audio/wav',
-  '.mp3': 'audio/mpeg',
-  '.ico': 'image/x-icon',
-  '.wasm': 'application/wasm',
-  '.ttf': 'font/ttf',
-};
 
 const PALETTE = [
   0xffde34, // 暖黄
@@ -222,10 +203,10 @@ class WsClient {
 }
 
 export function startLanServer({
-  port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false, development = false,
+  port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false, development = false, serveBuild,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
-  const serve = createStaticFiles({rootDir, project: DEFAULT_ROOT, clientDir, development, mime:MIME});
+  const serve = staticFiles(rootDir,{clientDir,development});
   const rooms = new Map();
   const clients = new Set();
   let nextClientId = 1;
@@ -663,7 +644,8 @@ export function startLanServer({
       return;
     }
 
-    return serve(req, res, url.pathname);
+    if (serveBuild && await serveBuild(req, res, url.pathname)) return;
+    await serve(req, res, url.pathname);
   });
 
   server.on('upgrade', (req, socket) => {
@@ -745,17 +727,18 @@ function printLobby(port, lanIps, running = false) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const argPort = Number(process.argv[2] || process.env.PORT || 8173);
-  startLanServer({ port: argPort }).catch(async err => {
+  const args = process.argv.slice(2);
+  const port = Number(args.find(arg=>arg !== '--raw') || process.env.PORT || 8173);
+  startLanServer({ port, clientDir: args.includes('--raw') ? null : undefined }).catch(async err => {
     if (err.code === 'EADDRINUSE') {
       // Reuse an active lobby instead of splitting players across two servers.
       try {
-        const response = await fetch(`http://127.0.0.1:${argPort}/api/rooms`, {
+        const response = await fetch(`http://127.0.0.1:${port}/api/rooms`, {
           signal: AbortSignal.timeout(1500), redirect: 'error',
         });
         const data = await response.json();
         if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls)) {
-          return printLobby(argPort, getLanAddresses(), true);
+          return printLobby(port, getLanAddresses(), true);
         }
       } catch {}
     }

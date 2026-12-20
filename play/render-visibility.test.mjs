@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from './vendor/three.module.min.js';
+import {aimReflection} from './dressing-mirror.js';
+import {groundVisibility} from './terrain-visibility.js';
+import {rockVisibility} from './rock-visibility.js';
+import {plantForest} from './forest.js';
+
+test('地形在横移、掉头和瞬移后仍覆盖全部可见方格，静止时不重复上传',()=>{
+  const w=151,h=101;
+  const geo=new T.PlaneGeometry(w,h,w,h);
+  const mesh=new T.Mesh(geo),index=geo.index;
+  const original=index.array.slice(),gpu=index.array.slice();
+  const prepare=groundVisibility(mesh,w+1,h+1);
+  const camera=new T.OrthographicCamera(-31,31,27,-27,.1,20);
+  // Apply only the marked GPU writes, including after an empty view. The
+  // terrain has partial tiles on both edges and a partial corner.
+  function frame(x,y){
+    camera.position.set(x,y,10);
+    prepare(camera);
+    let uploaded=0;
+    for(const {start,count} of index.updateRanges){
+      gpu.set(index.array.subarray(start,start+count),start);
+      uploaded+=count;
+    }
+    index.clearUpdateRanges();
+    const {start,count}=geo.drawRange;
+    const cells=new Set();
+    for(let i=start;i<start+count;i+=6){
+      const a=gpu[i],col=a%(w+1),row=Math.floor(a/(w+1)),cell=row*w+col;
+      assert.ok(!cells.has(cell)&&col<w&&row<h);
+      cells.add(cell);
+      for(let j=0;j<6;j++)assert.equal(gpu[i+j],original[cell*6+j]);
+    }
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+      if(Math.abs(i+.5-w/2-x)<31&&Math.abs(h/2-j-.5-y)<27)assert.ok(cells.has(j*w+i));
+    }
+    return {uploaded,count};
+  }
+  const first=frame(0,0);
+  assert.ok(first.count>0&&first.count<index.count);
+  assert.equal(frame(0,0).uploaded,0);
+  const moved=frame(15,0);
+  assert.ok(moved.uploaded>0&&moved.uploaded<moved.count);
+  for(const pos of [[53,33],[-65,-36],[64,-48],[4,0],[-43,23]])frame(...pos);
+  assert.equal(frame(300,300).count,0);
+  assert.equal(frame(0,0).count,first.count);
+});
+
+test('山岩批次保留视野外的投影，切回主相机后恢复颜色与位置，河床单独裁剪',()=>{
+  const wall=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),3);
+  wall.castShadow=true;
+  for(let i=0;i<3;i++){
+    wall.setMatrixAt(i,new T.Matrix4().makeTranslation(i*10,0,-5));
+    wall.setColorAt(i,new T.Color().setScalar(i+1));
+  }
+  wall.computeBoundingSphere();
+  const river=new T.Mesh(new T.BoxGeometry(1,1,100));
+  river.position.set(10,0,0);
+  const prepare=rockVisibility([wall],river);
+  function view(x){
+    const c=new T.OrthographicCamera(-2,2,2,-2,.1,10);
+    c.position.x=x;c.updateMatrixWorld();
+    return c;
+  }
+  function frame(eye,sun){
+    const light=view(sun);
+    prepare(view(eye),new T.Frustum().setFromProjectionMatrix(
+      light.projectionMatrix.multiply(light.matrixWorldInverse)));
+    return Array.from({length:wall.count},(_,i)=>[wall.instanceMatrix.array[i*16+12],wall.instanceColor.getX(i)]);
+  }
+  assert.deepEqual(frame(20,10),[[10,2],[20,3]]);
+  assert.ok(wall.castShadow&&river.castShadow);
+  const version=wall.instanceMatrix.version;
+  frame(20,10);
+  assert.equal(wall.instanceMatrix.version,version);
+  assert.deepEqual(frame(0,40),[[0,1]]);
+  assert.ok(!wall.castShadow&&!river.visible);
+  assert.deepEqual(frame(10,40),[[10,2]]);
+  assert.ok(river.visible&&!river.castShadow);
+  assert.deepEqual(frame(40,40),[]);
+  assert.ok(!wall.visible);
+  assert.deepEqual(frame(20,10),[[10,2],[20,3]]);
+});
+
+test('树林批次只上传可见实例，单棵砍伐和再生不会造成重复或消失',()=>{
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(75,1,.1,60);
+  const data=[-10,10,15].map(z=>({x:96,y:64+z,kind:'pine',scale:1}));
+  const {trees,update,prepareForest}=plantForest(scene,{trees:data},{},()=>0);
+  const visible=()=>scene.children.filter(o=>o.isInstancedMesh&&o.visible);
+  function draw(){
+    update({trees:data},cam,1);
+    prepareForest(cam);
+    return visible().map(o=>o.count);
+  }
+  assert.deepEqual(draw(),[1,1]);
+  for(const o of visible())assert.deepEqual(o.instanceMatrix.updateRanges,[{start:0,count:16}]);
+  assert.ok(trees.every(o=>!o.parent));
+  data[0].hits=1;
+  assert.deepEqual(draw(),[]);
+  assert.equal(trees[0].parent,scene);
+  assert.ok(trees[0].userData.near.visible);
+  data[0].hits=0;
+  assert.deepEqual(draw(),[1,1]);
+  assert.ok(!trees[0].userData.near.visible);
+  cam.rotation.y=Math.PI;
+  assert.deepEqual(draw(),[2,2]);
+});
+
+test('小屋镜面共享顶点，只提交玻璃前方的方格，不改变主视野索引或阴影批次',()=>{
+  for(const cs of [T.WebGLCoordinateSystem,T.WebGPUCoordinateSystem]){
+    const scene=new T.Scene(),geo=new T.PlaneGeometry(144,144,144,144).rotateX(-Math.PI/2);
+    const mesh=new T.Mesh(geo);scene.add(mesh);
+    const prepare=groundVisibility(mesh,145,145);
+    const eye=new T.PerspectiveCamera(65,1.5,.1,180);
+    eye.coordinateSystem=cs;eye.updateProjectionMatrix();
+    eye.position.set(0,25,68);eye.lookAt(0,0,0);
+    prepare(eye);
+    const buffer=geo.index.array.slice(),range={...geo.drawRange};
+    geo.index.clearUpdateRanges();
+    const camera=new T.PerspectiveCamera();
+    camera.coordinateSystem=cs;
+    assert.ok(aimReflection(camera,new T.Vector3(0,2,4),new T.Vector3(0,1.32,0)));
+    prepare(camera,true);
+    const mirror=scene.children.find(o=>o!==mesh);
+    assert.ok(!mesh.visible&&mirror.visible);
+    const g=mirror.geometry;
+    assert.equal(g.attributes.position,geo.attributes.position);
+    assert.ok(g.index!==geo.index&&g.drawRange.count>0&&g.drawRange.count<range.count);
+    for(let i=0;i<g.drawRange.count;i++){
+      const z=g.attributes.position.getZ(g.index.array[i]);
+      assert.ok(z>=-24&&z<=32+24);
+    }
+    const version=g.index.version;
+    prepare(camera,true);
+    assert.equal(g.index.version,version);
+    prepare(eye);
+    assert.ok(mesh.visible&&!mirror.visible);
+    assert.equal(scene.children.length,2);
+    assert.deepEqual(geo.drawRange,range);
+    assert.deepEqual(geo.index.array,buffer);
+    assert.deepEqual(geo.index.updateRanges,[]);
+  }
+});

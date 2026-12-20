@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import {surface as groundHeight} from './travel.js';
 import * as T from './vendor/three.module.min.js';
 const {PI,sin,cos,abs,min,max,hypot}=Math,TAU=2*PI;
@@ -65,6 +66,7 @@ export function denObstacles(layout,add){
 function surface(grain){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   if(!grain)return material;
+  if(effects)return effects.cave(material,grain);
   material.customProgramCacheKey=()=> 'den-grain';
   material.onBeforeCompile=s=>{
     s.uniforms.denGrain={value:grain};

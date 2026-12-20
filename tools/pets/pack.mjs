@@ -1,13 +1,8 @@
 // Build time only. Keep the original GLBs intact for editing and development.
 import {ok} from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import sharp from 'sharp';
 import {petCatalog} from '../../play/pet-catalog.mjs';
 import {packCoatedRig} from '../bears/pack.mjs';
-
-const require=createRequire(import.meta.url);
-const sharp=require(require.resolve('sharp',{paths:[
-  '.work/pet-deps', '.work/bears/variants-deps'
-]}));
 
 async function petJPEG(bytes,mimeType){
   ok(mimeType==='image/png'||mimeType==='image/jpeg','Expected an embedded pet albedo');

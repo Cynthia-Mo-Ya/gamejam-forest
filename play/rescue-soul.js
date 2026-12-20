@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {rescueImpact} from './rescue.js';
 
@@ -14,7 +15,7 @@ function spirit(){
     p.setXYZ(i,p.getX(i)*width+1.32*tip**3,y-.54*tip,p.getZ(i)*width);
   }
   geo.computeVertexNormals();
-  const mat=new T.ShaderMaterial({
+  const mat=effects?effects.soul():new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{opacity:{value:0},tilt:{value:0}},
     vertexShader:`
       uniform float tilt;

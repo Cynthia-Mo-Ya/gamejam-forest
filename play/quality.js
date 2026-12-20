@@ -1,4 +1,6 @@
+import {frameWindow} from './performance.js';
 // High preserves the original device limits. Lower levels never raise them.
+/** @param {boolean} mobile */
 export function qualityLevels(mobile){
   return {
     high:{pixels:mobile?1180000:8400000,shadow:mobile?1024:4096,grass:1,mirrorFrames:1},
@@ -7,6 +9,8 @@ export function qualityLevels(mobile){
   };
 }
 
+/** @typedef {'low'|'medium'|'high'} Quality */
+/** @type {Quality[]} */
 const levels=['low','medium','high'];
 const labels={low:'流畅',medium:'均衡',high:'高清'};
 const storageKey='tv_display_v1';
@@ -16,6 +20,7 @@ export function adaptiveQuality(){
   return {
     get current(){return levels[level]},
     reset(){slow=fast=0},
+    /** @param {number} fps */
     sample(fps){
       // One sample per second. A single shader compilation or pause shouldn't
       // change the picture. Recovery takes longer to avoid rapid toggling.
@@ -30,16 +35,24 @@ export function adaptiveQuality(){
   };
 }
 
+/**
+ * @param {{monitor:boolean,backend:string,gpuMs?:number,calls:number,setQuality:(level:Quality)=>void}} draw
+ * @param {{connected:boolean,traffic?:{enabled:boolean,sent:number,received:number}}} net
+ */
 export function setupDisplay(draw,net){
-  const panel=document.querySelector('#guide-display');
-  const overlay=document.querySelector('.rg-performance');
-  const toggle=panel.querySelector('#show-performance');
-  const options=panel.querySelectorAll('input[name=quality]');
+  const panel=/** @type {HTMLElement} */(document.querySelector('#guide-display'));
+  const overlay=/** @type {HTMLElement} */(document.querySelector('.rg-performance'));
+  const toggle=/** @type {HTMLInputElement} */(panel.querySelector('#show-performance'));
+  const options=/** @type {NodeListOf<HTMLInputElement>} */(panel.querySelectorAll('input[name=quality]'));
   let saved;
-  try{saved=JSON.parse(localStorage.getItem(storageKey))}catch{}
+  try{saved=JSON.parse(localStorage.getItem(storageKey)??'null')}catch{}
+  /** @type {Quality|'auto'} */
   let mode=levels.includes(saved?.mode)?saved.mode:'auto';
   const auto=adaptiveQuality();
-  let start,frames,sent,received;
+  const samples=frameWindow();
+  /** @type {number|null} */
+  let start=null;
+  let previous=0,frames=0,sent=0,received=0;
   const current=()=>mode==='auto'?auto.current:mode;
   function reset(){
     start=null;
@@ -55,30 +68,44 @@ export function setupDisplay(draw,net){
   toggle.checked=saved?.monitor===true;
   for(const input of options)input.checked=input.value===mode;
   apply();
-  panel.addEventListener('change',()=>{
-    mode=panel.querySelector('input[name=quality]:checked').value;
+  panel.addEventListener('change',event=>{
+    const input=event.target;
+    if(!(input instanceof HTMLInputElement))return;
+    if(input.name==='quality')mode=levels.find(level=>level===input.value)??'auto';
+    else if(input!==toggle)return;
     apply();
     try{localStorage.setItem(storageKey,JSON.stringify({mode,monitor:draw.monitor}))}catch{}
   });
-  function frame(now){
+  /** @param {number} now @param {number} simMs @param {number} cpuMs */
+  function frame(now,simMs,cpuMs){
     if(!draw.monitor&&mode!=='auto')return;
     const traffic=net.traffic;
     if(start===null){
       frames=0;
+      previous=now;
+      samples.reset();
       start=now;
-      sent=traffic?.sent;
-      received=traffic?.received;
+      sent=traffic?.sent??0;
+      received=traffic?.received??0;
       return;
     }
+    if(draw.monitor)samples.add(now-previous,simMs,cpuMs);
+    previous=now;
     frames++;
     const seconds=(now-start)/1000;
     if(seconds<1)return;
     const fps=frames/seconds;
     if(draw.monitor){
-      const rate=bytes=>(bytes/seconds/1000).toFixed(1);
-      const network=net.connected?
+      const rate=/** @param {number} bytes */bytes=>(bytes/seconds/1000).toFixed(1);
+      const network=traffic&&net.connected?
         '↑ '+rate(traffic.sent-sent)+'  ↓ '+rate(traffic.received-received)+' KB/s':'单机';
-      overlay.textContent=Math.round(fps)+' FPS · '+draw.calls+' 次绘制 · '+labels[current()]+'\n'+network;
+      const {p95,cpu,sim}=samples.read();
+      const gpu=draw.gpuMs&&draw.gpuMs>0?' · GPU '+draw.gpuMs.toFixed(1):'';
+      overlay.textContent=Math.round(fps)+' FPS · P95 '+p95.toFixed(1)+' ms · '+labels[current()]+
+        '\nCPU '+cpu.toFixed(1)+' · 模拟 '+sim.toFixed(1)+gpu+' ms'+
+        '\n'+draw.backend+' · '+draw.calls+' 次绘制'+
+        (net.connected?'\n'+network:'');
+      samples.reset();
       overlay.hidden=false;
     }
     if(mode==='auto'){
@@ -87,8 +114,8 @@ export function setupDisplay(draw,net){
     }
     start=now;
     frames=0;
-    sent=traffic?.sent;
-    received=traffic?.received;
+    sent=traffic?.sent??0;
+    received=traffic?.received??0;
   }
   return {frame,reset};
 }

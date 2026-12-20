@@ -46,7 +46,7 @@ do
   "$BLENDER" -b --factory-startup -t 3 --python-exit-code 1 -P "tools/pets/$name.py" || exit 1
 done
 node tools/pets/check.mjs
-npm install --prefix .work/packdeps --no-save esbuild@0.25.0
+npm ci
 node tools/pets/preview.mjs
 ```
 

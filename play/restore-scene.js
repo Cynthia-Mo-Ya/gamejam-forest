@@ -1,7 +1,7 @@
-import * as T from '../play/vendor/three.module.min.js';
+import * as T from './vendor/three.module.min.js';
 
 // Typed views reference one embedded buffer. No vertex/color quantization.
-function attribute(bytes, [offset, length, width, size, normalized, uint32]) {
+function attribute(bytes,[offset, length, width, size, normalized, uint32]) {
   const Type = uint32 ? Uint32Array : width===4 ? Float32Array : width===2 ? Uint16Array : Uint8Array;
   return new T.BufferAttribute(new Type(bytes.buffer, bytes.byteOffset + offset, length), size, normalized);
 }
@@ -21,7 +21,7 @@ async function restoreTexture(image){
   return map;
 }
 
-function restoreRig(bytes, {nodes,clips},geometries,map=null){
+function restoreRig({nodes,clips},geometries,bytes,map=null){
   const objects=nodes.map(data=>{
     let o;
     if(data.paint){
@@ -56,7 +56,8 @@ function restoreRig(bytes, {nodes,clips},geometries,map=null){
   return {scene:objects[0],animations};
 }
 
-export async function restoreAssets(layout,scene,bytes) {
+export async function restoreScene(layout,scene,bytes) {
+  const coats=Promise.all([scene.bear,...Object.values(scene.pets)].map(p=>restoreTexture(p.image)));
   const materials = await Promise.all(scene.materials.map(async ({image,...spec})=>{
     const material=new T.MeshStandardMaterial(spec);
     if(image)material.map=await restoreTexture(image);
@@ -81,10 +82,11 @@ export async function restoreAssets(layout,scene,bytes) {
   }
   const vehicles = {};
   for (const [level, data] of Object.entries(scene.vehicles)) vehicles[level] = restore(data);
-  const pets=Object.fromEntries(await Promise.all(Object.entries(scene.pets).map(async ([id,pet])=>
-    [id,restoreRig(bytes,pet,geometries,await restoreTexture(pet.image))])));
-  const bear=restoreRig(bytes,scene.bear,geometries,await restoreTexture(scene.bear.image));
-  const doudou=restoreRig(bytes,scene.doudou,geometries);
+  const [coat,...petCoats]=await coats;
+  const pets=Object.fromEntries(Object.entries(scene.pets).map(([id,pet],i)=>
+    [id,restoreRig(pet,geometries,bytes,petCoats[i])]));
+  const bear=restoreRig(scene.bear,geometries,bytes,coat);
+  const doudou=restoreRig(scene.doudou,geometries,bytes);
   const studio={geometry:geometries[scene.studio.geometry],shaders:scene.studio.shaders};
   return {layout, model:restore(scene.root), vehicles, pets, bear, doudou, tools:restore(scene.tools),studio};
 }

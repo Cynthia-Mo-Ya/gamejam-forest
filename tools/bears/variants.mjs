@@ -1,9 +1,9 @@
 // Node 22+. Install once from repository root:
-//   npm install --prefix .work/bears/variants-deps --no-save --no-package-lock sharp@0.35.6
+//   npm ci
 // Then: node tools/bears/variants.mjs input.glb output_directory [--jpeg] [--size=1024] [--allow-static]
 // No scene re-export or weight resampling. Without --jpeg or --size the
 // ranger is an exact copy, the other coats use lossless PNG at native size.
-import {createRequire} from 'node:module';
+import sharp from 'sharp';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {deepStrictEqual,ok} from 'node:assert';
@@ -16,7 +16,6 @@ if (!src || !dest || options.some(x=>!['--jpeg','--allow-static'].includes(x) &&
 const size=Number(options.find(x=>x.startsWith('--size='))?.slice(7) ?? 0);
 const jpeg=options.includes('--jpeg');
 ok(size<=16384,'The maximum albedo resolution is 16384');
-const sharp=createRequire(new URL('../../.work/bears/variants-deps/package.json',import.meta.url))('sharp');
 
 function readGlb(raw) {
   ok(raw.toString('ascii',0,4)==='glTF' && raw.readUInt32LE(4)===2 && raw.readUInt32LE(8)===raw.length,'Invalid GLB 2.0');

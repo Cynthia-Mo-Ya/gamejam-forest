@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {effects} from './gpu/effects.js';
 import {terrainGrid} from './understory.js';
 import {deckAt,trunkHeight} from './travel.js';
 
@@ -15,11 +16,11 @@ export function footShadows(terrain,layout,ground,map){
     geometry.attributes.uv.setUsage(T.DynamicDrawUsage);
     const material=new T.MeshBasicMaterial({map,color:0x221308,transparent:true,opacity,depthWrite:false});
     // The patch extends past the disc. Don't stretch the outermost texels.
-    material.onBeforeCompile=shader=>{
+    if(!effects)material.onBeforeCompile=shader=>{
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
         '#include <map_fragment>\nif (distance(vMapUv, vec2(.5)) > .5) discard;');
     };
-    const mesh=new T.Mesh(geometry,material);
+    const mesh=new T.Mesh(geometry,effects?effects.contactShadow(material):material);
     mesh.name='DoudouContact';
     return mesh;
   }

@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {cabinMirror} from './cabin-mirror.js';
 import {makeMirrorFrame} from './mirror-frame.js';
@@ -15,7 +16,7 @@ export function aimReflection(camera,eye,center){
   camera.rotation.y=Math.PI;
   camera.near=d;
   camera.far=d+32;
-  camera.projectionMatrix.makePerspective(x-width/2,x+width/2,y+height/2,y-height/2,d,camera.far);
+  camera.projectionMatrix.makePerspective(x-width/2,x+width/2,y+height/2,y-height/2,d,camera.far,camera.coordinateSystem);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   return true;
 }
@@ -27,8 +28,9 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
   frame.position.set(site.x-96,ground(site.x,site.y)-.035,site.y-64);
   scene.add(frame);
   const pixels=mobile?320:576;
-  const target=new T.WebGLRenderTarget(pixels,Math.round(pixels*height/width));
-  const material=new T.ShaderMaterial({
+  const Target=effects?T.RenderTarget:T.WebGLRenderTarget;
+  const target=new Target(pixels,Math.round(pixels*height/width));
+  const material=effects?effects.mirror(target.texture):new T.ShaderMaterial({
     uniforms:{reflection:{value:target.texture}},
     vertexShader:`
       varying vec2 pane;
@@ -57,21 +59,27 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
   const center=glass.getWorldPosition(new T.Vector3());
   const bounds=new T.Box3().setFromObject(glass);
   const reflected=new T.PerspectiveCamera(),frustum=new T.Frustum(),matrix=new T.Matrix4();
+  reflected.userData.mirror=true;
+  reflected.coordinateSystem=renderer.coordinateSystem;
   const clear=new T.Color();
+  // WebGPU updates shadows per light, WebGL per renderer. The reflection
+  // and main camera can reuse the same sun map.
+  let sunShadow;
   let skip=0;
   return (camera,interval=1)=>{
     if(camera.position.distanceToSquared(center)>15*15){skip=0;return}
     camera.updateMatrixWorld();
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
     if(!frustum.intersectsBox(bounds)||!aimReflection(reflected,camera.position,center)){skip=0;return}
     if(interval>1&&skip>0){skip--;return}
     skip=interval-1;
-    const previous=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate;
+    sunShadow??=renderer.isWebGPURenderer?scene.children.find(o=>o.isDirectionalLight&&o.castShadow)?.shadow:renderer.shadowMap;
+    const previous=renderer.getRenderTarget(),shadows=sunShadow?.autoUpdate;
     const alpha=renderer.getClearAlpha();
     renderer.getClearColor(clear);
     try{
       // The sun shadow is shared with the player view. Reuse it here.
-      renderer.shadowMap.autoUpdate=false;
+      if(sunShadow)sunShadow.autoUpdate=false;
       frame.visible=false;
       renderer.setRenderTarget(target);
       renderer.setClearColor(0xc4e6f1,1);
@@ -79,7 +87,7 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
     }finally{
       renderer.setRenderTarget(previous);
       renderer.setClearColor(clear,alpha);
-      renderer.shadowMap.autoUpdate=shadows;
+      if(sunShadow)sunShadow.autoUpdate=shadows;
       frame.visible=true;
     }
   };

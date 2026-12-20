@@ -2,7 +2,33 @@
   "name": "timber-valley",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
-    "start": "node server/lan-server.mjs"
+    "start": "node server/lan-server.mjs",
+    "dev": "node tools/dev.mjs",
+    "dev:raw": "node server/lan-server.mjs --raw",
+    "build": "python3 tools/package.py",
+    "vendor": "node tools/vendor.mjs",
+    "test": "npm run test:rapier",
+    "test:rapier": "node --import ./tools/physics-probe/game.mjs --test play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs",
+    "test:browser": "node tools/browser-tests.mjs",
+    "test:physics": "node --import ./tools/physics-probe/game.mjs --test play/log-physics.test.mjs play/cargo.test.mjs play/commute.test.mjs play/delivery.test.mjs play/pursuit.test.mjs play/skateboard.test.mjs play/game-clock.test.mjs play/rapier-world.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "bench": "node tools/benchmark.mjs",
+    "test:cannon": "node --test play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs",
+    "check": "npm run vendor -- --check && npm run typecheck && npm test && npm run test:cannon",
+    "bench:gpu": "node tools/benchmark.mjs --renderer both --physics rapier --uncapped --resolution 1920x1080 --frames 520 --rounds 3 --label engines",
+    "bench:physics": "node tools/physics-probe/compare.mjs"
+  },
+  "devDependencies": {
+    "@dimforge/rapier3d": "0.21.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "playwright-core": "1.66.1",
+    "sharp": "0.35.6",
+    "three": "0.187.0",
+    "typescript": "7.1.2"
   }
 }

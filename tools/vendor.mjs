@@ -1,0 +1,50 @@
+// Keep HTTP development, Node tests and the offline bundle on one Three core.
+// Output is checked in so a static file server can serve the game without npm.
+import {fileURLToPath} from 'node:url';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {build,transformSync} from 'esbuild';
+
+const root=new URL('../node_modules/three/',import.meta.url);
+const read=path=>readFileSync(new URL(path,root),'utf8');
+const check=process.argv.includes('--check');
+function emit(name,code){
+  const dest=new URL('../play/vendor/'+name,import.meta.url);
+  if(check){
+    if(!readFileSync(dest).equals(Buffer.from(code)))throw Error('Run npm run vendor to update '+name);
+  }else writeFileSync(dest,code);
+}
+for(const name of ['core','module','tsl','webgpu']){
+  const source=read('build/three.'+name+'.js')
+    .replaceAll('./three.core.js','./three.core.min.js')
+    .replaceAll('./three.tsl.js','./three.tsl.min.js');
+  const {code}=transformSync(source,{
+    format:'esm',minify:true,legalComments:'inline',supported:{'template-literal':false},target:['chrome119','safari15']
+  });
+  emit('three.'+name+'.min.js',code);
+}
+for(const addon of ['loaders/GLTFLoader','geometries/RoundedBoxGeometry','utils/BufferGeometryUtils','utils/SkeletonUtils']){
+  const source=read('examples/jsm/'+addon+'.js')
+    .replaceAll("from 'three'", "from './three.module.min.js'")
+    .replaceAll("from '../utils/","from './");
+  emit(addon.split('/')[1]+'.js',source);
+}
+emit('LICENSE',read('LICENSE'));
+console.log('Three.js', JSON.parse(read('package.json')).version,check?'verified':'installed');
+
+// The standard build normally leaves WASM loading to the bundler. Replace
+// only that static import. The JS bridge and the binary stay version-matched.
+const rapier=new URL('../node_modules/@dimforge/rapier3d/',import.meta.url);
+const bytes=name=>readFileSync(new URL(name,rapier));
+const {outputFiles:[wrapper]}=await build({
+  entryPoints:[fileURLToPath(new URL('rapier-bindings.mjs',import.meta.url))],
+  format:'esm',bundle:true,minify:true,write:false,target:['chrome119','safari15'],
+  plugins:[{name:'rapier-bytes',setup(api){
+    api.onLoad({filter:/[/\\]rapier_wasm3d\.js$/},()=>({
+      contents:'export * from "./rapier_wasm3d_bg.js";'
+    }));
+  }}]
+});
+emit('rapier.min.js',wrapper.contents);
+emit('rapier.wasm',bytes('rapier_wasm3d_bg.wasm'));
+emit('LICENSE.rapier',bytes('LICENSE'));
+console.log('Rapier',JSON.parse(bytes('package.json')).version,check?'verified':'installed');

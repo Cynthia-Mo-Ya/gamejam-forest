@@ -1,0 +1,130 @@
+import {MeshBasicNodeMaterial,BackSide} from '../vendor/three.webgpu.min.js';
+import {vec2,vec3,vec4,texture,uniform,densityFogFactor,sRGBTransferOETF,sRGBTransferEOTF,uv,varying,positionGeometry,positionLocal,normalViewGeometry,
+  min,max,abs,mix,atan,asin,sin,smoothstep,dot,output,diffuseColor,materialEmissive,
+  positionWorld,cameraPosition,exp,select} from '../vendor/three.tsl.min.js';
+import {live,node} from './materials.js';
+
+// The WebGL shader mixes the warm fog after its display transfer. Match
+// the authored depth falloff when the TSL pipeline works in linear light.
+export function atmosphere(fog){
+  const amount=densityFogFactor(uniform(fog.density));
+  return blendFog(fog,amount);
+}
+
+function blendFog(fog,amount){
+  const haze=sRGBTransferOETF(uniform(fog.color));
+  const lit=sRGBTransferOETF(output.rgb.max(0));
+  return vec4(sRGBTransferEOTF(mix(lit,haze,amount)),output.a);
+}
+
+// The editor can switch presets during a run. Build the extra height and
+// sky calculations only on the first switch, then update their uniforms.
+export function heightFog(fog,settings){
+  const ramp=uniform(settings.value);
+  const start=cameraPosition.y.sub(ramp.x).mul(ramp.y);
+  const end=positionWorld.y.sub(ramp.x).mul(ramp.y);
+  const low=min(start,end),high=max(start,end),span=high.sub(low);
+  const attenuate=y=>exp(y.max(0).negate());
+  const sum=high.min(0).sub(low.min(0)).add(attenuate(low)).sub(attenuate(high));
+  const avg=select(span.greaterThan(.001),sum.div(span.max(.001)),attenuate(start));
+  const density=uniform(fog.density).onRenderUpdate(()=>fog.density);
+  const depth=positionWorld.sub(cameraPosition).length().mul(density,mix(.16,1,avg.clamp(0,1)));
+  return blendFog(fog,exp(depth.mul(depth).negate()).oneMinus());
+}
+
+export function sky(clouds){
+  const mat=new MeshBasicNodeMaterial({side:BackSide,depthWrite:false,fog:false});
+  mat.uniforms={clouds:{value:clouds}};
+  const d=varying(positionGeometry).normalize(),h=d.y.clamp(0,1);
+  const light=max(dot(vec3(-41,49,32).normalize(),d),0);
+  let col=mix(vec3(1,.845,.61),vec3(.21,.55,.795),smoothstep(-.08,.41,h));
+  col=mix(col,vec3(.062,.284,.564),smoothstep(.25,1,h));
+  const cloud=texture(clouds,vec2(atan(d.z,d.x).mul(.159154943).add(.5),asin(h).mul(.94)));
+  col=mix(col,cloud.rgb,cloud.a.mul(smoothstep(.055,.22,h),smoothstep(.82,.98,h).oneMinus()));
+  const flare=light.pow(5).mul(.28).add(light.pow(42).mul(.47),smoothstep(.994,.996,light).mul(1.4));
+  mat.fragmentNode=vec4(col.add(vec3(1,.83,.52).mul(flare)),1);
+  return mat;
+}
+
+export function presetSky(mat,u){
+  const d=varying(positionGeometry).normalize(),h=d.y.clamp(0,1);
+  const horizon=uniform(u.horizon.value),zenith=uniform(u.zenith.value);
+  const sun=uniform(u.sunTint.value),facing=dot(uniform(u.sunDir.value),d).max(0);
+  const night=smoothstep(.035,.28,dot(horizon,vec3(.21,.72,.07))).oneMinus();
+  const mid=mix(zenith,horizon.mul(vec3(.38,.74,1)),.33);
+  let col=mix(horizon,mid,smoothstep(-.045,.33,h));
+  col=mix(col,zenith,smoothstep(.15,.91,h));
+  const p=d.mul(91),seed=p.floor().mul(vec3(.1031,.1030,.0973)).fract();
+  const cell=seed.add(dot(seed,seed.yxz.add(33.33)));
+  const sparkle=cell.x.add(cell.y).mul(cell.z).fract();
+  const stars=smoothstep(.855,1,sparkle).mul(smoothstep(.025,.15,p.fract().sub(.5).length()).oneMinus());
+  col=col.add(vec3(.66,.79,1).mul(stars,night,smoothstep(.08,.53,h)));
+  const cloud=texture(u.clouds.value,vec2(atan(d.z,d.x).mul(.159154943).add(.5),asin(h).mul(.94)));
+  const weight=live(u.cloudOpacity).mul(cloud.a,smoothstep(.055,.22,h),smoothstep(.82,.98,h).oneMinus());
+  const lit=mix(horizon,sun,.38).add(zenith.mul(.14));
+  const tint=mix(lit,mix(horizon,zenith,.18).mul(1.6),night);
+  col=mix(col,cloud.rgb.mul(tint),weight);
+  const disc=smoothstep(.99875,.9991,facing).mul(night.add(1.6));
+  const halo=facing.pow(6).mul(.24).add(facing.pow(50).mul(.58));
+  const flare=sun.mul(halo.add(disc),live(u.sunlight),weight.mul(.76).oneMinus());
+  mat.fragmentNode=vec4(col.add(flare),1);
+}
+
+export function mirror(reflection){
+  const mat=new MeshBasicNodeMaterial({fog:false});
+  const p=uv(),room=texture(reflection,p.oneMinus());
+  const edge=min(p,p.oneMinus());
+  const bevel=smoothstep(.001,.013,min(edge.x,edge.y)).oneMinus();
+  const glint=abs(p.x.sub(p.y.mul(.52)).add(.29));
+  const streak=smoothstep(.025,.037,glint).oneMinus().mul(.045);
+  const silver=vec3(.66,.86,.98).mul(bevel.mul(.16).add(.009,streak));
+  mat.fragmentNode=vec4(room.rgb.mul(vec3(1.55,1.60,1.66)).add(silver),1);
+  return mat;
+}
+
+export function showroom(base){
+  const mat=node(base);
+  mat.emissiveNode=materialEmissive.add(diffuseColor.rgb.mul(.24));
+  return mat;
+}
+
+export function leaves(base){
+  const mat=node(base);
+  mat.normalNode=normalViewGeometry;
+  return mat;
+}
+
+export function grass(base,clock){
+  const mat=leaves(base);
+  // positionLocal already includes the instance transform on the node path.
+  const p=positionLocal.xz,t=live(clock);
+  const wave=sin(dot(p,vec2(.54,.26)).sub(t.mul(1.65)));
+  const gust=sin(p.x.mul(.93).sub(p.y.mul(.44),t.mul(1.13)));
+  const wind=wave.mul(.33).add(.6,gust.mul(.25));
+  const swing=vec3(.32,0,.13).mul(wind,max(0,positionGeometry.y).pow(2));
+  mat.positionNode=positionLocal.add(swing);
+  return mat;
+}
+
+// Keep the original cabin's hand-tuned window and lamplight bounce without
+// extra local lights in the main sun/shadow pass.
+export function cabin(base,door){
+  const mat=node(base);
+  const local=positionGeometry.sub(vec3(door.x-96,0,door.y-64));
+  const p=vec3(local.x.negate(),local.y,abs(local.z));
+  const room=smoothstep(0,.42,p.x).mul(smoothstep(13.43,14,p.x).oneMinus(),
+    smoothstep(5.62,6,p.z).oneMinus(),smoothstep(3.15,4.72,p.y).oneMinus());
+  const floor=smoothstep(.27,.88,p.y).oneMinus();
+  const trim=smoothstep(.09,.6,min(abs(p.z.sub(5.64)),abs(abs(p.x.sub(7)).sub(6.45)))).oneMinus();
+  const lamp=p.sub(vec3(.96,2.11,1.83));
+  const flame=dot(lamp,lamp).mul(6).add(1).reciprocal();
+  const opening=vec2(abs(local.z.add(p.x.mul(.26))),p.y.add(p.x.mul(.64)));
+  const sky=smoothstep(.98,1.88,opening.x).oneMinus().mul(smoothstep(1.96,3.22,opening.y).oneMinus());
+  const spill=smoothstep(.34,1.21,abs(opening.x.sub(3.25))).oneMinus()
+    .mul(smoothstep(.49,1.01,abs(opening.y.sub(1.72))).oneMinus());
+  const shade=vec3(.68,.62,.62).mul(trim.mul(floor,.56).oneMinus());
+  const bounce=sky.add(spill).mul(vec3(1.85,1.42,.83)).add(flame.mul(vec3(2.87,1.41,.54)));
+  const lit=output.rgb.mul(mix(vec3(1),shade.add(bounce),room)).add(room.mul(flame,flame,vec3(.18,.064,.013)));
+  mat.outputNode=vec4(lit,output.a);
+  return mat;
+}

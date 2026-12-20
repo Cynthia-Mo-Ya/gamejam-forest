@@ -24,8 +24,7 @@
 使用 Blender 5.2、Node.js 22 以上和音效脚本的 Python 环境。首次构建需要安装 sharp 和 esbuild。若已在 Blender 手调过母版，请先另存，重建会写入同名文件。
 
 ```sh
-npm install --prefix .work/bears/variants-deps --no-save --no-package-lock sharp@0.35.6
-npm install --prefix .work/packdeps --no-save --no-package-lock esbuild@0.25.0
+npm ci
 blender -b --factory-startup --python-exit-code 1 --python tools/bears/build.py
 node tools/bears/variants.mjs .work/bears/Guardian.glb assets/bears --jpeg --size=1024
 node tools/bears/validate.mjs

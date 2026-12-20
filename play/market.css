@@ -14,10 +14,6 @@
   .rg-offer{max-width:46%;font-size:13px;gap:8px;bottom:4%;padding:8px 14px}
   .rg-offer b{padding-left:8px}
 }
-@media(pointer:coarse) and (orientation:portrait){
-  .rg-offer{max-width:92vw;bottom:196px}
-  .rg-offer:not([hidden])~.rg-center .rg-toast{bottom:262px}
-}
 .rg-hint.urgent{bottom:14%}
 .rg-hud.is-welcoming>:not(.rg-welcome){visibility:hidden}
 .rg-welcome{
@@ -101,9 +97,6 @@
 }
 /* The tutorial replaces the bottom hint. Use its vacant space for feedback. */
 .rg-guide:not([hidden])~.rg-center .rg-toast{top:auto;bottom:9%}
-@media(pointer:coarse) and (orientation:portrait){
-  .rg-guide:not([hidden])~.rg-center .rg-toast{bottom:196px}
-}
 
 /* Each settled log has a value tied to its own projected position. */
 .rg-wagers{position:fixed;inset:0;overflow:hidden;pointer-events:none}

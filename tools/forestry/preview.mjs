@@ -1,5 +1,5 @@
 import {readFileSync,writeFileSync} from 'node:fs';
-import esbuild from '../../.work/packdeps/node_modules/esbuild/lib/main.js';
+import esbuild from 'esbuild';
 
 const bundle=esbuild.buildSync({
   entryPoints:['tools/forestry/preview.js'],bundle:true,format:'iife',minify:true,

@@ -118,7 +118,9 @@ export function surface(layout,x,y) {
       if(floor)return elevation(room.door.x,room.door.y)+floor;
     }
   }
-  if(x>=220)return elevation(x,y)+mountainFloor;
+  // elevation starts from zero at 218. Skipping the first two metres of
+  // its blend creates a vertical ledge on the north bridge exit.
+  if(x>=218)return elevation(x,y)+mountainFloor;
   let h=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047);
   h+=3.95*exp(-(((x-32)/23)**2+((y-25)/17)**2))+2.2*exp(-(((x-69)/36)**2+((y-15)/12)**2));
   h*=.18+.82*smooth((hypot(x-84,y-70)-9)/10);

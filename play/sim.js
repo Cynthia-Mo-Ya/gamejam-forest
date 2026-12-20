@@ -29,7 +29,7 @@ const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const near = (a, b, r) => d2(a, b) <= r;
 
 /** A deliberately small, renderer-agnostic first playable simulation. */
-export function createSim(layout,cue=()=>{},random=Math.random) {
+export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   layout={...layout,treeBridge:{phase:'standing',progress:0,age:0}};
   const nodes = layout.nodes ?? {};
   const mirror=cabinMirror(layout);
@@ -191,7 +191,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const roads=freight(layout);
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
   const {obstacles,walk,drive,separatePlayers,supportHeight,bedHeight,canDrive,canStand,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
-  const physics=logPhysics(layout,state,obstacles,cue);
+  const physics=logPhysics(layout,state,obstacles,cue,PhysicsWorld);
   const table=createTable(layout,state,physics,say,cue,random);
   const displays=Object.values(state.displayBeds);
   const nearDisplay=()=>displays.find(t=>t.id===3?displayDistance(state,t)<1.4:atRear(state,t,t.id));

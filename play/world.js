@@ -1,3 +1,5 @@
+import {gpuTimer} from './performance.js';
+import {motionHistory} from './motion.js';
 import {sceneEffects} from './editor/runtime.js';
 import {healthColor} from './health.js';
 import {cameraFollow,cameraZoom,clearSlope} from './follow-camera.js';
@@ -44,9 +46,11 @@ import {createRemotePlayers} from './remote-players.js';
 import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
-export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
+export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
-  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
+  const canvas=renderer.domElement;
+  const timer=gpuTimer(renderer);
+  if(renderer.isWebGPURenderer)camera.coordinateSystem=renderer.coordinateSystem;
   const mobile=matchMedia('(pointer:coarse)').matches;
   const levels=qualityLevels(mobile);
   let quality=levels.high;
@@ -122,6 +126,15 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const updateTreeBridge=fallenTree(scene,layout);
   const updateRoadside=roadside(scene,layout,names,g);
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
+  // Cull against the mirror's small, off-axis frustum as well as the main
+  // view. TSL enters the scene again with an orthographic shadow camera.
+  // Keep the outer view's caster and visibility lists for that nested pass.
+  scene.onBeforeRender=(_renderer,_scene,eye)=>{
+    if(!eye.isPerspectiveCamera)return;
+    const reflection=eye.userData.mirror===true;
+    prepareForest(eye,reflection);
+    light.prepareView(eye,reflection);
+  };
   const effects=sceneEffects(scene,renderer,layout.sceneDraft);
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
@@ -150,7 +163,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
-  function draw(dt,controls,t,shot='game'){
+  const motion=motionHistory(s);
+  function draw(dt,controls,t,shot='game',alpha=1){
+    const s=motion.frame(alpha);
     if(nextQuality!==quality){
       quality=nextQuality;
       light.setQuality(quality);
@@ -214,8 +229,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
         o=log(d.kind);o.scale.set(1,d.radius/.205,d.radius/.205);
         timberViews.set(d,o);scene.add(o);
       }
-      o.position.set(d.x-96,d.height,d.y-64);
-      o.quaternion.fromArray(d.rotation);
+      motion.placeLog(d,o);
     }
     update(preview?{x:34,y:88,trees:s.trees}:s,camera,t);
     trees.forEach((o,i)=>{
@@ -261,7 +275,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     chips.update(worldDt);
     traces.update();
     units.forEach((o,i)=>{
-      const b=s.bears[i],warning=telegraphs[i];
+      const b=motion.sample(s.bears[i]),warning=telegraphs[i];
       o.visible=shadows[i+2].visible=b.visible;
       warning.visible=!photo&&o.visible&&!falling&&(b.windup>0||b.rise>0);
       if(!o.visible)return;
@@ -506,7 +520,6 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     furnishings.visible=camera.position.distanceToSquared(furnishings.position)<64**2;
     updateInteriors(camera,dt);
     updateRoadside(camera,reducedMotion.matches?0:t);
-    prepareForest(camera);
     arms(dt,rider,speed,bob,t,camera.aspect,paper);
     // Soft light returned by the dressing mirror. Use the same fill as
     // under the cab roof so even dark skin colours keep their hue indoors.
@@ -520,11 +533,15 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     if(draw.monitor){
       renderer.info.autoReset=false;
       renderer.info.reset();
+      timer?.start();
     }
     if(!preview)reflect(camera,quality.mirrorFrames);
     renderer.render(scene,camera);
     if(draw.monitor){
-      draw.calls=renderer.info.render.calls;
+      timer?.end();
+      draw.gpuMs=timer?.ms;
+      draw.calls=renderer.info.render.drawCalls??renderer.info.render.calls;
+      draw.triangles=renderer.info.render.triangles;
       renderer.info.autoReset=true;
     }
     for(const [i,b] of s.bears.entries()){
@@ -537,6 +554,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   }
   // Resizing clears the canvas. Apply a menu change on the next rendered frame.
   let nextQuality=quality;
+  draw.backend=canvas.dataset.renderer+' · '+canvas.dataset.physics;
+  draw.motion=motion;
   draw.setQuality=level=>{nextQuality=levels[level]};
   const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);
   draw.bearAt=pointer=>{
@@ -554,10 +573,10 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   };
   draw.selectLighting=(index,live)=>{
     effects.select(index,live);
-    prepareForest(camera);
     renderer.render(scene,camera);
   };
   draw.aim=createTreeAim(camera,trees,s);
+  let handheld;
   draw.openStudio=fromMirror=>{
     window.removeEventListener('resize',resize);
     const opening=!fromMirror&&!!mirror;
@@ -581,7 +600,11 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       ctx.drawImage(canvas,0,0,w,h);
     }
     if(!opening)refresh();
-    return {renderer,backdrop,refresh:opening?refresh:null,restore(resume){
+    if(renderer.isWebGPURenderer){
+      handheld??=new T.WebGLRenderer({alpha:true,antialias:true});
+      handheld.domElement.className='fs-screen';
+    }
+    return {renderer:handheld??renderer,backdrop,refresh:opening?refresh:null,restore(resume){
       resize();
       window.addEventListener('resize',resize);
       if(!opening||reducedMotion.matches){render(0);resume();return}

@@ -2,9 +2,8 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createRequire} from 'node:module';
+import esbuild from 'esbuild';
 const here=fileURLToPath(new URL('./',import.meta.url)),root=resolve(here,'../..');
-const esbuild=createRequire(resolve(root,'.work/packdeps/package.json'))('esbuild');
 const file=resolve(root,'design/宠物设定/四宠物伐木动作.html');
 const data=JSON.parse(readFileSync(resolve(root,'assets/pets/actions.json')));
 for(const [key,d] of Object.entries(data.pets)){

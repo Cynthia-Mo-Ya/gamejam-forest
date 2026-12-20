@@ -1,0 +1,80 @@
+// Each run gets a fresh, disposable Chrome profile, never the user's session.
+import {chromium} from 'playwright-core';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {startLanServer} from '../server/lan-server.mjs';
+
+export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=false}={}){
+  const chrome=process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'};
+  const browser=await chromium.launch({...chrome,
+    args:uncapped?['--disable-frame-rate-limit','--disable-gpu-vsync']:[]
+  });
+  let server;
+  try{
+    const start=dev?(await import('./dev.mjs')).startDevServer:startLanServer;
+    server=await start({host:'127.0.0.1',port:0,quiet:true,rootDir:resolve(rootDir)});
+    console.log('Chrome',browser.version());
+    await mkdir('.work/browser',{recursive:true});
+    return await run(browser,'http://127.0.0.1:'+server.port);
+  }finally{
+    await browser.close();
+    await server?.close();
+  }
+}
+
+export async function openGame(browser,url,{mobile=false,quality='high',init,dpr=1,viewport}={}){
+  const offline=url.startsWith('file:');
+  const page=await browser.newPage({
+    offline,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:dpr,
+    viewport:viewport??(mobile?{width:844,height:390}:{width:1280,height:720})
+  });
+  page.setDefaultTimeout(15000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.stack||e.message));
+  page.on('console',msg=>{
+    if(msg.type()==='error'&&errors.length<6)errors.push(msg.text().slice(0,1200));
+    if(msg.type()==='warning'&&process.env.DEBUG_RENDER)console.log(msg.text().slice(0,500));
+  });
+  page.on('request',req=>{
+    if(offline&&/^(https?|wss?):/.test(req.url()))errors.push('External request '+req.url());
+  });
+  page.on('websocket',socket=>{if(offline)errors.push('Offline socket '+socket.url())});
+  await page.addInitScript(mode=>{
+    try{localStorage.setItem('tv_display_v1',JSON.stringify({mode,monitor:true}))}catch{}
+    const observer=new MutationObserver(()=>{
+      if(document.querySelector('.rg-load.ready .rg-enter:enabled')){
+        globalThis.readyAt=performance.now();
+        observer.disconnect();
+      }
+    });
+    observer.observe(document,{subtree:true,attributes:true,attributeFilter:['class']});
+  },quality);
+  if(init)await page.addInitScript(init);
+  const clean=async()=>{
+    assert.deepEqual(errors,[]);
+    assert.equal(await page.locator('.rg-error').isVisible(),false);
+  };
+  await page.goto(url);
+  try{
+    await page.locator('.rg-enter:enabled,.rg-error:not([hidden])').first().waitFor({timeout:30000});
+  }finally{await clean()}
+  return {page,clean,errors};
+}
+
+export async function enterGame(page,lan){
+  if(lan){
+    await page.locator('.rg-multi').click();
+    await page.locator('.rg-lan-name').fill(lan.name);
+    if(lan.create)await page.locator('.rg-lan-room').fill(lan.create);
+    await page.locator('.rg-lan-join:enabled').click();
+  }else await page.locator('.rg-enter').click();
+  await page.locator('.face-studio[open]').waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('.fs-confirm').click();
+  await page.locator('.rg-hud.is-live').waitFor();
+  if(await page.locator('.rg-welcome[open]').count()){
+    await page.locator('.rg-welcome-start').click();
+    await page.locator('.rg-hud.is-welcoming').waitFor({state:'detached'});
+  }
+}

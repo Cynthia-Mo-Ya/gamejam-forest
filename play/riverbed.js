@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {riverX,riverBed,waterLevel,smooth,crossings} from './travel.js';
 
@@ -227,7 +228,7 @@ export function riverbed(scene,layout,grain,mobile){
         normal=normalize(mix(normal,face,.19)+vec3(.035*rock.g,.045*rock.b,.035*rock.r));
       `);
   };
-  const rock=new T.Mesh(geo,mat);
+  const rock=new T.Mesh(geo,effects?effects.cobbles(mat,grain):mat);
   rock.name='River_Cobbles';rock.receiveShadow=rock.castShadow=true;
   rock.userData.anchors=banks.length;rock.userData.stones=stones.length;
   scene.add(rock);

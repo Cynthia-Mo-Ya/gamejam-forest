@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {broadMap} from './broadleaf.js';
 
@@ -138,6 +139,7 @@ export function treeMaterials() {
     const mat = new T.MeshLambertMaterial({map, vertexColors:true, side:T.DoubleSide, alphaTest:.36});
     // Both sides of a spray share its outward canopy normal, including the
     // underside seen from the forest floor. Inner needles are darkened in geometry.
+    if(effects)return effects.leaves(mat);
     mat.onBeforeCompile = shader => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
         T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));

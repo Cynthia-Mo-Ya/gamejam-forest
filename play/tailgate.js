@@ -68,8 +68,51 @@ export function truckPitch(layout,t){
   return Math.atan2(a-b,1+rear);
 }
 
-export function truckBase(layout,{x,y}){
+function roadHeight(layout,x,y){
   return surface(layout,x,y)-.035*(1-bridgeApproach(layout,x,y))*(1-smooth((x-216)/4));
+}
+
+// Point sampling changes road segments instantly at an inside bend. At
+// speed even a few centimetres launch the load. A quadratic B-spline has
+// continuous slope and models the wheel footprint without delaying steering.
+// Only sample static ground. The moving tree bridge must stay live.
+const mountains=new WeakMap(),ramps=new WeakMap();
+function supportedHeight(layout,x,y,spacing,tables){
+  let grid=tables.get(layout);
+  if(!grid)tables.set(layout,grid=new Map());
+  const u=x/spacing,v=y/spacing,i=Math.round(u),j=Math.round(v);
+  const a=u-i,b=v-j;
+  let height=0;
+  for(let k=-1;k<=1;k++){
+    const wx=k===0?.75-a*a:.5*(.5+k*a)**2;
+    for(let l=-1;l<=1;l++){
+      const key=(i+k)*65536+j+l;
+      let h=grid.get(key);
+      if(h===undefined){
+        h=roadHeight(layout,(i+k)*spacing,(j+l)*spacing);
+        grid.set(key,h);
+      }
+      const wy=l===0?.75-b*b:.5*(.5+l*b)**2;
+      height+=h*wx*wy;
+    }
+  }
+  return height;
+}
+
+export function truckBase(layout,{x,y}){
+  // The switchbacks use the mesh's half-metre grid. The sharp takeoff on
+  // the southern road shares the weight across the length of the chassis.
+  if(x>=218)return supportedHeight(layout,x,y,.5,mountains);
+  if(x>216){
+    const mix=smooth((x-216)/2);
+    return roadHeight(layout,x,y)*(1-mix)+supportedHeight(layout,x,y,.5,mountains)*mix;
+  }
+  if(x>99&&x<123&&y>79&&y<120){
+    const blend=smooth((x-99)/4)*(1-smooth((x-120)/3))*smooth((y-79)/8)*(1-smooth((y-114)/6));
+    const support=supportedHeight(layout,x,y,1.5,ramps);
+    return blend===1?support:support*blend+roadHeight(layout,x,y)*(1-blend);
+  }
+  return roadHeight(layout,x,y);
 }
 
 export function atRear(player,vehicle,id){

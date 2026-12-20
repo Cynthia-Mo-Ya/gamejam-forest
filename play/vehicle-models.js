@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
 import {atRear,gateAngle,gateStep,gates} from './tailgate.js';
@@ -244,7 +245,7 @@ export function displayFleet(scene,vehicles,stands,contact){
           shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
             '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * .24;');
         };
-        finishes.set(o.material,finish);
+        finishes.set(o.material,effects?effects.showroom(finish):finish);
       }
       o.material=finishes.get(o.material);
     });

@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 // Used by both the GLB exporter and the optional shared-texture Three.js path.
 // Stops are in perceptual sRGB, before any scene lighting or color management.
 export const coats = {
@@ -81,6 +82,7 @@ export function coatMaterial(source, kind='ranger') {
   if (!Object.prototype.hasOwnProperty.call(coats,kind)) throw Error('Unknown coat '+kind);
   const material=source.clone();
   if (!knots[kind] || !source.map) return material;
+  if(effects)return effects.coat(material,knots[kind],stops,coats[kind].accent);
   const ramp=new Float32Array(knots[kind].flat());
   material.customProgramCacheKey=()=>source.customProgramCacheKey()+'|forestCoat1';
   material.onBeforeCompile=(shader,renderer)=>{

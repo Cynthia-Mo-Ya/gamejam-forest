@@ -112,7 +112,7 @@ function closeGate(truck,bodies,held,progress,id=5){
   return next;
 }
 
-export function logPhysics(layout,s,obstacles,cue){
+export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World){
   const ground=(x,y)=>surface(layout,x,y);
   const bodies=new Map(),tiles=new Map(),solids=new Map(),stumps=new Map();
   let deckReady=s.treeBridge?.phase==='open';
@@ -160,7 +160,7 @@ export function logPhysics(layout,s,obstacles,cue){
     world.addBody(truck);
   }
   function init(){
-    world=new World({gravity:new Vec3(0,-9.81,0),allowSleep:true});
+    world=new PhysicsWorld({gravity:new Vec3(0,-9.81,0),allowSleep:true});
     world.solver.iterations=16;
     world.broadphase=new SAPBroadphase(world);
     Object.assign(world.defaultContactMaterial,{friction:.62,restitution:.04,contactEquationStiffness:1e7});
@@ -727,6 +727,7 @@ export function logPhysics(layout,s,obstacles,cue){
     return scraped;
   }
   function reset(){
+    world?.dispose?.();
     cargo.reset();
     stumps.clear();bodies.clear();tiles.clear();solids.clear();world=truck=player=grip=null;accumulator=0;
     for(const d of displays){d.body=null;d.stand.tailgate=0}

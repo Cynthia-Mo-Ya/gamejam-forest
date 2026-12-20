@@ -256,6 +256,13 @@ test("四种护林熊共享网格，独立绑骨，和剪刀能逐帧播放动�
     const mesh=model.getObjectByName('GuardianCoat');
     assert.equal(mesh.geometry,asset.scene.getObjectByName('GuardianCoat').geometry);
     assert.equal(mesh.skeleton.bones.length,27);
+    assert.ok(mesh.frustumCulled&&mesh.boundingSphere);
+    const vertex=new T.Vector3();
+    function checkCoat(){
+      for(let i=0;i<mesh.geometry.attributes.position.count;i++){
+        assert.ok(mesh.boundingSphere.containsPoint(mesh.getVertexPosition(i,vertex)),bear.kind);
+      }
+    }
     for(const joint of mesh.skeleton.bones){
       assert.ok(!joints.has(joint));
       assert.equal(model.getObjectByName(joint.name),joint);
@@ -264,13 +271,14 @@ test("四种护林熊共享网格，独立绑骨，和剪刀能逐帧播放动�
     for(const state of [{walking:true},{howl:.36},{windup:.3},{cooldown:1},{stun:1},{}]){
       model.userData.animate(.14,state);
       model.updateMatrixWorld(true);
-      assert.ok(mesh.getVertexPosition(0,new T.Vector3()).toArray().every(Number.isFinite));
+      checkCoat();
     }
     const tool={ranger:'club',brush:'branch',heavy:'hook',river:'rake'}[bear.kind];
     const drag=tool==='rake';
     for(const t of [.35,.7,.95]){
       model.userData.animate(.25,{tool,toolAction:drag?'drag':'sweep',toolProgress:t,windup:1-t,windupTotal:1,drag:drag?{side:1}:null});
       model.updateMatrixWorld();
+      checkCoat();
       const grip=model.getObjectByName('FrontPaw_'+(drag?'L':'R')).localToWorld(new T.Vector3(-.226,.191,0));
       const prop=model.getObjectByName('FieldTool_'+tool);
       assert.ok(prop.visible&&prop.getWorldPosition(new T.Vector3()).distanceTo(grip)<.0001);

@@ -1,6 +1,6 @@
 /* Generate a self-contained GLB inspection page. Run at the repository root. */
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
-import esbuild from '../../.work/packdeps/node_modules/esbuild/lib/main.js';
+import esbuild from 'esbuild';
 const table=[
  ['board','滑板',-26,16.5,'玩家肩扛原木，滑板只提升移速。'],
  ['scooter','电动车',-17,14.5,'双人座。后座可用于捆扎原木。'],

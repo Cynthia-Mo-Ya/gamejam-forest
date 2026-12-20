@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import {repelSkill,actionJeans,denimPose} from './denim-action.js';
 import * as T from './vendor/three.module.min.js';
 
@@ -35,14 +36,17 @@ function concealSeat(body){
   });
   body.geometry.setAttribute('denimInset',bare);
   const wearing={value:false};
-  body.material.customProgramCacheKey=()=> 'doudou-denim-inset';
-  body.material.onBeforeCompile=shader=>{
-    shader.uniforms.wearingDenim=wearing;
-    shader.vertexShader='attribute float denimInset; varying float covered;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\ncovered=denimInset;');
-    shader.fragmentShader='uniform bool wearingDenim; varying float covered;\n'+shader.fragmentShader.replace(
-      '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(wearingDenim && covered>0.)discard;');
-  };
+  if(effects)body.material=effects.inset(body.material,wearing);
+  else{
+    body.material.customProgramCacheKey=()=> 'doudou-denim-inset';
+    body.material.onBeforeCompile=shader=>{
+      shader.uniforms.wearingDenim=wearing;
+      shader.vertexShader='attribute float denimInset; varying float covered;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\ncovered=denimInset;');
+      shader.fragmentShader='uniform bool wearingDenim; varying float covered;\n'+shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(wearingDenim && covered>0.)discard;');
+    };
+  }
   return equipped=>{
     const mask=masks[equipped]??bare;
     wearing.value=mask!==bare;
@@ -81,6 +85,7 @@ function tailor(body,id){
   geo.setAttribute('skinIndex',skinIndex);
   geo.setAttribute('skinWeight',skinWeight);
   const mat=new T.MeshStandardMaterial({color:dye,roughness:.86,side:T.DoubleSide});
+  if(effects)return {geo,mat:effects.jeans(mat,id,cuts[id])};
   // Bind-space twill, rubbed edges and double seams. Fade the weave
   // under minification so the fabric doesn't shimmer on the run.
   mat.customProgramCacheKey=()=> 'doudou-jeans-'+id;

@@ -6,7 +6,7 @@ export async function buildLan(esbuild, assets) {
   const outdir = '.work/lan';
   const {metafile} = await esbuild.build({
     entryPoints:['play/boot.js'], outdir, bundle:true, splitting:true, metafile:true,
-    target:['chrome119','safari13.1'], format:'esm', platform:'browser', charset:'utf8',
+    target:['chrome119','safari15'], format:'esm', platform:'browser', charset:'utf8',
     minify:true, publicPath:'/_lan/', entryNames:'[name]-[hash]', chunkNames:'[name]-[hash]',
     loader:{'.bin':'file'}, legalComments:'eof',
     plugins:[{name:'packed-scene', setup(build) {

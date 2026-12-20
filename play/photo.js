@@ -1,5 +1,4 @@
-// Capture the just-rendered WebGL frame, never the document or the HUD.
-// The default WebGL back buffer may be cleared before the next browser task.
+// Capture the just-rendered canvas before the browser can clear its buffer.
 export function savePhoto(canvas,doc=document){
   return new Promise((resolve,reject)=>{
     canvas.toBlob(blob=>{

@@ -1,3 +1,5 @@
+import {effects} from './gpu/effects.js';
+import {groundVisibility} from './terrain-visibility.js';
 import {understory} from './understory.js';
 import {summerSky, weathering, river} from './weather.js';
 import {riverbed,riverBounds,rowStep} from './riverbed.js';
@@ -7,6 +9,7 @@ import {guardrails} from './guardrails.js';
 import {alpine} from './alpine.js';
 import {elevation} from './mountain.js';
 import {cliffs} from './cliffs.js';
+import {rockVisibility} from './rock-visibility.js';
 import {cableStops,terminal} from './cable-plan.js';
 import * as T from './vendor/three.module.min.js';
 
@@ -88,50 +91,6 @@ function field(layout,ground){
   };
 }
 
-// Terrain only receives shadows. Reject whole patches outside the eye frustum
-// without splitting the single draw or re-uploading any vertex attributes.
-// Existing shared edges keep road markings and slopes continuous across tiles.
-function groundVisibility(mesh,nx,ny) {
-  const geo=mesh.geometry,index=geo.index,tiles=[];
-  const view=new T.Matrix4(),frustum=new T.Frustum(),point=new T.Vector3();
-  const stride=24;
-  index.setUsage(T.DynamicDrawUsage);
-  for(let y=0;y<ny-1;y+=stride)for(let x=0;x<nx-1;x+=stride){
-    const x1=Math.min(x+stride,nx-1),y1=Math.min(y+stride,ny-1);
-    const box=new T.Box3(),range=new index.array.constructor((y1-y)*(x1-x)*6);
-    let pos=0;
-    for(let j=y;j<=y1;j++){
-      for(let i=x;i<=x1;i++)box.expandByPoint(point.fromBufferAttribute(geo.attributes.position,i+j*nx));
-      if(j<y1){
-        const start=6*(j*(nx-1)+x);
-        range.set(index.array.subarray(start,start+(x1-x)*6),pos);
-        pos+=(x1-x)*6;
-      }
-    }
-    tiles.push({box:box.expandByScalar(.35),range});
-  }
-  return camera=>{
-    camera.updateMatrixWorld();
-    mesh.updateWorldMatrix(true,false);
-    view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
-    frustum.setFromProjectionMatrix(view);
-    let changed=false;
-    for(const tile of tiles){
-      const show=frustum.intersectsBox(tile.box);
-      if(show!==tile.show){tile.show=show;changed=true}
-    }
-    if(!changed)return;
-    let pos=0;
-    for(const tile of tiles)if(tile.show){
-      index.array.set(tile.range,pos);pos+=tile.range.length;
-    }
-    index.clearUpdateRanges();
-    if(pos)index.addUpdateRange(0,pos);
-    index.needsUpdate=true;
-    geo.setDrawRange(0,pos);
-  };
-}
-
 function groundMesh(terrain,sample,grain,mobile,water,layout){
   // Keep half-metre relief at the river and over the southern ramps on phones.
   const xs=[],ys=[],{width,height}=layout,[left,right]=riverBounds(layout);
@@ -192,7 +151,8 @@ function groundMesh(terrain,sample,grain,mobile,water,layout){
       }
     `);
   };
-  terrain.material=m;
+  terrain.material=effects?effects.ground(m,water??{shore:{value:grain},riverTime:{value:0},grain:{value:grain},
+    shoreRect:{value:new T.Vector3(left,right-left,height)}}):m;
   terrain.receiveShadow=true;
   return groundVisibility(terrain,xs.length,ys.length);
 }
@@ -250,25 +210,28 @@ function tuft(level,mobile){
 
 function meadow(scene,sample,mobile,{width,height}){
   const tiers=[0,1,2].map(i=>tuft(i,mobile));
-  const material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+  let material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   const clock={value:0};
-  material.customProgramCacheKey=()=> 'bent-grass';
-  material.onBeforeCompile=shader=>{
-    shader.uniforms.uWind=clock;
-    shader.vertexShader='uniform float uWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      vec2 base=instanceMatrix[3].xz;
-      float wave=sin(dot(base,vec2(.54,.26))-uWind*1.65);
-      float wind=.6+wave*.33+.25*sin(base.x*.93-base.y*.44-uWind*1.13);
-      // Roots stay fixed while the tips bow together, independent of clump rotation.
-      vec2 swing=vec2(.32,.13)*wind*pow(max(0.,position.y),2.);
-      transformed.x+=dot(instanceMatrix[0].xz,swing);
-      transformed.z+=dot(instanceMatrix[2].xz,swing);
-    `);
-    // Both sides of a blade scatter skylight from above.
-    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
-      T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
-  };
+  if(effects)material=effects.grass(material,clock);
+  else{
+    material.customProgramCacheKey=()=> 'bent-grass';
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.uWind=clock;
+      shader.vertexShader='uniform float uWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 base=instanceMatrix[3].xz;
+        float wave=sin(dot(base,vec2(.54,.26))-uWind*1.65);
+        float wind=.6+wave*.33+.25*sin(base.x*.93-base.y*.44-uWind*1.13);
+        // Roots stay fixed while the tips bow together, independent of clump rotation.
+        vec2 swing=vec2(.32,.13)*wind*pow(max(0.,position.y),2.);
+        transformed.x+=dot(instanceMatrix[0].xz,swing);
+        transformed.z+=dot(instanceMatrix[2].xz,swing);
+      `);
+      // Both sides of a blade scatter skylight from above.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+        T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;',''));
+    };
+  }
   const size=6,side=17,ob=new T.Object3D(),tint=new T.Color();
   const batches=new Map(),pool=[];
   function populate(bx,by){
@@ -344,10 +307,11 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
   const water=names.River_Water?riverbed(scene,layout,grain,mobile):null;
   const current=river(scene,layout,names.River_Water,water);
   scene.fog=new T.FogExp2(0xf9e0c4,.0075);
+  if(effects)scene.fogNode=effects.atmosphere(scene.fog);
   const sun=new T.DirectionalLight(0xffdda3,3.94);
   scene.add(new T.HemisphereLight(0xd1e5ff,0xffb968,1.03),sun,sun.target);
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.type=T.PCFShadowMap;
   sun.castShadow=true;
   const rim=new T.DirectionalLight(0xffeed3,.29);
   rim.position.set(24,18,46);scene.add(rim);
@@ -366,7 +330,8 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
   }
   const sample=field(layout,ground);
   const visibleGround=groundMesh(names.Terrain_Valley,sample,grain,mobile,water,layout);
-  cliffs(scene,grain,mobile,layout,names.Terrain_Valley);
+  const walls=cliffs(scene,grain,mobile,layout,names.Terrain_Valley);
+  const prepareRocks=rockVisibility(walls,scene.getObjectByName('River_Cobbles'));
   if(layout.nodes.D&&grain)den(scene,layout,names,ground,grain,mobile);
   understory(scene,layout,sample,mobile);
   const sway=meadow(scene,sample,mobile,layout);
@@ -379,15 +344,27 @@ export function sunlitValley(scene,layout,names,ground,renderer,grain=weathering
     const sz=Math.round((state.y-64+sin(state.yaw)*7)*2)/2;
     const sy=Math.round(ground(state.x,state.y)*2)/2;
     sun.position.set(sx-41,sy+49,sz+32);sun.target.position.set(sx,sy,sz);
-    visibleGround(camera);sway(camera,t,density);wildflowers(camera);current(t,state);
+    sway(camera,t,density);wildflowers(camera);current(t,state);
   }
+  light.prepareView=(camera,reflection)=>{
+    visibleGround(camera,reflection);
+    prepareRocks(camera,reflection?null:shadow.getFrustum());
+  };
   light.setQuality=quality=>{
     density=quality.grass;
     const size=Math.min(quality.shadow,resolution);
     if(shadow.mapSize.x===size)return;
     shadow.mapSize.set(size,size);
-    shadow.map?.dispose();
-    shadow.map=null;
+    if(renderer.isWebGPURenderer){
+      // Invalidate all TSL bind groups that sample this light, including
+      // those for the mirror. Resizing just the target keeps stale views.
+      sun.dispose();
+      shadow.map=null;
+      shadow.needsUpdate=true;
+    }else{
+      shadow.map?.dispose();
+      shadow.map=null;
+    }
   };
   return light;
 }

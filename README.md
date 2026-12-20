@@ -34,7 +34,9 @@
 
 卡住时按 H 打开菜单，选择「紧急回家」。肩上的木头和已装货的车会留在原地，滑板和空车会一起回家。
 
-按 H 或点击右下角齿轮打开菜单，在「游戏设置」里调整画面质量。默认「自动」从高清开始，持续掉帧时逐档降低画质，帧率稳定后再恢复。也可以固定为「流畅」「均衡」或「高清」，调整渲染分辨率上限、阴影、草地密度和镜面刷新频率。勾选「显示性能数据」后，回到游戏可查看帧率、每帧绘制次数和当前档位。联机时还会显示 WebSocket 消息的上传和下载速度。设置保存在当前浏览器。
+手机请横屏游玩。按 H 或点击右下角齿轮，在「游戏设置」里调整画面质量。默认「自动」从高清开始，持续掉帧时逐档降低画质，帧率稳定后再恢复。也可以固定为「流畅」「均衡」或「高清」，调整渲染分辨率上限、阴影、草地密度和镜面刷新频率。勾选「显示性能数据」后，可以看到帧率、P95 帧间隔、CPU 总耗时、其中的模拟耗时、绘制次数和当前引擎。设备支持计时时还会显示 GPU 耗时。联机时会显示上传和下载速度。
+
+首次打开优先使用 **WebGPU 和 Rapier WASM**。浏览器缺少相关能力时，分别自动切换到 WebGL 2 和 Cannon。菜单会显示本局实际使用的引擎。画质调整实时生效，引擎选择在下次打开时生效。重新载入会开始新的一局。
 
 在同一局域网打开联机服务地址，点击「多人游戏」。房主在「创建房间」填写房间名和游戏昵称，其他玩家在「加入房间」选中房间，填写游戏昵称即可。邀请链接会预选对应的在线房间。
 
@@ -64,12 +66,42 @@
 
 ## 技术与开发
 
-- [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js)
-- [原木物理](play/log-physics.js) 使用 cannon-es。原木从倒伏、肩扛到手动装车沿用同一刚体。
-- [手持工具](play/tools.js) 使用 [工具模型](assets/tools/forestry.glb)。[四只护林熊](assets/bears/) 共用骨架与动作系统。
+使用 Node.js 22.18 或更高版本、npm 和 Python 3。首次开发在仓库根目录运行以下命令。
+
+```sh
+npm ci
+npm run dev
+```
+
+打开 [本地试玩](http://127.0.0.1:8173/)。修改代码后刷新页面，esbuild 会增量构建并提供源码映射。开发服务器与离线版共用场景转换和无损压缩，模型、着色器或打包代码变化时自动重建资源。第一次转换比后续刷新慢。用 `npm run dev -- 8180` 可以换端口。
+
+局域网玩家在同一 Wi-Fi 下打开终端打印的局域网地址。普通 HTTP 局域网地址通常使用 WebGL 2。在本机回环地址或 HTTPS 环境下可以测试 WebGPU。`npm run dev:raw` 可直接运行原始模块和 GLB，忽略已生成的联机加速包。
+
+- [渲染入口](play/renderer.js)使用 Three.js r187。原生 WebGPU 使用 [TSL 材质](play/gpu/)，WebGL 2 保留原有 GLSL 路径。掌机捏脸界面使用 WebGL 2。可以通过 [WebGPU](http://127.0.0.1:8173/?renderer=webgpu)、[WebGL 2](http://127.0.0.1:8173/?renderer=webgl) 和 [TSL 的 WebGL 后端](http://127.0.0.1:8173/?renderer=webgl2) 单独对照。
+- [游戏时钟](play/game-clock.js)按 60 Hz 推进玩法，原木求解器按 90 Hz 推进。画面按浏览器刷新率绘制，[运动插值](play/motion.js)只影响显示。开发压测解除的是浏览器的绘制限制。
+- [原木物理](play/log-physics.js)沿用同一根木材从倒伏、肩扛到装车的刚体句柄和交货规则。[Rapier 适配器](play/rapier-world.js)将碰撞求解和积分交给 WASM。用 [Rapier](http://127.0.0.1:8173/?physics=rapier) 或 [Cannon](http://127.0.0.1:8173/?physics=cannon) 可临时指定引擎。地址参数优先于本地偏好。
+- [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js) · [手持工具](play/tools.js) · [工具模型](assets/tools/forestry.glb) · [护林熊](assets/bears/)
+
 - 开发阶段统一从 [游戏首页](http://127.0.0.1:8173/) 进入。本机首页左下角提供「场景编辑器」。双击 `index.html` 可查看启动指引。端口被占用时可运行 `npm start -- 8174`，按终端显示的地址访问。
 - 可选加速。运行 `python3 tools/package.py --lan`，把精简后的模型和分包脚本生成到 `.work/lan/`。服务器会自动启用新版本，玩家刷新原网址即可使用加速包。源码版和加速包都能在林场加载时先选房间。修改打包所用的源码或模型后，服务器会暂时切回源码版，重新运行这条命令即可恢复加速，无需重启。
 - 发行和编辑器导出文件只保存在 `.work/dist/`。运行 `python3 tools/package.py` 生成单机发行包，运行 `python3 tools/package.py --editor` 生成可导出场景副本和试玩 HTML 的独立编辑器。
-- 运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 与 `python -X utf8 design/check_layout.py`。
+
+### 构建与回归
+
+| 命令 | 用途 |
+|---|---|
+| `npm run build` | 生成 `.work/dist/TimberValley.html` 和 `.work/dist/TimberValley.zip`，检查离线依赖、ZIP 内容和 30 MB 上限 |
+| `npm test` / `npm run test:cannon` | 分别运行默认 Rapier 和备用 Cannon 的全套逻辑回归 |
+| `npm run test:physics` | 集中检查时钟、装卸、驾驶、交货和追逐 |
+| `npm run typecheck` | 用 TypeScript 严格检查时钟、性能计时和画质模块的 JavaScript 类型 |
+| `npm run check` | 核对锁定依赖生成的浏览器文件，检查类型，再跑两套逻辑回归 |
+| `npm run test:browser` | 构建完成后，用本机 Chrome 测试双渲染器、菜单与拍照、编辑器试玩、手机横屏触控模拟、联机、兼容回退和离线文件 |
+| `npm run bench:gpu` | 开发专用不限帧测试，1080p 高清，五个场景，轮换两个后端各三轮 |
+| `npm run bench:physics` | 比较 1、3、12、21 根原木的等载物理开销 |
+| `python3 -X utf8 design/check_layout.py` | 检查路网、地标和树林布局 |
+
+浏览器测试使用独立配置，不读写个人 Chrome 档案。可用 `CHROME_PATH` 指定可执行文件。没有原生 WebGPU 时可用 `SKIP_WEBGPU=1 npm run test:browser` 跳过要求原生设备的用例。截图和压测 JSON 保存在 `.work/browser/`。升级 Three.js 或 Rapier 后运行 `npm run vendor`，将生成的前端模块、WASM 与锁文件一起更新。
+
+[升级实测、复跑方法和性能边界](design/技术栈升级实测.md)
 
 ![豆豆谷关卡平面图](design/map.png)

@@ -26,7 +26,7 @@ test('首次捏脸正对穿衣镜，保存后可走开，回家仍回到原位�
 
 test('捏脸时镜面避开掌机，过渡末帧和实际游玩相机一致',()=>{
   const view=new T.PerspectiveCamera();
-  for(const [w,h] of [[1280,720],[844,390],[390,844]]){
+  for(const [w,h] of [[1280,720],[844,390],[1024,768]]){
     const game=new T.PerspectiveCamera(70,w/h,.04,620);
     game.position.set(0,2.58,3.02);
     game.lookAt(0,1.08,0);
@@ -37,7 +37,7 @@ test('捏脸时镜面避开掌机，过渡末帧和实际游玩相机一致',()=
       view.updateMatrixWorld();
       if(mix===1){
         const face=new T.Vector3(0,1.33,-1.115).project(view);
-        assert.ok(w>h?face.x<-.3:face.y>.2);
+        assert.ok(face.x<-.3);
         assert.ok(Math.abs(face.x)<1&&Math.abs(face.y)<1);
       }
       assert.ok(view.position.z>1.2);

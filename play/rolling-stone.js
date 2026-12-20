@@ -1,3 +1,4 @@
+import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 
 const {sin,cos,abs,min,max,PI}=Math;
@@ -67,6 +68,7 @@ function carve(radius,bridge){
 
 export function granite(grain){
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.96});
+  if(effects)return effects.granite(material,grain);
   material.customProgramCacheKey=()=> 'rolling-granite';
   material.onBeforeCompile=shader=>{
     shader.uniforms.grain={value:grain};

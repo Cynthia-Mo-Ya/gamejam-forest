@@ -241,13 +241,18 @@
     <template id="display-options">
       <fieldset>
         <legend>画面质量</legend>
-        <label><input type="radio" name="quality" value="auto" checked><b>自动</b><span>根据帧率调整画质，优先保持流畅。</span></label>
-        <label><input type="radio" name="quality" value="low"><b>流畅</b><span>降低分辨率和阴影精度，减少草地细节。</span></label>
-        <label><input type="radio" name="quality" value="medium"><b>均衡</b><span>保留更多草丛和阴影细节。</span></label>
-        <label><input type="radio" name="quality" value="high"><b>高清</b><span>使用原有画质，实时刷新镜中倒影。</span></label>
+        <label><input type="radio" name="quality" value="auto" checked><b>自动</b><span>随帧率变化调节画质</span></label>
+        <label><input type="radio" name="quality" value="low"><b>流畅</b><span>降低分辨率和阴影精度</span></label>
+        <label><input type="radio" name="quality" value="medium"><b>均衡</b><span>保留更多草地和阴影细节</span></label>
+        <label><input type="radio" name="quality" value="high"><b>高清</b><span>最高精度，实时刷新镜面</span></label>
       </fieldset>
-      <label><input type="checkbox" id="show-performance"><b>显示性能数据</b></label>
-      <p>显示帧率和绘制次数。联机时还会显示上传和下载速度。</p>
+      <fieldset>
+        <legend>引擎</legend>
+        <label><input type="checkbox" id="use-webgpu"><b>WebGPU</b><span>不支持时自动切回 WebGL 2</span></label>
+        <label><input type="checkbox" id="use-rapier"><b>Rapier WASM</b><span>加速原木碰撞，关闭后使用 Cannon</span></label>
+        <p id="engine-status" role="status"></p>
+      </fieldset>
+      <label><input type="checkbox" id="show-performance"><b>显示性能数据</b><span>帧率、P95 帧间隔、模拟耗时、绘制次数和联机网速</span></label>
     </template>
     <footer class="rg-rescue">
       <button type="button" class="rg-home" aria-describedby="home-note">
@@ -259,7 +264,7 @@
     </footer>
   </dialog>
 </div>
-<div class="rg-error" role="alert" hidden><p></p></div>
+<div class="rg-error" role="alert" hidden><p></p><button type="button" hidden>使用兼容设置重新开始</button></div>
 <script type="module" id="game-entry">
 if (location.protocol === 'file:') {
   const cover = document.querySelector('.rg-load');
