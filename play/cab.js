@@ -2,8 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
 import {batchRigid} from './batch.js';
 
-// A separate driver's view keeps the original opaque vehicle and load rack
-// outside the near plane. Steering, speed and pitch follow the simulation.
+// A separate cockpit keeps geometry clear of the first-person near plane.
 export function driverView(camera) {
   const cab=new T.Group();
   cab.name='Cab';
@@ -59,9 +58,11 @@ export function driverView(camera) {
     batchRigid(pillar);posts.push(pillar);
   }
   let lastYaw=null,turn=0;
-  return (active,truck,dt)=>{
+  return (active,truck,dt,passenger=false)=>{
     cab.visible=active;
     if(!active){lastYaw=null;return}
+    wheel.visible=needle.visible=!passenger;
+    fixed.position.x=passenger?-.68:0;
     const halfHeight=Math.tan(camera.fov*Math.PI/360);
     cab.scale.setScalar(.45);
     cab.position.y=(.70-halfHeight)*.43+.022;

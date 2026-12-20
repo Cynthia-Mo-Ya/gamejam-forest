@@ -152,11 +152,18 @@ export function springExtension(timeLeft,reach=1.45){
   return -.05*Math.cos(3*Math.PI*u)*(1-u)**2;
 }
 
-function seatShape(body){
+function bodyShapes(body){
   const {position:p,skinIndex}=body.geometry.attributes;
-  const values=new Float32Array(p.count*3);
+  const values=new Float32Array(p.count*3),dent=new T.BufferAttribute(new Float32Array(p.count*3),3);
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    // When lying down, bind-space +Z faces skyward. Dent the chest under
+    // the seat, spread the sides and curl the ends up, keeping the back
+    // on the ground. The same offsets fit all three cuts of jeans.
+    const middle=smooth(y,.58,.83)*(1-smooth(y,.99,1.31))*(1-smooth(Math.abs(x),.31,.54));
+    const head=smooth(y,1.05,1.54);
+    dent.setXYZ(i,x*(.24*middle+.07*head),.27*head,
+      -.235*middle*smooth(z,-.29,.3)+.13*head);
     if(z>-.09||y>.95||y<.61||Math.abs(x)>.36)continue;
     if(/Arm|Hand|Shoulder/.test(body.skeleton.bones[skinIndex.getX(i)].name))continue;
     const f=smooth(-z,.105,.294)*smooth(y,.61,.72)*(1-smooth(y,.865,.951));
@@ -164,8 +171,9 @@ function seatShape(body){
   }
   const delta=new T.BufferAttribute(values,3);
   delta.name='SeatSpring';
+  dent.name='RescueDent';
   body.geometry.morphTargetsRelative=true;
-  body.geometry.morphAttributes.position=[delta];
+  body.geometry.morphAttributes.position=[delta,dent];
   body.updateMorphTargets();
 }
 
@@ -174,7 +182,7 @@ export function denimRig(root){
   if(!body?.skeleton)return ()=>{};
   // The garment needs the same rear-seat spring as its wearer.  Build this
   // before tailoring so each matching vertex keeps its original skin index.
-  seatShape(body);
+  bodyShapes(body);
   const wardrobe=levels.map(id=>{
     const {geo,mat}=tailor(body,id);
     const mesh=new T.SkinnedMesh(geo,mat);
@@ -192,15 +200,17 @@ export function denimRig(root){
     return mesh;
   });
   const mask=concealSeat(body);
-  return s=>{
+  return (s,squash=0)=>{
     const equipped=levels.indexOf(actionJeans(s));
     const skill=repelSkill(s);
     const spring=skill===1?springExtension(s.repelTime,s.springReach):0;
     mask(equipped);
     wardrobe.forEach((mesh,i)=>{
       mesh.visible=i===equipped;
-      if(mesh.morphTargetInfluences)mesh.morphTargetInfluences[0]=spring;
+      mesh.morphTargetInfluences[0]=spring;
+      mesh.morphTargetInfluences[1]=squash;
     });
     body.morphTargetInfluences[0]=spring;
+    body.morphTargetInfluences[1]=squash;
   };
 }

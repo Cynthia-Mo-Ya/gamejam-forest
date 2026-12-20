@@ -533,8 +533,8 @@ export function logPhysics(layout,s,obstacles,cue){
   function movePlayer(n){
     // Legs straddle the load on a walkable bed. The full-height walking
     // capsule would otherwise pry apart two tightly packed lower logs.
-    player.collisionFilterMask=s.driving||s.onBed?0:-1;
-    if(s.driving)return;
+    player.collisionFilterMask=s.driving||s.passenger||s.onBed?0:-1;
+    if(s.driving||s.passenger)return;
     const target=new Vec3(s.x,ground(s.x,s.y)+s.air+.81+(s.skating?deckHeight:0),s.y);
     target.vsub(player.position,player.velocity);
     player.velocity.scale(1/(step*n),player.velocity);

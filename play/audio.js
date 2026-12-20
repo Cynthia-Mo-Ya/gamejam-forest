@@ -5,6 +5,25 @@ const {min,max,sin,cos,abs,hypot,random}=Math;
 const variation=(amount=.065)=>1+(random()*2-1)*amount;
 const panTo=(s,x,y)=>.8*((y-s.y)*cos(s.yaw)-(x-s.x)*sin(s.yaw))/max(1,hypot(x-s.x,y-s.y));
 
+// A single soft impact, a damped rubber spring and a rising ghost whistle.
+// Bake the three layers together so the whistle never retriggers the impact.
+function rescueBoing(rate){
+  const samples=new Float32Array(Math.round(.76*rate));
+  const turn=2*Math.PI/rate;
+  let pop=0,spring=0,whistle=0;
+  for(let i=0;i<samples.length;i++){
+    const t=i/rate,u=max(0,(t-.12)/.64);
+    pop+=turn*(86+410*Math.exp(-104*t));
+    spring+=turn*(330-238*Math.exp(-6.7*t)*cos(2*Math.PI*t*(7.4+3*t)));
+    whistle+=turn*(480+960*smooth(u)+22*sin(36*u));
+    const hit=.53*Math.exp(-26*t)*sin(pop);
+    const body=.46*Math.exp(-6*t)*smooth((.4-t)/.12)*(sin(spring)+.23*sin(2*spring));
+    const tail=.14*sin(Math.PI*u)*Math.exp(-1.4*u)*(sin(whistle)+.18*sin(2*whistle));
+    samples[i]=min(1,t/.003)*(hit+body+tail);
+  }
+  return samples;
+}
+
 // Pop and landing rates shape the deck hit. Each wind pass starts at
 // a point in the jump arc [fraction, gain, rate, pan].
 const trickSounds={
@@ -112,6 +131,11 @@ export function createAudio(layout,mix=createMixer()){
         }
         break;
       case 'jolt': play('rattle',.32,variation());break;
+      case 'compress':
+        play(rescueBoing,.68);break;
+      case 'revive':
+        for(const [i,p] of [1,1.25,1.5].entries())ui('note',.2,p,.09*i);
+        break;
       case 'scrape': {
         // Two separate claw strokes share the bear's stereo position.
         // A counter between strokes cancels the second at the source.
@@ -222,9 +246,9 @@ export function createAudio(layout,mix=createMixer()){
   }
 
   function vehicle(s,c,dt,depth,dist){
-    const id=s.ride,speed=abs(s.truck.speed);
+    const truck=s.passengerTruck??s.truck,id=s.ride,speed=abs(truck.speed);
     const ratio=min(1,speed/[0,6,8,10,9,13,15][id]);
-    const throttle=abs(c.forward||0);
+    const forward=s.passenger?0:c.forward||0,throttle=abs(forward);
     driveTime+=dt;
     if(id>=5){
       // Hysteresis keeps the engine from hunting around a shift point.
@@ -235,24 +259,24 @@ export function createAudio(layout,mix=createMixer()){
       const revs=(.91+ratio*[0,2.78,1.84,1.21][gear]+throttle*.17);
       const power=(.045+.035*ratio+.016*throttle)*smooth((driveTime-.16)/.4);
       loop(id===6?'diesel':'engine',power,revs,.035,'vehicle');
-      if(s.truck.speed<-.75&&elapsed>=reverseAt){
+      if(truck.speed<-.75&&elapsed>=reverseAt){
         play('note',.042,1.61,-.21,0,'vehicle');reverseAt=elapsed+1.85;
       }
     }else if(id===3)loop('electric',.067*ratio,.68+ratio*1.42,0,'vehicle');
     else if(id===2||id===4)loop('chain',.059*ratio,.47+ratio*1.22,.09,'vehicle');
     const rolling=min(1,dist/max(.001,dt*6));
     loop(id===1?'roll':'wheels',rolling*(depth?.035:id===1?.06:.039),.52+.9*ratio,0,'vehicle');
-    if(c.forward<-.3&&s.truck.speed>5&&speed<lastSpeed-.06&&!braking&&!depth&&elapsed-lastCrash>.6&&elapsed-lastBrake>2.8){
+    if(forward<-.3&&truck.speed>5&&speed<lastSpeed-.06&&!braking&&!depth&&elapsed-lastCrash>.6&&elapsed-lastBrake>2.8){
       play('brake',id>=5?.092:.055,id>=5?1:1.3);braking=true;lastBrake=elapsed;
     }
-    if(c.forward>0||speed<.5)braking=false;
+    if(forward>0||speed<.5)braking=false;
     lastSpeed=speed;
     if(rolling){
       cargoTravel+=dist;
       if(cargoTravel>4.8){
         cargoTravel%=4.8;
         if(onBridge(s.x,s.y,layout))play(pick('wood'),.081,.77,side*.14);
-        else if(s.cargo.length&&random()<.52)play('rattle',.089*rolling,variation(.13),-.27);
+        else if(!s.passenger&&s.cargo.length&&random()<.52)play('rattle',.089*rolling,variation(.13),-.27);
       }
     }
   }
@@ -271,19 +295,20 @@ export function createAudio(layout,mix=createMixer()){
     const dx=riverX(layout,s.y)-s.x;
     const room=buildings.some(h=>h.contains(s.x,s.y));
     const cave=abs(s.x-den.x)<4.6&&s.y<den.y+3.85&&s.y>den.y-4;
-    const outdoors=room||cave?.26:s.driving?.58:1;
+    const seated=s.driving||s.passenger;
+    const outdoors=room||cave?.26:seated?.58:1;
     const water=1-smooth((abs(dx)-4)/21);
-    const depth=s.driving?waterDepth(layout,s.x,s.y):s.wading;
+    const depth=seated?waterDepth(layout,s.x,s.y):s.wading;
     if(s.stroke?.saw&&!s.stroke.ending){
       const hand=s.stroke.tool===3;
       loop(hand?'saw':'chainsaw',s.stroke.landed?.34:.21,hand?1:s.axe===7?1.16:.92,.16,'sfx');
     }
     loop('forest',(.072+.034*(1-water))*outdoors,1,-.15);
     loop('river',.181*water*outdoors,1,panTo(s,s.x+dx,s.y)*min(1,abs(dx)/8));
-    if(depth>0&&!wasWet&&dist>.001)play('splash',s.driving?.49:.349,variation());
-    if(!depth&&wasWet&&dist>.001&&!s.driving)play(pick('wet'),.26,1.16);
+    if(depth>0&&!wasWet&&dist>.001)play('splash',seated?.49:.349,variation());
+    if(!depth&&wasWet&&dist>.001&&!seated)play(pick('wet'),.26,1.16);
     wasWet=depth>0;
-    if(depth&&dist>.002)loop('swash',s.driving?.206:.059+.052*depth,.86+dist*1.4,0,'sfx');
+    if(depth&&dist>.002)loop('swash',seated?.206:.059+.052*depth,.86+dist*1.4,0,'sfx');
     if(s.rideHome){
       loop('engine',.062*smooth((1-s.rideHome.progress)/.03),.64,0,'vehicle');
     }else {
@@ -300,7 +325,7 @@ export function createAudio(layout,mix=createMixer()){
       const grounded=!s.air||s.onBed||s.onRock;
       const roll=grounded?min(1,dist/max(.001,dt*9)):0;
       if(roll)loop('roll',roll*(depth?.05:.14),.69+.62*roll,0,'vehicle');
-    }else if(s.driving)vehicle(s,c,dt,depth,dist);
+    }else if(seated)vehicle(s,c,dt,depth,dist);
     else if(dist>.0001){
       gait+=dist*(depth?.78:.67);
       if(gait>=1){

@@ -1,6 +1,8 @@
 import {setupManual} from './manual.js';
 import {installHudInk} from './hud-ink.js';
 import {landTime} from './defeat.js';
+import {rescueWindow} from './rescue.js';
+import {createTeamHud} from './team-hud.js';
 import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from './guidance.js';
@@ -15,11 +17,11 @@ const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 function touchTransport(text){
   return text.replace(/(?:按 )?T 找滑板/g,"点「光柱」找滑板")
     .replace("T 找工具铺","点「光柱」找工具铺")
-    .replace(/(?:按 )?F (上板|下板|上车|下车|驾驶)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
+    .replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
 }
 
-export function createHud(canvas, onSound) {
+export function createHud(canvas, onSound, faceArt) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
   installHudInk(document.documentElement);
@@ -27,6 +29,12 @@ export function createHud(canvas, onSound) {
   const load = root.querySelector(".rg-load");
   const ride=root.querySelector(".rg-ride");
   const top = root.querySelector(".rg-top");
+  const team=createTeamHud(root,faceArt);
+  const wait=document.createElement('div');
+  wait.className='rg-rescue-wait';
+  wait.hidden=true;
+  wait.innerHTML='<strong></strong><span><b></b> 秒后回木屋复活</span>';
+  root.append(wait);
   const guide=guidance(root,touch,caption);
   const alert=root.querySelector(".rg-alert");
   const gauge=root.querySelector(".rg-noise");
@@ -36,7 +44,7 @@ export function createHud(canvas, onSound) {
   meter.style.setProperty("--limit",100*redLine+"%");
   function readNoise(s){
     const level=s.noise??0, next=s.chase?null:s.prediction;
-    gauge.hidden=!!(s.driving||s.chase&&!(s.alarm>0)||s.mapOpen||!next&&level<.01);
+    gauge.hidden=!!(s.driving||s.passenger||s.chase&&!(s.alarm>0)||s.mapOpen||!next&&level<.01);
     if(gauge.hidden)return;
     const value=Math.floor(100*level+.00001);
     const hit=next?.level??level;
@@ -101,9 +109,9 @@ export function createHud(canvas, onSound) {
   const openManual=setupManual(manual,touch,caption);
   let deliveryStep,ownedMoves=[];
   caption(help,touch?"菜单":"H 菜单");
-  let reading=false,walkingMap=false,defeated=false;
+  let reading=false,walkingMap=false,defeated=false,rescuing=false;
   help.onclick=()=>{
-    if(!live||reading||defeated||!ride.hidden)return;
+    if(!live||reading||defeated||rescuing||!ride.hidden)return;
     if(manual.open){resume();return}
     releaseMouse();stopInput();openManual(deliveryStep,ownedMoves);
   };
@@ -180,7 +188,17 @@ export function createHud(canvas, onSound) {
   window.addEventListener("blur",loseFocus);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)loseFocus()});
   window.addEventListener("keydown", event => {
-    if (!live||defeated||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    if (!live||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    // A page turn is one press, including while downed. If the last page
+    // disappears before keyup, key repeat must not start walking backwards.
+    if(event.code==="ArrowDown"&&!manual.open&&!reading&&ride.hidden){
+      if(team.canPage||event.repeat&&!held.has(event.code)){
+        event.preventDefault();
+        if(!event.repeat)team.nextPage();
+        return;
+      }
+    }
+    if(defeated)return;
     if(movementKeys.has(event.code)){
       if(!manual.open&&(!reading||walkingMap)){
         if(event.code.startsWith("Arrow"))event.preventDefault();
@@ -348,6 +366,13 @@ export function createHud(canvas, onSound) {
       return copy;
     },
     update(state = {},heading=state.yaw+(state.viewYaw||0)) {
+      team(state);
+      const seated=!!(state.driving||state.passenger);
+      if(rescuing!==!!state.rescue){
+        rescuing=!!state.rescue;
+        root.classList.toggle('is-rescuing',rescuing);
+        stopInput();
+      }
       if(ride.hidden===!!state.rideHome){
         ride.hidden=!state.rideHome;
         root.classList.toggle("is-riding",!ride.hidden);
@@ -357,7 +382,7 @@ export function createHud(canvas, onSound) {
       if(state.rideHome)return;
       if(reading!==state.mapOpen){
         reading=state.mapOpen;
-        const movable=!state.driving;
+        const movable=!seated;
         walkingMap=reading&&movable;
         root.classList.toggle("is-reading",reading);
         root.classList.toggle("is-map-walk",walkingMap);
@@ -369,7 +394,20 @@ export function createHud(canvas, onSound) {
         defeated=!!state.defeat;
         stopInput();
         root.classList.toggle("is-defeated",defeated);
-        if(!defeated)root.style.removeProperty("--blackout");
+        if(!defeated){
+          root.classList.remove("is-falling");
+          root.style.removeProperty("--blackout");
+          root.style.removeProperty("--out-press");
+        }
+      }
+      const waiting=state.defeat?.multiplayer&&!state.hp&&state.defeat.elapsed>=landTime;
+      if(wait.hidden===!!waiting)wait.hidden=!waiting;
+      if(waiting){
+        const label=state.defeat.rescuer?'正在进行心肺复苏':'等待队友救援';
+        const seconds=String(Math.max(0,Math.ceil(rescueWindow-state.defeat.elapsed)));
+        const timer=wait.lastElementChild.firstElementChild;
+        if(wait.firstElementChild.textContent!==label)wait.firstElementChild.textContent=label;
+        if(timer.textContent!==seconds)timer.textContent=seconds;
       }
       if(defeated){
         root.classList.toggle("is-falling",!state.hp);
@@ -381,9 +419,9 @@ export function createHud(canvas, onSound) {
       caption(paper,(touch?"":"M ")+(reading?"收起":"地图"));
       paper.setAttribute("aria-pressed",String(!!reading));
       camera.setAttribute("aria-pressed",String(!!state.thirdPerson));
-      cross.hidden=!!state.atMirror;
+      cross.hidden=!!state.atMirror||rescuing;
       if(reading)return;
-      const item=state.offer;
+      const item=rescuing||state.rescueTarget?.ready?null:state.offer;
       offer.hidden=!item;
       if(item){
         const verb=state.tradeAction,required=prerequisite(state,item);
@@ -400,7 +438,7 @@ export function createHud(canvas, onSound) {
       root.classList.toggle('at-wheel',!!table?.near);
       const boosts=[];
       const dodgeTime=(Math.ceil(state.dodgeReady*10)/10).toFixed(1);
-      if(state.dodgeReady&&!state.driving&&!touch)boosts.push("X 闪避 "+dodgeTime+" 秒");
+      if(state.dodgeReady&&!seated&&!touch)boosts.push("X 闪避 "+dodgeTime+" 秒");
       if(state.carrying?.multiplier)boosts.push("售价 ×"+state.carrying.multiplier);
       if(state.braced)boosts.push("货架加固 ×1");
       if(state.petWork)boosts.push(touch?"伙伴作业中":"伙伴作业中 · P 召回");
@@ -411,8 +449,8 @@ export function createHud(canvas, onSound) {
       }
       caption(favors,boosts.join("　"));
       const snapping=state.axe===glove.level,seconds=Math.ceil(state.snapCooldown||0);
-      holdSaw=isSaw(state.axe)&&!state.driving&&!state.carrying;
-      carry.hidden=!state.skating&&!state.driving&&!state.carrying&&!state.cargo?.length&&!state.canCut&&!snapping&&!state.approach&&!(state.lockedTree>=0);
+      holdSaw=isSaw(state.axe)&&!seated&&!state.carrying;
+      carry.hidden=!state.skating&&!seated&&!state.carrying&&!state.cargo?.length&&!state.canCut&&!snapping&&!state.approach&&!(state.lockedTree>=0);
       alert.hidden=!state.chase;
       readNoise(state);
       const teaching=live&&guide(state,heading);
@@ -430,14 +468,14 @@ export function createHud(canvas, onSound) {
       }
       const truckLoad=state.truck&&(state.driving||state.onBed||(!state.skating&&state.cargo.length>0));
       const display=state.displayId;
-      const vehicle=display?rides[display]:truckLoad?rides[state.truck.ride]:state.skating?board:null;
+      const vehicle=state.passenger?rides[state.ride]:display?rides[display]:truckLoad?rides[state.truck.ride]:state.skating?board:null;
       const tool=equipped(state);
       caption(toolLabel,snapping?(seconds?seconds+" 秒":touch?"响指就绪":"R 响指"):"工具");
       refs.gear[0].textContent=snapping?glove.name:tool.name;
       refs.gear[1].parentNode.firstChild.textContent=display?"展车":vehicle?"载具":"移动";
       refs.gear[1].textContent=vehicle?.name??"徒步";
-      const moving=state.driving||state.skating;
-      const speed=state.driving?Math.abs(state.truck.speed):state.skateSpeed;
+      const moving=seated||state.skating;
+      const speed=seated?Math.abs((state.passengerTruck??state.truck).speed):state.skateSpeed;
       refs.gear[2].parentNode.firstChild.textContent=moving?"时速":tool.tapInterval?"连点":"连锯";
       refs.gear[2].textContent=moving?Math.round(speed*3.6)+" km/h":(tool.tapInterval??tool.cycle).toFixed(2)+"秒";
       for(const name of ["board","wood","trade"]){
@@ -446,21 +484,22 @@ export function createHud(canvas, onSound) {
         if(label)actions[name].firstElementChild.textContent=label;
       }
       actions.cable.hidden=!state.cableAction;
-      actions.jump.hidden=state.driving;
-      actions.dodge.hidden=state.driving;
+      actions.jump.hidden=seated;
+      actions.dodge.hidden=seated;
       actions.dodge.disabled=state.dodgeReady>0;
       actions.dodge.firstElementChild.textContent=state.dodgeReady?dodgeTime+"秒":"闪避";
-      actions.strike.hidden=!!state.loading||state.driving||!!state.carrying;
-      actions.attack.hidden=state.driving||!!state.carrying;
+      actions.strike.hidden=!!state.loading||seated||!!state.carrying;
+      actions.attack.hidden=seated||!!state.carrying;
       actions.attack.disabled=state.denimReady>0;
       refs.stick.classList.toggle("running",state.running);
-      root.classList.toggle("driving",state.driving);
+      root.classList.toggle("driving",seated);
+      refs.stick.hidden=!!state.passenger;
       root.classList.toggle("is-skating",state.skating);
       actions.strike.firstElementChild.textContent=snapping?"出拳":holdSaw?"按住锯":tool.action;
-      actions.snap.hidden=!snapping||state.driving||!!state.carrying||!!state.shop;
+      actions.snap.hidden=!snapping||seated||!!state.carrying||!!state.shop;
       actions.snap.disabled=seconds>0||!!state.repelTime;
       actions.snap.firstElementChild.textContent=seconds?seconds+"秒":"响指";
-      actions.pet.hidden=state.driving||!!state.shop||!state.petWork&&
+      actions.pet.hidden=seated||!!state.shop||!state.petWork&&
         (state.pet!=="Naiwa"&&state.pet!=="Raccoon"||!state.canCut);
       actions.pet.firstElementChild.textContent=state.petWork?"召回":"派工";
       const touchAttack=moves[repelMode(state.jeans)]?.touch??"顶开";
@@ -502,6 +541,13 @@ export function createHud(canvas, onSound) {
       // Borrow the hint's space during a trick. Pursuit warnings always take priority.
       const trick=state.skating&&!state.chase&&!state.windup&&state.trick?.name;
       if(trick)hint=trick;
+      if(rescuing)hint='正在进行心肺复苏';
+      else if(state.rescueTarget?.ready)hint=touch?'点「救援」坐下做心肺复苏':'按 E 坐下做心肺复苏';
+      else if(state.rescueTarget&&!state.windup&&!trick){
+        if(state.rescueTarget.near&&moving)hint=touch?'先下车或下板，再点「救援」':'按 F 下车或下板，再按 E 救援';
+        else if(state.rescueTarget.near&&state.carrying)hint=touch?'放下原木后点「救援」':'右键放下原木，再按 E 救援';
+        else if(!moving&&!state.carrying)hint=touch?'靠近倒地队友，点「救援」':'靠近倒地队友，按 E 救援';
+      }
       refs.hint.classList.toggle("is-trick",!!trick);
       if(refs.hint.dataset.caption!==hint){
         caption(refs.hint,hint);
@@ -509,7 +555,7 @@ export function createHud(canvas, onSound) {
       }
       // Keep the bear's head clear. The impact text takes the lower hint
       // slot, but an incoming attack always gets that space first.
-      const toast=learnedMove?"":state.toast;
+      const toast=learnedMove||rescuing?"":state.toast;
       if(!toast)refs.toast.dataset.value="";
       if(toast&&toast!==refs.toast.dataset.value){
         refs.toast.dataset.value=toast;

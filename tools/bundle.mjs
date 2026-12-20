@@ -63,8 +63,8 @@ function geometryID(geometry) {
 }
 function materialID(material) {
   if (!materialIDs.has(material)) {
-    const {name, side, metalness, roughness, vertexColors, color, emissive} = material.toJSON();
-    materialIDs.set(material, materials.push({name, side, metalness, roughness, vertexColors, color, emissive}) - 1);
+    const {name, side, metalness, roughness, vertexColors, color, emissive, transparent, opacity, depthWrite} = material.toJSON();
+    materialIDs.set(material, materials.push({name, side, metalness, roughness, vertexColors, color, emissive, transparent, opacity, depthWrite}) - 1);
   }
   return materialIDs.get(material);
 }

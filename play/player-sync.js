@@ -1,4 +1,5 @@
 import {playerSpacing} from './collision.js';
+import {rescueDuration} from './rescue.js';
 
 // All timestamps in this module are monotonic milliseconds on the LAN server.
 // Keep a little more than one 20 Hz interval for packet jitter.
@@ -26,7 +27,7 @@ export function actionKey(s) {
   return [s.swingId, !!s.swing, !!s.stroke?.landed, !!s.stroke?.ending,
     !!s.dodge, s.repelSkill, !!s.repelTime, !!s.gasLeft, s.reaction?.kind,
     s.trick?.id, !!s.air, !!s.defeat, s.hp, s.skating, s.driving, !!s.rideHome,
-    s.carrying?.kind, s.running, s.axe].join('|');
+    s.passenger, s.rescue?.targetId, s.rescue?.defeatId, s.carrying?.kind, s.running, s.axe].join('|');
 }
 
 export function queuePose(peer, at, state) {
@@ -35,7 +36,7 @@ export function queuePose(peer, at, state) {
   if (last && at < last.at) return false;
   // A respawn or a long absence must never interpolate across the map.
   if (last && (at - last.at > 350 || Math.hypot(state.x-last.state.x, state.y-last.state.y) > 4 ||
-      (!last.state.hp && state.hp && last.state.defeat))) frames.length = 0;
+      !!last.state.defeat !== !!state.defeat || last.state.passenger !== state.passenger)) frames.length = 0;
   if (frames.at(-1)?.at === at) frames.pop();
   frames.push({ at, state });
   if (frames.length > 16) frames.shift();
@@ -101,6 +102,12 @@ export function samplePose(frames, time) {
     const elapsed = b?.defeat ? mix(a.defeat.elapsed, b.defeat.elapsed, t) : a.defeat.elapsed + dt;
     pose.defeat = { ...a.defeat, elapsed };
   }
+  if (a.rescue) {
+    const r = a.rescue, next = b?.rescue;
+    const elapsed = next && next.targetId === r.targetId && next.defeatId === r.defeatId
+      ? mix(r.elapsed, next.elapsed, t) : r.elapsed + Math.min(.1, dt);
+    pose.rescue = { ...r, elapsed: Math.min(rescueDuration, elapsed) };
+  }
   return pose;
 }
 
@@ -110,7 +117,10 @@ export function renderPeer(peer, self, now, dt) {
   let pose = samplePose(peer.frames, peer.playAt);
   const body = peer.body ?? peer.target;
   const distance = p => Math.hypot(p.x-self.x, p.y-self.y);
-  if (distance(body) < playerSpacing+.15 || distance(pose) < playerSpacing) {
+  // Sitting on a friend's vehicle isn't contact. Keep both riders on its
+  // smooth playback timeline rather than jumping to each arriving packet.
+  const aboard = self.passenger && self.passenger === peer.id;
+  if (!aboard && (distance(body) < playerSpacing+.15 || distance(pose) < playerSpacing)) {
     // Skipping only the position would replay the old path when they part.
     // Advance the entire pose on contact, but keep animating in place.
     if (Math.hypot(pose.x-body.x, pose.y-body.y) > .02) {
@@ -119,6 +129,12 @@ export function renderPeer(peer, self, now, dt) {
     }
     pose.x = body.x;
     pose.y = body.y;
+  }
+  // A rescue is one uninterrupted motion. A delayed packet must never
+  // replay the impact or its sound after a short extrapolation.
+  const r = pose.rescue, previous = peer.current?.rescue;
+  if (r && previous && r.targetId === previous.targetId && r.defeatId === previous.defeatId) {
+    r.elapsed = Math.max(previous.elapsed, r.elapsed);
   }
   return pose;
 }

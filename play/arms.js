@@ -94,7 +94,31 @@ function arm(root,side){
       hand.matrix.premultiply(compensate).setPosition(0,b,0);
     }
   }
-  return {restore,solve,hand};
+  return {restore,solve,hand,grip:root.getObjectByName(name+'Grip').position.length()};
+}
+
+// Avatar scale, then the wheel or handlebar centre and half grip span,
+// measured in the vehicle's local frame (+X forward, +Z to the right).
+const seats={
+  3:[.83,.343,1.102,.269],
+  4:[.90,.645,1.102,.269],
+  5:[.82,1.60,1.365,.146],
+  6:[1,3.48,2.26,.205],
+};
+const seatedHands=new WeakMap();
+
+export function seatRider(root,cart,passenger){
+  const {ride,seat,passengerSeat}=cart.userData;
+  const point=passenger?passengerSeat:seat;
+  if(!point||!seats[ride])return;
+  const [scale,x,y,span]=seats[ride];
+  root.scale.setScalar(scale);
+  root.position.fromArray(point);
+  root.position.y-=.60*scale;
+  cart.localToWorld(root.position);
+  root.quaternion.copy(cart.quaternion);
+  root.rotateY(Math.PI/2);
+  seatedHands.get(root)(cart,passenger,x,y,point[2],span);
 }
 
 // Lean over the feet as the gaze drops. The wrists follow the same pivot
@@ -106,7 +130,7 @@ export function viewLean(pitch,s){
 
 export function createArms(player,toolModels){
   const {root,color}=player;
-  const ranges=bodyRanges(root.getObjectByName('DoudouBody'));
+  const body=root.getObjectByName('DoudouBody'),ranges=bodyRanges(body);
   const left=arm(root,-1),right=arm(root,1);
   const frame=new T.Group();frame.name='HandPoses';root.add(frame);
   const pose=createHandPoses(frame,color,toolModels,.68);
@@ -115,6 +139,21 @@ export function createArms(player,toolModels){
   const restWrist=new T.Vector3();
   const spine=root.getObjectByName('Spine'),untwisted=new T.Quaternion();
   let twisted=false;
+  seatedHands.set(root,(cart,passenger,x,y,z,span)=>{
+    if(body.userData.cabFill&&cart.userData.ride>=5)body.userData.cabFill.value=.28;
+    for(const side of [-1,1]){
+      const joint=side===1?right:left;
+      if(passenger){
+        // Relax the hands beside the knees, clear of the other rider.
+        joint.solve(root.localToWorld(target.set(-side*.32,.77,.20)),null,false);
+      }else{
+        cart.localToWorld(target.set(x,y,z+side*span));
+        fingers.set(0,0,1);
+        target.addScaledVector(end.copy(fingers).applyQuaternion(root.quaternion),-joint.grip*root.scale.x);
+        joint.solve(target,fingers);
+      }
+    }
+  });
   function readMap({paper,reach,take,twist,gripL,gripR,hold,lower}){
     // Turn the right shoulder back, then untwist as the left hand meets
     // the folded edge. Always derive the reach from this frame's wrist.
@@ -171,10 +210,12 @@ export function createArms(player,toolModels){
     joint.solve(root.localToWorld(target),null,false);
   }
   return function update(dt,s,speed,bob,time,aspect,paper){
+    if(body.userData.cabFill)body.userData.cabFill.value=0;
+    root.scale.setScalar(1);
     left.restore();right.restore();
     if(twisted){spine.quaternion.copy(untwisted);twisted=false}
     if(!s.mapPaused)player.animate(dt,s,speed);
-    if(s.defeat&&!s.hp){
+    if(s.driving||s.passenger||s.rescue||s.defeat&&!s.hp){
       raised=lowered=0;
       ranges(false);
       pose(s,0,0,time,false);

@@ -11,7 +11,7 @@ export const reactions={
 };
 
 export const meleeReach=axe=>axe?2.1:1.65;
-export const canBeHit=s=>!s.driving&&!s.rideHome&&!s.mapOpen&&!s.dodge&&!s.reaction&&!s.playerGuard;
+export const canBeHit=s=>!s.defeat&&!s.rescue&&s.hp!==0&&!s.driving&&!s.passenger&&!s.rideHome&&!s.mapOpen&&!s.dodge&&!s.reaction&&!s.playerGuard;
 
 function ramHeading(a,b,d,margin){
   if(a.driving){
@@ -30,7 +30,7 @@ function ramHeading(a,b,d,margin){
 // Use the same contact envelope on the sender, LAN server and recipient.
 // Only the action is requested. Direction and impulse come from game state.
 export function playerImpact(a,b,action,margin=0){
-  if(!a||!b||!canBeHit(b)||a.rideHome||a.mapOpen||a.reaction)return;
+  if(!a||!b||!canBeHit(b)||a.defeat||a.rescue||a.hp===0||a.passenger||a.rideHome||a.mapOpen||a.reaction)return;
   if(![a.x,a.y,a.air,a.yaw,b.x,b.y,b.air].every(Number.isFinite))return;
   const x=b.x-a.x,y=b.y-a.y,d=Math.hypot(x,y);
   if(d>7||Math.abs(a.air-b.air)>1.4)return;

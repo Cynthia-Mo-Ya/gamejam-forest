@@ -1,10 +1,10 @@
 import {smooth} from './travel.js';
+import {rescueWindow} from './rescue.js';
 
-// The body, landing sound and blackout all run on the simulation clock.
 export const landTime=.50;
 const fadeAt=.88,homeAt=1.04,revealAt=1.20,endAt=1.52;
 
-export function startDefeat(s,bear,stepAccess,obstructed){
+export function startDefeat(s,bear,stepAccess,obstructed,id){
   // Fall away from the hit. Near a trunk, use a free patch to either side.
   const toward=Math.atan2(bear.y-s.y,bear.x-s.x);
   const turn=[0,.72,-.72,1.38,-1.38].find(a=>
@@ -16,17 +16,25 @@ export function startDefeat(s,bear,stepAccess,obstructed){
     x:s.x-2.7*Math.cos(s.yaw+a),y:s.y-2.7*Math.sin(s.yaw+a),
   }))??side*1.24;
   s.thirdPerson=true;
-  s.defeat={elapsed:0,black:0};
+  s.defeat={elapsed:0,black:0,id,multiplayer:!!id,started:performance.now()};
+}
+
+// Rendering caps long frames for physics. Don't stretch a minute of waiting
+// into several minutes on slow phones or after switching tabs.
+export function defeatTime(d){
+  return d.multiplayer?Math.max(d.elapsed,(performance.now()-d.started)/1000):d.elapsed;
 }
 
 export function stepDefeat(s,dt,physics,cue,home){
   const d=s.defeat,previous=d.elapsed;
-  const t=d.elapsed+=dt;
+  d.elapsed+=dt;
+  d.elapsed=defeatTime(d);
+  const t=d.elapsed-(d.multiplayer?rescueWindow-homeAt:0);
   if(t<revealAt)d.black=smooth((t-fadeAt)/(homeAt-fadeAt));
   else d.black=1-smooth((t-revealAt)/(endAt-revealAt));
   if(!s.hp){
-    // Only the finishing swipe and loose timber keep moving. No new attacks.
-    for(const b of s.bears){
+    // In LAN games the patrol resumes as soon as the finishing swipe ends.
+    if(!d.multiplayer||d.elapsed<landTime)for(const b of s.bears){
       b.walking=false;
       b.followThrough=Math.max(0,b.followThrough-dt);
     }
@@ -35,8 +43,8 @@ export function stepDefeat(s,dt,physics,cue,home){
       s.vertical=s.air?s.vertical-22*dt:0;
     }
     physics.tick(dt);
-    if(previous<landTime&&t>=landTime)cue('caught');
-    if(t>=homeAt)home();
+    if(previous<landTime&&d.elapsed>=landTime)cue('caught');
+    if(t>=homeAt-1e-8)home(d.multiplayer?'等待救援超时，已回木屋复活':undefined);
   }
   if(t>=endAt)s.defeat=null;
 }
