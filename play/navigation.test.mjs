@@ -20,27 +20,28 @@ test('边缘标记随镜头转向，前右后左对应四边，横屏避开两�
   }
 });
 
-test('同一阶段反复按 T 也不改落点，靠近另一棵树时柱子留在原地',()=>{
+test('自动地面虚线目标不因靠近其他树或镜头转向跳动',()=>{
   const {state:s,step}=createSim(layout);
-  step(.02,{locate:true});
-  const {x,y}=s.beacon;
+  step(.02);
+  const {x,y,key}=s.target;
   const tree=s.trees.find(t=>Math.hypot(t.x-x,t.y-y)>12&&t.x<70&&t.y<65);
   Object.assign(s,{x:tree.x-1,y:tree.y,yaw:0});
-  step(.05,{locate:true});
-  assert.notDeepEqual([s.target.x,s.target.y],[x,y]);
-  assert.deepEqual([s.beacon.x,s.beacon.y,s.beacon.time],[x,y,12]);
+  step(.05);
+  assert.equal(s.target.key,key);
+  assert.deepEqual([s.target.x,s.target.y],[x,y]);
   step(.05,{look:Math.PI});
-  assert.equal(s.beacon.x,x);
+  assert.equal(s.target.x,x);
 });
 
-test('普通入口只教一次，重玩入口每局可教，全进度和场景试玩跳过',()=>{
+test('普通与重玩入口共用一次教学，全进度和场景试玩跳过',()=>{
   const data=new Map(),scope={localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}};
   assert.ok(needsIntro('',null,scope));
+  assert.ok(needsIntro('#new-game',null,scope));
   assert.ok(!needsIntro('#full-progress',null,scope));
   assert.ok(!needsIntro('',{},scope));
   rememberIntro(scope);
   assert.ok(!needsIntro('',null,scope));
-  assert.ok(needsIntro('#new-game',null,scope));
+  assert.ok(!needsIntro('#new-game',null,scope));
   const blocked={get localStorage(){throw new Error('disabled')}};
   assert.ok(needsIntro('',null,blocked));
   rememberIntro(blocked);
@@ -49,12 +50,12 @@ test('普通入口只教一次，重玩入口每局可教，全进度和场景�
     for(let i=0;i<21;i++)step(.1,{forward:1});
     assert.equal(s.tryAttack,false);
     assert.equal(objective(s,false),undefined);
-    step(.05,{locate:true});
-    assert.ok(s.beacon);
+    step(.05);
+    assert.ok(s.target);
   }
 });
 
-test('首趟只保留一个目标，亮柱、出招不断档，交货后停止教学',()=>{
+test('首趟只保留一个地面虚线目标，出招不断档，交货后停止教学',()=>{
   const {state:s,step}=createSim(layout);
   assert.equal(objective(s,false)[1],'走出木屋');
   Object.assign(s.bears[0],{heartStage:3,heartTime:1.1});
@@ -69,13 +70,13 @@ test('首趟只保留一个目标，亮柱、出招不断档，交货后停止�
   assert.equal(s.tryAttack,false);
   assert.equal(objective(s,false)[1],'砍倒第一棵树');
   for(let i=0;i<8;i++)step(.1);
-  assert.match(objective(s,false)[2],/T/);
-  assert.match(objective(s,true)[2],/点「光柱」/);
-  step(.05,{locate:true});
-  assert.deepEqual(objective(s,false),[1,'砍倒第一棵树','跟着光柱靠近树干']);
+  assert.match(objective(s,false)[2],/地面虚线/);
+  assert.match(objective(s,true)[2],/地面虚线/);
+  step(.05);
+  assert.deepEqual(objective(s,false),[1,'砍倒第一棵树','跟着地面虚线靠近树干']);
   Object.assign(s,{target:{stage:2},woodAction:'抬起'});
   assert.deepEqual(objective(s,false),[2,'扛起原木','按右键抬起']);
-  Object.assign(s,{beacon:null,carrying:{},boardAction:'上板',target:{stage:3}});
+  Object.assign(s,{carrying:{},boardAction:'上板',target:{stage:3}});
   assert.match(objective(s,false)[2],/F/);
   Object.assign(s,{tradeAction:'交货',target:{stage:4}});
   assert.match(objective(s,false)[2],/E/);
@@ -83,15 +84,15 @@ test('首趟只保留一个目标，亮柱、出招不断档，交货后停止�
   assert.ok(!objective(s,false));
 });
 
-test('出门试招不倒计时，直接找树可跳过，回家再出门不重复',()=>{
+test('出门试招不倒计时，回家再出门不重复',()=>{
   const {state:s,step}=createSim(layout);
   const exit=()=>{for(let i=0;i<21;i++)step(.1,{forward:1})};
   exit();
   assert.ok(s.tryAttack);
   for(let i=0;i<150;i++)step(.1);
   assert.match(objective(s,false)[2],/按 1 攻击/);
-  step(.05,{locate:true});
-  assert.equal(s.tryAttack,false);
+  step(.05);
+  assert.ok(s.tryAttack);
   step(.05,{reset:true});
   exit();
   assert.equal(s.tryAttack,false);

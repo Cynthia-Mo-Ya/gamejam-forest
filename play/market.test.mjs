@@ -177,7 +177,7 @@ function deliver(sim,kind){
   step(.12);step(.05);step(.02,{trade:true});
 }
 
-test('首趟还差 20 金，第二趟累计 34 金亮起工具铺光柱，买剪刀后剩 4 金',()=>{
+test('首趟还差 20 金，第二趟累计 34 金自动指向工具铺，买剪刀后剩 4 金',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   const item=s.offers.find(o=>o.key==='L1');
   assert.equal(priceLabel(s,item),'◎ 30');
@@ -188,7 +188,7 @@ test('首趟还差 20 金，第二趟累计 34 金亮起工具铺光柱，买剪
   assert.equal(s.axe,0);
   deliver(sim,'birch');
   assert.match(s.toast,/剪刀还差 20 金/);
-  assert.ok(!s.beacon&&!s.target.scissors);
+  assert.ok(!s.target.scissors);
   assert.equal(s.target.stage,1);
   deliver(sim,'pine');
   assert.equal(s.trips,2);
@@ -198,21 +198,20 @@ test('首趟还差 20 金，第二趟累计 34 金亮起工具铺光柱，买剪
   assert.equal(s.axe,0);
   assert.deepEqual(s.owned.L,[0]);
   assert.match(s.toast,/工具铺买剪刀/);
-  assert.deepEqual([s.beacon.x,s.beacon.y],[layout.nodes.L.x,layout.nodes.L.y]);
+  assert.deepEqual([s.target.x,s.target.y],[layout.nodes.L.x,layout.nodes.L.y]);
   for(let i=0;i<125;i++)step(.1);
-  assert.ok(!s.beacon);
-  assert.match(s.hint,/T 找工具铺/);
-  step(.05,{locate:true});
-  assert.equal(s.beacon.label,'工具铺');
+  assert.match(s.hint,/地面虚线去工具铺/);
+  step(.05);
+  assert.equal(s.target.label,'工具铺');
   Object.assign(s,{x:layout.nodes.L.x+1,y:layout.nodes.L.y,yaw:0});
   step(.05);
-  assert.ok(!s.beacon);
   assert.match(s.hint,/剪刀在后墙最左边/);
   face(sim,item);
   assert.equal(s.tradeAction,'购买');
   step(.02,{trade:true});
   assert.equal(s.coins,4);
   assert.deepEqual(s.owned.L,[0,1]);
+  assert.ok(!s.target.scissors);
   assert.equal(s.axe,1);
   const axe=s.offers.find(o=>o.key==='L2');
   assert.equal(cost(s,axe),axe.price-item.price);
@@ -231,7 +230,6 @@ test('剪刀后两根云杉不够升级，三根可养鸟，五根可在斧、�
     buy('L1');
     assert.equal(priceLabel(s,item('L2')),'补 ◎ 110');
     deliver(sim,'pine');deliver(sim,'pine');
-    assert.ok(!s.beacon);
     assert.doesNotMatch(s.toast,/剪刀/);
     assert.deepEqual(afford(),[]);
     buy('L2');

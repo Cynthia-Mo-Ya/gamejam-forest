@@ -68,7 +68,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     target: { x: nodes.E?.x ?? 42, y: nodes.E?.y ?? 82, label: "沿路去白桦林" },
     displayBeds:displayBeds(layout),
     get displayId(){return this.onBed?nearDisplay()?.id:undefined},
-    air:0, onRock:false, onBed:false, vertical:0, running:false, beacon:null, blocked:0,
+    air:0, onRock:false, onBed:false, vertical:0, running:false, blocked:0,
     reaction:null,playerGuard:0,rescue:null,rescueTarget:null,
     action:"", hint:"", toast:"", swing:0, swingId:0, swingDuration:0, swingTool:-1, previousPunch:0, swingTree:-1, toolTime:0, contactId:0,
     prediction:null, stopCut:false, firstAlarm:0,
@@ -161,7 +161,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     state.repelTime=state.vertical=state.blocked=0;
     state.tryAttack=false;
     state.repelSkill=state.gasLeft=0;state.springTarget=state.clampTarget=null;
-    state.running=false;state.skateSpeed=state.carve=0;state.beacon=null;state.dodge=0;
+    state.running=false;state.skateSpeed=state.carve=0;state.dodge=0;
     state.firstAlarm=0;state.stopCut=false;
     state.snapTime=0;snapTargets=[];
     state.lockedTree=-1;state.aimPoint=null;state.toolIdle=0;
@@ -894,7 +894,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     cancelStroke();
     s.dodge=s.skateSpeed=s.carve=s.blocked=0;
-    s.running=false;if(s.beacon?.board)s.beacon=null;s.toast="";
+    s.running=false;s.toast="";
     if(s.carrying)physics.moveGrip();
   }
   function syncPassenger(){
@@ -917,7 +917,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       syncPassenger();
       s.onBed=s.onRock=s.running=s.repelPrompt=false;
       s.air=s.vertical=s.blocked=s.gasLeft=s.repelSkill=0;s.tryAttack=false;
-      s.lockedTree=-1;s.moveBasis=s.beacon=s.rescueTarget=null;
+      s.lockedTree=-1;s.moveBasis=s.rescueTarget=null;
       s.thirdPerson=views.passenger;
       cue('board',s.ride);
       say(s.ride===3?'坐上了电动车后座':'坐上了'+rides[s.ride].name+'副驾');
@@ -1000,7 +1000,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(s.target?.scissors&&!s.chase){
       if(shop)return s.offer?"":"剪刀在后墙最左边，走近对准它";
       if(s.driving&&near(s,nodes.L,12))return "停稳后按 F 下车，进工具铺买剪刀";
-      return s.beacon?"沿山路去工具铺 · 剪刀 "+scissors.price+" 金币":"T 找工具铺 · 买剪刀";
+      return "沿地面虚线去工具铺 · 剪刀 "+scissors.price+" 金币";
     }
     if(shop&&!s.onBed)return s.offer?"":"走近商品看价格";
     if(s.carrying){
@@ -1008,9 +1008,9 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(s.truck?.ride===3&&atTruck(3.4))return "对准后座按空格跳上去，向侧架放木";
       if(s.truck&&atRear(s,s.truck,s.truck.ride))return "朝车斗按空格跳上去";
       if(s.boardAction==="上板")return "F 上板 · 右键 放下";
-      if(!s.skating)return s.target?.board?"T 找滑板 · 靠近按 F 上板":"T 看收木场 · 右键 放下";
+      if(!s.skating)return s.target?.board?"沿地面虚线去滑板 · 靠近按 F 上板":"沿地面虚线去收木场 · 右键放下";
       if(s.x>=nodes.Q?.x&&s.x<nodes.M?.x)return "北走石桥 · 中路沿倒树过河";
-      return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":"沿山路滑到红顶棚 · T 看收木场";
+      return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":"沿地面虚线滑到红顶棚";
     }
     if(!s.chase&&s.truck?.tailgate>0&&!s.onBed&&!s.driving&&!s.woodAction&&!s.cargo.length)
       return "朝车斗按空格跳上去 · F 驾驶";
@@ -1021,13 +1021,13 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(nodes.O&&near(s,nodes.O,23))return "前方双缆站 · 人车一起回家";
       if(Math.abs(s.truck.speed)>.8)learned.add("drive");
       if(s.tutorial&&!learned.has("drive"))return "W 起步";
-      if(s.cargo.length&&!s.hasLocated)return "T 点亮目的地，找冲天光柱";
-      if(safe&&Math.abs(s.truck.speed)<.4)return "F 下车";
-      if(safe&&s.trips&&near(s,nodes.T,20))return "沿商铺上山，尽头坐缆车";
       if(s.cargo.length&&!s.crossed&&nodes.M&&s.x>nodes.M.x-36&&s.x<nodes.M.x&&Math.abs(s.y-nodes.M.y)<8)
         return s.treeBridge.phase==='open'?"沿树干中心直行":"等树倒稳，沿树干过河";
       if(s.cargo.length&&s.x<east&&!s.crossed)return "北石桥护货 · 中路倒树过河";
       if(!s.trips&&s.cargo.length)return "沿上山路牌找红顶木棚";
+      if(s.cargo.length)return "跟着地面虚线去收木场";
+      if(safe&&Math.abs(s.truck.speed)<.4)return "F 下车";
+      if(safe&&s.trips&&near(s,nodes.T,20))return "沿商铺上山，尽头坐缆车";
       return "";
     }
     if(s.chase){
@@ -1077,9 +1077,15 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     const boardable=nearby&&!s.carrying;
     const driver=findPassengerSeat(s,net?.peers,obstructed);
     s.boardAction=driver?"搭车":s.skating?(s.onBed||s.onRock?"":"下板"):s.driving?"下车":nearBoard()?"上板":boardable?"上车":"";
-    const go=(pos,label,stage)=>{
-      s.target=pos?{x:pos.x,y:pos.y,label,stage}:null;
-      if(pos&&pos===nodes.L&&suggestScissors())s.target.scissors=true;
+    const go=(pos,label,stage,key=stage+':'+label)=>{
+      if(!pos){s.target=null;return}
+      // A route is semantic, not a fresh nearest-object query every frame.
+      // Keep its object while its coordinates update (for a parked board or
+      // truck), so looking aside cannot make the dotted line hop.
+      const target=s.target?.key===key?s.target:{key};
+      Object.assign(target,{x:pos.x,y:pos.y,label,stage});
+      s.target=target;
+      if(pos===nodes.L)target.scissors=suggestScissors();
     };
     s.cableAction=nearLift(layout,s)?"回家":"";
     if(s.cableAction)go(nodes.O,"山顶双缆站",6);
@@ -1089,7 +1095,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     else if(shop==="Z"&&s.x>=nodes.Z.x)go(nodes.Z,nodes.Z.name,5);
     else if(s.carrying&&s.onBed)go(s.displayBeds[s.displayId]??s.truck,"摆好木头再放下",2);
     else if(s.carrying&&!s.skating&&!s.deliveryChase&&s.skateboard&&(!nodes.T||d2(s,s.skateboard)<d2(s,nodes.T))){
-      go(s.skateboard,s.boardAction==="上板"?"扛木上板":"扛木去找滑板",3);
+      go(s.skateboard,s.boardAction==="上板"?"扛木上板":"扛木去找滑板",3,'carry-board');
       s.target.board=true;
     }else if(s.carrying)go(nodes.T,!s.skating?"送到收木场":s.x<east?"踩滑板送到收木场":"滑到山腰收木场",3);
     else if(s.cargo.length)go(s.truck,"上车运木",3);
@@ -1104,13 +1110,14 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       else if(store)go(store.destination,store.destination.name,5);
     }else if(s.truck&&!s.driving&&s.x>east)go(s.truck,"返回停车处",3);
     else{
-      const t=tree||nearest(trees,999,b=>!b.cut&&(s.x>42||b.grove==="A"))||nearest(trees,999,b=>!b.cut);
-      if(t)go(t,tree?tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp:s.axe?"砍一棵树":"空手捶倒一棵树",1);
+      const pinned=s.tutorial&&/^tree:/.test(s.target?.key??'')&&trees[Number(s.target.key.slice(5))];
+      const t=pinned&&!pinned.cut?pinned:tree||nearest(trees,999,b=>!b.cut&&(s.x>42||b.grove==="A"))||nearest(trees,999,b=>!b.cut);
+      if(t)go(t,tree?tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp:s.axe?"砍一棵树":"空手捶倒一棵树",1,'tree:'+t.index);
       else go(nodes.H,"回木屋",6);
     }
     s.woodAction=drop?"抬起":s.carrying?"放下":"";
     s.shop=shop||"";
-    if(shop){s.lastShop=shop;s.beacon=null}
+    if(shop)s.lastShop=shop;
     s.offer=lookAtStock(s,shop,s.offers);
     const intent=verb(s,s.offer);
     s.tradeAction=atMill&&deliverable?"交货":intent==="已装备"?"":intent;
@@ -1135,16 +1142,6 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(!driver&&!s.chase&&!shop&&!s.driving&&!s.carrying&&!s.approach&&s.canCut&&!s.stroke&&
       (s.pet==="Naiwa"||s.pet==="Raccoon"&&tree.hits>=tree.wood.hp/2)&&!s.petWork){
       s.hint+=(s.hint?" · ":"")+"P 派工";
-    }
-  }
-  function locate(dt,request){
-    const b=state.beacon,t=state.target;
-    if(b&&(!t||t.stage!==b.stage||t.board!==b.board||(b.time-=dt)<=0))state.beacon=null;
-    if(request&&t&&!state.shop){
-      // Repeated requests extend the original light instead of hopping from
-      // one nearby tree or loose log to the next as the player looks around.
-      if(!state.beacon)state.beacon={...t};
-      state.beacon.time=12;
     }
   }
   function disembark(){
@@ -1244,7 +1241,6 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }
       return state;
     }
-    if(controls.locate)state.hasLocated=true;
     state.snapCooldown=Math.max(0,state.snapCooldown-dt);
     if(state.snapCooldown<1e-8)state.snapCooldown=0;
     if(controls.reset){
@@ -1424,7 +1420,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }
       if(!learned.has("walk")&&room?.id!=="H"&&d2(state,home)>4){
         learned.add("walk");
-        if(state.tutorial&&!state.hasLocated&&!state.denimReady&&houses.some(h=>h.id==="H"&&h.contains(beforeX,beforeY)))
+        if(state.tutorial&&!state.denimReady&&houses.some(h=>h.id==="H"&&h.contains(beforeX,beforeY)))
           state.tryAttack=true;
       }
     }
@@ -1523,7 +1519,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     state.thirdPerson=thirdPerson;
     for(const key of ["dodge","dodgeReady","denimReady","toolTime"])state[key]=Math.max(0,state[key]-dt);
     if(state.dodgeReady<1e-8)state.dodgeReady=0;
-    if(controls.locate||controls.board||controls.strike||state.chase||state.carrying)state.tryAttack=false;
+    if(controls.board||controls.strike||state.chase||state.carrying)state.tryAttack=false;
     state.wading=state.driving||state.passenger||state.onRock?0:waterDepth(layout,state.x,state.y);
     attackCooldown=Math.max(0,attackCooldown-dt);
     tapCooldown=Math.max(0,tapCooldown-dt);
@@ -1550,9 +1546,6 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       !state.trick&&!state.dodge&&state.snapTime<=glove.duration-glove.contact&&
       bears.some(b=>b.chasing&&!(b.resist>0)&&withinReach(b,promptMode));
     updateTarget();
-    const showTools=state.target?.scissors&&!state.shop&&!learned.has("tools");
-    if(showTools)learned.add("tools");
-    locate(dt,controls.locate||showTools);
     return state;
   };
   function applyRemoteTreeHit(index,damage,mark,from){

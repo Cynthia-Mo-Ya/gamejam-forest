@@ -81,10 +81,9 @@ test('滑板停在路边，步行和扛木不会挪动它，上下板复用同�
   assert.deepEqual(board.position.toArray(),[-5,.12*-5+.04*-2-.055,-2]);
   assert.equal(board.rotation.y,-.2);
   const parked=board.position.clone();
-  s.carrying={radius:.25};s.air=1;s.beacon={};
+  s.carrying={radius:.25};s.air=1;
   show(s,root,.04);
-  assert.ok(board.position.equals(parked)&&!marker.visible);
-  s.beacon=null;
+  assert.ok(board.position.equals(parked)&&marker.visible);
   show(s,root,.04,false);
   assert.ok(!marker.visible);
   planted(pose(.6,.25,0,0));

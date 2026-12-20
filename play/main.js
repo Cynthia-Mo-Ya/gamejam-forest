@@ -131,7 +131,7 @@ async function start(){
       hud.update(s,draw.heading);
       if(s.tutorial)draw(0,{},0);
       hud.start(s,net.connected);
-      if(s.tutorial&&!newGame)rememberIntro();
+      if(s.tutorial)rememberIntro();
       audio.start();
       last=performance.now();
       requestAnimationFrame(animate);
@@ -154,7 +154,7 @@ async function start(){
   if(layout.fullProgress){
     document.querySelector('.rg-loadcopy').textContent='9999 金币 · 全装备与招式已解锁 · 不影响普通开局';
   }else if(newGame){
-    document.querySelector('.rg-loadcopy').textContent='零金币新局 · 从新手引导开始 · 保留你的捏脸偏好';
+    document.querySelector('.rg-loadcopy').textContent='零金币新局 · 保留你的捏脸偏好';
   }
 }
 const warning=document.querySelector('.rg-error');

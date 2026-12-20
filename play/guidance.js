@@ -27,7 +27,6 @@ export function bearing(east,south,yaw,width,height,touch=false){
 const introKey='doudou:first-trip:v1';
 export function needsIntro(profile,draft,scope=globalThis){
   if(draft||profile==='#full-progress')return false;
-  if(profile==='#new-game')return true;
   try{return scope.localStorage.getItem(introKey)!=='seen'}
   catch{return true}
 }
@@ -41,11 +40,9 @@ export function objective(s,touch){
   if(!s.tutorial||s.trips||s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==='搭车')return;
   const stage=s.target?.stage;
   if(!stage||stage>4||s.shop||s.cableAction||s.atMirror||s.onBed||s.axe===6)return;
-  // Keep the goal steady. Only the action line changes when the beam lights
-  // up or the player gets close enough to interact.
+  // The dotted route always reads state.target; keep the action text steady.
   const show=(n,title,keys,finger=keys)=>[n,title,touch?finger:keys];
-  const find=(n,title,place)=>s.beacon?show(n,title,'跟着光柱靠近'+place):
-    show(n,title,'按 T 找'+place,'设置里点「光柱」找'+place);
+  const find=(n,title,place)=>show(n,title,'跟着地面虚线靠近'+place);
   if(s.tradeAction==='交货')return show(4,'交出第一根木头','按 E 卖给收木场','点「交货」卖给收木场');
   if(s.carrying||s.cargo.length){
     const title='运到收木场';
@@ -68,7 +65,7 @@ export function objective(s,touch){
       return show(1,title,'先停手，等噪声降低');
     return show(1,title,'按住左键，连点更快','按住「出拳」，连点更快');
   }
-  if(s.tryAttack)return show(1,title,'按 1 攻击 · T 找树','点「顶开」试招 · 光柱找树');
+  if(s.tryAttack)return show(1,title,'按 1 攻击 · 沿虚线找树','点「顶开」· 沿虚线找树');
   return find(1,title,'树干');
 }
 
@@ -93,17 +90,11 @@ export function guidance(root,touch,caption){
       caption(message,action);
     }
     const rescue=s.rescueTarget;
-    const light=rescue||s.beacon;
-    const distance=light?Math.hypot(light.x-s.x,light.y-s.y):0;
-    marker.hidden=rescue?rescue.ready||distance<1.5:
-      !!s.rescue||!light||distance<1.8||s.canCut&&light.stage===1&&distance<2.6||
-      s.boardAction==='上板'&&!!light.board||s.tradeAction==='交货';
+    const distance=rescue?Math.hypot(rescue.x-s.x,rescue.y-s.y):0;
+    marker.hidden=!rescue||rescue.ready||distance<1.5||!!s.rescue;
     if(!marker.hidden){
-      marker.classList.toggle('to-rescue',!!rescue);
-      const p=bearing(light.x-s.x,light.y-s.y,yaw,root.clientWidth,root.clientHeight,touch);
-      if(step&&p.edge==='top'&&Math.abs(p.x-popup.offsetLeft)<popup.offsetWidth/2+34)
-        p.y=Math.max(p.y,popup.offsetTop+popup.offsetHeight+36);
-      if(rescue&&team&&!team.hidden){
+      const p=bearing(rescue.x-s.x,rescue.y-s.y,yaw,root.clientWidth,root.clientHeight,touch);
+      if(team&&!team.hidden){
         // Slide the marker clear of a tall roster without changing its bearing.
         const right=team.parentNode.offsetLeft+team.offsetWidth;
         const bottom=team.parentNode.offsetTop+team.offsetTop+team.offsetHeight;
@@ -113,7 +104,7 @@ export function guidance(root,touch,caption){
       marker.style.top=p.y+'px';
       marker.style.setProperty('--bearing',p.angle+'rad');
       marker.dataset.edge=p.edge;
-      const text=(rescue?'救援 ':'')+Math.round(distance)+' 米';
+      const text='救援 '+Math.round(distance)+' 米';
       if(range.textContent!==text)range.textContent=text;
     }
     return !!step;

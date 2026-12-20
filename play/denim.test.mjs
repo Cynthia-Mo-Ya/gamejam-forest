@@ -127,11 +127,18 @@ test('夹击用两片短扁的布垫合拢，横扫只伸出一根细长的布�
   assert.ok(left.position.z>far,'贴近时收短夹击');
   for(const part of root.children.filter(m=>m.name==='ClampFold')){
     assert.ok(part.visible&&part.scale.z>0&&Number.isFinite(part.scale.z));
+    assert.ok(part.scale.x>=.13&&part.scale.y>=.30,'夹击时两侧布褶要撑满裤腰');
   }
   frame(3,.54);
   const span=size(baton);
   assert.ok(baton.visible&&!left.visible&&!right.visible&&!burst.visible);
   assert.ok(span.z>3.5&&span.z>span.x*4&&span.y<.86);
+  const section=baton.geometry.attributes.position;
+  let radius=0;
+  for(let k=0;k<section.count;k++){
+    if(section.getZ(k)>0)radius=Math.max(radius,Math.abs(section.getX(k)));
+  }
+  assert.ok(radius>=.30&&baton.scale.y>=.69,'横扫时接缝与腰口等宽，保留厚度');
   assert.equal(baton.material.color.getHex(),denimDye(3));
   frame(0,0);
   assert.ok(!baton.visible&&!left.visible&&!right.visible&&!burst.visible);

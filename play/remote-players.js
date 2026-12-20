@@ -114,7 +114,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     if(v.carryMesh)v.carryMesh.removeFromParent();
   }
 
-  function update(peers,dt,local,localCart){
+  function update(peers,dt,local,localCart,photo=false){
     if(!peers){
       for(const [id,v] of views){disposeView(v);views.delete(id)}
       return;
@@ -228,7 +228,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       // 头顶昵称铭牌
       // The low defeat camera can be right behind a helper's head. A
       // depth-independent nameplate here could fill the entire screen.
-      v.tag.sprite.visible=id!==local?.rescue?.targetId&&
+      v.tag.sprite.visible=!photo&&id!==local?.rescue?.targetId&&
         !(local?.defeat&&Math.hypot(st.x-local.x,st.y-local.y)<3.5);
       if(down||st.rescue){
         v.head.getWorldPosition(v.tag.sprite.position);
@@ -246,7 +246,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         const cart=owner===local?.playerId?localCart:views.get(owner)?.truckMesh;
         const shared=owner===local?.playerId||owner===local?.passenger;
         v.root.visible=!!cart?.visible;
-        v.tag.sprite.visible=v.root.visible&&!shared;
+        v.tag.sprite.visible=!photo&&v.root.visible&&!shared;
         if(!v.root.visible)continue;
         seatRider(v.root,cart,!!current.passenger);
         const {ride,seat}=cart.userData;

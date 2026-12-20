@@ -186,7 +186,7 @@ export function riderBoard(scene,vehicles,ground,contact=null){
       shadow.quaternion.copy(model.quaternion);
       shadow.rotateX(-PI/2);
       const distance=Math.hypot(s.x-x,s.y-y);
-      if(allowMarker&&!s.beacon&&!s.mapOpen&&distance>2.6&&distance<22){
+      if(allowMarker&&!s.mapOpen&&distance>2.6&&distance<22){
         phase+=dt*3;
         marker.visible=true;
         marker.position.copy(model.position);

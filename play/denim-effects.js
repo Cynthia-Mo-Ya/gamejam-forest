@@ -27,7 +27,8 @@ function clampPanels(root){
   const piping=new T.TubeGeometry(new T.CatmullRomCurve3(border,true),72,.014,6,true);
   const denim=new T.MeshStandardMaterial({roughness:.86});
   const thread=new T.MeshStandardMaterial({color:0xffbc63,roughness:.68});
-  const fold=new T.CylinderGeometry(1,.51,1,16).rotateX(PI/2);
+  // The wide end sits inside the belt, tapering only at the moving pad.
+  const fold=new T.CylinderGeometry(1,.46,1,24).rotateX(PI/2);
   const pocket=new T.Shape();
   pocket.moveTo(-.21,.12).lineTo(.21,.12).lineTo(.2,-.14).lineTo(0,-.24).lineTo(-.2,-.14).closePath();
   const patch=new T.ShapeGeometry(pocket).translate(0,0,.106);
@@ -59,35 +60,37 @@ function clampPanels(root){
       pad.rotation.set(0,side*(PI/2-.12+.05*pinch),side*(.17*pinch-.14));
       pad.scale.set(span*reach,reach*(1+.09*squash),reach*(1-.22*pinch));
       // Only the short folded base stretches, the contact faces stay flat.
-      hinge.position.set(side*.1,hip.y,hip.z+.24);
+      hinge.position.set(side*.082,hip.y+.048*reach,hip.z+.26);
       axis.copy(pad.position);
       axis.z+=span*.37*reach;
       axis.x-=side*span*.06*reach;
       axis.sub(hinge.position);
       hinge.position.addScaledVector(axis,.5);
-      hinge.scale.set(.085*reach,.255*reach,axis.length()+.07*reach);
+      hinge.scale.set(.139*reach,.305*reach,axis.length()+.09*reach);
       hinge.rotation.set(-Math.atan2(axis.y,Math.hypot(axis.x,axis.z)),Math.atan2(axis.x,axis.z),0,'YXZ');
     }
   };
 }
 
-// A single flattened baton with tapered tips. The four bias-cut seams
+// A single broad-rooted baton with a tapered tip. The four bias-cut seams
 // share its surface profile and rotate with it throughout the sweep.
 function sweepBaton(root){
-  const radius=u=>Math.sqrt(Math.max(0,1-(2*u-1)**6))*(.23+.104*u+.095*(1-ease(u,0,.15)));
+  // A continuous section through the waistband. Only the outer tip
+  // tapers away, so the root has no secondary neck at full extension.
+  const radius=u=>(.278+.078*u+.028*(1-ease(u,0,.24)))*Math.sqrt(1-u**10);
   const profile=Array.from({length:49},(_,i)=>{
     const u=(1-cos(PI*i/48))/2;
     return new T.Vector2(radius(u),u);
   });
+  profile.unshift(new T.Vector2(0,-.012));
   const geo=new T.LatheGeometry(profile,32);
   geo.rotateX(-PI/2);
   const points=geo.attributes.position,colors=[];
   for(let k=0;k<points.count;k++){
-    // Extend only the root under the waistband. The sweep and seams from
-    // the first gold stripe to the far tip keep their original positions.
-    const join=1-ease(-points.getZ(k),0,.15);
-    points.setY(k,points.getY(k)+.078*join);
-    points.setZ(k,points.getZ(k)+.042*join);
+    // Tuck the root under the waistband without shifting the outer tip.
+    const join=1-ease(-points.getZ(k),0,.2);
+    points.setY(k,points.getY(k)+.093*join);
+    points.setZ(k,points.getZ(k)+.025*join);
     const fade=.76+.72*ease(points.getY(k),-.13,.3);
     colors.push(fade,fade,fade);
   }
@@ -114,7 +117,7 @@ function sweepBaton(root){
     const {reach,t}=pose;
     const turn=PI*ease(t,spinStart,spinEnd),swing=sin(turn);
     baton.position.copy(hip);baton.position.z+=.16;
-    baton.scale.set(reach,.58*reach,reach*(4.07+baton.position.z));
+    baton.scale.set(reach,.70*reach,reach*(4.07+baton.position.z));
     baton.rotation.set(.055+.043*swing,.07*swing,.31*sin(2*turn));
   };
 }

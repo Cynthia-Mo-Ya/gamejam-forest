@@ -9,6 +9,7 @@ import {createTeamHud} from './team-hud.js';
 import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from './guidance.js';
+import {setupPhoto} from './photo.js';
 import {equipped,yellowLine,redLine,isSaw} from './harvest.js';
 import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
@@ -18,9 +19,7 @@ import {board,rides} from './fleet.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 function touchTransport(text){
-  return text.replace(/(?:按 )?T 找滑板/g,"设置里点「光柱」找滑板")
-    .replace("T 找工具铺","设置里点「光柱」找工具铺")
-    .replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
+  return text.replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
 }
 
@@ -76,7 +75,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   const refs = {
     enter: load.querySelector(".rg-enter"), loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), heart: top.querySelector(".rg-heart"),
-    locate: shortcuts.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"), moveLearn:center.querySelector(".rg-move-learn"),
+    toast: center.querySelector(".rg-toast"), moveLearn:center.querySelector(".rg-move-learn"),
     hint: center.querySelector(".rg-hint"),
     gear: carry.querySelectorAll(".rg-gear b"), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
   };
@@ -102,7 +101,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   root.append(betButtons);
   const hearts=heartOverlays(root);
   const keys={Escape:"cancel",KeyF:"board",KeyV:"camera",KeyE:"trade",KeyR:"snap",
-    KeyP:"pet",KeyT:"locate",Space:"jump",KeyX:"dodge",KeyM:"map"};
+    KeyP:"pet",Space:"jump",KeyX:"dodge",KeyM:"map"};
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
   const help=shortcuts.querySelector(".rg-help"),manual=root.querySelector(".rg-manual");
   const paper=shortcuts.querySelector(".rg-paper"),favors=root.querySelector(".rg-favors");
@@ -156,7 +155,8 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     resume();pulse("reset");
   };
   manual.addEventListener("close",()=>{help.blur();captureMouse()});
-  refs.locate.onclick=()=>{showShortcuts(false);pulse("locate")};
+  const photo=setupPhoto(root,canvas,()=>playing()&&!rescuing&&ride.hidden,()=>{showShortcuts(false);loseFocus()},
+    ()=>{stopInput();captureMouse()});
   let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
   let stick = { x: 0, y: 0 };
 
@@ -248,6 +248,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   document.addEventListener("visibilitychange",()=>{if(document.hidden)loseFocus()});
   window.addEventListener("keydown", event => {
     if (!live||welcome.open||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    if(!manual.open&&!reading&&photo.keydown(event))return;
     if(!reading&&!shortcuts.hidden&&event.code==='Escape'){
       event.preventDefault();
       showShortcuts(false);
@@ -299,7 +300,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     if(action&&!event.repeat)pulse(action);
   });
   window.addEventListener("keyup", event => held.delete(event.code));
-  const playing=()=>live&&!welcome.open&&!defeated&&!reading&&!manual.open;
+  const playing=()=>live&&!photo.active&&!welcome.open&&!defeated&&!reading&&!manual.open;
   window.addEventListener("wheel",event=>{
     if(!playing()||rescuing||!ride.hidden||!shortcuts.hidden||event.metaKey||event.ctrlKey||!event.deltaY)return;
     event.preventDefault();
@@ -408,7 +409,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       if(initial?.tutorial){
         loseFocus();
         welcome.querySelector('small').textContent=online?'联机中 · 仅暂停自己的操作':'游戏已暂停';
-        caption(welcome.querySelector('.rg-welcome-locate'),touch?'打开右下角设置，点「光柱」找下一站。':'按 T 点亮光柱，找到下一站。');
         welcome.querySelector('.rg-welcome-skip').onclick=()=>{initial.tutorial=false;welcome.close()};
         welcome.querySelector('.rg-welcome-start').onclick=()=>welcome.close();
         root.classList.add('is-welcoming');
@@ -427,6 +427,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     },
     read() {
       if(welcome.open)return {paused:true};
+      if(photo.active)return photo.read();
       if(defeated)return {paused:false};
       const forward = Number(held.has("KeyW")||held.has("ArrowUp"))
         -Number(held.has("KeyS")||held.has("ArrowDown"))+stick.y;
@@ -451,6 +452,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       return copy;
     },
     update(state = {},heading=state.yaw+(state.viewYaw||0)) {
+      photo.afterFrame(state);
       team(state);
       const seated=!!(state.driving||state.passenger);
       if(rescuing!==!!state.rescue){
@@ -546,7 +548,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       alert.hidden=!state.chase;
       readNoise(state);
       const teaching=live&&guide(state,heading);
-      refs.locate.disabled=!state.target||!!state.shop;
 
       const coins=String(Math.max(0,Math.floor(state.coins||0)));
       if(refs.coin.dataset.amount!==coins){
@@ -604,7 +605,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
         refs.moveLearn.replaceChildren(title,detail);
       }else if(!learnedMove)refs.moveLearn.dataset.move="";
       deliveryStep=state.trips?null:state.target?.stage;
-      refs.locate.classList.toggle("active",!!state.beacon);
       root.classList.toggle("is-locked",!!state.approach||state.lockedTree>=0);
       root.classList.toggle("is-approaching",!!state.approach);
       let hint=state.hint||"";
@@ -612,7 +612,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
         hint=touchTransport(hint)
           .replace(/E (交货|转动|换装)/g,"点「$1」")
           .replace(/E (乘缆车|带滑板)回家/g,"点「缆车」回家")
-          .replace("W 滑行 · Shift 加速 · 空格 随机花式","点「跳跃」玩随机花式").replace("T 看收木场","设置里点「光柱」看收木场")
+          .replace("W 滑行 · Shift 加速 · 空格 随机花式","点「跳跃」玩随机花式")
           .replace("空格 随机花式","点「跳跃」玩随机花式")
           .replace("朝车斗按空格跳上去","朝车斗推摇杆并点「跳跃」")
           .replace("按住左键 锯切","按住树干连续锯切").replace("移动或转向取消","移动或滑动取消")
@@ -622,7 +622,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
           .replace("Shift 按住加速","推满摇杆加速")
           .replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
           .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","设置里点「地图」")
-          .replace("T 看目的地光柱","设置里点「光柱」").replace("W 起步","向上推摇杆起步")
+          .replace("W 起步","向上推摇杆起步")
           .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击","点「"+touchAttack+"」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
           .replace("X 闪避","点「闪避」");
       }
@@ -655,9 +655,8 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       const note=!!toast&&performance.now()<toastUntil;
       const impact=note&&refs.toast.classList.contains('is-hit-note');
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
-      refs.hint.hidden=teaching&&!urgent||!!item||!hint||impact&&!state.windup||!!state.beacon&&hint.startsWith("T ");
+      refs.hint.hidden=teaching&&!urgent||!!item||!hint||impact&&!state.windup;
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
-      refs.hint.classList.toggle("guide",!touch&&hint.startsWith("T "));
       const danger = Number.isFinite(state.danger) ? state.danger : Infinity;
       const windup = Math.max(0, state.windup || 0);
       if(state.chase){

@@ -98,18 +98,16 @@ test("连续按右键、F、X 时能立刻带木上板并闪避，视角单独�
   assert.ok(!s.carrying&&s.drops.includes(wood));
 });
 
-test("光柱手动触发，固定指向交货点，转弯不跟随，十二秒后消失",()=>{
+test("自动地面虚线持续读取交货目标",()=>{
   const {state:s,step}=createSim({...layout,loanTruck:true});
   Object.assign(s,{driving:true,cargo:[{...log}]});
   Object.assign(s.truck,{x:126,y:51,yaw:0});
   step(.1);
-  assert.equal(s.beacon,null);
-  step(.1,{locate:true});
   for(let i=0;i<60;i++)step(.1,{forward:1});
-  assert.deepEqual([s.beacon.x,s.beacon.y],[276,82]);
+  assert.deepEqual([s.target.x,s.target.y],[276,82]);
   assert.ok(s.x>160);
   for(let i=0;i<61;i++)step(.1);
-  assert.equal(s.beacon,null);
+  assert.deepEqual([s.target.x,s.target.y],[276,82]);
 });
 
 test("小卡车斜擦北石桥边缘后仍能出桥，反向倒车也能退出",()=>{
