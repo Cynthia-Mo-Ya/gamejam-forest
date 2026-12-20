@@ -12,6 +12,7 @@ import {atRear,displayBeds,displayDistance} from './tailgate.js';
 import {board as skateboard,deckHeight,rides} from './fleet.js';
 import {trickPicker} from './skate-tricks.js';
 import {collisionMap} from './collision.js';
+import {canBeHit,meleeReach,moveReaction,playerImpact,reactions} from './player-combat.js';
 import {cabinMirror,facingMirror} from './cabin-mirror.js';
 import {rooms,waterDepth,surface as groundAt} from './travel.js';
 import { freight } from "./routes.js";
@@ -63,6 +64,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     displayBeds:displayBeds(layout),
     get displayId(){return this.onBed?nearDisplay()?.id:undefined},
     air:0, onRock:false, onBed:false, vertical:0, running:false, beacon:null, blocked:0,
+    reaction:null,playerGuard:0,
     action:"", hint:"", toast:"", swing:0, swingDuration:0, swingTool:-1, previousPunch:0, swingTree:-1, toolTime:0, contactId:0,
     prediction:null, stopCut:false, firstAlarm:0,
     viewYaw:0, orbitTime:0, mapOpen:false,heldTree:-1,dodge:0,dodgeReady:0,dodgeYaw:0,denimReady:0,
@@ -81,7 +83,37 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   let toastTime=0,attackCooldown=0,tapCooldown=0,queuedTap=null;
   let snapTargets=[],heldBear=null;
   let net=null;
-  const setNet=hooks=>{net=hooks};
+  function boardSpot(station,slot){
+    if(!slot)return station?stationBoard:boardParking;
+    if(station){
+      // Eight decks fit within boarding distance of the passenger exit.
+      const angle=Math.atan2(1,1.6)+(slot%8)*Math.PI/4;
+      const radius=Math.hypot(1.6,1)+1.55*Math.floor(slot/8);
+      return {x:passengerStop.x+radius*Math.cos(angle),y:passengerStop.y+radius*Math.sin(angle),yaw:0};
+    }
+    const lane=[0,-1,1,-2,2][slot%5];
+    return {x:boardParking.x+1.65*Math.floor(slot/5),y:boardParking.y+1.65*lane,yaw:boardParking.yaw};
+  }
+  function parkBoard(station=false){
+    if(!state.skateboard)return;
+    let slot=net?.boardSlot??0;
+    let spot=boardSpot(station,slot);
+    if(net?.peers?.size){
+      // A manually parked board can block a reserved spot. Keep fallback
+      // spots disjoint too, even when several players reset in the same tick.
+      const peers=[...net.peers.values()];
+      const stride=1+Math.max(slot,...peers.map(p=>p.boardSlot??0));
+      while(peers.some(({target:p})=>p.skateboard&&near(p.skateboard,spot,1.15))){
+        slot+=stride;
+        spot=boardSpot(station,slot);
+      }
+    }
+    Object.assign(state.skateboard,spot);
+  }
+  function setNet(hooks){
+    net=hooks;
+    if(net&&!state.skating)parkBoard();
+  }
 
   const say = (text, seconds = 2.2) => {
     state.learnedMove=0;
@@ -93,6 +125,8 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const views={walk:!!state.skateboard,drive:true,shop:false};
   function clearActivity(){
     cancelStroke();
+    state.reaction=null;state.playerGuard=0;specialPeer=null;
+    ramming.clear();
     stopTurning(state);
     state.moveBasis=null;state.viewYaw=state.orbitTime=0;
     state.onBed=state.onRock=false;state.trick=null;
@@ -367,6 +401,59 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     state.swing=sawReleaseTime;
     attackCooldown=Math.min(attackCooldown,sawReleaseTime);
   }
+  let specialPeer=null;
+  const ramming=new Set();
+  function playerInRange(peer,range){
+    const p=peer.target;
+    return peer.lastSeen!=null&&performance.now()-peer.lastSeen<1000&&canBeHit(p)&&
+      clearReach(p,range);
+  }
+  function playerTarget(range,frontal=false){
+    const view=state.yaw+state.viewYaw;
+    let best=null;
+    for(const peer of net?.peers?.values()??[]){
+      const p=peer.target;
+      if(frontal&&Math.cos(headingTo(p)-view)<=.55)continue;
+      if(!playerInRange(peer,range))continue;
+      best=peer;range=d2(state,p);
+    }
+    return best;
+  }
+  function hitPlayer(peer,action){
+    if(!peer||net?.peers.get(peer.id)!==peer||!playerImpact(state,peer.target,action)||
+        !playerInRange(peer,7))return false;
+    net.onPlayerHit(peer.id,action);
+    cue('impact',action==='melee'?3:6);
+    return true;
+  }
+  function checkRams(moved,dt){
+    if(!net?.peers?.size||!dt||moved<5.8*dt||state.reaction){
+      ramming.clear();return;
+    }
+    for(const peer of net.peers.values()){
+      if(ramming.has(peer.id)){
+        if(!near(state,peer.target,state.driving?6:1.5))ramming.delete(peer.id);
+      }else if(hitPlayer(peer,'ram'))ramming.add(peer.id);
+    }
+  }
+  function receivePlayerHit(peer,action){
+    const impact=playerImpact(peer.target,state,action,.35);
+    if(!impact||!clearReach(peer.target,7))return false;
+    const {duration,lift,label}=reactions[impact.kind];
+    cancelStroke();stopTurning(state);
+    state.snapTime=state.repelTime=state.repelSkill=state.gasLeft=0;
+    state.springTarget=state.clampTarget=specialPeer=null;
+    state.running=false;state.trick=null;state.skateSpeed=state.carve=0;
+    if(lift){
+      state.skating=state.onBed=state.onRock=false;
+      state.vertical=state.jumpVelocity=lift;
+    }
+    state.reaction={...impact,left:duration};
+    state.playerGuard=duration+.6;
+    cue('impact',lift||3);
+    say('被 '+peer.name+' '+label+'了！',1.1);
+    return true;
+  }
   // A press owns one tree and one contact point. Finishing a trunk never
   // transfers a running saw to the next trunk behind it.
   function sawTrigger(dt,controls,interrupt){
@@ -407,6 +494,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
         stroke.nextHit=stroke.duration;
         state.swing=contactTime+dt;
       }
+    }
+    if(stroke.peer){
+      hitPlayer(stroke.peer,'melee');
+      stopSaw();
+      return;
     }
     if(stroke.bear){
       const b=stroke.bear;
@@ -470,11 +562,12 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     const warning=pursuit.alarm(false,state,{snap:true,total});
     say("响指震倒 "+total+" 棵树 · "+(warning?"护林熊正在赶来":"等木头落地后按右键抬起"));
   }
-  const inRange=(b,r)=>b.visible&&near(state,b,r)&&!obstructed(state,b)&&
-    Math.abs((state.air||0)+groundAt(layout,state.x,state.y)-groundAt(layout,b.x,b.y))<1.4;
+  const clearReach=(b,r)=>near(state,b,r)&&!obstructed(state,b)&&
+    Math.abs((state.air||0)+groundAt(layout,state.x,state.y)-(b.air||0)-groundAt(layout,b.x,b.y))<1.4;
+  const inRange=(b,r)=>b.visible&&clearReach(b,r);
   const withinReach=(b,mode)=>!b.hitFlee&&!b.gasFlee&&(b.chasing||mode>=2&&!roads.safe(state))&&
     inRange(b,repelRange[mode]);
-  const aimBear=b=>Math.atan2(b.y-state.y,b.x-state.x);
+  const headingTo=b=>Math.atan2(b.y-state.y,b.x-state.x);
   // A swept contact can span multiple packets or simulation frames.
   const contacted=new Set();
   function contact(b,mode){
@@ -496,36 +589,42 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     const targets=bears.filter(b=>withinReach(b,mode))
       .sort((a,b)=>Number(a.resist>0)-Number(b.resist>0)||d2(a,state)-d2(b,state));
-    if(!targets.length&&state.chase){say("等熊靠近再顶开",1);return}
+    specialPeer=targets.length?null:playerTarget(repelRange[mode]);
+    if(!targets.length&&!specialPeer&&state.chase){say("等熊靠近再顶开",1);return}
     contacted.clear();
     state.repelSkill=mode;state.repelTime=duration[mode];state.toolTime=0;
     state.denimReady=mode===4?gasLife+.45:Math.max(1.15,state.repelTime+.2);
-    const first=targets[0];
-    state.repelYaw=first?aimBear(first):state.yaw+Math.PI;
+    const first=targets[0]??specialPeer?.target;
+    state.repelYaw=first?headingTo(first):state.yaw+Math.PI;
     cancelStroke();
     state.trialTime=0;
     state.springTarget=mode===1?targets[0]??null:null;
-    state.springReach=state.springTarget?clamp(d2(state,state.springTarget)-1.06,.38,2.05):1.45;
+    state.springReach=mode===1&&first?clamp(d2(state,first)-1.06,.38,2.05):1.45;
     if(mode===1){
       cue("stretch");
       // Reserve the short wind-up without moving or hurting the bear.
       if(state.springTarget&&!state.springTarget.resist)state.springTarget.bracing=.20;
       return;
     }
-    state.clampTarget=mode===2?first:null;
+    state.clampTarget=mode===2?targets[0]:null;
     state.clampReach=first?d2(state,first):2.25;
     if(mode===4)state.gasLeft=gasLife;
     // The nearest bear braces for the wind-up. A second bear keeps moving
     // and may leave the sweep, or walk into it from the other side.
-    if(first&&!first.resist)first.bracing=mode===2?squeeze:mode===3?spinStart:.4;
+    if(targets[0]&&!first.resist)first.bracing=mode===2?squeeze:mode===3?spinStart:.4;
     cue("repel",mode);
   };
   function updateDenim(dt){
     const id=state.repelSkill,t=duration[id]-state.repelTime;
+    if(id===2&&specialPeer&&state.repelTime>0&&t<squeeze&&playerInRange(specialPeer,repelRange[2])){
+      state.repelYaw=headingTo(specialPeer.target);
+      state.clampReach=d2(state,specialPeer.target);
+      if(t+dt>=squeeze)hitPlayer(specialPeer,'repel');
+    }
     if(id===2&&state.repelTime>0&&state.clampTarget){
       const b=state.clampTarget;
       if(t<squeeze&&withinReach(b,id)){
-        state.repelYaw=aimBear(b);
+        state.repelYaw=headingTo(b);
         state.clampReach=d2(state,b);
         if(t+dt>=squeeze){
           say(contact(b,2)?'夹晕了，趁现在快跑！':'熊站稳了，快闪避！');
@@ -535,14 +634,22 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     if(id===3&&state.repelTime>0){
       for(const b of bears){
-        if(b.resist||!withinReach(b,id)||!crosses(t,t+dt,aimBear(b)-state.repelYaw,d2(state,b)))continue;
+        if(b.resist||!withinReach(b,id)||!crosses(t,t+dt,headingTo(b)-state.repelYaw,d2(state,b)))continue;
         if(contact(b,3))say('甩飞了！',.85);
+      }
+      for(const peer of net?.peers?.values()??[]){
+        const p=peer.target;
+        if(!contacted.has(peer)&&crosses(t,t+dt,headingTo(p)-state.repelYaw,d2(state,p))&&
+           hitPlayer(peer,'repel'))contacted.add(peer);
       }
     }
     if(state.gasLeft>0){
       state.gasLeft=Math.max(0,state.gasLeft-dt);
       const cloud=gasCloud(state);
       for(const b of bears)if(touchesGas(cloud,b)&&inRange(b,repelRange[4])&&contact(b,4))say('熊被熏跑了！',1);
+      for(const peer of net?.peers?.values()??[]){
+        if(!contacted.has(peer)&&hitPlayer(peer,'repel'))contacted.add(peer);
+      }
     }
   }
   const scissors=state.offers.find(item=>item.key==='L1');
@@ -847,7 +954,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   function disembark(){
     if(state.truck)Object.assign(state.truck,cableParking,{bounce:0,bend:0,lean:0});
     // Keep the truck's boarding action available when both are owned.
-    if(state.skateboard)Object.assign(state.skateboard,state.truck?boardParking:stationBoard);
+    parkBoard(!state.truck);
     Object.assign(state,passengerStop,{thirdPerson:views.walk,lastShop:"",shock:0,
       ramLost:false,crossed:"",braced:false});
     physics.arriveHome();
@@ -881,6 +988,8 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       return state;
     }
     if(state.mapOpen)return state;
+    state.playerGuard=Math.max(0,state.playerGuard-dt);
+    if(state.reaction)controls={reset:controls.reset,look:controls.look,pitch:controls.pitch};
 
     if(controls.trade&&facingMirror(state,mirror)){
       cancelStroke();
@@ -898,7 +1007,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(state.snapCooldown<1e-8)state.snapCooldown=0;
     if(controls.reset){
       homeReset("回到木屋");
-      if(state.skateboard)Object.assign(state.skateboard,boardParking);
+      parkBoard();
       if(state.truck&&!state.cargo.length)Object.assign(state.truck,layout.loanTruck?loanParking:cableParking);
       updateTarget();return state;
     }
@@ -1028,7 +1137,8 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }
       state.running=!!controls.run&&mag>.1;
       if(state.running)learned.add("run");
-      if(state.dodge>0)walk(state,Math.min(dt,state.dodge)*(state.carrying?9:14),state.dodgeYaw);
+      if(state.reaction)moveReaction(state,dt,walk);
+      else if(state.dodge>0)walk(state,Math.min(dt,state.dodge)*(state.carrying?9:14),state.dodgeYaw);
       else if(state.skating)skate(dt,forward,right,mag,motionYaw);
       else if(mag||vz){
         const stride=(state.carrying?3.8:5)*(state.running?1.6:1);
@@ -1061,6 +1171,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
           state.trialTime=6;
       }
     }
+    checkRams(Math.hypot(state.x-beforeX,state.y-beforeY),dt);
     state.blocked=Math.abs(forward)+Math.abs(controls.right||0)>.4&&
       Math.hypot(state.x-beforeX,state.y-beforeY)<dt*.45?state.blocked+dt:0;
     const preparing=state.snapTime>glove.duration-glove.contact;
@@ -1073,9 +1184,17 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     else if(trigger&&!cancel&&!(task&&manual)&&(tap?tapCooldown:attackCooldown)<=1e-8&&!preparing){
       if(startSaw)state.sawHold.started=true;
       const opponent=repeatBear?heldBear:bearTarget(controls);
+      const peer=!opponent&&!queuedTap&&!repeat&&!state.carrying&&!controls.hit&&
+        playerTarget(meleeReach(state.axe),true);
       if(opponent){
         queuedTap=null;
         swingAtBear(opponent);
+      }else if(peer){
+        if(state.thirdPerson)face(state,headingTo(peer.target));
+        swing();
+        state.stroke??={tool:state.axe,duration:state.swing,contact:.4,landed:false};
+        state.stroke.peer=peer;
+        if(!strokes[state.axe])cue('swipe');
       }else if(queuedTap){
         strikeTree(queuedTap.tree,queuedTap.hit);
         queuedTap=null;
@@ -1112,6 +1231,9 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(state.repelSkill===1&&state.repelTime>.520001&&state.repelTime-dt<=.520001){
       cue("repel",1);
       const b=state.springTarget;
+      if(specialPeer&&hitPlayer(specialPeer,'repel')){
+        state.repelYaw=headingTo(specialPeer.target);
+      }
       if(b?.visible&&b.chasing&&near(state,b,3.25)&&!obstructed(state,b)){
         state.repelYaw=Math.atan2(b.y-state.y,b.x-state.x);
         state.springReach=clamp(d2(state,b)-1.06,.38,2.05);
@@ -1153,7 +1275,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     // Speed up only the return stroke after a tap. The impact time and
     // a held tool's cadence are unchanged.
     const stroke=state.stroke;
-    if(stroke?.landed&&!stroke.saw&&(!held||queuedTap)){
+    if(stroke?.landed&&stroke.tool&&!stroke.saw&&(!held||queuedTap)){
       const contact=stroke.duration*stroke.contact;
       const recovery=equipped(state).tapInterval-contact;
       state.swing=Math.min(state.swing,tapCooldown*(stroke.duration-contact)/recovery);
@@ -1220,7 +1342,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     return impactBear(bear,mode,source);
   }
   updateTarget();
-  return { layout,state, step, physics, setNet, say, homeReset,
+  return { layout,state, step, physics, setNet, say, homeReset,receivePlayerHit,
     applyRemoteTreeHit, applyRemoteSnap, applyRemoteBearRepel,
     resetTimber(){petWork.reset();physics.reset();Object.assign(state.roulette,newTable());state.trick=null;state.skateSpeed=state.carve=0;cancelStroke();state.lockedTree=-1;state.aimPoint=null}, canWalk, ground: (x, y) => surface(x, y).height, surface };
 }

@@ -4,6 +4,24 @@ import {glove} from './snap.js';
 import {denimRig} from './denim.js';
 import {denimEffects} from './denim-effects.js';
 import {repelSkill,denimPose} from './denim-action.js';
+import {reactions} from './player-combat.js';
+
+// Rotate about a horizontal axis perpendicular to the shove, irrespective
+// of which way the avatar was looking. Keep the torso above the ground.
+const fallAxis=new T.Vector3();
+export function poseImpact(root,hit){
+  if(!hit||!Object.hasOwn(reactions,hit.kind))return 0;
+  const {duration,tilt}=reactions[hit.kind];
+  const fall=T.MathUtils.smoothstep(duration-hit.left,0,duration*.32);
+  const rise=T.MathUtils.smoothstep(hit.left,0,duration*.36);
+  const angle=tilt*fall*rise,lean=Math.sin(angle);
+  fallAxis.set(Math.sin(hit.yaw),0,-Math.cos(hit.yaw));
+  root.rotateOnWorldAxis(fallAxis,angle);
+  root.position.x-=.5*lean*Math.cos(hit.yaw);
+  root.position.z-=.5*lean*Math.sin(hit.yaw);
+  root.position.y+=.39*lean*lean;
+  return lean;
+}
 
 // Phase, ankle X, sole lift, ankle Z, toe angle. +X is the rider's left,
 // +Z points toward the nose. The rear foot scoops the tail on a shove-it.
@@ -131,7 +149,7 @@ export function logger({scene:root,animations}){
     lastImpacts=s.impacts;
     let action,phase;
     const skill=repelSkill(s);
-    if(s.driving)action=clips.Idle;
+    if(s.driving||s.reaction)action=clips.Idle;
     else if(s.repelTime>0&&!counter&&!s.flip){
       action=clips.Bump;
       if(skill>=2){

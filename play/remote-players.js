@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {copySkin} from './copy-skin.js';
-import {logger} from './logger.js';
+import {logger,poseImpact} from './logger.js';
+import {createArms} from './arms.js';
 import {vehicleModel} from './vehicle-models.js';
 import {deckHeight} from './fleet.js';
 import {truckBase,truckPitch} from './tailgate.js';
@@ -54,7 +55,7 @@ function makeNameTag(name,colorHex,isHost){
   return {sprite,tex,mat};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt){
+export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels){
   const views=new Map();
 
   function createView(peer){
@@ -85,7 +86,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     scene.add(board);
 
     return {
-      rig,root,tag,shadow,board,cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
+      rig,root,tag,shadow,board,arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -166,10 +167,10 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         const z=g(st.x,st.y)+(st.air||0);
         v.board.position.set(st.x-96,z,st.y-64);
         v.board.rotation.set(0,-(st.riderYaw??st.yaw),0,'YXZ');
-      }else if(st.skateboard){
+      }else if(st.skateboard&&!st.rideHome){
         v.board.visible=true;
         const sb=st.skateboard;
-        v.board.position.set(sb.x-96,g(sb.x,sb.y),sb.y-64);
+        v.board.position.set(sb.x-96,g(sb.x,sb.y)-.055,sb.y-64);
         v.board.rotation.set(0,-sb.yaw,0,'YXZ');
       }else{
         v.board.visible=false;
@@ -203,7 +204,10 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.root.position.y+=.22*sin(PI*(1-st.repelTime/.72));
       }
 
-      v.rig.animate(dt,st,st.speed||0);
+      poseImpact(v.root,st.reaction);
+      st.thirdPerson=true;
+      st.carrying=st.carryingKind?{radius:st.carryingRadius}:null;
+      v.arms(dt,st,st.speed||0,0,performance.now()/1000,16/9);
       v.cloud(st,dx,z,dz);
 
       // 扛木渲染

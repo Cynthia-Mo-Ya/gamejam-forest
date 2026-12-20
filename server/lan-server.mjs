@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { playerImpact } from '../play/player-combat.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
@@ -290,12 +291,19 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         rooms.set(code, room);
       }
       client.room = room;
+      // Keep parking independent of host migration, colours and connection IDs.
+      const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
+      client.boardSlot = 0;
+      while (occupied.has(client.boardSlot)) client.boardSlot++;
+      client.lastState = null;
+      client.lastImpact = 0;
       client.color = pickColor(room);
       client.name = sanitizeName(msg.name, `伐木工${room.players.size + 1}`);
       room.players.set(client.id, client);
 
       const players = [...room.players.values()].map(p => ({
         id: p.id,
+        boardSlot: p.boardSlot,
         name: p.name,
         color: p.color,
         isHost: p.id === room.hostId,
@@ -305,6 +313,7 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
       client.send({
         type: 'welcome',
         playerId: client.id,
+        boardSlot: client.boardSlot,
         room: room.code,
         hostId: room.hostId,
         isHost: client.id === room.hostId,
@@ -319,6 +328,7 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         type: 'player_join',
         player: {
           id: client.id,
+          boardSlot: client.boardSlot,
           name: client.name,
           color: client.color,
           isHost: client.id === room.hostId,
@@ -341,7 +351,18 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
       case 'state': {
         const payload = msg.state || {};
         client.lastState = payload;
+        client.lastUpdate = Date.now();
         broadcast(room, { type: 'player_state', id: client.id, state: payload }, client.id);
+        break;
+      }
+      case 'player_hit': {
+        const target = room.players.get(msg.targetId);
+        const now = Date.now();
+        if (!target || target === client || now - target.lastImpact < 200 ||
+            now - client.lastUpdate > 1000 || now - target.lastUpdate > 1000) return;
+        if (!playerImpact(client.lastState, target.lastState, msg.action, .35)) return;
+        target.lastImpact = now;
+        target.send({ type: 'player_hit', by: client.id, action: msg.action });
         break;
       }
       case 'world_snapshot': {
@@ -430,6 +451,8 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
             mode: msg.mode,
             fromX: msg.fromX,
             fromY: msg.fromY,
+            gasLeft: msg.gasLeft,
+            repelYaw: msg.repelYaw,
             by: client.id,
           });
         }

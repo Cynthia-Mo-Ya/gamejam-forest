@@ -134,3 +134,158 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
     await srv.close();
   }
 });
+
+async function roomFixture(t) {
+  const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true });
+  const clients = [];
+  t.after(async () => {
+    for (const net of clients) net.disconnect();
+    await srv.close();
+  });
+  return async (pose = {}) => {
+    const sim = createSim({ ...layout, bears: [] });
+    Object.assign(sim.state, pose);
+    const net = createLanNet(sim);
+    clients.push(net);
+    const { playerId } = await net.connect({ wsUrl: `ws://127.0.0.1:${srv.port}/ws` });
+    return { ...sim, net, playerId };
+  };
+}
+
+test('联机滑板：同时加入、回家和缆车返程不叠板，换房主后新玩家可复用空位', async t => {
+  const join = await roomFixture(t);
+  const host = await join();
+  const others = await Promise.all(Array.from({ length: 7 }, () => join()));
+  const party = [host, ...others];
+  const starts = party.map(p => ({ ...p.state.skateboard }));
+  function checkParking() {
+    for (const [i, player] of party.entries()) {
+      const board = player.state.skateboard;
+      assert.ok(player.canWalk(board.x, board.y));
+      for (const other of party.slice(0, i)) {
+        const p = other.state.skateboard;
+        assert.ok(Math.hypot(p.x - board.x, p.y - board.y) > 1.15);
+      }
+    }
+  }
+  checkParking();
+  await waitFor(() => others.every(p => host.net.peers.get(p.playerId)?.target.skateboard));
+  for (const p of party) {
+    Object.assign(p.state, { x: layout.nodes.O.x, y: layout.nodes.O.y });
+    p.step(.05, { cable: true });
+    for (let i = 0; i < 101; i++) p.step(.1);
+    assert.equal(p.state.boardAction, '上板');
+  }
+  checkParking();
+  for (const p of party) {
+    p.step(.05, { board: true });
+    assert.ok(p.state.skating);
+    p.step(.05, { reset: true });
+  }
+  assert.deepEqual(party.map(p => p.state.skateboard), starts);
+  host.net.disconnect();
+  await waitFor(() => others.some(p => p.net.isHost));
+  party[0] = await join();
+  assert.deepEqual(party[0].state.skateboard, starts[0]);
+  checkParking();
+});
+
+test('房主空手击退，成员持斧击倒，双方同步受击、恢复控制且不扣血', async t => {
+  const join = await roomFixture(t);
+  const a = await join({ x: 35, y: 96, yaw: 0, hp: 1 });
+  const b = await join({ x: 36.3, y: 96, yaw: Math.PI, hp: 2, axe: 2 });
+  await waitFor(() => a.net.peers.get(b.playerId)?.target.x === 36.3);
+  a.step(.05, { strike: true });
+  a.step(.05);
+  await waitFor(() => b.state.reaction && a.net.peers.get(b.playerId).target.reaction);
+  assert.equal(b.state.reaction.kind, 'push');
+  for (let i = 0; i < 20; i++) b.step(.05);
+  assert.ok(b.state.x > 37.7);
+  b.state.x = 36.5;
+  b.step(.05, { strike: true });
+  for (let i = 0; i < 4; i++) b.step(.05);
+  await waitFor(() => a.state.reaction && b.net.peers.get(a.playerId).target.reaction);
+  assert.equal(a.state.reaction.kind, 'down');
+  a.step(.1, { jump: true, strike: true, forward: 1 });
+  assert.ok(a.state.x < 35 && !a.state.swing && a.state.vertical < 3);
+  for (let i = 0; i < 10; i++) a.step(.1);
+  assert.equal(a.state.reaction, null);
+  const x = a.state.x;
+  a.step(.1, { forward: 1 });
+  assert.ok(a.state.x > x);
+  assert.deepEqual([a.state.hp, b.state.hp], [1, 2]);
+});
+
+test('踩板高速撞飞队友，落地和起身后保留血量，旁观者同步高度与姿势', async t => {
+  const join = await roomFixture(t);
+  const a = await join({ x: 34, y: 96, yaw: 0, skating: true, skateSpeed: 9 });
+  const b = await join({ x: 35.3, y: 96, yaw: 0, hp: 1 });
+  const c = await join({ x: 32, y: 96 });
+  await waitFor(() => a.net.peers.get(b.playerId)?.target.x === 35.3);
+  a.step(.05, { forward: 1, run: true });
+  await waitFor(() => b.state.reaction);
+  assert.equal(b.state.reaction.kind, 'launch');
+  for (let i = 0; i < 7; i++) b.step(.05);
+  b.net.tick(.06);
+  await waitFor(() => c.net.peers.get(b.playerId).target.air > 1);
+  c.net.tick(.08);
+  assert.equal(c.net.peers.get(b.playerId).current.reaction.kind, 'launch');
+  for (let i = 0; i < 20; i++) b.step(.05);
+  assert.ok(b.state.x > 40 && !b.state.air && !b.state.reaction);
+  assert.equal(b.state.hp, 1);
+  assert.equal(c.state.reaction, null);
+});
+
+test('数字键独立释放四种招式，玩家只在接触时受击一次', () => {
+  for (const [attack, kind] of [[1, 'launch'], [2, 'down'], [3, 'launch'], [4, 'push']]) {
+    const a = createSim({ trees: [] });
+    const b = createSim({ trees: [] });
+    Object.assign(a.state, { x: 35, y: 96, yaw: 0, jeans: attack === 1 ? 2 : 0 });
+    a.state.owned.I = [2, 3, 4];
+    Object.assign(b.state, { x: 37, y: 96, hp: 1 });
+    const peer = { id: 'b', target: { ...b.state }, lastSeen: performance.now() };
+    let contacts = 0;
+    a.setNet({
+      peers: new Map([[peer.id, peer]]),
+      onPlayerHit(id, action) {
+        assert.equal(id, 'b');
+        assert.equal(action, 'repel');
+        contacts++;
+        assert.ok(b.receivePlayerHit({ target: a.state, name: '玩家甲' }, action));
+      }
+    });
+    a.step(.1, { attack });
+    assert.equal(contacts, 0);
+    if (attack === 4) {
+      for (let i = 0; i < 5; i++) a.step(.1);
+      assert.equal(contacts, 1, '身后的白烟喷到玩家时即生效');
+    }
+    for (let i = 0; i < 35; i++) a.step(.1);
+    assert.equal(contacts, 1);
+    assert.equal(b.state.reaction.kind, kind);
+    assert.equal(b.state.hp, 1);
+  }
+});
+
+test('近战不能穿过树干、打中闪避者或重复击倒，击退被障碍截停', () => {
+  const sim = createSim({ trees: [{ x: 36, y: 96, scale: 1 }] });
+  const s = sim.state;
+  Object.assign(s, { x: 35, y: 96, hp: 1 });
+  const peer = { name: '队友', target: { x: 37, y: 96, air: 0, yaw: Math.PI, axe: 2, swing: .2 } };
+  const hit = () => sim.receivePlayerHit(peer, 'melee');
+  assert.equal(hit(), false);
+  Object.assign(peer.target, { x: 33.7, yaw: Math.PI });
+  assert.equal(hit(), false);
+  peer.target.yaw = 0;
+  s.dodge = .1;
+  assert.equal(hit(), false);
+  s.dodge = 0;
+  assert.equal(hit(), true);
+  for (let i = 0; i < 9; i++) sim.step(.1);
+  assert.ok(s.x > 35 && s.x < 36);
+  assert.equal(s.reaction, null);
+  assert.equal(hit(), false);
+  for (let i = 0; i < 7; i++) sim.step(.1);
+  assert.equal(hit(), true);
+  assert.equal(s.hp, 1);
+});

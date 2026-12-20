@@ -137,7 +137,7 @@ export function createLanNet(sim, onChange = () => {}) {
 
   function createPeerEntry(info) {
     const base = {
-      x: 18, y: 97, yaw: 0, pitch: 0, air: 0, riderYaw: 0,
+      x: 18, y: 97, yaw: 0, pitch: 0, air: 0, vertical: 0, riderYaw: 0,
       skating: false, driving: false, running: false,
       axe: 0, jeans: 1, swing: 0, swingTool: -1, snapTime: 0,
       repelTime: 0, repelSkill: 0, repelYaw: 0, dodge: 0, dodgeYaw: 0,
@@ -149,12 +149,13 @@ export function createLanNet(sim, onChange = () => {}) {
     const st = info.state ? { ...base, ...info.state } : base;
     return {
       id: info.id,
+      boardSlot: info.boardSlot,
       name: info.name || '伐木工',
       color: info.color ?? 0x58c4ff,
       isHost: !!info.isHost,
       target: { ...st },
       current: { ...st },
-      lastSeen: performance.now(),
+      lastSeen: info.state ? performance.now() : null,
     };
   }
 
@@ -165,14 +166,23 @@ export function createLanNet(sim, onChange = () => {}) {
       yaw: +(s.yaw.toFixed(3)),
       pitch: +((s.pitch || 0).toFixed(3)),
       air: +((s.air || 0).toFixed(3)),
+      vertical: +s.vertical.toFixed(3),
+      reaction: s.reaction,
+      playerGuard: s.playerGuard > 0,
+      rideHome: !!s.rideHome,
+      mapOpen: !!s.mapOpen,
       riderYaw: +((s.riderYaw ?? s.yaw).toFixed(3)),
       skating: !!s.skating,
+      skateSpeed: +s.skateSpeed.toFixed(3),
+      skateYaw: +s.skateYaw.toFixed(3),
       driving: !!s.driving,
       running: !!s.running,
       axe: s.axe,
       jeans: s.jeans,
       swing: +((s.swing || 0).toFixed(3)),
       swingTool: s.swingTool ?? -1,
+      swingDuration: s.swingDuration,
+      punchSide: s.punchSide,
       snapTime: +((s.snapTime || 0).toFixed(3)),
       repelSkill: s.repelSkill || 0,
       repelTime: +((s.repelTime || 0).toFixed(3)),
@@ -315,7 +325,9 @@ export function createLanNet(sim, onChange = () => {}) {
         s.onTreeRegrow = tree => {
           if (isHost) send({ type: 'tree_regrow', index: tree.index });
         };
+        hooks.boardSlot = msg.boardSlot;
         sim.setNet(hooks);
+        send({ type: 'state', state: packSelfState() });
         sim.say(isHost ? `已创建房间 ${roomCode}（你是房主）` : `已加入房间 ${roomCode}`, 3);
         emitChange();
         break;
@@ -379,6 +391,13 @@ export function createLanNet(sim, onChange = () => {}) {
         if (!peer || !msg.state) return;
         peer.target = { ...peer.target, ...msg.state };
         peer.lastSeen = performance.now();
+        break;
+      }
+      case 'player_hit': {
+        const peer = peers.get(msg.by);
+        if (peer && sim.receivePlayerHit(peer, msg.action)) {
+          send({ type: 'state', state: packSelfState() });
+        }
         break;
       }
       case 'tree_hit': {
@@ -520,9 +539,15 @@ export function createLanNet(sim, onChange = () => {}) {
   }
 
   const hooks = {
+    peers,
     get playerId() { return playerId; },
     get isHost() { return connected && isHost; },
     get isClient() { return connected && !isHost; },
+    onPlayerHit(targetId, action) {
+      // Flush the contact frame before the event, even between 20 Hz ticks.
+      send({ type: 'state', state: packSelfState() });
+      send({ type: 'player_hit', targetId, action });
+    },
     nextLogId,
     onTreeHit(index, damage, mark) {
       send({ type: 'tree_hit', index, damage, mark, fromX: s.x, fromY: s.y });
@@ -673,6 +698,7 @@ export function createLanNet(sim, onChange = () => {}) {
       });
 
       socket.addEventListener('message', ev => {
+        if (socket !== ws) return;
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
         handleServerMessage(msg);
@@ -690,6 +716,10 @@ export function createLanNet(sim, onChange = () => {}) {
       });
 
       socket.addEventListener('close', () => {
+        if (socket !== ws) {
+          if (!settled) reject(new Error('联机连接已断开'));
+          return;
+        }
         const wasConnected = connected;
         connected = false;
         sim.setNet(null);
@@ -732,6 +762,10 @@ export function createLanNet(sim, onChange = () => {}) {
       c.riderYaw = lerpAngle(c.riderYaw, t.riderYaw ?? t.yaw, alpha);
       c.pitch = lerp(c.pitch, t.pitch || 0, alpha);
       c.air = lerp(c.air, t.air || 0, alpha);
+      c.vertical = t.vertical ?? 0;
+      c.reaction = t.reaction;
+      c.rideHome = t.rideHome;
+      c.skateSpeed = t.skateSpeed;
       c.speed = dt > 0 ? Math.min(1, Math.hypot(c.x - prevX, c.y - prevY) / (dt * 5)) : 0;
       c.skating = t.skating;
       c.driving = t.driving;
@@ -740,6 +774,8 @@ export function createLanNet(sim, onChange = () => {}) {
       c.jeans = t.jeans;
       c.swing = t.swing;
       c.swingTool = t.swingTool;
+      c.swingDuration = t.swingDuration;
+      c.punchSide = t.punchSide;
       c.snapTime = t.snapTime;
       c.repelSkill = t.repelSkill;
       c.repelTime = t.repelTime;
@@ -767,16 +803,9 @@ export function createLanNet(sim, onChange = () => {}) {
       } else {
         c.truck = null;
       }
-      if (t.skateboard) {
-        if (!c.skateboard) c.skateboard = { ...t.skateboard };
-        else {
-          c.skateboard.x = lerp(c.skateboard.x, t.skateboard.x, alpha);
-          c.skateboard.y = lerp(c.skateboard.y, t.skateboard.y, alpha);
-          c.skateboard.yaw = lerpAngle(c.skateboard.yaw, t.skateboard.yaw, alpha);
-        }
-      } else {
-        c.skateboard = null;
-      }
+      // Ridden decks follow the interpolated avatar. A parked deck must
+      // appear directly in its spot, never glide across the other boards.
+      c.skateboard = t.skateboard;
     }
 
     stateTimer += dt;

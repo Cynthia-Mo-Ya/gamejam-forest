@@ -9,7 +9,7 @@ import {driverView} from './cab.js';
 import {createTreeAim} from './tree-aim.js';
 import {followCloud} from './denim-effects.js';
 import {denimPose,repelSkill} from './denim-action.js';
-import {logger} from './logger.js';
+import {logger,poseImpact} from './logger.js';
 import {stumpHeight} from './harvest.js';
 import {cutLog,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
 import {roadside} from './roadside.js';
@@ -124,7 +124,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const displays=Object.values(s.displayBeds);
   const showBoard=riderBoard(scene,vehicles,g,contact);
   const trails=skateTrails(scene,camera,reducedMotion);
-  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels);
   for (let i=0;i<units.length+2;i++){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
@@ -270,7 +270,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     if(cart)cart.visible=!!truck&&(!s.driving||third);
     cab?.(s.driving&&!third&&!s.mapOpen&&oldRide>=5,truck,dt);
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
-    people.visible=(!s.driving||oldRide<5)&&!inverted&&(third||!s.repelTime);
+    people.visible=(!s.driving||oldRide<5)&&!inverted&&(third||!s.repelTime&&!s.reaction);
     people.position.set(dx,z-.05,dz);
     people.rotation.set(0,PI/2-s.yaw,0,'YXZ');
     const lunge=sin(PI*s.dodge/.32);
@@ -298,6 +298,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.rotation.y=PI/2-rider.repelYaw+PI;
       people.position.y+=.22*sin(PI*(1-rider.repelTime/.72));
     }
+    const fall=poseImpact(people,rider.reaction);
     spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!s.driving;
     shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
     const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
@@ -313,7 +314,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     // Leave some of the jump in frame instead of lifting the camera the
     // full distance with the board. First-person eyes stay on the rider.
     const follow=s.skating?deckHeight-(s.flip ? .35*s.air*far : 0):0;
-    const eye=z+follow+(s.driving?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge);
+    const eye=z+follow+(s.driving?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge)-fall*(third?.25:.79);
     const pitch=(s.pitch||0)+(s.driving?roadPitch*.53-.09:0);
     const lean=s.driving||far?0:viewLean(pitch,s);
     camera.position.set(dx+(lean-back)*vx,eye+lift,dz+(lean-back)*vz);
@@ -328,6 +329,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       const distance=3.35*(1+.34*orbitPitch);
       camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
       aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
+    }
+    if(third&&fall){
+      aim.lerp(out.set(dx,z+.45,dz),fall*.72);
     }
     if(special&&third&&!inside&&repelSkill(rider)!==4){
       const frame=special.bend*(repelSkill(rider)===3?1:.45);
