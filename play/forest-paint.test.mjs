@@ -7,7 +7,7 @@ import {placeProps} from './editor/runtime.js';
 import {gameLayout} from './game-layout.js';
 import {surface} from './travel.js';
 import {prepareCut,stumpFrom,fallingCrown,notch} from './timber.js';
-import {stumpHeight} from './harvest.js';
+import {fellingPreview,stumpHeight} from './harvest.js';
 import {meshResources,releaseClone,releaseModel} from './release-view.js';
 import layout from '../design/layout.json' with {type:'json'};
 
@@ -190,6 +190,35 @@ test('染色批次仅在换树时上传颜色，远近、镜面、伐倒和再�
   frame(35);
   assert.ok(!near.visible&&!trees[1].parent);
   assert.deepEqual(colors(wood),[0xff0000,0x0000ff]);
+});
+
+test('取消染色树预览后重试会重新烘色，命中直接复用暂存的树皮和树冠',t=>{
+  const tree={index:0,x:96,y:64,kind:'pine',scale:1,paint:{all:coat('#63823a')}};
+  const scene=new T.Scene();
+  const {trees,cutSource,clearCutPreview}=plantForest(scene,{trees:[tree]},{},()=>0);
+  const colors=scene.getObjectByName('Woodland_pine_leaves').geometry.attributes.color;
+  const clone=t.mock.method(colors,'clone');
+  let source,cut;
+  const advance=fellingPreview(target=>{
+    source=cutSource(target.index,true);
+    cut=prepareCut(target,source);
+  },()=>{source=cut=null;clearCutPreview()});
+  advance({pendingSnap:[tree]});
+  const cancelled=source.geometry;
+  assert.equal(clone.mock.callCount(),1);
+  advance(null);
+  advance({pendingSnap:[tree]});
+  assert.equal(trees[0].children.length,0);
+  assert.equal(trees[0].parent,null);
+  assert.notEqual(source.geometry,cancelled);
+  assert.equal(clone.mock.callCount(),2);
+  const near=trees[0].userData.near,crown=fallingCrown(near,stumpHeight(tree),cut);
+  assert.equal(near.children[0].geometry,source.geometry);
+  assert.equal(crown.group.getObjectByName('UpperStem').geometry,cut.crown);
+  advance(null);
+  assert.equal(clone.mock.callCount(),2);
+  assert.equal(crown.group.children[0].children[1].geometry.attributes.color,clone.mock.calls[1].result);
+  crown.dispose();
 });
 
 test('相同树皮复用切面来源，树冠随机色差独立，砍痕和淡出仅释放私有材质',()=>{

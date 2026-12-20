@@ -2,10 +2,47 @@ import * as T from './vendor/three.module.min.js';
 import {scarredBark} from './timber.js';
 import {releaseClone} from './release-view.js';
 
+function keep(owner,resource){
+  function dispose(){
+    owner.removeEventListener('dispose',dispose);
+    resource.dispose();
+  }
+  owner.addEventListener('dispose',dispose);
+  return resource;
+}
+
+// r187 prepares node materials, bindings and pipelines before testing the
+// instance count. A count of zero skips the draw on both TSL backends.
+function warmHarvest(scene,bark,render){
+  const chips=scene.getObjectByName('BarkChips');
+  const warmChips=chips?.isInstancedMesh&&!chips.visible&&!chips.frustumCulled;
+  const count=chips?.count;
+  let cut;
+  try{
+    if(bark){
+      // Keep one render record for the shared shader until forest disposal.
+      // Releasing the last mesh would also evict its compiled node graph.
+      const material=keep(bark.material,scarredBark(bark.material).material);
+      cut=keep(bark.material,new T.Mesh(bark.geometry,material));
+      cut.count=0;
+      cut.castShadow=cut.receiveShadow=true;
+      cut.frustumCulled=false;
+      scene.add(cut);
+    }
+    if(warmChips){chips.count=0;chips.visible=true}
+    return render();
+  }finally{
+    cut?.removeFromParent();
+    if(warmChips){chips.visible=false;chips.count=count}
+  }
+}
+
 // WebGL lazily queries uniforms on the first draw of each program. Warm the
 // variants that stall a first harvest or a first trip up the mountain. The
 // cover already renders both the colour and shadow passes with game lighting.
 export function renderCover(renderer,scene,camera,render){
+  const bark=scene.children.find(o=>/^Woodland_\w+_wood$/.test(o.name));
+  if(renderer.isWebGPURenderer)return warmHarvest(scene,bark,render);
   if(!renderer.isWebGLRenderer)return render();
   const group=new T.Group(),geometry=new T.PlaneGeometry();
   geometry.setDrawRange(0,0);
@@ -22,17 +59,8 @@ export function renderCover(renderer,scene,camera,render){
     return mesh;
   }
   const find=name=>scene.getObjectByName(name);
-  function keep(owner,material){
-    function dispose(){
-      owner.removeEventListener('dispose',dispose);
-      material.dispose();
-    }
-    owner.addEventListener('dispose',dispose);
-    return material;
-  }
   // A falling tree leaves the instanced batches. Its crown is double-sided
   // and fades in two passes. Keep the programs alive with the forest.
-  const bark=scene.children.find(o=>/^Woodland_\w+_wood$/.test(o.name));
   const leaves=scene.children.find(o=>/^Woodland_\w+_leaves$/.test(o.name));
   for(const part of [bark,leaves]){
     if(!part)continue;

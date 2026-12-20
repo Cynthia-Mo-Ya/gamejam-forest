@@ -192,6 +192,10 @@ function stumpGeometry(tree,geometry,scaleY){
 export function prepareCut(tree,{geometry,scaleY}){
   const cut=stumpGeometry(tree,geometry,scaleY);
   cut.crown=clippedStem(geometry,(stumpHeight(tree)+2.36)/scaleY);
+  // Otherwise culling computes all three spheres on the impact frame.
+  cut.root.computeBoundingSphere();
+  cut.top.computeBoundingSphere();
+  cut.crown.computeBoundingSphere();
   return cut;
 }
 
@@ -214,7 +218,8 @@ export function fallingCrown(near,base=0,prepared){
   const crownStem=prepared?.crown??clippedStem(stem.geometry,(base+2.36)/near.scale.y);
   const wood=mesh(upper,'UpperStem',crownStem,stem.material.clone());
   const crown=leaves.clone();
-  crown.material=leaves.material.clone();crown.material.onBeforeCompile=leaves.material.onBeforeCompile;
+  crown.material=leaves.material.clone();
+  if(!crown.material.isNodeMaterial)crown.material.onBeforeCompile=leaves.material.onBeforeCompile;
   upper.add(crown);
   const align=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-PI/2);
   return {

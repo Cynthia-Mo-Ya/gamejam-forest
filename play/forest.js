@@ -269,7 +269,9 @@ export function plantForest(scene,layout,names,ground) {
       if(!grove&&!dyes?.[1]) {
         const original=leaves.material;
         leaves.material=original.clone();
-        leaves.material.onBeforeCompile=original.onBeforeCompile;
+        // The GLSL hook is ignored on TSL, but copying it would split
+        // an otherwise identical node material into a new cache entry.
+        if(!original.isNodeMaterial)leaves.material.onBeforeCompile=original.onBeforeCompile;
         leaves.material.color.copy(tint);
       }
       group.add(near);
@@ -379,10 +381,14 @@ export function plantForest(scene,layout,names,ground) {
   }
   // Read the trunk without constructing an individual tree for a swing
   // that might be cancelled. Painted trees may have their own geometry.
-  function cutSource(index){
+  function cutSource(index,preview=false){
     const {parts,height,near,dyes}=entries[index];
-    return {geometry:near?.children[0].geometry??treeGeometry(parts[0],dyes?.[0]),scaleY:near?.scale.y??height};
+    if(preview&&!near&&dyes?.[1])treeGeometry(parts[1],dyes[1],true);
+    return {geometry:near?.children[0].geometry??treeGeometry(parts[0],dyes?.[0],preview),scaleY:near?.scale.y??height};
+  }
+  function clearCutPreview(){
+    for(const part of batches)if(part.preview)part.preview=null;
   }
   prepareForest();
-  return {trees,update,prepareForest,cutSource};
+  return {trees,update,prepareForest,cutSource,clearCutPreview};
 }

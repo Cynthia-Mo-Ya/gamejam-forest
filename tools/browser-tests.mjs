@@ -530,6 +530,24 @@ async function lifecycle(browser,base,mode){
     }
     s.remotePeers=previous;
     render();
+    if(records){
+      // The zero-count proxy should keep the node graph alive across the
+      // cover handoff. Render two real hits with different local heights.
+      const warmCut=Array.from(records).find(r=>r.material.userData.scars&&r.object.count===0);
+      if(!warmCut||warmCut.object.parent)throw Error('Missing detached notch program');
+      const trees=s.trees.filter(t=>t.kind==='pine'&&!t.cut&&!t.hits&&t.wood.hp>1).slice(0,2);
+      for(const [i,tree] of trees.entries())testRun.applyRemoteTreeHit(tree.index,1,{x:0,y:1+i*.25,z:.2},s);
+      render();
+      const stems=trees.map(t=>world.children.find(o=>o.userData.treeIndex===t.index).userData.near.children[0]);
+      const painted=new Set();
+      for(const stem of stems){
+        stem.frustumCulled=false;
+        stem.onAfterRender=()=>painted.add(stem);
+      }
+      render();
+      if(painted.size!==2||stems.some(({material},i)=>material.colorNode!==warmCut.material.colorNode||
+        material.userData.scars[0].y!==1+i*.25))throw Error('Per-tree notch data');
+    }
     return {firstPartner,rows,lastPartner:partner('Woodpecker')};
   });
   assert.equal(result.lastPartner,undefined,'最后一名队友离开后宠物仍留在场景中');

@@ -166,7 +166,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const updateTreeBridge=fallenTree(scene,layout);
   const updateRoadside=roadside(scene,layout,names,g);
   await yieldForLoading();
-  const {trees,update,prepareForest,cutSource}=plantForest(scene,layout,names,g);
+  const {trees,update,prepareForest,cutSource,clearCutPreview}=plantForest(scene,layout,names,g);
   // Cull against the mirror's small, off-axis frustum as well as the main
   // view. TSL enters the scene again with an orthographic shadow camera.
   // Keep the outer view's caster and visibility lists for that nested pass.
@@ -205,8 +205,11 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const pendingCuts=new Map();
   const previewCut=fellingPreview(tree=>{
     prepareLog(tree.kind);
-    pendingCuts.set(tree,prepareCut(tree,cutSource(tree.index)));
-  },()=>pendingCuts.clear());
+    pendingCuts.set(tree,prepareCut(tree,cutSource(tree.index,true)));
+  },()=>{
+    pendingCuts.clear();
+    clearCutPreview();
+  });
   const aim=new T.Vector3(),out=new T.Vector3();
   const motion=motionHistory(s,g);
   let firstRender=true;

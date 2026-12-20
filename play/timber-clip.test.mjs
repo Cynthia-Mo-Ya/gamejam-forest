@@ -50,6 +50,8 @@ test('蓄力裁切与直接命中产生相同的树桩、切面和树冠，使�
   for(const name of ['RootBark','EndGrain','UpperStem']){
     const a=(stump.getObjectByName(name)??crown.group.getObjectByName(name)).geometry;
     const b=(direct.getObjectByName(name)??other.group.getObjectByName(name)).geometry;
+    b.computeBoundingSphere();
+    assert.deepEqual(a.boundingSphere,b.boundingSphere);
     assert.deepEqual(a.index.array,b.index.array);
     for(const key of Object.keys(b.attributes))assert.deepEqual(a.attributes[key].array,b.attributes[key].array);
   }
@@ -79,4 +81,17 @@ test('树冠反向裁切时沿用原法线、颜色与 UV 插值，完全在切�
   const empty=fallingCrown(near,10);
   checkBark(source,empty.group.getObjectByName('UpperStem').geometry,[],[]);
   empty.dispose();
+});
+
+test('倒树保留传统叶片着色钩子，节点材质不引入额外程序变体',async()=>{
+  const {MeshLambertNodeMaterial}=await import('./vendor/three.webgpu.min.js');
+  const near=stem(),leaves=near.children[1];
+  leaves.material.onBeforeCompile=()=>{};
+  const gl=fallingCrown(near);
+  assert.equal(gl.group.children[0].children[1].material.onBeforeCompile,leaves.material.onBeforeCompile);
+  gl.dispose();
+  leaves.material=new MeshLambertNodeMaterial();
+  const node=fallingCrown(near);
+  assert.equal(Object.hasOwn(node.group.children[0].children[1].material,'onBeforeCompile'),false);
+  node.dispose();
 });

@@ -20,6 +20,6 @@ export async function createRenderer(options){
     return null;
   }
   setLibrary(renderer.library);
-  useEffects({...characters,...scenery,...river,...rocks,...details});
+  useEffects({...characters,...scenery,...river,...rocks,...details,notch:details.createNotch()});
   return renderer;
 }

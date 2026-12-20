@@ -40,15 +40,26 @@ function sharedGeometry(source){
 
 // Cut previews, notches, stumps and fading crowns use regular meshes. Bake
 // the same dye only on demand so their own shaders can use vertex colours.
-export function treeGeometry(part,dye){
+export function treeGeometry(part,dye,preview=false){
   const source=part.view.geometry;
   if(!dye)return source;
   if(dye.geometry)return dye.geometry;
   // Identical bark and copied crowns share the baked result. Keep the
   // original floating-point tint in the key so seeded variations survive.
-  const cache=part.baked??=new Map();
   const key=[...dye.original.toArray(),dye.mean,...dye.pigment.toArray(),dye.mix].join(',');
-  if(cache.has(key))return dye.geometry=cache.get(key);
+  if(part.baked?.has(key))return dye.geometry=part.baked.get(key);
+  // During wind-up, keep only CPU buffers for this action. A real near
+  // mesh adopts the same geometry. Cancellation drops the temporary map.
+  const geometry=part.preview?.get(key)??bakeColors(source,dye);
+  if(preview){
+    (part.preview??=new Map()).set(key,geometry);
+    return geometry;
+  }
+  (part.baked??=new Map()).set(key,geometry);
+  return dye.geometry=geometry;
+}
+
+function bakeColors(source,dye){
   const geometry=sharedGeometry(source),color=source.attributes.color.clone();
   const base=new T.Color(),painted=new T.Color();
   for(let i=0;i<color.count;i++){
@@ -58,8 +69,7 @@ export function treeGeometry(part,dye){
     color.setXYZ(i,base.r,base.g,base.b);
   }
   geometry.setAttribute('color',color);
-  cache.set(key,geometry);
-  return dye.geometry=geometry;
+  return geometry;
 }
 
 function paintedMaterial(source){

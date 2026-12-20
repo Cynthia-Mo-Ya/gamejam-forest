@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {cutLog} from './timber.js';
+import {cutLog,scarredBark} from './timber.js';
 import {renderCover} from './world-loading.js';
 import {meshResources,releaseClone} from './release-view.js';
 import {createRemotePlayers} from './remote-players.js';
@@ -83,6 +83,60 @@ test('编译失败也会收回临时节点，原生 WebGPU 封面不走 WebGL �
   assert.equal(scene.children.length,0);
   renderer.isWebGLRenderer=false;
   assert.equal(renderCover(renderer,scene,camera,()=>17),17);
+});
+
+test('节点渲染器在首帧用零个实例预热木屑，保留已有木屑并在失败时恢复',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),renderer={isWebGPURenderer:true};
+  const chips=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),30);
+  chips.name='BarkChips';chips.visible=false;chips.frustumCulled=false;scene.add(chips);
+  const render=()=>{
+    assert.equal(chips.visible,true);
+    assert.equal(chips.count,0);
+    return 123;
+  };
+  assert.equal(renderCover(renderer,scene,camera,render),123);
+  assert.throws(()=>renderCover(renderer,scene,camera,()=>{render();throw Error('lost')}),/lost/);
+  assert.equal(chips.visible,false);
+  assert.equal(chips.count,30);
+  chips.visible=true;chips.count=14;
+  assert.equal(renderCover(renderer,scene,camera,()=>chips.count),14);
+  assert.equal(chips.visible,true);
+});
+
+test('砍痕节点在同一渲染器内复用，各树的伤口和预热资源相互独立',async t=>{
+  const {StandardNodeLibrary}=await import('./vendor/three.webgpu.min.js');
+  const {setLibrary}=await import('./gpu/materials.js');
+  const {useEffects}=await import('./gpu/effects.js');
+  const details=await import('./gpu/details.js');
+  setLibrary(new StandardNodeLibrary());
+  useEffects({notch:details.createNotch()});
+  t.after(()=>{useEffects(null);setLibrary(null)});
+  const wood=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),2);
+  wood.name='Woodland_pine_wood';
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  scene.add(wood);
+  let proxy;
+  renderCover({isWebGPURenderer:true},scene,camera,()=>{
+    proxy=scene.children.find(o=>o!==wood);
+    assert.equal(proxy.geometry,wood.geometry);
+    assert.equal(proxy.count,0);
+    assert.ok(proxy.castShadow&&proxy.receiveShadow&&!proxy.frustumCulled);
+  });
+  assert.deepEqual(scene.children,[wood]);
+  const a=scarredBark(wood.material),b=scarredBark(wood.material);
+  assert.ok(a.material.isNodeMaterial);
+  assert.equal(a.material.colorNode,proxy.material.colorNode);
+  assert.equal(a.material.emissiveNode,b.material.emissiveNode);
+  assert.equal(a.material.customProgramCacheKey(),b.material.customProgramCacheKey());
+  a.marks[0].w=.75;
+  assert.equal(a.material.userData.scars[0].w,.75);
+  assert.equal(b.material.userData.scars[0].w,0);
+  assert.equal(proxy.material.userData.scars[0].w,0);
+  useEffects({notch:details.createNotch()});
+  assert.notEqual(scarredBark(wood.material).material.colorNode,a.material.colorNode);
+  const counts=[proxy,proxy.material,wood.geometry,a.material,b.material].map(disposals);
+  wood.material.dispose();
+  assert.deepEqual(counts.map(read=>read()),[1,1,0,0,0]);
 });
 
 test('原木退场通知所有子节点，保留下一根和持有者共用的资源',()=>{
