@@ -47,6 +47,26 @@ test('正式地图可在北侧山洞内保存和续玩，其他区域仍拒绝�
   assert.equal(save.flush(),false);
 });
 
+test('扩林后可续玩第六版存档，旧存档不能引用新增的树',()=>{
+  const scope=browser(),sim=createSim(gameLayout(layout));
+  assert.equal(sim.state.trees[551].instanceId,'copy-62');
+  sim.state.trees[551].hits=1;
+  sim.state.trees[552].hits=1;
+  assert.ok(soloSave(sim,scope).start());
+  const old=JSON.parse(scope.text);
+  old.map=`valley:${layout.width}:${layout.height}:552`;
+  scope.text=JSON.stringify(old);
+  const resumed=createSim(gameLayout(layout)),save=soloSave(resumed,scope);
+  assert.equal(save.available,false);
+  old.trees=old.trees.filter(t=>t.index<552);
+  scope.text=JSON.stringify(old);
+  assert.ok(save.restore());
+  assert.equal(resumed.state.trees[551].hits,1);
+  assert.equal(resumed.state.trees[552].hits,0);
+  assert.ok(save.start());
+  assert.equal(JSON.parse(scope.text).map,`valley:${layout.width}:${layout.height}:651`);
+});
+
 test('第四版存档中移动过的四棵树保留砍伐进度，续存时使用新位置',()=>{
   const scope=browser(),sim=createSim(gameLayout(layout));
   const old=[[95,99.27,67.28],[98,105.6,62.8],[255,99.37,48.09],[519,148.65082423046238,75.26801629082004]];
