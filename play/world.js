@@ -33,6 +33,7 @@ import * as T from './vendor/three.module.min.js';
 import {deckHeight,showroom} from './fleet.js';
 import {vehicleModel,displayFleet,riderBoard} from './vehicle-models.js';
 import {skateTrails} from './skate-trails.js';
+import {createRemotePlayers} from './remote-players.js';
 
 const {cos,sin,PI,hypot}=Math;
 export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels){
@@ -115,6 +116,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const displays=Object.values(s.displayBeds);
   const showBoard=riderBoard(scene,vehicles,g,contact);
   const trails=skateTrails(scene,camera,reducedMotion);
+  const remotePlayers=createRemotePlayers(scene,layout,g,playerAsset,vehicles,log,contact);
   for (let i=0;i<units.length+2;i++){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
@@ -253,6 +255,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
       partner.rotation.y=PI/2-s.yaw;partner.userData.tick?.(s.mapOpen?0:dt,s,g);
     }
+    remotePlayers.update(s.remotePeers,s.mapOpen?0:dt);
     // Keep the chosen horizon even while the avatar turns or flips.
     const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';

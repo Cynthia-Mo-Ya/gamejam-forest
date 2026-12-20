@@ -279,3 +279,41 @@
 @keyframes rg-key-bounce{to{transform:translateY(-4px) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){.rg-repel-cue.is-urgent svg{animation:none}}
 @media(pointer:coarse){.rg-repel-cue{width:67px}.rg-heart-hit{width:45px}}
+
+/* LAN Multiplayer Lobby & In-Game Room Drawer */
+.rg-lan{margin-top:16px;width:min(360px,84vw);padding:12px 14px;border-radius:16px;background:#0f332de6;border:1px solid #f5d89066;box-shadow:0 8px 24px #091c18aa;text-align:left}
+.rg-lan[hidden]{display:none}
+.rg-lan-head{display:flex;align-items:center;gap:7px;margin-bottom:9px;font-size:13px}
+.rg-lan-head b{color:var(--rg-gold);letter-spacing:.06em}
+.rg-lan-head small{margin-left:auto;font-size:11px;color:#cde4d6cc}
+.rg-lan-dot{width:8px;height:8px;border-radius:50%;background:#6ce39a;box-shadow:0 0 8px #6ce39aaa}
+.rg-lan-form{display:grid;grid-template-columns:1fr 94px auto;gap:6px}
+.rg-lan-form input{min-width:0;padding:8px 10px;border-radius:10px;border:1px solid #f5d89055;background:#0a2420e6;color:#fff6dc;font:600 13px system-ui,sans-serif;outline:none}
+.rg-lan-form input:focus{border-color:var(--rg-gold)}
+.rg-lan-join{padding:8px 13px;border-radius:10px;border:1px solid #ffe8a5aa;background:#24745c;color:#fff8df;font:700 13px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.rg-lan-join:hover:not(:disabled){filter:brightness(1.12)}
+.rg-lan-join:disabled{opacity:.5;cursor:not-allowed}
+.rg-lan-rooms{margin-top:8px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.rg-lan-rooms small{width:100%;font-size:11px;color:#d6ead8bb}
+.rg-lan-chip{padding:4px 9px;border-radius:99px;border:1px solid #ffe39a66;background:#174a3fcc;color:#fff4d5;font-size:11px;cursor:pointer}
+.rg-lan-chip:hover{background:#236757}
+.rg-lan-share{margin-top:8px;font-size:11px;color:#ffdca0cc;word-break:break-all}
+.rg-lan-status{margin:6px 0 0;min-height:14px;font-size:11px;color:#ffb494}
+
+.rg-lan-badge{display:inline-flex;align-items:center;gap:6px;margin-right:8px;padding:7px 11px;border-radius:12px;border:1px solid #6ce39a88;background:#123c35e6;color:#e7fff0;font:700 12px system-ui,sans-serif;cursor:pointer;pointer-events:auto;white-space:nowrap}
+.rg-lan-badge[hidden]{display:none}
+.rg-lan-badge i{width:7px;height:7px;border-radius:50%;background:#6ce39a;box-shadow:0 0 6px #6ce39a}
+.rg-lan-badge:hover{border-color:var(--rg-gold)}
+
+.rg-lan-drawer{position:absolute;top:64px;right:20px;width:min(280px,84vw);padding:12px 14px;border-radius:14px;background:#10352ef2;border:1px solid #f5d89077;box-shadow:0 10px 28px #071915bb;pointer-events:auto;z-index:26}
+.rg-lan-drawer[hidden]{display:none}
+.rg-lan-drawer header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:13px;color:var(--rg-gold)}
+.rg-lan-d-close{background:none;border:0;color:#fff4d5;font-size:18px;cursor:pointer;line-height:1;padding:2px 6px}
+.rg-lan-roster{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.rg-lan-roster li{display:flex;align-items:center;gap:8px;font-size:13px;color:#fff6dc}
+.rg-lan-roster i{width:10px;height:10px;border-radius:50%;flex:none;border:1px solid #ffffff66}
+.rg-lan-d-share{font-size:11px;color:#d6ead8cc;word-break:break-all;margin-bottom:10px}
+.rg-lan-drawer footer{display:flex;gap:8px}
+.rg-lan-drawer footer button{flex:1;padding:7px 8px;border-radius:9px;border:1px solid #f5d89066;background:#1b5246;color:#fff6dc;font:700 12px system-ui,sans-serif;cursor:pointer}
+.rg-lan-drawer footer .rg-lan-leave{background:#663129;border-color:#ff947a66}
+@media(max-width:640px){.rg-lan-form{grid-template-columns:1fr 80px}.rg-lan-join{grid-column:1 / -1}}

@@ -44,6 +44,6 @@
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js)
 - [原木物理](play/log-physics.js) 使用 cannon-es。原木从倒伏、肩扛到手动装车沿用同一刚体。
 - [手持工具](play/tools.js) 使用 [工具模型](assets/tools/forestry.glb)。[四只护林熊](assets/bears/) 共用骨架与动作系统。
-- 根目录运行 `python -m http.server 8173 --bind 127.0.0.1`，访问 [本地试玩](http://127.0.0.1:8173/)。运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 与 `python -X utf8 design/check_layout.py`。
+- 根目录运行 `python -m http.server 8173 --bind 127.0.0.1`，访问 [本地试玩](http://127.0.0.1:8173/)；运行 `node server/lan-server.mjs` 启动局域网实时联机服务（同 Wi-Fi 设备打开终端打印的局域网 IP 即可同房联机）。运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 与 `python -X utf8 design/check_layout.py`。
 
 ![响木谷关卡平面图](design/map.png)

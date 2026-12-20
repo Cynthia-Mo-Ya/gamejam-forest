@@ -79,6 +79,8 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   let lastTool=state.axe;
   let toastTime=0,attackCooldown=0,tapCooldown=0,queuedTap=null;
   let snapTargets=[],heldBear=null;
+  let net=null;
+  const setNet=hooks=>{net=hooks};
 
   const say = (text, seconds = 2.2) => { state.toast = text; toastTime = seconds; };
   const learned=new Set();
@@ -188,6 +190,23 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(tree.cut)return;
     if(!petDamage)state.swingTree=tree.index;
     const next=nextHit(state,tree,petDamage),damage=next.hits-tree.hits;
+    const mark=hit?{x:hit.x,y:hit.y,z:hit.z,damage}:null;
+    if(net?.isClient){
+      state.contactId++;
+      if(mark){
+        const previous=tree.marks.findIndex(p=>Math.hypot(p.x-mark.x,p.y-mark.y,p.z-mark.z)<.055);
+        const prior=previous<0?0:tree.marks.splice(previous,1)[0].damage;
+        tree.marks.push({...mark,damage:damage+prior});
+        if(tree.marks.length>12)tree.marks.shift();
+      }
+      cue("chop",{tool:petDamage?0:state.axe,last:tree.hits+damage>=tree.wood.hp,kind:tree.kind});
+      state.quiet=0;
+      state.noise=next.level;
+      net.onTreeHit?.(tree.index,damage,mark);
+      const rem=Math.max(0,tree.wood.hp-(tree.hits+damage));
+      if(rem>0&&!petDamage)say(tree.wood.name+" · 耐久 "+rem+"/"+tree.wood.hp+(state.noise>=yellowLine?" · 停手能降噪":""));
+      return;
+    }
     state.contactId++;
     if(hit){
       const {x,y,z}=hit;
@@ -216,10 +235,12 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }
     }
     if(tree.hits<tree.wood.hp){
+      net?.onHostTreeState?.(tree,mark,null);
       if(!warning&&!petDamage)say(tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp+(state.noise>=yellowLine?" · 停手能降噪":""));
       return;
     }
-    physics.fell(tree);
+    const log=physics.fell(tree,{netId:net?.nextLogId?.()});
+    net?.onHostTreeState?.(tree,mark,log);
     if(!warning)say(tree.wood.name+"倒下了 · 靠近原木按右键抬起");
   };
   function strikeTree(tree,hit){
@@ -397,7 +418,9 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   }
   const dropWood=()=>{
     if(!state.carrying||state.driving)return;
+    const dropped=state.carrying;
     physics.release();cue("drop");state.toast="";
+    net?.onLogDrop?.(dropped);
   };
   function startSnap(){
     if(state.snapCooldown>0){
@@ -418,7 +441,22 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     const total=snapTargets.length;
     cue("snap",total);
     if(!total)return;
-    for(const tree of snapTargets)physics.fell(tree);
+    if(net?.isClient){
+      const indices=snapTargets.map(t=>t.index);
+      snapTargets=[];
+      state.quiet=0;state.noise=1;
+      net.onSnapTrees?.(indices);
+      say("响指震倒 "+total+" 棵树");
+      return;
+    }
+    const felledLogs=[];
+    for(const tree of snapTargets){
+      const log=physics.fell(tree,{netId:net?.nextLogId?.()});
+      if(log){
+        felledLogs.push(log);
+        net?.onHostTreeState?.(tree,null,log);
+      }
+    }
     state.quiet=0;state.noise=1;
     state.lastAlertTree=snapTargets[0].index;
     snapTargets=[];
@@ -451,6 +489,14 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   function bump(targets,mode){
     if(!targets.length)return;
     if(mode<=2)targets.length=1;
+    if(net?.isClient){
+      for(const bear of targets){
+        const idx=bears.indexOf(bear);
+        if(idx>=0)net.onBearRepel?.(idx,mode);
+      }
+      say(["","把熊弹开了，快撤！","短暂夹住了熊","回旋顶开","臭气熏晕"][mode]);
+      return;
+    }
     let pushed=false;
     for(const bear of targets){
       const hit=mode===1?pursuit.launch(bear,.95):
@@ -487,6 +533,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     state.lastOrder={count:logs.length,paid,value,record,achieved};
     state.carrying = null;
     state.braced=false;state.crossed="";state.ramLost=false;
+    net?.onSell?.(logs,paid,value);
     let note=record?" · 单趟新纪录！":"";
     if(needsScissors())note=suggestScissors()?" · 去工具铺买剪刀":" · 剪刀还差 "+(scissors.price-state.coins)+" 金";
     if(achieved)note=" · 300 金大单达成！";
@@ -514,10 +561,15 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     if(state.trick?.handsFree){say("落地后再抬木头",.8);return}
     const log=reachableLog();
+    if(log&&log.carrierId&&net&&log.carrierId!==net.playerId){
+      say("队友正扛着这根木头",1);return;
+    }
     if(log&&physics.pick(log)){
       // Let the player see their route after looking down to pick up a log.
       if(state.thirdPerson&&state.skateboard&&!state.onBed&&state.pitch<0)state.pitch=0;
-      cue("pickup");state.toast="";return;
+      cue("pickup");state.toast="";
+      net?.onLogPick?.(log);
+      return;
     }
     if(state.roulette.near&&state.roulette.logs.length){
       say(state.roulette.round?.rolling?"等弹珠停稳再取木":"走近地毯上的原木再取回");
@@ -531,7 +583,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(shop==="Z"){say(table.hint());return}
     const offer=lookAtStock(state,shop,state.offers);
     if(offer&&state.repelTime>0)return;
-    if(offer)transact(state,offer,say,cue,canDrive);
+    if(offer){
+      const beforeCoins=state.coins;
+      transact(state,offer,say,cue,canDrive);
+      if(state.coins<beforeCoins)net?.onSpend?.(beforeCoins-state.coins,offer.name);
+    }
     else say(shop?"走近商品看价格":"在收木场圆台交货，购物请走进店内");
   }
   function nearBoard(){
@@ -1019,8 +1075,12 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }
       state.springTarget=null;
     }
-    pursuit.tick(dt);
-    pursuit.status();
+    if(net?.isClient){
+      net.tickClientBears?.(dt);
+    }else{
+      pursuit.tick(dt);
+      pursuit.status();
+    }
     if(!state.skating){state.skateSpeed=state.carve=0;state.trick=null}
     else{
       const p=state.skateboard;
@@ -1062,6 +1122,46 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     locate(dt,controls.locate||showTools);
     return state;
   };
+  function applyRemoteTreeHit(index,damage,mark,from){
+    const tree=trees[index];
+    if(!tree||tree.cut)return null;
+    if(mark){
+      const previous=tree.marks.findIndex(p=>Math.hypot(p.x-mark.x,p.y-mark.y,p.z-mark.z)<.055);
+      const prior=previous<0?0:tree.marks.splice(previous,1)[0].damage;
+      tree.marks.push({...mark,damage:damage+prior});
+      if(tree.marks.length>12)tree.marks.shift();
+    }
+    tree.hits=Math.min(tree.wood.hp,tree.hits+Math.max(1,damage||1));
+    if(pursuit.nearby(tree)&&!state.chase){
+      pursuit.alarm(false,tree,{nearby:true});
+    }
+    let log=null;
+    if(tree.hits>=tree.wood.hp){
+      log=physics.fell(tree,{netId:net?.nextLogId?.(),from});
+    }
+    return {tree,log};
+  }
+  function applyRemoteSnap(indices,from){
+    const felled=[];
+    for(const index of indices){
+      const tree=trees[index];
+      if(!tree||tree.cut)continue;
+      const log=physics.fell(tree,{netId:net?.nextLogId?.(),from});
+      if(log)felled.push({tree,log});
+    }
+    if(felled.length&&from){
+      pursuit.alarm(false,from,{snap:true,total:felled.length});
+    }
+    return felled;
+  }
+  function applyRemoteBearRepel(bearIndex,mode){
+    const bear=bears[bearIndex];
+    if(!bear||!bear.visible)return false;
+    return mode===1?pursuit.launch(bear,.95):
+      pursuit.repel(bear,[0,5,.25,3.2,2][mode],[0,.85,1.85,1.4,1.5][mode]);
+  }
   updateTarget();
-  return { layout,state, step, physics, resetTimber(){petWork.reset();physics.reset();Object.assign(state.roulette,newTable());state.trick=null;state.skateSpeed=state.carve=0;cancelStroke();state.lockedTree=-1;state.aimPoint=null}, canWalk, ground: (x, y) => surface(x, y).height, surface };
+  return { layout,state, step, physics, setNet, say, homeReset,
+    applyRemoteTreeHit, applyRemoteSnap, applyRemoteBearRepel,
+    resetTimber(){petWork.reset();physics.reset();Object.assign(state.roulette,newTable());state.trick=null;state.skateSpeed=state.carve=0;cancelStroke();state.lockedTree=-1;state.aimPoint=null}, canWalk, ground: (x, y) => surface(x, y).height, surface };
 }

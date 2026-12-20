@@ -227,8 +227,8 @@ export function logPhysics(layout,s,obstacles,cue){
   function terrain(p){
     for(const x of [p.x-2,p.x+2])for(const z of [p.z-2,p.z+2])tile(16*Math.floor(x/16),16*Math.floor(z/16));
   }
-  function fell(tree){
-    if(tree.cut)return;
+  function fell(tree,opts={}){
+    if(tree.cut)return null;
     if(!world)init();
     tree.regrowIn=regrowthDelay(tree.kind);
     tree.cut=true;tree.hits=tree.wood.hp;
@@ -238,7 +238,9 @@ export function logPhysics(layout,s,obstacles,cue){
     }
     const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32);
     const log={kind:tree.kind,basePrice:tree.wood.value,radius,falling:true};
-    const yaw=Math.atan2(tree.y-s.y,tree.x-s.x),axis=new Vec3(sin(yaw),0,-cos(yaw));
+    if(opts.netId)log.netId=opts.netId;
+    const from=opts.from||s;
+    const yaw=Math.atan2(tree.y-from.y,tree.x-from.x),axis=new Vec3(sin(yaw),0,-cos(yaw));
     const body=new Body({mass:woodMass(radius),linearDamping:.14,angularDamping:.55,
       sleepSpeedLimit:.14,sleepTimeLimit:.6});
     body.wood=log;
@@ -262,7 +264,96 @@ export function logPhysics(layout,s,obstacles,cue){
     bodies.set(log,{body,tree,fall});
     s.drops.push(log);
     sync(log,body);
+    return log;
   }
+  function markTreeCut(tree){
+    if(tree.cut)return;
+    if(!world)init();
+    tree.regrowIn=regrowthDelay(tree.kind);
+    tree.cut=true;tree.hits=tree.wood.hp;tree.fall=null;
+    for(const item of obstacles(tree.x,tree.y))if(item.tree===tree){
+      for(const body of solids.get(item)||[])world.removeBody(body);
+      solids.delete(item);
+    }
+    const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32);
+    const height=stumpHeight(tree),soil=ground(tree.x,tree.y);
+    const stump=new Body({shape:new Cylinder(radius*1.13,radius*1.35,height,14),
+      position:new Vec3(tree.x,soil+height/2,tree.y)});
+    world.addBody(stump);
+    stumps.set(tree,stump);
+  }
+  function regrowTree(tree){
+    const stump=stumps.get(tree);
+    if(stump&&world){
+      world.removeBody(stump);
+      stumps.delete(tree);
+    }
+    Object.assign(tree,{cut:false,hits:0,marks:[],fall:null,regrowIn:0});
+    if(world){
+      const item=obstacles(tree.x,tree.y).find(o=>o.tree===tree);
+      if(item)addSolid(item);
+    }
+  }
+  function spawnRemoteLog(spec){
+    if(!world)init();
+    const radius=spec.radius||.21;
+    const log={
+      netId:spec.netId,kind:spec.kind||'pine',
+      basePrice:spec.basePrice??16,multiplier:spec.multiplier??1,
+      radius,falling:!!spec.falling,carrierId:spec.carrierId||null
+    };
+    const body=new Body({mass:woodMass(radius),linearDamping:.14,angularDamping:.55,
+      sleepSpeedLimit:.14,sleepTimeLimit:.6});
+    body.wood=log;
+    body.addShape(new Cylinder(radius,radius,2*half,14),new Vec3(),sideways);
+    body.position.set(spec.x,spec.height,spec.y);
+    if(Array.isArray(spec.rotation)&&spec.rotation.length===4){
+      body.quaternion.set(spec.rotation[0],spec.rotation[1],spec.rotation[2],spec.rotation[3]);
+    }
+    if(spec.kinematic)body.type=Body.KINEMATIC;
+    terrain(body.position);
+    world.addBody(body);
+    bodies.set(log,{body,tree:null,fall:null});
+    s.drops.push(log);
+    sync(log,body);
+    return log;
+  }
+  function setLogPose(log,pose,kinematic=true){
+    const entry=bodies.get(log);
+    if(!entry)return;
+    const {body}=entry;
+    if(kinematic&&body.type!==Body.KINEMATIC){
+      body.type=Body.KINEMATIC;
+      body.velocity.setZero();body.angularVelocity.setZero();
+    }else if(!kinematic&&body.type!==Body.DYNAMIC){
+      body.type=Body.DYNAMIC;
+      body.wakeUp();
+    }
+    if(pose.x!=null&&pose.height!=null&&pose.y!=null){
+      body.position.set(pose.x,pose.height,pose.y);
+    }
+    if(Array.isArray(pose.rotation)&&pose.rotation.length===4){
+      body.quaternion.set(pose.rotation[0],pose.rotation[1],pose.rotation[2],pose.rotation[3]);
+    }
+    body.aabbNeedsUpdate=true;
+    log.falling=!!pose.falling;
+    if(pose.multiplier!=null)log.multiplier=pose.multiplier;
+    if(pose.carrierId!==undefined)log.carrierId=pose.carrierId;
+    sync(log,body);
+  }
+  function removeLog(log){
+    const entry=bodies.get(log);
+    if(entry&&world){
+      if(entry.fall&&entry.tree?.fall===entry.fall)entry.tree.fall=null;
+      cargo.detach(log);
+      world.removeBody(entry.body);
+      bodies.delete(log);
+    }
+    const di=s.drops.indexOf(log);if(di!==-1)s.drops.splice(di,1);
+    const ci=s.cargo.indexOf(log);if(ci!==-1)s.cargo.splice(ci,1);
+    if(s.carrying===log){s.carrying=null;grip=null;}
+  }
+  function getLogBody(log){return bodies.get(log)?.body||null}
   function growTrees(dt){
     if(!stumps.size||dt<=0)return;
     for(const [tree,stump] of stumps){
@@ -279,6 +370,7 @@ export function logPhysics(layout,s,obstacles,cue){
       // Terrain tiles are cached, so the regenerated trunk needs its
       // collider immediately, even if the last log has already been sold.
       if(item)addSolid(item);
+      s.onTreeRegrow?.(tree);
     }
   }
   const projectedRotation=new Quaternion();
@@ -303,6 +395,11 @@ export function logPhysics(layout,s,obstacles,cue){
     const entry=bodies.get(log);
     if(!entry||log.falling||s.carrying||!(s.cargo.includes(log)||s.drops.includes(log)))return false;
     const {body}=entry;
+    if(body.type!==Body.DYNAMIC){
+      body.type=Body.DYNAMIC;
+      body.mass=woodMass(log.radius);
+      body.updateMassProperties();
+    }
     cargo.detach(log);entry.rugTime=0;
     // Ignore only the holder while pulling a log around their torso.
     // Other wood, terrain, obstacles and truck contacts stay dynamic.
@@ -637,5 +734,6 @@ export function logPhysics(layout,s,obstacles,cue){
   }
   const strikeCargo=(bear,kind)=>cargo.strike(world,truck,bear,kind);
   return {fell,tick,pick,release,settledStakes,lockStake,resolveStake,moveGrip,reset,arriveHome,
+    markTreeCut,regrowTree,spawnRemoteLog,setLogPose,removeLog,getLogBody,
     cargoLoad:cargo.cargoLoad,saleCargo:cargo.saleCargo,strikeCargo};
 }

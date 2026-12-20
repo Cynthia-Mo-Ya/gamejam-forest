@@ -7,6 +7,8 @@ import {createAudio} from './audio.js';
 import {loadFaceArt} from './face-art.js';
 import {faceAssets} from './face-assets.mjs';
 import {prepareFaceRoom} from './face-room.js';
+import {createLanNet} from './net.js';
+import {createLanUi} from './lan-ui.js';
 const canvas=document.querySelector('#view');
 async function start(){
   const paper=new Image();
@@ -17,6 +19,13 @@ async function start(){
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(layout,(...args)=>audio.cue(...args)),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable);
+  const enterBtn=document.querySelector('.rg-enter');
+  let lanUi;
+  const net=createLanNet(sim,info=>{
+    s.remotePeers=info.connected?net.peers:null;
+    lanUi?.update(info);
+  });
+  lanUi=createLanUi(net,{onEnter:()=>enterBtn.click()});
   const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
@@ -27,6 +36,7 @@ async function start(){
     const dt=Math.min(.06,(now-last)/1000);last=now;
     const c=hud.read();
     if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
+    if(net.connected)net.tick(dt);
     if(!c.paused&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
       const wasReading=s.mapOpen;
@@ -77,6 +87,7 @@ async function start(){
       requestAnimationFrame(animate);
     });
   });
+  lanUi.ready();
   if(layout.fullProgress){
     document.querySelector('.rg-enter').textContent='开始捏脸 · 100% 进度测试';
     document.querySelector('.rg-loadcopy').textContent='全装备已解锁 · 在商店免费切换 · 不影响普通开局';
