@@ -359,6 +359,18 @@ test('响指按键在冷却期间不重复发声，也不会触发普通拳',()=
   assert.equal(events.filter(e=>e==='snap').length,1);
 });
 
+test('上岸甩水声左右交替并渐弱，动作打断不会补播',()=>{
+  const {s,frame,ones}=probe();
+  for(let i=0;i<=75;i++){s.shakeTime=1.25-i/60;frame(0)}
+  const drops=()=>ones.filter(([name])=>/^wet/.test(name));
+  assert.deepEqual(drops().map(a=>Math.sign(a[3])),[-1,1,-1,1,-1,1]);
+  assert.ok(drops()[0][1]>drops().at(-1)[1]);
+  s.shakeTime=1.25;frame(0);
+  s.shakeTime=1.0;frame(0);
+  s.shakeTime=0;frame(0);
+  assert.equal(drops().length,7);
+});
+
 test('四款商店载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
   for(const [ride,key] of [[3,'electric'],[4,'chain'],[5,'engine'],[6,'diesel']]){
     const {s,loops,frame}=probe({loanTruck:true});

@@ -1,7 +1,7 @@
 // World-space coordinates match valley.js and the collision bed. Keep the
 // shore mask, level of the ford and the last three player wakes shared.
 import {vec2,vec3,vec4,texture,uv,attribute,vertexColor,positionGeometry,
-  positionWorld,cameraPosition,normalViewGeometry,normalFlat,uniform,
+  positionWorld,cameraPosition,normalViewGeometry,normalWorldGeometry,normalFlat,uniform,
   max,step,abs,mix,sin,smoothstep,dot,output,reflect,exp,float} from '../vendor/three.tsl.min.js';
 import {live,node} from './materials.js';
 
@@ -59,7 +59,7 @@ export function cobbles(base,grain){
 export function current(base,water,wakes,feet){
   const mat=node(base);
   const t=live(water.riverTime),rect=uniform(water.shoreRect.value),shallow=uniform(water.shallow.value);
-  const p=uv(),point=positionGeometry.xz.add(vec2(96,64));
+  const point=positionWorld.xz.add(vec2(96,64)),p=vec2(uv().x,point.y);
   const eye=cameraPosition.sub(positionWorld).normalize();
   const ford=smoothBand(0,4,abs(p.y.sub(shallow.x)).sub(shallow.y));
   const depth=max(0,ford.mul(-.74).add(1.56).mul(smoothBand(5.4,8,abs(p.x))).sub(.7));
@@ -81,13 +81,13 @@ export function current(base,water,wakes,feet){
     slope=slope.add(delta.div(max(.1,d)).mul(pulse,.32,sin(band.mul(23))));
     foam=foam.add(pulse.mul(b.g.mul(.66).add(.27)));
   }
-  const fresnel=eye.y.clamp(0,1).oneMinus().pow(3);
+  const fresnel=dot(eye,normalWorldGeometry).clamp(0,1).oneMinus().pow(3);
   const deep=smoothstep(.015,.88,depth.add(a.r.sub(.5).mul(.23),b.g.sub(.5).mul(.14)));
   const travel=deep.mul(.71).add(.13,a.r.sub(.5).mul(.13)).sub(swash.mul(.22)).clamp(0,1);
   const light=dot(vec2(a.r,b.r).sub(.5),vec2(.27,.22)).add(.96,wave.mul(.029));
   mat.colorNode=mix(vec3(.086,.515,.606),vec3(.006,.239,.39),travel).mul(light);
   const alpha=deep.mul(.375).add(.305,fresnel.mul(.24)).sub(swash.mul(.115)).clamp(.17,.95);
-  const refl=reflect(eye.negate(),vec3(slope.x,1,slope.y).normalize());
+  const refl=reflect(eye.negate(),normalWorldGeometry.add(vec3(slope.x,0,slope.y)).normalize());
   const cap=abs(slope.y.add(slope.x.mul(.37))).add(wave.mul(.021));
   const glitter=smoothstep(.096,.165,cap).mul(fresnel.mul(.59).add(.24))
     .add(smoothstep(.60,.71,b.g).mul(.18,smoothstep(.45,.59,a.g)));

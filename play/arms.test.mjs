@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {Box3,Object3D,PerspectiveCamera,Vector3} from './vendor/three.module.min.js';
+import {Box3,Object3D,PerspectiveCamera,Scene,Vector3} from './vendor/three.module.min.js';
+import {river} from './weather.js';
 import {logger} from './logger.js';
 import {wakeTiming} from './defeat.js';
 import {armLength,carryTarget,gripOffset} from './carry.js';
@@ -29,6 +30,50 @@ async function fixture(){
   };
   return {frame,body,pose,root};
 }
+
+test('甩水时豆豆俯身翘臀、左右摆动，双脚不滑，飞出的水珠不跟随转身',async()=>{
+  const {root,pose,body}=await fixture();
+  const scene=new Scene();
+  scene.add(root);
+  river(scene,{river_axis:[[131,0],[131,90]]},{},{});
+  const point=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3()));
+  const seat=()=>point('LeftGlute').lerp(point('RightGlute'),.5);
+  pose({thirdPerson:true},.2);
+  const head=point('Head'),rest=seat(),feet=['LeftFoot','RightFoot'].map(point);
+  const sample=t=>{
+    pose({shakeTime:1.25-t},0);
+    assert.ok(rest.z-seat().z<=.04,'甩水时臀部中心后移不超过四厘米');
+  };
+  sample(.23);
+  const left=seat(),spray=root.getObjectByName('WaterShake');
+  assert.ok(point('Head').z>head.z+.1&&left.y>rest.y+.04&&left.z<rest.z);
+  assert.ok(spray.visible&&spray.count>0);
+  assert.equal(spray.material,scene.getObjectByName('River_Current').material);
+  assert.ok(spray.material.transparent&&!spray.material.depthWrite);
+  const released=spray.instanceMatrix.array.slice(0,16);
+  root.rotation.y+=1.2;
+  sample(.23);
+  assert.deepEqual(spray.instanceMatrix.array.slice(0,16),released);
+  sample(.37);
+  assert.ok(left.x>.12&&seat().x<-.12);
+  for(const [i,name] of ['LeftFoot','RightFoot'].entries())assert.ok(point(name).distanceTo(feet[i])<1e-5);
+  for(let frame=23;frame<75;frame++)sample(frame/60);
+  sample(1.25);
+  assert.ok(!spray.visible&&!spray.count&&seat().distanceTo(rest)<1e-5&&point('Head').distanceTo(head)<1e-5);
+});
+
+test('穿裤子扛木上岸仍能甩水，托木手保持接触',async()=>{
+  const {root,pose,body}=await fixture();
+  const point=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3()));
+  for(const jeans of [2,3,4]){
+    pose({thirdPerson:true,jeans,carrying:{radius:.21},shakeTime:0},.1);
+    const hand=point('RightGrip'),hip=point('Hips');
+    pose({shakeTime:.9},0);
+    assert.ok(root.getObjectByName('Denim_Level_'+jeans).visible);
+    assert.ok(hip.distanceTo(point('Hips'))>.06);
+    assert.ok(hand.distanceTo(point('RightGrip'))<.005);
+  }
+});
 
 test('熊击退时豆豆朝受力方向倾倒、双臂回摆和踉跄落地，骨骼姿势不累积',async()=>{
   const {body,pose,root}=await fixture();
