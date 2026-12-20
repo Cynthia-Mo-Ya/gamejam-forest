@@ -8,12 +8,8 @@
   "scripts": {
     "prestart": "node --test play/hud.test.mjs",
     "start": "node server/lan-server.mjs",
-    "https": "npm start -- --https --dev-tools",
     "predev": "node --test play/hud.test.mjs",
-    "dev": "node tools/dev.mjs --https",
-    "dev:https": "npm run dev --",
-    "predev:http": "node --test play/hud.test.mjs",
-    "dev:http": "node tools/dev.mjs",
+    "dev": "node tools/dev.mjs",
     "predev:raw": "node --test play/hud.test.mjs",
     "dev:raw": "node server/lan-server.mjs --raw",
     "build": "python3 tools/package.py",

@@ -60,17 +60,8 @@ export function bindCover({resume,begin,lanUi,save,sound}){
   const gear=load.querySelector('.rg-options');
   const hits=[],lines=[],planks=[];
   let page='home',choices=pages.home,progress=0,selected=-1,moving=false,focus=-1;
-  let reveal=0,portrait=false;
+  let reveal=0;
   const cues=[.34,.445],duration=.60;
-  function paint(){
-    if(page==='home')return;
-    choices.forEach(([id],i)=>speechInk(lines[i],id,i,portrait));
-  }
-  function layout(vertical){
-    if(portrait===vertical)return;
-    portrait=vertical;
-    paint();
-  }
   function show(next,keyboard=false){
     const closer=next!=='home';
     reveal=closer&&page!=='home'?Math.min(.21,progress*duration):0;
@@ -80,7 +71,7 @@ export function bindCover({resume,begin,lanUi,save,sound}){
     if(next!==page)sound.play(closer?'board':'back',selected);
     page=next;
     choices=page==='solo'&&!save?.available?[pages.solo[1]]:pages[page];
-    paint();
+    if(closer)choices.forEach(([id],i)=>speechInk(lines[i],id,i));
     load.classList.toggle('is-closer',closer);
     sign.setAttribute('aria-label',next==='home'?'游戏主菜单':next==='solo'?'孤腚伐木':'群腚伐木');
     back.hidden=!closer;
@@ -191,5 +182,5 @@ export function bindCover({resume,begin,lanUi,save,sound}){
     back.onclick=null;
     sound.dispose();
   }
-  return {buttons,planks,advance,hits,layout,dispose,get selected(){return selected},get moving(){return moving}};
+  return {buttons,planks,advance,hits,dispose,get selected(){return selected},get moving(){return moving}};
 }

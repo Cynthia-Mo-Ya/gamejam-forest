@@ -10,6 +10,7 @@ import {logPrice,onRug} from '../play/casino.js';
 import {glove} from '../play/snap.js';
 import {stepTreeBridge} from '../play/commute.js';
 
+const published=gameLayout({...layout,tutorial:false});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const position=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<1000&&Math.abs(p.y)<1000;
 const pose=p=>position(p)&&Number.isFinite(p.height)&&Math.abs(p.height)<200&&
@@ -33,10 +34,9 @@ function collectCargo(out,logs,driver){
 
 // One fixed-step simulation per room. Never run a player's input, shop,
 // tutorial or pause loop here. Only the public world advances on this clock.
-export function createRoomWorld(players,broadcast){
-  const sim=createSim(gameLayout({...layout,tutorial:false}));
+export function createRoomWorld(players,broadcast,sim=createSim(published)){
   const {state:s,physics,pursuit}=sim;
-  const logs=new Map(),sent=new Map();
+  const logs=new Map(s.drops.map(log=>[log.netId,log])),sent=new Map();
   let serial=0,frame=0,target=null;
   const peers=new Map(),drivers=[];
   // Use the same peer targets and projectile contacts as the LAN simulation.
@@ -287,13 +287,12 @@ export function createRoomWorld(players,broadcast){
       // A missing local body is a recovery request, never a sale.
       case 'log_wager_lost': {
         const log=logs.get(msg.logId);
-        if(log?.ownerId===client.id&&onRug(layout.nodes?.Z,log.x,log.y)){
+        if(log?.ownerId===client.id&&onRug(sim.layout.nodes?.Z,log.x,log.y)){
           logs.delete(log.netId);sent.delete(log.netId);physics.removeLog(log);
           broadcast({type:'log_wager_lost',logIds:[log.netId],by:client.id});
         }
         break;
       }
-      case 'log_lost': // Legacy clients cannot distinguish loss from a lost bet.
       case 'log_recover': {
         const log=logs.get(msg.logId);
         if(log?.ownerId===client.id)release(log,log);
@@ -308,5 +307,5 @@ export function createRoomWorld(players,broadcast){
     }
     return true;
   }
-  return {advance,snapshot,handle,leave,sell,setHealth,dispose:()=>physics.reset()};
+  return {advance,publish,snapshot,handle,leave,sell,setHealth,dispose:()=>physics.reset()};
 }

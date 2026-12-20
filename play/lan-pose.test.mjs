@@ -21,7 +21,7 @@ async function room(t) {
     for (const close of clients) close();
     await server.close();
   });
-  const options = {wsUrl:`ws://127.0.0.1:${server.port}/ws`, room:'林场', serverWorld:true};
+  const options = {wsUrl:`ws://127.0.0.1:${server.port}/ws`, room:'林场'};
   function join() {
     return {...options, mode:clients.length ? 'join' : 'create', name:'玩家' + clients.length};
   }
@@ -37,7 +37,7 @@ async function room(t) {
     const messages = [];
     const send = msg => socket.send(JSON.stringify(msg));
     const {mode, name} = join();
-    socket.onopen = () => send({type:'join', room:options.room, mode, name, serverWorld:true, poseDelta});
+    socket.onopen = () => send({type:'join', room:options.room, mode, name, poseDelta});
     socket.onmessage = e => messages.push(JSON.parse(e.data));
     clients.push(() => socket.close());
     await until(() => messages[0]?.type === 'welcome');
@@ -150,7 +150,7 @@ test('旧服务只支持原木增量时，玩家始终发送完整姿态', async
       const msg = JSON.parse(text);
       messages.push(msg);
       if (msg.type === 'join') this.dispatchEvent(new MessageEvent('message', {
-        data:JSON.stringify({type:'welcome', playerId:'p1', isHost:true, deltaSync:true}),
+        data:JSON.stringify({type:'welcome', playerId:'p1', isHost:true, serverWorld:true}),
       }));
     }
     close() {}

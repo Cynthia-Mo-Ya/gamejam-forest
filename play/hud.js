@@ -14,88 +14,8 @@ import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
 import {moveLevel,moves} from './jeans.js';
 import {glove} from './snap.js';
-import {throwDelay} from './log-throw.js';
+import {bindMoveStick,bindWoodControl,showAction,touchTransport} from './touch-controls.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
-
-// Ignore thumb jitter at rest. Clamp the distance, not each axis separately,
-// so a long diagonal drag keeps its heading outside the stick.
-export function stickVector(dx,dy,radius){
-  const length=Math.hypot(dx,dy),dead=radius*.16;
-  if(length<=dead)return {x:0,y:0};
-  const scale=Math.min(1,(length-dead)/(radius-dead))/length;
-  return {x:dx*scale,y:dy*scale};
-}
-
-function touchTransport(text){
-  return text.replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
-    .replace("对准后座按空格跳上去","对准后座点「跳跃」")
-    .replace("A 或 D 侧转","左右推摇杆转向")
-    .replace(/长按右键抛木/g,"长按「放下」抛木")
-    .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
-}
-
-// Avoid rebuilding the touch labels on every frame while a finger is down.
-function showAction(button,visible,label,disabled=false){
-  if(button.hidden===!!visible)button.hidden=!visible;
-  if(button.disabled!==disabled)button.disabled=disabled;
-  if(visible&&label&&button.firstElementChild.textContent!==label)button.firstElementChild.textContent=label;
-}
-
-// A pickup consumes the entire press. Only a new press with a log already
-// on the shoulder can start aiming, even if the two events span many frames.
-export function bindWoodControl(canvas,button,playing,pulse,aim){
-  const win=canvas.ownerDocument.defaultView;
-  let log=null,press=null,blocked=false;
-  const elapsed=()=>(win.performance.now()-press.start)/1000;
-  function begin(id){
-    if(press||blocked||!playing())return;
-    if(!log){pulse("wood");return}
-    press={id,start:win.performance.now()};
-  }
-  function end(id){
-    if(!press||press.id!==id)return;
-    if(playing()){
-      pulse("woodLog",log);
-      pulse("woodRelease",elapsed());
-    }
-    press=null;
-  }
-  canvas.addEventListener("mousedown",event=>{
-    if(event.button===2){event.preventDefault();begin("mouse")}
-  });
-  win.addEventListener("mouseup",event=>{if(event.button===2)end("mouse")});
-  button.addEventListener("contextmenu",event=>event.preventDefault());
-  button.addEventListener("pointerdown",event=>{
-    event.preventDefault();
-    begin(event.pointerId);
-    if(press?.id===event.pointerId){
-      button.setPointerCapture?.(event.pointerId);
-      if(event.pointerType==='touch')press.point=event;
-    }
-  });
-  button.addEventListener("pointermove",event=>{
-    if(press?.id!==event.pointerId||!press.point)return;
-    const prior=press.point;
-    press.point=event;
-    if(elapsed()>=throwDelay)aim?.(event.clientX-prior.clientX,event.clientY-prior.clientY);
-  });
-  win.addEventListener("pointerup",event=>end(event.pointerId));
-  win.addEventListener("pointercancel",event=>{
-    if(press?.id===event.pointerId||event.pointerType==="mouse"&&press?.id==="mouse")press=null;
-  });
-  button.addEventListener("lostpointercapture",event=>{if(press?.id===event.pointerId)press=null});
-  return {
-    cancel(){press=null},
-    update(state){
-      blocked=!!(state.reaction||state.bearRecoil||state.rescue||state.rideHome||state.seatPending);
-      if(blocked||log!==state.carrying)press=null;
-      log=state.carrying;
-    },
-    read(copy){
-      if(press&&copy.woodRelease==null){copy.woodLog=log;copy.woodHold=elapsed()}
-    }
-  };
-}
 
 // Animate only the readout. A strike still alerts bears on its contact frame.
 export function noiseReadout(){
@@ -184,7 +104,7 @@ export function createHud(canvas, audio, faceArt) {
     hint: center.querySelector(".rg-hint"),
     stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"),
   };
-  const result = { touch, look:0, forward: 0, right: 0, turn: 0, pitch: 0, zoom: 0, run:false };
+  const result = { touch, look:0, forward: 0, right: 0, turn: 0, pitch: 0, zoom: 0, run:0 };
   const held = new Set();
   const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight']);
   // Only show the three shortcuts while wood is on the table. The player
@@ -253,8 +173,8 @@ export function createHud(canvas, audio, faceArt) {
   const photo=setupPhoto(root,canvas,()=>live&&!defeated&&!reading&&!welcome.open&&!rescuing&&ride.hidden,
     ()=>{if(manual.open)resume();loseFocus()},
     ()=>{stopInput();captureMouse()});
-  let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
-  let stick = { x: 0, y: 0 },pinch=null;
+  let live = false, toastUntil = 0, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
+  let pinch=null;
 
   mapToggle.onclick=()=>pulse("map");
   let enabled = true;
@@ -308,18 +228,10 @@ export function createHud(canvas, audio, faceArt) {
   window.addEventListener("pointerup",releaseTool);
   window.addEventListener("pointercancel",releaseTool);
   window.addEventListener("lostpointercapture",releaseTool);
-  const resetStick = () => { stick = { x: 0, y: 0 }; refs.stickCap.style.transform = "translate(-50%, -50%)"; };
-  const setStick = event => {
-    const box = refs.stick.getBoundingClientRect();
-    const radius=box.width*.28;
-    stick=stickVector(event.clientX-box.left-box.width/2,box.top+box.height/2-event.clientY,radius);
-    refs.stickCap.style.transform = `translate(calc(-50% + ${stick.x*radius}px), calc(-50% - ${stick.y*radius}px))`;
-  };
-
   function stopInput(keepMovement=false){
     mouseHeld=false;
     wood.cancel();
-    if(!keepMovement){held.clear();stickId=null;resetStick()}
+    if(!keepMovement){held.clear();stick.cancel()}
     lookId=toolPointer=mouseStart=lookAt=pinch=null;
     result.look=result.pitch=result.turn=result.zoom=0;
     result.aim=result.bet=null;
@@ -492,14 +404,7 @@ export function createHud(canvas, audio, faceArt) {
     area.addEventListener("pointercancel",endLook);
     area.addEventListener("lostpointercapture",endLook);
   }
-  refs.stick.addEventListener("pointerdown", event => {
-    if(stickId!==null||!playing()&&!walkingMap)return;
-    stickId=event.pointerId;refs.stick.setPointerCapture(stickId);setStick(event);
-  });
-  refs.stick.addEventListener("pointermove", event => { if (event.pointerId === stickId) setStick(event); });
-  for(const type of ['pointerup','pointercancel','lostpointercapture']){
-    refs.stick.addEventListener(type,event=>{if(event.pointerId===stickId){stickId=null;resetStick()}});
-  }
+  const stick=bindMoveStick(refs.stick,refs.stickCap,()=>playing()||walkingMap);
   controls.querySelectorAll("button:not([data-action=wood])").forEach(button => button.addEventListener("pointerdown", event => { event.preventDefault();
     if(reading)return;
     if(button===actions.strike){
@@ -554,7 +459,7 @@ export function createHud(canvas, audio, faceArt) {
       const right = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0) + stick.x;
       result.forward = clamp(forward, -1, 1); result.right = clamp(right, -1, 1);
       result.turn += ((held.has("ArrowRight") ? 1 : 0) - (held.has("ArrowLeft") ? 1 : 0)) * .045;
-      result.run=held.has("ShiftLeft")||held.has("ShiftRight")||Math.hypot(stick.x,stick.y)>.85;
+      result.run=held.has("ShiftLeft")||held.has("ShiftRight") ? 1 : stick.run;
       if(!reading&&mouseStart&&!mouseMoved&&toolPointer==null&&(!mouseStart.touch||holdSaw)&&
           performance.now()-mouseStart.time>=105){
         toolPointer=lookId;pulse('strike');
@@ -692,6 +597,7 @@ export function createHud(canvas, audio, faceArt) {
       if(attacks[0].disabled!==cooling)for(const button of attacks)button.disabled=cooling;
       refs.stick.classList.toggle("running",state.running);
       root.classList.toggle("driving",seated);
+      if(state.passenger)stick.cancel();
       refs.stick.hidden=!!state.passenger;
       root.classList.toggle("is-skating",state.skating);
       showAction(actions.snap,snapping&&!seated&&!state.carrying&&!state.shop,

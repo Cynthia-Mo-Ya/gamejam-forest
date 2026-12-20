@@ -133,7 +133,7 @@ function buildings(layout,add){
   }
 }
 
-export function collisionMap(layout,standing,state){
+export function collisionMap(layout,standing,state,terrain=layout){
   if(state.treeBridge&&state.treeBridge!==layout.treeBridge)layout={...layout,treeBridge:state.treeBridge};
   const cells=new Map(),roads=freight(layout);
   // Expand cell assignment once by the widest dynamic probe
@@ -194,7 +194,7 @@ export function collisionMap(layout,standing,state){
       add.segment(x,y,u,v,.13,'Guardrail');
     for(const [x,y] of posts)add.circle(x,y,.16,'Guardrail_Post');
   }
-  const terrainTop=rockObstacles(layout,add,(x,y)=>surface(layout,x,y));
+  const terrainTop=rockObstacles(terrain,add,(x,y)=>surface(terrain,x,y));
   const bounds=layout.buildings_minxy_maxxy?.cabin;
   const roof=roofSurfaces(layout,(x,y)=>surface(layout,x,y),soleRadius,toeClearance);
   // The feet of the paired posts project a little beyond the canopy.

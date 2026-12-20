@@ -35,8 +35,9 @@ async function client(t,logBatch){
   t.after(()=>{globalThis.WebSocket=original;net.disconnect();sim.physics.reset()});
   await net.connect({name:'车主',room:'林场',wsUrl:'ws://127.0.0.1/ws'});
   s.truck={ride:6,x:80,y:70,yaw:0};
+  let serial=0;
   function add(x=79,y=70,cargo=true){
-    const log={x,y,height:1.8,kind:'birch',basePrice:10,radius:.275,rotation:[0,0,0,1],multiplier:1};
+    const log={netId:"wood_"+(++serial),x,y,height:1.8,kind:'birch',basePrice:10,radius:.275,rotation:[0,0,0,1],multiplier:1};
     (cargo?s.cargo:s.drops).push(log);
     hooks.onLogDrop(log);
     return log;
@@ -94,7 +95,7 @@ test('地毯倍率立即同步且不被迟到的快照覆盖，卸车、押错�
   assert.deepEqual(messages.shift(),{type:'log_wager_lost',logId:rug.netId});
   const picked=add(),sold=add();
   hooks.onLogPick(picked);
-  hooks.onSell([sold],10,10);
+  hooks.onSell([sold]);
   assert.deepEqual(messages.splice(0).map(m=>m.type),['log_drop','log_drop','log_pick','coins_add']);
   assert.deepEqual(tick(80),[]);
 });
@@ -208,13 +209,13 @@ test('同房两车独立，批量包不能取得归属，晚加入、卸货、�
   assert.equal(world.sell(a,[u.logId,v.logId]).delta,0);
 });
 
-test('旧版丢失消息恢复原木，非法装载不能把刚拾起的原木留在地下',t=>{
+test('丢失后请求恢复原木，非法装载不能把刚拾起的原木留在地下',t=>{
   const {players:[a,b],world,poses:[u,v],events,snapshot,drop,batch}=room(t,2);
   a.logBatch=false;
   Object.assign(a.lastState,{x:u.x,y:u.y});
   Object.assign(b.lastState,{x:v.x,y:v.y});
   drop(a,u);
-  world.handle(a,{type:'log_lost',logId:u.logId});
+  world.handle(a,{type:'log_recover',logId:u.logId});
   drop(b,{...v,load:'invalid'});
   assert.equal(events.at(-1).type,'log_denied');
   batch(b,{...v,x:v.x+1});

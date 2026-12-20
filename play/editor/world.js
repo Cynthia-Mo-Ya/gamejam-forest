@@ -13,7 +13,8 @@ import {
 } from '../vendor/three.module.min.js';
 
 import { elevation } from '../mountain.js';
-import { riverRockFaces, riverStones } from '../riverbed.js';
+import riverStones from '../../design/river-stones.json' with {type:'json'};
+import { riverRockFaces } from '../riverbed.js';
 import { surface } from '../travel.js';
 import { sunlitValley } from '../valley.js';
 import { plantForest } from '../forest.js';
@@ -97,7 +98,7 @@ function riverProxies(o, e, t) {
     a = 0,
     i = 0,
     n = 0;
-  (riverRockFaces(e, matchMedia('(pointer:coarse)').matches, (p, l, A) => {
+  (riverRockFaces(e, (p, l, A) => {
     let c = new BufferGeometry(),
       h = l.length / 3;
     for (let [B, z] of Object.entries(s.attributes)) {
@@ -139,7 +140,7 @@ function editorWorld({ scene: scene, camera: camera, renderer: renderer, assets:
     model.traverse((D) => {
       ((objects[D.name] = D), /^(Cable_Plan|Vehicle_|Animal_|Bridge_)/.test(D.name) && (D.visible = false));
     }),
-    (layout.stones = riverStones(objects.River_Water, layout)));
+    (layout.stones = riverStones));
   layout.treeBridge = { phase: 'standing', progress: 0, age: 0 };
   let updateLight = sunlitValley(scene, layout, objects, ground, renderer),
     forest = plantForest(scene, layout, objects, ground),

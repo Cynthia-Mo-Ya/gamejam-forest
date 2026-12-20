@@ -116,25 +116,22 @@ function rockSurfaces(ground,width,height,north){
   return {add,rockHeight};
 }
 
-// Static rock contours depend only on the immutable layout and render
-// tier. A new play session still receives its own collision grid and actors.
-const contours=[new WeakMap(),new WeakMap()];
+// Cache immutable contours across rooms. Each simulation builds its own grid.
+const contours=new WeakMap();
 export function rockObstacles(layout,add,ground) {
-  const mobile=typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches;
-  const cache=contours[mobile?1:0];
-  if(!cache.has(layout)) cache.set(layout,projectRocks(layout,ground,mobile));
-  const {polygons,rockHeight}=cache.get(layout);
+  if(!contours.has(layout))contours.set(layout,projectRocks(layout,ground));
+  const {polygons,rockHeight}=contours.get(layout);
   for(const hull of polygons) add.polygon(hull,'rock');
   return rockHeight;
 }
 
-function projectRocks(layout,ground,mobile) {
+function projectRocks(layout,ground) {
   const rocks=new T.Group(), transform=new T.Matrix4(), polygons=[];
-  if(layout.edges)cliffs(rocks,null,mobile,layout);
+  if(layout.edges)cliffs(rocks,null,false,layout);
   const {width=192,height=128}=layout;
   const north=layout.sceneDraft?caveNorth:0;
   const surfaces=rockSurfaces(ground,width,height,north);
-  riverRockFaces(layout,mobile,(_,positions,index)=>surfaces.add(positions,index));
+  riverRockFaces(layout,(_,positions,index)=>surfaces.add(positions,index));
   const bounds=new T.Box3();
   const stamp=hull=>{
     if(hull.length<3 || hull.every(p=>p[0]<0) || hull.every(p=>p[1]<north)

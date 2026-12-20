@@ -349,6 +349,7 @@ async function continueSolo(browser,base){
   await skipOpening(page);
   await page.locator('.rg-hud.is-live').waitFor();
   assert.equal(await page.evaluate(()=>testRun.state.coins),123);
+  assert.equal(await page.evaluate(()=>testRun.state.tutorial),false);
   assert.equal(await page.locator('.rg-opening[open],.face-studio[open],.rg-welcome[open]').count(),0);
   await page.reload();
   await page.locator('.rg-enter:enabled').click();
@@ -360,11 +361,67 @@ async function continueSolo(browser,base){
   await page.locator('.rg-opening video').evaluate(video=>{video.currentTime=video.duration-.7});
   await page.locator('.rg-hud.is-live').waitFor();
   await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
-  assert.equal(await page.locator('dialog[open]').count(),0);
+  await page.locator('.rg-welcome[open]').waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),1);
   assert.equal(await page.evaluate(()=>testRun.state.coins),0);
+  assert.equal(await page.evaluate(()=>testRun.state.tutorial),true,'有旧存档时，重新开始依然有教学');
   await game.clean();
   await page.close();
   console.log('PASS opening on resume and fresh start, old slot preserved until handoff');
+}
+
+// Keep Chrome's RAF for loading and the studio. Advance gameplay explicitly
+// so a fast device can reproduce several skipped draws without sleeping.
+async function renderFrames(browser,base,mode){
+  const {page,clean}=await openGame(browser,base+'/?test&renderer='+mode,{
+    mobile:true,quality:'low',init:()=>{
+      const raf=window.requestAnimationFrame.bind(window);
+      window.frameProbe={track(fn){this.frame=fn}};
+      window.requestAnimationFrame=fn=>fn===frameProbe.frame?0:raf(fn);
+    }
+  });
+  await backend(page,mode==='webgpu'?'WebGPU':'WebGL 2 · TSL','Rapier');
+  const menuRecords=()=>page.evaluate(()=>{
+    let count=0;
+    for(const {object} of testRender.renderer._objects._renderObjects){
+      for(let p=object;p;p=p.parent)if(p.name==='ForestMenu'){count++;break}
+    }
+    return count;
+  });
+  assert.ok(await menuRecords()>0);
+  await enterGame(page);
+  assert.equal(await menuRecords(),0,'进入游戏后仍有首页渲染记录');
+  const passes=await page.evaluate(time=>{
+    const {renderer,draw}=testRender,render=renderer.render;
+    const views=[];
+    renderer.render=function(scene,camera,...args){
+      if(camera.isOrthographicCamera)views.push('shadow');
+      else views.push(camera.userData.mirror?'mirror':'main');
+      return render.call(this,scene,camera,...args);
+    };
+    testRun.state.dayTime=time;
+    try{draw.prepareCabin()}finally{renderer.render=render}
+    return views;
+  },phaseSeconds-fadeSeconds/2);
+  assert.deepEqual(passes,['mirror','main','shadow']);
+  if(mode==='webgpu'){
+    const result=await page.evaluate(async()=>{
+      const queue=testRender.renderer.backend.device.queue;
+      const now=performance.now(),frame=frameProbe.frame;
+      Object.assign(testRun.state,{noise:1,quiet:0,chopNoiseActive:true});
+      // No microtask checkpoint until both samples are overdue.
+      frame(now);
+      frame(now+100);
+      const skipped=[200,300,400].map(t=>frame(now+t)===false);
+      await queue.onSubmittedWorkDone();
+      frame(now+500);
+      return {skipped,shown:document.querySelector('.rg-meter').getAttribute('aria-valuenow')};
+    });
+    assert.deepEqual(result,{skipped:[true,true,true],shown:'100'});
+  }
+  await clean();
+  await page.close();
+  console.log('PASS',mode,'cover cleanup, mirror shadows'+(mode==='webgpu'?', skipped frames and HUD':''));
 }
 
 async function lifecycle(browser,base,mode){
@@ -871,6 +928,8 @@ async function touchGestures(page){
       gesture.turn+=Math.abs(c.look||0);
       if(c.strike)gesture.strikes++;
       gesture.forward=c.forward;
+      gesture.right=c.right;
+      gesture.run=c.run;
       return step(dt,c);
     };
   });
@@ -883,6 +942,16 @@ async function touchGestures(page){
     await send('touchEnd');
     await frames(page,3);
     assert.equal(await page.evaluate(()=>gesture.strikes),0);
+    const offset={...stick,x:stick.x+14,y:stick.y-9};
+    await send('touchStart',offset);
+    await frames(page,3);
+    assert.ok(await page.evaluate(()=>!gesture.forward&&!gesture.right));
+    await send('touchMove',{...offset,y:offset.y-65});
+    await page.waitForFunction(()=>gesture.forward>.99&&!gesture.right&&gesture.run);
+    await send('touchMove',{...offset,x:offset.x-70});
+    await page.waitForFunction(()=>gesture.right<-.99&&!gesture.forward);
+    await send('touchEnd');
+    await page.waitForFunction(()=>!gesture.forward&&!gesture.right&&!gesture.run);
     await send('touchStart',stick,a);
     await send('touchMove',{...stick,y:stick.y-35},{...a,x:375});
     await page.waitForFunction(()=>gesture.forward>.9&&gesture.turn>.1);
@@ -1007,6 +1076,10 @@ await withGame(async (browser,base)=>{
     await desktop(browser,base,mode);
   }
   if(selected('defaults')&&gpu)await defaults(browser,base);
+  if(selected('render')){
+    await renderFrames(browser,base,'webgl2');
+    if(gpu)await renderFrames(browser,base,'webgpu');
+  }
   if(selected('lifecycle')){
     await lifecycle(browser,base,'webgl');
     await lifecycle(browser,base,'webgl2');

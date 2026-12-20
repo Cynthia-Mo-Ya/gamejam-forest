@@ -6,6 +6,7 @@ import {homedir, networkInterfaces} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+export const defaultPort = 8443;
 const project = fileURLToPath(new URL('../', import.meta.url));
 const defaultDir = path.join(homedir(), '.doudou-valley');
 const privateIP = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/;
@@ -74,7 +75,7 @@ authorityKeyIdentifier = keyid
       '-extfile',config,'-extensions','server_cert','-out','server.pem');
     return {
       key:readFileSync(path.join(temp, 'server.key')), cert:readFileSync(path.join(temp, 'server.pem')),
-      caFile, fingerprint:ca.fingerprint256,
+      caFile, ca:ca.toString(), fingerprint:ca.fingerprint256,
     };
   } finally {
     rmSync(temp, {recursive:true, force:true});
@@ -82,20 +83,15 @@ authorityKeyIdentifier = keyid
 }
 
 export function serverOptions(args = process.argv.slice(2), env = process.env) {
-  const port = Number(args.find(arg => !arg.startsWith('--')) ?? env.PORT ?? 8173);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('请指定有效的 HTTP 端口。');
+  const port = Number(args.find(arg => !arg.startsWith('--')) ?? env.HTTPS_PORT ?? defaultPort);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('请指定有效的 HTTPS_PORT。');
   const {LAN_TLS_CERT:certFile, LAN_TLS_KEY:keyFile} = env;
-  if (!args.includes('--https') && !certFile && !keyFile) return {port};
-  const httpsPort = Number(env.HTTPS_PORT ?? 8443);
-  if (!Number.isInteger(httpsPort) || httpsPort < 0 || httpsPort > 65535 || (httpsPort && httpsPort === port)) {
-    throw Error('HTTPS_PORT 必须是与 HTTP 端口不同的有效端口。');
-  }
-  if (!certFile && !keyFile) return {port, httpsPort, tls:localCertificate(getLanAddresses())};
+  if (!certFile && !keyFile) return {port, tls:localCertificate(getLanAddresses())};
   if (!certFile || !keyFile) throw Error('请同时指定 LAN_TLS_CERT 和 LAN_TLS_KEY。');
   const keyPath = realpathSync(keyFile);
   const relative = path.relative(realpathSync(project), keyPath);
   if (!relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) {
     throw Error('请将 LAN_TLS_KEY 私钥放在项目目录之外。');
   }
-  return {port, httpsPort, tls:{cert:readFileSync(certFile), key:readFileSync(keyPath)}};
+  return {port, tls:{cert:readFileSync(certFile), key:readFileSync(keyPath)}};
 }

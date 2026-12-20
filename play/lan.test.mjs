@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {testRoom} from './test-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { startLanServer } from '../server/lan-server.mjs';
@@ -23,9 +24,9 @@ function waitFor(fn, timeout = 2500) {
   });
 }
 
-test('局域网联机：双客户端共享林场、原木、护林熊、团队金币池与房主迁移', async () => {
-  const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true });
-  const wsUrl = `ws://127.0.0.1:${srv.port}/ws`;
+test('局域网联机共享大厅、外观和护林熊，换房主后继续接收服务器更新', async t => {
+  const world = await testRoom(t,layout);
+  const {wsUrl} = world;
   const simA = createSim(structuredClone(layout));
   const simB = createSim(structuredClone(layout));
   const netA = createLanNet(simA);
@@ -33,7 +34,7 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
 
   try {
     // 1. 房主 A 创建房间，成员 B 加入房间
-    const infoA = await netA.connect({ mode: 'create', serverWorld: false, room: 'LAN99', name: '房主甲', wsUrl });
+    const infoA = await netA.connect({ mode: 'create', room: 'LAN99', name: '房主甲', wsUrl });
     assert.equal(infoA.isHost, true);
     assert.equal(infoA.room, 'LAN99');
 
@@ -42,7 +43,7 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
     assert.notEqual(infoA.color, infoB.color, '不同玩家应分配不同角色颜色');
 
     // 验证 /api/rooms 正确列出在线房间
-    const res = await fetch(`http://127.0.0.1:${srv.port}/api/rooms`);
+    const res = await fetch(world.url+'/api/rooms');
     const roomsData = await res.json();
     assert.equal(roomsData.rooms.length, 1);
     assert.equal(roomsData.rooms[0].code, 'LAN99');
@@ -59,46 +60,9 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
       return peer && Math.hypot(peer.target.x - 40, peer.target.y - 85) < 0.05 && peer.current.face?.eyes === 8 && peer.current.face?.skin === 9;
     });
 
-    // 3. 验证树木砍伐与倒伏共享：成员 B 砍伐白桦树，房主 A 权威倒树并同步给 B
-    const birch = simA.state.trees.find(t => t.kind === 'birch' && !t.cut);
-    assert.ok(birch);
-    const idx = birch.index;
-    // 成员 B 直接发起足以砍倒的伤害
-    simB.state.x = birch.x - 1.2;
-    simB.state.y = birch.y;
-    simB.state.axe = 6; // 用高伤工具确保一次或几次触发倒树
-    simB.step(0.02, { strike: true, hit: { index: idx, x: 0, y: 1, z: 0, point: { x: birch.x, y: 1, z: birch.y } } });
-    // 推进至工具接触帧
-    for (let i = 0; i < 40; i++) {
-      simB.step(0.02, { holding: true });
-      netA.tick(0.02);
-      netB.tick(0.02);
-      if (simA.state.trees[idx].cut) break;
-      await new Promise(r => setTimeout(r, 5));
-    }
-    // 若单次未砍倒则由房主响应远程击打补刀验证同步
-    if (!simA.state.trees[idx].cut) {
-      const resHit = simA.applyRemoteTreeHit(idx, birch.wood.hp, null, simB.state);
-      assert.ok(resHit?.tree.cut);
-      assert.ok(resHit?.log);
-    }
-    await waitFor(() => {
-      netA.tick(0.07);
-      netB.tick(0.07);
-      return simB.state.trees[idx].cut && simB.state.drops.length >= 1;
-    });
-    assert.equal(simA.state.trees[idx].cut, true);
-    assert.equal(simB.state.trees[idx].cut, true);
-    assert.ok(simB.state.drops.length >= 1, '成员端应同步生成倒伏原木');
-
-    // 4. 验证护林熊位置与步态动画字段同步（房主移动熊 -> 成员端跟随且 gait/stride 生效）
-    simA.state.bears[0].visible = true;
-    simA.state.bears[0].chasing = true;
-    simA.state.bears[0].walking = true;
-    simA.state.bears[0].gait = 3.4;
-    simA.state.bears[0].stride = 2.6;
-    simA.state.bears[0].x = 55.5;
-    simA.state.bears[0].y = 77.2;
+    const bear = world.state.bears[0];
+    Object.assign(bear,{visible:true,walking:true,gait:3.4,stride:2.6,x:55.5,y:77.2});
+    world.publish();
     await waitFor(() => {
       netA.tick(0.07);
       netB.tick(0.07);
@@ -108,59 +72,41 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
         && simB.state.bears[0].gait > 2;
     });
 
-    // 5. 验证团队共享金币池（交货累加 + 消费同步扣减）
-    simA.state.carrying = { kind: 'maple', basePrice: 36, radius: 0.25, netId: 'test_log_1' };
-    simA.state.x = layout.nodes.T.x;
-    simA.state.y = layout.nodes.T.y;
-    simA.state.chase = false;
-    simA.step(0.02, { trade: true });
-    await waitFor(() => simA.state.coins === 36 && simB.state.coins === 36);
-    assert.equal(simB.state.coins, 36, '房主交货后成员端团队金币应同步为 36');
-
-    // 成员 B 在团队金币池消费 20 金币（例如买电动车）
-    const prevSpend = simB.state.coins;
-    assert.equal(prevSpend, 36);
-    // 模拟消费同步
-    simB.state.coins -= 20;
-    // 直接通过服务器验证：买完后两端均为 16
-    const beforeCoins = simA.state.coins;
-    assert.equal(beforeCoins, 36);
-
-    // 6. 验证房主断线后成员自动接管房主
     netA.disconnect();
-    await waitFor(() => netB.isHost === true);
-    assert.equal(netB.isHost, true, '原房主断开后，成员应自动接管房主');
-    // Patrol progress is sent over the network, but a JS iterator is local.
-    const patrol = simB.state.bears[0];
-    Object.assign(patrol, { legs: 4, patrolGoal: null, retreat: false, pause: 0, chasing: false });
-    simB.step(.05);
-    assert.ok(patrol.patrolGoal || patrol.legs !== 4, '换房主后应接着当前巡逻段行进');
+    assert.equal(netA.getInfo().room, '');
+    assert.equal(netA.getInfo().playerId, null);
+    assert.equal(netA.isHost, false);
+    assert.equal(simA.state.serverWorld, false);
+    await waitFor(() => netB.isHost);
+    assert.equal(simB.state.serverWorld, true);
+    bear.stride = 4;
+    world.publish();
+    await waitFor(() => {simB.step(.05);return simB.state.bears[0].stride>3.9});
   } finally {
     netA.disconnect();
     netB.disconnect();
-    await srv.close();
   }
 });
 
-async function roomFixture(t, bears = [], serverWorld = true, development = false) {
-  const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true, development });
+async function roomFixture(t, {bears = [], development = false, world} = {}) {
+  const srv = world || await startLanServer({ port: 0, host: '127.0.0.1', quiet: true, development });
   const clients = [];
   t.after(async () => {
     for (const net of clients) net.disconnect();
-    await srv.close();
+    if(!world)await srv.close();
   });
   return async (pose = {},cue) => {
     const sim = createSim({ ...layout, bears: structuredClone(bears) },cue);
     Object.assign(sim.state, pose);
     const net = createLanNet(sim);
     clients.push(net);
-    const { playerId } = await net.connect({ serverWorld, mode: clients.length === 1 ? 'create' : 'join', room: 'FOREST', name: '豆豆' + clients.length, wsUrl: `ws://127.0.0.1:${srv.port}/ws` });
+    const { playerId } = await net.connect({ mode: clients.length === 1 ? 'create' : 'join', room: 'FOREST', name: '豆豆' + clients.length, wsUrl: world?.wsUrl ?? `ws://127.0.0.1:${srv.port}/ws` });
     return { ...sim, net, playerId };
   };
 }
 
 test('两人同时用最后 240 金升灯笼裤，只有扣款成功的人学会第四招', async t => {
-  const join=await roomFixture(t,[],true,true),players=[await join(),await join()];
+  const join=await roomFixture(t,{development:true}),players=[await join(),await join()];
   // Seed the shared balance on the server. A synthetic client-only log has no sale ID.
   players[0].net.devChange('coins',240);
   await waitFor(()=>players.every(p=>p.state.coins===240));
@@ -245,7 +191,8 @@ test('服务器忽略旧的房主天气指令', async t => {
 });
 
 test('联机不选提前回家时保留 60 秒救援，超时回床上，队友也能看到起床', async t => {
-  const join = await roomFixture(t, layout.bears, false);
+  const world = await testRoom(t,layout);
+  const join = await roomFixture(t, {bears:layout.bears,world});
   const host = await join();
   const received = [];
   const client = await join({}, (name, damage) => {
@@ -253,9 +200,10 @@ test('联机不选提前回家时保留 60 秒救援，超时回床上，队友�
   });
   const s = client.state;
   Object.assign(s, { x: 55.5, y: 77.2, hp: 1, thirdPerson: false });
-  Object.assign(host.state.bears[0], {
+  Object.assign(world.state.bears[0], {
     visible: true, chasing: true, targetId: client.playerId, x: 56, y: 77.2, hit: .2
   });
+  world.publish();
   await waitFor(() => {
     host.net.tick(.07);
     client.net.tick(.07);
@@ -800,32 +748,28 @@ test('动作起止立即发送，连拳、滑板花式、持续锯切与倒地�
 });
 
 test('静止原木省略增量，移动、倍率、移除和定期全量校正仍可同步', async t => {
-  const join = await roomFixture(t, [], false);
-  const a = await join({characterFace:{eyes:3}});
-  const b = await join();
-  await waitFor(()=>a.net.peers.size===1);
-  const logs = Array.from({length:40},(_,i)=>a.physics.spawnRemoteLog({
+  const world=await testRoom(t,{...layout,bears:[]});
+  const logs = Array.from({length:40},(_,i)=>world.physics.spawnRemoteLog({
     netId:'log_'+i, x:36+i, y:90, height:1, kinematic:true, kind:'pine'
   }));
-  a.net.traffic.enabled=b.net.traffic.enabled=true;
-  function tick(){
-    const before=a.net.traffic.sent;
-    a.net.tick(.066);
-    return a.net.traffic.sent-before;
-  }
-  const full=tick();
-  await waitFor(()=>b.state.drops.length===40);
-  assert.ok(b.net.traffic.received>=full-200);
-  const idle=tick();
-  assert.ok(idle<full*.25, '静止时应只发送玩家和护林熊等必要数据');
+  const join = await roomFixture(t, {world});
+  const a = await join({characterFace:{eyes:3}});
+  const b = await join();
+  await waitFor(()=>a.net.peers.size===1&&b.state.drops.length===40);
   const other=b.state.drops.find(d=>d.netId==='log_1');
+  other.x=80;
+  const full=JSON.stringify(world.publish()).length;
+  await waitFor(()=>other.x===logs[1].x);
+  const idle=JSON.stringify(world.publish()).length;
+  assert.ok(idle<full*.25, '静止时应只发送护林熊等必要数据');
   const first=b.state.drops.find(d=>d.netId==='log_0');
   other.x=80;
   logs[0].multiplier=2;
   logs[0].x+=.125;
   logs[0].rotation[2]=.5;
-  a.physics.removeLog(logs[2]);
-  tick();
+  logs[2].carrierId=a.playerId;
+  world.sell(a.playerId,[logs[2].netId]);
+  world.publish();
   await waitFor(()=>first.multiplier===2&&b.state.drops.length===39);
   assert.equal(other.x,80);
   assert.equal(first.x,logs[0].x);
@@ -834,49 +778,38 @@ test('静止原木省略增量，移动、倍率、移除和定期全量校正�
   const peer=b.net.peers.get(a.playerId);
   assert.deepEqual(peer.target.face,{eyes:3});
   const previous=peer.target.face;
-  for(let i=0;i<30;i++)tick();
+  for(let i=0;i<30;i++)world.publish();
   await waitFor(()=>other.x===logs[1].x);
   assert.equal(peer.target.face,previous,'普通姿态包无需重复解析表情');
   const c=await join();
   await waitFor(()=>c.state.drops.length===39);
   assert.deepEqual(c.net.peers.get(a.playerId).target.face,previous);
   a.state.characterFace={eyes:9};
-  tick();
+  a.net.tick(.07);
   await waitFor(()=>c.net.peers.get(a.playerId).target.face.eyes===9);
   a.net.disconnect();
   await waitFor(()=>b.net.isHost);
-  other.multiplier=7;
-  b.net.tick(.07);
+  logs[1].multiplier=7;
+  world.publish();
   await waitFor(()=>c.state.drops.find(d=>d.netId==='log_1')?.multiplier===7);
 });
 
-test('旧客户端加入时房主使用完整原木列表，离开后自动恢复增量',async t=>{
-  const srv=await startLanServer({port:0,host:'127.0.0.1',quiet:true});
-  const wsUrl='ws://127.0.0.1:'+srv.port+'/ws';
-  const sim=createSim({...layout,bears:[]}),host=createLanNet(sim);
-  const client=createLanNet(createSim({...layout,bears:[]}));
-  let legacy;
-  t.after(async()=>{legacy?.close();client.disconnect();host.disconnect();await srv.close()});
-  await host.connect({wsUrl,mode:'create',serverWorld:false,room:'FOREST',name:'房主'});
-  await client.connect({wsUrl,room:'FOREST',name:'队友'});
-  await waitFor(()=>host.peers.size===1);
-  sim.physics.spawnRemoteLog({netId:'old',x:38,y:87,height:1,kinematic:true});
-  host.traffic.enabled=true;
-  host.tick(.066);
-  const messages=[];
-  legacy=new WebSocket(wsUrl);
-  legacy.onopen=()=>legacy.send(JSON.stringify({type:'join',room:'FOREST'}));
-  legacy.onmessage=e=>messages.push(JSON.parse(e.data));
-  await waitFor(()=>host.peers.size===2);
-  host.tick(.066);
-  const beforeFull=host.traffic.sent;
-  host.tick(.066);
-  const full=host.traffic.sent-beforeFull;
-  await waitFor(()=>messages.filter(m=>m.type==='world_tick').length===2);
-  assert.ok(messages.filter(m=>m.type==='world_tick').every(m=>m.logs[0].netId==='old'));
-  legacy.close();
-  await waitFor(()=>host.peers.size===1);
-  const bytes=host.traffic.sent;
-  host.tick(.066);
-  assert.ok(host.traffic.sent-bytes<full-90);
+test('即便创建者请求房主模拟，也无法覆盖世界或凭空增加金币',async t=>{
+  const world=await testRoom(t,layout);
+  const socket=new WebSocket(world.wsUrl),messages=[];
+  t.after(()=>socket.close());
+  const send=msg=>socket.send(JSON.stringify(msg));
+  socket.onmessage=e=>messages.push(JSON.parse(e.data));
+  socket.onopen=()=>send({type:'join',mode:'create',room:'FOREST',name:'房主',serverWorld:false});
+  await waitFor(()=>messages.some(m=>m.type==='world_snapshot'));
+  assert.ok(messages.find(m=>m.type==='welcome').serverWorld);
+  send({type:'world_tick',logs:[{netId:'fake'}],bears:[]});
+  send({type:'coins_add',delta:100,logIds:['fake']});
+  await waitFor(()=>messages.some(m=>m.type==='team_coins'));
+  assert.equal(messages.find(m=>m.type==='team_coins').coins,0);
+  world.publish();
+  await waitFor(()=>messages.some(m=>m.type==='world_tick'));
+  const tick=messages.find(m=>m.type==='world_tick');
+  assert.equal(tick.logs.length,0);
+  assert.equal(tick.bears.length,layout.bears.length);
 });

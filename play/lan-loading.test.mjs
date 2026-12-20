@@ -7,17 +7,14 @@ import {startLanServer} from '../server/lan-server.mjs';
 import {invitationBase} from './lan-ui.js';
 import {sceneFormat} from './scene-format.mjs';
 
-test('邀请优先用同一网卡的 HTTPS 地址，保留反代域名和旧服务的 HTTP 入口',()=>{
-  const lanUrls = ['http://10.1.0.4:8173', 'http://192.168.0.5:8173'];
-  const httpsUrls = ['https://10.1.0.4:8443', 'https://192.168.0.5:8443'];
-  const base = url => invitationBase(new URL(url), {lanUrls, httpsUrls});
-  assert.equal(base('http://127.0.0.1:8173'), httpsUrls[0]);
-  assert.equal(base('https://localhost:8443'), httpsUrls[0]);
-  assert.equal(base(lanUrls[1]+'/?room=V'), httpsUrls[1]);
+test('邀请地址只替换回环主机，保留当前局域网地址或反代域名',()=>{
+  const lanUrls = ['https://10.1.0.4:8443', 'https://192.168.0.5:8443'];
+  const base = url => invitationBase(new URL(url), {lanUrls});
+  assert.equal(base('https://127.0.0.1:8443'), lanUrls[0]);
+  assert.equal(base('https://localhost:8443'), lanUrls[0]);
+  assert.equal(base(lanUrls[1]+'/?room=V'), lanUrls[1]);
   assert.equal(base('https://games.example:9443'), 'https://games.example:9443');
-  assert.equal(base('http://10.1.0.40:8173'), 'http://10.1.0.40:8173');
-  assert.equal(invitationBase(new URL('http://localhost:8173'), {lanUrls}), lanUrls[0]);
-  assert.equal(invitationBase(new URL('https://localhost'), {lanUrls}), 'https://localhost');
+  assert.equal(invitationBase(new URL('https://localhost'), {}), 'https://localhost');
 });
 
 async function fixture(t) {
@@ -42,7 +39,8 @@ test('游戏首页提供单人和多人选择，旧地址保留邀请，构建�
   const page = await response.text();
   assert.match(page, /单人游戏/);
   assert.match(page, /多人游戏/);
-  assert.match(page, /npm start/);
+  assert.match(page, /npm run dev/);
+  assert.match(page, /https:\/\/127\.0\.0\.1:8443\//);
   assert.doesNotMatch(page, /TimberValley\.html/);
   assert.equal((await get('/.work/dist/TimberValley.html')).status, 403);
 });

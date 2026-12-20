@@ -30,24 +30,22 @@ function turnBody(s,dt){
   s.turnRate=(rate+omega*(omega*error-rate)*dt)*Math.exp(-omega*dt);
 }
 
-// The movement axes stay put during a continuous touch-stick gesture.
-// Otherwise rotating the view would also curve a held W, and auto-alignment
-// would steer a held A or S in a perpetual circle.
 export function orbit(s,controls,forward,dt){
   const seated=s.driving||s.passenger;
   const look=Number(controls.look)||0,turn=Number(controls.turn)||0;
   const right=Number(controls.right)||0;
-  if(controls.mouseLook&&s.thirdPerson&&!seated){
-    // Keep world-space camera yaw independent of the avatar. Holding W
-    // follows the mouse, and a long strafe can never rotate the camera.
+  if((controls.mouseLook||controls.touch)&&s.thirdPerson&&!seated){
+    // Use this tick's camera heading even while the thumb stays down.
+    // Turning the body must never feed back into the next movement vector.
     const view=s.yaw+s.viewYaw+look+turn;
     const moving=forward||right;
     const heading=moving?view+Math.atan2(right,forward):s.yaw+turn;
     s.moveBasis=null;
-    s.orbitTime=0;
     if(moving||turn)s.turnGoal=heading;
     turnBody(s,dt);
     s.viewYaw=wrap(view-s.yaw);
+    // Keep the last touch view through ticks that suppress player input.
+    s.orbitTime=controls.touch&&s.viewYaw ? delay : 0;
     return heading;
   }
   stopTurning(s);

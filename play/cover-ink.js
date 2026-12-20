@@ -98,7 +98,7 @@ export function plankInk(row){
 
 // Draw the outline, coloured rim and inscription together at high resolution.
 // The little tail points to the speaker without obscuring its eyes.
-export function speechInk(canvas,id,row,portrait){
+export function speechInk(canvas,id,row){
   canvas.width=1170;
   canvas.height=420;
   const ctx=canvas.getContext('2d');
@@ -107,11 +107,11 @@ export function speechInk(canvas,id,row,portrait){
   ctx.lineWidth=14;
   ctx.strokeStyle='#371f16';
   for(const y of [23,0]){
-    ctx.setTransform(portrait?-1:1,0,0,portrait&&row?-1:1,portrait?1170:0,portrait&&row?394+y:y);
+    ctx.setTransform(1,0,0,1,0,y);
     ctx.fillStyle=y?(row?'#659edf':'#f47c54'):'#fff6da';
     ctx.fill(shape);
     ctx.stroke(shape);
   }
-  ctx.setTransform(1,0,0,1,portrait?552:618,196);
+  ctx.setTransform(1,0,0,1,618,196);
   drawLine(ctx,id,813);
 }

@@ -323,14 +323,6 @@
 .rg-offline[data-mode=join] button{background:#97cfec}
 .rg-offline button:active{box-shadow:none;translate:0 3px}
 
-@media(orientation:portrait){
-  .rg-title{top:max(7%,env(safe-area-inset-top));width:min(95vw,66dvh)}
-  .is-closer .rg-line{transform-origin:96% 72%}
-  .is-closer .rg-multi .rg-line{transform-origin:96% 24%}
-}
-@media(max-aspect-ratio:2/3){
-  .rg-title{top:max(12%,env(safe-area-inset-top))}
-}
 @media(max-height:555px) and (orientation:landscape){
   .rg-title{width:clamp(45dvh,calc(135dvh - 340px),65dvh);top:max(2%,env(safe-area-inset-top))}
   .rg-options{right:calc(3px + env(safe-area-inset-right))}

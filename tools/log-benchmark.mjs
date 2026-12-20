@@ -73,7 +73,7 @@ async function replay(runs,logBatch){
     for(const tree of s.trees.filter(t=>t.kind==='birch').slice(0,21)){
       Object.assign(s,{x:tree.x-1,y:tree.y});
       net.devChange('tree',1,tree.index);
-      hooks.onTreeHit(tree.index,1);
+      hooks.onTreeHit(tree.index);
     }
     await until(()=>s.drops.length===21&&s.drops.every(l=>!l.falling),'等候原木落地');
     s.truck={...truck};

@@ -291,12 +291,6 @@
   .at-wheel .rg-hint{max-width:43vw;font-size:12px}
 }
 
-@media(pointer:coarse) and (max-width:559px) and (orientation:portrait){
-  /* Keep both thumbs above the map/settings row, with room for a hint between the icons. */
-  .rg-stick{left:14px;bottom:68px;width:min(27vw,112px);height:min(27vw,112px)}
-  .rg-actions{right:12px;bottom:68px}
-  .rg-hud .rg-hint{max-width:calc(100% - 124px);bottom:10px}
-}
 
 .rg-heart-hit svg{display:block;width:100%;height:auto;overflow:visible;pointer-events:none}
 .rg-heart-hit{

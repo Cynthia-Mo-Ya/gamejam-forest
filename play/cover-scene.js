@@ -3,6 +3,7 @@ import {coverLens} from './cover-lens.js';
 import * as T from './vendor/three.module.min.js';
 import {coverBeans} from './cover-beans.js';
 import {coverSign} from './cover-sign.js';
+import {releaseClone} from './release-view.js';
 
 const {sin,cos,PI,min,max}=Math;
 
@@ -64,7 +65,6 @@ function autumn(parent){
 function resources(group){
   const items=new Set();
   group.traverse(o=>{
-    if(o.isInstancedMesh)items.add(o);
     if(o.skeleton)items.add(o.skeleton);
     if(o.geometry)items.add(o.geometry);
     if(!o.material)return;
@@ -192,24 +192,19 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
     light.setQuality(renderer.isWebGPURenderer?level:{...level,shadow:min(level.shadow,2048)});
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
-    const view=max(5.26,min(h/72,8.90),(w>h?10.6:6.82)/camera.aspect);
+    const view=max(5.26,min(h/72,8.90),10.6/camera.aspect);
     const span=view*camera.aspect, half=Math.tan(wide*PI/360);
     distance=view/(2*half);
-    const portrait=w<h;
-    const closeView=max(4.18,(portrait?6.14:8.25)/camera.aspect);
-    cover.layout(portrait);
+    const closeView=max(4.18,8.25/camera.aspect);
     closeDistance=closeView/(2*Math.tan(close*PI/360));
-    const narrow=T.MathUtils.smoothstep(9.6-span,0,2.4);
-    eye=min(1.36,view*.18)+narrow*.58;
+    eye=min(1.36,view*.18);
     const horizon=min(.925,max(.74,.507+2.9/view));
     pitch=Math.atan((horizon-.5)*2*half)-Math.atan2(eye,distance);
-    const leftX=-min(4.55,max(2.72,.265*span)),leftZ=min(0,(span-10)*.72);
-    // In portrait the seated bean comes forward to clear the swinging feet.
-    const rightZ=min(1.2,(view-5)*.41+.26)+narrow*min(1.9,view*.13);
+    const leftX=-min(4.55,max(2.72,.265*span)),leftZ=0;
+    const rightZ=min(1.2,(view-5)*.41+.26);
     // Keep the seated bean clear of the right edge in both framings.
     const edge=1.07+.5*camera.aspect*closeView*(1+(.16-rightZ)/closeDistance);
-    const seat=span>=14.7?edge+.76:min(max(3.36,.303*span),edge-.98);
-    const rightX=lerp(seat,1.51,narrow);
+    const rightX=span>=14.7?edge+.76:min(max(3.36,.303*span),edge-.98);
     spots={leftX,leftZ,leftY:ground(leftX,leftZ),rightX,rightZ,rightY:ground(rightX,rightZ)};
     placeTree(spots);
     contact(0,rightX,rightZ);
@@ -238,8 +233,8 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
     frame(0,1);
     const unit=h/closeView;
     buttons.forEach((button,i)=>{
-      const p=portrait?project(.66,i?-1.08:3.62):project(i?2.94:2.54,i?1.41:2.49);
-      const size=(portrait?2.38:1.87)*unit;
+      const p=project(i?2.94:2.54,i?1.41:2.49);
+      const size=1.87*unit;
       button.style.setProperty('--label-x',Math.round((1+p.x)*w/2)+'px');
       button.style.setProperty('--label-y',Math.round((1-p.y)*h/2-.18*size)+'px');
       button.style.setProperty('--label-w',Math.round(size)+'px');
@@ -304,7 +299,9 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
     cancelAnimationFrame(raf);
     window.removeEventListener('resize',refresh);
     window.removeEventListener('pointermove',move);
-    stage.removeFromParent();
+    // Notify the renderer about every menu node, including the borrowed
+    // trees outside props. Only props own materials and geometry below.
+    releaseClone(stage);
     lens?.dispose();
     resetLighting();
     for(const patch of contacts){

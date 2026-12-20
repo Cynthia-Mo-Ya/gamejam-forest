@@ -25,10 +25,6 @@
   .rg-move-learn,.rg-offer:not([hidden])~.rg-center .rg-toast{left:calc(50% - 26px);bottom:calc(4% + 100px)}
   .rg-offer:not([hidden])~.rg-center .rg-toast{translate:-50% 0;width:max-content}
 }
-@media(pointer:coarse) and (max-width:559px) and (orientation:portrait){
-  .rg-offer{left:50%;bottom:242px;max-width:92%}
-  .rg-move-learn,.rg-offer:not([hidden])~.rg-center .rg-toast{left:50%;bottom:auto;top:22%}
-}
 .rg-hint.urgent{bottom:14%}
 .rg-hud.is-welcoming>:not(.rg-welcome){visibility:hidden}
 .rg-welcome{
