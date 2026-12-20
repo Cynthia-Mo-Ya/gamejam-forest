@@ -86,11 +86,11 @@ export function fellingPreview(prepare,clear){
     }
     if(!action)return;
     if(snap){
-      while(snap[cursor]?.cut)cursor++;
+      while(cursor<snap.length&&!canFell(snap[cursor]))cursor++;
       if(cursor<snap.length)prepare(snap[cursor++]);
     }else if(!cursor){
       const tree=state.trees[stroke.treeIndex];
-      if(tree&&!tree.cut&&nextHit(state,tree).hits>=tree.wood.hp){
+      if(canFell(tree)&&nextHit(state,tree).hits>=tree.wood.hp){
         cursor++;
         prepare(tree);
       }

@@ -26,7 +26,7 @@ function close(actual,expected){
   assert.ok(Math.abs(actual-expected)<1e-8,actual+" ≠ "+expected);
 }
 
-test("蓄力每次只准备一棵，跳过已倒的树，收手或换目标时释放暂存",()=>{
+test("蓄力每次只准备一棵，跳过已倒和受保护的树，收手或换目标时释放暂存",()=>{
   const sim=stand(2,"birch",{bears:[],tutorial:false}),s=sim.s;
   const calls=[];
   const advance=fellingPreview(tree=>calls.push(tree.index),()=>calls.push("clear"));
@@ -40,7 +40,7 @@ test("蓄力每次只准备一棵，跳过已倒的树，收手或换目标时�
   assert.deepEqual(calls,[0]);
   assert.ok(!s.trees[0].cut&&!s.drops.length);
   advance(null);
-  const targets=[{index:3},{index:4},{index:5}];
+  const targets=[{index:3},{index:4},{index:6,protected:true},{index:5}];
   const state={pendingSnap:targets};
   advance(state);
   assert.deepEqual(calls,[0,"clear",3]);
@@ -50,6 +50,25 @@ test("蓄力每次只准备一棵，跳过已倒的树，收手或换目标时�
   state.pendingSnap=null;
   advance(state);advance(state);
   assert.deepEqual(calls,[0,"clear",3,5,"clear"]);
+});
+
+test("编辑器抬高或埋低树根时，蓄力预制的碰撞体和直接伐倒都从实际树桩顶部起落",()=>{
+  function startHeight(rootOffset,preview){
+    const {s,physics,step}=stand(6,"birch",{trees:[{x:82,y:70,kind:"birch",rootOffset}],bears:[],tutorial:false});
+    try{
+      if(preview){
+        step(1/60,{snap:true});
+        assert.equal(s.pendingSnap[0],s.trees[0]);
+        assert.equal(s.drops.length,0);
+      }
+      return physics.fell(s.trees[0]).height;
+    }finally{physics.reset()}
+  }
+  const flat=startHeight(0,false);
+  for(const offset of [-.16,.1]){
+    close(startHeight(offset,false),flat+offset);
+    close(startHeight(offset,true),flat+offset);
+  }
 });
 
 test("提前准备的地面和展车不提前生成原木，不改变响指命中帧和碰撞轨迹",()=>{

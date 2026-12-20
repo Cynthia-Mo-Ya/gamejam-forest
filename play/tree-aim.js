@@ -12,7 +12,7 @@ export function createTreeAim(camera,trees,state){
     origin.copy(ray.ray.origin);
     side.set(-direction.z,0,direction.x).normalize();
     let best=Infinity,hit=null;
-    for(const tree of state.trees){
+    for(const tree of state.nearbyTrees?.()??state.trees){
       if(!canFell(tree)||Math.abs(tree.x-state.x)>lockRange||Math.abs(tree.y-state.y)>lockRange)continue;
       const range=Math.hypot(tree.x-state.x,tree.y-state.y);
       const obj=trees[tree.index];

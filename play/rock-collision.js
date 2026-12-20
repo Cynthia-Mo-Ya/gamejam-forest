@@ -93,25 +93,25 @@ function rockSurfaces(ground,width,height,north){
     if(!faces)return 0;
     // All faces of one slab are consecutive. Where only the high end of
     // a tilted slab projects onto the trail, keep the floor below it.
-    let top=-Infinity,slab=null,low=Infinity,high=-Infinity,ceiling;
+    let top=-Infinity,slab=null,low=Infinity,high=-Infinity,floor;
     for(const f of faces){
       const dx=x-f.x,dy=y-f.y,u=dx*f.ux+dy*f.uy,v=dx*f.vx+dy*f.vy;
       if(u< -1e-7||v< -1e-7||u+v>1.0000001)continue;
       const z=f.z+u*f.dz+v*f.ez;
       if(!f.slab){top=Math.max(top,z);continue}
       if(slab!==f.slab){
-        ceiling??=ground(x,y)+head;
-        if(low<=ceiling)top=Math.max(top,high);
+        floor??=ground(x,y);
+        if(low<=floor+head)top=Math.max(top,high);
         slab=f.slab;low=high=z;
       }else{
         low=Math.min(low,z);
         high=Math.max(high,z);
       }
     }
-    if(slab&&low<=ceiling)top=Math.max(top,high);
+    if(slab&&low<=floor+head)top=Math.max(top,high);
     // Only the exposed crown is a landing spot. Keep the flared
     // underwater bases out of the player's wading path.
-    return top<waterLevel?0:Math.max(0,top-ground(x,y));
+    return top<waterLevel?0:Math.max(0,top-(floor??ground(x,y)));
   }
   return {add,rockHeight};
 }

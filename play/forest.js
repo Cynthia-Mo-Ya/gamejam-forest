@@ -1,6 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {effects} from './gpu/effects.js';
-import {paint} from './editor/paint.js';
+import {treePaint,treeGeometry,paintedBatches} from './editor/tree-paint.js';
 import {broadCrown} from './broadleaf.js';
 import {treeMaterials} from './needles.js';
 import {seeded,trunkFrame,rootDepth} from './trunk-frame.js';
@@ -198,6 +197,19 @@ function uploadInstances(attribute,count){
   attribute.needsUpdate=true;
 }
 
+// Wind changes the transforms every frame, but the colours only move
+// when the camera, LOD or a hit changes which tree occupies a slot.
+function setTreeColor(view,index,tint,dye){
+  const slot=view.count,slots=view.userData.colorSlots??=[];
+  if(slots[slot]===index)return;
+  slots[slot]=index;
+  view.userData.colorsChanged=true;
+  if(!dye)return view.setColorAt(slot,tint);
+  const {treeTint,treeDye}=view.geometry.attributes,{original,pigment}=dye;
+  treeTint.setXYZW(slot,original.r,original.g,original.b,dye.mean);
+  treeDye.setXYZW(slot,pigment.r,pigment.g,pigment.b,dye.mix);
+}
+
 export function plantForest(scene,layout,names,ground) {
   for(const [name,object] of Object.entries(names)) {
     if(name.startsWith('Tree_') || name.startsWith('Grove_') || name==='Understory') object.visible=false;
@@ -222,6 +234,10 @@ export function plantForest(scene,layout,names,ground) {
       views.push(wood.view,wood.far,leaves.view,leaves.far);
     }
     const parts=assets.get(kind);
+    const dyes=tree.paint?treePaint(parts,tint,tree.paint):null;
+    if(dyes)for(let k=0;k<2;k++){
+      if(dyes[k])parts[k].painted??=paintedBatches(parts[k],views);
+    }
     const lift=Math.max(0,2.68-parts[1].view.geometry.boundingBox.min.y*size.y);
     const spread=kind==='pine'?.84+.29*rand():.92+.14*rand();
     const group=new T.Group();
@@ -233,7 +249,7 @@ export function plantForest(scene,layout,names,ground) {
     const stem=new T.Matrix4().compose(new T.Vector3(),rotation,size);
     const canopy=stem.clone().scale(new T.Vector3(spread,1,spread));
     canopy.elements[13]=lift;
-    const entry={group,near:null,parts,height,local:[stem,canopy],tint,distant:false};
+    const entry={group,near:null,parts,height,local:[stem,canopy],tint,dyes,distant:false};
     entries.push(entry);
     // The extra two meshes are only needed when the player actually hits a
     // tree. Access from timber.js also builds them for a restored cut stump.
@@ -242,42 +258,40 @@ export function plantForest(scene,layout,names,ground) {
       const near=new T.Group();
       near.name='near'; near.visible=false;
       near.scale.copy(size); near.quaternion.copy(rotation);
-      for(const {view} of parts) {
-        const mesh=new T.Mesh(view.geometry,view.material);
+      for(let k=0;k<2;k++) {
+        const mesh=new T.Mesh(treeGeometry(parts[k],dyes?.[k]),parts[k].view.material);
         mesh.castShadow=mesh.receiveShadow=true;
         near.add(mesh);
       }
       const leaves=near.children[1];
       leaves.position.y=lift/size.y;
       leaves.scale.set(spread,1,spread);
-      if(!grove) {
+      if(!grove&&!dyes?.[1]) {
         const original=leaves.material;
         leaves.material=original.clone();
         leaves.material.onBeforeCompile=original.onBeforeCompile;
         leaves.material.color.copy(tint);
       }
-      // Unhit trees render through the two batches. Only put a gameplay
-      // pivot in the scene graph once it has an individual mesh to render.
       group.add(near);
-      scene.add(group);
       return entry.near=near;
     }});
-    if(tree.paint){
-      // The shared-geometry dye uses a GLSL patch. On the TSL path bake
-      // the edited tree's colours into its own vertices once at load time.
-      paint({id:'tree-'+suffix,object:group,category:'树木',originalKeys:effects?null:{}},tree.paint);
-      entry.painted=entry.near.visible;
-    }
     return group;
   });
 
   function update(state,cam,time=0) {
     for(const entry of entries) {
       const {group}=entry, {treeIndex}=group.userData, tree=state?.trees?.[treeIndex];
-      if(entry.painted || tree?.cut || tree?.hits) group.userData.near.visible=true;
-      else if(entry.near) entry.near.visible=false;
-      group.visible=true;
-      if(!tree?.cut) group.rotation.z=Math.sin(time*.85+treeIndex)*.006;
+      // Aiming can also request a near mesh. Only notched standing trees
+      // need scene traversal; stumps and falling crowns have their own nodes.
+      group.visible=!tree?.cut;
+      if(group.visible&&tree?.hits){
+        group.userData.near.visible=true;
+        if(!group.parent)scene.add(group);
+      }else if(entry.near){
+        entry.near.visible=false;
+        if(group.parent===scene)group.removeFromParent();
+      }
+      if(group.visible)group.rotation.z=Math.sin(time*.85+treeIndex)*.006;
     }
   }
 
@@ -312,7 +326,7 @@ export function plantForest(scene,layout,names,ground) {
     for(const view of views)view.count=0;
     for(const {shadow} of batches)if(shadow)shadow.userData.casters=0;
     for(const entry of entries) {
-      const {group,near,parts,local,tint}=entry;
+      const {group,near,parts,local,tint,dyes}=entry;
       if(!group.visible || near?.visible) continue;
       // Hysteresis keeps swaying trees at the same detail while the
       // camera bobs. A reflection must not change the main eye's choice.
@@ -327,9 +341,10 @@ export function plantForest(scene,layout,names,ground) {
         instanceBounds(bounds,parts[k],matrix);
         const visible=!camera || eye.intersectsBox(bounds)&&(!openings||openings(bounds));
         if(visible) {
-          const view=camera&&!reflection&&entry.distant?parts[k].far:parts[k].view;
+          const dye=dyes?.[k],batch=dye?parts[k].painted:parts[k];
+          const view=camera&&!reflection&&entry.distant?batch.far:batch.view;
           view.setMatrixAt(view.count,matrix);
-          if(k===1) view.setColorAt(view.count,tint);
+          if(k===1||dye)setTreeColor(view,group.userData.treeIndex,tint,dye);
           view.count++;
         }
         if(shade && shade.intersectsBox(bounds) && (visible || shadowInView(bounds))) {
@@ -338,10 +353,19 @@ export function plantForest(scene,layout,names,ground) {
       }
     }
     for(const view of views) {
+      if(view.userData.colorSlots)view.userData.colorSlots.length=view.count;
       view.visible=view.count>0;
       if(view.visible) {
         uploadInstances(view.instanceMatrix,view.count);
-        if(view.instanceColor) uploadInstances(view.instanceColor,view.count);
+        if(view.userData.colorsChanged){
+          view.userData.colorsChanged=false;
+          if(view.instanceColor) uploadInstances(view.instanceColor,view.count);
+          else{
+            const {treeTint,treeDye}=view.geometry.attributes;
+            uploadInstances(treeTint,view.count);
+            uploadInstances(treeDye,view.count);
+          }
+        }
       }
     }
     for(const {view,far,shadow} of batches)if(shadow) {
@@ -356,8 +380,8 @@ export function plantForest(scene,layout,names,ground) {
   // Read the trunk without constructing an individual tree for a swing
   // that might be cancelled. Painted trees may have their own geometry.
   function cutSource(index){
-    const {parts,height,near}=entries[index];
-    return {geometry:near?.children[0].geometry??parts[0].view.geometry,scaleY:near?.scale.y??height};
+    const {parts,height,near,dyes}=entries[index];
+    return {geometry:near?.children[0].geometry??treeGeometry(parts[0],dyes?.[0]),scaleY:near?.scale.y??height};
   }
   prepareForest();
   return {trees,update,prepareForest,cutSource};

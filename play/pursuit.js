@@ -28,7 +28,9 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   const blocked=(x,y,ignoreTrees)=>terrainBlocked(x,y,ignoreTrees,true)||blocksBarrier(s,x,y);
   let quiet=null,lastLoad=null;
   const wheelMarks=[];
+  const patrolRoutes=new WeakMap();
   function settle(b) {
+    patrolRoutes.delete(b);
     tactics.cancel(b);
     Object.assign(b,{
       visible:true, chasing:false, targetId:null, cargoChase:false, walking:false, patrolGoal:null, pause:0, legs:0,
@@ -202,6 +204,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     else if(!b.path.length||b.repath<=0) {
       b.path=detour(b,goal);b.repath=.72;
     }
+    const failed=!free&&!b.path.length;
     const next=b.path[0]||goal;
     b.yaw=heading(b,next);
     const x=b.x,y=b.y;
@@ -216,14 +219,76 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       b.repath=0;
     }
     if(distance(b,next)<.15)b.path.shift();
+    return failed;
   }
-  // A logger can stand on a patrol stop or a recorded return waypoint.
-  // Accept a close pass there and give them room when crossing their lane.
+  // A player or vehicle can occupy a patrol stop or return waypoint.
+  // Stay near the stop itself, even on a semi with a long trailer.
   function reached(b,goal,tolerance){
-    return distance(b,goal)<tolerance||
-      !s.driving&&distance(s,goal)<2.4&&distance(b,s)<3;
+    const gap=distance(b,goal);
+    if(gap<tolerance)return true;
+    if(!s.driving)return distance(s,goal)<2.4&&distance(b,s)<3;
+    return gap<4.5&&!vehicleClear(goal)&&vehicleGap(b,s.truck)<tolerance;
+  }
+  const patrolOccupied=(b,p)=>s.driving?!vehicleClear(p):distance(s,p)<faceDistance(b);
+  // Long guardrails and yard fences can require moving away from the stop.
+  // The local search then returns an empty path every tick. Only for a
+  // stalled patrol, try a wider metre grid, nearest-to-goal cells first.
+  // Spread the work across ticks and bound it even for sealed-off stops.
+  function* patrolDetour(b,goal){
+    const stride=(layout.width??512)+2;
+    const buckets=[[{x:b.x,y:b.y,key:0}]],seen=new Set([0]);
+    let next=0;
+    for(let n=0;n<4096&&next<buckets.length;n++){
+      if(n&&n%128===0)yield;
+      const here=buckets[next].pop();
+      if(reached(here,goal,2)&&clear(here,goal)){
+        const path=[];
+        for(let p=here;p.prev;p=p.prev)path.push(point(p.x,p.y));
+        return path;
+      }
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+        const key=here.key+dx+stride*dy;
+        if(seen.has(key))continue;
+        const x=here.x+dx,y=here.y+dy,p={x,y,key,prev:here};
+        if(safe(p)||blocked(x,y)||patrolOccupied(b,p)){
+          seen.add(key);
+          continue;
+        }
+        if(!clear(here,p))continue;
+        seen.add(key);
+        const cost=Math.floor(distance(p,goal));
+        (buckets[cost]??=[]).push(p);
+        next=Math.min(next,cost);
+      }
+      while(next<buckets.length&&!buckets[next]?.length)next++;
+    }
+    return [];
+  }
+  function followDetour(b,route,speed,dt){
+    if(route.search){
+      const result=route.search.next();
+      if(!result.done)return;
+      route.search=null;
+      route.path=result.value;
+      if(!route.path.length){b.pause=.72;patrolRoutes.delete(b);return}
+    }
+    const next=route.path.at(-1);
+    if(patrolOccupied(b,next)){patrolRoutes.delete(b);return}
+    b.yaw=heading(b,next);
+    b.walking=true;
+    // A vehicle, barrier or player may have moved since planning.
+    if(!slide(b,b.yaw,Math.min(speed*dt,distance(b,next))))patrolRoutes.delete(b);
+    else if(distance(b,next)<.12){
+      route.path.pop();
+      if(!route.path.length)patrolRoutes.delete(b);
+    }
   }
   function patrolStep(b,goal,speed,dt){
+    const route=patrolRoutes.get(b);
+    if(route){
+      if(route.goal===goal&&(route.search||route.path)&&!clear(b,goal))return followDetour(b,route,speed,dt);
+      patrolRoutes.delete(b);
+    }
     const d=distance(b,s);
     if(!s.driving&&d<5&&d<distance(b,goal)){
       const angle=heading(b,goal),turn=heading(b,s)-angle;
@@ -236,7 +301,11 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       }
     }
     b.walking=true;
-    moveTo(b,goal,speed,dt,clear(b,goal));
+    const failed=moveTo(b,goal,speed,dt,clear(b,goal));
+    if(failed&&goal===b.patrolGoal){
+      const misses=route?.goal===goal?route.misses+1:1;
+      patrolRoutes.set(b,{goal,misses,search:misses>=4?patrolDetour(b,goal):null});
+    }
   }
   // A return trail follows the same turns and bridge openings that the
   // bear actually used. Discard turns once there is a clear route home.
@@ -327,7 +396,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     if(b.hitFlee>0||b.gasFlee>0)return false;
     // Losing a target mid-stun (e.g. a teammate disconnects) doesn't
     // make the next hit a fresh encounter or cancel the current recovery.
-    if(b.stun>0){b.retreat=false;b.safeFlee=0}
+    if(b.stun>0){patrolRoutes.delete(b);b.retreat=false;b.safeFlee=0}
     else settle(b);
     const howl=(options.nearby||hauling)?.22:howlSeconds;
     Object.assign(b,{chasing:true,targetId:partner?partner.targetId:options.targetId??null,
@@ -379,6 +448,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     return reserves.length>0&&dispatch(reserves[0],source,hauling,options);
   }
   function interrupt(b){
+    patrolRoutes.delete(b);
     tactics.cancel(b);
     Object.assign(b,{windup:0,rush:0,howl:0,rise:0,sprint:0,walking:false,lost:0,path:[],attack:''});
   }

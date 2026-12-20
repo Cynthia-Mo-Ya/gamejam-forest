@@ -11,6 +11,42 @@ const layout = {
   bears: [{id:"Ranger1",x:32,y:95,kind:"ranger"}],
 };
 
+test("附近树木按原顺序选取，切换镜头范围、砍倒和重生后立即生效",()=>{
+  const trees=[{x:82,y:69,kind:"oak"},{x:82,y:71,kind:"birch"},{x:81,y:70,protected:true},
+    {x:85.5,y:75.5},{x:92,y:70},{x:130,y:70}];
+  const {state:s,step,physics}=createSim({...layout,trees,bears:[],tutorial:false});
+  Object.assign(s,{x:80,y:70,yaw:0});
+  step(1/60);
+  assert.equal(s.target.key,"tree:0");
+  const local=s.nearbyTrees();
+  assert.ok(local.includes(s.trees[2])&&local.includes(s.trees[3]));
+  assert.ok(!local.includes(s.trees[5]));
+  assert.ok(s.nearbyTrees(12).includes(s.trees[4]));
+  const view=Object.assign(Object.create(s),{x:125});
+  assert.ok(view.nearbyTrees().includes(s.trees[5]));
+  assert.ok(s.nearbyTrees().includes(s.trees[0]));
+  physics.markTreeCut(s.trees[0]);
+  step(1/60);
+  assert.equal(s.target.key,"tree:1");
+  physics.regrowTree(s.trees[0]);
+  step(1/60);
+  assert.equal(s.target.key,"tree:0");
+});
+
+test("远处导航优先新手林；目标砍倒后能跨过近处候选范围找到真正最近的树",()=>{
+  const trees=[{x:45,y:70,grove:"A"},{x:34,y:70},{x:15,y:70}];
+  const {state:s,step,physics}=createSim({...layout,trees,bears:[],tutorial:false});
+  Object.assign(s,{x:30,y:70,yaw:0});
+  step(1/60);
+  assert.equal(s.target.key,"tree:0");
+  physics.markTreeCut(s.trees[0]);
+  step(1/60);
+  assert.equal(s.target.key,"tree:1");
+  physics.markTreeCut(s.trees[1]);
+  step(1/60);
+  assert.equal(s.target.key,"tree:2");
+});
+
 test("普通新局和全通关试玩都从白天起点开始计时", () => {
   for (const fullProgress of [false, true]) {
     const sim = createSim({...layout, fullProgress});
