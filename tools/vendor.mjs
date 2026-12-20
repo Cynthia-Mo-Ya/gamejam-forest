@@ -25,11 +25,41 @@ function packMorphTargets(source){
       width = Math.ceil( width / height );
     }`);
 }
+// r187 rebuilds its WebGL caches on restore. Detach the old resources'
+// dispose listeners before their GL handles can reach a new context.
+function releaseLostContext(source){
+  function patch(from,to){
+    if(source.split(from).length!==2)throw Error('Check WebGL context cleanup after Three.js upgrade: '+from);
+    source=source.replace(from,to);
+  }
+  patch('_isContextLost = true;',`$&
+    textures.dispose();
+    geometries.dispose();
+    bindingStates.dispose();
+    objects.dispose();`);
+  // Keep the per-mesh listener and CPU morph data across restores. Creating
+  // new helpers would leave a listener and a full morph array per restore.
+  for(const [name,type,fields] of [
+    ['objects','WebGLObjects','geometries, attributes, bindingStates, info'],
+    ['morphtargets','WebGLMorphtargets','capabilities, textures']
+  ]){
+    const start='function '+type+'( gl, '+fields+' ) {';
+    const before=source.indexOf(start);
+    const end=source.indexOf('\n}',before);
+    const body=source.slice(before,end);
+    const methods='\n\treturn {';
+    if(before<0||!body.includes(methods))throw Error('Check '+type+' after Three.js upgrade');
+    patch(body,body.replace(methods,methods+' rebind(next){ ({'+fields+'}=next); },'));
+    const init=name+' = new '+type+'( _gl, '+fields+' );';
+    patch(init,'if ('+name+') '+name+'.rebind({'+fields+'}); else '+init);
+  }
+  return source;
+}
 for(const name of ['core','module','tsl','webgpu']){
   const source=read('build/three.'+name+'.js')
     .replaceAll('./three.core.js','./three.core.min.js')
     .replaceAll('./three.tsl.js','./three.tsl.min.js');
-  const input=name==='module'||name==='tsl'?packMorphTargets(source):source;
+  const input=name==='module'?releaseLostContext(packMorphTargets(source)):name==='tsl'?packMorphTargets(source):source;
   const {code}=transformSync(input,{
     format:'esm',minify:true,legalComments:'inline',supported:{'template-literal':false},target:['chrome119','safari15']
   });

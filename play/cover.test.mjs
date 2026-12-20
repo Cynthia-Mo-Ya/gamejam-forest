@@ -87,6 +87,29 @@ test('封面被加载纸、后台或影片遮挡时停帧，返回后不补帧�
   assert.equal(releases,1);
 });
 
+test('WebGL 设备中断时封面不重建镜头缓冲，恢复后只补一次布局',t=>{
+  const {motion,pending,step}=browser(t);
+  const canvas=new EventTarget(),updates=[];
+  const frames=coverFrames(motion,(dt,resized)=>updates.push({dt,resized}),noop,noop,canvas);
+  frames.start();
+  step(2);
+  assert.equal(updates.length,1);
+  emit(canvas,'webglcontextlost');
+  emit(window,'resize');
+  emit(window,'focusin');
+  step(60);
+  assert.equal(updates.length,1);
+  assert.equal(pending.size,0);
+  emit(canvas,'webglcontextrestored');
+  emit(window,'resize');
+  step();
+  assert.equal(updates.length,2);
+  assert.ok(updates[1].dt<.02&&updates[1].resized);
+  frames.stop();
+  emit(canvas,'webglcontextrestored');
+  assert.equal(pending.size,0);
+});
+
 function buttonsAndCanvas(t){
   const lines=[];
   const gradient=()=>({addColorStop:noop});

@@ -854,6 +854,35 @@ async function fallback(browser,base){
   console.log('PASS no GPU adapter, default Rapier and joining a room without storage');
 }
 
+async function recovery(browser,base){
+  const {page,clean}=await openGame(browser,base+'/?test&renderer=webgl&physics=rapier');
+  // The driver reports stale handles as warnings, not page exceptions.
+  const warnings=[];
+  page.on('console',msg=>{
+    if(msg.type()==='warning'&&/WebGL: INVALID_/.test(msg.text()))warnings.push(msg.text());
+  });
+  const warning=page.locator('.rg-error');
+  for(const playing of [false,true]){
+    if(playing)await enterGame(page);
+    await page.evaluate(()=>{
+      const gl=testRender.renderer.getContext();
+      window.loss=gl.getExtension('WEBGL_lose_context');
+      loss.loseContext();
+    });
+    await warning.waitFor();
+    assert.ok(await warning.locator('button').isHidden());
+    await page.evaluate(()=>loss.restoreContext());
+    await warning.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>testRender.renderer.info.render.calls>0);
+    await frames(page,16);
+    assert.equal(await page.evaluate(()=>testRender.renderer.getContext().getError()),0);
+    assert.deepEqual(warnings,[]);
+    await clean();
+  }
+  await page.close();
+  console.log('PASS WebGL context restoration on the cover and during play');
+}
+
 async function defaults(browser,base){
   const game=await openGame(browser,base+'/?test');
   const {page,clean}=game;
@@ -1108,6 +1137,7 @@ await withGame(async (browser,base)=>{
     if(gpu)await lifecycle(browser,base,'webgpu');
   }
   if(selected('fallback'))await fallback(browser,base);
+  if(selected('recovery'))await recovery(browser,base);
   if(selected('touch'))await mobile(browser,base);
   if(selected('upgrades'))for(const touch of [false,true])await upgrades(browser,base,touch);
   if(selected('editor'))await editor(browser,base,gpu);

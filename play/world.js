@@ -59,7 +59,11 @@ const {cos,sin,PI,hypot}=Math;
 export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
-  const timer=gpuTimer(renderer);
+  let timer=gpuTimer(renderer);
+  // A restored WebGL context needs a fresh timer extension and query.
+  if(renderer.isWebGLRenderer)canvas.addEventListener('webglcontextrestored',()=>{
+    timer=gpuTimer(renderer);
+  });
   if(renderer.isWebGPURenderer)camera.coordinateSystem=renderer.coordinateSystem;
   const mobile=matchMedia('(pointer:coarse)').matches;
   const levels=qualityLevels(mobile);

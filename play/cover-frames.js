@@ -1,10 +1,10 @@
 // The first scene render warms the shaders under the loading paper. Start
 // the clock only when it fades, and give the film exclusive use of the GPU.
-export function coverFrames(motion,draw,move,release){
+export function coverFrames(motion,draw,move,release,canvas){
   const events=new AbortController(),options={signal:events.signal};
-  let active=false,raf=null,previous,resized=false;
+  let active=false,raf=null,previous,resized=false,lost=false;
   function request(){
-    if(active&&!document.hidden&&raf===null)raf=requestAnimationFrame(frame);
+    if(active&&!lost&&!document.hidden&&raf===null)raf=requestAnimationFrame(frame);
   }
   function cancel(){
     if(raf!==null)cancelAnimationFrame(raf);
@@ -37,6 +37,9 @@ export function coverFrames(motion,draw,move,release){
     events.abort();
     release?.();
   }
+  // Avoid rebinding the lens target between context loss and restoration.
+  canvas?.addEventListener('webglcontextlost',()=>{lost=true;cancel()},options);
+  canvas?.addEventListener('webglcontextrestored',()=>{lost=false;resized=true;visibility()},options);
   window.addEventListener('resize',()=>{resized=true;request()},options);
   window.addEventListener('pointermove',move,options);
   document.addEventListener('visibilitychange',visibility,options);

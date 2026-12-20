@@ -297,7 +297,7 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
   refresh();
   // The composited frame survives the offscreen target. Free its colour
   // pyramid and depth buffer before the browser allocates video surfaces.
-  cover.attach(coverFrames(reducedMotion,animateCover,move,lens?.dispose));
+  cover.attach(coverFrames(reducedMotion,animateCover,move,lens?.dispose,renderer.domElement));
   let disposed=false;
   function dispose(){
     if(disposed)return;
