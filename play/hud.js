@@ -32,7 +32,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   const mapToggle=root.querySelector(".rg-map-toggle");
   const quick=root.querySelector(".rg-quick");
   const toggle=quick.querySelector(".rg-quick-toggle");
-  const shortcuts=quick.querySelector(".rg-quick-list");
   const team=createTeamHud(root,faceArt,audio.page);
   const wait=document.createElement('div');
   wait.className='rg-rescue-wait';
@@ -98,11 +97,11 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   }
   root.append(betButtons);
   const hearts=heartOverlays(root);
-  const keys={Escape:"cancel",KeyF:"board",KeyV:"camera",KeyE:"trade",KeyR:"snap",
+  const keys={KeyF:"board",KeyV:"camera",KeyE:"trade",KeyR:"snap",
     KeyP:"pet",Space:"jump",KeyX:"dodge",KeyM:"map"};
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
-  const help=shortcuts.querySelector(".rg-help"),manual=root.querySelector(".rg-manual");
-  const paper=shortcuts.querySelector(".rg-paper"),favors=root.querySelector(".rg-favors");
+  const manual=root.querySelector(".rg-manual");
+  const favors=root.querySelector(".rg-favors");
   const welcome=root.querySelector('.rg-welcome');
   welcome.addEventListener('close',()=>{
     root.classList.remove('is-welcoming');
@@ -113,37 +112,19 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     if(node.dataset.caption===text)return;
     node.dataset.caption=text;
     node.replaceChildren();
-    for(const token of text.split(/(Shift|Esc|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|施放)))/)){
+    for(const token of text.split(/(Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|施放)))/)){
       if(!token)continue;
-      if(!touch&&/^(Shift|Esc|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
+      if(!touch&&/^(Shift|Esc|Tab|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
         node.append(keycap(token));
       }else node.append(document.createTextNode(token));
     }
   }
   const openManual=setupManual(manual,touch,caption,audio.page);
   let deliveryStep,ownedMoves=[];
-  const buttons=[...shortcuts.querySelectorAll("button")];
-  if(!touch)for(const button of buttons)button.append(keycap(button.getAttribute("aria-keyshortcuts")));
   let reading=false,walkingMap=false,defeated=false,rescuing=false;
-  function showShortcuts(open){
-    toggle.setAttribute('aria-expanded',String(open));
-    shortcuts.hidden=!open;
-  }
-  toggle.onclick=event=>{
-    if(!live||reading)return;
-    if(shortcuts.hidden)releaseMouse();
-    showShortcuts(shortcuts.hidden);
-    if(event.detail)toggle.blur();
-  };
-  function closeOutside(event){
-    if(!shortcuts.hidden&&!reading&&!quick.contains(event.target))showShortcuts(false);
-  }
-  document.addEventListener('pointerdown',closeOutside,true);
-  document.addEventListener('focusin',closeOutside);
-  help.onclick=()=>{
+  toggle.onclick=()=>{
     if(!live||welcome.open||reading||defeated||rescuing||!ride.hidden)return;
     if(manual.open){resume();return}
-    showShortcuts(false);
     releaseMouse();stopInput();openManual(deliveryStep,ownedMoves);
   };
   function resume(){manual.close()}
@@ -152,18 +133,14 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     if(!manual.open)return;
     resume();pulse("reset");
   };
-  manual.addEventListener("close",()=>{help.blur();captureMouse()});
-  const photo=setupPhoto(root,canvas,()=>playing()&&!rescuing&&ride.hidden,()=>{showShortcuts(false);loseFocus()},
+  manual.addEventListener("close",()=>{toggle.blur();captureMouse()});
+  const photo=setupPhoto(root,canvas,()=>live&&!defeated&&!reading&&!welcome.open&&!rescuing&&ride.hidden,
+    ()=>{if(manual.open)resume();loseFocus()},
     ()=>{stopInput();captureMouse()});
   let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
   let stick = { x: 0, y: 0 };
 
-  // Keep sound outside the gesture layer and its action-button dispatcher.
-  const sound = shortcuts.querySelector(".rg-sound");
-  const camera = shortcuts.querySelector(".rg-camera");
-  camera.title="切换第一和第三人称";
-  camera.onclick=()=>{if(!reading)pulse("camera")};
-  mapToggle.onclick=paper.onclick=()=>pulse("map");
+  mapToggle.onclick=()=>pulse("map");
   let enabled = true;
   const settings=manual.querySelector('.rg-settings');
   const level=settings.querySelector('select'),sensitivity=settings.querySelector('input');
@@ -186,8 +163,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   const showSound = () => {
     menuSound.textContent=enabled?'声音开':'声音关';
     menuSound.setAttribute('aria-pressed',String(enabled));
-    sound.setAttribute("aria-pressed", String(enabled));
-    sound.title = (enabled ? "静音" : "恢复声音") + (touch ? "" : "（N）");
   };
   showSound();
   const toggleSound = () => {
@@ -195,11 +170,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     showSound();
     audio.enable(enabled);
   };
-  sound.addEventListener("click", event => {
-    if (!live) return;
-    if (event.detail) sound.blur();
-    toggleSound();
-  });
   // Bind to the buttons themselves so crossing their lettering or SVG paths
   // can't retrigger the hover sound. Touch gets only the activation cue.
   for(const button of root.querySelectorAll(".rg-top button,.rg-quick button,.rg-map-toggle,.rg-manual button,.rg-welcome button")){
@@ -208,7 +178,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     });
   }
   // With a thumb holding the joystick, a second touch gets no native click.
-  for(const button of [toggle,mapToggle,...buttons])button.addEventListener("pointerup", event => {
+  for(const button of [toggle,mapToggle])button.addEventListener("pointerup", event => {
     if (event.pointerType !== "touch" || event.isPrimary) return;
     if (button.contains(document.elementFromPoint(event.clientX, event.clientY))) button.click();
   });
@@ -241,18 +211,12 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     result.aim=result.bet=null;
     pending={cancel:true};
   }
-  function loseFocus(){showShortcuts(false);releaseMouse();stopInput()}
+  function loseFocus(){releaseMouse();stopInput()}
   window.addEventListener("blur",loseFocus);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)loseFocus()});
   window.addEventListener("keydown", event => {
-    if (!live||welcome.open||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    if (!live||welcome.open||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
     if(!manual.open&&!reading&&photo.keydown(event))return;
-    if(!reading&&!shortcuts.hidden&&event.code==='Escape'){
-      event.preventDefault();
-      showShortcuts(false);
-      toggle.focus({preventScroll:true});
-      return;
-    }
     if(event.code==='Space'&&(quick.contains(event.target)||mapToggle.contains(event.target)))return;
     // A page turn is one press, including while downed. If the last page
     // disappears before keyup, key repeat must not start walking backwards.
@@ -275,12 +239,14 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       if(!event.repeat&&(event.code==="KeyM"||event.code==="Escape"))pulse("map");
       return;
     }
-    if(event.code==="Escape"&&!manual.open)loseFocus();
-    if(event.code==="KeyH"){
-      if(!event.repeat)help.click();
+    // Keep the browser from closing the dialog on the same Esc that opened it.
+    if(event.code==="Escape"||event.code==="KeyH"){
+      event.preventDefault();
+      if(!event.repeat)toggle.click();
       return;
     }
     if(manual.open)return;
+    if(event.code==="Tab"&&mouse?.active)loseFocus();
     if (event.code==="KeyN"){
       if(!event.repeat)toggleSound();
       return;
@@ -300,7 +266,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   window.addEventListener("keyup", event => held.delete(event.code));
   const playing=()=>live&&!photo.active&&!welcome.open&&!defeated&&!reading&&!manual.open;
   window.addEventListener("wheel",event=>{
-    if(!playing()||rescuing||!ride.hidden||!shortcuts.hidden||event.metaKey||event.ctrlKey||!event.deltaY)return;
+    if(!playing()||rescuing||!ride.hidden||event.metaKey||event.ctrlKey||!event.deltaY)return;
     event.preventDefault();
     const unit=event.deltaMode===1?32:event.deltaMode===2?240:1;
     result.zoom+=clamp(event.deltaY*unit,-240,240)*.0018;
@@ -309,7 +275,14 @@ export function createHud(canvas, audio, faceArt, draft=false) {
     if(!playing())return;
     result.look+=dx*.004;
     result.pitch-=dy*.0038;
-  },stopInput);
+  },()=>{
+    stopInput();
+    // Browsers can consume Esc to release pointer lock without sending keydown.
+    // Do not open a second menu on focus loss or when viewing the room roster.
+    if(document.hasFocus()&&!document.hidden&&playing()&&!root.querySelector('.rg-lan-drawer:not([hidden])')){
+      toggle.click();
+    }
+  });
   function captureMouse(){
     if(!playing())return;
     canvas.focus();
@@ -417,7 +390,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       requestAnimationFrame(()=>{if(document.hasFocus())captureMouse()});
     },
     suspend(){
-      showShortcuts(false);
       live=false;
       stopInput();
       releaseMouse();
@@ -463,11 +435,9 @@ export function createHud(canvas, audio, faceArt, draft=false) {
         held.clear();toolPointer=lookId=stickId=null;resetStick();
       }
       hearts(state.bears,live&&!state.defeat&&!state.rideHome&&!state.mapOpen&&!state.shop);
-      if((state.rideHome||state.defeat||rescuing)&&!shortcuts.hidden&&!reading)showShortcuts(false);
       if(state.rideHome)return;
       if(reading!==state.mapOpen){
         reading=state.mapOpen;
-        showShortcuts(false);
         const mapLabel=reading?'收起地图':'打开地图';
         mapToggle.setAttribute('aria-label',mapLabel);
         mapToggle.setAttribute('aria-pressed',String(reading));
@@ -506,8 +476,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
         if(!state.hp)root.style.setProperty("--out-press",clamp(1+(state.defeat.elapsed-landTime)/.11,0,1));
         else root.style.removeProperty("--out-press");
       }
-      paper.setAttribute("aria-pressed",String(!!reading));
-      camera.setAttribute("aria-pressed",String(!!state.thirdPerson));
       const perspective=state.thirdPerson?'第三人称':'第一人称';
       if(menuCamera.textContent!==perspective)menuCamera.textContent=perspective;
       cross.hidden=!!state.atMirror||rescuing;

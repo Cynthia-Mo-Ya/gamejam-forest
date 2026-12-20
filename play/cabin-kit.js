@@ -146,6 +146,9 @@ export function furnitureZone(parent,name,build){
     let offset=0,next=0;
     for(const part of parts){
       const {attributes:a,index}=part.geometry,c=part.material.color;
+      // Soften the dye before baking the lamp light, without changing shared materials.
+      const grey=.2126*c.r+.7152*c.g+.0722*c.b;
+      const dye=c.clone().lerp(new T.Color(grey,grey,grey),.22);
       matrix.getNormalMatrix(part.matrixWorld);
       for(let i=0;i<a.position.count;i++){
         const j=offset+i;
@@ -158,9 +161,9 @@ export function furnitureZone(parent,name,build){
         const lamp=(x-lx)**2+(z-lz)**2+(y-(x<0?1.47:.81))**2;
         const warm=(x<0?.51:.17)/(.35+lamp);
         const light=(1.43+.27*n.y+.14*n.x-.11*n.z)*Math.min(1,.62+y*1.12);
-        tint[stride*j]=c.r*(light+warm);
-        tint[stride*j+1]=c.g*(light+.58*warm);
-        tint[stride*j+2]=c.b*(light+.26*warm);
+        tint[stride*j]=dye.r*(light+warm);
+        tint[stride*j+1]=dye.g*(light+.58*warm);
+        tint[stride*j+2]=dye.b*(light+.26*warm);
         if(stride===4)tint[stride*j+3]=part.material.opacity;
       }
       for(let i=0;i<(index?.count??a.position.count);i++)indices[next++]=offset+(index?index.getX(i):i);

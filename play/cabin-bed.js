@@ -1,191 +1,27 @@
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {floor,fixture,group,mesh,box,board,lathe,oval,contact,print,wood,lamp} from './cabin-kit.js';
+import {floor,fixture,mesh,box,board,lathe,contact,wood,lamp} from './cabin-kit.js';
 
-const {PI,sin,cos,abs}=Math;
+const {PI,sin,cos}=Math;
 const {oak,edge,walnut,honey}=wood;
 
-// One cloth print for the thrown blanket, ticking and pillowcases.
-// The woven stars follow the bends of the cloth down both sides.
-function linen(c){
-  const cream='#e7d4ac',green='#48675c',gold='#d9a663',red='#a94d38';
-  function rect(color,x,y,w,h){c.fillStyle=color;c.fillRect(x,y,w,h)}
-  function ribbon(y,h,color){rect(color,0,y,1024,h)}
-  function diamond(x,y,r,color){
-    c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);
-    c.fillStyle=color;c.fill();
-  }
-  ribbon(0,1024,cream);
-  ribbon(0,448,red);
-  for(const side of [1,-1]){
-    c.save();
-    if(side===-1){c.translate(0,448);c.scale(1,-1)}
-    ribbon(16,8,gold);ribbon(32,3,cream);ribbon(54,48,green);
-    ribbon(50,5,cream);ribbon(101,5,cream);ribbon(115,3,gold);
-    for(let x=0;x<=1024;x+=32)diamond(x,78,10,cream);
-    for(let x=0;x<1024;x+=12)rect(cream,x,128,7,2);
-    c.restore();
-  }
-  for(let x=0;x<=1024;x+=128){
-    diamond(x,224,16,gold);
-    c.save();c.translate(x+64,224);
-    for(let i=0;i<8;i++){
-      c.rotate(PI/4);
-      diamond(0,36,19,cream);
-    }
-    diamond(0,0,19,gold);diamond(0,0,10,green);
-    c.restore();
-  }
-  for(const y of [528,728]){
-    ribbon(y,15,green);ribbon(y-8,4,green);ribbon(y+19,4,green);
-    for(let x=0;x<1024;x+=12)rect(gold,x,y+6,8,3);
-  }
-  for(const x of [36,981]){
-    rect(green,x,476,7,312);
-    for(let y=481;y<780;y+=6)rect('#b67746',x<512?x+12:x-9,y,3,4);
-  }
-  // Darken the ticking under the pillows and the folded edge.
-  for(const y of [483,779]){
-    const shade=c.createLinearGradient(0,y,0,y<512?577:674);
-    shade.addColorStop(0,'#411708bd');shade.addColorStop(.67,'#74372039');shade.addColorStop(1,'#71331700');
-    ribbon(460,337,shade);
-  }
-  for(const x of [90,934]){
-    rect('#ce7147',x-20,800,40,224);
-    for(const dx of [-34,29])rect('#b04c2d',x+dx,800,5,224);
-  }
-  // Thin sun-bleached wool, patched with checks cut from an old shirt.
-  for(const [x,y,r] of [[132,158,179],[671,294,185],[912,118,149],[437,654,112],[665,959,114]]){
-    const wash=c.createRadialGradient(x,y,0,x,y,r);
-    wash.addColorStop(0,'#ebcd9573');wash.addColorStop(1,'#ebcd9500');
-    rect(wash,x-r,y-r,2*r,2*r);
-  }
-  function patch(x,y,w,h,rot,dye,thread,pattern){
-    c.save();c.translate(x,y);c.rotate(rot);c.translate(-w/2,-h/2);
-    rect('#4c2b1b99',-2,2,w+5,h+3);rect(dye,0,0,w,h);
-    if(pattern==='dots'){
-      for(let i=18;i<w-7;i+=32)for(let j=16;j<h-8;j+=31){
-        c.beginPath();c.arc(i,j,6,0,2*PI);c.fillStyle='#f7de9d';c.fill();
-      }
-    }else{
-      for(let i=7;i<w-8;i+=17)rect('#f8d7a544',i,0,7,h);
-      for(let i=7;i<h-8;i+=17)rect('#44281730',0,i,w,7);
-    }
-    c.lineCap='round';
-    if(pattern==='smile'){
-      // Two crossed stitches and a button on the largest patch.
-      c.lineWidth=8;c.strokeStyle=thread;
-      c.beginPath();c.moveTo(55,40);c.lineTo(77,61);c.moveTo(77,39);c.lineTo(55,61);
-      c.moveTo(60,85);c.quadraticCurveTo(94,128,137,80);c.stroke();
-      c.fillStyle=thread;c.beginPath();c.arc(129,47,16,0,2*PI);c.fill();
-      for(const dx of [-6,6])rect(dye,126+dx,44,6,6);
-    }
-    for(const s of [0,1]){
-      c.beginPath();
-      for(let i=6;i<w;i+=13){c.moveTo(i-2,h*s-5);c.lineTo(i+sin(i),h*s+5)}
-      for(let j=8;j<h;j+=13){c.moveTo(w*s-5,j);c.lineTo(w*s+5,j-3*cos(j))}
-      c.lineWidth=6;c.strokeStyle='#45241477';c.stroke();
-      c.lineWidth=3;c.strokeStyle=thread;c.stroke();
-    }
-    c.restore();
-  }
-  patch(264,196,194,145,-.19,'#447786','#ffe4af','smile');
-  patch(773,265,151,160,.24,'#e3ab56','#54352d','dots');
-  patch(510,351,126,81,-.10,'#69362e','#efd6a1');
-  patch(837,621,89,29,.07,'#baa580','#775033');
-  for(let i=0;i<1024;i+=4){
-    rect('#fffccf24',i,0,1,1024);ribbon(i,1,'#4c240d16');
-  }
-}
-
-// A bent coil pokes through the torn ticking on the aisle side. Keep its
-// free end off the mattress so the usable top remains clear.
-function burstSpring(g){
-  const tear=group(g,'BurstSpring',-1.187,.609,.06);
-  oval(tear,0x4a2d26,0,0,0,.018,.075,.211);
-  for(const [z,y,r] of [[.165,.008,.061],[.104,.035,.056],[-.141,-.009,.069],[-.083,.032,.044]]){
-    oval(tear,0xeed5ab,-.026,y,z,r*1.21,r,r);
-  }
-  const wire=[];
-  for(let i=0;i<=48;i++){
-    const t=i/48,a=t*7*PI,r=.079+.016*cos(2*PI*t);
-    wire.push(new T.Vector3(.05-.386*t+.03*sin(a),.185*t*t+r*sin(a),-.16*t+r*cos(a)));
-  }
-  const spring=new T.TubeGeometry(new T.CatmullRomCurve3(wire),72,.014,6);
-  mesh(tear,spring,0x48312d);
-  oval(tear,0xb3693d,...wire.at(-1).toArray(),.017);
-}
-
 function bedding(g){
-  const cloth=print(1024,1024,linen);
-  const ticking=new RoundedBoxGeometry(2.39,.28,3,2,.115);
-  const {position:p,uv}=ticking.attributes;
-  for(let i=0;i<p.count;i++)uv.setXY(i,.5+p.getX(i)/2.41,1-(632+97*p.getZ(i))/1024);
-  mesh(g,ticking,cloth,0,.605,-.04);
-  burstSpring(g);
+  // The flat centre stays at the walkable height used by cabin-collision.
+  const mattress=new RoundedBoxGeometry(2.39,.28,3,2,.115);
+  mesh(g,mattress,0xc1b499,0,.605,-.04).name='Mattress';
 
-  // Pinched corners, a bulging centre and little creases in each end seam.
-  for(const s of [-1,1]){
-    const pillow=new T.BoxGeometry(2,2,2,16,1,10);
-    const {position:v,uv:tex}=pillow.attributes;
-    function form(u,t){
-      const corner=u*u*t*t;
-      return new T.Vector3(.55*u*(1-.085*t*t+.05*corner),.008*sin(5*u+2*t),.358*t*(1-.09*u*u+.06*corner));
-    }
-    for(let i=0;i<v.count;i++){
-      const u=v.getX(i),t=v.getZ(i),pt=form(u,t);
-      const puff=((1-u*u)*(1-t*t))**.42;
-      pt.y+=v.getY(i)*(.012+puff*(.147+.023*sin(14*t+s)*u**4+.012*cos(17*u)*t**4));
-      v.setXYZ(i,pt.x,pt.y,pt.z);
-      tex.setXY(i,.5+.49*u,1-(913+104*t)/1024);
-    }
-    pillow.computeVertexNormals();
-    const o=group(g,'Pillow',.579*s,.876,-1.117+.02*s);
-    o.rotation.set(.24+.04*s,.059*s,-.015*s);
-    mesh(o,pillow,cloth);
-    const seam=[];
-    for(const [u,t] of [[1,1],[-1,1],[-1,-1],[1,-1]]){
-      for(let j=0;j<8;j++)seam.push(u===t?form(u*(1-j/4),t):form(u,t*(1-j/4)));
-    }
-    mesh(o,new T.TubeGeometry(new T.CatmullRomCurve3(seam,true),48,.014,5,true),0xab7956);
+  const pillow=new T.BoxGeometry(2,2,2,16,1,10);
+  const v=pillow.attributes.position;
+  for(let i=0;i<v.count;i++){
+    const u=v.getX(i),t=v.getZ(i);
+    const puff=((1-u*u)*(1-t*t))**.42;
+    const height=.014+puff*(.149+.018*sin(14*t)*u**4+.01*cos(17*u)*t**4);
+    v.setXYZ(i,.68*u*(1-.06*t*t),v.getY(i)*height,.37*t*(1-.075*u*u));
   }
-
-  // The blanket wraps over the end of the mattress. Keep the central
-  // standing area flat at the height used by cabinObstacles.
-  const folds=[
-    [.81,.732],[.70,.738],[.68,.775],[.68,.841],[.71,.906],[.75,.93],
-    [.8,.935],[.91,.935],[1.01,.935],[1.13,.935],[1.24,.935],[1.36,.935],
-    [1.42,.927],[1.47,.908],[1.501,.851],[1.51,.765],[1.514,.685],[1.521,.616],
-    [1.508,.594],[1.48,.606],[1.46,.707],
-  ];
-  const drop=[[1.08,0],[1.15,.016],[1.204,.069],[1.227,.148],[1.236,.245],[1.247,.336],[1.23,.354],[1.206,.339]];
-  const across=[...drop.slice().reverse().map(([x,h])=>[-x,h]),...Array.from({length:23},(_,i)=>[(i-11)*.09,0]),...drop];
-  const clothGeo=new T.PlaneGeometry(1,1,across.length-1,folds.length-1);
-  const a=clothGeo.attributes;
-  let len=0;
-  for(let row=0;row<folds.length;row++){
-    const [z,y]=folds[row];
-    if(row)len+=Math.hypot(z-folds[row-1][0],y-folds[row-1][1]);
-    for(let j=0;j<across.length;j++){
-      const i=row*across.length+j,[x,h]=across[j];
-      const wave=sin(17*x+.7*z)+.4*sin(28*x-3*z);
-      const edgeDrop=Math.min(1,Math.max(0,abs(x)-.26)*1.1);
-      const fold=Math.min(1,Math.max(0,(.935-y)*4));
-      a.position.setXYZ(i,x+.045*h*sin(19*z),y-h*(1-.72*fold)+.012*edgeDrop*wave,z+.019*fold*wave+.023*sin(3*x));
-      const u=.5+Math.sign(x)*(abs(x)+h*.74)/3.08;
-      a.uv.setXY(i,u,1-Math.min(440,6+len*297)/1024);
-    }
-  }
-  clothGeo.computeVertexNormals();
-  mesh(g,clothGeo,cloth);
-  // Tie short bundles to the hem, following the ripple of the last row.
-  for(let j=8;j<=30;j+=2){
-    if(j===12||j===22||j===24)continue;
-    const k=18*across.length+j;
-    const {x,y,z}=new T.Vector3().fromBufferAttribute(a.position,k);
-    lathe(g,0xe3c898,x,y,z,[[0,-.087],[.025,-.084],[.009,-.032],[.014,-.024],[.014,-.015],[.009,-.012],[.009,.017]],7)
-      .rotation.z=.16*sin(j);
-  }
+  pillow.computeVertexNormals();
+  const cushion=mesh(g,pillow,0xe4ddc7,0,.89,-1.095);
+  cushion.name='Pillow';
+  cushion.rotation.set(.13,.035,0);
 }
 
 function headboard(g){

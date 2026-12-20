@@ -7,7 +7,7 @@ import {stationPosts,terminal} from './cable-plan.js';
 
 const {PI,hypot,cos,sin}=Math;
 const wood=0xbb6a3a,oak=0xe5a25a,edge=0x7f4225,iron=0x263a39,steel=0x597374;
-const gold=0xffb842,cream=0xffe3a7,moss=0x176359,red=0xc94226;
+const gold=0xffb842,cream=0xffe3a7,red=0xc94226;
 const sides=[-1,1];
 
 const metal=new Set([iron,steel,gold,0xbc7530,0xffdc85,0xe04b29]);
@@ -21,7 +21,7 @@ function finish(geo,c,x,y,z){
   const seed=Math.abs(Math.round(x*13+y*23+z*19));
   const plank=[12,128*(seed%4)+3,1000,121];
   const tile=!w||metal.has(c)?flat:c===0xaaa392?stone:
-    (c===moss||c===red)&&w>5?sheet:plank;
+    c===red&&w>5?sheet:plank;
   for(let i=0;i<uv.count;i++){
     let a=uv.getX(i),b=uv.getY(i);
     if(tile===plank){
@@ -66,8 +66,8 @@ export function buildTerminal(parent,point,ground,mountain){
   parent.add(root);
   const {halfWidth:width,halfDepth:depth,postX,postZ,foot,ropeHeight,lane}=terminal;
   const atlas=typeof document==='undefined'?null:woodAtlas();
-  const roof=mountain?red:moss,seam=mountain?0xef6939:0x429282;
-  const cedar=mountain?0xa65535:0xbf753d;
+  const roof=red,seam=0xef6939;
+  const cedar=mountain?0xa65535:0x906345;
   function section(name,cutaway=true){
     const g=new T.Group();
     g.name='Cable_'+name;
@@ -108,11 +108,12 @@ export function buildTerminal(parent,point,ground,mountain){
     for(const s of sides){
       const end=s*width;
       box(deck,dye,(end+split)/2,-.034,z,Math.abs(end-split)-.014,.076,pitch-.012);
+      if(!mountain)continue;
       const nail=disc(deck,iron,s*(width-.36),.006,z,.029,.007,6);
       nail.rotation.x=0;
     }
   }
-  for(const s of sides){
+  if(mountain)for(const s of sides){
     box(deck,iron,s*(width-.12),.01,0,.18,.023,depth*2);
     box(deck,cream,s*2.03,.009,0,.095,.009,depth*2-.16);
     box(deck,iron,0,.008,s*5.16,8.6,.01,.36);
@@ -127,6 +128,13 @@ export function buildTerminal(parent,point,ground,mountain){
   stationPosts(mountain,(x,z,s,f)=>{
     const g=section('Post_'+s+'_'+f);
     box(g,0xaaa392,x,.18,z,foot,.38,foot);
+    if(!mountain){
+      // Pair the posts beside the road, keeping both cable lanes clear.
+      box(g,cedar,x,2.88,z,.47,5.14,.47);
+      if(s===f)rail(g,cedar,x,4.18,x-s*3.6,5.48,z,.31,.29);
+      else box(g,edge,(x+f*postX)/2,5.28,z,Math.abs(x)-postX+.54,.29,.55);
+      return;
+    }
     box(g,steel,x,.38,z,.731,.08,.731);
     box(g,iron,x,.049,z,foot+.008,.103,foot+.008);
     box(g,iron,x,.48,z,.64,.25,.64);
@@ -141,15 +149,7 @@ export function buildTerminal(parent,point,ground,mountain){
     }
     // Lower chevron paint, bolted knee brace and a cage lantern.
     for(let i=0;i<3;i++)box(g,i===1?cream:roof,x,1.36+.21*i,z,.485,.212,.485);
-    if(!mountain&&s!==f){
-      // Bind the outboard leg to the inner post under the eave. A single
-      // long knee brace and lantern serve each pair at the valley end.
-      const gap=Math.abs(x)-postX;
-      for(const y of [1.07,4.18,5.43])
-        box(g,iron,x-f*gap/2,y,z,gap+.54,.17,.55);
-      return;
-    }
-    const run=mountain?1.57:3.6;
+    const run=1.57;
     rail(g,wood,x,4.18,x-s*run,5.48,z,.34,.31);
     rail(g,oak,x,4.23,x-s*run,5.53,z+f*.16,.102,.038);
     for(const t of [.22,.76])disc(g,iron,x-s*run*t,4.18+1.3*t,z+f*.18,.059,.061,6);
@@ -170,13 +170,21 @@ export function buildTerminal(parent,point,ground,mountain){
       box(g,iron,a+u*.14,3.232,z+f*.24+v*.132,.038,.48,.038);
   });
 
-  const rise=2.78,span=6.64,ridge=8.34,eave=ridge-rise;
+  const rise=mountain?2.78:1.72,span=6.64,eave=5.56,ridge=eave+rise;
   const slope=hypot(span,rise),tilt=Math.atan2(rise,span);
   const canopy=section('Canopy');
   for(const s of sides){
     const x=s*span/2,y=ridge-rise/2;
     const sill=section('Tie_'+s);
     box(sill,edge,s*postX,5.47,0,.36,.37,11.14);
+    if(!mountain){
+      for(let i=0;i<9;i++){
+        const t=(i+.5)/9;
+        box(canopy,i%3?0x615447:0x69594a,s*span*t,ridge-rise*t,0,slope/9-.008,.19,11.28,-s*tilt);
+      }
+      box(canopy,edge,s*span,eave-.08,0,.15,.21,11.33);
+      continue;
+    }
     for(const z of [-lane,lane])box(sill,iron,s*postX,5.81,z,.41,.78,.46);
     for(let j=0;j<15;j++){
       const t=(j+.5)/15;
@@ -189,10 +197,23 @@ export function buildTerminal(parent,point,ground,mountain){
     box(canopy,gold,s*span,eave+.065,0,.22,.07,12.31);
     for(let j=-4;j<=4;j++)box(canopy,oak,s*5.89,5.57,j*1.23,1.4,.18,.16,-s*tilt);
   }
-  disc(canopy,roof,0,ridge+.09,0,.205,12.48,16);
-  for(let j=-3;j<=3;j++)disc(canopy,iron,0,ridge+.09,j*2.04,.222,.13,16);
+  if(!mountain)box(canopy,cedar,0,ridge+.06,0,.31,.17,11.4);
+  else{
+    disc(canopy,roof,0,ridge+.09,0,.205,12.48,16);
+    for(let j=-3;j<=3;j++)disc(canopy,iron,0,ridge+.09,j*2.04,.222,.13,16);
+  }
   for(const f of sides){
     const g=section(f===1?'Entrance':'Rear'),z=f*postZ;
+    if(!mountain){
+      box(g,edge,0,5.44,z,13,.37,.47);
+      for(let j=-10;j<=10;j++){
+        const x=j*.60,h=rise*(1-Math.abs(x)/span);
+        box(g,j%3?cedar:0x986d4f,x,eave+h/2-.08,z,.588,h,.17);
+      }
+      for(const s of sides)
+        box(g,edge,s*span/2,ridge-rise/2-.09,f*5.61,slope+.07,.24,.16,-s*tilt);
+      continue;
+    }
     disc(g,iron,0,ridge+.09,f*6.239,.218,.092,12);
     disc(g,gold,0,ridge+.09,f*6.293,.141,.04,12);
     disc(g,0xbc7530,0,ridge+.09,f*6.32,.076,.028,6);
@@ -241,16 +262,16 @@ export function buildTerminal(parent,point,ground,mountain){
     disc(g,red,0,6.98,face+f*.595,.108,.083,16);
     disc(g,0xffdc85,0,6.98,face+f*.642,.057,.031,12);
     if(f<0)continue;
-    const name=mountain?'山顶双缆站':'木屋到站';
+    const name='山顶双缆站';
     const plate=new T.Group();
-    plate.name=mountain?'Cable_Mountain_Sign':'Cable_Valley_Sign';
+    plate.name='Cable_Mountain_Sign';
     plate.userData.label=name;
     g.add(plate);
     for(const s of sides){
       box(plate,iron,s*2.58,5.54,z+.55,.184,.56,.92);
       box(plate,0xbc7530,s*2.58,5.54,z+.848,.226,.64,.141);
     }
-    const board=nameboard(mountain?'summit':'valley',name,6.68,1.402);
+    const board=nameboard('summit',name,6.68,1.402);
     board.position.set(0,5.27,6.025);
     plate.add(board);
   }
@@ -267,24 +288,25 @@ export function buildTerminal(parent,point,ground,mountain){
       box(g,iron,0,6.05,z+side*.22,.59,.43,.27);
     }
     disc(g,iron,0,y,z,.165,.91);
-    disc(g,gold,0,y,z,.094,.94,8);
+    disc(g,mountain?gold:steel,0,y,z,.094,.94,8);
     const wheel=new T.Group();
     wheel.name='Cable_Sheave';wheel.position.set(0,y,z);g.add(wheel);wheels.push(wheel);
+    const rim=mountain?gold:steel,hub=mountain?red:iron;
     for(const side of sides){
-      part(wheel,new T.TorusGeometry(r,.077,6,32),gold,0,0,side*.132);
+      part(wheel,new T.TorusGeometry(r,.077,6,32),rim,0,0,side*.132);
     }
     part(wheel,new T.TorusGeometry(r-.047,.079,6,32),iron,0,0,0);
-    disc(wheel,red,0,0,0,.247,.39);
+    disc(wheel,hub,0,0,0,.247,.39);
     for(let j=0;j<4;j++){
       const a=j*PI/2+.39;
-      disc(wheel,gold,.19*cos(a),.19*sin(a),0,.029,.418,6);
+      disc(wheel,rim,.19*cos(a),.19*sin(a),0,.029,.418,6);
     }
-    for(let i=0;i<4;i++)box(wheel,red,0,0,0,1.47,.103,.19,i*PI/4);
+    for(let i=0;i<4;i++)box(wheel,hub,0,0,0,1.47,.103,.19,i*PI/4);
     for(const dist of [2.72,4.86]){
       const x=dir*dist;
       box(g,steel,x,5.38,z,.15,1.48,.25);
       disc(g,iron,x,ropeHeight+.218,z,.232,.37);
-      disc(g,gold,x,ropeHeight+.218,z,.147,.403);
+      disc(g,rim,x,ropeHeight+.218,z,.147,.403);
       disc(g,iron,x,ropeHeight+.218,z,.06,.42,8);
     }
   }

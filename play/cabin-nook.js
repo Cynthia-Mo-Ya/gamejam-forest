@@ -1,125 +1,21 @@
 import * as T from './vendor/three.module.min.js';
-import {floor,fixture,group,mesh,box,board,lathe,contact,metal,print,wood,rod,oval} from './cabin-kit.js';
+import {floor,fixture,group,mesh,box,board,lathe,contact,metal,wood,rod,oval} from './cabin-kit.js';
 
-const {PI,sin,abs}=Math;
+const {PI,sin}=Math;
 const {oak,edge,walnut,honey}=wood;
 const brass=metal(0x976344),iron=metal(0x413832),teal=0x48756b,ivory=0xffe2a0;
 
-// Continuous piping around the rounded profile of a cushion or arm.
-function welt(g,m,x,y,z,w,h,r,thickness,horizontal=false){
-  const path=new T.Path(),a=w/2,b=h/2;
-  path.moveTo(-a+r,-b);
-  for(const [u,v,start] of [[a-r,-b+r,-.5],[a-r,b-r,0],[-a+r,b-r,.5],[-a+r,-b+r,1]]){
-    path.absarc(u,v,r,start*PI,(start+.5)*PI,false);
-  }
-  const points=path.getPoints(3).map(p=>new T.Vector3(p.x,p.y,0));
-  const line=new T.CatmullRomCurve3(points.slice(0,-1),true);
-  const thread=mesh(g,new T.TubeGeometry(line,48,thickness,5,true),m,x,y,z);
-  if(horizontal)thread.rotation.x=PI/2;
-  return thread;
-}
-
 function chair(parent){
-  const g=fixture(parent,'Chair');
-  const hide=0x9a4c32,seam=0xce8953;
+  const g=fixture(parent,'Chair'),cloth=0x667c70;
   contact(g,0,floor+.004,.01,2.56,2.34,.92);
-  for(const x of [-.552,.552])for(const z of [-.50,.49]){
-    lathe(g,walnut,x,floor,z,[[.061,0],[.063,.036],[.047,.084],[.075,.178],[.079,.251]],10);
-    lathe(g,brass,x,floor+.023,z,[[.064,0],[.064,.029]],10);
-  }
-  board(g,walnut,0,.234,0,1.374,.101,1.241,.035);
-  board(g,honey,0,.264,0,1.384,.028,1.251,.012);
-  box(g,0x803722,0,.411,0,1.395,.309,1.288,.088);
-  box(g,hide,0,.427,-.607,1.26,.202,.113,.05);
-  // The front rail split long ago. Someone nailed it back with a fence offcut.
-  board(g,0xb98150,.213,.404,-.676,.691,.126,.028,.006).rotation.z=-.065;
-  for(const x of [-.063,.457])oval(g,iron,x,.412,-.694,.016,.016,.007);
-
-  // Press the upholstery inward around each button. The pleats run from
-  // the button towards the corners of its individual diamond.
-  box(g,0x883c27,0,.91,.52,1.42,.83,.277,.124);
-  const tuft=new T.PlaneGeometry(1.258,.652,40,22);
-  const v=tuft.attributes.position;
-  for(let i=0;i<v.count;i++){
-    const x=v.getX(i),y=v.getY(i);
-    const dx=x-.31*Math.round(x/.31),dy=y-.115*Math.sign(y);
-    const crease=Math.exp(-135*(dx*dx+dy*dy));
-    const indent=crease*(.046+.025*Math.exp(-65*abs(abs(dx)-abs(dy))));
-    const edge=1-(x/.63)**8,round=1-(y/.326)**6;
-    v.setXYZ(i,x,y,-.035+.108*round*edge-indent-.122*y);
-  }
-  tuft.computeVertexNormals();
-  mesh(g,tuft,hide,0,.963,.342).rotation.y=PI;
-  for(const y of [-.115,.115])for(let i=-1;i<=1;i++){
-    oval(g,0x76311e,.31*i,.963+y,.328+.12*y,.03,.03,.021);
-    oval(g,seam,.31*i,.965+y,.314+.12*y,.016,.016,.011);
-  }
-  welt(g,seam,0,.952,.379,1.294,.687,.097,.012).rotation.x=.105;
-
-  // Seat height .775 m, with rolled bolsters framing the free landing area.
-  box(g,0x184845,0,.634,-.137,1.053,.148,1.027,.072);
-  box(g,teal,0,.677,-.15,1.041,.196,1.031,.096);
-  welt(g,0x9dca9e,0,.698,-.15,1.035,1.024,.118,.011,true);
-  for(const s of [-1,1]){
-    const x=s*.591;
-    box(g,0x8f3a21,x,.672,-.008,.249,.476,1.118,.107);
-    box(g,hide,x,.863,-.05,.287,.294,1.21,.143);
-    box(g,0x92361f,x,.736,-.617,.246,.497,.092,.046);
-    welt(g,seam,x,.738,-.664,.215,.445,.094,.009);
-    if(s>0){
-      // Stuffing bursts out through a split in one arm, with the last few
-      // stitches just holding the leather together.
-      oval(g,0x492a24,x,.831,-.67,.093,.137,.014);
-      for(const [u,v,r] of [[-.018,.818,.074],[.068,.856,.068],[.018,.914,.08],[-.066,.89,.054],[.048,.787,.04]]){
-        oval(g,0xffe4b1,x+u,v,-.705,r,r*.87,r);
-      }
-      for(let j=0;j<3;j++)rod(g,ivory,[x-.051,.615+j*.04,-.67],[x+.044,.642+j*.04,-.67],.008);
-    }else{
-      const patch=group(g,'SeatPatch',x,.683,-.67);
-      patch.rotation.z=-.16;
-      box(patch,0x40675f,0,0,0,.181,.171,.014);
-      for(const s of [-1,1])for(let i=-1;i<=1;i++)
-        box(patch,ivory,s*.066,i*.052,.009,.04,.009,.005,0);
-    }
-  }
-  const mend=group(g,'SeatMend',.306,.775,-.382);
-  mend.rotation.y=.24;
-  box(mend,0xcea054,0,0,0,.239,.007,.193,.003);
-  for(const s of [-1,1])for(let j=-2;j<=2;j++)
-    box(mend,walnut,j*.043,.005,s*.076,.007,.003,.039,0);
-  throwPillow(g);
+  for(const x of [-.552,.552])for(const z of [-.50,.49])
+    board(g,walnut,x,(floor+.26)/2,z,.12,.26-floor,.12);
+  box(g,cloth,0,.397,0,1.395,.36,1.288,.088);
+  box(g,cloth,0,.91,.52,1.42,.83,.30,.124);
+  box(g,cloth,0,.662,-.145,1.015,.226,1.03,.10);
+  for(const x of [-.608,.608])box(g,cloth,x,.707,-.069,.24,.5,1.17,.11);
 }
 
-function throwPillow(parent){
-  const p=group(parent,'PineCushion',-.198,.987,.167);
-  p.rotation.set(.24,-.19,.116);
-  const fabric=print(256,256,c=>{
-    c.fillStyle='#f7c872';c.fillRect(0,0,256,256);
-    for(let v=0;v<256;v+=4){
-      c.fillStyle='#68332120';c.fillRect(0,v,256,1);
-      c.fillStyle='#fff7c947';c.fillRect(v,0,1,256);
-    }
-    for(const x of [34,48,204,218]){
-      c.fillStyle='#ae3923';c.fillRect(x,0,5,256);
-    }
-    for(const [x,y,size] of [[128,69,1],[83,121,.56],[173,121,.56]]){
-      c.save();c.translate(x,y);c.scale(size,size);c.fillStyle='#1e524a';
-      c.fill(new Path2D('M0 0L25 42H13L37 71H24L47 102H6V117H-6V102H-47L-24 71H-37L-13 42H-25Z'));c.restore();
-    }
-  });
-  const geo=new T.BoxGeometry(2,2,2,14,12,1);
-  const a=geo.attributes.position;
-  for(let i=0;i<a.count;i++){
-    const u=a.getX(i),v=a.getY(i);
-    a.setXYZ(i,.287*u*(1-.06*v*v),.224*v*(1-.046*u*u),a.getZ(i)*(.016+.109*((1-u*u)*(1-v*v))**.53));
-  }
-  geo.computeVertexNormals();
-  mesh(p,geo,fabric);
-  welt(p,0xbc472c,0,0,0,.573,.451,.032,.011);
-}
-
-// Bound paper blocks, recessed from the covers and rounded spines. Reuse
-// the same bindings for the few books left in the crates.
 const bindings=[0x395952,0xad4c35,0x39495b,0xaf7339,0x798661];
 function book(g,x,y,z,w,h,index,angle=0){
   const v=group(g,'Volume',x,y,z),cover=bindings[index];

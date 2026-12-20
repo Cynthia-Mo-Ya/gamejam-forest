@@ -48,7 +48,7 @@ test('小屋出生点、地毯和东门畅通，跑动和冲刺被家具及穿�
   for(let x=16.1;x<27.1;x+=.1)assert.ok(canWalk(x,95),'从书桌到门口 '+x);
 });
 
-test('床、被子、桌面和箱子的落脚高度对应渲染模型，能跳上再走下',()=>{
+test('床垫中部、床尾、桌面和箱子的落脚高度对应渲染模型，能跳上再走下',()=>{
   const scene=new T.Scene(),ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
   furnishCabin(scene,layout,(x,y)=>surface(layout,x,y));
   scene.updateMatrixWorld(true);

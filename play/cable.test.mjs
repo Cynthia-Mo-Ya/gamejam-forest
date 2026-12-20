@@ -25,7 +25,7 @@ test('双索在两端贴合各自的滑轮，过站台的索段水平，吊架�
   assert.deepEqual(cablePoint(1),stops[1]);
   assert.deepEqual(cable.cablePoint(1),stops[1]);
   assert.ok(cable.passengerCurve.getPoint(.5).y>15);
-  for(const name of ['Cable_Left_Rope','Cable_Right_Rope','Cable_Mountain_Sign','Cable_Valley_Sign'])
+  for(const name of ['Cable_Left_Rope','Cable_Right_Rope','Cable_Mountain_Sign'])
     assert.ok(scene.getObjectByName(name),name);
   for(const [end,p] of stops.entries()){
     const station=scene.getObjectByName(end?'Cable_Valley_Terminal':'Cable_Mountain_Terminal');
@@ -47,18 +47,20 @@ test('双索在两端贴合各自的滑轮，过站台的索段水平，吊架�
   }
 });
 
-test('两个站名匾朝向站外，最低边在索道上方，固定在各自的前桁架',()=>{
+test('木屋旁只留素木棚，山顶站保留朝外的站名匾',()=>{
   const {scene}=setup();
-  for(const [station,kind,label] of [['Valley','valley','木屋到站'],['Mountain','summit','山顶双缆站']]){
-    const root=scene.getObjectByName('Cable_'+station+'_Terminal');
-    const sign=root.getObjectByName('Cable_Entrance').getObjectByName('Nameboard_'+kind);
-    assert.equal(sign.userData.label,label);
-    const bounds=new T.Box3().setFromObject(sign,true);
-    assert.ok(bounds.min.z>root.position.z+terminal.halfDepth);
-    assert.ok(bounds.min.y>root.position.y+terminal.ropeHeight);
-    assert.ok(bounds.max.z-bounds.min.z>.2);
-    assert.ok(sign.geometry.attributes.uv.array.every(n=>n>=0&&n<=1));
-  }
+  const valley=scene.getObjectByName('Cable_Valley_Terminal');
+  assert.ok(valley.getObjectByName('Cable_Canopy'));
+  assert.equal(valley.getObjectByName('Cable_Valley_Sign'),undefined);
+  assert.equal(valley.getObjectByName('Nameboard_valley'),undefined);
+  const root=scene.getObjectByName('Cable_Mountain_Terminal');
+  const sign=root.getObjectByName('Cable_Entrance').getObjectByName('Nameboard_summit');
+  assert.equal(sign.userData.label,'山顶双缆站');
+  const bounds=new T.Box3().setFromObject(sign,true);
+  assert.ok(bounds.min.z>root.position.z+terminal.halfDepth);
+  assert.ok(bounds.min.y>root.position.y+terminal.ropeHeight);
+  assert.ok(bounds.max.z-bounds.min.z>.2);
+  assert.ok(sign.geometry.attributes.uv.array.every(n=>n>=0&&n<=1));
 });
 
 test('人车在各自吊厢底部，进入木屋站后恢复静态展示',()=>{

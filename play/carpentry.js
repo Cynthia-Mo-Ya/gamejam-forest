@@ -912,6 +912,8 @@ function cabinLight(base,layout){
       vec3 bounce=(skylight+spill)*vec3(1.85,1.42,.83)+flame*vec3(2.87,1.41,.54);
       outgoingLight*=mix(vec3(1.),shade+bounce,room);
       outgoingLight+=room*flame*flame*vec3(.18,.064,.013);
+      float grey=dot(outgoingLight,vec3(.2126,.7152,.0722));
+      outgoingLight=mix(outgoingLight,vec3(grey),.22*room);
       #include <opaque_fragment>`);
   };
   return mat;

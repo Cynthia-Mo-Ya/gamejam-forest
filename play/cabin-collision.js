@@ -42,11 +42,7 @@ export function cabinObstacles(layout,add,foot){
       const u=(x-b.x)*b.c-(y-b.z)*b.s,v=(x-b.x)*b.s+(y-b.z)*b.c;
       const dx=Math.max(0,Math.abs(u)-b.w),dy=Math.max(0,Math.abs(v)-b.d);
       if(dx*dx+dy*dy>=(.7*foot)**2)continue;
-      // The 19 cm throw is higher than a single walking step. Let the sole
-      // roll up either folded edge over the width of a footprint.
-      const edge=Math.abs(v-1.08)-.395;
-      const quilt=b.box.label==='Cabin_Bed'?Math.max(0,.19-Math.max(0,edge)):0;
-      top=Math.max(top,b.box.hop+quilt);
+      top=Math.max(top,b.box.hop);
     }
     return top;
   };
