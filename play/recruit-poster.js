@@ -55,7 +55,7 @@ function shoes(c){
 
 // Uneven ink transfer and abrasion. The same seeded paper fibres cross the
 // lettering and colour fields, so the dots stay fixed during the camera move.
-function distress(c,random){
+function* distress(c,random){
   const w=posterWidth,h=posterHeight;
   const image=c.getImageData(0,0,w,h),out=image.data,src=out.slice();
   const noise=new Float32Array(256*256);
@@ -65,30 +65,36 @@ function distress(c,random){
     const a=noise[idx],b=noise[(idx+256)&65535];
     return a+(noise[(idx+1)&65535]-a)*(x-u)+(b-a+(noise[(idx+257)&65535]-b-noise[(idx+1)&65535]+a)*(x-u))*(y-v);
   }
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const i=(y*w+x)*4,edge=Math.min(x,w-1-x,y,h-1-y);
-    const pulp=grain(x/3,y/2),fibres=grain(x/9,y/8),cloud=grain(x/47,y/55),wash=grain(x/160,y/180);
-    const rough=random()-.5;
-    const dx=Math.round(pulp*1.8+fibres*1.8+rough*.8),dy=Math.round(grain(y/4,x/3)*1.9+rough*.8+fibres*1.5);
-    const k=edge<5?i:i+4*(dx+dy*w);
-    const worn=Math.max(0,1-edge/128);
-    const fringe=Math.max(0,1-edge/42+fibres*.65+cloud*.45);
-    const crease=Math.min(Math.abs(x-603),Math.abs(y-869));
-    const value=rough*26+pulp*18+fibres*14+cloud*15+wash*17-worn*worn*31;
-    const flake=rough*.84+pulp*.85+fibres*.54+cloud*.26+worn*.18+fringe*.24;
-    const wear=Math.min(1,Math.max(0,(flake-.57)*5));
-    const faded=src[k]<160?Math.min(1,wear+.035+worn*.065):.18*wear;
-    out[i]=src[k]+(238-src[k])*faded+value;
-    out[i+1]=src[k+1]+(188-src[k+1])*faded+value;
-    out[i+2]=src[k+2]+(97-src[k+2])*faded+value*.76;
-    // Exposed stock along split folds, especially at the torn margins.
-    const split=crease<1.4+fibres*4+rough*2&&pulp>-.21;
-    if(fringe>1.04||split){
-      out[i]=221+value;out[i+1]=175+value;out[i+2]=104+value;
+  function row(y){
+    for(let x=0;x<w;x++){
+      const i=(y*w+x)*4,edge=Math.min(x,w-1-x,y,h-1-y);
+      const pulp=grain(x/3,y/2),fibres=grain(x/9,y/8),cloud=grain(x/47,y/55),wash=grain(x/160,y/180);
+      const rough=random()-.5;
+      const dx=Math.round(pulp*1.8+fibres*1.8+rough*.8),dy=Math.round(grain(y/4,x/3)*1.9+rough*.8+fibres*1.5);
+      const k=edge<5?i:i+4*(dx+dy*w);
+      const worn=Math.max(0,1-edge/128);
+      const fringe=Math.max(0,1-edge/42+fibres*.65+cloud*.45);
+      const crease=Math.min(Math.abs(x-603),Math.abs(y-869));
+      const value=rough*26+pulp*18+fibres*14+cloud*15+wash*17-worn*worn*31;
+      const flake=rough*.84+pulp*.85+fibres*.54+cloud*.26+worn*.18+fringe*.24;
+      const wear=Math.min(1,Math.max(0,(flake-.57)*5));
+      const faded=src[k]<160?Math.min(1,wear+.035+worn*.065):.18*wear;
+      out[i]=src[k]+(238-src[k])*faded+value;
+      out[i+1]=src[k+1]+(188-src[k+1])*faded+value;
+      out[i+2]=src[k+2]+(97-src[k+2])*faded+value*.76;
+      // Exposed stock along split folds, especially at the torn margins.
+      const split=crease<1.4+fibres*4+rough*2&&pulp>-.21;
+      if(fringe>1.04||split){
+        out[i]=221+value;out[i+1]=175+value;out[i+2]=104+value;
+      }
+      if(edge<fibres*3+rough*2||Math.min(x,w-1-x)+Math.min(y,h-1-y)<14+fibres*9)out[i+3]=0;
     }
-    if(edge<fibres*3+rough*2||Math.min(x,w-1-x)+Math.min(y,h-1-y)<14+fibres*9)out[i+3]=0;
   }
-  c.putImageData(image,0,0);
+  for(let y=0;y<h;y++){
+    if(y%16===0)yield;
+    row(y);
+  }
+  return image;
 }
 
 function creases(c,random){
@@ -113,7 +119,9 @@ function creases(c,random){
   c.strokeStyle='#ffedbd8c';c.lineWidth=3;c.strokeRect(11,11,w-22,h-22);
 }
 
-export function drawRecruitPoster(c){
+// Return the original bytes for transfer. Only the main canvas needs to
+// upload the finished pixels, whether the worker succeeded or not.
+export function* recruitPosterPixels(c){
   let seed=3023;
   const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
   const w=posterWidth,h=posterHeight;
@@ -145,6 +153,7 @@ export function drawRecruitPoster(c){
     c.strokeStyle='#fde3a488';c.lineWidth=3;c.stroke(path);
   }
   creases(c,random);
-  distress(c,random);
+  const image=yield* distress(c,random);
   c.restore();
+  return image;
 }

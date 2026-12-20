@@ -106,6 +106,21 @@ test('商店装修后，七件工具、三条牛仔裤和四只宠物的价签�
   }
 });
 
+test('开场远景不叠加零亮度的商店灯，靠近展品和退出开场时恢复',async()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const tools=await loadScene('tools/forestry.glb'),player=await loadScene('characters/doudou.glb');
+  const update=dressShops(scene,layout,ground,{},tools,player.getObjectByName('DoudouBody'));
+  const light=scene.children.find(child=>child.isPointLight);
+  camera.position.set(999,0,999);
+  update(camera,0,undefined,true);
+  assert.equal(light.visible,false);
+  update(camera);
+  assert.equal(light.visible,true);
+  camera.position.copy(scene.getObjectByName('Interior_garage').userData.anchor);
+  update(camera,0,undefined,true);
+  assert.ok(light.visible&&light.intensity>0);
+});
+
 test('五家店的门牌朝向街道，在室内展品隐藏后仍可辨认且不挡门',async()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera();
   const tools=await loadScene('tools/forestry.glb'),player=await loadScene('characters/doudou.glb');

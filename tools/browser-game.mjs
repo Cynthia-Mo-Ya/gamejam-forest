@@ -6,6 +6,9 @@ import {resolve} from 'node:path';
 import {startLanServer} from '../server/lan-server.mjs';
 
 export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=false}={}){
+  const root=resolve(rootDir);
+  // esbuild and the development scene cache both resolve inputs from cwd.
+  if(dev&&root!==process.cwd())throw Error('Run --dev from the target directory to build its scripts and scene together');
   const chrome=process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'};
   const browser=await chromium.launch({...chrome,
     args:uncapped?['--disable-frame-rate-limit','--disable-gpu-vsync']:[]
@@ -13,7 +16,10 @@ export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=fal
   let server;
   try{
     const start=dev?(await import('./dev.mjs')).startDevServer:startLanServer;
-    server=await start({host:'127.0.0.1',port:0,quiet:true,rootDir:resolve(rootDir)});
+    // A custom root otherwise disables the LAN bundle, skewing comparisons
+    // between the checkout running the benchmark and a second worktree.
+    server=await start({host:'127.0.0.1',port:0,quiet:true,rootDir:root,
+      ...(dev?{}:{clientDir:resolve(root,'.work/lan')})});
     console.log('Chrome',browser.version());
     await mkdir('.work/browser',{recursive:true});
     return await run(browser,'http://127.0.0.1:'+server.port);
@@ -65,13 +71,23 @@ export async function openGame(browser,url,{mobile=false,quality='high',init,dpr
   return {page,clean,errors};
 }
 
+export async function benchmarkEntry(page){
+  const entry=await page.evaluate(()=>{
+    const boot=performance.getEntriesByType('resource').find(r=>/\/(?:_lan\/boot-[\w-]+|play\/boot)\.js$/.test(r.name));
+    return document.documentElement.dataset.sceneLoader||boot?.name.split('/').at(-1);
+  });
+  assert.ok(entry,'Cannot identify the game entry used by this benchmark');
+  console.log('Game entry',entry);
+  return entry;
+}
+
 export async function skipOpening(page,touch=false){
   // Editor and small playtest exports deliberately omit the film.
   if(!await page.locator('template#opening').count())return;
   const film=page.locator('.rg-opening[open]');
   const skip=film.locator('.rg-skip');
   await skip.waitFor();
-  await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
+  await page.waitForFunction(()=>document.querySelector('.rg-opening audio,.rg-opening video')?.currentTime>0);
   const dismissed=()=>film.waitFor({state:'detached',timeout:5000});
   if(touch){
     await skip.tap();

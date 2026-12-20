@@ -90,7 +90,7 @@ export function timberViews(scene,model,placeLog){
       part.computeBoundingSphere();
     }
   }
-  return s=>{
+  function showTimber(s){
     live.clear();
     for(const d of s.drops)if(d.rotation)live.add(d);
     for(const d of s.cargo)if(d.rotation)live.add(d);
@@ -115,5 +115,7 @@ export function timberViews(scene,model,placeLog){
       placeLog(d,o);
     }
     return singles.get(s.carrying);
-  };
+  }
+  showTimber.single=d=>singles.get(d);
+  return showTimber;
 }

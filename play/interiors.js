@@ -54,7 +54,7 @@ export const dressShops=staged(function*(scene,layout,ground,pets,toolModels,bod
     yield;
   }
   const key=new T.PointLight(0xffe7ca,0,14,2);scene.add(key);
-  function update(camera,dt=0,renderer){
+  function update(camera,dt=0,renderer,film=false){
     key.intensity=0;
     for(const {group,sign,tools,updatePets,intensity,range,light} of rooms){
       const d2=camera.position.distanceToSquared(group.userData.anchor);
@@ -67,6 +67,9 @@ export const dressShops=staged(function*(scene,layout,ground,pets,toolModels,bod
         key.intensity=intensity*T.MathUtils.smoothstep(18-Math.sqrt(d2),0,7);
       }
     }
+    // The film supplies its own point light. Away from shops keep the
+    // existing single-light shader variants compiled during world loading.
+    key.visible=!film||key.intensity>0;
   }
   update.wheel=wheel;
   return update;

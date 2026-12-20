@@ -7,19 +7,20 @@ import {prepareScene,sceneInputs} from './scene-cache.mjs';
 
 const stage='.work/package-stage';
 await prepareScene(stage);
+const worker=await esbuild.build({
+  entryPoints:['play/startup-worker.js'],bundle:true,write:false,metafile:true,
+  outdir:stage,entryNames:'[name]-[hash]',format:'iife',
+  minify:true,legalComments:'none',target:['chrome119','safari15'],
+  plugins:[{name:'worker-math',setup(build){
+    build.onResolve({filter:/three\.module\.min\.js$/},()=>({path:resolve('node_modules/three/src/Three.js')}));
+  }}]
+});
 if(process.argv.includes('--lan')){
   const {buildLan}=await import('./build-lan.mjs');
-  await buildLan(esbuild,sceneInputs());
+  await buildLan(esbuild,sceneInputs(),worker);
 }else await buildOffline(process.argv.includes('--editor'));
 
 async function buildOffline(editor){
-  const worker=await esbuild.build({
-    entryPoints:['play/startup-worker.js'],bundle:true,write:false,format:'iife',
-    minify:true,legalComments:'none',target:['chrome119','safari15'],
-    plugins:[{name:'worker-math',setup(build){
-      build.onResolve({filter:/three\.module\.min\.js$/},()=>({path:resolve('node_modules/three/src/Three.js')}));
-    }}]
-  });
   writeFileSync(`${stage}/rapier.bin`,gzipSync(readFileSync('play/vendor/rapier.wasm'),{level:9}));
   await esbuild.build({
     entryPoints:['play/boot.js'], outfile:`${stage}/game.bundle.js`, bundle:true,

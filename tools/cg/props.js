@@ -67,9 +67,7 @@ function memo(c,x,y,color){
   for(const [i,h] of [9,23,35,15,29,11,21,37,18,10].entries())
     rect(c,x+i*8,y-h/2,5,h,2.5,color);
 }
-function screen(mode,confirm){
-  const a=document.createElement('canvas');a.width=1200;a.height=1940;
-  const c=a.getContext('2d');c.scale(2,2);
+function screen(c,mode,confirm){
   const pine='#20483e',lime='#f3dc96';
   rect(c,0,0,600,970,48,vanilla);
   rect(c,0,0,600,129,[48,48,0,0],pine);
@@ -108,17 +106,35 @@ function screen(mode,confirm){
     txt(c,labels[mode][Number(confirm)],300,847,mode===3&&!confirm?52:62,vanilla);
   }
   rect(c,214,934,172,10,10,'#785340');
-  const map=new T.CanvasTexture(a);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  return map;
 }
 
 export function phone(scene){
   const g=new T.Group();scene.add(g);
   const cover=box(g,0xf19439,0,0,0,.59,.934,.098,.047);
   box(g,0x231c20,0,0,.034,.565,.914,.068,.032);
-  const screenMat=new T.MeshBasicMaterial({map:screen(0,false),transparent:true,alphaTest:.41,toneMapped:false});
+  const screenMat=new T.MeshBasicMaterial({transparent:true,alphaTest:.41,toneMapped:false});
   const display=piece(g,new T.PlaneGeometry(.536,.872),screenMat,0,0,.069);display.castShadow=false;
-  const pages=[screenMat.map,screen(0,true),screen(1,false),screen(1,true),screen(2,false),null,screen(3,false),screen(3,true)];
+  // The phone shows one page at a time. Keep the canvas and texture bound
+  // across shots, redrawing only when the page or button state changes.
+  let page=-1;
+  function prepare(mode=0,pressed=false){
+    const next=2*mode+Number(pressed);
+    if(next===page)return;
+    if(!screenMat.map){
+      const canvas=document.createElement('canvas');
+      canvas.width=1200;canvas.height=1940;
+      const map=new T.CanvasTexture(canvas);
+      map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+      screenMat.map=map;
+    }
+    const c=screenMat.map.image.getContext('2d');
+    c.save();c.scale(2,2);
+    if(page!==-1)c.clearRect(0,0,600,970);
+    screen(c,mode,pressed);
+    c.restore();
+    if(page!==-1)screenMat.map.needsUpdate=true;
+    page=next;
+  }
   const ears=new T.Group();g.add(ears);
   for(let i=0;i<2;i++){
     box(g,0x853819,-.297,.2-.124*i,-.004,.014,.09,.043,.005);
@@ -142,8 +158,8 @@ export function phone(scene){
   thumb.rotation.z=-.37;
   const nail=piece(grip,new T.ConeGeometry(.036,.119,9),0xefcd9d,-.253,-.092,.123);
   nail.rotation.z=-.28;
-  return {g,pages,set(mode,pressed,push=-1,held=false){
-    g.visible=true;display.material.map=pages[mode*2+(pressed?1:0)];
+  return {g,prepare,set(mode,pressed,push=-1,held=false){
+    g.visible=true;prepare(mode,pressed);
     const yellow=mode>=2;
     cover.material.color.setHex(yellow?0x60c3ae:0xf19439);ears.visible=!yellow;
     grip.visible=held;nail.visible=!yellow;

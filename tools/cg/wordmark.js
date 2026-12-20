@@ -1,6 +1,8 @@
+import {buildNow} from '../../play/loading-steps.js';
+
 // Use the cover's actual brush strokes. Bake the ink and offset edges once,
 // outside the capture loop, so that both lines can land independently.
-export function createWordmark(original,scale=1){
+export function* wordmarkSteps(original,scale=1){
   const w=original.naturalWidth,h=original.naturalHeight;
   function sheet(){
     const canvas=document.createElement('canvas');
@@ -12,15 +14,18 @@ export function createWordmark(original,scale=1){
   }
   const ink=sheet();
   ink.drawImage(original,0,0);
+  yield;
   const pixels=ink.getImageData(0,0,ink.canvas.width,ink.canvas.height);
   for(let i=0;i<pixels.data.length;i+=4){
+    if(i%1048576===0)yield;
     pixels.data[i+3]=255*1.12-1.23*pixels.data[i];
   }
   ink.putImageData(pixels,0,0);
+  yield;
 
   // The long downstroke of 腚 dips below the baseline, beside 发.
   const top=new Path2D('M0 0H2035V460H1440V500H744V798H0Z');
-  function line(lower){
+  function* line(lower){
     const face=sheet(),stamp=sheet();
     face.drawImage(ink.canvas,0,0,w,h);
     face.globalCompositeOperation=lower?'destination-out':'destination-in';
@@ -32,9 +37,11 @@ export function createWordmark(original,scale=1){
     };
     tint('#302114');
     for(let i=0;i<20;i++){
+      if(i%4===0)yield;
       const a=i*Math.PI/10;
       stamp.drawImage(face.canvas,Math.cos(a)*12,Math.sin(a)*12+8,w,h);
     }
+    yield;
     stamp.drawImage(stamp.canvas,3,11,w,h);
     tint(lower?'#bc5016':'#dd9135');
     stamp.drawImage(face.canvas,1,9,w,h);
@@ -45,5 +52,10 @@ export function createWordmark(original,scale=1){
     stamp.drawImage(face.canvas,0,0,w,h);
     return stamp.canvas;
   }
-  return [line(false),line(true)];
+  const first=yield* line(false);
+  yield;
+  return [first,yield* line(true)];
 }
+
+// The frame exporter can seek straight to the end title.
+export const createWordmark=(image,scale)=>buildNow(wordmarkSteps(image,scale));

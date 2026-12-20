@@ -173,6 +173,8 @@ export function direct({s,face,wordmark,compact=false}){
     const x=s.x-96,y=g(s.x,s.y),z=s.y-64;
     if(t<0){
       show=shadows[3].visible=false;
+      // Warm the first page shortly before the bedroom close-up.
+      if(t>=-.5)mobile.prepare();
       entry??=rangerDoor(scene,props);
       entry(t+3,lens);
     }else if(inDen()){
@@ -323,16 +325,14 @@ export function direct({s,face,wordmark,compact=false}){
     before(0);
     restoreScene?.();
     logging.dispose();
-    if(mobile){
-      props.add(mobile.g);
-      for(const map of mobile.pages)map?.dispose();
-    }
+    if(mobile)props.add(mobile.g);
     if(bed)props.add(bed.room,bed.eyes);
     if(wake)props.add(wake.stars,wake.lids);
-    const shared=new Set([bed?.plaid]);
+    const shared=new Set([bed?.plaid]),maps=new Set();
     for(const item of meshResources(props)){
-      if(!shared.has(item)&&item.map&&!mobile?.pages.includes(item.map))item.map.dispose();
+      if(!shared.has(item)&&item.map)maps.add(item.map);
     }
+    for(const map of maps)map.dispose();
     releaseModel(props,shared);
   }
   return {before,camera,pose,dispose,get splitScreen(){return split.active},overlay(c){

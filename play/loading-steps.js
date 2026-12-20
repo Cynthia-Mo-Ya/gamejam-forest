@@ -27,15 +27,17 @@ export function staged(build){
   return run;
 }
 
-// Game exports carry their own worker source. The two online modes load
-// the same module from the server. A blocked worker falls back to local work.
+// Offline exports embed the worker. Cached LAN builds use a hashed file,
+// while source builds retain the live module graph for development.
 export async function backgroundJob(data){
   if(typeof Worker==='undefined'||(data==='poster'&&typeof OffscreenCanvas==='undefined'))return;
-  let url,worker;
+  let url,worker,timer;
   try{
     if(typeof __STARTUP_WORKER__==='string'){
       url=URL.createObjectURL(new Blob([__STARTUP_WORKER__],{type:'text/javascript'}));
       worker=new Worker(url);
+    }else if(typeof __STARTUP_WORKER_URL__==='string'){
+      worker=new Worker(__STARTUP_WORKER_URL__);
     }else{
       worker=new Worker('./play/startup-worker.js',{type:'module'});
     }
@@ -43,11 +45,14 @@ export async function backgroundJob(data){
       worker.onmessage=event=>resolve(event.data);
       worker.onerror=event=>{event.preventDefault();reject(event.message)};
       worker.onmessageerror=reject;
+      // A stalled module request may never emit an error or a reply.
+      timer=setTimeout(()=>reject(new Error('后台准备超时')),12000);
       worker.postMessage(data);
     });
   }catch(error){
     console.warn('后台准备失败，改用本地分批构建',error);
   }finally{
+    clearTimeout(timer);
     worker?.terminate();
     if(url)URL.revokeObjectURL(url);
   }

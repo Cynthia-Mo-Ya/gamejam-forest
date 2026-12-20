@@ -4,7 +4,7 @@ import {groundVisibility} from './terrain-visibility.js';
 import {understory} from './understory.js';
 import {summerSky, weathering, river} from './weather.js';
 import {riverbed,riverBounds} from './riverbed.js';
-import {field,sampleGrid} from './terrain-sample.js';
+import {field,sampleGrid,gridGeometry} from './terrain-sample.js';
 import {den} from './den.js';
 import {guardrails} from './guardrails.js';
 import {alpine} from './alpine.js';
@@ -18,14 +18,9 @@ const tau=PI*2;
 const rnd=(seed)=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 
 function* groundMesh(terrain,sample,grain,mobile,water,layout,grid){
-  const {width,height}=layout,[left,right]=riverBounds(layout);
-  const {cols,rows,positions,colors,path}=grid??(yield* sampleGrid(layout,mobile,sample));
-  const geo=new T.PlaneGeometry(width,height,cols-1,rows-1);
-  geo.attributes.position.array.set(positions);
-  geo.setAttribute('color',new T.BufferAttribute(colors,3));
-  geo.setAttribute('trail',new T.BufferAttribute(path,2));
-  geo.deleteAttribute('uv');
-  geo.computeVertexNormals();
+  const {height}=layout,[left,right]=riverBounds(layout);
+  const data=grid??(yield* sampleGrid(layout,mobile,sample));
+  const geo=gridGeometry(layout,data);
   // Geometry is already in world coordinates. Blender centres the base mesh
   // at the new valley midpoint, while the game retains its original origin.
   terrain.position.set(0,0,0);
@@ -70,7 +65,7 @@ function* groundMesh(terrain,sample,grain,mobile,water,layout,grid){
   terrain.material=effects?effects.ground(m,water??{shore:{value:grain},riverTime:{value:0},grain:{value:grain},
     shoreRect:{value:new T.Vector3(left,right-left,height)}}):m;
   terrain.receiveShadow=true;
-  return groundVisibility(terrain,cols,rows);
+  return groundVisibility(terrain,data.cols,data.rows);
 }
 
 // Near tufts keep the fold at the root and both bends of the silhouette.

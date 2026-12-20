@@ -32,3 +32,9 @@ test('共享模拟小改动不会自动触发全林遍历，直接修改慢测�
   assert.ok(!rapier.includes('play/reach.test.mjs'));
   assert.ok((await plan('sync',[],[...changes,'play/reach.test.mjs'])).rapier.includes('play/reach.test.mjs'));
 });
+
+test('同步实时开场会检查道具贴图和原木交接',async()=>{
+  const {rapier}=await plan('sync',[],['tools/cg/live.js']);
+  assert.ok(rapier.includes('play/opening-props.test.mjs'));
+  assert.ok(rapier.includes('play/timber-views.test.mjs'));
+});

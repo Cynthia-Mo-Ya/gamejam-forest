@@ -96,5 +96,54 @@ export function* sampleGrid(layout,mobile,sample){
     f.soil.toArray(colors,3*i);
     path[2*i]=min(5,f.center);path[2*i+1]=min(5,f.edge);
   }
-  return {rows:ys.length,cols:xs.length,positions,colors,path};
+  const cols=xs.length,rows=ys.length;
+  const {indices,normals}=yield* gridFaces(cols,rows,positions);
+  return {rows,cols,positions,colors,path,indices,normals};
+}
+
+// Match PlaneGeometry's winding and Three's area-weighted normals. Accumulate
+// in index order so a transferred grid and the synchronous editor agree.
+function* gridFaces(cols,rows,positions){
+  const Index=cols*rows>65535?Uint32Array:Uint16Array;
+  const indices=new Index((cols-1)*(rows-1)*6),normals=new Float32Array(positions.length);
+  const vertex=new T.Vector3(),ab=new T.Vector3(),cb=new T.Vector3();
+  let k=0;
+  function add(i){
+    normals[i]+=cb.x;
+    normals[i+1]+=cb.y;
+    normals[i+2]+=cb.z;
+  }
+  function triangle(a,b,c){
+    indices[k++]=a;indices[k++]=b;indices[k++]=c;
+    vertex.fromArray(positions,b*3);
+    ab.fromArray(positions,a*3).sub(vertex);
+    cb.fromArray(positions,c*3).sub(vertex).cross(ab);
+    add(a*3);add(b*3);add(c*3);
+  }
+  for(let y=0;y<rows-1;y++){
+    if(y%8===0)yield;
+    for(let x=0;x<cols-1;x++){
+      const a=x+y*cols,b=a+cols;
+      triangle(a,b,a+1);
+      triangle(b,b+1,a+1);
+    }
+  }
+  for(let i=0;i<normals.length;i+=3){
+    if(i%49152===0)yield;
+    vertex.fromArray(normals,i).normalize().toArray(normals,i);
+  }
+  return {indices,normals};
+}
+
+// Reuse the worker's buffers. The cliff skirt, understory and foot shadows
+// also need the grid dimensions, including nonuniform mobile riverbank cells.
+export function gridGeometry({width,height},{cols,rows,positions,colors,path,indices,normals}){
+  const geo=new T.BufferGeometry();
+  geo.parameters={width,height,widthSegments:cols-1,heightSegments:rows-1};
+  geo.setIndex(new T.BufferAttribute(indices,1));
+  geo.setAttribute('position',new T.BufferAttribute(positions,3));
+  geo.setAttribute('normal',new T.BufferAttribute(normals,3));
+  geo.setAttribute('color',new T.BufferAttribute(colors,3));
+  geo.setAttribute('trail',new T.BufferAttribute(path,2));
+  return geo;
 }

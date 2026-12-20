@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {parseArgs} from 'node:util';
 import {writeFile} from 'node:fs/promises';
-import {openGame,enterGame,withGame} from './browser-game.mjs';
+import {benchmarkEntry,openGame,enterGame,withGame} from './browser-game.mjs';
 import {installFrameProbe,probeRefresh,frameStats} from './frame-probe.mjs';
 import {mountainRoad} from '../play/mountain.js';
 const {values:args}=parseArgs({options:{
@@ -51,6 +51,7 @@ function run(renderer,round){
       return {coverWidth:view.width,coverHeight:view.height,physics:view.dataset.physics,bytes,readyMs:Math.round(window.readyAt),gl:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unknown',
         webgpu:!!adapter,gpu:adapter?.info?.vendor,backend:document.querySelector('#view').dataset.renderer};
     });
+    info.entry=await benchmarkEntry(page);
     info.refreshProbe=probe;
     assert.equal(info.backend??'WebGL 2',({webgpu:'WebGPU',webgl:'WebGL 2',webgl2:'WebGL 2 · TSL'})[renderer]);
     if(args.physics)assert.equal(info.physics.toLowerCase(),args.physics);

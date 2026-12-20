@@ -80,7 +80,12 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const bufferSize=new T.Vector2();
   const resize=()=>{
     if(filmWidth){
-      renderer.setDrawingBufferSize(filmWidth,filmWidth*9/16,1);
+      // The film keeps a fixed drawing buffer. Assigning even the same
+      // dimensions clears a paused frame behind the transparent captions.
+      renderer.getSize(bufferSize);
+      const height=filmWidth*9/16;
+      if(bufferSize.x!==filmWidth||bufferSize.y!==height||renderer.getPixelRatio()!==1)
+        renderer.setDrawingBufferSize(filmWidth,height,1);
       camera.aspect=16/9;
       camera.updateProjectionMatrix();
       return;
@@ -292,15 +297,19 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       if(!o)return;
       const tree=s.trees[i];
       if(!tree.hits&&!tree.cut&&!stumps[i]&&!crowns[i]&&!hitCounts[i])return;
-      if(tree.hits!==(hitCounts[i]||0)){
+      // The film can fell a tree without another impact, or hand off to
+      // a different tree with identical damage. Only impacts emit chips.
+      const changed=tree.hits!==(hitCounts[i]||0);
+      if(changed||!!stumps[i]!==!!tree.cut||cuts[i]&&cuts[i].owner!==tree){
         const mark=tree.marks.at(-1);
-        if(mark){
+        if(mark&&changed){
           const hit=new T.Vector3(mark.x,mark.y,mark.z);
           chips.trigger(o.userData.near.children[0].localToWorld(hit),tree,s);
         }
         hitCounts[i]=tree.hits;
         if(mark&&!tree.cut){
           cuts[i]??=notch(o.userData.near);
+          cuts[i].owner=tree;
           cuts[i].update(tree);
         }else if(cuts[i]){
           cuts[i].remove();cuts[i]=null;
@@ -568,7 +577,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     }else shadows[1].visible=!!cart;
     cable(s,people,cart,camera);
     const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);
-    const shot=director&&{scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,partner:partner.model};
+    const shot=director&&{scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,partner:partner.model,singleLog:showTimber.single};
     if(shot)director.camera(shot);
     if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
@@ -578,7 +587,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     updateBuildings(camera);
     // Drop the indoor batches and their shadows beyond the detailed cabin shell.
     furnishings.visible=camera.position.distanceToSquared(furnishings.position)<64**2;
-    updateInteriors(camera,dt,renderer);
+    updateInteriors(camera,dt,renderer,!!shot);
     updateRoadside(camera,reducedMotion.matches?0:t);
     arms(dt,rider,speed,bob,t,camera.aspect,paper,heldLog);
     // Soft light returned by the dressing mirror. Use the same fill as

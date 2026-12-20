@@ -7,6 +7,7 @@ import {snapTrees} from './snap.js';
 import {gameLayout} from './game-layout.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {timberViews} from './timber-views.js';
+import {chop} from '../tools/cg/chop.js';
 
 function setup(){
   const scene=new T.Scene(),templates=new Map();
@@ -36,7 +37,7 @@ function setup(){
     });
     return result;
   }
-  return {scene,s,motion,model,draw,batches,singles,summary};
+  return {scene,s,motion,model,draw,batches,singles,summary,singleLog:update.single};
 }
 const log=(x,kind='pine',y=53)=>({x,y,kind,height:1.2,radius:.24,rotation:[0,0,0,1]});
 const loadLogs=(n,kind='birch')=>Array.from({length:n},(_,i)=>log(81+(i%7)*.52,kind,81+(Math.floor(i/7)-1)*.65));
@@ -232,4 +233,35 @@ test('反复拿起和放下第三根原木时沿用同一批次，剩一根恢�
   s.drops.pop();draw();
   assert.deepEqual(summary(),expected(1,3));
   assert.equal(batches().length,0);
+});
+
+test('开场倒木刀痕只落在本次掉落，回放和跳过不影响同名路障或共享树皮',()=>{
+  const {scene,s,model,draw,singleLog}=setup();
+  const oak=model('oak'),barrier=oak.clone();
+  scene.add(barrier);
+  const bark=o=>o.getObjectByName('LogBark').material;
+  const shared=watch([bark(oak),bark(oak).map]);
+  s.trees=[];
+  s.trees[23]={kind:'oak',x:54,y:75,hits:0,marks:[],cut:false,wood:{hp:100}};
+  const shot=chop({s,face(){}});
+  let scar,disposed;
+  for(let i=0;i<2;i++){
+    shot.block(19);
+    draw();
+    const drop=s.drops[0],moving=scene.children.at(-1);
+    shot.shoot(19,()=>{},{scene,trees:s.trees,g:()=>0,singleLog});
+    assert.equal(bark(barrier),bark(oak));
+    assert.notEqual(bark(moving),bark(oak));
+    scar??=bark(moving);
+    disposed??=watch([scar]);
+    assert.equal(bark(moving),scar);
+    shot.restore();
+    assert.equal(bark(moving),bark(oak));
+    s.drops=[];draw();
+    assert.equal(moving.parent,null);
+    assert.equal(singleLog(drop),undefined);
+  }
+  disposed(0);
+  shot.dispose();
+  disposed(1);shared(0);
 });

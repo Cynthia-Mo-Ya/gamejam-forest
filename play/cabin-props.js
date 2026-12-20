@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {group,mesh,box,contact,printedMap,floor} from './cabin-kit.js';
 import {woodAtlas} from './carpentry.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {drawRecruitPoster,posterWidth,posterHeight} from './recruit-poster.js';
+import {recruitPosterPixels,posterWidth,posterHeight} from './recruit-poster.js';
 
 const {PI,sin,cos}=Math;
 const enamel=(color,metalness=0)=>new T.MeshStandardMaterial({color,metalness,roughness:.43});
@@ -20,7 +20,7 @@ function print(w,h,draw){
   const map=printedMap(w,h,draw);
   return map?new T.MeshBasicMaterial({map,side:T.DoubleSide}):paint(0xffe4ad);
 }
-function poster(parent,image){
+function* poster(parent,image){
   const g=group(parent,'CabinRecruitPoster',4.75,1.964,-5.575);
   g.rotation.z=.012;
   const h=1.60,w=h*posterWidth/posterHeight;
@@ -33,7 +33,9 @@ function poster(parent,image){
       .007*cos(9*x)+.004*sin(12*y)+.013*(h/2-y)**2+seam+tip*tip);
   }
   page.computeVertexNormals();
-  const sheet=print(posterWidth,posterHeight,image?c=>c.putImageData(image,0,0):drawRecruitPoster);
+  let context;
+  const sheet=print(posterWidth,posterHeight,c=>{context=c});
+  if(context)context.putImageData(image??(yield* recruitPosterPixels(context)),0,0);
   sheet.alphaTest=.45;
   mesh(g,page,sheet,0,0,0);
   const brass=enamel(0xb77c36,.38);
@@ -263,7 +265,7 @@ function fridge(parent){
   overdueBill(door);
 }
 
-export function cabinStoryProps(g,image){
-  poster(g,image);
+export function* cabinStoryProps(g,image){
+  yield* poster(g,image);
   fridge(g);
 }

@@ -28,7 +28,7 @@ export function chop({s,face}){
   function restore(){
     if(!active)return;
     for(const joint of arms)joint?.restore();
-    if(bark)bark.material=originalBark;
+    if(bark){bark.material=originalBark;bark=null}
     Object.assign(tree,original);
     Object.assign(s,guard);
     active=false;
@@ -58,21 +58,19 @@ export function chop({s,face}){
       s.drops=[wood];
     }
   }
-  function shoot(t,lens,{trees,g,scene}){
+  function shoot(t,lens,{trees,g,singleLog}){
     const trunk=trees[index],x=tree.x-96,z=tree.y-64;
     ground=g(tree.x,tree.y);
     if(hit>=0){
       const p=scars[hit];
       contact=trunk.userData.near.children[0].localToWorld(new T.Vector3(p.x,p.y,p.z));
     }
-    if(tree.cut&&scene){
-      // The game swaps the standing trunk for a shorter movable log. Carry
-      // the notches across in its local frame, restoring shared oak before
-      // subsequent scenes can reuse this mesh.
-      if(!bark){
-        const moving=scene.children.find(o=>o.visible&&o.name==='Timber_'+tree.kind);
-        bark=moving.getObjectByName('LogBark');
-        originalBark=bark.material;
+    if(tree.cut){
+      // Roadblocks share the oak model. Follow this drop even after a seek
+      // has retired its old mesh, and only reuse the private scar material.
+      bark=singleLog(wood).getObjectByName('LogBark');
+      originalBark=bark.material;
+      if(!scarredBark){
         notch(bark.parent).update({wood:tree.wood,marks:scars.map(p=>({
           x:.16,z:.128,y:1.2+stumpHeight(tree)-p.y*height,damage:p.damage*.54
         }))});

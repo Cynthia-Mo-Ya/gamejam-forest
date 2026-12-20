@@ -13,12 +13,14 @@ function dependencies(graph,entry){
 }
 
 // Publish a manifest last so a rebuild cannot expose a partially written client.
-export async function buildLan(esbuild, assets) {
+export async function buildLan(esbuild, assets, worker) {
   const outdir = '.work/lan';
+  const script = worker.outputFiles[0], workerName = basename(script.path);
   const {metafile} = await esbuild.build({
     entryPoints:['play/boot.js','tools/lan-scene.mjs'], outdir, bundle:true, splitting:true, metafile:true,
     target:['chrome119','safari15'], format:'esm', platform:'browser', charset:'utf8',
     minify:true, publicPath:'/_lan/', entryNames:'[name]-[hash]', chunkNames:'[name]-[hash]',
+    define:{__STARTUP_WORKER_URL__:JSON.stringify('/_lan/'+workerName)},
     loader:{'.bin':'file'}, legalComments:'eof',
     plugins:[{name:'packed-scene', setup(build) {
       build.onResolve({filter:/^\.\/assets\.js$/}, args => {
@@ -43,9 +45,12 @@ export async function buildLan(esbuild, assets) {
       ...dependencies(metafile.inputs,'tools/lan-scene.mjs').filter(source)],
   };
   const inputs = new Set([...Object.keys(metafile.inputs).filter(source),...scene.sources,
-    'tools/build-lan.mjs','tools/bundle.mjs','play/assets.js']);
+    ...Object.keys(worker.metafile.inputs).filter(name=>name.startsWith('play/')),
+    'tools/build-lan.mjs','tools/bundle.mjs','play/assets.js','package.json']);
   const sources = Object.fromEntries(Array.from(inputs,name=>[name,statSync(name).mtimeMs]));
   const files = Object.fromEntries(outputs.map(([name,data])=>[basename(name),data.bytes]));
+  writeFileSync(resolve(outdir,workerName),script.contents);
+  files[workerName]=script.contents.byteLength;
   const manifest = JSON.stringify({entry,preload,sources,files,scene});
   writeFileSync(outdir+'/manifest.tmp',manifest);
   renameSync(outdir+'/manifest.tmp',outdir+'/manifest.json');

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
-import {enterGame,openGame,withGame} from './browser-game.mjs';
+import {benchmarkEntry,enterGame,openGame,withGame} from './browser-game.mjs';
 import {installFrameProbe,probeRefresh,frameStats} from './frame-probe.mjs';
 
 const {values:args}=parseArgs({options:{
@@ -93,6 +93,7 @@ for(let round=1;round<=rounds;round++){
       const {page,clean}=await openGame(browser,origin+'/?test&renderer='+args.renderer+'&physics='+args.physics,
         {mobile:args.mobile,dpr:args.mobile?2:1,viewport:args.mobile?undefined:{width:1920,height:1080},
           init:[installFrameProbe,installSelection]});
+      const entry=await benchmarkEntry(page);
       const view=page.locator('#view');
       assert.equal(await view.getAttribute('data-renderer'),args.renderer==='webgpu'?'WebGPU':'WebGL 2');
       assert.equal((await view.getAttribute('data-physics')).toLowerCase(),args.physics);
@@ -104,7 +105,7 @@ for(let round=1;round<=rounds;round++){
       if(action==='chop')assert.deepEqual(row.cut,[249]);
       const previous=results.find(r=>r.action===action);
       if(previous)assert.deepEqual(row.cut,previous.cut);
-      results.push({round,refreshProbe,chrome:browser.version(),...row});
+      results.push({round,entry,refreshProbe,chrome:browser.version(),...row});
       const {frames,cut,...summary}=row;
       console.log(round,summary);
       await writeFile('.work/browser/'+args.label+'.json',JSON.stringify({args,results},null,2)+'\n');

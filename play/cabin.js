@@ -90,7 +90,7 @@ export const furnishCabin=staged(function*(scene,layout,ground,poster){
   const cx=(x0+x1)/2,cy=(y0+y1)/2,g=new T.Group();
   g.name='Cabin_Furnishings';
   g.position.set(cx-96,ground(cx,cy)+.012,cy-64);
-  cabinStoryProps(g,poster);
+  yield* cabinStoryProps(g,poster);
   batchRigid(g);
   yield;
   furnitureZone(g,'CabinBed',bed);

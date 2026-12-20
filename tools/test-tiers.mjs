@@ -45,9 +45,9 @@ const areas=[
   [/^play\/(log-physics|carry|tailgate|cargo)\./,['display-bed','log-recovery','log-throw']],
   [/^(index\.html|manifest\.json|play\/(main|boot|assets|launch|startup-worker|world-loading)\.|tools\/(bundle|build-lan|package|dev)\.)/,['lan-loading','static-files','renderer']],
   [/^(play\/(hud|manual|mobile-screen|touch-controls|market|team-hud)|index\.html)/,['wood-controls','combat-icons','market']],
-  [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer']],
+  [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer','opening-props','timber-views']],
   [/^(server\/|play\/(lan-|net\.|.*-sync\.|remote-players))/,['server-world','lan-logs','lan-wheel','lan-passenger','lan-pose']],
-  [/^(play\/(forest|harvest|tree-|timber|editor\/tree-paint)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip']],
+  [/^(play\/(forest|harvest|tree-|timber|editor\/tree-paint)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip','timber-views']],
   [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|dressing-mirror)|assets\/characters\/)/,['renderer','cabin-mirror','release-view','forest-paint']],
   [/^(design\/.*\.json$|play\/(editor\/|game-layout|restore-scene)|scene\/.*\.glb$)/,['editor','published-scene','navigation','shared-terrain']],
   [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]

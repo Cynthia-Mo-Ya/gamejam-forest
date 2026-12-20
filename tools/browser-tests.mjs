@@ -575,6 +575,30 @@ async function lifecycle(browser,base,mode){
     }
     s.remotePeers=previous;
     render();
+    // The film and the saved game share the same scene. Equal hit counts
+    // must not leave a film-only material on the live trunk or its stump.
+    const film={...s,trees:s.trees.slice()};
+    film.trees[23]={...s.trees[23],hits:1,cut:false,marks:[]};
+    draw.take(film,0,{reset:true},0);
+    const trunk=world.children.find(o=>o.userData.treeIndex===23).userData.near.children[0];
+    const bark=trunk.material;
+    for(const cut of [false,true]){
+      const tree=film.trees[23]={...s.trees[23],hits:3,cut:false,marks:[{x:.15,y:1,z:.2,damage:3}]};
+      draw.take(film,0,{reset:true},0);
+      const effect=trunk.material;
+      if(effect===bark)throw Error('Film did not create a scar');
+      let released=0;
+      effect.addEventListener('dispose',()=>released++);
+      if(cut){
+        tree.cut=true;
+        draw.take(film,0,{reset:true},0);
+      }
+      film.trees[23]={...tree,marks:[],hits:cut?tree.wood.hp:3};
+      draw.take(film,0,{reset:true},0);
+      const root=cut?world.getObjectByName('Stump_23').getObjectByName('RootBark'):trunk;
+      if(released!==1||root.material!==bark)throw Error('Film scar survived handoff');
+      render();
+    }
     if(records){
       // The zero-count proxy should keep the node graph alive across the
       // cover handoff. Render two real hits with different local heights.
@@ -966,6 +990,8 @@ async function lanOpening(browser,base){
   await connect(b,{name:'访客'});
   assert.ok(await b.locator('.rg-opening #view').evaluate(view=>
     view.width<=768&&view.width*9===view.height*16&&view.nextElementSibling.width===960));
+  assert.ok(await a.locator('.rg-opening #view').evaluate(view=>
+    view.nextElementSibling.classList.contains('rg-film')&&view.width===view.nextElementSibling.width));
   await a.waitForFunction(()=>testRun.state.remotePeers.size===1);
   const soundtrack=b.locator('.rg-opening audio');
   const before=await soundtrack.evaluate(audio=>audio.currentTime);
@@ -1136,11 +1162,29 @@ async function recovery(browser,base){
     if(msg.type()==='warning'&&/WebGL: INVALID_/.test(msg.text()))warnings.push(msg.text());
   });
   const warning=page.locator('.rg-error');
-  for(const stage of ['cover','film','confirm','play']){
-    if(stage==='film'){
+  for(const stage of ['cover','paused-film','film','confirm','play']){
+    if(stage==='paused-film'){
       await page.locator('.rg-enter').click();
       await page.locator('.rg-sign [data-action=new]').click();
       await page.locator('.rg-opening[open]').waitFor();
+      await page.waitForFunction(()=>document.querySelector('.rg-opening audio').currentTime>1);
+      await page.locator('.rg-opening audio').evaluate(a=>a.pause());
+      await frames(page,3);
+      await page.evaluate(()=>{
+        const {draw}=testRender,original=draw.take;
+        window.restoredFilm=false;
+        draw.take=function(s,dt,controls,...args){
+          if(controls.reset){
+            window.restoredFilm=true;
+            draw.take=original;
+          }
+          return original.call(this,s,dt,controls,...args);
+        };
+        window.dispatchEvent(new Event('resize'));
+      });
+      await frames(page,3);
+      const still=await page.locator('.rg-opening').screenshot({scale:'css'});
+      assert.ok((await sharp(still).stats()).channels[0].mean>20,'Resize cleared the paused opening');
     }
     if(stage==='confirm'){
       await page.keyboard.press('Enter');
@@ -1173,6 +1217,7 @@ async function recovery(browser,base){
     }
     await page.evaluate(()=>loss.restoreContext());
     await warning.waitFor({state:'hidden'});
+    if(stage==='paused-film')await page.waitForFunction(()=>window.restoredFilm);
     if(stage==='film')await page.locator('.face-studio[open]').waitFor();
     if(stage==='confirm')await finishEntry(page,true);
     await page.waitForFunction(()=>testRender.renderer.info.render.calls>0);
@@ -1182,7 +1227,7 @@ async function recovery(browser,base){
     await clean();
   }
   await page.close();
-  console.log('PASS WebGL context restoration on the cover, at film handoff, on confirmation and during play');
+  console.log('PASS WebGL context restoration on the cover, in a paused film, at handoff, on confirmation and during play');
 }
 
 async function studioRecovery(browser,base){
