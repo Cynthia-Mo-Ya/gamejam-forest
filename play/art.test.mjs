@@ -1,4 +1,5 @@
 import {buriedTrees} from "./cliffs.js";
+import {qualityLevels} from "./quality.js";
 import {stumpHeight} from "./harvest.js";
 import {stumpFrom,fallingCrown,cutLog} from "./timber.js";
 import {createSim} from "./sim.js";
@@ -202,6 +203,20 @@ test("草坡与草叶使用几何和顶点色，前中远景逐级简化", () =>
     assert.ok(!mesh.geometry.hasAttribute("uv"));
   }
   assert.ok(grass.every(o => o.isInstancedMesh && o.count>0 && o.instanceColor));
+  const original=grass.map(o=>o.count);
+  const shadow=scene.children.find(o=>o.isDirectionalLight&&o.castShadow).shadow;
+  const {low,high}=qualityLevels(false);
+  let disposed=false;
+  shadow.map={dispose(){disposed=true}};
+  light.setQuality(low);
+  light(camera,{x:40,y:80,yaw:0},.5);
+  assert.ok(disposed&&shadow.map===null);
+  assert.equal(shadow.mapSize.width,1024);
+  assert.deepEqual(grass.map(o=>o.count),original.map(n=>Math.ceil(n*.4)));
+  light.setQuality(high);
+  light(camera,{x:40,y:80,yaw:0},.6);
+  assert.equal(shadow.mapSize.width,4096);
+  assert.deepEqual(grass.map(o=>o.count),original);
 });
 
 test("整片树林均有砍伐代理；外圈维持实例化并可同步倒下/移除", () => {

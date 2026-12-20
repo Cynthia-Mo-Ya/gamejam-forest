@@ -9,6 +9,7 @@ import {faceAssets} from './face-assets.mjs';
 import {prepareFaceRoom} from './face-room.js';
 import {createLanNet} from './net.js';
 import {createLanUi} from './lan-ui.js';
+import {setupDisplay} from './quality.js';
 const canvas=document.querySelector('#view');
 async function start(){
   // Desktop shortcuts select an in-memory profile only.  Nothing is written
@@ -33,6 +34,8 @@ async function start(){
   const net=createLanNet(sim,info=>lanUi?.update(info));
   lanUi=createLanUi(net,{onEnter:()=>enterBtn.click()});
   const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
+  const display=setupDisplay(draw,net);
+  document.addEventListener('visibilitychange',display.reset);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
   const reticle={x:0,y:0};
@@ -42,7 +45,7 @@ async function start(){
   function animate(now){
     const dt=Math.min(.06,(now-last)/1000);last=now;
     const c=hud.read();
-    if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
+    if(c.paused!==paused){paused=c.paused;audio.pause(paused);display.reset()}
     if(!c.paused&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
       if(!s.defeat&&!s.mapOpen&&!c.map&&!s.driving&&!s.carrying){
@@ -63,6 +66,7 @@ async function start(){
         // Hand the sole animation loop and the mouse to the handheld. Resume
         // in place without resetting the run or advancing it by the edit time.
         hud.suspend();
+        display.reset();
         audio.pause(true);
         enterStudio(()=>{
           hud.start();
@@ -77,6 +81,7 @@ async function start(){
       const movement=driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
       audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
       draw(dt,c,now/1000);hud.update(s,draw.heading);
+      display.frame(now);
     }else if(net.connected)net.tick(dt);
     requestAnimationFrame(animate);
   }

@@ -402,3 +402,85 @@ test('动作起止立即发送，连拳、滑板花式、持续锯切与倒地�
   assert.equal(peer.current.stroke, null);
   assert.equal(peer.current.swing, 0);
 });
+
+test('静止原木省略增量，移动、倍率、移除和定期全量校正仍可同步', async t => {
+  const join = await roomFixture(t);
+  const a = await join({characterFace:{eyes:3}});
+  const b = await join();
+  await waitFor(()=>a.net.peers.size===1);
+  const logs = Array.from({length:40},(_,i)=>a.physics.spawnRemoteLog({
+    netId:'log_'+i, x:36+i, y:90, height:1, kinematic:true, kind:'pine'
+  }));
+  a.net.traffic.enabled=b.net.traffic.enabled=true;
+  function tick(){
+    const before=a.net.traffic.sent;
+    a.net.tick(.066);
+    return a.net.traffic.sent-before;
+  }
+  const full=tick();
+  await waitFor(()=>b.state.drops.length===40);
+  assert.ok(b.net.traffic.received>=full-200);
+  const idle=tick();
+  assert.ok(idle<full*.25, '静止时应只发送玩家和护林熊等必要数据');
+  const other=b.state.drops.find(d=>d.netId==='log_1');
+  const first=b.state.drops.find(d=>d.netId==='log_0');
+  other.x=80;
+  logs[0].multiplier=2;
+  logs[0].x+=.125;
+  logs[0].rotation[2]=.5;
+  a.physics.removeLog(logs[2]);
+  tick();
+  await waitFor(()=>first.multiplier===2&&b.state.drops.length===39);
+  assert.equal(other.x,80);
+  assert.equal(first.x,logs[0].x);
+  assert.equal(first.rotation[2],.5);
+  assert.ok(!b.state.drops.some(d=>d.netId==='log_2'));
+  const peer=b.net.peers.get(a.playerId);
+  assert.deepEqual(peer.target.face,{eyes:3});
+  const previous=peer.target.face;
+  for(let i=0;i<30;i++)tick();
+  await waitFor(()=>other.x===logs[1].x);
+  assert.equal(peer.target.face,previous,'普通姿态包无需重复解析表情');
+  const c=await join();
+  await waitFor(()=>c.state.drops.length===39);
+  assert.deepEqual(c.net.peers.get(a.playerId).target.face,previous);
+  a.state.characterFace={eyes:9};
+  tick();
+  await waitFor(()=>c.net.peers.get(a.playerId).target.face.eyes===9);
+  a.net.disconnect();
+  await waitFor(()=>b.net.isHost);
+  other.multiplier=7;
+  b.net.tick(.07);
+  await waitFor(()=>c.state.drops.find(d=>d.netId==='log_1')?.multiplier===7);
+});
+
+test('旧客户端加入时房主使用完整原木列表，离开后自动恢复增量',async t=>{
+  const srv=await startLanServer({port:0,host:'127.0.0.1',quiet:true});
+  const wsUrl='ws://127.0.0.1:'+srv.port+'/ws';
+  const sim=createSim({...layout,bears:[]}),host=createLanNet(sim);
+  const client=createLanNet(createSim({...layout,bears:[]}));
+  let legacy;
+  t.after(async()=>{legacy?.close();client.disconnect();host.disconnect();await srv.close()});
+  await host.connect({wsUrl});
+  await client.connect({wsUrl});
+  await waitFor(()=>host.peers.size===1);
+  sim.physics.spawnRemoteLog({netId:'old',x:38,y:87,height:1,kinematic:true});
+  host.traffic.enabled=true;
+  host.tick(.066);
+  const messages=[];
+  legacy=new WebSocket(wsUrl);
+  legacy.onopen=()=>legacy.send(JSON.stringify({type:'join',room:'FOREST'}));
+  legacy.onmessage=e=>messages.push(JSON.parse(e.data));
+  await waitFor(()=>host.peers.size===2);
+  host.tick(.066);
+  const beforeFull=host.traffic.sent;
+  host.tick(.066);
+  const full=host.traffic.sent-beforeFull;
+  await waitFor(()=>messages.filter(m=>m.type==='world_tick').length===2);
+  assert.ok(messages.filter(m=>m.type==='world_tick').every(m=>m.logs[0].netId==='old'));
+  legacy.close();
+  await waitFor(()=>host.peers.size===1);
+  const bytes=host.traffic.sent;
+  host.tick(.066);
+  assert.ok(host.traffic.sent-bytes<full-90);
+});

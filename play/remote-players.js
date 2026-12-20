@@ -123,7 +123,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       for(const [id,v] of views){disposeView(v);views.delete(id)}
       return;
     }
-    for(const [id,v] of [...views.entries()]){
+    for(const [id,v] of views){
       if(!peers.has(id)){disposeView(v);views.delete(id)}
     }
     for(const [id,peer] of peers){
@@ -144,7 +144,8 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
 
       const st=peer.current;
       // 同步队友的表情与肤色
-      if(v.paintFace&&faceArt){
+      if(v.paintFace&&faceArt&&v.lastFace!==st.face){
+        v.lastFace=st.face;
         const face=normalizeFace(st.face);
         const key=JSON.stringify(face);
         if(key!==v.lastFaceKey){

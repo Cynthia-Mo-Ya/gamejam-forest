@@ -58,11 +58,14 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
   const bounds=new T.Box3().setFromObject(glass);
   const reflected=new T.PerspectiveCamera(),frustum=new T.Frustum(),matrix=new T.Matrix4();
   const clear=new T.Color();
-  return camera=>{
-    if(camera.position.distanceToSquared(center)>15*15)return;
+  let skip=0;
+  return (camera,interval=1)=>{
+    if(camera.position.distanceToSquared(center)>15*15){skip=0;return}
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    if(!frustum.intersectsBox(bounds)||!aimReflection(reflected,camera.position,center))return;
+    if(!frustum.intersectsBox(bounds)||!aimReflection(reflected,camera.position,center)){skip=0;return}
+    if(interval>1&&skip>0){skip--;return}
+    skip=interval-1;
     const previous=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate;
     const alpha=renderer.getClearAlpha();
     renderer.getClearColor(clear);

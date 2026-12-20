@@ -92,14 +92,15 @@ class WsClient {
     this.lastState = null;
   }
 
-  send(obj) {
-    if (this.closed || this.socket.destroyed) return;
+  send(obj, frame) {
+    if (this.closed || this.socket.destroyed) return frame;
     try {
-      const data = Buffer.from(JSON.stringify(obj), 'utf8');
-      this.socket.write(encodeWsFrame(0x1, data));
+      frame ??= encodeWsFrame(0x1, Buffer.from(JSON.stringify(obj), 'utf8'));
+      this.socket.write(frame);
     } catch {
       this.close();
     }
+    return frame;
   }
 
   ping() {
@@ -243,8 +244,11 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
   }
 
   function broadcast(room, msg, excludeId = null) {
+    // Server frames are unmasked and identical for every recipient.
+    let frame;
     for (const peer of room.players.values()) {
-      if (peer.id !== excludeId) peer.send(msg);
+      if (peer.id === excludeId) continue;
+      frame = peer.send(msg, frame);
     }
   }
 
@@ -291,11 +295,13 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         rooms.set(code, room);
       }
       client.room = room;
+      client.deltaSync = msg.deltaSync === true;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
       client.boardSlot = 0;
       while (occupied.has(client.boardSlot)) client.boardSlot++;
       client.lastState = null;
+      client.face = null;
       client.sampleAt = 0;
       client.lastImpact = 0;
       client.color = pickColor(room);
@@ -304,16 +310,18 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
 
       const players = [...room.players.values()].map(p => ({
         id: p.id,
+        deltaSync: p.deltaSync,
         boardSlot: p.boardSlot,
         name: p.name,
         color: p.color,
         isHost: p.id === room.hostId,
-        state: p.lastState,
+        state: p.lastState && { ...p.lastState, face: p.face },
         at: p.sampleAt,
       }));
 
       client.send({
         type: 'welcome',
+        deltaSync: true,
         serverTime: performance.now(),
         playerId: client.id,
         boardSlot: client.boardSlot,
@@ -331,6 +339,7 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         type: 'player_join',
         player: {
           id: client.id,
+          deltaSync: client.deltaSync,
           boardSlot: client.boardSlot,
           name: client.name,
           color: client.color,
@@ -362,6 +371,8 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         const now = performance.now();
         const at = Number.isFinite(msg.at) ? Math.min(now, Math.max(now - 200, msg.at)) : now;
         client.sampleAt = Math.max(client.sampleAt, at);
+        // Late joiners need the full face even between appearance changes.
+        if (payload.face !== undefined) client.face = payload.face;
         client.lastState = payload;
         client.lastUpdate = Date.now();
         broadcast(room, { type: 'player_state', id: client.id, at: client.sampleAt, state: payload }, client.id);
@@ -393,10 +404,12 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         }
         break;
       }
+      case 'world_delta':
       case 'world_tick': {
         if (!isHost) return;
         broadcast(room, {
-          type: 'world_tick',
+          type: msg.type,
+          removed: Array.isArray(msg.removed) ? msg.removed : undefined,
           logs: msg.logs || [],
           bears: msg.bears || [],
         }, client.id);

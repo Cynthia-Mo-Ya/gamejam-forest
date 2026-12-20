@@ -75,6 +75,7 @@
   <div class="rg-ride" hidden>
     <div class="rg-homeward">山顶双缆站　→　木屋站</div>
   </div>
+  <div class="rg-performance" hidden></div>
   <dialog class="rg-manual" aria-labelledby="manual-title">
     <header>
       <h2 id="manual-title">操作指南</h2>
@@ -126,7 +127,26 @@
           <path d="M3 31 33 30"/>
         </svg>小镇探索
       </button>
+      <button type="button" role="tab" id="tab-display">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M4 6 32 5 33 25 3 26Z" fill="#98c4b0"/>
+          <path d="m4 22 9-10 6 6 4-4 9 10-28 1Z" fill="#7d9e57"/>
+          <circle cx="25" cy="10" r="2.4" fill="#efc67e"/>
+          <path d="m16 26-1 5m6-5 1 5m-11 0h15"/>
+        </svg>画质
+      </button>
     </div>
+    <template id="display-options">
+      <fieldset>
+        <legend>画面质量</legend>
+        <label><input type="radio" name="quality" value="auto" checked><b>自动</b><span>根据帧率调整画质，优先保持流畅。</span></label>
+        <label><input type="radio" name="quality" value="low"><b>流畅</b><span>降低分辨率和阴影精度，减少草地细节。</span></label>
+        <label><input type="radio" name="quality" value="medium"><b>均衡</b><span>保留更多草丛和阴影细节。</span></label>
+        <label><input type="radio" name="quality" value="high"><b>高清</b><span>使用原有画质，实时刷新镜中倒影。</span></label>
+      </fieldset>
+      <label><input type="checkbox" id="show-performance"><b>显示性能数据</b></label>
+      <p>显示帧率和绘制次数。联机时还会显示上传和下载速度。</p>
+    </template>
     <footer class="rg-rescue">
       <button type="button" class="rg-home" aria-describedby="home-note">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11 12 3 22 11 M5 10 5 21 10 21 10 14 14 14 14 21 19 21 19 10"/></svg>

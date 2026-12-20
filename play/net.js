@@ -4,6 +4,25 @@ import {actionKey,createRoomClock,queuePose,renderPeer} from './player-sync.js';
 
 const STATE_INTERVAL = 0.05;   // 20 Hz 玩家状态同步
 const WORLD_INTERVAL = 0.066;  // 15 Hz 房主世界（原木 + 护林熊）同步
+const FULL_INTERVAL = 30; // Refresh absolute poses about every two seconds.
+
+// Compare against the last transmitted pose, so even very slow motion accumulates.
+function sameLog(log, prev) {
+  if (!prev || log.kind !== prev.kind || log.basePrice !== prev.basePrice ||
+      log.radius !== prev.radius || (log.multiplier ?? 1) !== prev.multiplier ||
+      !!log.falling !== prev.falling || (log.carrierId || null) !== prev.carrierId ||
+      Math.abs(log.x-prev.x) >= .0005 || Math.abs(log.y-prev.y) >= .0005 ||
+      Math.abs(log.height-prev.height) >= .0005 || !log.rotation) return false;
+  for (let i=0; i<4; i++) {
+    if (Math.abs(log.rotation[i]-prev.rotation[i]) >= .00005) return false;
+  }
+  return true;
+}
+
+const encoder = new TextEncoder();
+function byteLength(text) {
+  return /[^\x00-\x7f]/.test(text) ? encoder.encode(text).length : text.length;
+}
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -93,12 +112,17 @@ export function createLanNet(sim, onChange = () => {}) {
   const peers = new Map();
   // 全局原木索引: netId -> log object
   const logsById = new Map();
+  const localLogs = new Set(), sentLogs = new Map(), seen = new Set();
+  const traffic = { sent: 0, received: 0, enabled: false };
+  let serverDelta = false, lastFace, fullIn = 0;
   // 成员端护林熊插值目标
   const bearTargets = [];
 
   function send(msg) {
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(msg));
+      const text = JSON.stringify(msg);
+      ws.send(text);
+      if (traffic.enabled) traffic.sent += byteLength(text);
     }
   }
 
@@ -113,9 +137,41 @@ export function createLanNet(sim, onChange = () => {}) {
   }
 
   function allLocalLogs() {
-    const set = new Set([...s.drops, ...s.cargo]);
-    if (s.carrying) set.add(s.carrying);
-    return [...set];
+    localLogs.clear();
+    for (const log of s.drops) localLogs.add(log);
+    for (const log of s.cargo) localLogs.add(log);
+    if (s.carrying) localLogs.add(s.carrying);
+    return localLogs;
+  }
+
+  function sendWorld() {
+    // Older clients interpret an omitted log as a deletion.
+    let delta = serverDelta && fullIn > 0;
+    for (const peer of peers.values()) if (!peer.deltaSync) delta = false;
+    fullIn = delta ? fullIn - 1 : FULL_INTERVAL - 1;
+    const logs = [], removed = [];
+    const local = allLocalLogs();
+    for (const log of local) {
+      const id = ensureLogId(log);
+      if (log === s.carrying) log.carrierId = playerId;
+      if (delta && sameLog(log, sentLogs.get(id))) continue;
+      const spec = packLog(log);
+      logs.push(spec);
+      sentLogs.set(id, spec);
+    }
+    for (const [id, log] of logsById) {
+      if (local.has(log)) continue;
+      // A tree event may have announced a log between two world ticks.
+      if (!sentLogs.has(id)) removed.push(id);
+      logsById.delete(id);
+    }
+    for (const id of sentLogs.keys()) {
+      if (logsById.has(id)) continue;
+      removed.push(id);
+      sentLogs.delete(id);
+    }
+    send({ type: delta ? 'world_delta' : 'world_tick', logs,
+      removed: delta && removed.length ? removed : undefined, bears: s.bears.map(packBear) });
   }
 
   function emitChange() {
@@ -155,6 +211,7 @@ export function createLanNet(sim, onChange = () => {}) {
       frames: [],
       playAt: -Infinity,
       id: info.id,
+      deltaSync: info.deltaSync === true,
       boardSlot: info.boardSlot,
       name: info.name || '伐木工',
       color: info.color ?? 0x58c4ff,
@@ -169,7 +226,11 @@ export function createLanNet(sim, onChange = () => {}) {
 
   function sendPose() {
     lastAction = actionKey(s);
-    send({ type: 'state', at: clock.now(performance.now()), state: packSelfState() });
+    const state = packSelfState();
+    // The face editor replaces the configuration on confirmation.
+    if (serverDelta && state.face === lastFace) state.face = undefined;
+    else lastFace = state.face;
+    send({ type: 'state', at: clock.now(performance.now()), state });
   }
 
   function probeClock(now) {
@@ -255,7 +316,7 @@ export function createLanNet(sim, onChange = () => {}) {
         trees.push({ index: t.index, hits: t.hits, cut: t.cut });
       }
     }
-    const logs = allLocalLogs().map(log => {
+    const logs = Array.from(allLocalLogs(), log => {
       ensureLogId(log);
       if (log === s.carrying) log.carrierId = playerId;
       return packLog(log);
@@ -303,10 +364,11 @@ export function createLanNet(sim, onChange = () => {}) {
 
   function applyWorldTick(msg) {
     if (isHost) return;
-    const seen = new Set();
+    const delta = msg.type === 'world_delta';
+    seen.clear();
     for (const spec of msg.logs || []) {
       if (!spec.netId) continue;
-      seen.add(spec.netId);
+      if (!delta) seen.add(spec.netId);
       let log = logsById.get(spec.netId);
       // 本地正扛着或已装在自己车斗里的原木，保留本地物理权威
       if (log && (log === s.carrying || s.cargo.includes(log))) {
@@ -325,8 +387,10 @@ export function createLanNet(sim, onChange = () => {}) {
         }
       }
     }
-    for (const [id, log] of [...logsById.entries()]) {
-      if (seen.has(id)) continue;
+    for (const id of delta ? (msg.removed || []) : logsById.keys()) {
+      if (!delta && seen.has(id)) continue;
+      const log = logsById.get(id);
+      if (!log) continue;
       if (log === s.carrying || s.cargo.includes(log)) continue;
       physics.removeLog(log);
       logsById.delete(id);
@@ -345,6 +409,10 @@ export function createLanNet(sim, onChange = () => {}) {
         clock?.observe(msg.sent, performance.now(), msg.serverTime);
         break;
       case 'welcome': {
+        serverDelta = msg.deltaSync === true;
+        lastFace = undefined;
+        sentLogs.clear();
+        fullIn = 0;
         const now = performance.now();
         clock = createRoomClock(msg.serverTime, now);
         probeClock(now);
@@ -376,6 +444,7 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'player_join': {
+        fullIn = 0;
         const p = msg.player;
         if (!p || p.id === playerId) return;
         peers.set(p.id, createPeerEntry(p));
@@ -398,6 +467,8 @@ export function createLanNet(sim, onChange = () => {}) {
         break;
       }
       case 'host_change': {
+        sentLogs.clear();
+        fullIn = 0;
         hostId = msg.hostId;
         const wasHost = isHost;
         isHost = hostId === playerId;
@@ -425,6 +496,7 @@ export function createLanNet(sim, onChange = () => {}) {
         applyWorldSnapshot(msg);
         break;
       }
+      case 'world_delta':
       case 'world_tick': {
         applyWorldTick(msg);
         break;
@@ -751,11 +823,12 @@ export function createLanNet(sim, onChange = () => {}) {
       let settled = false;
 
       socket.addEventListener('open', () => {
-        send({ type: 'join', room, name });
+        send({ type: 'join', room, name, deltaSync: true });
       });
 
       socket.addEventListener('message', ev => {
         if (socket !== ws) return;
+        if (traffic.enabled) traffic.received += byteLength(ev.data);
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
         handleServerMessage(msg);
@@ -828,13 +901,7 @@ export function createLanNet(sim, onChange = () => {}) {
       worldTimer += dt;
       if (worldTimer >= WORLD_INTERVAL) {
         worldTimer %= WORLD_INTERVAL;
-        const logs = allLocalLogs().map(log => {
-          ensureLogId(log);
-          if (log === s.carrying) log.carrierId = playerId;
-          return packLog(log);
-        });
-        const bears = s.bears.map(packBear);
-        send({ type: 'world_tick', logs, bears });
+        sendWorld();
       }
     }
   }
@@ -843,6 +910,7 @@ export function createLanNet(sim, onChange = () => {}) {
     connect,
     disconnect,
     tick,
+    traffic,
     peers,
     getInfo,
     get connected() { return connected; },

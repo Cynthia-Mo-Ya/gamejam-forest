@@ -89,6 +89,10 @@ export function setupManual(dialog,touch,caption){
     panel.tabIndex=0;
     tab.setAttribute("aria-controls",panel.id);
     dialog.querySelector("footer").before(panel);
+    if(name==="display"){
+      panel.append(dialog.querySelector("#display-options").content.cloneNode(true));
+      return panel;
+    }
     if(name==="moves"){
       showMoves=setupMoves(panel,touch,caption);
       return panel;
@@ -120,7 +124,7 @@ export function setupManual(dialog,touch,caption){
   }
   tabs.forEach((tab,i)=>tab.addEventListener("click",()=>select(i)));
   dialog.addEventListener("keydown",event=>{
-    if(event.metaKey||event.ctrlKey||event.altKey)return;
+    if(event.metaKey||event.ctrlKey||event.altKey||event.target.matches('input'))return;
     let next;
     switch(event.key){
       case "ArrowLeft":next=(selected+tabs.length-1)%tabs.length;break;

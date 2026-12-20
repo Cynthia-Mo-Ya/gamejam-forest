@@ -1,4 +1,5 @@
 import {cameraFollow} from './follow-camera.js';
+import {qualityLevels} from './quality.js';
 import {leanRoom} from './bear-body.js';
 import {createCable} from './cable.js';
 import {furnishCabin} from './cabin.js';
@@ -43,10 +44,12 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
+  const levels=qualityLevels(mobile);
+  let quality=levels.high;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   const resize=()=>{
     const w=innerWidth,h=innerHeight;
-    const pixels=mobile?1180000:8400000;
+    const pixels=quality.pixels;
     renderer.setPixelRatio(Math.min(mobile?1.45:2,devicePixelRatio,Math.sqrt(pixels/(w*h))));
     renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
   };
@@ -82,6 +85,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     return logs.get(kind).clone();
   }
   const timberViews=new Map();
+  const live=new Set();
   const showWagers=wagerView(scene,canvas,g);
   scene.add(people);
   const arms=createArms(player,toolModels);
@@ -139,6 +143,11 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
   function draw(dt,controls,t,shot='game'){
+    if(nextQuality!==quality){
+      quality=nextQuality;
+      light.setQuality(quality);
+      resize();
+    }
     const studio=shot==='studio',preview=studio||shot==='cover';
     updateTreeBridge(s,dt);
     player.color.set(s.characterColor);
@@ -177,7 +186,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       }
     }
     showDisplay(s,worldDt);
-    const live=new Set([...s.drops,...s.cargo]);
+    live.clear();
+    for(const d of s.drops)live.add(d);
+    for(const d of s.cargo)live.add(d);
     if(s.carrying)live.add(s.carrying);
     const {round}=s.roulette;
     if(round&&round!==lastRound)wheel.begin(round.index,round.offset);
@@ -444,8 +455,16 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     showWagers(s,camera);
     // Keep the actual valley behind the handheld without a second avatar.
     if(studio)people.visible=shadows[0].visible=false;
-    if(!preview)reflect(camera);
+    if(draw.monitor){
+      renderer.info.autoReset=false;
+      renderer.info.reset();
+    }
+    if(!preview)reflect(camera,quality.mirrorFrames);
     renderer.render(scene,camera);
+    if(draw.monitor){
+      draw.calls=renderer.info.render.calls;
+      renderer.info.autoReset=true;
+    }
     for(const [i,b] of s.bears.entries()){
       b.heartScreen=null;
       if(!b.visible||!b.heartTime||preview)continue;
@@ -454,6 +473,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
         b.heartScreen={x:.5+.5*out.x,y:.5-.5*out.y};
     }
   }
+  // Resizing clears the canvas. Apply a menu change on the next rendered frame.
+  let nextQuality=quality;
+  draw.setQuality=level=>{nextQuality=levels[level]};
   const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);
   draw.bearAt=pointer=>{
     pickRay.setFromCamera(pointer,camera);
