@@ -131,6 +131,39 @@ async function editor(browser,base,gpu){
   await page.locator('#play-scene').waitFor();
   await page.locator('#loading').waitFor({state:'hidden'});
   await shot(game,'scene-editor');
+  // A disposable profile must never rotate the developer's real backup files.
+  const files=[];
+  await page.route('**/api/scene-backup',route=>{
+    files.push(route.request().postDataJSON());
+    return route.fulfill({status:204});
+  });
+  const waitLamps=n=>page.waitForFunction(n=>
+    JSON.parse(localStorage.getItem('doudou-valley-editor:1:/')).lamps.length===n,n);
+  await page.locator('#newlight').click();
+  await page.locator('[data-cmd="add:point"]').click();
+  await waitLamps(1);
+  const resetSaved=page.waitForRequest(req=>req.url().endsWith('/api/scene-backup')&&req.postDataJSON().lamps.length===0);
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=reset]').click();
+  await page.locator('#modal .primary').click();
+  await waitLamps(0);
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=backups]').click();
+  await page.locator('#backup-list').waitFor();
+  await resetSaved;
+  assert.deepEqual(files.map(f=>f.lamps.length),[1,0]);
+  await page.reload();
+  await page.locator('#play-scene').waitFor();
+  await page.locator('#loading').waitFor({state:'hidden'});
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=backups]').click();
+  await page.locator('#backup-list').waitFor();
+  assert.equal(await page.locator('#backup-list').evaluate(select=>select.selectedIndex),1);
+  assert.match(await page.locator('#backup-info').textContent(),/灯光 1/);
+  await page.locator('#modal .primary').click();
+  await waitLamps(1);
+  await page.keyboard.press('Control+z');
+  await waitLamps(0);
   await page.locator('#play-scene').click();
   await page.locator('.rg-hud.is-live').waitFor();
   await backend(page,gpu?'WebGPU':'WebGL 2','Rapier');
@@ -248,15 +281,22 @@ async function offline(browser,gpu){
 
 async function fallback(browser,base){
   const game=await openGame(browser,base+'/?test&renderer=webgpu&physics=rapier',{init:()=>{
+    // A saved preference from the ordinary server must not disable the dev HUD.
+    localStorage.setItem('tv_display_v1',JSON.stringify({mode:'high',monitor:false}));
     Object.defineProperty(navigator,'gpu',{value:undefined});
     Object.defineProperty(window,'WebAssembly',{value:undefined});
   }});
   const {page,clean}=game;
   await backend(page,'WebGL 2','Cannon');
   await enterGame(page);
+  const meter=page.locator('.rg-performance');
+  await meter.waitFor();
+  assert.match(await meter.innerText(),/API WebGL 2 · Three\.js r\d+\n物理 Cannon · \d+×\d+/);
   await page.keyboard.press('h');
   await page.locator('#tab-display').click();
   assert.match(await page.locator('#engine-status').innerText(),/回退。浏览器未提供 WebGPU 接口。Rapier WASM 不可用/);
+  await page.locator('#show-performance').uncheck();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv_display_v1')).devMonitor),false);
   await page.locator('#use-rapier').uncheck();
   await page.locator('#use-webgpu').uncheck();
   assert.equal(new URL(page.url()).search,'?test=');
@@ -271,6 +311,7 @@ async function fallback(browser,base){
     Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Blocked','SecurityError')}});
   }});
   await backend(unsupported.page,'WebGL 2','Rapier');
+  assert.ok(await unsupported.page.locator('#show-performance').isChecked());
   await enterGame(unsupported.page,{name:'游客',create:'NOSTORAGE'});
   await unsupported.page.keyboard.press('h');
   await unsupported.page.locator('#tab-display').click();

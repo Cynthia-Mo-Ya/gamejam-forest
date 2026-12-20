@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {lockRange} from './harvest.js';
+import {canFell,lockRange} from './harvest.js';
 
 // Use the on-screen ray for both the reticle and direct taps. A narrow
 // lateral miss may re-cast through the same stem at the original height.
@@ -13,7 +13,7 @@ export function createTreeAim(camera,trees,state){
     side.set(-direction.z,0,direction.x).normalize();
     let best=Infinity,hit=null;
     for(const tree of state.trees){
-      if(tree.cut||Math.abs(tree.x-state.x)>lockRange||Math.abs(tree.y-state.y)>lockRange)continue;
+      if(!canFell(tree)||Math.abs(tree.x-state.x)>lockRange||Math.abs(tree.y-state.y)>lockRange)continue;
       const range=Math.hypot(tree.x-state.x,tree.y-state.y);
       const obj=trees[tree.index];
       if(!obj?.visible||range>lockRange)continue;

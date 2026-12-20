@@ -1,6 +1,6 @@
 import {orbit,face,stopTurning} from './orbit.js';
 import {maxHp,stepRecovery} from './health.js';
-import {timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
+import {canFell,timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
 import {throwDelay,throwSpec} from './log-throw.js';
 import {createPetWork} from './pet-work.js';
@@ -268,8 +268,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   const focus = () => {
     const active=trees[state.approach?.hit.index??state.stroke?.hit?.index??state.lockedTree];
-    if(active&&!active.cut&&near(state,active,lockRange))return {tree:active};
-    const tree=aimAt(trees,2.45,t=>!t.cut);
+    if(canFell(active)&&near(state,active,lockRange))return {tree:active};
+    const tree=aimAt(trees,2.45,canFell);
     return {tree:tree.target};
   };
   function cancelStroke(){
@@ -303,7 +303,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     healthTree=tree;
   }
   function applyHit(tree,hit,petDamage){
-    if(tree.cut)return;
+    if(!canFell(tree))return;
     if(!petDamage)state.swingTree=tree.index;
     const next=nextHit(state,tree,petDamage),damage=next.hits-tree.hits;
     // Only local contact starts the meter. A helper's stroke must not
@@ -391,10 +391,10 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       const c=Math.cos(state.yaw),v=Math.sin(state.yaw);
       tree=nearest(trees,lockRange,t=>{
         const x=t.x-state.x,y=t.y-state.y;
-        return !t.cut&&x*c+y*v>0&&Math.abs(x*v-y*c)<t.wood.radius*(t.scale||1)+.12;
+        return canFell(t)&&x*c+y*v>0&&Math.abs(x*v-y*c)<t.wood.radius*(t.scale||1)+.12;
       });
     }
-    if(!tree||tree.cut||!near(state,tree,lockRange)){
+    if(!canFell(tree)||!near(state,tree,lockRange)){
       swing();if(!state.stroke)cue("swipe");say("对准树干，在 "+lockRange+" 米内出手",.8);return;
     }
     const distance=workDistance(tree);
@@ -621,7 +621,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       return;
     }
     const tree=trees[stroke.treeIndex];
-    if(!tree||tree.cut||!near(state,tree,2.45)||stroke.hit&&!canStrikeTree(tree,stroke.hit.point)){
+    if(!canFell(tree)||!near(state,tree,2.45)||stroke.hit&&!canStrikeTree(tree,stroke.hit.point)){
       stopSaw();return;
     }
     applyHit(tree,stroke.hit);
@@ -653,7 +653,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.snapCooldown=glove.cooldown;
   }
   function releaseSnap(){
-    snapTargets=snapTargets.filter(tree=>!tree.cut);
+    snapTargets=snapTargets.filter(canFell);
     const total=snapTargets.length;
     cue("snap",total);
     if(!total)return;
@@ -1157,7 +1157,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     else if(loose&&!shop)go(loose,"靠近原木",2);
     else if(shop)go(nodes[shop],nodes[shop].name,5);
     else if(atMill&&suggestScissors())go(nodes.L,"工具铺",5);
-    else if(atMill&&needsScissors())go(nearest(trees,999,t=>!t.cut)??nodes.H,"回林里砍树",1);
+    else if(atMill&&needsScissors())go(nearest(trees,999,canFell)??nodes.H,"回林里砍树",1);
     else if(roads.safe(s)){
       const store=roads.stores(s);
       if(nodes.O&&(s.lastShop==="Z"||near(s,nodes.O,24)))go(nodes.O,"山顶双缆站",6);
@@ -1165,7 +1165,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     }else if(s.truck&&!s.driving&&s.x>east)go(s.truck,"返回停车处",3);
     else{
       const pinned=s.tutorial&&/^tree:/.test(s.target?.key??'')&&trees[Number(s.target.key.slice(5))];
-      const t=pinned&&!pinned.cut?pinned:tree||nearest(trees,999,b=>!b.cut&&(s.x>42||b.grove==="A"))||nearest(trees,999,b=>!b.cut);
+      const t=canFell(pinned)?pinned:tree||nearest(trees,999,b=>canFell(b)&&(s.x>42||b.grove==="A"))||nearest(trees,999,canFell);
       if(t)go(t,tree?tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp:s.axe?"砍一棵树":"空手捶倒一棵树",1,'tree:'+t.index);
       else go(nodes.H,"回木屋",6);
     }
@@ -1346,13 +1346,13 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     // the backswing. Strafing or backing off still cancels an approach.
     const aimed=task?.hit??(state.swing>0&&state.swingTree>=0?{index:state.swingTree}:controls.strike&&controls.hit);
     const target=trees[aimed?.index];
-    const brace=!busy&&!cancel&&target&&!target.cut&&controls.forward>0&&
+    const brace=!busy&&!cancel&&canFell(target)&&controls.forward>0&&
       !controls.right&&!controls.jump&&d2(state,target)<=workDistance(target)+.04+8*dt;
     const forward=brace?0:Number(controls.forward)||0;
     const manual=!!(forward||controls.right||controls.jump||(!controls.aim&&(controls.turn||controls.look||controls.pitch)));
     const interrupt=manual||busy||cancel||state.stopCut||state.dodge>0;
     state.autoMoving=false;
-    state.lockedTree=busy?-1:controls.lock??-1;
+    state.lockedTree=!busy&&canFell(trees[controls.lock])?controls.lock:-1;
     state.aimPoint=state.lockedTree>=0?controls.aimPoint??null:null;
     if(task&&(interrupt||task.tool!==state.axe||trees[task.hit.index].cut||
       !isSaw(task.tool)&&controls.aim&&controls.hit?.index!==task.hit.index))state.approach=null;
@@ -1369,7 +1369,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
       (queuedTap.centered&&controls.lock!=null&&controls.lock!==queuedTap.tree.index)))queuedTap=null;
     if(press&&!task&&!interrupt&&!state.shop&&tapCooldown>1e-8&&tapCooldown<=.10+1e-8){
       const tree=controls.hit===undefined?focus().tree:trees[controls.hit?.index];
-      if(tree&&!tree.cut&&tree.index===state.swingTree){
+      if(canFell(tree)&&tree.index===state.swingTree){
         queuedTap={tree,tool:state.axe,hit:controls.hit,centered:controls.lock===tree.index,
           range:controls.hit?workDistance(tree)+.04:2.45};
       }
@@ -1631,7 +1631,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   };
   function applyRemoteTreeHit(index,damage,mark,from){
     const tree=trees[index];
-    if(!tree||tree.cut)return null;
+    if(!canFell(tree))return null;
     const actual=Math.min(tree.wood.hp-tree.hits,Math.max(1,damage||1));
     addMark(tree,mark,actual);
     tree.hits+=actual;
@@ -1649,7 +1649,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     const felled=[];
     for(const index of indices){
       const tree=trees[index];
-      if(!tree||tree.cut)continue;
+      if(!canFell(tree))continue;
       const log=physics.fell(tree,{netId:net?.nextLogId?.(),from});
       if(log)felled.push({tree,log});
     }

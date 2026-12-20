@@ -1,6 +1,6 @@
 import {gpuTimer} from './performance.js';
 import {motionHistory} from './motion.js';
-import {sceneEffects} from './editor/runtime.js';
+import {sceneEffects,placeProps} from './editor/runtime.js';
 import {healthColor} from './health.js';
 import {cameraFollow,cameraZoom,clearSlope} from './follow-camera.js';
 import {qualityLevels} from './quality.js';
@@ -128,6 +128,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   });
   const light=sunlitValley(scene,layout,names,g,renderer,grain);
   firewood(scene,names.Home_Firewood,log());
+  if(layout.sceneDraft)placeProps(scene,layout,'firewood',scene.children.filter(o=>o.name==='SplitFirewood'));
   const updateBuildings=dressBuildings(scene,layout,names);
   const station=weighStation(layout);scene.add(station);
   const ringBell=millBell(scene,layout);
@@ -211,7 +212,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
     let hit=0;
-    guide(s,dt,photo||preview||!!layout.sceneDraft||!!s.throwAim);
+    guide(s,dt,photo||preview||layout.playtest||!!s.throwAim);
     shadows[1].visible=!!truck;
     if(truck){
       cart.position.set(truck.x-96,truckBase(layout,truck),truck.y-64);
@@ -593,7 +594,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   }
   // Resizing clears the canvas. Apply a menu change on the next rendered frame.
   let nextQuality=quality;
-  draw.backend=canvas.dataset.renderer+' · '+canvas.dataset.physics;
+  draw.engine='Three.js r'+T.REVISION;
   draw.motion=motion;
   draw.setQuality=level=>{nextQuality=levels[level]};
   const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);

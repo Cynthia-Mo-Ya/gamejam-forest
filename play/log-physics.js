@@ -4,7 +4,7 @@ import {cargoPhysics,woodMass} from './cargo.js';
 import {onRug,lockedStake} from './casino.js';
 import {deckHeight} from './fleet.js';
 import {Body,Box,Material,Cylinder,Heightfield,Quaternion,SAPBroadphase,Vec3,World} from './vendor/cannon-es.min.js';
-import {stumpHeight} from './harvest.js';
+import {canFell,stumpHeight} from './harvest.js';
 import {occupied,regrowthDelay} from './regrowth.js';
 import {surface} from './travel.js';
 import {atRear,gates,gateAngle,gateStep,decks,scooterRails,truckPitch,truckBase} from './tailgate.js';
@@ -198,13 +198,14 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
       item.label==='Standing_Cedar'&&deckReady)return;
     // A timber dropped across a tabletop needs the full top surface, not
     // four narrow strips around the perimeter. These fixtures are axis-aligned.
-    if(item.axisAligned&&Number.isFinite(item.hop)){
+    if((item.axisAligned||item.cylinder)&&Number.isFinite(item.hop)){
       const {x0,x1,y0,y1,hop}=item,x=(x0+x1)/2,y=(y0+y1)/2;
       const roll=item.cylinder;
       const body=roll?new Body({
-        shape:new Cylinder(roll.radius,roll.radius,y1-y0,24),
+        shape:new Cylinder(roll.radius,roll.radius,2*roll.length,24),
         position:new Vec3(x,roll.center,y),
-        quaternion:new Quaternion().setFromAxisAngle(X,PI/2-Math.atan(roll.rise))
+        quaternion:new Quaternion().setFromAxisAngle(Y,-roll.yaw).mult(
+          new Quaternion().setFromAxisAngle(X,PI/2-Math.atan(roll.rise)))
       }):new Body({
         shape:new Box(new Vec3((x1-x0)/2,hop/2,(y1-y0)/2)),
         position:new Vec3(x,ground(x,y)+hop/2,y)
@@ -230,7 +231,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
     for(const x of [p.x-reach,p.x+reach])for(const z of [p.z-reach,p.z+reach])tile(16*Math.floor(x/16),16*Math.floor(z/16));
   }
   function fell(tree,opts={}){
-    if(tree.cut)return null;
+    if(!canFell(tree))return null;
     if(!world)init();
     tree.regrowIn=regrowthDelay(tree.kind);
     tree.cut=true;tree.hits=tree.wood.hp;
@@ -269,7 +270,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit){
     return log;
   }
   function markTreeCut(tree){
-    if(tree.cut)return;
+    if(!canFell(tree))return;
     if(!world)init();
     tree.regrowIn=regrowthDelay(tree.kind);
     tree.cut=true;tree.hits=tree.wood.hp;tree.fall=null;

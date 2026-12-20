@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import layout from '../design/layout.json' with {type:'json'};
+import {gameLayout} from './game-layout.js';
 import {createSim} from './sim.js';
 import {createLanNet} from './net.js';
 import {createAudio} from './audio.js';
@@ -25,7 +26,7 @@ async function setup(t,development=true){
   const page=await (await fetch(url)).text();
   assert.equal(page.includes('data-dev-tools'),development);
   return async(audio)=>{
-    const sim=createSim({...layout,tutorial:false},audio?.cue);
+    const sim=createSim(gameLayout({...layout,tutorial:false}),audio?.cue);
     const net=createLanNet(sim,undefined,audio?.peerTreeHit);
     const info=await net.connect({mode:clients.length?'join':'create',room:'Forest',name:'Player'+clients.length,
       wsUrl:url.replace('http:','ws:')+'/ws'});
@@ -39,7 +40,7 @@ async function setup(t,development=true){
 
 function strike({state:s,step,tree,ground},side){
   Object.assign(s,{x:tree.x+side*1.0,y:tree.y,yaw:side===1?Math.PI:0,axe:1,stopCut:false});
-  step(.02,{strike:true,hit:{index:tree.index,x:side*.2,y:1,z:0,point:{x:tree.x,y:ground(tree.x,tree.y)+1,z:tree.y}}});
+  step(.02,{strike:true,hit:{index:tree.index,x:side*.2,y:1,z:0,point:{x:tree.x-96,y:ground(tree.x,tree.y)+1,z:tree.y-64}}});
 }
 
 test('四人共享耐久、砍痕和开发改动，房主停止更新后照常倒树、落地、拾取和交货',async t=>{

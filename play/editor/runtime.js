@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import { propInstances } from './props.js';
 import { paint } from './paint.js';
 import { sceneLighting, presets } from './light.js';
 
@@ -16,13 +17,25 @@ const groups = {
   'station-valley': ['Cable_Valley_Terminal'],
   'station-mountain': ['Cable_Mountain_Terminal'],
   'north-bridge': ['Carpentry_NorthStone'],
-  firewood: ['SplitFirewood'],
   laundry: ['Detail_HomeLife'],
   fences: ['Roadside_Fences'],
-  stump: ['Roadside_Claw'],
-  hay: ['Roadside_Bales', 'Roadside_Straw'],
   rack: ['Roadside_Yard', 'Roadside_RackLogs'],
 };
+// Tint copies independently. In particular, a differently coloured copy
+// must not recolour the shared source geometry or its siblings.
+export function placeProps(scene, layout, source, meshes) {
+  scene.remove(...meshes);
+  return propInstances(layout, source).map(({id, matrix, paint: colors}) => {
+    const object = new T.Group();
+    object.name = id;
+    object.applyMatrix4(matrix);
+    for (const mesh of meshes) object.add(mesh.clone());
+    if (colors) paint({id, category:'道具', object}, colors);
+    scene.add(object);
+    return object;
+  });
+}
+
 function applyPaint(scene, colors) {
   for (const [id, parts] of Object.entries(colors)) {
     if (!Object.hasOwn(groups, id)) continue;
@@ -103,7 +116,7 @@ export function sceneEffects(scene, renderer, draft) {
           updateLamps(live.lamps);
         }
       }
-      apply(index === 'base' ? original : index < 0 ? draft.env : presets[index].values);
+      apply(index === 'base' ? (draft?.env ?? original) : index < 0 ? draft.env : presets[index].values);
     },
   };
 }

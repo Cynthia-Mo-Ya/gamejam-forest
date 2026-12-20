@@ -6,6 +6,7 @@ export const noiseByTool=[1,.85,1,.70,1.25,1.10,1.10,1];
 // Time in seconds, blade contact as a fraction of the stroke, and
 // working distance from the bark in metres. Ids follow the tool assets.
 export const lockRange=5.5;
+export const canFell=tree=>!!tree&&!tree.cut&&!tree.protected;
 export const strokes={
   2:{duration:.44,contact:.43,reach:.86},
   3:{saw:true,duration:.42,contact:.39,reach:.87},

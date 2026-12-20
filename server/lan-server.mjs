@@ -4,6 +4,7 @@ import https from 'node:https';
 import {getLanAddresses, serverOptions} from './lan-tls.mjs';
 import {createRoomWorld} from './room-world.mjs';
 import {staticFiles} from './static-files.mjs';
+import {saveSceneBackup} from './scene-backups.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -659,6 +660,7 @@ export async function startLanServer({
     if (url.pathname === '/TimberValley.html') {
       return res.writeHead(302, { Location: '/' + url.search }).end();
     }
+    if (url.pathname === '/api/scene-backup') return saveSceneBackup(req, res, rootDir);
     if (url.pathname === '/api/health') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ ok: true }));

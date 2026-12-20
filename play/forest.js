@@ -212,7 +212,7 @@ export function plantForest(scene,layout,names,ground) {
     const {kind,x,y,grove}=tree,{angle,scale,height,random:rand}=trunkFrame(tree,index);
     const origin=new T.Vector3(x-96,ground(x,y),y-64);
     const rotation=new T.Quaternion().setFromAxisAngle(up,angle);
-    const size=new T.Vector3(scale,height,scale);
+    const size=new T.Vector3(scale,height,tree.depthScale??scale);
     const tint=grove ? new T.Color(1,1,1) : new T.Color(.88+rand()*.27,1,.82+rand()*.31).multiplyScalar(.81+rand()*.41);
     if(!assets.has(kind)) {
       const capacity=layout.trees.filter(t=>t.kind===kind).length;

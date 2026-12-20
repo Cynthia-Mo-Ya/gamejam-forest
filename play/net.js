@@ -349,7 +349,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     if (msg.bridge) Object.assign(s.treeBridge, msg.bridge);
     for (const item of msg.trees || []) {
       const tree = s.trees[item.index];
-      if (!tree) continue;
+      if (!tree || tree.protected) continue;
       if (item.marks) tree.marks = item.marks;
       if (item.cut) {
         physics.markTreeCut(tree);
@@ -659,7 +659,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       case 'tree_state': {
         if (ownsWorld()) return;
         const tree = s.trees[msg.index];
-        if (!tree) return;
+        if (!tree || tree.protected) return;
         const source = peers.get(msg.by);
         const contact = source && !tree.cut && msg.hits > tree.hits;
         if (msg.clearMarks) tree.marks.length = 0;

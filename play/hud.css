@@ -878,7 +878,11 @@
 @media(max-width:940px){
   .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-performance{
     left:50%;transform:translateX(-50%);top:auto;bottom:5px;
-    font-size:10px;padding:3px 7px
+    font-size:10px;line-height:1.25;padding:3px 7px
+  }
+  /* Once the guide leaves, keep the lower action prompt unobstructed. */
+  .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-guide[hidden]~.rg-performance{
+    top:calc(env(safe-area-inset-top,0px) + 5px);bottom:auto
   }
 }
 #guide-display #engine-status{grid-column:1/-1}

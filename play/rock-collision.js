@@ -148,13 +148,18 @@ function projectRocks(layout,ground,mobile) {
         const point=[x,y,station];points.push(point);
         if(i===q) seams[i].push(point);
       };
+      let lowest=Infinity;
       for(let j=0;j<vertices.length;j++) {
         const p=vertices[j].fromBufferAttribute(position,j).applyMatrix4(transform);
         p.toArray(world,j*3);
         land[j]=ground(p.x,p.z);
         p.y-=land[j];
+        lowest=Math.min(lowest,p.y);
         if(p.y>=step && p.y<=head) push(p.x,p.z,j,j);
       }
+      // A slab entirely above head height is a ceiling. Using its top
+      // as the floor would block the passage underneath.
+      if(lowest>head) continue;
       surfaces.add(world,index);
       for(let j=0;j<index.length;j++) {
         const u=index[j], v=index[j%3===2?j-2:j+1], a=vertices[u], b=vertices[v];

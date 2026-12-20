@@ -16,7 +16,7 @@ import {prepareFaceRoom} from './face-room.js';
 import {playOpening} from './opening.js';
 import {createLanNet} from './net.js';
 import {readPlaytest,switchMode,followEditor} from './editor/session.js';
-import {playtestLayout} from './editor/layout.js';
+import {gameLayout} from './game-layout.js';
 import {setupDisplay} from './quality.js';
 const params=new URLSearchParams(location.search);
 export async function launch({development, editor, profile}, snapshot, lanUi){
@@ -43,7 +43,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   layout.fullProgress=fullProgress;
   layout.tutorial=needsIntro(profile,draft);
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
-  const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
+  const sim=createSim(gameLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,!!draft);
   const openEditor=()=>switchMode('#scene-editor');
   if(development && !draft){
@@ -66,7 +66,9 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     lighting.value=String(appliedLighting);
     draw.selectLighting(appliedLighting);
   },audio.peerTreeHit):{connected:false};
-  const devTools=typeof __DEV_EDITOR__==='undefined'&&document.documentElement.hasAttribute('data-dev-tools')&&!draft
+  // The dev server marks LAN clients too. Editor access alone is local-only.
+  const devServer=typeof __DEV_EDITOR__==='undefined'&&document.documentElement.hasAttribute('data-dev-tools');
+  const devTools=devServer&&!draft
     ? (await import('./dev-tools.js')).installDevTools(sim,net,hud) : null;
   lighting.onchange=()=>{
     const value=lighting.value==='base'?'base':Number(lighting.value);
@@ -81,7 +83,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     lighting.value='-1';
     draw.selectLighting(-1,live);
   });
-  const display=setupDisplay(draw,net);
+  const display=setupDisplay(draw,net,canvas,devServer);
   engineControls(options,canvas);
 
   if(location.hostname==='127.0.0.1'&&params.has('test')){
