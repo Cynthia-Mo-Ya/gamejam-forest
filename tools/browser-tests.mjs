@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
 import {openGame,enterGame,skipOpening,withGame} from './browser-game.mjs';
 import {maxHp} from '../play/health.js';
+import {Body} from '../play/vendor/cannon-es.min.js';
 
 const file=pathToFileURL('.work/dist/TimberValley.html').href;
 const only=process.argv.slice(2);
@@ -205,10 +206,19 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   assert.ok(await b.locator(lighting).isEnabled());
   assert.equal(await b.locator(lighting).inputValue(),'3');
   await frames(b,60);
-  assert.equal(await b.evaluate(()=>{
+  // Lighting follows the host. The server still simulates loose logs,
+  // so the new host must keep the same kinematic replica on the ground.
+  const after=await b.evaluate(()=>{
     const {state,physics}=testRun,log=state.drops[0];
-    return log&&physics.getLogBody(log).type===1&&Number.isFinite(log.height)&&log.height>0;
-  }),true);
+    return {serverWorld:state.serverWorld,count:state.drops.length,id:log?.netId,
+      type:log&&physics.getLogBody(log)?.type,carried:!!log?.carrierId,height:log?.height};
+  });
+  assert.equal(after.serverWorld,true);
+  assert.equal(after.count,1);
+  assert.equal(after.id,id);
+  assert.equal(after.type,Body.KINEMATIC);
+  assert.equal(after.carried,false);
+  assert.ok(Number.isFinite(after.height)&&after.height>0);
   await guest.clean();
   await b.close();
   console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, felling, picking, dropping and host migration');
