@@ -334,6 +334,7 @@ export async function startLanServer({
 
       client.send({
         type: 'welcome',
+        freeBoards: true,
         deltaSync: true,
         poseDelta: client.poseDelta,
         logBatch: client.logBatch,
@@ -395,6 +396,31 @@ export async function startLanServer({
         client.send({ type: 'clock', sent: msg.sent, serverTime: performance.now() });
         break;
       }
+      case 'board_request': {
+        const rider = client.lastState;
+        const owner = [...room.players.values()].find(p =>
+          msg.starter && p.lastState?.skateboard?.starter === msg.starter &&
+          !p.lastState.skating && !p.lastState.rideHome);
+        const spot = owner?.lastState.skateboard;
+        // Poses are rounded to millimetres on the wire.
+        const inReach = rider && spot && Math.hypot(rider.x - spot.x, rider.y - spot.y) <= 2.401;
+        if (!inReach || !rider.skateboard?.starter || rider.skating || rider.driving || client.driver ||
+            rider.defeat || rider.rideHome || rider.reaction || rider.air || rider.onBed) {
+          client.send({ type: 'board_taken' });
+          break;
+        }
+        // Exchange the two parked positions, leaving player/respawn slots alone.
+        // Removing the starter id commits this choice before the next request.
+        const spare = rider.skateboard;
+        rider.skateboard = { x: spot.x, y: spot.y, yaw: spot.yaw };
+        const boards = [{ id: client.id, board: rider.skateboard }];
+        if (owner !== client) {
+          owner.lastState.skateboard = spare;
+          boards.push({ id: owner.id, board: spare });
+        }
+        broadcast(room, { type: 'board_choice', boards });
+        break;
+      }
       case 'passenger_request': {
         const driver = room.players.get(msg.driverId);
         const now = Date.now();
@@ -425,6 +451,12 @@ export async function startLanServer({
         // Restore the whole pose before applying any gameplay checks.
         if (delta && (!client.poseDelta || !client.lastState ||
             Object.keys(fields).some(key => !Object.hasOwn(client.lastState, key)))) return;
+        // Initial decks stay where the server last assigned them. A full pose
+        // already in transit when a swap happened can still name the old deck.
+        if (fields.skateboard?.starter) {
+          if (client.lastState) fields.skateboard = client.lastState.skateboard;
+          else fields.skateboard.starter = client.id;
+        }
         // Older clients also merge face changes. Don't resend a cached face
         // with every expanded pose. The welcome snapshot uses client.face.
         const payload = delta ? { ...client.lastState, face:undefined, ...fields } : fields;

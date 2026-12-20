@@ -371,7 +371,11 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';
     if(cart)cart.visible=!!truck&&(!s.driving||third);
-    const guestCart=remotePlayers.update(s.remotePeers,worldDt,s,cart,photo);
+    const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
+    const aboveRoof=roof.panelAt(s.x,s.y,z);
+    const inside=!aboveRoof&&roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
+    const boardViewer=!photo&&!inside?s:null;
+    const guestCart=remotePlayers.update(s.remotePeers,worldDt,s,cart,photo,boardViewer);
     const mounted=s.passenger?guestCart:s.driving?cart:null;
     const roadPitch=mounted?.rotation.z??0;
     const freeView=!s.defeat&&!s.rescue&&!s.rideHome;
@@ -382,7 +386,6 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     if(camera.zoom!==lens){camera.zoom=lens;camera.updateProjectionMatrix()}
     const zoom=zoomFrame(dt,third,!!mounted,s.ride,s.mapOpen||waking?0:controls.zoom,waking||freeView&&(third||!s.mapOpen));
     cab?.(!!mounted&&!third&&!s.mapOpen&&s.ride>=5,s.passengerTruck??truck,dt,!!s.passenger);
-    const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
     people.visible=(!mounted||third)&&!inverted&&(third||!s.repelTime&&!s.reaction);
     people.position.set(dx,z-.05,dz);
     people.rotation.set(0,PI/2-s.yaw,0,'YXZ');
@@ -394,9 +397,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       people.position.y+=.1*lunge;
     }
     const rider=s;
-    const aboveRoof=roof.panelAt(s.x,s.y,z);
-    const inside=!aboveRoof&&roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
-    const deck=showBoard(rider,people,worldDt,!photo&&!inside);
+    const deck=showBoard(rider,people,worldDt,boardViewer);
     const special=rider.repelTime>0&&!rider.flip&&repelSkill(rider)>=2?denimPose(rider):null;
     if(special){
       people.rotation.y=PI/2-special.yaw+PI;

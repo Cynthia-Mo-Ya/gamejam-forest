@@ -319,6 +319,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         lean: +((s.truck.lean || 0).toFixed(3)),
       } : null,
       skateboard: s.skateboard ? {
+        starter: s.starterBoard || undefined,
         x: +(s.skateboard.x.toFixed(3)),
         y: +(s.skateboard.y.toFixed(3)),
         yaw: +(s.skateboard.yaw.toFixed(3)),
@@ -547,6 +548,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
           if (ownsWorld()) send({ type: 'tree_regrow', index: tree.index });
         };
         hooks.boardSlot = msg.boardSlot;
+        hooks.freeBoards = msg.freeBoards === true;
         sim.setNet(hooks);
         prevX = s.x;
         prevY = s.y;
@@ -637,6 +639,26 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         peer.lastSeen = now;
         break;
       }
+      case 'board_choice': {
+        for (const { id, board } of msg.boards) {
+          if (id === playerId) {
+            sim.setStartingBoard(board);
+            sendPose();
+          } else {
+            const peer = peers.get(id);
+            if (!peer) continue;
+            // A buffered pre-swap pose must not put the deck back.
+            peer.target = { ...peer.target, skateboard: board };
+            peer.current.skateboard = board;
+            peer.frames.length = 0;
+          }
+        }
+        break;
+      }
+      case 'board_taken':
+        s.seatPending = false;
+        sim.say('这块滑板已被选走，试试旁边的', 1.5);
+        break;
       case 'passenger_change': {
         if (msg.id === playerId) {
           // A late reply must not pull the player back after a timeout.
@@ -861,6 +883,10 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     get isClient() { return connected && !ownsWorld(); },
     get serverWorld() { return serverWorld; },
     sendState: sendPose,
+    requestBoard(starter) {
+      sendPose();
+      send({ type: 'board_request', starter });
+    },
     requestPassenger(driverId, reset = false) {
       sendPose();
       send({ type: 'passenger_request', driverId, reset });

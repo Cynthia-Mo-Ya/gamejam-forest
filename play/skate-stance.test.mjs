@@ -86,6 +86,10 @@ test('滑板停在路边，步行和扛木不会挪动它，上下板复用同�
   assert.ok(board.position.equals(parked)&&marker.visible);
   show(s,root,.04,false);
   assert.ok(!marker.visible);
+  show(s,root,.04,{x:91,y:62});
+  assert.ok(!marker.visible,'选板时按本地玩家到板面的距离显示标记');
+  show(s,root,.04,{x:96,y:62});
+  assert.ok(marker.visible);
   planted(pose(.6,.25,0,0));
   assert.ok(board.visible&&!shadow.visible&&!marker.visible);
   Object.assign(s,{skating:false,skateboard:{x:97,y:64,yaw:.6}});
