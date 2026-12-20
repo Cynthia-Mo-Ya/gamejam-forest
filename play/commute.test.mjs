@@ -57,8 +57,8 @@ test("交货后继续开到山顶，未停稳不发车",()=>{
   for(let i=0;i<20;i++)step(.05);
   assert.ok(s.cableAction&&s.truck.speed===0);
   assert.equal(s.hint,"E 乘缆车回家");
-  step(.05,{locate:true});
-  assert.equal(s.beacon.label,"山顶双缆站");
+  step(.05);
+  assert.equal(s.target.label,"山顶双缆站");
   step(.05,{cable:true});
   assert.ok(s.rideHome);
 });

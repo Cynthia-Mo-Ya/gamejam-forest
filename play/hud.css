@@ -73,6 +73,19 @@
 .rg-top{z-index:2}
 .rg-stats{margin-left:auto}
 .rg-hud .rg-top{justify-content:flex-start}
+.rg-hud.is-photo>:not(.rg-shutter),body:has(.is-photo) .rg-wagers{display:none!important}
+.rg-shutter{
+  position:absolute;left:50%;bottom:5%;transform:translateX(-50%);pointer-events:auto;
+  width:72px;height:72px;display:grid;place-items:center;border-radius:50%;
+  background:#fff0c9;border:3px solid #3d3021;box-shadow:0 0 0 3px #fff4d4,0 5px 9px 3px #341f1699;
+  cursor:pointer;padding:4px;touch-action:none;user-select:none;-webkit-touch-callout:none
+}
+.rg-shutter svg{width:100%;pointer-events:none}
+.rg-shutter:focus-visible{outline:2px solid #df9c36;outline-offset:1px}
+.rg-shutter:active{scale:.95;background:#ffdc85}
+@media(pointer:coarse) and (orientation:landscape){
+  .rg-shutter{inset:50% 5% auto auto;transform:translateY(-50%);width:64px;height:64px}
+}
 .rg-hud [hidden]{display:none!important}
 .rg-stick.running:after{
   content:"奔跑";position:absolute;top:-28px;left:50%;transform:translateX(-50%);
@@ -166,7 +179,7 @@
 }
 .rg-quick-list kbd{margin-left:auto;font-size:13px;min-width:23px;height:24px}
 .rg-sound[aria-pressed=true] .rg-muted,.rg-sound[aria-pressed=false] .rg-waves{display:none}
-.rg-quick-list :is(.rg-camera[aria-pressed=true],.rg-locate.active) span{
+.rg-quick-list .rg-camera[aria-pressed=true] span{
   background:var(--ink-underline) center bottom/100% 5px no-repeat;padding-block:4px
 }
 .rg-quick-list button:disabled{cursor:default;opacity:.5}
@@ -328,7 +341,6 @@
   .rg-hud.is-falling::before{right:14px;bottom:calc(4% + 75px)}
 }
 .rg-hud.is-rescuing :is(.rg-quick,.rg-map-toggle,.rg-controls,.rg-carry,.rg-favors,.rg-noise){visibility:hidden}
-.rg-hud .rg-bearing.to-rescue svg{display:none}
 .rg-hud .rg-bearing.to-rescue:before{content:"";width:48%;aspect-ratio:1;background:#ad3725;clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%)}
 .rg-hud .rg-bearing.to-rescue span{color:var(--paper-warning)}
 .rg-ride{position:fixed;inset:0;display:grid;justify-items:center;pointer-events:auto;align-items:end}

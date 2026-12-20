@@ -31,14 +31,14 @@ test("步行开局默认第三人称，拿图能继续走，收图、换视角�
   assert.equal(s.hint,"");
   for(let i=0;i<20;i++)step(.1,{forward:1});
   assert.ok(s.tryAttack);
-  step(.05,{locate:true});assert.equal(s.tryAttack,false);assert.ok(s.beacon);assert.equal(s.hint,"");
+  step(.05);assert.ok(s.tryAttack);assert.equal(s.hint,"");
   step(.1,{forward:1,run:true});assert.equal(s.hint,"");
   step(.1,{jump:true});assert.equal(s.hint,"");
   step(.1,{map:true});const x=s.x;
   step(.12,{forward:1,camera:true,strike:true,reset:true});
   assert.ok(s.x>x&&s.mapOpen&&s.thirdPerson&&!s.swing);
-  step(.05,{map:true});assert.doesNotMatch(s.hint,/光柱/);
-  step(.05,{camera:true,locate:true});assert.ok(!s.thirdPerson&&s.beacon);
+  step(.05,{map:true});assert.equal(s.hint,"");
+  step(.05,{camera:true});assert.ok(!s.thirdPerson);
   step(.05,{reset:true});assert.equal(s.hint,"");
   assert.ok(s.thirdPerson&&!s.skating&&!s.truck);
 });

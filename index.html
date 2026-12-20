@@ -65,9 +65,11 @@
         <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#f3a06b" d="M5 4 10 3 10 20 5 20ZM15 4 20 4 19 21 14 20Z"/></svg>
         <span>菜单</span>
       </button>
-      <button class="rg-locate" type="button" aria-keyshortcuts="T" aria-label="点亮目的地光柱">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><ellipse cx="12" cy="19" rx="9" ry="3" fill="#9ad7ca"/><path fill="#c2f5ec" d="M9 18 8 5Q12 2 16 5L15 18"/><path d="m4 7-2-2m18 2 2-2M12 1V0"/></svg>
-        <span>光柱</span>
+      <button class="rg-photo" type="button" aria-keyshortcuts="C" aria-label="拍照" title="拍照 · 拖动取景，滚轮或双指缩放">
+        <svg aria-hidden="true" viewBox="0 0 28 23">
+          <path fill="#f5d191" d="M2 7Q2 5 5 5L8 5 10 2 18 2 20 5 25 5Q27 5 26 9L26 19 24 21 4 21Q1 21 2 18Z"/>
+          <circle cx="14" cy="13" r="5" fill="#9ad7ca"/><path d="M22 9h.4"/>
+        </svg><span>拍照</span>
       </button>
     </div>
   </div>
@@ -104,6 +106,14 @@
         </g>
       </svg>
     </div></div></header>
+  <button class="rg-shutter" type="button" aria-label="拍照并保存" title="拍照并保存 · 长按取消" aria-keyshortcuts="Enter Space" hidden>
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M9 23Q9 19 14 19L21 19 25 13 39 13 43 19 51 19Q56 19 56 24L55 46Q55 51 50 51L13 50Q8 50 9 45Z" fill="#184736" stroke="#1f3029" stroke-linejoin="round" stroke-width="2"/>
+      <circle cx="32" cy="34" r="11" fill="#ffedc1"/><circle cx="32" cy="34" r="8" fill="#214d43"/>
+      <path d="M28 33Q28 30 32 30" stroke="#ffedc1" fill="none" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="49" cy="25" r="2.5" fill="#ffb146"/>
+    </svg>
+  </button>
   <section class="rg-guide" role="status" aria-live="polite" hidden>
     <svg class="rg-badge" viewBox="0 0 68 70" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M10 30Q12 6 37 6C67 5 70 46 46 56Q13 66 10 30Z" fill="#f6c468" stroke="#9e632a" stroke-width="2.2"/>
@@ -119,8 +129,8 @@
     </svg>
     <div class="rg-step"><div><small></small><i></i><i></i><i></i><i></i></div><strong></strong><p></p></div>
   </section>
-  <div class="rg-bearing" hidden aria-hidden="true">
-    <i></i><svg viewBox="0 0 32 32"><path d="M10 6v16m6-19v21m6-18v16M6 20c-7 6 5 9 10 9s17-3 10-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+  <div class="rg-bearing to-rescue" hidden aria-hidden="true">
+    <i></i>
     <span></span>
   </div>
   <div class="rg-favors"></div>
@@ -182,7 +192,7 @@
         <path d="M119 94q-5-6 2-5m12 21q-5-6 1-6m-26 6q-5-6 0-6" stroke="#955c32" stroke-width="2"/>
       </svg>
     </header>
-    <p class="rg-welcome-locate"></p>
+    <p>转身离开穿衣镜，沿地面虚线出门。</p>
     <p>噪声变黄就停一停，别惊动护林熊。</p>
     <footer>
       <button type="button" class="rg-welcome-skip">跳过引导</button>

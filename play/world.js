@@ -24,7 +24,7 @@ import {dressBuildings} from './carpentry.js';
 import {weighStation,millBell} from './mill.js';
 import {fallenTree} from './fallen-tree.js';
 import {createArms,viewLean,seatRider} from './arms.js';
-import {destinationLight} from './beacon.js';
+import {groundGuide} from './ground-guide.js';
 import {dressShops} from './interiors.js';
 import {companion} from './stock-view.js';
 import {spinSeconds} from './casino.js';
@@ -71,7 +71,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const [,north,east,south]=cabin;
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
   const cable=createCable(scene,layout,g);
-  const lightTarget=destinationLight(scene,g);
+  const guide=groundGuide(scene,layout,canWalk,g,reducedMotion);
   const updateInteriors=dressShops(scene,layout,g,pets,toolModels,playerAsset.scene.getObjectByName('DoudouBody'));
   const wheel=updateInteriors.wheel;
   let lastRound=null,lastTime=0;
@@ -156,7 +156,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       light.setQuality(quality);
       resize();
     }
-    const preview=shot==='cover';
+    const preview=shot==='cover',photo=!!controls.photo;
     updateTreeBridge(s,dt);
     player.color.set(healthColor(s));
     if(s.truck&&oldRide!==s.truck.ride){
@@ -174,7 +174,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
     let hit=0;
-    lightTarget(s,t);
+    guide(s,dt,photo||preview||!!layout.sceneDraft);
     shadows[1].visible=!!truck;
     if(truck){
       cart.position.set(truck.x-96,truckBase(layout,truck),truck.y-64);
@@ -263,7 +263,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     units.forEach((o,i)=>{
       const b=s.bears[i],warning=telegraphs[i];
       o.visible=shadows[i+2].visible=b.visible;
-      warning.visible=o.visible&&!falling&&(b.windup>0||b.rise>0);
+      warning.visible=!photo&&o.visible&&!falling&&(b.windup>0||b.rise>0);
       if(!o.visible)return;
       spawn(o,b.x,b.y,-.005+(b.launchHeight||0));spawn(shadows[i+2],b.x,b.y,.07);
       if(warning.visible){
@@ -287,10 +287,14 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';
     if(cart)cart.visible=!!truck&&(!s.driving||third);
-    const guestCart=remotePlayers.update(s.remotePeers,worldDt,s,cart);
+    const guestCart=remotePlayers.update(s.remotePeers,worldDt,s,cart,photo);
     const mounted=s.passenger?guestCart:s.driving?cart:null;
     const roadPitch=mounted?.rotation.z??0;
     const freeView=!preview&&!s.defeat&&!s.rescue&&!s.rideHome;
+    // Layer photo framing over the existing walk, vehicle and first-person
+    // zoom settings without writing to any of those saved distances.
+    const lens=photo?Math.tan(70*PI/360)/Math.tan(controls.fov*PI/360):1;
+    if(camera.zoom!==lens){camera.zoom=lens;camera.updateProjectionMatrix()}
     const zoom=zoomFrame(dt,third,!!mounted,s.ride,s.mapOpen?0:controls.zoom,freeView&&(third||!s.mapOpen));
     cab?.(!!mounted&&!third&&!s.mapOpen&&s.ride>=5,s.passengerTruck??truck,dt,!!s.passenger);
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
@@ -310,7 +314,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.rotation.set(0,PI/2-cover.yaw,0,'YXZ');
     }
     const inside=roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
-    const deck=showBoard(rider,people,worldDt,!preview&&!inside);
+    const deck=showBoard(rider,people,worldDt,!photo&&!preview&&!inside);
     const special=rider.repelTime>0&&!rider.flip&&repelSkill(rider)>=2?denimPose(rider):null;
     if(special){
       people.rotation.y=PI/2-special.yaw+PI;

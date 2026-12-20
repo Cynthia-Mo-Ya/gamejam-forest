@@ -319,9 +319,7 @@ export function createAudio(layout,mix=createMixer()){
     if(mapPaused)return;
     if(!s.mapOpen&&!s.rescue&&!s.defeat&&!s.rideHome&&!s.reaction&&!s.seatPending){
       if(c.camera)ui('tick',.17,s.thirdPerson?.75:1.26);
-      if(c.locate&&s.beacon&&!s.passenger){
-        ui('note',.16,1.25);ui('note',.12,1.875,.078);
-      }
+      if(c.shutter)ui('tick',.17,1.42);
     }
     elapsed+=dt;
     roarDuck=max(0,roarDuck-dt);

@@ -54,7 +54,7 @@ test('坐下救援只响一声，弹性冲击后哨音上扬，复活提示前�
   assert.deepEqual(shots.slice(1).map(x=>[x[0],x[5]]),Array(3).fill(['note','ui']));
 });
 
-test('切视角、光柱与纸图的按键提示只随操作响起，地图暂停不会吞掉按键声',()=>{
+test('切视角、快门与纸图的按键提示只随操作响起，地图暂停不会吞掉按键声',()=>{
   const {audio,ones,sim,s}=probe();
   function press(c){
     ones.length=0;
@@ -65,14 +65,12 @@ test('切视角、光柱与纸图的按键提示只随操作响起，地图暂�
   const first=press({camera:true}),second=press({camera:true});
   assert.deepEqual([...first,...second].map(a=>a[0]),['tick','tick']);
   assert.notEqual(first[0][2],second[0][2]);
-  const beacon=press({locate:true});
-  assert.ok(s.beacon);
-  assert.deepEqual(beacon.map(a=>a[0]),['note','note']);
-  assert.ok(beacon[1][2]>beacon[0][2]&&beacon[1][4]>0);
+  assert.deepEqual(press({photo:true}),[]);
+  assert.deepEqual(press({photo:true,shutter:true}).map(a=>a[0]),['tick']);
   assert.deepEqual(press({}),[]);
   const open=press({map:true});
   assert.ok(s.mapPaused);
-  assert.deepEqual(press({camera:true,locate:true}),[]);
+  assert.deepEqual(press({camera:true,shutter:true}),[]);
   const close=press({map:true});
   assert.ok(!s.mapPaused);
   assert.deepEqual([...open,...close].map(a=>a[0]),['tick','tick']);

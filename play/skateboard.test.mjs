@@ -89,9 +89,9 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过倒树桥，�
   assert.ok(!s.skating&&!s.driving&&s.thirdPerson&&s.pitch===0);
   assert.equal(s.target.stage,3);
   assert.equal(s.cargo.length,0);
-  step(.05,{locate:true});
-  assert.deepEqual([s.beacon.x,s.beacon.y],[parked.x,parked.y]);
-  assert.ok(s.beacon.board);
+  step(.05);
+  assert.deepEqual([s.target.x,s.target.y],[parked.x,parked.y]);
+  assert.ok(s.target.board);
   approach(35.3,79);
   approach(parked.x,parked.y,1.4);
   assert.equal(s.boardAction,'上板');
@@ -104,12 +104,12 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过倒树桥，�
     assert.ok(Math.abs(log.height-ground(s.x,s.y)-(mounted?deckHeight:0)-1.01-log.radius)<.05);
     wait(12);
   }
-  assert.ok(s.skating&&s.thirdPerson&&!s.beacon);
+  assert.ok(s.skating&&s.thirdPerson);
   assert.equal(s.boardAction,'下板');
   assert.equal(s.carrying,log);
   assert.ok(Math.hypot(log.x-s.x,log.y-s.y)<.65);
-  step(.05,{locate:true});
-  assert.deepEqual([s.beacon.x,s.beacon.y],[layout.nodes.T.x,layout.nodes.T.y]);
+  step(.05);
+  assert.deepEqual([s.target.x,s.target.y],[layout.nodes.T.x,layout.nodes.T.y]);
   // Carry the log diagonally through the home terminal along the HE road.
   const bridge=layout.nodes.M;
   for(const p of [...layout.edges.HE.path.slice(1),[76,80],[85,72],[120,72],[bridge.x,bridge.y]])approach(...p);
@@ -134,7 +134,6 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过倒树桥，�
   step(.05,{trade:true});
   assert.deepEqual([s.coins,s.trips],[10,1]);
   assert.equal(s.axe,0);
-  assert.ok(!s.beacon);
   assert.match(s.toast,/剪刀还差 20 金/);
   assert.equal(s.target.stage,1);
   assert.ok(!s.carrying&&s.skating&&s.thirdPerson&&!s.skateSpeed&&!s.drops.length);
