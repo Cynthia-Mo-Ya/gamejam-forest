@@ -15,7 +15,7 @@ export function createStudioView(renderer,assets,art){
   const layers=createHandheldArt(art);
   const bean=createBean(renderer,assets,art);
   const screen=createHandheld(renderer,assets,layers,bean.texture);
-  return {renderer,layers,bean,screen};
+  return {renderer,layers,bean,screen,destroy(){screen.destroy();bean.destroy()}};
 }
 
 export function createFaceStudio({view,backdrop,assets,initial,fromMirror,onPreview,onConfirm,onFinish}){
@@ -407,7 +407,7 @@ export function createFaceStudio({view,backdrop,assets,initial,fromMirror,onPrev
   function finish(){
     observer.disconnect();
     canvas.removeEventListener('webglcontextrestored',resize);
-    sound.stop();screen.destroy();bean.destroy();
+    sound.stop();view.destroy();
     window.removeEventListener('keydown',keydown);
     backdrop.width=backdrop.height=0;
     root.close();root.remove();

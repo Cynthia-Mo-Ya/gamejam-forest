@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {effects} from './gpu/effects.js';
+import {releaseModel} from './release-view.js';
 
 // The sign and nearby hands stay on the focal plane. Sample the colour
 // pyramid progressively farther out of focus, especially in the foreground.
@@ -66,9 +67,11 @@ export function coverLens(renderer,camera){
     renderer.render(screen,ortho);
   }
   function dispose(){
-    plane.geometry.dispose();
-    mat.dispose();
+    releaseModel(screen);
+    ortho.dispose();
     target.dispose();
   }
-  return {render,dispose};
+  // Dropping to low quality bypasses the pass. Free the large attachments
+  // but keep the shader available if the player changes their mind.
+  return {render,dispose,releaseTarget(){target.setSize(1,1)}};
 }

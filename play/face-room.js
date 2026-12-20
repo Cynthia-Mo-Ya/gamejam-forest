@@ -34,9 +34,14 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
   // Prime the actual WebGL materials without opening a dialog or starting
   // the handheld's clock, input listeners or sound.
   enter.prepare=()=>{
+    if(prepared)return;
     prepared=createView();
     prepared.bean.render(current,0,0,0);
     prepared.screen.render(0,false,0);
+  };
+  enter.discardPrepared=()=>{
+    prepared?.destroy();
+    prepared=null;
   };
   return enter;
 }

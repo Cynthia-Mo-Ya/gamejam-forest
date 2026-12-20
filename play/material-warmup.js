@@ -61,6 +61,15 @@ export function renderCover(renderer,scene,camera,render){
       const cut=stage(bark,false);
       cut.material=keep(bark.material,scarredBark(bark.material).material);
     }
+    // The first droplets share the river's material, but WebGL needs a
+    // separate instanced program. No rig or visible spray is required.
+    const river=find('River_Current');
+    if(river){
+      const spray=new T.InstancedMesh(geometry,river.material,1);
+      spray.count=0;
+      spray.receiveShadow=true;
+      group.add(spray);
+    }
     renderer.compile(group,camera,scene);
     // Compile against actual attributes (skinning, morphs, colours) but
     // leave the display textures and geometry on the CPU until needed.

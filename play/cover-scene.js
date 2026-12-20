@@ -3,38 +3,45 @@ import {coverLens} from './cover-lens.js';
 import * as T from './vendor/three.module.min.js';
 import {coverBeans} from './cover-beans.js';
 import {coverSign} from './cover-sign.js';
+import {coverFrames} from './cover-frames.js';
+import {releaseClone,releaseModel} from './release-view.js';
 
 const {sin,cos,PI,min,max}=Math;
 
 // Borrow the game's trees without adding harvestable nodes to the simulation.
 function scenery(scene,stage,ground){
-  function tree(kind,x,z,width,height,lean,angle){
-    const trunk=new T.Group();
-    for(const part of ['wood','leaves']){
+  // Keep the foreground out of the sun pass. The static trees of each
+  // species share a trunk batch and a crown batch, including their shadows.
+  function grove(kind,cast,trees){
+    const matrices=trees.map(([x,z,width,height,lean,angle])=>{
+      const tree=new T.Object3D();
+      tree.scale.set(width,height,width);
+      tree.rotation.set(0,angle,lean,'ZXY');
+      tree.position.set(x,ground(x,z)-.08,z);
+      tree.updateMatrix();
+      return tree.matrix;
+    });
+    return ['wood','leaves'].map(part=>{
       const source=scene.getObjectByName('Woodland_'+kind+'_'+part);
-      const mesh=new T.Mesh(source.geometry,source.material);
+      const mesh=new T.InstancedMesh(source.geometry,source.material,trees.length);
+      matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
       mesh.receiveShadow=true;
-      mesh.castShadow=z<0;
-      trunk.add(mesh);
-    }
-    trunk.scale.set(width,height,width);
-    trunk.rotation.set(0,angle,lean,'ZXY');
-    trunk.position.set(x,ground(x,z)-.08,z);
-    stage.add(trunk);
-    return trunk;
+      mesh.castShadow=cast;
+      stage.add(mesh);
+      return mesh;
+    });
   }
-  const maple=tree('maple',-4.5,0,1.01,.77,-.16,1);
-  tree('oak',-8,1.8,1.13,1.01,-.22,2);
-  tree('oak',7.8,1.5,1.14,1.06,.22,-1);
-  tree('pine',-8,-4,1.05,.88,-.09,2);
-  tree('oak',5.9,-4,1.05,.88,.12,1);
-  tree('pine',1.8,-8,1.15,1.07,.04,3);
-  tree('pine',-2.1,-8.5,1,.96,-.03,2);
-  tree('maple',9,-7,1.25,.98,.12,1.4);
-  tree('pine',14.4,-10,1.4,.87,.13,2);
-  tree('maple',19.8,-13,1.48,1.06,.16,1.4);
-  tree('oak',-12,-10,1.05,.85,-.11,2);
-  return ({leftX,leftY,leftZ})=>maple.position.set(leftX,leftY-.08,leftZ);
+  const maple=grove('maple',false,[[0,0,1.01,.77,-.16,1]]);
+  grove('oak',false,[[-8,1.8,1.13,1.01,-.22,2],[7.8,1.5,1.14,1.06,.22,-1]]);
+  grove('pine',true,[
+    [-8,-4,1.05,.88,-.09,2],[1.8,-8,1.15,1.07,.04,3],
+    [-2.1,-8.5,1,.96,-.03,2],[14.4,-10,1.4,.87,.13,2]
+  ]);
+  grove('oak',true,[[5.9,-4,1.05,.88,.12,1],[-12,-10,1.05,.85,-.11,2]]);
+  grove('maple',true,[[9,-7,1.25,.98,.12,1.4],[19.8,-13,1.48,1.06,.16,1.4]]);
+  return ({leftX,leftY,leftZ})=>{
+    for(const mesh of maple)mesh.position.set(leftX,leftY,leftZ);
+  };
 }
 
 function autumn(parent){
@@ -64,8 +71,6 @@ function autumn(parent){
 function resources(group){
   const items=new Set();
   group.traverse(o=>{
-    if(o.isInstancedMesh)items.add(o);
-    if(o.skeleton)items.add(o.skeleton);
     if(o.geometry)items.add(o.geometry);
     if(!o.material)return;
     for(const material of [o.material].flat()){
@@ -169,24 +174,26 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
   function project(a,b){
     return point.set(a,b,.24).applyMatrix4(stage.matrixWorld).project(camera);
   }
-  let projectedZoom;
+  let projectedZoom,w,h;
   function projectPlanks(zoom){
     if(projectedZoom===zoom)return;
     projectedZoom=zoom;
     cover.planks.forEach((plank,i)=>{
       const y=sign.boards[i].position.y;
-      const left=(1+project(-1.79,y).x)*innerWidth/2;
-      const right=(1+project(1.79,y).x)*innerWidth/2;
-      const top=(1-project(0,sign.top-i*sign.height).y)*innerHeight/2;
-      const bottom=(1-project(0,sign.top-(i+1)*sign.height).y)*innerHeight/2;
+      const left=(1+project(-1.79,y).x)*w/2;
+      const right=(1+project(1.79,y).x)*w/2;
+      const top=(1-project(0,sign.top-i*sign.height).y)*h/2;
+      const bottom=(1-project(0,sign.top-(i+1)*sign.height).y)*h/2;
       Object.assign(plank.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
     });
   }
   function resize(){
     projectedZoom=undefined;
-    const w=innerWidth,h=innerHeight;
+    w=innerWidth;h=innerHeight;
     level=quality();
-    renderer.setPixelRatio(min(mobile?1.45:2,max(1.36,devicePixelRatio),Math.sqrt(min(3100000,level.pixels)/(w*h))));
+    if(level.grass<=.4)lens?.releaseTarget();
+    const ratio=min(mobile?1.45:2,max(1.36,devicePixelRatio),Math.sqrt(min(3100000,level.pixels)/(w*h)));
+    renderer.setDrawingBufferSize(w,h,ratio);
     // Changing the shadow size disposes WebGPU's sun and invalidates all
     // the cabin and mirror bind groups we just prepared.
     light.setQuality(renderer.isWebGPURenderer?level:{...level,shadow:min(level.shadow,2048)});
@@ -247,9 +254,9 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
       hits[i].style.height=max(44,.84*unit)+'px';
     });
   }
-  let elapsed=0,pointer=0,turn=0,raf,previous,hover=-1,plankHover=-1,pressed=false;
+  let elapsed=0,pointer=0,turn=0,hover=-1,plankHover=-1,pressed=false;
   function move(e){
-    if(e.pointerType==='mouse')pointer=e.clientX/innerWidth-.5;
+    if(e.pointerType==='mouse')pointer=e.clientX/w-.5;
   }
   function render(dt){
     if(level!==quality())resize();
@@ -263,7 +270,7 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
     const speakers=pose(time,spots,sign.boards[0].position.z,zoom,hover);
     if(zoom>0)speakers.forEach((speaker,i)=>{
       point.copy(speaker).applyMatrix4(stage.matrixWorld).project(camera);
-      const x=(1+point.x)*innerWidth/2,y=(1-point.y)*innerHeight/2;
+      const x=(1+point.x)*w/2,y=(1-point.y)*h/2;
       hits[i].style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%)';
     });
     drift(time);
@@ -274,44 +281,39 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,m
     if(lens&&menuLighting&&level.grass>.4)lens.render(scene,lerp(distance,closeDistance,zoom),key);
     else renderer.render(scene,camera);
   }
-  let lastMotion=reducedMotion.matches,lastAction;
-  function animateCover(now){
-    raf=requestAnimationFrame(animateCover);
-    const dt=(now-previous)/1000;
-    if(document.hidden||dt<1/30-.001||document.querySelector('.rg-opening[open]'))return;
-    previous=now;
+  let lastMotion=reducedMotion.matches,lastAction=buttons[0].dataset.action;
+  function animateCover(dt,resized){
     const active=buttons.findIndex(b=>!b.disabled&&b.matches(':hover,:focus-visible'));
     const plank=cover.planks.findIndex(b=>!b.hidden&&b.matches(':hover,:focus-visible'));
     const down=(active>=0&&buttons[active].matches(':active'))||(plank>=0&&cover.planks[plank].matches(':active'));
     const action=buttons[0].dataset.action;
-    if(!cover.moving&&reducedMotion.matches&&lastMotion&&level===quality()&&hover===active&&plank===plankHover&&down===pressed&&action===lastAction)return;
+    if(!resized&&!cover.moving&&reducedMotion.matches&&lastMotion&&level===quality()&&hover===active&&plank===plankHover&&down===pressed&&action===lastAction)return;
+    if(resized)resize();
     lastAction=action;
     lastMotion=reducedMotion.matches;
-    elapsed+=min(dt,.08);
+    elapsed+=dt;
     hover=active;plankHover=plank;pressed=down;
-    render(min(dt,.08));
+    render(dt);
   }
   function refresh(){
     resize();
     render(0);
   }
   refresh();
-  previous=performance.now();
-  raf=requestAnimationFrame(animateCover);
-  window.addEventListener('resize',refresh);
-  window.addEventListener('pointermove',move);
+  // The composited frame survives the offscreen target. Free its colour
+  // pyramid and depth buffer before the browser allocates video surfaces.
+  cover.attach(coverFrames(reducedMotion,animateCover,move,lens?.dispose));
+  let disposed=false;
   function dispose(){
-    cancelAnimationFrame(raf);
-    window.removeEventListener('resize',refresh);
-    window.removeEventListener('pointermove',move);
-    stage.removeFromParent();
-    lens?.dispose();
+    if(disposed)return;
+    disposed=true;
+    cover.suspend();
+    // Borrowed tree materials stay alive. Release their temporary render
+    // records too, along with instance buffers and copySkin's skeletons.
+    releaseClone(stage);
+    camera.dispose();
     resetLighting();
-    for(const patch of contacts){
-      patch.removeFromParent();
-      patch.geometry.dispose();
-      patch.material.dispose();
-    }
+    for(const patch of contacts)releaseModel(patch);
     sky.scale.copy(skyScale);
     shadowRange(normalSize);
     const shared=resources(player.scene);

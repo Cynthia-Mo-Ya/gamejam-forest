@@ -371,6 +371,9 @@ async function lifecycle(browser,base,mode){
   const {page,clean}=await openGame(browser,base+'/?test&renderer='+mode+'&physics=rapier',
     {viewport:{width:800,height:450}});
   await backend(page,mode==='webgpu'?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2','Rapier');
+  // The title scene temporarily owns the renderer and hides the actors.
+  // Measure reconnects after the opening has returned the real game view.
+  await enterGame(page);
   const result=await page.evaluate(()=>{
     const {draw,renderer}=testRender,s=testRun.state;
     const render=()=>draw(1/60,{reset:true},.25,1);
@@ -394,7 +397,7 @@ async function lifecycle(browser,base,mode){
       const left=logRecords();
       const guest=peer(2,82);
       peers.set(2,guest);render();
-      guest.current.axe=6;guest.name='改名';render();
+      guest.current.axe=6;guest.current.shakeTime=.9;guest.name='改名';render();
       guest.current.carryingKind='pine';guest.current.truck.ride=5;render();
       guest.current.carryingKind='birch';guest.current.truck.ride=4;render();
       peers.delete(2);render();render();
@@ -434,13 +437,13 @@ async function desktop(browser,base,mode){
     {init:native?undefined:watchMorphTextures});
   const {page,clean}=game;
   await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2',physics==='cannon'?'Cannon':'Rapier');
+  await enterGame(page);
+  await page.waitForFunction(()=>testRun.state.atMirror);
   if(!native){
     const sizes=await page.evaluate(()=>window.morphSizes);
     assert.ok(sizes.some(([,height,depth])=>height>1&&depth>1),'未测到多行角色变形纹理');
     assert.ok(sizes.every(([width])=>width<=2048),'角色变形纹理超过移动端数组宽度');
   }
-  await enterGame(page);
-  await page.waitForFunction(()=>testRun.state.atMirror);
   await page.locator('.rg-guide:visible').waitFor();
   assert.equal(await page.locator('.rg-guide strong').textContent(),'走出木屋');
   assert.match(await page.locator('.rg-hint:visible').innerText(),/换装/);

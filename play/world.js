@@ -72,8 +72,9 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const resize=()=>{
     const w=innerWidth,h=innerHeight;
     const pixels=quality.pixels;
-    renderer.setPixelRatio(Math.min(mobile?1.45:2,devicePixelRatio,Math.sqrt(pixels/(w*h))));
-    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    const ratio=Math.min(mobile?1.45:2,devicePixelRatio,Math.sqrt(pixels/(w*h)));
+    renderer.setDrawingBufferSize(w,h,ratio);
+    camera.aspect=w/h;camera.updateProjectionMatrix();
     // Rotation clears the canvas. Repaint the frozen view behind the menu
     // without advancing the simulation or the character animations.
     if(draw.paused)renderer.render(scene,camera);
@@ -665,6 +666,9 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       menu.dispose();
       for(const actor of sleeping)actor.visible=true;
       menu=null;
+      // The cover can change quality while gameplay is suspended. Restore
+      // the chosen buffer and shadow size directly on the handoff.
+      quality=nextQuality;
       light.setQuality(quality);
       resize();
       window.addEventListener('resize',resize);

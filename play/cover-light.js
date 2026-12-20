@@ -23,8 +23,9 @@ export function canopyLight(props,direction){
   ctx.fillStyle=rays;
   ctx.fillRect(0,0,512,128);
   const map=new T.CanvasTexture(sheet);
+  // A flat ribbon has no back layer to sort ahead of its front.
   const material=new T.MeshBasicMaterial({color:0xffdf9f,map,transparent:true,opacity:.19,
-    depthWrite:false,fog:false,side:T.DoubleSide,blending:T.AdditiveBlending});
+    depthWrite:false,fog:false,side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending});
   const plane=new T.PlaneGeometry(1,1);
   const across=new T.Vector3(direction.y,-direction.x,0).normalize();
   const rotation=new T.Matrix4().makeBasis(across,direction,new T.Vector3().crossVectors(across,direction));

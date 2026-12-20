@@ -34,9 +34,14 @@ function touchTransport(text){
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
 }
 
+// Reassigning hidden=true still writes an attribute on every frame.
+function setHidden(node,hidden){
+  if(node.hidden!==hidden)node.hidden=hidden;
+}
+
 // Avoid rebuilding the touch labels on every frame while a finger is down.
 function showAction(button,visible,label,disabled=false){
-  if(button.hidden===!!visible)button.hidden=!visible;
+  setHidden(button,!visible);
   if(button.disabled!==disabled)button.disabled=disabled;
   if(visible&&label&&button.firstElementChild.textContent!==label)button.firstElementChild.textContent=label;
 }
@@ -174,6 +179,7 @@ export function createHud(canvas, audio, faceArt) {
   }
   const offer=root.querySelector(".rg-offer");
   const price=offer.querySelector(".rg-price");
+  const itemDetail=offer.querySelector("span"),purchase=offer.querySelector("b");
   const center = root.querySelector(".rg-center");
   const cross=center.querySelector(".rg-cross");
   const controls = root.querySelector(".rg-controls");
@@ -237,6 +243,7 @@ export function createHud(canvas, audio, faceArt) {
   }
   const {openManual,openSettings}=setupManual(manual,touch,caption,audio.page);
   let deliveryStep,unlocked=0;
+  let lastHint,lastHintLevel,touchHint;
   let reading=false,walkingMap=false,defeated=false,rescuing=false;
   toggle.onclick=()=>{
     if(!live||welcome.open||reading||defeated||rescuing||!ride.hidden)return;
@@ -624,8 +631,8 @@ export function createHud(canvas, audio, faceArt) {
       }
       const waiting=state.defeat?.multiplayer&&!state.hp&&!state.defeat.returning&&state.defeat.elapsed>=landTime;
       const canReturn=waiting&&!state.defeat.rescuer;
-      if(wait.hidden===!!waiting)wait.hidden=!waiting;
-      if(returnButton.hidden===!!canReturn)returnButton.hidden=!canReturn;
+      setHidden(wait,!waiting);
+      setHidden(returnButton,!canReturn);
       if(waiting){
         const label=state.defeat.rescuer?'正在进行心肺复苏':'等待队友救援';
         const seconds=String(Math.max(0,Math.ceil(rescueWindow-state.defeat.elapsed)));
@@ -643,21 +650,23 @@ export function createHud(canvas, audio, faceArt) {
       }
       const perspective=state.thirdPerson?thirdPerson:firstPerson;
       if(!pulseView&&!perspective.checked)perspective.checked=true;
-      cross.hidden=!!state.atMirror||rescuing||!!state.throwAim;
+      setHidden(cross,!!state.atMirror||rescuing||!!state.throwAim);
       if(reading)return;
       const item=rescuing||state.rescueTarget?.ready?null:state.offer;
-      offer.hidden=!item;
+      setHidden(offer,!item);
       if(item){
         const verb=state.tradeAction,required=prerequisite(state,item);
         caption(price,priceLabel(state,item));
         const shortcut=!touch&&item.shop==="I"?"第 "+item.id+" 招 · ":"";
-        offer.querySelector("span").textContent=shortcut+item.detail;
-        caption(offer.querySelector("b"),required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
+        const description=shortcut+item.detail;
+        if(itemDetail.textContent!==description)itemDetail.textContent=description;
+        caption(purchase,required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
       }
       const table=state.roulette;
-      betButtons.hidden=!(table?.near&&table.logs.length&&!table.settling&&!table.round?.rolling&&!state.carrying);
+      setHidden(betButtons,!(table?.near&&table.logs.length&&!table.settling&&!table.round?.rolling&&!state.carrying));
       if(!betButtons.hidden)for(const b of betButtons.children){
-        b.setAttribute('aria-pressed',String(b.dataset.bet===table.bet));
+        const pressed=String(b.dataset.bet===table.bet);
+        if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
       }
       root.classList.toggle('at-wheel',!!table?.near);
       const dodgeTime=state.dodgeReady>0?(Math.ceil(state.dodgeReady*10)/10).toFixed(1)+"秒":"闪避";
@@ -687,32 +696,34 @@ export function createHud(canvas, audio, faceArt) {
         unlocked=level;
         for(let i=0;i<attacks.length;i++)attacks[i].hidden=i>=level;
       }
-      if(skills.hidden!==seated)skills.hidden=seated;
+      setHidden(skills,seated);
       const cooling=state.denimReady>0;
       if(attacks[0].disabled!==cooling)for(const button of attacks)button.disabled=cooling;
       refs.stick.classList.toggle("running",state.running);
       root.classList.toggle("driving",seated);
-      refs.stick.hidden=!!state.passenger;
+      setHidden(refs.stick,!!state.passenger);
       root.classList.toggle("is-skating",state.skating);
       showAction(actions.snap,snapping&&!seated&&!state.carrying&&!state.shop,
         seconds?seconds+"秒":"响指",seconds>0||!!state.repelTime);
       const canDispatch=(state.pet==="Naiwa"||state.pet==="Raccoon")&&state.canCut;
       showAction(actions.pet,!seated&&!state.shop&&(state.petWork||canDispatch),state.petWork?"召回":"派工");
       const learnedMove=moves[state.learnedMove];
-      refs.moveLearn.hidden=!learnedMove;
+      setHidden(refs.moveLearn,!learnedMove);
       if(learnedMove&&refs.moveLearn.dataset.move!==String(state.learnedMove)){
         refs.moveLearn.dataset.move=String(state.learnedMove);
         const title=document.createElement("b"),detail=document.createElement("span");
         title.textContent=state.toast;
         caption(detail,(touch?"点「"+learnedMove.touch+"」":"按 "+state.learnedMove+" 施放")+" · 已学 "+unlocked+" 招");
         refs.moveLearn.replaceChildren(title,detail);
-      }else if(!learnedMove)refs.moveLearn.dataset.move="";
+      }else if(!learnedMove&&refs.moveLearn.dataset.move)refs.moveLearn.dataset.move="";
       deliveryStep=state.trips?null:state.target?.stage;
       root.classList.toggle("is-locked",!!state.approach||state.lockedTree>=0);
       root.classList.toggle("is-approaching",!!state.approach);
       let hint=state.hint||"";
-      if(touch){
-        hint=touchTransport(hint)
+      if(touch&&(hint!==lastHint||unlocked!==lastHintLevel)){
+        lastHint=hint;
+        lastHintLevel=unlocked;
+        touchHint=touchTransport(hint)
           .replace(/E (交货|转动|换装)/g,"点「$1」")
           .replace(/E (乘缆车|带滑板)回家/g,"点「缆车」回家")
           .replace("W 滑行 · Shift 加速 · 空格 随机花式","点「跳跃」玩随机花式")
@@ -729,6 +740,7 @@ export function createHud(canvas, audio, faceArt) {
           .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击","点「"+moves[unlocked].touch+"」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
           .replace("X 闪避","点「闪避」");
       }
+      if(touch)hint=touchHint;
       // Borrow the hint's space during a trick. Pursuit warnings always take priority.
       const aim=state.throwAim;
       const trick=!aim&&state.skating&&!state.chase&&!state.windup&&state.trick?.name;
@@ -753,7 +765,7 @@ export function createHud(canvas, audio, faceArt) {
       // slot, but an incoming attack always gets that space first.
       const urgent=state.repelPrompt||state.windup||state.chase&&state.carrying&&state.danger<6;
       const toast=learnedMove||rescuing||urgent||aim?"":state.toast;
-      if(!toast)refs.toast.dataset.value="";
+      if(!toast&&refs.toast.dataset.value)refs.toast.dataset.value="";
       if(toast&&toast!==refs.toast.dataset.value){
         refs.toast.dataset.value=toast;
         refs.toast.classList.toggle('is-hit-note',state.hitNote||state.bears.some(b=>b.heartTime>0));
@@ -763,7 +775,7 @@ export function createHud(canvas, audio, faceArt) {
       const note=!!toast&&performance.now()<toastUntil;
       const impact=note&&refs.toast.classList.contains('is-hit-note');
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
-      refs.hint.hidden=teaching&&!urgent&&!state.carrying&&!state.atMirror||!!item||!hint||impact&&!state.windup;
+      setHidden(refs.hint,teaching&&!urgent&&!state.carrying&&!state.atMirror||!!item||!hint||impact&&!state.windup);
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
       root.classList.toggle("is-chase", Boolean(state.chase));
       root.classList.toggle("is-swing", (state.swing || 0) > 0);

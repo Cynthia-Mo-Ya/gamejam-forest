@@ -39,9 +39,10 @@ function waitForCoin(load){
   });
 }
 
-export async function finishLoadingTrip(){
+export async function finishLoadingTrip(cover){
   const load=document.querySelector('.rg-load');
   await waitForCoin(load);
+  cover.reveal();
   if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   // Freeze the last visible pose, including when the player skips the trip.
   // Keep the sign disabled until the entire paper layer has faded away.
@@ -58,17 +59,22 @@ export function bindCover({resume,begin,lanUi,save,sound}){
   const back=load.querySelector('.rg-back');
   const offline=load.querySelector('.rg-offline');
   const gear=load.querySelector('.rg-options');
-  const hits=[],lines=[],planks=[];
+  const hits=[],lines=[],planks=[],ink=[];
   let page='home',choices=pages.home,progress=0,selected=-1,moving=false,focus=-1;
-  let reveal=0,portrait=false;
+  let reveal=0,portrait=false,frames;
   const cues=[.34,.445],duration=.60;
   function paint(){
     if(page==='home')return;
-    choices.forEach(([id],i)=>speechInk(lines[i],id,i,portrait));
+    choices.forEach(([id],i)=>{
+      if(ink[i]===id)return;
+      speechInk(lines[i],id,i,portrait);
+      ink[i]=id;
+    });
   }
   function layout(vertical){
     if(portrait===vertical)return;
     portrait=vertical;
+    ink.length=0;
     paint();
   }
   function show(next,keyboard=false){
@@ -101,6 +107,7 @@ export function bindCover({resume,begin,lanUi,save,sound}){
       button.setAttribute('aria-description',closer?(i?'蓝豆豆':'红豆豆'):(i?'多人游戏':'单人游戏'));
       if(closer)lines[i].style.scale=0;
     });
+    frames?.request();
   }
   // Use the camera clock for the two pops. Reversing the camera with Escape
   // cancels the remaining cues, even if the tab was hidden mid-flight.
@@ -182,14 +189,24 @@ export function bindCover({resume,begin,lanUi,save,sound}){
   show('home');
   window.addEventListener('keydown',escape);
   window.addEventListener('storage',syncSlot);
-  function dispose(){
+  function suspend(){
+    frames?.stop();
+    frames=null;
     window.removeEventListener('keydown',escape);
     window.removeEventListener('storage',syncSlot);
     gear.removeEventListener('click',gearSound);
+  }
+  function dispose(){
+    suspend();
     for(const button of buttons)button.onclick=button.onpointerenter=null;
     for(const plank of planks)plank.remove();
+    // The HUD keeps the hidden load element for the entire game.
+    for(const line of lines){line.width=0;line.remove()}
+    for(const hit of hits)hit.remove();
     back.onclick=null;
     sound.dispose();
   }
-  return {buttons,planks,advance,hits,layout,dispose,get selected(){return selected},get moving(){return moving}};
+  return {buttons,planks,advance,hits,layout,dispose,suspend,
+    attach(loop){frames=loop},reveal(){frames.start()},
+    get selected(){return selected},get moving(){return moving}};
 }

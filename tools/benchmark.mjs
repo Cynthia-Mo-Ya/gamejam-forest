@@ -48,14 +48,16 @@ function run(renderer,round){
       const adapter=await navigator.gpu?.requestAdapter();
       const view=document.querySelector('#view');
       const bytes=performance.getEntriesByType('resource').reduce((n,r)=>n+r.encodedBodySize,0);
-      return {width:view.width,height:view.height,physics:view.dataset.physics,bytes,readyMs:Math.round(window.readyAt),gl:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unknown',
+      return {coverWidth:view.width,coverHeight:view.height,physics:view.dataset.physics,bytes,readyMs:Math.round(window.readyAt),gl:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):'unknown',
         webgpu:!!adapter,gpu:adapter?.info?.vendor,backend:document.querySelector('#view').dataset.renderer};
     });
     info.refreshProbe=probe;
-    console.log('Round',round,info);
     assert.equal(info.backend??'WebGL 2',({webgpu:'WebGPU',webgl:'WebGL 2',webgl2:'WebGL 2 · TSL'})[renderer]);
     if(args.physics)assert.equal(info.physics.toLowerCase(),args.physics);
     await enterGame(page);
+    // The title screen supersamples the canvas independently of gameplay.
+    Object.assign(info,await page.locator('#view').evaluate(view=>({width:view.width,height:view.height})));
+    console.log('Round',round,info);
     if(args.haul)await page.evaluate(async()=>{
       const {preloadSemi}=await import('/play/test-cargo.mjs');
       const sim=window.testRun,s=sim.state;

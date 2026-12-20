@@ -232,6 +232,9 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       enter({solo:true,showStudio:!save?.available});
     }
     function enter({solo,showStudio}){
+      cover.suspend();
+      // Another tab may have saved a game since this tab warmed the mirror.
+      if(!showStudio)enterStudio.discardPrepared();
       playOpening(()=>{
         closeCover();
         cover.dispose();
@@ -262,7 +265,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     if(renderer.backend?.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
     await yieldForLoading();
     const closeCover=draw.openCover(cover);
-    await finishLoadingTrip();
+    await finishLoadingTrip(cover);
     lanUi?.ready(net,()=>enter({solo:false,showStudio:true}));
     const detail=fullProgress?'9999 金币 · 全装备与招式已解锁 · 不影响普通开局':
       newGame?'零金币新局 · 保留你的捏脸偏好':'';

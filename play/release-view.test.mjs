@@ -15,7 +15,7 @@ function disposals(resource){
   return ()=>count;
 }
 
-test('封面用零绘制代理预热砍痕、倒树和商店，退出时保留原材质与骨架',()=>{
+test('封面用零绘制代理预热砍痕、倒树、甩水和商店，退出时保留原材质与骨架',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera();
   const wood=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),4);
   const leaves=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial({
@@ -35,8 +35,10 @@ test('封面用零绘制代理预热砍痕、倒树和商店，退出时保留�
     mesh.name=name;mesh.visible=false;
     return mesh;
   });
-  scene.add(wood,leaves,shop,...combat);
-  const materials=[wood.material,leaves.material,pet.material,cards.material];
+  const river=new T.Mesh(g,new T.MeshLambertMaterial({transparent:true}));
+  river.name='River_Current';
+  scene.add(wood,leaves,shop,river,...combat);
+  const materials=[wood.material,leaves.material,pet.material,cards.material,river.material];
   pet.skeleton.computeBoneTexture();
   const owned=[...materials,g,cards.geometry,pet.skeleton.boneTexture].map(disposals);
   const resources=[],variants=[];
@@ -55,6 +57,7 @@ test('封面用零绘制代理预热砍痕、倒树和商店，退出时保留�
       if(!materials.includes(o.material))variants.push(disposals(o.material));
     }
     assert.ok(samples.some(o=>o.material.customProgramCacheKey()==='split-bark'));
+    assert.ok(samples.some(o=>o.material===river.material&&o.isInstancedMesh&&o.count===0&&o.receiveShadow));
     assert.ok(samples.some(o=>o.material===leaves.material&&!o.isInstancedMesh));
     assert.ok(samples.some(o=>o.material.transparent&&o.material.side===T.DoubleSide));
   }};
@@ -64,7 +67,7 @@ test('封面用零绘制代理预热砍痕、倒树和商店，退出时保留�
   assert.ok(combat.every(mesh=>!mesh.visible));
   assert.equal(locationChecks,1);
   assert.deepEqual(shop.children,[cards,pet]);
-  assert.deepEqual(scene.children,[wood,leaves,shop,...combat]);
+  assert.deepEqual(scene.children,[wood,leaves,shop,river,...combat]);
   assert.ok(resources.every(read=>read()===1));
   assert.ok(owned.every(read=>!read()));
   assert.equal(leaves.material.transparent,false);
