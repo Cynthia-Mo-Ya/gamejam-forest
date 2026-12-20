@@ -338,7 +338,7 @@ function createRoomDrawer(hud, top, net, shareUrl) {
     <div class="rg-lan-detail">
       <ul class="rg-lan-roster" aria-label="房间成员"></ul>
       <div class="rg-lan-rules">
-        <p><b>切磋</b><span>左键用工具打晕对方，按 <i data-key="1"></i>–<i data-key="4"></i> 出招，也能加速冲撞。互击不扣血，倒地后自动起身。</span></p>
+        <p><b>切磋</b><span>左键用工具打晕对方，按 <i data-key="1"></i>–<i data-key="4"></i> 出招。开车高速撞到队友会把对方撞飞。互击不扣血，倒地后自动起身。</span></p>
         <p><b>救援</b><span>队友被熊击倒后，有 ${rescueWindow} 秒可以施救。放下原木，走到队友身旁，按 <i data-key="E"></i> 或点「救援」做心肺复苏。</span></p>
       </div>
     </div>

@@ -19,11 +19,17 @@ export function poseImpact(root,hit){
   const fall=T.MathUtils.smoothstep(duration-hit.left,0,duration*.32);
   const rise=T.MathUtils.smoothstep(hit.left,0,duration*.36);
   const angle=tilt*fall*rise,lean=Math.sin(angle);
+  // A short shove is absorbed by the spine and knees. Keep the camera
+  // response without tipping the supporting foot (or the board).
+  if(hit.kind==='push')return lean;
   fallAxis.set(Math.sin(hit.yaw),0,-Math.cos(hit.yaw));
   root.rotateOnWorldAxis(fallAxis,angle);
   root.position.x-=.5*lean*Math.cos(hit.yaw);
   root.position.z-=.5*lean*Math.sin(hit.yaw);
-  root.position.y+=.39*lean*lean;
+  // Settle onto the back or shoulder, then bring the feet underneath
+  // the hips as the torso rises.
+  root.position.y+=hit.kind==='log'?.39*lean*lean:
+    .34*lean*lean-.78*lean*rise*(1-rise);
   return lean;
 }
 
@@ -272,6 +278,35 @@ function recoilRig(root){
     hips.position.copy(base);
     posed=false;
   }
+  function fall(elapsed,left,travel){
+    // Keep the staggered kicks on the replicated clock, even when the
+    // first packet a spectator sees is already halfway through the flight.
+    const ease=T.MathUtils.smoothstep;
+    const flight=elapsed/travel;
+    const kick=ease(elapsed,0,.105)*(1-ease(flight,.55,1.04));
+    const lag=ease(flight,.12,.52)*(1-ease(flight,.73,1.12));
+    const land=ease(flight,.78,1)*ease(left,0,.27);
+    const brace=ease(left,0,.19)*(1-ease(left,.19,.32));
+    const scissor=Math.sin(flight*2*Math.PI)*kick;
+    const lean=.48*kick-.68*lag-.13*land-.43*brace;
+    spine.quaternion.premultiply(q.setFromAxisAngle(axis,.65*lean));
+    chest.quaternion.premultiply(q.setFromAxisAngle(axis,.35*lean));
+    head.quaternion.premultiply(q.setFromAxisAngle(axis,.16*kick-.27*lag-.19*brace));
+    chest.rotateY(.22*scissor);
+    for(const {side,upper,lower,foot} of legs){
+      const lead=side*(1-2*ease(dir.x,.05,.3));
+      const cycle=lead*scissor;
+      const bend=.92*kick+.52*cycle+(.47+.19*lead)*land+.62*brace;
+      const swing=.64*kick-.48*cycle+.13*land;
+      upper.rotateX(-.5*bend+dir.z*swing);
+      upper.rotateZ(dir.x*swing*.68-side*(.31*kick+.13*land));
+      lower.rotateX(bend);
+      foot.rotateX(-.32*bend+.24*cycle);
+    }
+    motion.kick=kick;motion.lag=lag;motion.land=land;
+    motion.scissor=scissor;motion.lean=lean;motion.lift=0;
+    return motion;
+  }
   function pose(hit,s){
     if(!hit)return null;
     for(const [bone,rotation] of rotations)rotation.copy(bone.quaternion);
@@ -280,17 +315,22 @@ function recoilRig(root){
     // The root already includes the rider's yaw and the slope of the deck.
     dir.set(Math.cos(hit.yaw),0,Math.sin(hit.yaw)).applyQuaternion(q.copy(root.quaternion).invert());
     dir.y=0;dir.normalize();
-    const ease=T.MathUtils.smoothstep,elapsed=hit.duration-hit.left;
+    motion.x=dir.x;motion.z=dir.z;
+    // The bind pose has local X and Z opposite to the model's axes.
+    axis.set(-dir.z,0,dir.x);
+    const {duration,travel,distance,lift}=reactions[hit.kind]??hit;
+    const ease=T.MathUtils.smoothstep,elapsed=duration-hit.left;
+    motion.falling=lift>0;
+    if(motion.falling)return fall(elapsed,hit.left,travel);
     // The step lands at the end of the physical shove. A heavier attack
     // gets a longer airborne beat without slowing the recovery controls.
-    const t=elapsed<hit.travel?.5*elapsed/hit.travel:1-.5*hit.left/(hit.duration-hit.travel);
-    const force=ease(hit.distance,1.4,3);
+    const t=travel===duration?elapsed/duration:
+      elapsed<travel?.5*elapsed/travel:1-.5*hit.left/(duration-travel);
+    const force=ease(distance,1.4,3);
     const kick=ease(t,0,.19)*(1-ease(t,.24,.62));
     const land=ease(t,.33,.58)*(1-ease(t,.63,1));
     const lag=ease(t,.06,.28)*(1-ease(t,.31,.72));
     const lean=((.59+.14*force)*kick-.24*land)*(s.carrying?.57:s.skating?.78:1);
-    // The bind pose has local X and Z opposite to the model's axes.
-    axis.set(-dir.z,0,dir.x);
     spine.quaternion.premultiply(q.setFromAxisAngle(axis,.68*lean));
     chest.quaternion.premultiply(q.setFromAxisAngle(axis,.32*lean));
     head.quaternion.premultiply(q.setFromAxisAngle(axis,.18*lag-.12*land));
@@ -316,7 +356,7 @@ function recoilRig(root){
       hips.position.z+=(.055+.048*force)*kick-clearance*weight;
     }
     // The arm solver consumes this same phase after sampling the shoulders.
-    motion.x=dir.x;motion.z=dir.z;motion.kick=kick;motion.land=land;motion.lag=lag;
+    motion.kick=kick;motion.land=land;motion.lag=lag;
     motion.lean=lean;motion.lift=hips.position.z-base.z;
     return motion;
   }
@@ -362,8 +402,14 @@ export function logger({scene:root,animations},camera){
     if(rescueTime!=null&&!soul)soul=rescueSoul(root);
     soul?.(rescueTime);
     const skill=repelSkill(s);
-    const hit=s.bearRecoil?.left>0&&s.thirdPerson!==false&&!s.reaction&&!s.repelTime&&!s.swing&&!s.dodge&&!s.flip&&
-      !s.defeat&&!s.rescue&&!s.passenger&&!s.driving&&!s.rideHome&&!s.mapOpen?s.bearRecoil:null;
+    let hit=null;
+    if(!s.defeat&&!s.rescue&&!s.passenger&&!s.driving&&!s.rideHome&&!s.mapOpen){
+      if(s.reaction){
+        if(reactions[s.reaction.kind]?.distance>0)hit=s.reaction;
+      }else if(s.bearRecoil?.left>0&&s.thirdPerson!==false&&!s.repelTime&&!s.swing&&!s.dodge&&!s.flip){
+        hit=s.bearRecoil;
+      }
+    }
     if(s.defeat&&!s.hp){
       action=down;
       squash=rescueSquash(rescueTime);

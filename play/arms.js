@@ -211,12 +211,16 @@ export function createArms(player,toolModels){
   }
   // Let the wrists trail the shoulders, then sweep them back to catch
   // balance. Use the same solver as carrying, without stretching either arm.
-  function brace(joint,side,{x,z,kick,land,lag}){
+  function brace(joint,side,{x,z,kick,land,lag,falling,scissor}){
     const weight=Math.min(1,kick+land+lag);
     const swing=.17*land-.19*lag;
+    const sweep=falling?side*.19*scissor:0;
+    // On a sideways fall the lower arm folds along the body instead
+    // of reaching straight through the floor.
+    const tuck=falling?Math.max(0,side*x)*land:0;
     joint.upper.getWorldPosition(target);
-    start.set(side*(.18+.08*kick)+x*swing,.10*kick-.14*land+.05*side*lag,
-      z*swing+.045*side*lag).applyQuaternion(root.quaternion);
+    start.set(side*(.18+.08*kick-.36*tuck)+x*swing,.10*kick-.14*land+.05*side*lag+sweep,
+      z*swing+.045*side*lag+.20*tuck).applyQuaternion(root.quaternion);
     target.add(start).lerp(joint.hand.getWorldPosition(restWrist),1-weight);
     joint.solve(target,null,false);
   }
