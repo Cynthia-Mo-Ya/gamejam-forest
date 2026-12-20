@@ -1,6 +1,6 @@
 import {orbit,face,stopTurning} from './orbit.js';
 import {maxHp,stepRecovery} from './health.js';
-import {canFell,timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
+import {canFell,timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,noiseWarning,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
 import {throwDelay,throwSpec} from './log-throw.js';
 import {createPetWork} from './pet-work.js';
@@ -1109,8 +1109,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     if(s.drops.some(d=>d.falling))return "树正在倒下 · 落地后按右键抬起";
     if(s.boardAction&&s.cargo.length)return "F 上车运木";
     if(tree&&s.prediction){
-      if(s.noise>=redLine)return "已进红区，停手降噪";
-      if(s.noise>=yellowLine)return "黄区可能惊熊，停手降噪";
+      const warning=noiseWarning(s);
+      if(warning)return warning;
       if(s.prediction.level>=yellowLine&&s.noise>0)return "下一击可能惊熊";
       const action=isSaw(s.axe)?"按住左键 锯切":"左键 "+equipped(s).action;
       return (s.lockedTree===tree.index?"已锁定"+tree.wood.name+" · ":"")+action;

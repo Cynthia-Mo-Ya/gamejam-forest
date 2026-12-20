@@ -482,8 +482,22 @@ async function desktop(browser,base,mode){
     testRun.applyRemoteTreeHit(tree.index,1,{x:0,y:1,z:.25},s);
   });
   await shot(game,mode+'-notch');
+  const inks=new Set(),fills=new Set();
+  for(const noise of [.60,.92,.59]){
+    await page.evaluate(noise=>{Object.assign(testRun.state,{noise,quiet:0,chopNoiseActive:true})},noise);
+    await frames(page,2);
+    const [ink,fill]=await page.locator('.rg-noise.is-visible').evaluate(gauge=>[
+      getComputedStyle(gauge.querySelector('.rg-noise-amount')).stroke,
+      getComputedStyle(gauge.querySelector('.rg-noise-empty path')).fill
+    ]);
+    inks.add(ink);
+    fills.add(fill);
+  }
+  assert.equal(inks.size,3,'噪声读数应区分黄区、红区和降噪后的普通状态');
+  assert.equal(fills.size,3,'噪声条应随读数变色');
   await page.evaluate(()=>{
     const s=testRun.state,tree=s.trees.find(t=>t.x===40.77&&t.kind==='birch');
+    s.noise=0;
     testRun.physics.fell(tree);
   });
   await page.waitForFunction(()=>testRun.state.drops.some(l=>!l.falling));
@@ -505,6 +519,8 @@ async function desktop(browser,base,mode){
   const cycle=dayPhases.length*phaseSeconds;
   await page.evaluate(time=>{testRun.state.dayTime=time},cycle-.1);
   await page.waitForFunction(end=>testRun.state.dayTime>=end,cycle);
+  await page.keyboard.press('c');
+  assert.equal(await page.locator('.rg-hud.is-photo').count(),0,'C 键不应打开拍照');
   await page.keyboard.press('h');
   await page.locator('.rg-photo').click();
   await page.locator('.rg-hud.is-photo').waitFor();
