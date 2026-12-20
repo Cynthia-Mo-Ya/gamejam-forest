@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {copySkin} from './copy-skin.js';
 import {logger,poseImpact} from './logger.js';
 import {createArms} from './arms.js';
-import {vehicleModel} from './vehicle-models.js';
+import {riderBoard,vehicleModel} from './vehicle-models.js';
 import {deckHeight} from './fleet.js';
 import {truckBase,truckPitch} from './tailgate.js';
 import {carryTarget} from './carry.js';
@@ -81,12 +81,12 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     shadow.scale.set(.65,.45,1);
     scene.add(shadow);
 
-    const board=vehicleModel(vehicles,1);
-    board.visible=false;
+    const board=new T.Group();
+    const showBoard=riderBoard(board,vehicles,g,contact);
     scene.add(board);
 
     return {
-      rig,root,tag,shadow,board,arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
+      rig,root,tag,shadow,board,showBoard,arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -102,6 +102,12 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     v.shadow.geometry.dispose();
     v.shadow.material.dispose();
     v.board.removeFromParent();
+    for(const name of ['Skateboard_Shadow','Skateboard_Marker']){
+      v.board.getObjectByName(name).traverse(o=>{
+        o.geometry.dispose();
+        o.material.dispose();
+      });
+    }
     v.cloud.dispose();
     v.root.traverse(o=>{
       if(o.isInstancedMesh)o.dispose();
@@ -121,6 +127,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       if(!peers.has(id)){disposeView(v);views.delete(id)}
     }
     for(const [id,peer] of peers){
+      if(peer.lastSeen===null)continue;
       let v=views.get(id);
       if(!v){
         v=createView(peer);
@@ -161,21 +168,6 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.truckMesh.visible=false;
       }
 
-      // 滑板渲染
-      if(st.skating){
-        v.board.visible=true;
-        const z=g(st.x,st.y)+(st.air||0);
-        v.board.position.set(st.x-96,z,st.y-64);
-        v.board.rotation.set(0,-(st.riderYaw??st.yaw),0,'YXZ');
-      }else if(st.skateboard&&!st.rideHome){
-        v.board.visible=true;
-        const sb=st.skateboard;
-        v.board.position.set(sb.x-96,g(sb.x,sb.y)-.055,sb.y-64);
-        v.board.rotation.set(0,-sb.yaw,0,'YXZ');
-      }else{
-        v.board.visible=false;
-      }
-
       // 角色位置与姿态
       const z=g(st.x,st.y)+(st.air||0)+(st.skating?deckHeight:0);
       const dx=st.x-96,dz=st.y-64;
@@ -197,6 +189,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.root.rotation.x+=.34*cos(st.dodgeYaw-st.yaw)*lunge;
         v.root.position.y+=.1*lunge;
       }
+      v.showBoard(st,v.root,dt,false);
       const special=st.repelTime>0&&!st.flip&&repelSkill(st)>=2?denimPose(st):null;
       if(special)v.root.rotation.y=PI/2-special.yaw+PI;
       else if(st.repelTime>0&&!st.flip){
@@ -207,7 +200,8 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       poseImpact(v.root,st.reaction);
       st.thirdPerson=true;
       st.carrying=st.carryingKind?{radius:st.carryingRadius}:null;
-      v.arms(dt,st,st.speed||0,0,performance.now()/1000,16/9);
+      const time=Number.isFinite(peer.playAt)?peer.playAt:performance.now();
+      v.arms(dt,st,st.speed||0,0,time/1000,16/9);
       v.cloud(st,dx,z,dz);
 
       // 扛木渲染

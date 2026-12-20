@@ -66,7 +66,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     get displayId(){return this.onBed?nearDisplay()?.id:undefined},
     air:0, onRock:false, onBed:false, vertical:0, running:false, beacon:null, blocked:0,
     reaction:null,playerGuard:0,
-    action:"", hint:"", toast:"", swing:0, swingDuration:0, swingTool:-1, previousPunch:0, swingTree:-1, toolTime:0, contactId:0,
+    action:"", hint:"", toast:"", swing:0, swingId:0, swingDuration:0, swingTool:-1, previousPunch:0, swingTree:-1, toolTime:0, contactId:0,
     prediction:null, stopCut:false, firstAlarm:0,
     viewYaw:0, orbitTime:0, mapOpen:false,mapPaused:false,heldTree:-1,dodge:0,dodgeReady:0,dodgeYaw:0,denimReady:0,
     quiet:0, lastAlertTree:-1, roars:0, impacts:0, snorts:0,
@@ -240,6 +240,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     attackCooldown=tapCooldown=0;queuedTap=null;
   }
   const swing = (tree=null,hit=null) => {
+    state.swingId++;
     const tool=state.axe,profile=strokes[tool];
     const {cycle,tapInterval}=equipped(state);
     attackCooldown=cycle;tapCooldown=tapInterval??cycle;
@@ -465,9 +466,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }else if(hitPlayer(peer,'ram'))ramming.add(peer.id);
     }
   }
-  function receivePlayerHit(peer,action){
-    if(state.defeat)return false;
-    const impact=playerImpact(peer.target,state,action,.35);
+  function receivePlayerHit(peer,action,confirmed){
+    if(state.defeat||!canBeHit(state))return false;
+    // Use the server's contact direction even if the victim moved since
+    // sampling. Local obstacles, dodges and recovery still protect them.
+    const impact=confirmed??playerImpact(peer.target,state,action,.35);
     if(!impact||!clearReach(peer.target,7))return false;
     const {duration,lift,label}=reactions[impact.kind];
     cancelStroke();stopTurning(state);
@@ -478,7 +481,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       state.skating=state.onBed=state.onRock=false;
       state.vertical=state.jumpVelocity=lift;
     }
-    state.reaction={...impact,left:duration};
+    state.reaction={...impact,by:peer.id,left:duration};
     state.playerGuard=duration+.6;
     cue('impact',lift||3);
     say('被 '+peer.name+' '+label+'了！',1.1);
@@ -562,6 +565,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(!snapTargets.length){say(glove.radius+" 米内没有可伐的树");return}
 
     cancelStroke();state.toolIdle=0;
+    state.swingId++;
     state.snapTime=state.swing=state.swingDuration=glove.duration;
     state.snapCooldown=glove.cooldown;
   }

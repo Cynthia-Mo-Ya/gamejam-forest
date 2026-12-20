@@ -43,7 +43,6 @@ async function start(){
     const dt=Math.min(.06,(now-last)/1000);last=now;
     const c=hud.read();
     if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
-    if(net.connected)net.tick(dt);
     if(!c.paused&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
       if(!s.defeat&&!s.mapOpen&&!c.map&&!s.driving&&!s.carrying){
@@ -59,6 +58,7 @@ async function start(){
         }
       }else c.lock=-1;
       sim.step(dt,c);
+      if(net.connected)net.tick(dt);
       if(s.openMirror){
         // Hand the sole animation loop and the mouse to the handheld. Resume
         // in place without resetting the run or advancing it by the edit time.
@@ -77,7 +77,7 @@ async function start(){
       const movement=driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
       audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
       draw(dt,c,now/1000);hud.update(s,draw.heading);
-    }
+    }else if(net.connected)net.tick(dt);
     requestAnimationFrame(animate);
   }
   const cover=()=>draw(0,{},0,'cover');

@@ -296,6 +296,7 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
       client.boardSlot = 0;
       while (occupied.has(client.boardSlot)) client.boardSlot++;
       client.lastState = null;
+      client.sampleAt = 0;
       client.lastImpact = 0;
       client.color = pickColor(room);
       client.name = sanitizeName(msg.name, `伐木工${room.players.size + 1}`);
@@ -308,10 +309,12 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         color: p.color,
         isHost: p.id === room.hostId,
         state: p.lastState,
+        at: p.sampleAt,
       }));
 
       client.send({
         type: 'welcome',
+        serverTime: performance.now(),
         playerId: client.id,
         boardSlot: client.boardSlot,
         room: room.code,
@@ -348,11 +351,20 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
     const hostClient = room.players.get(room.hostId);
 
     switch (msg.type) {
+      case 'clock': {
+        client.send({ type: 'clock', sent: msg.sent, serverTime: performance.now() });
+        break;
+      }
       case 'state': {
         const payload = msg.state || {};
+        // Preserve the capture interval across bursts, but bound clock errors
+        // and keep the stream ordered even during a clock correction.
+        const now = performance.now();
+        const at = Number.isFinite(msg.at) ? Math.min(now, Math.max(now - 200, msg.at)) : now;
+        client.sampleAt = Math.max(client.sampleAt, at);
         client.lastState = payload;
         client.lastUpdate = Date.now();
-        broadcast(room, { type: 'player_state', id: client.id, state: payload }, client.id);
+        broadcast(room, { type: 'player_state', id: client.id, at: client.sampleAt, state: payload }, client.id);
         break;
       }
       case 'player_hit': {
@@ -360,9 +372,10 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         const now = Date.now();
         if (!target || target === client || now - target.lastImpact < 200 ||
             now - client.lastUpdate > 1000 || now - target.lastUpdate > 1000) return;
-        if (!playerImpact(client.lastState, target.lastState, msg.action, .35)) return;
+        const impact = playerImpact(client.lastState, target.lastState, msg.action, .35);
+        if (!impact) return;
         target.lastImpact = now;
-        target.send({ type: 'player_hit', by: client.id, action: msg.action });
+        target.send({ type: 'player_hit', by: client.id, action: msg.action, impact, at: client.sampleAt });
         break;
       }
       case 'world_snapshot': {

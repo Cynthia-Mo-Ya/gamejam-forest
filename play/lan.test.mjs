@@ -255,6 +255,9 @@ test('房主空手击退，成员持斧击倒，双方同步受击、恢复控�
   a.step(.05);
   await waitFor(() => b.state.reaction && a.net.peers.get(b.playerId).target.reaction);
   assert.equal(b.state.reaction.kind, 'push');
+  const victim = a.net.peers.get(b.playerId);
+  assert.equal(victim.target.reaction.by, a.playerId);
+  assert.ok(victim.playAt >= victim.frames.at(-1).at, '攻击者无需等待旁观者缓冲');
   for (let i = 0; i < 20; i++) b.step(.05);
   assert.ok(b.state.x > 37.7);
   b.state.x = 36.5;
@@ -284,8 +287,12 @@ test('踩板高速撞飞队友，落地和起身后保留血量，旁观者同�
   for (let i = 0; i < 7; i++) b.step(.05);
   b.net.tick(.06);
   await waitFor(() => c.net.peers.get(b.playerId).target.air > 1);
-  c.net.tick(.08);
-  assert.equal(c.net.peers.get(b.playerId).current.reaction.kind, 'launch');
+  // The observer plays the impact and the trajectory on the same delayed timeline.
+  await waitFor(() => {
+    c.net.tick(.016);
+    const pose = c.net.peers.get(b.playerId).current;
+    return pose.reaction?.kind === 'launch' && pose.air > 1;
+  });
   for (let i = 0; i < 20; i++) b.step(.05);
   assert.ok(b.state.x > 40 && !b.state.air && !b.state.reaction);
   assert.equal(b.state.hp, 1);
@@ -344,4 +351,54 @@ test('近战不能穿过树干、打中闪避者或重复击倒，击退被障�
   for (let i = 0; i < 7; i++) sim.step(.1);
   assert.equal(hit(), true);
   assert.equal(s.hp, 1);
+});
+
+test('动作起止立即发送，连拳、滑板花式、持续锯切与倒地可在远端还原', async t => {
+  const join = await roomFixture(t);
+  const a = await join({x:35, y:96, yaw:0});
+  const b = await join({x:42, y:96});
+  const peer = b.net.peers.get(a.playerId);
+  const s = a.state;
+  // Together these ticks take less than a regular 50 ms state interval.
+  a.step(.006, {strike:true});
+  a.net.tick(.006);
+  await waitFor(() => peer.target.swing > 0);
+  const id = peer.target.swingId;
+  assert.ok(id > 0);
+  Object.assign(s, {swingId:id+1, punchSide:-s.punchSide, previousPunch:.08});
+  a.net.tick(.006);
+  await waitFor(() => peer.target.swingId === id+1);
+  assert.equal(peer.target.previousPunch, .08);
+
+  Object.assign(s, {swing:0, skating:true, air:1.3, vertical:0, jumpVelocity:9.4,
+    trick:{id:'backflip'}, skateSpeed:7, carve:.25});
+  a.net.tick(.006);
+  await waitFor(() => {
+    b.net.tick(.016);
+    return peer.current.trick?.id === 'backflip';
+  });
+  assert.equal(peer.current.flip, .5);
+  assert.equal(peer.current.jumpVelocity, 9.4);
+  assert.equal(peer.current.carve, .25);
+  // Late joiners get the same trick, even without another action edge.
+  const c = await join({x:45, y:96});
+  assert.equal(c.net.peers.get(a.playerId).current.trick.id,'backflip');
+
+  const stroke = {tool:3, duration:.42, contact:.39, saw:true, landed:true, cutTime:.2};
+  stroke.peer = {cycle:stroke};
+  Object.assign(s, {skating:false, air:0, trick:null, axe:3, swing:.256, stroke});
+  a.net.tick(.006);
+  await waitFor(() => peer.target.stroke?.saw);
+  assert.equal(peer.target.stroke.peer, undefined);
+  assert.equal(peer.target.stroke.contact, .39);
+  assert.equal(peer.target.trick, null);
+
+  Object.assign(s, {hp:0, defeat:{elapsed:.1,black:0}, stroke:null, swing:0});
+  a.net.tick(.006);
+  await waitFor(() => {
+    b.net.tick(.016);
+    return peer.current.defeat?.elapsed >= .1 && peer.current.hp === 0;
+  });
+  assert.equal(peer.current.stroke, null);
+  assert.equal(peer.current.swing, 0);
 });
