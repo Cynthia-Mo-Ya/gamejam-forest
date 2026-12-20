@@ -196,6 +196,11 @@ export async function startLanServer({
   tls, httpsPort = 8443,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
+  // Windows can bind 0.0.0.0 alongside a loopback lobby on the same port.
+  // Route both launchers through their normal port reuse checks in that case.
+  if (process.platform === 'win32' && host === '0.0.0.0' && port && await existingLobby(port)) {
+    throw Object.assign(new Error(`端口 ${port} 已有豆豆谷服务`), { code: 'EADDRINUSE', port });
+  }
   const serve = staticFiles(rootDir,{clientDir,development,quiet});
   const rooms = new Map();
   const clients = new Set();
