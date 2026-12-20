@@ -78,11 +78,10 @@ export function setupPhoto(root,canvas,canStart,stop,resume){
   return {
     get active(){return active},
     keydown(e){
-      if(!active&&e.code!=='KeyC')return false;
+      if(!active)return false;
       e.preventDefault();
       if(!e.repeat){
-        if(!active)start();
-        else if(e.code==='Escape'||e.code==='KeyC')close();
+        if(e.code==='Escape')close();
         else if(e.code==='Enter'||e.code==='Space')requested=true;
       }
       return true;

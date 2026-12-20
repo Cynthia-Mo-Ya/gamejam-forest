@@ -1,6 +1,18 @@
 // Terminal dimensions in map metres. The cabins enter along the X axis.
 export const terminal={halfWidth:5.9,halfDepth:5.6,postX:5.32,postZ:4.92,foot:.76,
   lane:2.5,ropeHeight:4.42};
+// Only the timber canopy at home is lowered. The ropes and both platforms
+// stay at their original docking heights.
+export const valleyCanopy={span:6.64,depth:5.64,eave:4.98,rise:1.56,thickness:.19};
+export function stationRoof(point,base){
+  const {x,y}=point,{span,depth,eave,rise,thickness}=valleyCanopy;
+  const grade=rise/span,face=thickness/2*Math.hypot(1,grade);
+  return {x,y,rx:span+.075,ry:depth+.05,bottom:base+eave-.305,
+    top(u){
+      const d=Math.abs(u-x);
+      return base+eave+rise-grade*Math.min(d,span)+face+(.145-face)*Math.max(0,1-d/.25);
+    }};
+}
 const summit={x:362,y:34},valley={x:39,y:84};
 
 export function cableStops(layout){

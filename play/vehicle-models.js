@@ -153,7 +153,7 @@ export function vehicleModel(vehicles,id){
 
 // The board faces +X, the logger faces +Z. Share a single tilted stance so
 // neither foot separates from the grip tape on a slope or during a jump.
-export function riderBoard(scene,vehicles,ground,contact=null){
+export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
   const model=vehicleModel(vehicles,board.id),wheelMotion={speed:0};
   model.scale.setScalar(board.scale);
   const shadow=new T.Mesh(new T.PlaneGeometry(1.46,.6),new T.MeshBasicMaterial({
@@ -170,7 +170,7 @@ export function riderBoard(scene,vehicles,ground,contact=null){
   model.visible=shadow.visible=marker.visible=false;
   scene.add(model,shadow,marker);
   let phase=0;
-  return (s,person,dt,allowMarker=true)=>{
+  return (s,person,dt,viewer=s)=>{
     const mounted=!!s.skating;
     const onboard=!!s.rideHome;
     shadow.visible=!onboard&&!mounted&&!!s.skateboard;
@@ -179,19 +179,26 @@ export function riderBoard(scene,vehicles,ground,contact=null){
     if(!model.visible)return;
     const {x,y}=mounted?s:s.skateboard;
     const yaw=mounted?s.riderYaw:s.skateboard.yaw,c=cos(yaw)*.34,v=sin(yaw)*.34;
-    const slope=(dx,dz)=>mounted&&s.air?0:T.MathUtils.clamp(
-      Math.atan2(ground(x+dx,y+dz)-ground(x-dx,y-dz),.68),-.18,.18);
+    const h=ground(x,y)+(mounted?s.air:0);
+    const panel=mounted&&s.onRock&&roof?.panelAt(x,y,h);
+    // Sample the same plane under both axles, including at the eaves.
+    const slope=(dx,dz)=>{
+      if(panel&&Math.abs(h-panel.top(x,y))<.1)
+        return Math.atan2(panel.top(x+dx,y+dz)-panel.top(x-dx,y-dz),.68);
+      if(mounted&&s.air)return 0;
+      return T.MathUtils.clamp(Math.atan2(ground(x+dx,y+dz)-ground(x-dx,y-dz),.68),-.18,.18);
+    };
     model.rotation.set(slope(v,-c),-yaw,slope(c,v),'YXZ');
     if(!mounted){
       // The rendered road sits 5.5 cm below the walking surface. A parked
       // board rests on its wheels, independently of the player's pose.
-      model.position.set(x-96,ground(x,y)-.055,y-64);
+      model.position.set(x-96,h-.055,y-64);
       shadow.position.copy(model.position);
       shadow.position.y+=.012;
       shadow.quaternion.copy(model.quaternion);
       shadow.rotateX(-PI/2);
-      const distance=Math.hypot(s.x-x,s.y-y);
-      if(allowMarker&&!s.mapOpen&&distance>2.6&&distance<22){
+      const distance=viewer?Math.hypot(viewer.x-x,viewer.y-y):0;
+      if(viewer&&!viewer.mapOpen&&distance>2.6&&distance<22){
         phase+=dt*3;
         marker.visible=true;
         marker.position.copy(model.position);
@@ -201,7 +208,7 @@ export function riderBoard(scene,vehicles,ground,contact=null){
       }
       return;
     }
-    model.position.set(x-96,ground(x,y)+s.air+deckHeight,y-64);
+    model.position.set(x-96,h+deckHeight,y-64);
     const backflip=s.trick?.id==='backflip';
     if(backflip){
       model.translateY(.78);

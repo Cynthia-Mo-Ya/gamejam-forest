@@ -43,6 +43,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   let myColor = 0xffde34;
   let logSeq = 1;
   let spendSeq = 1;
+  let pendingPurchase = null;
   let stateTimer = 0, suspended = false;
   let worldTimer = 0;
   let clientHitCooldown = 0;
@@ -190,6 +191,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       skating: false, driving: false, passenger: null, running: false, hp: maxHp, defeat: null, rescue: null,
       axe: 0, jeans: 1, swing: 0, swingTool: -1, snapTime: 0,
       repelTime: 0, repelSkill: 0, repelYaw: 0, dodge: 0, dodgeYaw: 0,
+      shakeTime: 0,
       clampReach: 2.25, springReach: 1.45, gasLeft: 0,
       carryingKind: null, carryingRadius: 0.21,
       face: null,
@@ -260,7 +262,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       air: +((s.air || 0).toFixed(3)),
       vertical: +s.vertical.toFixed(3),
       speed, hp: s.hp, paused: suspended || !!s.mapPaused,
-      defeat: s.defeat && !s.hp ? { id: s.defeat.id, elapsed: s.defeat.elapsed } : null,
+      defeat: s.defeat && !s.hp ? { id: s.defeat.id, elapsed: s.defeat.elapsed, returning:s.defeat.returning }
+        : s.defeat?.wake!=null ? { wake:s.defeat.wake } : null,
       rescue: s.rescue,
       jumpVelocity: s.jumpVelocity, onBed: !!s.onBed, onRock: !!s.onRock,
       trick: s.trick ? { id: s.trick.id } : null,
@@ -295,6 +298,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       repelSkill: s.repelSkill || 0,
       repelTime: +((s.repelTime || 0).toFixed(3)),
       repelYaw: +((s.repelYaw || 0).toFixed(3)),
+      shakeTime: +((s.shakeTime || 0).toFixed(3)),
       clampReach: +((s.clampReach ?? 2.25).toFixed(3)),
       springReach: +((s.springReach ?? 1.45).toFixed(3)),
       gasLeft: +((s.gasLeft || 0).toFixed(3)),
@@ -315,6 +319,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         lean: +((s.truck.lean || 0).toFixed(3)),
       } : null,
       skateboard: s.skateboard ? {
+        starter: s.starterBoard || undefined,
         x: +(s.skateboard.x.toFixed(3)),
         y: +(s.skateboard.y.toFixed(3)),
         yaw: +(s.skateboard.yaw.toFixed(3)),
@@ -360,6 +365,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     if (!(data.hit > 0) || data.targetId !== playerId) pendingHits.delete(i);
     else if (!prev?.hit || prev.targetId !== playerId) pendingHits.add(i);
     data.flight ??= null;
+    data.followUp ??= null;
     data.heartDamage = Math.max(0, Math.min(5, data.heartDamage | 0));
     data.heartStage = Math.max(0, Math.min(3, data.heartStage | 0));
     data.heartTime = Math.max(0, Math.min(1.1, Number(data.heartTime) || 0));
@@ -389,6 +395,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       for (const log of allLocalLogs()) if (log.inFlight) physics.setLogPose(log, {}, false);
     }
     connected = false;
+    pendingPurchase = null;
     clientHitCooldown = 0;
     pendingHits.clear();
     attached.clear();
@@ -401,7 +408,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     if (msg.bridge) Object.assign(s.treeBridge, msg.bridge);
     for (const item of msg.trees || []) {
       const tree = s.trees[item.index];
-      if (!tree) continue;
+      if (!tree || tree.protected) continue;
       if (item.marks) tree.marks = item.marks;
       if (item.cut) {
         physics.markTreeCut(tree);
@@ -541,6 +548,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
           if (ownsWorld()) send({ type: 'tree_regrow', index: tree.index });
         };
         hooks.boardSlot = msg.boardSlot;
+        hooks.freeBoards = msg.freeBoards === true;
         sim.setNet(hooks);
         prevX = s.x;
         prevY = s.y;
@@ -631,6 +639,26 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         peer.lastSeen = now;
         break;
       }
+      case 'board_choice': {
+        for (const { id, board } of msg.boards) {
+          if (id === playerId) {
+            sim.setStartingBoard(board);
+            sendPose();
+          } else {
+            const peer = peers.get(id);
+            if (!peer) continue;
+            // A buffered pre-swap pose must not put the deck back.
+            peer.target = { ...peer.target, skateboard: board };
+            peer.current.skateboard = board;
+            peer.frames.length = 0;
+          }
+        }
+        break;
+      }
+      case 'board_taken':
+        s.seatPending = false;
+        sim.say('这块滑板已被选走，试试旁边的', 1.5);
+        break;
       case 'passenger_change': {
         if (msg.id === playerId) {
           // A late reply must not pull the player back after a timeout.
@@ -715,7 +743,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       case 'tree_state': {
         if (ownsWorld()) return;
         const tree = s.trees[msg.index];
-        if (!tree) return;
+        if (!tree || tree.protected) return;
         const source = peers.get(msg.by);
         const contact = source && !tree.cut && msg.hits > tree.hits;
         if (msg.clearMarks) tree.marks.length = 0;
@@ -834,6 +862,11 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       }
       case 'spend_result': {
         if (typeof msg.coins === 'number') s.coins = msg.coins;
+        if (pendingPurchase && pendingPurchase.reqId === msg.reqId) {
+          const { equip } = pendingPurchase;
+          pendingPurchase = null;
+          if (msg.ok) equip();
+        }
         if (!msg.ok) sim.say('团队金币不足', 1.8);
         emitChange();
         break;
@@ -850,6 +883,10 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     get isClient() { return connected && !ownsWorld(); },
     get serverWorld() { return serverWorld; },
     sendState: sendPose,
+    requestBoard(starter) {
+      sendPose();
+      send({ type: 'board_request', starter });
+    },
     requestPassenger(driverId, reset = false) {
       sendPose();
       send({ type: 'passenger_request', driverId, reset });
@@ -931,11 +968,14 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         reason: `交货 ${logs.length} 根`,
       });
     },
-    onSpend(cost, itemName) {
+    get purchasePending() { return !!pendingPurchase; },
+    onSpend(cost, itemName, equip) {
+      const reqId = spendSeq++;
+      if (equip) pendingPurchase = { reqId, equip };
       send({
         type: 'coins_spend',
         cost,
-        reqId: spendSeq++,
+        reqId,
         itemName,
       });
     },
@@ -1001,6 +1041,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
           target.denimTime = Math.max(0, target.denimTime - dt);
           b.denimDuration = target.denimDuration;
           b.denimYaw = target.denimYaw;
+          if (target.followUp && (target.followUp.denimTime -= dt) <= 0) target.followUp = null;
+          b.followUp = target.followUp;
           b.flight = target.flight || null;
           b.launchHeight = lerp(b.launchHeight || 0, target.launchHeight || 0, alpha);
           b.gasFlee = target.gasFlee;

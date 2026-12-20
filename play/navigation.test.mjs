@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bearing,objective,needsIntro} from './guidance.js';
+import {cameraFollow,cameraZoom,jumpView,trickLift,clearSlope,fallCamera,wakeCamera} from './follow-camera.js';
+import {wakeTiming} from './defeat.js';
+import {Scene,Vector3} from './vendor/three.module.min.js';
+import {groundGuide} from './ground-guide.js';
 import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
-import {cameraFollow,cameraZoom,clearSlope} from './follow-camera.js';
 import {surface} from './travel.js';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
@@ -32,6 +35,38 @@ test('自动地面虚线目标不因靠近其他树或镜头转向跳动',()=>{
   assert.deepEqual([s.target.x,s.target.y],[x,y]);
   step(.05,{look:Math.PI});
   assert.equal(s.target.x,x);
+});
+
+test('首趟交货即收起虚线，切换工具铺目标、坐缆车和紧急回家都不恢复',()=>{
+  const {state:s,step,canWalk}=createSim(layout);
+  const scene=new Scene(),draw=groundGuide(scene,layout,canWalk,()=>0,{matches:false});
+  const visible=state=>{
+    draw(state,.05);
+    return scene.getObjectByName('GroundGuide').visible;
+  };
+  step(.05);
+  assert.ok(visible(s));
+  Object.assign(s,layout.nodes.T,{carrying:{kind:'maple',basePrice:36}});
+  step(.05);
+  assert.equal(s.tradeAction,'交货');
+  step(.05,{trade:true});
+  step(.05);
+  assert.equal(s.trips,1);
+  assert.ok(!s.tutorial&&!s.hasRiddenLift);
+  assert.ok(s.target.scissors&&!visible(s));
+  assert.match(s.hint,/去工具铺/);
+  assert.doesNotMatch(s.hint,/虚线/);
+  Object.assign(s,layout.nodes.O);
+  step(.05,{trade:true});
+  assert.ok(s.rideHome&&!visible(s));
+  for(let i=0;i<100;i++)step(.1);
+  assert.ok(!s.rideHome&&s.target);
+  assert.ok(!visible(s));
+  for(const touch of [false,true])assert.equal(objective(s,touch),undefined);
+  step(.05,{reset:true});
+  assert.ok(s.target&&!visible(s));
+  const next=createSim(layout);
+  assert.ok(visible(next.step(.05)));
 });
 
 test('普通和重玩入口每局都可从镜前开始教学，跳过只影响当前局',()=>{
@@ -109,7 +144,7 @@ test('还没出门就倒地也会结束教学，复活后保留按键操作',()=
   const {state:s,caught,step}=createSim(layout);
   assert.ok(objective(s,false));
   caught(s.bears[0]);
-  for(let i=0;i<20;i++)step(.1);
+  for(let i=0;i<34;i++)step(.1);
   assert.equal(s.hp,100);
   assert.equal(s.defeat,null);
   for(let i=0;i<21;i++)step(.1,{forward:1});
@@ -137,6 +172,69 @@ test('第一人称按 1、上板、碰树、跳跃、下板后仍保留视角和
   step(.05,{board:true});
   assert.ok(!s.skating&&!s.thirdPerson);
   assert.ok(Math.abs(s.skateboard.x-39)<1.5);
+});
+
+test('倒地时从正面跟到上方，原脸和叉眼都在画面中，联机等候时让出救援视角',()=>{
+  for(const aspect of [16/9,.46]){
+    for(const yaw of [0,1.17,-2.4]){
+      const c=Math.cos(yaw),v=Math.sin(yaw);
+      const s={x:96,y:64,yaw,viewYaw:-1.86,defeat:{elapsed:0,multiplayer:false}};
+      const p=new Vector3(),aim=new Vector3(),face=new Vector3();
+      for(const [elapsed,back,height] of [[.20,.21,1.37],[.36,.76,1.18],[.52,1.34,.59],[.86,1.39,.55],[1.1,1.39,.55]]){
+        s.defeat.elapsed=elapsed;
+        fallCamera(s,p,aim,aspect,0,0,false);
+        face.set(-back*c,height,-back*v);
+        const view=aim.clone().sub(p),toFace=face.clone().sub(p);
+        assert.ok(view.angleTo(toFace)<.2,'面部保持在镜头中央');
+        assert.ok(p.y>height&&p.x*c+p.z*v>-back,'始终从上方朝向正脸');
+      }
+      const wide=p.set(3,2,1).clone();
+      Object.assign(s.defeat,{multiplayer:true,elapsed:2});
+      fallCamera(s,p,aim,aspect,0,0,false);
+      assert.deepEqual(p,wide);
+    }
+  }
+});
+
+test('下床镜头先看清正脸，沿床沿绕到背后，恢复走动时不跳帧、不穿过身体',()=>{
+  for(const [fps,aspect,zoom,forward,reduced] of [[60,16/9,1,1,false],[30,.46,1.85,0,false],[60,1,.52,1,true]]){
+    const {state:s,caught,step}=createSim(layout);
+    const frame=wakeCamera(),p=new Vector3(),aim=new Vector3(),previous=new Vector3();
+    const dt=1/fps;
+    let lastAngle,closeUp=false,front=false,side=false,free=false;
+    caught(s.bears[0]);
+    for(let i=0;i<4*fps;i++){
+      step(dt,{forward});
+      if(!s.hp)continue;
+      const x=s.x-96,z=s.y-64,heading=s.yaw+s.viewYaw,c=Math.cos(heading),v=Math.sin(heading);
+      p.set(x-3.35*c*zoom,1+s.air+2*zoom,z-3.35*v*zoom);
+      aim.set(x+1.6*c*zoom,1+s.air+.21*zoom,z+1.6*v*zoom);
+      const awake=s.defeat?.wake;
+      frame(s,dt,p,aim,aspect,0,reduced);
+      const angle=Math.atan2(p.z-aim.z,p.x-aim.x);
+      if(lastAngle!=null){
+        const turn=Math.atan2(Math.sin(angle-lastAngle),Math.cos(angle-lastAngle));
+        assert.ok(turn>=-1e-6&&turn<3.4*dt,'绕行中方向连续');
+        assert.ok(p.distanceTo(previous)<18*dt,'接管镜头时不瞬移');
+      }
+      if(awake<wakeTiming.push+.02&&awake!=null&&!reduced){
+        // The lens is initially above the pillow, almost over the feet.
+        const distance=p.distanceTo(aim);
+        assert.ok(distance>1,'特写镜头与面部保持距离');
+        if(awake>.3&&awake<.75&&distance<1.7)closeUp=true;
+      }else assert.ok(Math.hypot(p.x-x,p.z-z)>1.5,'下床时镜头保持在角色身外');
+      if(Math.abs(awake-wakeTiming.seated)<.06&&Math.cos(angle-heading)>.7)front=true;
+      if(awake>wakeTiming.push&&Math.abs(Math.cos(angle-heading))<.2)side=true;
+      if(!s.defeat&&!free){
+        assert.ok(Math.cos(angle-heading)<-.55,'恢复操作时已绕过侧面');
+        free=true;
+      }
+      previous.copy(p);lastAngle=angle;
+    }
+    assert.ok((reduced||closeUp)&&front&&side&&free);
+    assert.ok(Math.abs(Math.cos(lastAngle-s.yaw-s.viewYaw)+1)<1e-8);
+    assert.ok(Math.abs(Math.hypot(p.x-s.x+96,p.z-s.y+64)-3.35*zoom)<1e-8);
+  }
 });
 
 test('正后方居中跟随，转身、横移、上下板和追逐时始终对齐角色中线',()=>{
@@ -237,4 +335,22 @@ test('工具铺前从坡顶到谷底，近景和远景都能越过坡面看到�
       }
     }
   }
+});
+
+test('从高处滑板起跳到落地前保持跟随视角，翻板缓冲只取跳高，不计屋顶高度',()=>{
+  const {state:s,step}=createSim(layout);
+  Object.assign(s,{x:39,y:84,air:6.685,onRock:true,skating:true,skateYaw:Math.PI/2,
+    yaw:Math.PI/2,skateSpeed:9,pitch:.23,truck:{x:39,y:84,ride:5,yaw:0,speed:0,tailgate:0}});
+  assert.ok(jumpView(s));
+  let peak=0;
+  for(let i=0;i<120;i++){
+    step(1/60,{jump:i===0,forward:1,run:true});
+    if(!s.air)break;
+    assert.ok(jumpView(s));
+    assert.equal(s.pitch,.23);
+    peak=Math.max(peak,trickLift(s));
+    if(s.vertical< -10)assert.equal(trickLift(s),0);
+  }
+  assert.ok(peak>.65&&peak<.72);
+  assert.ok(s.y>90&&!s.air&&!jumpView(s));
 });

@@ -26,6 +26,54 @@ async function backend(page,renderer,physics){
   assert.deepEqual(actual,[renderer,physics]);
 }
 
+async function checkSettings(page,inGame){
+  const dialog=page.locator('.rg-manual[open]');
+  await dialog.getByRole('heading',{name:inGame?'游戏菜单':'游戏设置',exact:true}).waitFor();
+  const tabs=['tab-general','tab-display','tab-advanced'];
+  if(inGame)tabs.push('tab-help');
+  assert.deepEqual(await dialog.getByRole('tab').evaluateAll(nodes=>nodes.map(node=>node.id)),tabs);
+  assert.equal(await dialog.locator('#tab-general').getAttribute('aria-selected'),'true');
+  for(const control of ['.rg-menu-sound','.rg-menu-camera','input[type=range]','.rg-resume']){
+    assert.ok(await dialog.locator(control).isVisible(),control);
+  }
+  for(const action of ['.rg-home','.rg-photo','.rg-return-title'])assert.equal(await dialog.locator(action).isVisible(),inGame);
+  if(inGame){
+    assert.equal((await dialog.locator('.rg-return-title').innerText()).trim(),'返回主界面');
+    assert.ok(await dialog.evaluate(el=>{
+      const style=getComputedStyle(el);
+      return style.backgroundImage==='none'&&style.backgroundColor==='rgba(0, 0, 0, 0)';
+    }),'Expected a transparent game menu');
+    // Layout offsets exclude the dialog's opening animation.
+    const layout=()=>dialog.evaluate(root=>[
+      root,...root.querySelectorAll('header,.rg-categories,.rg-settings>section:not([hidden]),footer')
+    ].map(el=>[el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight]));
+    const initial=await layout();
+    for(const name of ['display','advanced','help','logging','bears','moves','town','basics','general']){
+      await dialog.locator('#tab-'+name).click();
+      assert.ok(await dialog.locator('#guide-'+name).isVisible(),name);
+      if(name==='basics')assert.ok(await dialog.locator('#guide-basics').evaluate(el=>{
+        el.scrollTop=el.scrollHeight;
+        return el.scrollTop>0&&['auto','scroll'].includes(getComputedStyle(el).overflowY);
+      }),'Long help should scroll inside its panel');
+      assert.deepEqual(await layout(),initial,'Game menu shifted on '+name);
+    }
+  }
+}
+
+async function returnToTitle(page){
+  await page.keyboard.press('Escape');
+  await page.locator('.rg-manual[open] .rg-return-title').click();
+  await checkMenu(page);
+}
+
+async function mapBadge(page,open){
+  return page.locator('.rg-map-toggle[aria-pressed="'+open+'"]').evaluate((button,open)=>{
+    const {content,width,height,top,right}=getComputedStyle(button,'::after');
+    if(content!==JSON.stringify(open?'×':'M'))throw Error('Unexpected map badge '+content);
+    return {width,height,top,right};
+  },open);
+}
+
 async function checkDisplay(page){
   const panel=page.locator('#guide-display');
   await panel.waitFor();
@@ -35,13 +83,297 @@ async function checkDisplay(page){
     'Display preferences overflow at '+JSON.stringify(page.viewportSize()));
 }
 
+const signLabels={solo:'孤腚伐木',party:'群腚伐木',continue:'继续伐木',new:'新的存档',create:'新建房间',join:'加入房间'};
+async function checkRoomHeading(dialog,action){
+  const title=dialog.getByRole('heading',{name:signLabels[action]}).locator('canvas');
+  assert.ok(await title.isVisible());
+  assert.ok(await title.evaluate(canvas=>{
+    const {width,height}=canvas;
+    const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data;
+    let ink=0;
+    for(let i=3;i<pixels.length;i+=4)if(pixels[i]>128)ink++;
+    return pixels[3]===0&&ink>width*height*.05;
+  }),'Expected handwriting on a transparent background');
+}
+async function checkMenu(page,expected=['solo','party']){
+  const cover=page.locator('.rg-load.ready');
+  await cover.locator('.rg-sign button[data-action="'+expected[0]+'"]:enabled').waitFor();
+  const closer=expected[0]!=='solo';
+  assert.equal(await cover.evaluate(el=>el.classList.contains('is-closer')),closer);
+  await page.waitForFunction(value=>Number(getComputedStyle(document.querySelector('.rg-title')).opacity)===value,closer?0:1);
+  assert.equal(await cover.locator('.rg-loader').isVisible(),false);
+  assert.equal(await cover.locator('.rg-sign img:visible').count(),0);
+  if(closer){
+    assert.equal(await cover.locator('.rg-sign button canvas.rg-line:visible').count(),expected.length);
+    assert.equal(await cover.locator('.rg-sign button span.rg-bean-hit:visible').count(),expected.length);
+    const planks=cover.locator('.rg-plank:visible');
+    assert.equal(await planks.count(),2);
+    assert.ok(await planks.evaluateAll(els=>els.every(el=>{
+      const {x,y,width,height}=el.getBoundingClientRect();
+      return x>0&&y>0&&x+width<innerWidth&&y+height<innerHeight&&
+        document.elementFromPoint(x+width/2,y+height/2)===el;
+    })),'Both primary planks must stay in frame and clickable');
+    assert.equal(await cover.locator('.rg-plank[aria-pressed=true]').getAttribute('aria-label'),
+      signLabels[expected[0]==='create'?'party':'solo']);
+  }
+  const {width,height}=page.viewportSize();
+  const rows=await cover.locator('.rg-sign button:visible').evaluateAll(buttons=>buttons.map(button=>{
+    const {x,y,width,height}=button.getBoundingClientRect();
+    const hit=document.elementFromPoint(x+width/2,y+height/2);
+    return {action:button.dataset.action,name:button.getAttribute('aria-label'),x,y,width,height,
+      clickable:!button.disabled&&button.contains(hit)};
+  }));
+  assert.deepEqual(rows.map(row=>row.action),expected);
+  assert.deepEqual(rows.map(row=>row.name),expected.map(action=>signLabels[action]));
+  let bottom=0;
+  for(const row of rows){
+    const label=row.name+' at '+width+'×'+height;
+    assert.ok(row.clickable,'Blocked menu button '+label);
+    assert.ok(row.width>=44&&row.height>=24,'Undersized menu button '+label);
+    assert.ok(row.x>=0&&row.x+row.width<=width&&row.y+row.height<=height,'Clipped menu button '+label);
+    assert.ok(row.y>=bottom-.5,'Overlapping menu buttons '+label);
+    bottom=row.y+row.height;
+  }
+}
+
+// Read the current projected position rather than waiting for a swinging
+// character to stop moving. Neither character should steal the other's click.
+async function pressBean(page,action,mobile){
+  const spot=page.locator('.rg-sign button[data-action="'+action+'"]:enabled .rg-bean-hit');
+  const {x,y,hit}=await spot.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    return {x,y,hit:el.contains(document.elementFromPoint(x,y))};
+  });
+  assert.ok(hit,'Blocked bean for '+action);
+  if(mobile)await page.touchscreen.tap(x,y);
+  else await page.mouse.click(x,y);
+}
+
+async function fullscreen(browser,base){
+  for(const denied of [false,true]){
+    const game=await openGame(browser,base+'/?test&renderer=webgl',{
+      mobile:true,init:denied?()=>{
+        Element.prototype.requestFullscreen=()=>Promise.reject(new TypeError('denied'));
+      }:undefined
+    });
+    const {page}=game;
+    const enter=page.locator('.rg-fullscreen');
+    await enter.tap();
+    if(denied){
+      const guide=page.locator('.rg-rotate[open]');
+      await guide.getByText('未能进入全屏').waitFor();
+      await guide.getByRole('button').tap();
+      await guide.waitFor({state:'hidden'});
+    }else{
+      await page.waitForFunction(()=>document.fullscreenElement===document.documentElement);
+      await enter.waitFor({state:'hidden'});
+      await page.evaluate(()=>document.exitFullscreen());
+      await enter.waitFor();
+    }
+    await checkMenu(page);
+    await game.clean();
+    await page.close();
+  }
+  console.log('PASS landscape fullscreen, exit and denied request');
+}
+
+async function menu(browser,base){
+  // One continuous trip, already moving before the game bundle runs.
+  const loading=await browser.newPage({javaScriptEnabled:false});
+  await loading.goto(base);
+  const scene=loading.locator('.rg-loader');
+  assert.equal(await scene.count(),1);
+  for(const part of ['bean','saw','log','stall','coin']){
+    assert.equal(await scene.locator('.ld-'+part).count(),1,'Expected one '+part);
+  }
+  // Layer order keeps the far shoulder behind the bean throughout the trip.
+  assert.deepEqual(await scene.locator('.ld-bean > :is(.ld-far,.ld-body,.ld-hand)')
+    .evaluateAll(parts=>parts.map(part=>part.getAttribute('class'))),['ld-far','ld-body','ld-hand']);
+  assert.ok(await scene.evaluate(root=>{
+    const shapes='path,rect,circle,ellipse,polygon,polyline,line,use';
+    const figures=document.getElementById('paper-bean').ownerSVGElement;
+    return [root,figures].every(root=>Array.from(root.querySelectorAll(shapes))
+      .every(shape=>getComputedStyle(shape).stroke==='none'));
+  }),'Loader art should use solid silhouettes');
+  assert.ok(await scene.evaluate(root=>{
+    const periods=selector=>root.querySelector(selector).getAnimations({subtree:true})
+      .map(animation=>animation.effect.getTiming().duration);
+    const coin=periods('.ld-coin');
+    return periods('.ld-log').some(ms=>ms>0&&coin.includes(ms));
+  }),'The falling log and payment should share one animation cycle');
+  assert.ok(await scene.evaluate(root=>{
+    const point=(part,x=0,y=0)=>new DOMPoint(x,y).matrixTransform(root.querySelector('.ld-'+part+' > svg').getScreenCTM());
+    const animations=root.getAnimations({subtree:true});
+    // Animating SVG descendants stalls in WebKit during scene construction.
+    if(!animations.every(({effect})=>effect.target instanceof HTMLElement))return false;
+    const duration=root.querySelector('.ld-log').getAnimations()[0].effect.getTiming().duration;
+    for(const animation of animations)animation.pause();
+    return [.48,.55,.62,.66].every(beat=>{
+      for(const animation of animations)animation.currentTime=duration*beat;
+      const hip=root.querySelector('.ld-bean').getBoundingClientRect(),eyes=point('eyes',7,-61),back=point('log'),end=point('log',0,-90);
+      const near=point('hand',46),far=point('far',46);
+      return back.x<hip.x&&back.y<end.y&&eyes.y<end.y&&end.y<hip.y&&
+        eyes.x<far.x&&far.x<near.x&&far.y<end.y&&end.y<near.y;
+    });
+  }),'The far hand should reach forward less than the near hand during the shoulder carry');
+  for(const [width,height] of [[1280,720],[844,390],[932,430]]){
+    await loading.setViewportSize({width,height});
+    assert.equal(await loading.locator('.rg-title').isVisible(),false);
+    assert.ok(await scene.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.width>0&&r.height>0&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&
+        el.getAnimations({subtree:true}).length>0;
+    }),'Loading scene clipped or static at '+width+'×'+height);
+  }
+  await loading.emulateMedia({reducedMotion:'reduce'});
+  await loading.waitForFunction(()=>!document.querySelector('.rg-loader').getAnimations({subtree:true}).length);
+  assert.ok(await scene.evaluate(root=>{
+    const bounds=name=>{
+      const layer=root.querySelector('.ld-'+name);
+      return (name==='left'||name==='right'?layer.querySelector('.ld-knee use'):layer.querySelector('use,path')).getBoundingClientRect();
+    };
+    const bean=bounds('body'),saw=root.querySelector('.ld-saw path:nth-child(3)').getBoundingClientRect(),trunk=bounds('log');
+    const legs=(bounds('left').bottom-bean.bottom)/bean.height;
+    return legs>.52&&legs<.61&&Math.abs(bounds('left').bottom-bounds('right').bottom)<1&&
+      saw.left>bean.right&&saw.right>trunk.left&&saw.right<trunk.right&&
+      bounds('stall').width===0&&bounds('coin').width===0;
+  }),'Reduced motion should preserve the bean sawing into the trunk');
+  await loading.close();
+  for(const mobile of [false,true]){
+    const game=await openGame(browser,base+'/?test&renderer=webgl',{mobile});
+    const {page}=game;
+    const press=selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
+    const choose=(action,bean)=>bean?pressBean(page,action,mobile):press('.rg-sign button[data-action="'+action+'"]:enabled');
+    assert.equal(await page.locator('.rg-fullscreen').isVisible(),mobile);
+    const editorButton=await page.locator('.rg-map-editor').boundingBox();
+    assert.ok(editorButton&&editorButton.x<50&&editorButton.y>page.viewportSize().height*.75);
+    if(mobile)assert.ok(editorButton.x+editorButton.width<(await page.locator('.rg-fullscreen').boundingBox()).x);
+    await shot(game,mobile?'menu-touch':'menu');
+    await checkMenu(page);
+    if(mobile){
+      await page.setViewportSize({width:640,height:360});
+      await frames(page);
+      await checkMenu(page);
+    }
+    await press('.rg-enter');
+    await checkMenu(page,['new']);
+    assert.equal(await page.locator('.rg-sign .rg-enter').getAttribute('aria-description'),'红豆豆');
+    assert.equal(await page.locator('.rg-sign .rg-multi').isEnabled(),false);
+    await press('.rg-plank[aria-pressed=false]');
+    await checkMenu(page,['create','join']);
+    await press('.rg-plank[aria-pressed=false]');
+    await checkMenu(page,['new']);
+    await press('.rg-back');
+    await checkMenu(page);
+    await press('.rg-multi');
+    await checkMenu(page,['create','join']);
+    for(const bean of [false,true])for(const action of ['create','join']){
+      await choose(action,bean);
+      const lobby=page.locator('.rg-lan[open]');
+      await lobby.waitFor();
+      assert.equal(await lobby.getAttribute('data-mode'),action);
+      await checkRoomHeading(lobby,action);
+      assert.equal(await lobby.locator('[data-mode]').count(),0);
+      assert.equal(await lobby.locator('.rg-lan-room').isVisible(),action==='create');
+      assert.equal(await lobby.locator('.rg-lan-rooms').isVisible(),action==='join');
+      assert.equal(await page.locator('.rg-opening[open]').count(),0);
+      await page.keyboard.press('Escape');
+      await lobby.waitFor({state:'detached'});
+      await checkMenu(page,['create','join']);
+    }
+    await page.keyboard.press('Escape');
+    await checkMenu(page);
+    await press('.rg-options');
+    await checkSettings(page,false);
+    const sound=page.locator('.rg-menu-sound');
+    const before=await sound.getAttribute('aria-pressed');
+    await press('.rg-menu-sound');
+    assert.equal(await sound.getAttribute('aria-pressed'),String(before!=='true'));
+    if(mobile)await press('#tab-display');
+    else await page.locator('#tab-general').press('ArrowRight');
+    await checkDisplay(page);
+    await press('#tab-advanced');
+    assert.ok(await page.locator('#guide-advanced #show-performance').isVisible());
+    assert.ok(await page.locator('#tab-help').isHidden());
+    await press('.rg-resume');
+    await page.locator('.rg-manual[open]').waitFor({state:'detached'});
+    await checkMenu(page);
+    await game.clean();
+    await page.close();
+  }
+  console.log('PASS desktop and touch menus, fresh slot, bean and label hits, distinct lobbies, settings and return');
+}
+
+async function opening(browser,base){
+  for(const quick of [false,true]){
+    const game=await openGame(browser,base+'/?test&renderer=webgl');
+    const {page}=game;
+    await page.emulateMedia({reducedMotion:quick?'reduce':'no-preference'});
+    await page.locator('.rg-enter').click();
+    await page.locator('.rg-sign [data-action=new]').click();
+    const dialog=page.locator('.rg-opening[open]');
+    await dialog.getByRole('button',{name:'长按跳过',exact:true}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('.rg-opening video')?.currentTime>0);
+    await page.keyboard.press('Space');
+    assert.ok(await dialog.isVisible()&&!await page.locator('.rg-opening.is-holding').count());
+    if(quick){
+      await page.keyboard.down('Enter');
+      await dialog.waitFor({state:'detached',timeout:5000});
+      await page.keyboard.up('Enter');
+    }else{
+      // Let the browser present the final title and fire a real ended event.
+      await dialog.locator('video').evaluate(video=>{video.currentTime=video.duration-1.5});
+      await page.locator('.rg-opening.is-title').waitFor();
+      await page.locator('.rg-opening .rg-wood-wipe').waitFor();
+      await page.locator('.face-studio .rg-wood-wipe').waitFor();
+    }
+    await page.locator('.face-studio[open]').waitFor();
+    await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
+    assert.equal(await page.locator('dialog[open]').count(),1);
+    await game.clean();
+    await page.close();
+  }
+  console.log('PASS opening title, wipe to face studio, keyboard hold and reduced motion');
+}
+
+async function continueSolo(browser,base){
+  const game=await openGame(browser,base+'/?test&renderer=webgl');
+  const {page}=game;
+  await enterGame(page);
+  await page.evaluate(()=>{testRun.state.coins=123});
+  await returnToTitle(page);
+  await page.locator('.rg-enter').click();
+  await checkMenu(page,['continue','new']);
+  await pressBean(page,'continue',false);
+  await skipOpening(page);
+  await page.locator('.rg-hud.is-live').waitFor();
+  assert.equal(await page.evaluate(()=>testRun.state.coins),123);
+  assert.equal(await page.locator('.rg-opening[open],.face-studio[open],.rg-welcome[open]').count(),0);
+  await page.reload();
+  await page.locator('.rg-enter:enabled').click();
+  await checkMenu(page,['continue','new']);
+  await pressBean(page,'new',false);
+  await page.waitForFunction(()=>document.querySelector('.rg-opening video')?.currentTime>0);
+  assert.equal(await page.locator('.rg-hud.is-live').count(),0);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('timber-valley.solo.v1')).coins),123);
+  await page.locator('.rg-opening video').evaluate(video=>{video.currentTime=video.duration-.7});
+  await page.locator('.rg-hud.is-live').waitFor();
+  await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.equal(await page.evaluate(()=>testRun.state.coins),0);
+  await game.clean();
+  await page.close();
+  console.log('PASS opening on resume and fresh start, old slot preserved until handoff');
+}
+
 async function lifecycle(browser,base,mode){
   const {page,clean}=await openGame(browser,base+'/?test&renderer='+mode+'&physics=rapier',
     {viewport:{width:800,height:450}});
   await backend(page,mode==='webgpu'?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2','Rapier');
   const result=await page.evaluate(()=>{
     const {draw,renderer}=testRender,s=testRun.state;
-    const render=()=>draw(1/60,{reset:true},.25,'game',1);
+    const render=()=>draw(1/60,{reset:true},.25,1);
     // Only this diagnostic knows about the internal Three r187 render set.
     const records=renderer.isWebGPURenderer?renderer._objects._renderObjects:null;
     const memory=()=>[records?.size,renderer.info.memory.geometries,renderer.info.memory.textures];
@@ -118,26 +450,32 @@ async function desktop(browser,base,mode){
   await page.keyboard.press('e');
   await page.locator('.rg-toast.show').waitFor();
   await shot(game,mode+'-guide');
+  const badge=await mapBadge(page,false);
   const guide=await page.locator('.rg-guide').boundingBox();
   const toast=await page.locator('.rg-toast').boundingBox();
   assert.match(await page.locator('.rg-toast').textContent(),/在收木场圆台交货/);
   assert.ok(toast.y>=guide.y+guide.height&&toast.y+toast.height<page.viewportSize().height/2);
   await page.keyboard.press('m');
   await page.waitForFunction(()=>testRun.state.mapOpen);
+  assert.deepEqual(await mapBadge(page,true),badge);
   await frames(page,64);
   await shot(game,mode+'-map');
   await page.keyboard.press('m');
   await page.waitForFunction(()=>!testRun.state.mapOpen);
+  assert.deepEqual(await mapBadge(page,false),badge);
   await page.keyboard.press('h');
+  await checkSettings(page,true);
   await page.locator('#tab-display').click();
   const pausedAt=await page.evaluate(()=>testRun.state.dayTime);
   await shot(game,mode+'-display');
   await checkDisplay(page);
   assert.equal(await page.evaluate(()=>testRun.state.dayTime),pausedAt);
   await page.locator('[name=quality][value=low]').check();
-  await page.keyboard.press('h');
+  await page.keyboard.press('Escape');
+  await page.locator('.rg-manual[open]').waitFor({state:'detached'});
   await frames(page);
   await page.keyboard.press('h');
+  assert.equal(await page.locator('#tab-display').getAttribute('aria-selected'),'true');
   await page.locator('[name=quality][value=high]').check();
   await page.keyboard.press('h');
   await page.evaluate(()=>Object.assign(testRun.state,{x:22,y:91.5,pitch:0,yaw:-Math.PI/2,viewYaw:0}));
@@ -168,8 +506,22 @@ async function desktop(browser,base,mode){
     testRun.applyRemoteTreeHit(tree.index,1,{x:0,y:1,z:.25},s);
   });
   await shot(game,mode+'-notch');
+  const inks=new Set(),fills=new Set();
+  for(const noise of [.60,.92,.59]){
+    await page.evaluate(noise=>{Object.assign(testRun.state,{noise,quiet:0,chopNoiseActive:true})},noise);
+    await frames(page,2);
+    const [ink,fill]=await page.locator('.rg-noise.is-visible').evaluate(gauge=>[
+      getComputedStyle(gauge.querySelector('.rg-noise-amount')).stroke,
+      getComputedStyle(gauge.querySelector('.rg-noise-empty path')).fill
+    ]);
+    inks.add(ink);
+    fills.add(fill);
+  }
+  assert.equal(inks.size,3,'噪声读数应区分黄区、红区和降噪后的普通状态');
+  assert.equal(fills.size,3,'噪声条应随读数变色');
   await page.evaluate(()=>{
     const s=testRun.state,tree=s.trees.find(t=>t.x===40.77&&t.kind==='birch');
+    s.noise=0;
     testRun.physics.fell(tree);
   });
   await page.waitForFunction(()=>testRun.state.drops.some(l=>!l.falling));
@@ -191,6 +543,8 @@ async function desktop(browser,base,mode){
   const cycle=dayPhases.length*phaseSeconds;
   await page.evaluate(time=>{testRun.state.dayTime=time},cycle-.1);
   await page.waitForFunction(end=>testRun.state.dayTime>=end,cycle);
+  await page.keyboard.press('c');
+  assert.equal(await page.locator('.rg-hud.is-photo').count(),0,'C 键不应打开拍照');
   await page.keyboard.press('h');
   await page.locator('.rg-photo').click();
   await page.locator('.rg-hud.is-photo').waitFor();
@@ -211,16 +565,53 @@ async function desktop(browser,base,mode){
 async function editor(browser,base,gpu){
   const game=await openGame(browser,base+'/?test&renderer='+(gpu?'webgpu':'webgl'));
   const {page}=game;
-  await page.locator('.rg-editor').click();
+  await page.locator('.rg-map-editor').click();
   await page.locator('#play-scene').waitFor();
   await page.locator('#loading').waitFor({state:'hidden'});
   await shot(game,'scene-editor');
+  const published=await import('../design/default-scene.json',{with:{type:'json'}});
+  const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('doudou-valley-editor:1:/')));
+  assert.equal(draft.copies.length,published.default.copies.length);
+  // A disposable profile must never rotate the developer's real backup files.
+  const files=[];
+  await page.route('**/api/scene-backup',route=>{
+    files.push(route.request().postDataJSON());
+    return route.fulfill({status:204});
+  });
+  const waitLamps=n=>page.waitForFunction(n=>
+    JSON.parse(localStorage.getItem('doudou-valley-editor:1:/')).lamps.length===n,n);
+  await page.locator('#newlight').click();
+  await page.locator('[data-cmd="add:point"]').click();
+  await waitLamps(1);
+  const resetSaved=page.waitForRequest(req=>req.url().endsWith('/api/scene-backup')&&req.postDataJSON().lamps.length===0);
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=reset]').click();
+  await page.locator('#modal .primary').click();
+  await waitLamps(0);
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=backups]').click();
+  await page.locator('#backup-list').waitFor();
+  await resetSaved;
+  assert.deepEqual(files.map(f=>f.lamps.length),[1,0]);
+  await page.reload();
+  await page.locator('#play-scene').waitFor();
+  await page.locator('#loading').waitFor({state:'hidden'});
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=backups]').click();
+  await page.locator('#backup-list').waitFor();
+  assert.equal(await page.locator('#backup-list').evaluate(select=>select.selectedIndex),1);
+  assert.match(await page.locator('#backup-info').textContent(),/灯光 1/);
+  await page.locator('#modal .primary').click();
+  await waitLamps(1);
+  await page.keyboard.press('Control+z');
+  await waitLamps(0);
   await page.locator('#play-scene').click();
   await page.locator('.rg-hud.is-live').waitFor();
   await backend(page,gpu?'WebGPU':'WebGL 2','Rapier');
   assert.equal(await page.locator('.rg-lan').count(),0);
   await shot(game,'scene-play');
   await page.keyboard.press('h');
+  assert.ok(await page.locator('.rg-return-title').isHidden());
   await page.locator('.rg-back-edit').click();
   await page.locator('#play-scene').waitFor();
   await page.locator('#loading').waitFor({state:'hidden'});
@@ -294,13 +685,21 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await handleWood();
   await b.waitForFunction(()=>!!testRun.state.carrying);
   await a.waitForFunction(()=>!!testRun.state.drops[0]?.carrierId);
-  await frames(b,26);
+  await b.keyboard.press('1');
+  await a.waitForFunction(()=>{
+    const peer=[...testRun.state.remotePeers.values()][0]?.target;
+    return peer?.carryingKind&&peer.repelSkill===1&&peer.repelTime>0;
+  });
+  await b.waitForFunction(()=>!testRun.state.repelTime);
+  assert.equal(await b.evaluate(()=>testRun.state.carrying?.netId),id);
   await handleWood();
   await a.waitForFunction(()=>testRun.state.drops[0]?.height>0&&!testRun.state.drops[0].carrierId);
   await shot(guest,'lan-'+hostPhysics);
+  await returnToTitle(a);
+  assert.equal(await a.evaluate(()=>localStorage.getItem('timber-valley.solo.v1')),null);
+  await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-badge .rg-lan-star:not([hidden])'));
   await host.clean();
   await a.close();
-  await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-badge .rg-lan-star:not([hidden])'));
   assert.ok(await readTime(b)>guestTime);
   await frames(b,60);
   // The server still simulates loose logs,
@@ -331,6 +730,13 @@ async function offline(browser,gpu){
   await backend(page,gpu?'WebGPU':'WebGL 2',gpu?'Rapier':'Cannon');
   assert.equal(await page.locator('.rg-lan').count(),0);
   assert.match(await page.title(),gpu?/100%/:/重新玩/);
+  await page.locator('.rg-multi').click();
+  await page.locator('.rg-sign [data-action=join]').click();
+  await page.locator('.rg-offline[open][data-mode=join]').waitFor();
+  await checkRoomHeading(page.locator('.rg-offline'),'join');
+  assert.match(await page.locator('.rg-offline p').textContent(),/离线/);
+  await page.keyboard.press('Escape');
+  await page.locator('.rg-back').click();
   await enterGame(page);
   await page.waitForSelector('.rg-performance:visible');
   assert.equal(await page.locator('.rg-guide').isVisible(),!gpu);
@@ -345,15 +751,23 @@ async function offline(browser,gpu){
 
 async function fallback(browser,base){
   const game=await openGame(browser,base+'/?test&renderer=webgpu&physics=rapier',{init:()=>{
+    // A saved preference from the ordinary server must not disable the dev HUD.
+    localStorage.setItem('tv_display_v1',JSON.stringify({mode:'high',monitor:false}));
     Object.defineProperty(navigator,'gpu',{value:undefined});
     Object.defineProperty(window,'WebAssembly',{value:undefined});
   }});
   const {page,clean}=game;
   await backend(page,'WebGL 2','Cannon');
   await enterGame(page);
+  const meter=page.locator('.rg-performance');
+  await meter.waitFor();
+  assert.match(await meter.innerText(),/API WebGL 2 · Three\.js r\d+\n物理 Cannon · \d+×\d+/);
   await page.keyboard.press('h');
-  await page.locator('#tab-display').click();
+  await page.locator('#tab-advanced').click();
+  assert.ok(await page.locator('.rg-editor').isHidden());
   assert.match(await page.locator('#engine-status').innerText(),/回退。浏览器未提供 WebGPU 接口。Rapier WASM 不可用/);
+  await page.locator('#show-performance').uncheck();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv_display_v1')).devMonitor),false);
   await page.locator('#use-rapier').uncheck();
   await page.locator('#use-webgpu').uncheck();
   assert.equal(new URL(page.url()).search,'?test=');
@@ -368,9 +782,10 @@ async function fallback(browser,base){
     Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Blocked','SecurityError')}});
   }});
   await backend(unsupported.page,'WebGL 2','Rapier');
+  assert.ok(await unsupported.page.locator('#show-performance').isChecked());
   await enterGame(unsupported.page,{name:'游客',create:'NOSTORAGE'});
   await unsupported.page.keyboard.press('h');
-  await unsupported.page.locator('#tab-display').click();
+  await unsupported.page.locator('#tab-advanced').click();
   assert.match(await unsupported.page.locator('#engine-status').innerText(),/未获得可用的 WebGPU 设备/);
   await unsupported.page.locator('#use-webgpu').uncheck();
   assert.match(await unsupported.page.locator('#engine-status').innerText(),/阻止/);
@@ -385,7 +800,7 @@ async function defaults(browser,base){
   await backend(page,'WebGPU','Rapier');
   await enterGame(page);
   await page.keyboard.press('h');
-  await page.locator('#tab-display').click();
+  await page.locator('#tab-advanced').click();
   const before=await page.evaluate(()=>[testRun.state.x,testRun.state.y]);
   await page.keyboard.down('w');
   await frames(page,15);
@@ -404,15 +819,122 @@ async function defaults(browser,base){
   console.log('PASS native defaults, pause, independent preferences and compatibility restart');
 }
 
+async function upgrades(browser,base,mobile){
+  const game=await openGame(browser,base+'/?test&renderer=webgl&physics=rapier',{mobile});
+  const {page}=game;
+  const tag=mobile?'touch':'keys';
+  const trade=()=>mobile?page.locator('[data-action=trade]').tap():page.keyboard.press('e');
+  const faceRack=async id=>{
+    await page.evaluate(id=>{
+      const s=testRun.state,item=s.offers.find(o=>o.key==='I'+id);
+      Object.assign(s,{x:item.x-2,y:item.y,yaw:0,viewYaw:0,pitch:0});
+    },id);
+    await page.waitForFunction(id=>testRun.state.offer?.key==='I'+id,id);
+  };
+  await enterGame(page);
+  await page.evaluate(()=>{testRun.state.coins=480});
+  await faceRack(4);
+  assert.equal(await page.locator('.rg-offer b').textContent(),'先买铁钳工装裤');
+  if(mobile)assert.ok(await page.locator('[data-action=trade]').isHidden());
+  await shot(game,tag+'-upgrade-locked');
+  for(const [id,coins] of [[2,390],[3,240],[4,0]]){
+    await faceRack(id);
+    assert.equal(await page.evaluate(()=>testRun.state.tradeAction),id===2?'购买':'升级');
+    await trade();
+    await page.waitForFunction(id=>testRun.state.jeans===id,id);
+    assert.equal(await page.evaluate(()=>testRun.state.coins),coins);
+    if(mobile)assert.equal(await page.locator('[data-action=attack]:visible').count(),id);
+  }
+  await shot(game,tag+'-upgrade-full');
+  await faceRack(2);
+  await trade();
+  await page.waitForFunction(()=>testRun.state.jeans===2);
+  await page.evaluate(()=>Object.assign(testRun.state,{x:35,y:87,viewYaw:0,yaw:0,pitch:0}));
+  await page.waitForFunction(()=>!testRun.state.shop);
+  await page.keyboard.press('h');
+  await page.locator('#tab-help').click();
+  for(const topic of ['basics','logging','bears','moves','town']){
+    assert.ok(await page.locator('#tab-'+topic).isVisible(),topic);
+  }
+  await page.locator('#tab-moves').click();
+  assert.equal(await page.locator('.rg-move-card.is-learned:visible').count(),4);
+  await shot(game,tag+'-upgrade-guide');
+  await page.keyboard.press('h');
+  await shot(game,tag+'-upgrade-swapped');
+  for(const id of [1,2,3,4]){
+    await page.waitForFunction(()=>!testRun.state.denimReady);
+    if(mobile)await page.locator('[data-action=attack][data-move="'+id+'"]').tap();
+    else await page.keyboard.press(String(id));
+    await page.waitForFunction(id=>testRun.state.repelSkill===id,id);
+    assert.equal(await page.evaluate(()=>testRun.state.jeans),2);
+    if(mobile)assert.equal(await page.locator('[data-action=attack]:enabled').count(),0);
+  }
+  await game.clean();
+  await page.close();
+  console.log('PASS',tag,'denim upgrades, free swap and all four move controls');
+}
+
+// Use the browser's real pointer capture, including touch cancellation and
+// the extra lostpointercapture after a finger leaves the scene.
+async function touchGestures(page){
+  const session=await page.context().newCDPSession(page);
+  const send=(type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const box=await page.locator('.rg-stick').boundingBox();
+  const stick={id:1,x:box.x+box.width/2,y:box.y+box.height/2};
+  const a={id:2,x:340,y:170},b={id:3,x:480,y:170};
+  await page.evaluate(()=>{
+    const step=testRun.step;
+    window.gesture={zoom:0,turn:0,strikes:0,restore:()=>testRun.step=step};
+    testRun.step=(dt,c)=>{
+      gesture.zoom+=c.zoom||0;
+      gesture.turn+=Math.abs(c.look||0);
+      if(c.strike)gesture.strikes++;
+      gesture.forward=c.forward;
+      return step(dt,c);
+    };
+  });
+  try{
+    await send('touchStart',stick);
+    await send('touchStart',stick,a,b);
+    await send('touchMove',stick,{...a,x:290},{...b,x:530});
+    await page.waitForFunction(()=>gesture.zoom<-.3);
+    assert.ok(await page.evaluate(()=>!gesture.turn&&!gesture.forward));
+    await send('touchEnd');
+    await frames(page,3);
+    assert.equal(await page.evaluate(()=>gesture.strikes),0);
+    await send('touchStart',stick,a);
+    await send('touchMove',{...stick,y:stick.y-35},{...a,x:375});
+    await page.waitForFunction(()=>gesture.forward>.9&&gesture.turn>.1);
+    await send('touchCancel');
+    await page.waitForFunction(()=>!gesture.forward);
+    assert.equal(await page.evaluate(()=>gesture.strikes),0);
+  }finally{
+    await session.detach();
+    await page.evaluate(()=>gesture.restore());
+  }
+}
+
 async function mobile(browser,base){
   const game=await openGame(browser,base+'/?test&physics=rapier',{mobile:true,quality:'auto',dpr:2});
   const {page}=game;
+  await page.locator('.rg-options').tap();
+  await page.locator('[name=perspective][value=first]').tap();
+  const sensitivity=page.locator('.rg-manual input[type=range]');
+  const initial=await sensitivity.inputValue();
+  await sensitivity.press('ArrowRight');
+  const adjusted=await sensitivity.inputValue();
+  assert.notEqual(adjusted,initial);
+  await page.locator('#tab-advanced').tap();
+  await page.keyboard.press('Escape');
   await page.locator('.rg-enter').tap();
+  await checkMenu(page,['new']);
+  await pressBean(page,'new',true);
   await skipOpening(page,true);
   await page.locator('.fs-confirm').tap();
   await page.locator('.rg-hud.is-live').waitFor();
   await page.locator('.rg-welcome-start').tap();
   await page.locator('.rg-hud.is-welcoming').waitFor({state:'detached'});
+  await page.waitForFunction(()=>!testRun.state.thirdPerson);
   await page.locator('[data-action=jump]').tap();
   await page.waitForFunction(()=>testRun.state.air>0);
   await page.locator('.rg-map-toggle').tap();
@@ -429,9 +951,35 @@ async function mobile(browser,base){
   const guide=await page.locator('.rg-guide:visible').boundingBox();
   assert.ok(coin.x+coin.width<guide.x,'Currency overlaps the first-trip guide');
   assert.equal(await page.locator('.rg-coin-count path').count(),6);
+  // iPhone landscape viewport sizes, with simulated cutouts and home bar.
+  const session=await page.context().newCDPSession(page);
+  for(const [width,height,side] of [[667,375,0],[812,375,44],[844,390,47],[852,393,59],[932,430,59]]){
+    const bottom=side?21:0;
+    await page.setViewportSize({width,height});
+    await session.send('Emulation.setSafeAreaInsetsOverride',{insets:{left:side,right:side,bottom,top:0}});
+    const bounds=selector=>page.locator(selector).boundingBox();
+    const [coin,guide,health,stick,hint,actions,map,gear]=await Promise.all([
+      '.rg-coin','.rg-guide','.rg-heart','.rg-stick','.rg-hint','.rg-actions','.rg-map-toggle','.rg-quick-toggle'
+    ].map(bounds));
+    assert.ok(coin.x+coin.width<guide.x&&guide.x+guide.width<health.x,'Guide overlaps stats at '+width);
+    assert.ok(hint.x>stick.x+stick.width&&hint.x+hint.width<actions.x,'Hint overlaps controls at '+width);
+    assert.ok(map.x>=side&&gear.x+gear.width<=width-side);
+    assert.ok(map.y+map.height<=height-bottom&&actions.y+actions.height<=height-bottom);
+    const row=await page.locator('.rg-actions :is([data-action=jump],[data-action=dodge],[data-action=strike])')
+      .evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+    assert.ok(row.every(r=>r.width>=44&&r.height>=44&&Math.abs(r.y-gear.y)<1),'Main actions moved at '+width);
+  }
+  await session.send('Emulation.setSafeAreaInsetsOverride',{insets:{}});
+  await session.detach();
   await page.evaluate(()=>testRun.state.coins=0);
   await page.setViewportSize(viewport);
+  await touchGestures(page);
   await page.locator('.rg-quick-toggle').tap();
+  await checkSettings(page,true);
+  assert.ok(await page.locator('[name=perspective][value=first]').isChecked());
+  await page.locator('[name=perspective][value=third]').tap();
+  assert.equal(await sensitivity.inputValue(),adjusted);
+  assert.equal(await page.locator('.rg-settings output').textContent(),adjusted+'%');
   await page.locator('#tab-display').tap();
   await shot(game,'touch-menu');
   await checkDisplay(page);
@@ -441,8 +989,28 @@ async function mobile(browser,base){
   }
   await page.locator('[name=quality][value=low]').check();
   await page.keyboard.press('h');
+  await page.waitForFunction(()=>testRun.state.thirdPerson);
   await frames(page,12);
   assert.ok(await page.evaluate(()=>{const v=document.querySelector('#view');return v.width*v.height<602000}));
+  await page.evaluate(()=>{
+    const {physics,state:s,ground}=testRun;
+    Object.assign(s,{x:35,y:96,jeans:4});
+    const log=physics.spawnRemoteLog({x:s.x,y:s.y,height:ground(s.x,s.y)+.25});
+    physics.pick(log);
+    physics.moveGrip();
+  });
+  const attack=page.locator('[data-action=attack][data-move="4"]');
+  await attack.waitFor();
+  assert.equal(await attack.textContent(),'熏跑');
+  assert.ok(await page.locator('[data-action=wood]').isVisible());
+  assert.ok(await page.locator('[data-action=strike]').isHidden());
+  await attack.tap();
+  await page.waitForFunction(()=>testRun.state.gasLeft>0);
+  assert.ok(await attack.isDisabled());
+  await page.waitForFunction(()=>!testRun.state.repelTime);
+  assert.ok(await page.evaluate(()=>testRun.state.carrying&&!testRun.state.drops.length));
+  await page.locator('[data-action=wood]').tap();
+  await page.waitForFunction(()=>!testRun.state.carrying&&testRun.state.drops.length===1);
   await game.clean();
   await page.close();
   console.log('PASS landscape touch input, map, menu, mobile quality');
@@ -450,6 +1018,10 @@ async function mobile(browser,base){
 
 await withGame(async (browser,base)=>{
   const gpu=process.env.SKIP_WEBGPU!=='1';
+  if(selected('menu'))await menu(browser,base);
+  if(selected('fullscreen'))await fullscreen(browser,base);
+  if(selected('opening'))await opening(browser,base);
+  if(selected('resume'))await continueSolo(browser,base);
   for(const mode of ['webgl','webgpu','webgl2'])if(selected(mode)&&(mode!=='webgpu'||gpu)){
     await desktop(browser,base,mode);
   }
@@ -461,6 +1033,7 @@ await withGame(async (browser,base)=>{
   }
   if(selected('fallback'))await fallback(browser,base);
   if(selected('touch'))await mobile(browser,base);
+  if(selected('upgrades'))for(const touch of [false,true])await upgrades(browser,base,touch);
   if(selected('editor'))await editor(browser,base,gpu);
   if(selected('lan')){
     await lan(browser,base,'rapier','cannon');

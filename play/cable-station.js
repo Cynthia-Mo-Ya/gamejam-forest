@@ -3,7 +3,7 @@ import {woodAtlas} from './carpentry.js';
 import {sheet} from './shop-surfaces.js';
 import {nameboard} from './landmark-sign.js';
 import {batchRigid} from './batch.js';
-import {stationPosts,terminal} from './cable-plan.js';
+import {stationPosts,terminal,valleyCanopy,stationRoof} from './cable-plan.js';
 
 const {PI,hypot,cos,sin}=Math;
 const wood=0xbb6a3a,oak=0xe5a25a,edge=0x7f4225,iron=0x263a39,steel=0x597374;
@@ -65,6 +65,9 @@ export function buildTerminal(parent,point,ground,mountain){
   root.position.set(point.x-96,h,point.y-64);
   parent.add(root);
   const {halfWidth:width,halfDepth:depth,postX,postZ,foot,ropeHeight,lane}=terminal;
+  const {span,eave,rise,depth:roofDepth,thickness}=mountain?
+    {span:6.64,eave:5.56,rise:2.78}:valleyCanopy;
+  const ridge=eave+rise;
   const atlas=typeof document==='undefined'?null:woodAtlas();
   const roof=red,seam=0xef6939;
   const cedar=mountain?0xa65535:0x906345;
@@ -130,9 +133,9 @@ export function buildTerminal(parent,point,ground,mountain){
     box(g,0xaaa392,x,.18,z,foot,.38,foot);
     if(!mountain){
       // Pair the posts beside the road, keeping both cable lanes clear.
-      box(g,cedar,x,2.88,z,.47,5.14,.47);
-      if(s===f)rail(g,cedar,x,4.18,x-s*3.6,5.48,z,.31,.29);
-      else box(g,edge,(x+f*postX)/2,5.28,z,Math.abs(x)-postX+.54,.29,.55);
+      box(g,cedar,x,(eave+.2)/2,z,.47,eave-.42,.47);
+      if(s===f)rail(g,cedar,x,4.18,x-s*3.6,eave-.08,z,.31,.29);
+      else box(g,edge,(x+f*postX)/2,eave-.28,z,Math.abs(x)-postX+.54,.29,.55);
       return;
     }
     box(g,steel,x,.38,z,.731,.08,.731);
@@ -170,17 +173,16 @@ export function buildTerminal(parent,point,ground,mountain){
       box(g,iron,a+u*.14,3.232,z+f*.24+v*.132,.038,.48,.038);
   });
 
-  const rise=mountain?2.78:1.72,span=6.64,eave=5.56,ridge=eave+rise;
   const slope=hypot(span,rise),tilt=Math.atan2(rise,span);
   const canopy=section('Canopy');
   for(const s of sides){
     const x=s*span/2,y=ridge-rise/2;
     const sill=section('Tie_'+s);
-    box(sill,edge,s*postX,5.47,0,.36,.37,11.14);
+    box(sill,edge,s*postX,eave-.09,0,.36,.37,11.14);
     if(!mountain){
       for(let i=0;i<9;i++){
         const t=(i+.5)/9;
-        box(canopy,i%3?0x615447:0x69594a,s*span*t,ridge-rise*t,0,slope/9-.008,.19,11.28,-s*tilt);
+        box(canopy,i%3?0x615447:0x69594a,s*span*t,ridge-rise*t,0,slope/9-.008,thickness,2*roofDepth,-s*tilt);
       }
       box(canopy,edge,s*span,eave-.08,0,.15,.21,11.33);
       continue;
@@ -205,7 +207,7 @@ export function buildTerminal(parent,point,ground,mountain){
   for(const f of sides){
     const g=section(f===1?'Entrance':'Rear'),z=f*postZ;
     if(!mountain){
-      box(g,edge,0,5.44,z,13,.37,.47);
+      box(g,edge,0,eave-.12,z,13,.37,.47);
       for(let j=-10;j<=10;j++){
         const x=j*.60,h=rise*(1-Math.abs(x)/span);
         box(g,j%3?cedar:0x986d4f,x,eave+h/2-.08,z,.588,h,.17);
@@ -282,9 +284,12 @@ export function buildTerminal(parent,point,ground,mountain){
   for(const s of sides){
     const g=section(s<0?'Passenger_Drive':'Freight_Drive'),z=s*lane;
     const y=ropeHeight+r;
-    box(g,edge,0,6.07,z,10.73,.31,.39);
+    // Recess the crossbeam and shorten the roller hangers under the lower
+    // slope. The central axle stays exactly one wheel radius above the rope.
+    const beamY=mountain?6.07:eave+.08;
+    box(g,edge,0,beamY,z,10.73,.31,.39);
     for(const side of sides){
-      box(g,steel,0,5.81,z+side*.29,.24,1.44,.13);
+      box(g,steel,0,mountain?5.81:5.68,z+side*.29,.24,mountain?1.44:1.18,.13);
       box(g,iron,0,6.05,z+side*.22,.59,.43,.27);
     }
     disc(g,iron,0,y,z,.165,.91);
@@ -304,16 +309,20 @@ export function buildTerminal(parent,point,ground,mountain){
     for(let i=0;i<4;i++)box(wheel,hub,0,0,0,1.47,.103,.19,i*PI/4);
     for(const dist of [2.72,4.86]){
       const x=dir*dist;
-      box(g,steel,x,5.38,z,.15,1.48,.25);
+      const roller=ropeHeight+.218;
+      box(g,steel,x,mountain?5.38:(beamY+roller)/2,z,.15,mountain?1.48:beamY-roller,.25);
       disc(g,iron,x,ropeHeight+.218,z,.232,.37);
       disc(g,rim,x,ropeHeight+.218,z,.147,.403);
       disc(g,iron,x,ropeHeight+.218,z,.06,.42,8);
     }
   }
   batchRigid(root,new Set(),atlas);
-  const view=stationView(root,parts);
+  const view=stationView(root,parts),panel=!mountain&&stationRoof(point,h);
   return {ground:h,view(eye,target,travel=0){
-    view(eye,target);
+    // A sloped roof's bounding box extends above a rider on the lower
+    // slope. Keep the deck under their feet visible, even at the eave.
+    const above=eye&&panel&&target.y>=panel.top(target.x+96)+.8;
+    view(above?null:eye,target);
     for(const w of wheels)w.rotation.z=-travel/r;
   }};
 }

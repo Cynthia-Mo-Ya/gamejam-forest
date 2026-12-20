@@ -43,6 +43,33 @@ test('局域网根证书跨启动复用，只为本机及当前内网 IP 签发�
   if (process.platform !== 'win32') assert.equal((await stat(join(dir,'lan-ca','ca.key'))).mode & 0o077,0);
 });
 
+test('HTTPS 开发服提供修改器，普通服关闭修改器，启动时不混用两种房间服务', {skip}, async t => {
+  const dir = await workspace(t);
+  const tls = localCertificate([],dir);
+  const ca = new X509Certificate(await readFile(tls.caFile)).toString();
+  const cert = join(dir,'server.pem'), key = join(dir,'server.key');
+  await writeFile(cert,tls.cert);
+  await writeFile(key,tls.key,{mode:0o600});
+  for (const development of [true,false]) {
+    const srv = await startLanServer({...options,tls,development});
+    t.after(() => srv.close());
+    const page = await new Promise((resolve,reject) => {
+      https.get('https://127.0.0.1:'+srv.httpsPort+'/',{ca},res=>{
+        let html = '';
+        res.setEncoding('utf8').on('data',chunk=>{html+=chunk}).on('end',()=>resolve(html)).on('error',reject);
+      }).on('error',reject);
+    });
+    assert.equal(page.includes('data-dev-tools'),development);
+    const launch = (...args) => promisify(execFile)(process.execPath,
+      ['server/lan-server.mjs',String(srv.port),'--https',...args], {
+        env:{...process.env,LAN_TLS_CERT:cert,LAN_TLS_KEY:key,HTTPS_PORT:String(srv.httpsPort)},timeout:5000
+      });
+    const normal = [], dev = ['--dev-tools'];
+    assert.match((await launch(...(development ? dev : normal))).stdout,/已在运行/);
+    await assert.rejects(launch(...(development ? normal : dev)),{code:1,stderr:/修改器/});
+  }
+});
+
 test('HTTPS 校验证书，WSS 建房和 WS 加入共用服务器世界与邀请端口', {skip}, async t => {
   const dir = await workspace(t);
   const tls = localCertificate(getLanAddresses(),dir);

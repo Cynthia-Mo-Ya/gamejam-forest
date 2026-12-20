@@ -107,6 +107,10 @@ test('队友更名、换工具和退房释放私有资源一次，同款工具�
   const [player,board,trike,tools]=await Promise.all(
     ['characters/doudou','vehicles/board','vehicles/trike','tools/forestry'].map(load));
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(),contact=new T.Texture();
+  const river=new T.Mesh();
+  const waterDisposed=disposals(river.material);
+  river.name='River_Current';
+  scene.add(river);
   const sim=createSim({trees:[]});
   t.after(()=>sim.physics.reset());
   const feet={create:()=>new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:contact})),place(){}};
@@ -126,17 +130,20 @@ test('队友更名、换工具和退房释放私有资源一次，同款工具�
   meshResources(tools.scene,shared);
   const borrowed=Array.from(shared,disposals);
   const guest=peer(2);
+  guest.current.shakeTime=.9;
   peers.set(2,guest);
   draw();
   const added=scene.children.filter(root=>!kept.includes(root));
   const avatar=added.find(root=>root.getObjectByName('DoudouBody'));
   const body=avatar.getObjectByName('DoudouBody');
+  const spray=avatar.getObjectByName('WaterShake');
+  assert.equal(spray.material,river.material);
   const tag=added.find(root=>root.isSprite);
   const oldTag=disposals(tag.material.map);
   const shader={uniforms:{},vertexShader:'',fragmentShader:''};
   body.material.onBeforeCompile(shader);
   body.skeleton.computeBoneTexture();
-  const owned=[body.skeleton.boneTexture,body.geometry,body.material,shader.uniforms.faceInk.value];
+  const owned=[body.skeleton.boneTexture,body.geometry,body.material,shader.uniforms.faceInk.value,spray,spray.geometry];
   const saw=avatar.getObjectByName('Tool_4');
   saw.traverse(node=>owned.push(node));
   const released=owned.map(disposals);
@@ -151,6 +158,7 @@ test('队友更名、换工具和退房释放私有资源一次，同款工具�
   assert.ok(borrowed.every(n=>!n()));
   assert.deepEqual(scene.children,kept);
   remote.update(null,1/60);
-  assert.equal(scene.children.length,0);
+  assert.deepEqual(scene.children,[river]);
+  assert.equal(waterDisposed(),0);
   assert.equal(oldTag(),1);
 });

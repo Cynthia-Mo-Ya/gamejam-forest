@@ -1,4 +1,4 @@
-import {updateHealth} from './health.js';
+import {updateHealth,criticalHealth} from './health.js';
 import {chasingPlayer} from './delivery.js';
 import {coinSign,drawDigits} from './ink-digits.js';
 import {setupManual} from './manual.js';
@@ -9,22 +9,41 @@ import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from './guidance.js';
 import {setupPhoto} from './photo.js';
-import {equipped,isSaw} from './harvest.js';
+import {equipped,isSaw,yellowLine,redLine} from './harvest.js';
 import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
-import {repelMode,moves} from './jeans.js';
+import {moveLevel,moves} from './jeans.js';
 import {glove} from './snap.js';
+import {throwDelay} from './log-throw.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+
+// Ignore thumb jitter at rest. Clamp the distance, not each axis separately,
+// so a long diagonal drag keeps its heading outside the stick.
+export function stickVector(dx,dy,radius){
+  const length=Math.hypot(dx,dy),dead=radius*.16;
+  if(length<=dead)return {x:0,y:0};
+  const scale=Math.min(1,(length-dead)/(radius-dead))/length;
+  return {x:dx*scale,y:dy*scale};
+}
 
 function touchTransport(text){
   return text.replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
+    .replace("对准后座按空格跳上去","对准后座点「跳跃」")
+    .replace("A 或 D 侧转","左右推摇杆转向")
     .replace(/长按右键抛木/g,"长按「放下」抛木")
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
 }
 
+// Avoid rebuilding the touch labels on every frame while a finger is down.
+function showAction(button,visible,label,disabled=false){
+  if(button.hidden===!!visible)button.hidden=!visible;
+  if(button.disabled!==disabled)button.disabled=disabled;
+  if(visible&&label&&button.firstElementChild.textContent!==label)button.firstElementChild.textContent=label;
+}
+
 // A pickup consumes the entire press. Only a new press with a log already
 // on the shoulder can start aiming, even if the two events span many frames.
-export function bindWoodControl(canvas,button,playing,pulse){
+export function bindWoodControl(canvas,button,playing,pulse,aim){
   const win=canvas.ownerDocument.defaultView;
   let log=null,press=null,blocked=false;
   const elapsed=()=>(win.performance.now()-press.start)/1000;
@@ -49,7 +68,16 @@ export function bindWoodControl(canvas,button,playing,pulse){
   button.addEventListener("pointerdown",event=>{
     event.preventDefault();
     begin(event.pointerId);
-    if(press?.id===event.pointerId)button.setPointerCapture?.(event.pointerId);
+    if(press?.id===event.pointerId){
+      button.setPointerCapture?.(event.pointerId);
+      if(event.pointerType==='touch')press.point=event;
+    }
+  });
+  button.addEventListener("pointermove",event=>{
+    if(press?.id!==event.pointerId||!press.point)return;
+    const prior=press.point;
+    press.point=event;
+    if(elapsed()>=throwDelay)aim?.(event.clientX-prior.clientX,event.clientY-prior.clientY);
   });
   win.addEventListener("pointerup",event=>end(event.pointerId));
   win.addEventListener("pointercancel",event=>{
@@ -69,10 +97,32 @@ export function bindWoodControl(canvas,button,playing,pulse){
   };
 }
 
+// Animate only the readout. A strike still alerts bears on its contact frame.
+export function noiseReadout(){
+  let shown=0,from=0,target=0,elapsed=0;
+  return (level,dt)=>{
+    if(level<=shown){
+      shown=target=level;
+      return shown;
+    }
+    if(level>target){
+      from=shown;
+      // Let zero become visible during the fade. Later hits continue in place.
+      elapsed=target===0?-.06:0;
+    }else elapsed+=dt;
+    target=level;
+    const duration=.12+.30*(target-from);
+    const t=clamp(elapsed/duration,0,1);
+    shown=t===1?target:from+(target-from)*t*t*(3-2*t);
+    return shown;
+  };
+}
+
 export function createHud(canvas, audio, faceArt) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
   const touch = matchMedia("(pointer:coarse)").matches;
+  const rotate=document.querySelector(".rg-rotate");
   const load = root.querySelector(".rg-load");
   const ride=root.querySelector(".rg-ride");
   const top = root.querySelector(".rg-top");
@@ -84,20 +134,35 @@ export function createHud(canvas, audio, faceArt) {
   wait.className='rg-rescue-wait';
   wait.hidden=true;
   wait.innerHTML='<strong></strong><span><b></b> 秒后回木屋复活</span>';
+  const timer=wait.querySelector('b'),returnButton=document.createElement('button');
+  returnButton.type='button';
+  returnButton.hidden=true;
+  returnButton.setAttribute('aria-keyshortcuts','R');
+  if(!touch)returnButton.append(keycap('R'));
+  returnButton.append('直接回木屋');
+  wait.append(returnButton);
   root.append(wait);
   const guide=guidance(root,touch,caption);
-  const alert=root.querySelector(".rg-alert");
   const gauge=root.querySelector(".rg-noise");
   const meter=gauge.querySelector(".rg-meter");
   const empty=gauge.querySelector(".rg-noise-empty");
   const pointer=gauge.querySelector(".rg-noise-pointer");
   const amount=gauge.querySelector(".rg-noise-amount");
+  const displayNoise=noiseReadout();
   let lastLevel=-1;
-  function readNoise(s){
-    const level=s.noise??0;
-    gauge.hidden=!s.chopNoiseActive||level<=0||!!(s.driving||s.passenger||s.chase&&!(s.alarm>0)||s.mapOpen);
-    if(gauge.hidden)return;
-    const value=Math.floor(100*clamp(level,0,1)+.00001);
+  function readNoise(s,dt){
+    const level=s.chopNoiseActive?clamp(s.noise??0,0,1):0;
+    const shown=displayNoise(level,dt);
+    const visible=level>0&&!(s.driving||s.passenger||s.chase&&!(s.alarm>0)||s.mapOpen);
+    // Pick the free side as the gauge appears and keep it there between taps.
+    if(visible&&!gauge.classList.contains("is-visible"))
+      gauge.classList.toggle("is-left",s.petWork?.flank===1);
+    gauge.classList.toggle("is-visible",visible);
+    if(!visible)return;
+    // Warn on contact, even while the animated percentage is catching up.
+    gauge.classList.toggle("is-warning",level>=yellowLine&&level<redLine);
+    gauge.classList.toggle("is-danger",level>=redLine);
+    const value=Math.floor(100*shown+.00001);
     if(value===lastLevel)return;
     // The ink rim runs from y=154 to y=4 in the SVG's viewBox.
     const move='translate(0 '+(154-1.5*value)+')';
@@ -113,11 +178,11 @@ export function createHud(canvas, audio, faceArt) {
   const cross=center.querySelector(".rg-cross");
   const controls = root.querySelector(".rg-controls");
   const refs = {
-    enter: load.querySelector(".rg-enter"), loadcopy: load.querySelector(".rg-loadcopy"),
+    loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), heart: top.querySelector(".rg-heart"),
     toast: center.querySelector(".rg-toast"), moveLearn:center.querySelector(".rg-move-learn"),
     hint: center.querySelector(".rg-hint"),
-    stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
+    stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"),
   };
   const result = { touch, look:0, forward: 0, right: 0, turn: 0, pitch: 0, zoom: 0, run:false };
   const held = new Set();
@@ -141,8 +206,17 @@ export function createHud(canvas, audio, faceArt) {
   const keys={KeyF:"board",KeyV:"camera",KeyE:"trade",KeyR:"snap",
     KeyP:"pet",Space:"jump",KeyX:"dodge",KeyM:"map"};
   const actions=Object.fromEntries([...controls.querySelectorAll("button")].map(b=>[b.dataset.action,b]));
+  const skills=controls.querySelector(".rg-skills");
+  const attacks=moves.slice(1).map((move,index)=>{
+    const button=document.createElement("button"),label=document.createElement("small");
+    button.dataset.action="attack";
+    button.dataset.move=index+1;
+    label.textContent=move.touch;
+    button.append(label);
+    skills.append(button);
+    return button;
+  });
   const manual=root.querySelector(".rg-manual");
-  const favors=root.querySelector(".rg-favors");
   const welcome=root.querySelector('.rg-welcome');
   welcome.addEventListener('close',()=>{
     root.classList.remove('is-welcoming');
@@ -161,13 +235,13 @@ export function createHud(canvas, audio, faceArt) {
       }else node.append(document.createTextNode(token));
     }
   }
-  const openManual=setupManual(manual,touch,caption,audio.page);
-  let deliveryStep,ownedMoves=[];
+  const {openManual,openSettings}=setupManual(manual,touch,caption,audio.page);
+  let deliveryStep,unlocked=0;
   let reading=false,walkingMap=false,defeated=false,rescuing=false;
   toggle.onclick=()=>{
     if(!live||welcome.open||reading||defeated||rescuing||!ride.hidden)return;
     if(manual.open){resume();return}
-    releaseMouse();stopInput();openManual(deliveryStep,ownedMoves);
+    releaseMouse();stopInput();openManual(deliveryStep,unlocked);
   };
   function resume(){manual.close()}
   manual.querySelector(".rg-resume").onclick=resume;
@@ -175,32 +249,31 @@ export function createHud(canvas, audio, faceArt) {
     if(!manual.open)return;
     resume();pulse("reset");
   };
-  manual.addEventListener("close",()=>{toggle.blur();captureMouse()});
+  manual.addEventListener("close",()=>{if(live){toggle.blur();captureMouse()}});
   const photo=setupPhoto(root,canvas,()=>live&&!defeated&&!reading&&!welcome.open&&!rescuing&&ride.hidden,
     ()=>{if(manual.open)resume();loseFocus()},
     ()=>{stopInput();captureMouse()});
   let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
-  let stick = { x: 0, y: 0 };
+  let stick = { x: 0, y: 0 },pinch=null;
 
   mapToggle.onclick=()=>pulse("map");
   let enabled = true;
   const settings=manual.querySelector('.rg-settings');
-  const sensitivity=settings.querySelector('input');
+  const sensitivity=settings.querySelector('input[type=range]');
   const menuSound=settings.querySelector('.rg-menu-sound');
-  const menuCamera=settings.querySelector('.rg-menu-camera');
-  menuSound.onclick=()=>toggleSound();
-  menuCamera.onclick=()=>{
-    pulseView=!pulseView;
-    menuCamera.textContent=menuCamera.textContent==='第三人称'?'第一人称':'第三人称';
-  };
+  const camera=settings.querySelector('.rg-menu-camera');
+  const firstPerson=camera.querySelector('[value=first]'),thirdPerson=camera.querySelector('[value=third]');
   let pulseView=false;
-  manual.addEventListener('close',()=>{
-    if(pulseView)pulse('camera');
-    pulseView=false;
-  });
-  sensitivity.oninput=()=>settings.querySelector('output').textContent=sensitivity.value+'%';
+  menuSound.onclick=()=>toggleSound();
+  camera.onchange=()=>{pulseView=!pulseView};
+  sensitivity.oninput=()=>{
+    const progress=(sensitivity.valueAsNumber-sensitivity.min)/(sensitivity.max-sensitivity.min);
+    sensitivity.style.setProperty('--progress',progress*100+'%');
+    settings.querySelector('output').textContent=sensitivity.value+'%';
+  };
+  sensitivity.oninput();
   const showSound = () => {
-    menuSound.textContent=enabled?'声音开':'声音关';
+    menuSound.textContent=enabled?'开启':'关闭';
     menuSound.setAttribute('aria-pressed',String(enabled));
   };
   showSound();
@@ -217,7 +290,7 @@ export function createHud(canvas, audio, faceArt) {
     });
   }
   // With a thumb holding the joystick, a second touch gets no native click.
-  for(const button of [toggle,mapToggle])button.addEventListener("pointerup", event => {
+  for(const button of [toggle,mapToggle,returnButton])button.addEventListener("pointerup", event => {
     if (event.pointerType !== "touch" || event.isPrimary) return;
     if (button.contains(document.elementFromPoint(event.clientX, event.clientY))) button.click();
   });
@@ -226,6 +299,8 @@ export function createHud(canvas, audio, faceArt) {
   // Consume them together so a mouse-only action never sticks across frames.
   let pending={};
   const pulse = (action,value=true) => { if (live&&!welcome.open&&!manual.open&&(!reading||action==="map")) pending[action] = value; };
+  const requestHome=()=>{if(!returnButton.hidden)pulse("returnHome")};
+  returnButton.onclick=requestHome;
   let toolPointer=null,holdSaw=false,mouseHeld=false;
   const releaseTool=event=>{
     if(event.pointerId===toolPointer){toolPointer=null;pulse("released")}
@@ -236,26 +311,26 @@ export function createHud(canvas, audio, faceArt) {
   const resetStick = () => { stick = { x: 0, y: 0 }; refs.stickCap.style.transform = "translate(-50%, -50%)"; };
   const setStick = event => {
     const box = refs.stick.getBoundingClientRect();
-    const dx = clamp(event.clientX - box.left - box.width / 2, -box.width * .28, box.width * .28);
-    const dy = clamp(event.clientY - box.top - box.height / 2, -box.height * .28, box.height * .28);
-    stick = { x: dx / (box.width * .28), y: -dy / (box.height * .28) };
-    refs.stickCap.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const radius=box.width*.28;
+    stick=stickVector(event.clientX-box.left-box.width/2,box.top+box.height/2-event.clientY,radius);
+    refs.stickCap.style.transform = `translate(calc(-50% + ${stick.x*radius}px), calc(-50% - ${stick.y*radius}px))`;
   };
 
   function stopInput(keepMovement=false){
     mouseHeld=false;
     wood.cancel();
     if(!keepMovement){held.clear();stickId=null;resetStick()}
-    lookId=toolPointer=mouseStart=lookAt=null;
+    lookId=toolPointer=mouseStart=lookAt=pinch=null;
     result.look=result.pitch=result.turn=result.zoom=0;
     result.aim=result.bet=null;
     pending={cancel:true};
   }
   function loseFocus(){releaseMouse();stopInput()}
+  rotate?.addEventListener("suspendgame",loseFocus);
   window.addEventListener("blur",loseFocus);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)loseFocus()});
   window.addEventListener("keydown", event => {
-    if (!live||welcome.open||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
+    if (!live||welcome.open||rotate?.open||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
     if(!manual.open&&!reading&&photo.keydown(event))return;
     if(event.code==='Space'&&(quick.contains(event.target)||mapToggle.contains(event.target)))return;
     // A page turn is one press, including while downed. If the last page
@@ -267,7 +342,11 @@ export function createHud(canvas, audio, faceArt) {
         return;
       }
     }
-    if(defeated)return;
+    if(defeated&&(root.classList.contains("is-falling")||!movementKeys.has(event.code))){
+      // A held snap key must never give up a teammate's rescue.
+      if(event.code==="KeyR"&&!event.repeat)requestHome();
+      return;
+    }
     if(movementKeys.has(event.code)){
       if(!manual.open&&(!reading||walkingMap)){
         if(event.code.startsWith("Arrow"))event.preventDefault();
@@ -305,7 +384,12 @@ export function createHud(canvas, audio, faceArt) {
   });
   window.addEventListener("keyup", event => held.delete(event.code));
   const playing=()=>live&&!photo.active&&!welcome.open&&!defeated&&!reading&&!manual.open;
-  const wood=bindWoodControl(canvas,actions.wood,playing,pulse);
+  function dragView(dx,dy,finger=true){
+    const turn=dx*(finger?.008:.006);
+    if(walkingMap)result.turn+=turn;
+    else{result.look+=turn;result.pitch-=dy*.004}
+  }
+  const wood=bindWoodControl(canvas,actions.wood,playing,pulse,dragView);
   window.addEventListener("wheel",event=>{
     if(!playing()||rescuing||!ride.hidden||event.metaKey||event.ctrlKey||!event.deltaY)return;
     event.preventDefault();
@@ -334,7 +418,7 @@ export function createHud(canvas, audio, faceArt) {
     wood.cancel();
     mouseHeld=false;
     result.look=result.pitch=0;
-    mouseStart=lookAt=lookId=null;
+    mouseStart=lookAt=lookId=pinch=null;
   };
   const screenPoint=(x,y)=>{
     const box=canvas.getBoundingClientRect();
@@ -355,26 +439,45 @@ export function createHud(canvas, audio, faceArt) {
   // Touch gestures distinguish a tap on the trunk from a look drag.
   function beginLook(event){
     if(!playing()&&!(walkingMap&&event.currentTarget===refs.look))return;
-    if(event.button!==0||lookId!=null||mouse&&event.pointerType==="mouse")return;
+    if(event.button!==0||mouse&&event.pointerType==="mouse")return;
+    // Only touches on the scene participate. A joystick or action finger
+    // can stay down without turning a one-finger pan into a pinch.
+    if(lookId!=null){
+      if(reading||pinch||!mouseStart.touch||event.pointerType!=="touch")return;
+      pinch={id:event.pointerId,x:event.clientX,y:event.clientY};
+      event.currentTarget.setPointerCapture?.(pinch.id);
+      mouseMoved=true;
+      if(toolPointer===lookId){toolPointer=null;pulse('released')}
+      return;
+    }
     lookId=event.pointerId;
     lookAt=mouseStart={x:event.clientX,y:event.clientY,time:performance.now(),touch:event.pointerType==='touch'};
     mouseMoved=false;
     event.currentTarget.setPointerCapture?.(lookId);
   }
   function moveLook(event){
+    if(pinch){
+      if(event.pointerId!==lookId&&event.pointerId!==pinch.id)return;
+      const point=event.pointerId===lookId?lookAt:pinch;
+      const distance=()=>Math.max(40,Math.hypot(lookAt.x-pinch.x,lookAt.y-pinch.y));
+      const before=distance();
+      point.x=event.clientX;point.y=event.clientY;
+      result.zoom+=Math.log(before/distance());
+      return;
+    }
     if(event.pointerId!==lookId||!mouseStart)return;
     if(!mouseMoved&&Math.hypot(event.clientX-mouseStart.x,event.clientY-mouseStart.y)<5)return;
     mouseMoved=true;
     if(toolPointer===lookId){toolPointer=null;pulse('released')}
-    const dx=(event.clientX-lookAt.x)*(mouseStart.touch?.008:.006);
-    if(walkingMap)result.turn+=dx;
-    else{
-      result.look+=dx;
-      result.pitch-=(event.clientY-lookAt.y)*.004;
-    }
+    dragView(event.clientX-lookAt.x,event.clientY-lookAt.y,mouseStart.touch);
     lookAt={x:event.clientX,y:event.clientY};
   }
   function endLook(event){
+    if(pinch&&(event.pointerId===pinch.id||event.pointerId===lookId)){
+      if(event.pointerId===lookId){lookId=pinch.id;lookAt=pinch}
+      pinch=null;
+      return;
+    }
     if(event.pointerId!==lookId||!mouseStart)return;
     if(!reading&&event.type==='pointerup'&&!mouseMoved&&toolPointer!==lookId){
       result.aim=screenPoint(event.clientX,event.clientY);
@@ -403,15 +506,15 @@ export function createHud(canvas, audio, faceArt) {
       toolPointer=event.pointerId;
       button.setPointerCapture?.(event.pointerId);
     }
-    pulse(button.dataset.action); }));
+    pulse(button.dataset.action,button.dataset.move?Number(button.dataset.move):true); }));
 
-  window.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=mouseStart=lookAt=null});
   return {
-    ready(openStudio, detail) {
-      refs.enter.disabled = false;
+    ready(detail) {
+      const options=load.querySelector('.rg-options');
+      options.onclick=openSettings;
+      options.disabled=false;
       refs.loadcopy.textContent = detail;
       load.classList.add("ready");
-      refs.enter.addEventListener("click",openStudio,{once:true});
     },
     start(initial,online) {
       live = true;
@@ -436,12 +539,16 @@ export function createHud(canvas, audio, faceArt) {
       releaseMouse();
     },
     get canDebug(){return live&&!photo.active&&!welcome.open&&!reading&&ride.hidden},
-    get paused(){return manual.open||welcome.open},
+    get paused(){return manual.open||welcome.open||!!rotate?.open},
     get resetPending(){return !!pending.reset},
     read() {
-      if(welcome.open)return {paused:true};
+      if(welcome.open||rotate?.open)return {paused:true};
       if(photo.active)return photo.read();
-      if(defeated)return {paused:false};
+      if(defeated){
+        const home=pending.returnHome&&!returnButton.hidden;
+        pending.returnHome=false;
+        return home?{paused:false,returnHome:true}:{paused:false};
+      }
       const forward = Number(held.has("KeyW")||held.has("ArrowUp"))
         -Number(held.has("KeyS")||held.has("ArrowDown"))+stick.y;
       const right = (held.has("KeyD") ? 1 : 0) - (held.has("KeyA") ? 1 : 0) + stick.x;
@@ -456,6 +563,12 @@ export function createHud(canvas, audio, faceArt) {
       result.orbiting=!reading&&!!mouseStart&&mouseMoved;
       const ratio=Number(sensitivity.value)/100;
       const copy={...result,...pending,look:result.look*ratio,pitch:result.pitch*ratio,turn:result.turn*ratio,mouseLook:!!mouse,paused:manual.open,holding,holdStrike:holding};
+      // A title-screen choice must survive the film, face editor and tutorial.
+      // Commit it once on the first playable tick, just like a press of V.
+      if(pulseView&&!manual.open){
+        copy.camera=!copy.camera;
+        pulseView=false;
+      }
       wood.read(copy);
       // Keep the initial press distinct from a hold. The simulation repeats
       // on the same tree only and can interrupt a hold after an alarm.
@@ -465,8 +578,10 @@ export function createHud(canvas, audio, faceArt) {
       pending={};
       return copy;
     },
-    update(state = {},heading=state.yaw+(state.viewYaw||0)) {
+    update(state = {},heading=state.yaw+(state.viewYaw||0),dt=0) {
+      root.classList.toggle("is-critical",criticalHealth(state.hp));
       wood.update(state);
+      readNoise(state,dt);
       photo.afterFrame(state);
       team(state);
       const seated=!!(state.driving||state.passenger);
@@ -478,7 +593,7 @@ export function createHud(canvas, audio, faceArt) {
       if(ride.hidden===!!state.rideHome){
         ride.hidden=!state.rideHome;
         root.classList.toggle("is-riding",!ride.hidden);
-        held.clear();toolPointer=lookId=stickId=null;resetStick();
+        stopInput();
       }
       hearts(state.bears,live&&!state.defeat&&!state.rideHome&&!state.mapOpen&&!state.shop);
       if(state.rideHome)return;
@@ -498,7 +613,8 @@ export function createHud(canvas, audio, faceArt) {
       }
       if(defeated!==!!state.defeat){
         defeated=!!state.defeat;
-        stopInput();
+        // Movement held during the wake animation takes effect on landing.
+        stopInput(!defeated);
         root.classList.toggle("is-defeated",defeated);
         if(!defeated){
           root.classList.remove("is-falling");
@@ -506,24 +622,27 @@ export function createHud(canvas, audio, faceArt) {
           root.style.removeProperty("--out-press");
         }
       }
-      const waiting=state.defeat?.multiplayer&&!state.hp&&state.defeat.elapsed>=landTime;
+      const waiting=state.defeat?.multiplayer&&!state.hp&&!state.defeat.returning&&state.defeat.elapsed>=landTime;
+      const canReturn=waiting&&!state.defeat.rescuer;
       if(wait.hidden===!!waiting)wait.hidden=!waiting;
+      if(returnButton.hidden===!!canReturn)returnButton.hidden=!canReturn;
       if(waiting){
         const label=state.defeat.rescuer?'正在进行心肺复苏':'等待队友救援';
         const seconds=String(Math.max(0,Math.ceil(rescueWindow-state.defeat.elapsed)));
-        const timer=wait.lastElementChild.firstElementChild;
         if(wait.firstElementChild.textContent!==label)wait.firstElementChild.textContent=label;
         if(timer.textContent!==seconds)timer.textContent=seconds;
       }
       if(defeated){
+        // A slow frame can contain several simulation ticks across the cut.
+        const cut=state.hp&&root.classList.contains("is-falling");
         root.classList.toggle("is-falling",!state.hp);
-        root.style.setProperty("--blackout",state.defeat.black);
+        root.style.setProperty("--blackout",cut?1:state.defeat.black);
         // The stamp hits with the body, even when the frame rate drops.
         if(!state.hp)root.style.setProperty("--out-press",clamp(1+(state.defeat.elapsed-landTime)/.11,0,1));
         else root.style.removeProperty("--out-press");
       }
-      const perspective=state.thirdPerson?'第三人称':'第一人称';
-      if(menuCamera.textContent!==perspective)menuCamera.textContent=perspective;
+      const perspective=state.thirdPerson?thirdPerson:firstPerson;
+      if(!pulseView&&!perspective.checked)perspective.checked=true;
       cross.hidden=!!state.atMirror||rescuing||!!state.throwAim;
       if(reading)return;
       const item=rescuing||state.rescueTarget?.ready?null:state.offer;
@@ -531,7 +650,7 @@ export function createHud(canvas, audio, faceArt) {
       if(item){
         const verb=state.tradeAction,required=prerequisite(state,item);
         caption(price,priceLabel(state,item));
-        const shortcut=!touch&&item.shop==="I"?"按 "+item.id+" · ":"";
+        const shortcut=!touch&&item.shop==="I"?"第 "+item.id+" 招 · ":"";
         offer.querySelector("span").textContent=shortcut+item.detail;
         caption(offer.querySelector("b"),required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
       }
@@ -541,22 +660,9 @@ export function createHud(canvas, audio, faceArt) {
         b.setAttribute('aria-pressed',String(b.dataset.bet===table.bet));
       }
       root.classList.toggle('at-wheel',!!table?.near);
-      const boosts=[];
-      const dodgeTime=(Math.ceil(state.dodgeReady*10)/10).toFixed(1);
-      if(state.dodgeReady&&!seated&&!touch)boosts.push("X 闪避 "+dodgeTime+" 秒");
-      if(state.carrying?.multiplier)boosts.push("售价 ×"+state.carrying.multiplier);
-      if(state.braced)boosts.push("货架加固 ×1");
-      if(state.petWork)boosts.push(touch?"伙伴作业中":"伙伴作业中 · P 召回");
-      if(state.trips&&!state.chase&&!state.shop&&!boosts.length&&!state.roulette?.near){
-        const order=state.cargo.reduce((v,log)=>v+(log.basePrice||0),state.carrying?.basePrice||0);
-        boosts.push(order?"本趟木价 "+order+" 金":state.bestOrder>=state.orderGoal?
-          "大单达成 · 纪录 "+state.bestOrder+" 金":"大单目标 "+state.orderGoal+" 金 · 纪录 "+state.bestOrder);
-      }
-      caption(favors,boosts.join("　"));
+      const dodgeTime=state.dodgeReady>0?(Math.ceil(state.dodgeReady*10)/10).toFixed(1)+"秒":"闪避";
       const snapping=state.axe===glove.level,seconds=Math.ceil(state.snapCooldown||0);
       holdSaw=isSaw(state.axe)&&!seated&&!state.carrying;
-      alert.hidden=!state.chase;
-      readNoise(state);
       const teaching=live&&guide(state,heading);
 
       const coins=String(Math.max(0,Math.floor(state.coins||0)));
@@ -570,38 +676,35 @@ export function createHud(canvas, audio, faceArt) {
       const moving=seated||state.skating;
       for(const name of ["board","wood","trade"]){
         const label=name==="wood"&&state.throwAim?"抛出":state[name+"Action"];
-        actions[name].hidden=!label;
-        if(label)actions[name].firstElementChild.textContent=label;
+        showAction(actions[name],!!label,label);
       }
-      actions.cable.hidden=!state.cableAction;
-      actions.jump.hidden=seated;
-      actions.dodge.hidden=seated;
-      actions.dodge.disabled=state.dodgeReady>0;
-      actions.dodge.firstElementChild.textContent=state.dodgeReady?dodgeTime+"秒":"闪避";
-      actions.strike.hidden=!!state.loading||seated||!!state.carrying;
-      actions.attack.hidden=seated||!!state.carrying;
-      actions.attack.disabled=state.denimReady>0;
+      showAction(actions.cable,!!state.cableAction);
+      showAction(actions.jump,!seated);
+      showAction(actions.dodge,!seated,dodgeTime,state.dodgeReady>0);
+      showAction(actions.strike,!state.loading&&!seated&&!state.carrying,snapping?"出拳":holdSaw?"按住锯":tool.action);
+      const level=moveLevel(state);
+      if(unlocked!==level){
+        unlocked=level;
+        for(let i=0;i<attacks.length;i++)attacks[i].hidden=i>=level;
+      }
+      if(skills.hidden!==seated)skills.hidden=seated;
+      const cooling=state.denimReady>0;
+      if(attacks[0].disabled!==cooling)for(const button of attacks)button.disabled=cooling;
       refs.stick.classList.toggle("running",state.running);
       root.classList.toggle("driving",seated);
       refs.stick.hidden=!!state.passenger;
       root.classList.toggle("is-skating",state.skating);
-      actions.strike.firstElementChild.textContent=snapping?"出拳":holdSaw?"按住锯":tool.action;
-      actions.snap.hidden=!snapping||seated||!!state.carrying||!!state.shop;
-      actions.snap.disabled=seconds>0||!!state.repelTime;
-      actions.snap.firstElementChild.textContent=seconds?seconds+"秒":"响指";
-      actions.pet.hidden=seated||!!state.shop||!state.petWork&&
-        (state.pet!=="Naiwa"&&state.pet!=="Raccoon"||!state.canCut);
-      actions.pet.firstElementChild.textContent=state.petWork?"召回":"派工";
-      const touchAttack=moves[repelMode(state.jeans)]?.touch??"顶开";
-      actions.attack.firstElementChild.textContent=touchAttack;
-      ownedMoves=state.owned?.I??[];
+      showAction(actions.snap,snapping&&!seated&&!state.carrying&&!state.shop,
+        seconds?seconds+"秒":"响指",seconds>0||!!state.repelTime);
+      const canDispatch=(state.pet==="Naiwa"||state.pet==="Raccoon")&&state.canCut;
+      showAction(actions.pet,!seated&&!state.shop&&(state.petWork||canDispatch),state.petWork?"召回":"派工");
       const learnedMove=moves[state.learnedMove];
       refs.moveLearn.hidden=!learnedMove;
       if(learnedMove&&refs.moveLearn.dataset.move!==String(state.learnedMove)){
         refs.moveLearn.dataset.move=String(state.learnedMove);
         const title=document.createElement("b"),detail=document.createElement("span");
         title.textContent=state.toast;
-        caption(detail,touch?"点「"+learnedMove.touch+"」施放":"按 "+state.learnedMove+" 施放 · 无需换装");
+        caption(detail,(touch?"点「"+learnedMove.touch+"」":"按 "+state.learnedMove+" 施放")+" · 已学 "+unlocked+" 招");
         refs.moveLearn.replaceChildren(title,detail);
       }else if(!learnedMove)refs.moveLearn.dataset.move="";
       deliveryStep=state.trips?null:state.target?.stage;
@@ -621,9 +724,9 @@ export function createHud(canvas, audio, faceArt) {
           .replace("Shift 跑开","推满摇杆跑开").replace("空格跳过","点跳跃越过")
           .replace("Shift 按住加速","推满摇杆加速")
           .replace("W A S D 走出木屋","推左摇杆走出木屋").replace("Shift 按住快跑","左摇杆推到底快跑")
-          .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","设置里点「地图」")
+          .replace("空格 跳跃","点「跳跃」").replace("空格 ","跳跃 · ").replace("M 展开纸图","点左下角地图")
           .replace("W 起步","向上推摇杆起步")
-          .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击","点「"+touchAttack+"」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
+          .replace("S 倒车","向下推摇杆倒车").replace("按 1 攻击","点「"+moves[unlocked].touch+"」攻击").replace("X 朝移动方向闪避","推摇杆并点闪避")
           .replace("X 闪避","点「闪避」");
       }
       // Borrow the hint's space during a trick. Pursuit warnings always take priority.
@@ -632,7 +735,7 @@ export function createHud(canvas, audio, faceArt) {
       if(trick)hint=trick;
       if(aim){
         const target=aim.target?.player?"当心队友":aim.target?.bear?"瞄准护林熊":aim.charge>=1?"已蓄满":"蓄力中";
-        hint=target+(touch?" · 松手抛木":" · 松开右键抛木");
+        hint=target+(touch?" · 拖动瞄准，松手抛木":" · 松开右键抛木");
       }else if(teaching&&state.carrying&&!state.chase&&!trick)hint=touch?"点「放下」 · 长按抛木":"右键放下 · 长按抛木";
       else if(rescuing)hint='正在进行心肺复苏';
       else if(state.rescueTarget?.ready)hint=touch?'点「救援」坐下做心肺复苏':'按 E 坐下做心肺复苏';
@@ -662,21 +765,6 @@ export function createHud(canvas, audio, faceArt) {
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
       refs.hint.hidden=teaching&&!urgent&&!state.carrying&&!state.atMirror||!!item||!hint||impact&&!state.windup;
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
-      const danger = Number.isFinite(state.danger) ? state.danger : Infinity;
-      const windup = Math.max(0, state.windup || 0);
-      if(state.chase){
-        const howling=state.approachTime>0;
-        const angle=state.approachDirection-state.yaw-(state.viewYaw||0);
-        const from=["前方","右前","右侧","右后","后方","左后","左侧","左前"][(Math.round(angle*4/Math.PI)%8+8)%8];
-        const attacker=windup&&state.bears.find(b=>b.windup>0&&chasingPlayer(b,state));
-        const verb=({bow:"低头前顶",swipe:"挥击",heavy:"重扑",charge:"冲锋",ram:"撞车",cargo:"掏木"})[attacker?.attack]||"扑击";
-        const threat=windup>0?verb+" "+windup.toFixed(1)+" 秒":
-          howling?from+"熊吼 · "+Math.round(state.approachDistance)+" 米":
-          state.repelPrompt?"护林熊靠近":danger<4?(state.dodgeReady?"近身，横移躲开":"近身，快闪避"):"追击中 · "+Math.round(danger)+" 米";
-        alert.classList.add("is-hot");alert.classList.toggle("is-windup",windup>0);
-        refs.alertFill.style.width=clamp(1-danger/42,.12,1)*100+"%";
-        refs.alertText.textContent=threat;
-      }
       root.classList.toggle("is-chase", Boolean(state.chase));
       root.classList.toggle("is-swing", (state.swing || 0) > 0);
     },

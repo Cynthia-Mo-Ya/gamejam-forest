@@ -7,19 +7,22 @@
 先运行 `npm ci` 安装项目依赖。复拍需要本机 Chrome、FFmpeg 和安装了 numpy、scipy、soundfile 的 Python 3。也可用 imageio_ffmpeg 提供 FFmpeg。配乐脚本会优先使用本机 GarageBand 乐器，也支持合成音色。录制字体首选苹方。先在仓库根目录执行以下命令。
 
 ```sh
-node tools/cg/record.mjs preview 0.58 2.75 4.3 10.96 15.65 20.48 30.55 33.74 35.6 36.55 37.31 38.08 38.55 39.1 41.24 43.11 44.75
+node tools/cg/record.mjs preview 0.58 2.75 4.3 10.96 15.65 20.48 21.21 21.72 22.46 30.55 33.74 35.6 36.55 37.31 38.08 38.55 39.1 41.24 43.11 44.75
 python3 -B tools/cg/score.py
 W=1920 FPS=24 node tools/cg/record.mjs film
 sh tools/cg/export.sh
 ```
 
-抽帧在 `.work/cg/proof/`，完整画面在 `.work/cg/frames46/`，混音在 `.work/cg/mix46.wav`。导出脚本检查 1104 帧和混音文件，编码并全片解码验证后写入 `design/一腚要发柴-46秒.mp4`。临时文件约需 1 GB。可在完整录制命令前加 `START=31.58333333333333 END=38.625` 单独补拍反击至捡手机，含开头、不含结尾。连续动作应从前一个切点开始。
+抽帧在 `.work/cg/proof/`，完整画面在 `.work/cg/frames46/`，混音在 `.work/cg/mix46.wav`。导出脚本检查 1104 帧和混音文件，编码并全片解码验证后同时更新 `design/一腚要发柴-46秒.mp4` 和游戏中的 `assets/cinematics/opening.mp4`。临时文件约需 1 GB。可在完整录制命令前加 `START=31.58333333333333 END=38.625` 单独补拍反击至捡手机，含开头、不含结尾。连续动作应从前一个切点开始。
 
 ## 录制内容
 
 - `record.mjs` 仅在本地回环服务器的响应中开放镜头、骨骼和手部控制。小屋和熊窝陈设来自正式游戏。`ranger-door.js` 在前 3 秒给熊家洞口加上木门与“护林员之家”门牌。正式游戏中的洞口仍可通行。
-- `snuggle.js` 控制熊靠枕、格纹棉被和双爪握持。`props.js` 让招聘海报和订单都指向同一张床，伐木工兼送货。护林员岩背只知道有人在砍树。它给送货师傅留言时看不到对方身份，只有豆豆能看到买家的名字。
+- `snuggle.js` 控制熊靠枕、格纹棉被和双爪握持。招聘海报直接拍摄木屋里的 `play/recruit-poster.js`，字形轮廓见 `play/recruit-lettering.js`。`props.js` 中买家和伐木工的订单都来自豆豆家具厂。护林员岩背只知道有人在砍树。它给送货师傅留言时看不到对方身份，只有豆豆能看到买家的名字。
 - `chop.js` 让拳头分别落在树干的三处，树倒后将刻痕映射到原木。`expressions.js` 在游戏脸部贴图上画出惊慌的嘴和汗滴。
+- `split.js` 让森林和熊窝的两台相机拍摄同一帧。20.50 秒开始斜切分屏，21.54 秒树干断裂时岩背睁眼，22.38 秒树倒，22.625 秒切回杯子特写。补拍范围为 `START=18.875 END=22.625`。
+- `wordmark.js` 沿用首页的 `assets/cover/title.jpg` 手写原稿。`titles.js` 让两行字依次落下，最后一帧保留片名。补拍范围为 `START=43.5 END=46`。
+- 完整版每次新建、继续单人存档或连上房间都会播放开场。`play/opening.js` 在播放结束或长按跳过后调用 `play/opening-wipe.js`。年轮盖满画面后，首次单人开局和多人游戏进入表情屋，已有单人存档的玩家进入林场。启用减少动态效果时略过年轮。单独播放 MP4 看不到转场。运行 `node tools/browser-tests.mjs opening resume` 验证交接。
 - `recovery.js` 控制摔倒、闭眼、金星绕头、甩头清醒和捡手机。`takes.js` 在 34.71 秒启动落地动作，单独留出 3 秒给岩背缓过神。改动镜头节奏时同步调整 `titles.js` 和 `score.py`。
 
 ## 成片时间点

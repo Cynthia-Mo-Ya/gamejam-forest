@@ -4,8 +4,8 @@ import {context} from 'esbuild';
 import {resolve,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareScene} from './scene-cache.mjs';
-import {startLanServer} from '../server/lan-server.mjs';
-import {serverOptions} from '../server/lan-tls.mjs';
+import {existingLobby,printLobby,startLanServer} from '../server/lan-server.mjs';
+import {getLanAddresses,serverOptions} from '../server/lan-tls.mjs';
 import {staticFiles} from '../server/static-files.mjs';
 
 export async function startDevServer(options={}){
@@ -51,6 +51,26 @@ export async function startDevServer(options={}){
     throw error;
   }
 }
+// Keep an occupied game running. Only the default CLI ports can move.
+async function launchDev(options,allowFallback){
+  const {port,httpsPort}=options;
+  try{
+    await startDevServer(options);
+  }catch(error){
+    if(error.code!=='EADDRINUSE')throw error;
+    const lobby=error.port===port && await existingLobby(port);
+    if(lobby?.development && lobby.incremental && lobby.httpsPort===httpsPort){
+      return printLobby(port,getLanAddresses(),lobby.httpsUrls,undefined,true,true);
+    }
+    if(!allowFallback)throw error;
+    console.log('默认端口已占用，保留原服务，改用开发端口 8174 和 8444。房间和浏览器存档按地址独立。');
+    return launchDev({...options,port:8174,httpsPort:8444},false);
+  }
+}
+
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  await startDevServer(serverOptions());
+  const args=process.argv.slice(2);
+  const defaults=args.includes('--https') && args.every(arg=>arg.startsWith('--')) &&
+    process.env.PORT===undefined && process.env.HTTPS_PORT===undefined;
+  await launchDev(serverOptions(args),defaults);
 }

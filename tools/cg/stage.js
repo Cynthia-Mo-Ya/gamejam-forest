@@ -19,7 +19,7 @@ const paper=new Image();paper.src='./assets/paper-map.png';await paper.decode();
 layout.stones=riverStones(model.getObjectByName('River_Water'),layout);
 const sim=createSim(layout),s=sim.state;
 const renderer=await initRenderer(view,'webgl');
-const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,()=>{},sim.canWalk,art);
+const draw=await makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,()=>{},sim.canWalk,art);
 const paint=bindFace(doudou.scene.getObjectByName('DoudouBody'),document.createElement('canvas'));
 let key;
 function face(eyes=4,mouth=3,skin='#ffbf26'){

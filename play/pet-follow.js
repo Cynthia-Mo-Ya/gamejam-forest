@@ -2,11 +2,13 @@
 const {atan2,cos,sin,hypot,min,max,PI}=Math;
 const gap=(a,b)=>hypot(b.x-a.x,b.y-a.y);
 const clamp=(v,limit)=>max(-limit,min(limit,v));
+const angle=a=>atan2(sin(a),cos(a));
 
 export function createPetFollow(canWalk=()=>true){
   const pet={x:0,y:0,yaw:0,speed:0};
   const trail=[],target={};
-  let lastX,lastY,heading,side,stuck,order,startX,startY;
+  let lastX,lastY,heading,side,stuck,order;
+  const start={};
 
   function clear(from,to){
     const n=Math.ceil(gap(from,to)/.22);
@@ -47,21 +49,38 @@ export function createPetFollow(canWalk=()=>true){
     }
     if(job){
       if(order!==job){
-        order=job;startX=pet.x;startY=pet.y;
-        pet.speed=stuck=0;
+        order=job;
+        Object.assign(start,pet);
+        stuck=0;
       }
-      // Reach the bark before the first animated hit, even on a slow frame.
-      const t=min(1,job.elapsed/.38),u=t*t*(3-2*t);
-      pet.x=startX+(job.x-startX)*u;
-      pet.y=startY+(job.y-startY)*u;
-      pet.yaw=job.yaw;
+      const travel=job.travel??.38,remaining=min(.38,travel)-job.elapsed;
+      const t=min(1,max(0,1-remaining/travel)),u=t*t*(3-2*t);
+      const length=job.length??gap(start,job),along=length*u;
+      const bend=job.via?gap(start,job.via):0;
+      const a=along<bend?start:job.via??start,b=along<bend?job.via:job;
+      const k=along<bend?along/bend:(along-bend)/max(.00001,length-bend);
+      pet.x=t===1?job.x:a.x+(b.x-a.x)*k;
+      pet.y=t===1?job.y:a.y+(b.y-a.y)*k;
+      pet.speed=6*t*(1-t)*length/travel;
+      // Look along the path, then finish turning to the bark before contact.
+      const direction=atan2(b.y-a.y,b.x-a.x);
+      const turn=min(1,max(0,remaining/.24))*min(1,length/.8);
+      const yaw=job.yaw+angle(direction-job.yaw)*turn;
+      pet.yaw+=clamp(angle(yaw-pet.yaw),14*dt);
       return pet;
     }
 
     const distance=gap(pet,s);
+    if(order){
+      // Keep the actual flank when dismissed, even if the owner turned
+      // while the pet was cutting. A pet already close enough can just wait.
+      const across=(pet.y-s.y)*cos(heading)-(pet.x-s.x)*sin(heading);
+      if(Math.abs(across)>.1)side=across<0?-1:1;
+      pet.speed=0;
+      order=null;
+    }
     // A little slack lets a stopped companion wait through short steps.
-    const wait=!order&&!pet.speed&&distance>.72&&distance<1.32;
-    order=null;
+    const wait=!pet.speed&&distance>.72&&distance<1.32;
     let next=target,stop=.055;
     if(!wait){
       const c=cos(heading),v=sin(heading);
@@ -102,7 +121,7 @@ export function createPetFollow(canWalk=()=>true){
     }
     if(remaining-travel<.018)pet.speed=0;
     const delta=yaw-pet.yaw;
-    pet.yaw+=atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*(pet.speed?14:6)));
+    pet.yaw+=clamp(angle(delta)*(1-Math.exp(-dt*(pet.speed?14:6))),14*dt);
     return pet;
   }
   return {step,reset(){lastX=null}};

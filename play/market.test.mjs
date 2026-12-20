@@ -48,7 +48,7 @@ test('步入四间商店，站在可通行位置面对每件商品，逐一选�
       }
     }
   }
-  assert.equal(s.coins,6000-1450-960-1250-90-240-480);
+  assert.equal(s.coins,6000-1450-960-1250-480);
 });
 
 test('工具铺、购买提示、装备栏和响指技能统一使用「有限手套」',()=>{
@@ -68,7 +68,8 @@ test('工具铺、购买提示、装备栏和响指技能统一使用「有限�
 test('第三人称在店里转镜头时，选择和购买都跟随镜头对准的裤架',()=>{
   const {state:s,step}=createSim(layout);
   const pants=s.offers.find(o=>o.key==='I3');
-  Object.assign(s,{x:pants.x-2,y:pants.y,yaw:Math.PI,coins:pants.price});
+  s.owned.I.push(2);
+  Object.assign(s,{x:pants.x-2,y:pants.y,yaw:Math.PI,coins:150});
   step(.02);
   assert.equal(s.offer,null);
   step(.02,{camera:true});
@@ -84,10 +85,10 @@ test('每条裤子首次购买教一次新招，缺钱、卸下和重新穿上�
   const trade=()=>step(.02,{trade:true});
   for(const item of s.offers.filter(o=>o.shop==='I')){
     face(sim,item);
-    s.coins=item.price-1;
+    s.coins=cost(s,item)-1;
     trade();
     assert.equal(s.learnedMove,0);
-    assert.match(s.toast,/还差/);
+    assert.equal(s.toast,'还差 1 枚金币');
     s.coins++;
     trade();
     assert.equal(s.learnedMove,item.id);
@@ -107,7 +108,7 @@ test('每条裤子首次购买教一次新招，缺钱、卸下和重新穿上�
   }
 });
 
-test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣钱也不刷新招式',()=>{
+test('原皮自带后弹，三条裤子逐档升级，卸下和再穿不扣钱也不刷新招式',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   const pants=s.offers.filter(o=>o.shop==='I');
   assert.deepEqual([s.jeans,s.owned.I],[0,[]]);
@@ -118,8 +119,8 @@ test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣�
   assert.deepEqual([s.coins,s.jeans,s.owned.I],[34,0,[]]);
   assert.match(s.toast,/还差 56/);
   s.coins=480;
-  face(sim,pants[2]);trade();
-  assert.deepEqual([s.coins,s.jeans,s.owned.I,s.tradeAction],[0,4,[4],'卸下']);
+  for(const item of pants){face(sim,item);trade()}
+  assert.deepEqual([s.coins,s.jeans,s.owned.I,s.tradeAction],[0,4,[2,3,4],'卸下']);
   step(.02,{attack:true});
   trade();
   assert.equal(s.jeans,4,'施放过程中不能换招');
@@ -127,9 +128,9 @@ test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣�
   const remaining=s.denimReady;
   trade();
   assert.ok(remaining>0&&Math.abs(s.denimReady-remaining+.02)<1e-6,'换装不重置白烟冷却');
-  assert.deepEqual([s.coins,s.jeans,s.owned.I,s.tradeAction],[0,0,[4],'换上']);
+  assert.deepEqual([s.coins,s.jeans,s.owned.I,s.tradeAction],[0,0,[2,3,4],'换上']);
   trade();
-  assert.deepEqual([s.coins,s.jeans,s.owned.I],[0,4,[4]]);
+  assert.deepEqual([s.coins,s.jeans,s.owned.I],[0,4,[2,3,4]]);
   trade();
   for(let i=0;i<60;i++)step(.05);
   Object.assign(s,{x:84,y:70,yaw:0});
@@ -140,6 +141,38 @@ test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣�
   assert.equal(s.springTarget,b);
   for(let i=0;i<8;i++)step(.05);
   assert.ok(b.stun&&b.x>87);
+});
+
+test('只记录最高档的旧裤装可以免费换回任一款，不重复教学',()=>{
+  const sim=createSim(layout),{state:s,step}=sim;
+  s.owned.I=[4];
+  s.jeans=4;
+  for(const item of s.offers.filter(o=>o.shop==='I')){
+    face(sim,item);
+    assert.equal(s.tradeAction,'换上');
+    assert.equal(priceLabel(s,item),'');
+    step(.02,{trade:true});
+    assert.deepEqual([s.jeans,s.coins,s.learnedMove],[item.id,0,0]);
+    assert.doesNotMatch(s.toast,/学会/);
+  }
+});
+
+test('离店后按交易键不会换上之前对准的道具、宠物或裤子',()=>{
+  const sim=createSim({...layout,fullProgress:true}),{state:s,step}=sim;
+  for(const key of ['L1','YWoodpecker','I2']){
+    const item=s.offers.find(o=>o.key===key);
+    const before=s[item.slot];
+    face(sim,item);
+    assert.equal(s.tradeAction,'换上');
+    Object.assign(s,{x:84,y:70});
+    step(.02,{trade:true});
+    assert.equal(s.offer,null);
+    assert.equal(s[item.slot],before);
+    face(sim,item);
+    step(.02,{trade:true});
+    assert.ok(equippedItem(s,item));
+    assert.equal(s.coins,9999);
+  }
 });
 
 test('三轮车换小卡车补 300 金，余额不足或停车位受阻保留原车和金币',()=>{
@@ -193,14 +226,15 @@ test('首趟还差 20 金，第二趟累计 34 金自动指向工具铺，买剪
   deliver(sim,'pine');
   assert.equal(s.trips,2);
   assert.equal(s.coins,34);
-  assert.deepEqual(s.offers.filter(o=>o.shop!=='I'&&verb(s,o)==='购买'&&cost(s,o)<=s.coins)
+  assert.deepEqual(s.offers.filter(o=>verb(s,o)==='购买'&&cost(s,o)<=s.coins)
     .map(o=>o.key),['L1']);
   assert.equal(s.axe,0);
   assert.deepEqual(s.owned.L,[0]);
   assert.match(s.toast,/工具铺买剪刀/);
   assert.deepEqual([s.target.x,s.target.y],[layout.nodes.L.x,layout.nodes.L.y]);
   for(let i=0;i<125;i++)step(.1);
-  assert.match(s.hint,/地面虚线去工具铺/);
+  assert.match(s.hint,/去工具铺/);
+  assert.doesNotMatch(s.hint,/虚线/);
   step(.05);
   assert.equal(s.target.label,'工具铺');
   Object.assign(s,{x:layout.nodes.L.x+1,y:layout.nodes.L.y,yaw:0});
@@ -248,11 +282,11 @@ test('剪刀后两根云杉不够升级，三根可养鸟，五根可在斧、�
   }
 });
 
-test('即使金币充足，三线跨档也只提示下一件，按 E 不扣款也不送低档',()=>{
+test('即使金币充足，四线跨档也只提示下一件，按 E 不扣款也不送低档',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   s.coins=6000;
   const owned=structuredClone(s.owned);
-  for(const [key,next] of [['L3','剪刀'],['L6','剪刀'],['YMaodie','啄木鸟'],['V6','电动车']]){
+  for(const [key,next] of [['L3','剪刀'],['L6','剪刀'],['YMaodie','啄木鸟'],['V6','电动车'],['I3','铁钳工装裤'],['I4','铁钳工装裤']]){
     const item=s.offers.find(o=>o.key===key);
     face(sim,item);
     assert.equal(prerequisite(s,item),next);
@@ -265,7 +299,7 @@ test('即使金币充足，三线跨档也只提示下一件，按 E 不扣款�
   }
 });
 
-test('三线独立按展位顺序补差，换回低档不丢抵扣，裤子单独购买',()=>{
+test('四线独立按展位顺序补差，换回低档不丢抵扣',()=>{
   const {state:s}=createSim(layout);
   s.coins=6000;
   const item=key=>s.offers.find(o=>o.key===key);
@@ -273,6 +307,7 @@ test('三线独立按展位顺序补差，换回低档不丢抵扣，裤子单�
     const before=s.coins;
     assert.equal(prerequisite(s,item(key)),'',key);
     assert.equal(cost(s,item(key)),due,key);
+    if(due&&key[0]!=='V')assert.equal(verb(s,item(key)),due<item(key).price?'升级':'购买',key);
     transact(s,item(key),()=>{},()=>{},()=>true);
     assert.equal(before-s.coins,due,key);
   };
@@ -295,7 +330,12 @@ test('三线独立按展位顺序补差，换回低档不丢抵扣，裤子单�
   buy('YNaiwa',0);
   assert.equal(s.pet,'');
   buy('I2',90);
-  buy('I3',240);
+  assert.equal(prerequisite(s,item('I4')),'龙卷喇叭裤');
+  assert.equal(priceLabel(s,item('I3')),'补 ◎ 150');
+  buy('I3',150);
+  buy('I2',0);
+  assert.equal(priceLabel(s,item('I4')),'补 ◎ 240');
+  buy('I4',240);
   buy('V3',120);
   buy('V4',140);
   assert.deepEqual(s.owned.V,[3,4]);
@@ -304,7 +344,7 @@ test('三线独立按展位顺序补差，换回低档不丢抵扣，裤子单�
   buy('V6',690);
   buy('L5',290);
   buy('L6',500);
-  assert.equal(s.coins,6000-1450-960-1250-90-240);
+  assert.equal(s.coins,6000-1450-960-1250-480);
 });
 
 test('旧小浣熊的购入权保留，载货换车被拒绝时不扣费、不转移货物',()=>{

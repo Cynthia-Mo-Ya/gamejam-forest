@@ -46,9 +46,10 @@ function makeNameTag(name,isHost){
   }};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet){
+export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof){
   const views=new Map();
   const shared=meshResources(vehicles[board.id],meshResources(playerAsset.scene));
+  meshResources(scene.getObjectByName('River_Current'),shared);
 
   function createView(peer){
     const root=copySkin(playerAsset.scene);
@@ -69,7 +70,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     scene.add(shadow);
 
     const board=new T.Group();
-    const showBoard=riderBoard(board,vehicles,g,contact);
+    const showBoard=riderBoard(board,vehicles,g,contact,roof);
     scene.add(board);
 
     return {
@@ -95,7 +96,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     if(v.carryMesh)releaseClone(v.carryMesh);
   }
 
-  function update(peers,dt,local,localCart,photo=false){
+  function update(peers,dt,local,localCart,photo=false,boardViewer=null){
     if(!peers){
       for(const [id,v] of views){disposeView(v);views.delete(id)}
       return;
@@ -161,7 +162,8 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.root.rotation.x+=.34*cos(st.dodgeYaw-st.yaw)*lunge;
         v.root.position.y+=.1*lunge;
       }
-      v.showBoard(st,v.root,dt,false);
+      const selectable=boardViewer?.starterBoard&&st.skateboard?.starter;
+      v.showBoard(st,v.root,dt,selectable?boardViewer:null);
       const special=st.repelTime>0&&!st.flip&&repelSkill(st)>=2?denimPose(st):null;
       if(special)v.root.rotation.y=PI/2-special.yaw+PI;
       else if(st.repelTime>0&&!st.flip){
@@ -181,9 +183,6 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         ?(st.passenger===local?.playerId?local.truck:peers.get(st.passenger)?.current.truck)
         :null;
       st.carrying=st.carryingKind?{radius:st.carryingRadius}:null;
-      const time=Number.isFinite(peer.playAt)?peer.playAt:performance.now();
-      v.arms(dt,st,st.speed||0,0,time/1000,16/9);
-      v.cloud(st,dx,z,dz);
 
       // 扛木渲染
       if(st.carryingKind){
@@ -207,6 +206,9 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       }else if(v.carryMesh){
         v.carryMesh.visible=false;
       }
+      const time=Number.isFinite(peer.playAt)?peer.playAt:performance.now();
+      v.arms(dt,st,st.speed||0,0,time/1000,16/9,null,v.carryMesh);
+      v.cloud(st,dx,z,dz);
 
       // 头顶昵称铭牌
       // The low defeat camera can be right behind a helper's head. A

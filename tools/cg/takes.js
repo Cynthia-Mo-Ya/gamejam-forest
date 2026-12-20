@@ -1,12 +1,13 @@
 // Map coordinates for actors, world metres for lens marks. Each take starts
 // with the gameplay pose and adds only the movement needed by this camera.
-import {phone,scenery,flyer} from './props.js';
+import {phone,scenery} from './props.js';
 import {arm} from '../../play/arms.js';
 import {maxHp} from '../../play/health.js';
 import {snuggle} from './snuggle.js';
 import {rangerDoor} from './ranger-door.js';
 import {recovery} from './recovery.js';
 import {chop} from './chop.js';
+import {splitTake} from './split.js';
 import {finish} from './titles.js';
 const {sin,cos,PI,min,max}=Math;
 const sat=x=>min(1,max(0,x)),smooth=x=>x*x*(3-2*x);
@@ -43,12 +44,13 @@ export function direct({s,face,T}){
   const b=s.bears[1],wood={kind:'oak',radius:.217,rotation:[0,0,0,1],axis:{x:1,y:0,z:0}};
   const logging=chop({s,face,T});
   let t=0,set,key,mobile,bed,door,cup,boardMarker,ground,shake=0,focus=0;
-  let entry,wake,afterImpact;
+  let entry,wake,afterImpact,split;
   const u=(a,z)=>sat((t-a)/(z-a)),e=(a,z)=>smooth(u(a,z)),bell=(center,r)=>max(0,1-Math.abs(t-center)/r);
   const adjust=[],hands=[];
   const V=(...p)=>new T.Vector3(...p);
   const inDen=()=>t<5.9||t>=19.6&&t<22.65;
   function before(time){
+    split?.reset();
     bed?.restore();logging.restore();
     // Unwind the nod before the turn when both are applied to the head.
     for(const [part,q] of adjust.reverse())part.quaternion.copy(q);
@@ -79,7 +81,10 @@ export function direct({s,face,T}){
       const tree=s.trees[23];
       s.x=tree.x-1.32;s.y=tree.y+.14;s.yaw=.52-.61*e(15.39,15.87);
       face(t<14.91?1:3,t<14.91?8:3);
-    }else if(t<19.6)logging.block(t);
+    }else if(t<19.6){
+      logging.block(t);
+      b.visible=t>=17.5;
+    }
     else if(t<28.55){
       const ride=u(22.65,26.92),fall=1-(1-u(26.92,28.11))**1.76,p=u(26.92,28.02);
       // Contact is at the nose of the board, not the rider pivot.
@@ -120,11 +125,11 @@ export function direct({s,face,T}){
     ground=g;
     const bear=units[1];
     if(!set){
-      flyer(scene);
       set=scenery(scene);mobile=phone(scene);
       bed=snuggle({scene,bear,mobile,T});bed.restore();
       wake=recovery(scene,bear,mobile);
       key=new T.PointLight(0xffdcaa,1,8,1.8);scene.add(key);
+      split=splitTake(world,bed,key,T);
       door=scene.getObjectByName('CabinFridgeDoor');cup=scene.getObjectByName('Den_Cup');
       boardMarker=scene.getObjectByName('Skateboard_Marker');
     }
@@ -180,9 +185,9 @@ export function direct({s,face,T}){
         show=false;lens([-74.68,1.91,34.74+.14*u(7.7,8.75)],[-74.7,1.405,35.5],33);
       }else if(t<9.27){
         const p=e(8.75,9.27);
-        lens([-73.65+p,1.88+.28*p,29.86-1.5*p],[-71.44,2.08+.23*p,25.48],47-7*p);
+        lens([-73.65+p,1.88+.28*p,29.86-1.5*p],[-71.44,2.08+.18*p,25.48],47-7*p);
       }else if(t<10.92){
-        show=false;lens([-71.16,2.414,27.88-.19*u(9.27,10.92)],[-71.25,2.342,25.425],42);
+        show=false;lens([-71.18,2.31,27.83-.14*u(9.27,10.92)],[-71.25,2.266,25.425],42);
       }else{
         show=false;lens([-72,1.53,27.42],[-71.7,.37,26.15],46);insert(3,12.65);
       }
@@ -190,7 +195,10 @@ export function direct({s,face,T}){
       const shift=e(13.42,14.78);
       lens([x+.64-.2*shift,y+1.28+.22*shift,z+2.01-.36*shift],[x,y+1.08+.07*shift,z],42);
       key.position.set(x+1,y+2.61,z+1.5);key.intensity=3.8;
-    }else if(t<19.6)logging.shoot(t,lens,world);
+    }else if(t<19.6){
+      logging.shoot(t,lens,world);
+      if(t>=17.5)split.frame(t);
+    }
     else if(t<28.55){
       const p=u(22.65,26.92);
       key.intensity=5;key.position.set(x+.92,y+2.71,z+1.46);
@@ -294,5 +302,8 @@ export function direct({s,face,T}){
     if(afterImpact>=0&&t<32.61)wake.pose(afterImpact,turn,world.camera);
     if(t>=35.9&&t<37.5)hand(-1).solve(mobile.g.localToWorld(V(-.15,-.18,.12)),null,false);
   }
-  return {before,camera,pose,overlay:c=>finish(c,t,shake,focus)};
+  return {before,camera,pose,overlay(c){
+    split.compose(c,t);
+    finish(c,t,shake,focus);
+  }};
 }

@@ -1,5 +1,7 @@
 import {createMixer} from './mixer.js';
+import {createCoverAudio} from './cover-audio.js';
 import {rooms,riverX,waterDepth,onBridge,distances,smooth} from './travel.js';
+import {shakeDuration,firstBeat,beatInterval,beats} from './water-shake.js';
 
 const {min,max,sin,cos,abs,hypot,random}=Math;
 const musicGain=.10;
@@ -110,7 +112,7 @@ export function createAudio(layout,mix=createMixer()){
     if(flag)ui('tick',.16,1.25);
   }
   let elapsed=0,lastCrash=-1,lastDeny=-1;
-  let gait=.96,side=1,wasWet=false,lastSpeed=0,braking=false;
+  let gait=.96,side=1,wasWet=false,lastShake=0,lastSpeed=0,braking=false;
   let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,duckTime=0;
   let wind=null,pass=0,mapPaused=false;
   const bearSteps=new Map(),snaps=new WeakMap();
@@ -312,6 +314,11 @@ export function createAudio(layout,mix=createMixer()){
         mix.clear();driveTime=lastSpeed=0;
         play('door',.31,.9);ui('note',.28,1,.13);ui('note',.24,1.5,.36);
         break;
+      case 'bedLanding':
+        play(pick('wood'),.29,.90,-.09);
+        play(pick('wood'),.19,1.08,.09,.045);
+        gait=0;
+        break;
       case 'home':
       case 'caught':
         wind=null;
@@ -382,6 +389,15 @@ export function createAudio(layout,mix=createMixer()){
       s.onRock||cave||abs(dx)<8.9?'stone':s.x>layout.nodes.T.x-12||lane(s.x,s.y)[0]<.1?'dirt':'grass';
   }
 
+  // Trigger only the beat just crossed. Cutting the move short also
+  // stops the sound without leaving any future splashes queued.
+  function shakeSound(before,left,gain=1,pan){
+    if(!(left>0&&before>left))return;
+    const i=Math.floor((shakeDuration-firstBeat-left)/beatInterval);
+    if(i<0||i>=beats||i===Math.floor((shakeDuration-firstBeat-before)/beatInterval))return;
+    play(pick('wet'),(.21-.023*i)*gain,1.42+.08*i,pan??(i%2?.4:-.4));
+  }
+
   // Follow the same interpolated poses as the visible players. Leaving a
   // loop untouched lets the mixer's normal end-of-frame fade stop it.
   function nearbyPlayers(s){
@@ -419,6 +435,7 @@ export function createAudio(layout,mix=createMixer()){
       }
       // A snapshot, teleport or return from a suspended tab isn't an action.
       if(!old||dist>4)continue;
+      shakeSound(old.shakeTime,p.shakeTime,gain,pan);
       if(p.skating!==old.skating)hit(p.skating?'skateLand2':'skatePop',.17);
       if(p.skating&&old.skating){
         if(p.trick&&!old.trick)hit('skatePop',.29,trickSounds[p.trick.id]?.pop);
@@ -473,6 +490,8 @@ export function createAudio(layout,mix=createMixer()){
     loop('river',.181*water*outdoors,1,panTo(s,s.x+dx,s.y)*min(1,abs(dx)/8));
     if(depth>0&&!wasWet&&dist>.001)play('splash',seated?.49:.349,variation());
     if(!depth&&wasWet&&dist>.001&&!seated)play(pick('wet'),.26,1.16);
+    shakeSound(lastShake,s.shakeTime);
+    lastShake=s.shakeTime;
     wasWet=depth>0;
     if(depth&&dist>.002)loop('swash',seated?.206:.059+.052*depth,.86+dist*1.4,0,'sfx');
     if(s.rideHome){
@@ -492,7 +511,7 @@ export function createAudio(layout,mix=createMixer()){
       const roll=grounded?min(1,dist/max(.001,dt*9)):0;
       if(roll)loop('roll',roll*(depth?.05:.14),.69+.62*roll,0,'vehicle');
     }else if(seated)vehicle(s,c,dt,depth,dist);
-    else if(dist>.0001){
+    else if(dist>.0001&&!s.defeat){
       gait+=dist*(depth?.78:.67);
       if(gait>=1){
         gait%=1;side*=-1;
@@ -516,5 +535,6 @@ export function createAudio(layout,mix=createMixer()){
     if(s.remotePeers?.size)nearbyPlayers(s);
     mix.finish(cave);
   }
-  return {cue,peerTreeHit,update,manual,page,hover,enable,start(){mix.start();cue('enter')},pause:mix.pause};
+  return {cue,peerTreeHit,update,manual,page,hover,enable,cover:()=>createCoverAudio(mix),
+    start(){mix.start();cue('enter')},pause:mix.pause};
 }

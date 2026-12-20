@@ -6,6 +6,7 @@ export const noiseByTool=[1,.85,1,.70,1.25,1.10,1.10,1];
 // Time in seconds, blade contact as a fraction of the stroke, and
 // working distance from the bark in metres. Ids follow the tool assets.
 export const lockRange=5.5;
+export const canFell=tree=>!!tree&&!tree.cut&&!tree.protected;
 export const strokes={
   2:{duration:.44,contact:.43,reach:.86},
   3:{saw:true,duration:.42,contact:.39,reach:.87},
@@ -18,6 +19,7 @@ export const isSaw=level=>!!strokes[level]?.saw;
 export const sawHoldTime=.16,sawReleaseTime=.15;
 // Shared by the tree mesh, fixed stump and free rigid body.
 export const stumpHeight=tree=>.36+.045*Math.sin((tree.index??0)*13);
+export const stumpTop=tree=>stumpHeight(tree)+(tree.rootOffset??0);
 export const timber={
   birch:{name:"白桦",value:10,noise:.36,hp:50,radius:.235},
   oak:{name:"橡树",value:16,noise:.44,hp:100,radius:.272},
@@ -27,6 +29,12 @@ export const timber={
 
 // The prediction and the actual strike share durability, bonuses and noise.
 export const yellowLine=.6,redLine=.8,quietDelay=1.05,cooling=.30;
+export function noiseWarning({noise,chase}){
+  if(noise>=redLine)return chase?"红区！停手躲熊":"已进红区，停手降噪";
+  if(noise>=yellowLine)return chase?"黄区！停手躲熊":"黄区可能惊熊，停手降噪";
+  return "";
+}
+
 // One roll per noisy spell. Waiting in yellow or running a saw at a higher
 // frame rate cannot create additional rolls.
 export function alarmThreshold(random){

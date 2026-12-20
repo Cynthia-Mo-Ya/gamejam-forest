@@ -1,9 +1,9 @@
 import {createLanUi} from './lan-ui.js';
 import {installHudInk} from './hud-ink.js';
+import {mobileScreen} from './mobile-screen.js';
 import {launchMode} from './launch.js';
 import {switchMode} from './editor/session.js';
 
-const message = document.querySelector('.rg-loadcopy');
 let mode;
 
 // The renderer module may itself fail to load. Wire the retry before it.
@@ -18,11 +18,21 @@ async function boot() {
   const snapshot = JSON.parse(document.querySelector('#snapshot').textContent);
   const editorBuild = typeof __DEV_EDITOR__ === 'undefined' ? undefined : __DEV_EDITOR__;
   mode = launchMode(location, document.documentElement.hasAttribute('data-development'), editorBuild, snapshot);
-  if (!mode.editor) installHudInk(document.documentElement);
+  if (!mode.editor) {
+    if (mode.development && !mode.playtest) {
+      const edit = document.querySelector('.rg-map-editor');
+      edit.onclick = () => switchMode('#scene-editor');
+      edit.hidden = false;
+    }
+    mobileScreen();
+    installHudInk(document.documentElement);
+    // Preload the map the player unfolds in the forest.
+    document.querySelector('.rg-map-paper').src =
+      typeof __PAPER_URL__ === 'undefined' ? './assets/paper-map.png' : __PAPER_URL__;
+  }
   let lanUi;
   // Keep the room browser and its HTTP requests out of the standalone bundle.
   if (typeof __DEV_EDITOR__ === 'undefined' && mode.multiplayer) {
-    message.textContent = '正在准备林场，可以先选房间';
     lanUi = createLanUi();
   }
   const {launch} = await import('./main.js');
@@ -31,7 +41,7 @@ async function boot() {
 
 boot().catch(error => {
   console.error(error);
-  document.querySelector('.rg-lan[open]')?.close();
+  document.querySelector('.rg-lan[open],.rg-offline[open]')?.close();
   const loading = document.querySelector('#loading');
   if (loading) {
     loading.textContent = '编辑器载入失败，请重新打开或检查 WebGL 支持。';

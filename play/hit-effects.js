@@ -86,11 +86,12 @@ export function stunStars(parent){
 export function bearImpact(scene,unit){
   const {burst,update}=hitBurst(scene,unit,amber);
   return (b,camera,enabled)=>{
-    const tool=b.denimHit==='tool'||b.denimHit==='log';
-    const elapsed=enabled&&unit.visible&&(tool||b.denimHit==='punch')&&b.denimTime>0
-      ?b.denimDuration-b.denimTime:Infinity;
+    const hit=b.followUp??b;
+    const tool=hit.denimHit==='tool'||hit.denimHit==='log';
+    const elapsed=enabled&&unit.visible&&(tool||hit.denimHit==='punch')&&hit.denimTime>0
+      ?hit.denimDuration-hit.denimTime:Infinity;
     if(!update(camera,elapsed,tool?.32:.11,.31*Math.max(0,1-elapsed/.16)**2))return;
-    const yaw=b.denimYaw,size=bearSize(b.kind);
+    const yaw=hit.denimYaw,size=bearSize(b.kind);
     const reach=size*(.83+.65*Math.abs(Math.cos(b.yaw-yaw)));
     burst.position.copy(unit.position);
     burst.position.x-=Math.cos(yaw)*reach;

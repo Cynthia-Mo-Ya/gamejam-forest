@@ -26,11 +26,13 @@ import {
 } from '../vendor/three.module.min.js';
 
 import { OrbitControls, TransformControls } from './controls.min.js';
+import defaultScene from '../../design/default-scene.json' with {type:'json'};
 import { editorWorld } from './world.js';
 import { daylight, presets, sceneLighting } from './light.js';
 import { palette, paint } from './paint.js';
 import { thumbnails } from './thumbnails.js';
 import { styles, markup } from './shell.js';
+import { createBackups } from './backups.js';
 import { bindPlaytest, canPlay } from './session.js';
 export async function openEditor(assets, snapshot, offlineSource) {
   document.title = '豆豆谷 · 场景编辑器';
@@ -1771,7 +1773,7 @@ export async function openEditor(assets, snapshot, offlineSource) {
       (v ? M(w, D) : L ? updateLamp(w) : (o.lighting.apply(D), m()), o.vp.invalidate());
     }
     (r.addEventListener('input', (E) => {
-      (o.startEdit(), y(E.target, false));
+      (o.startEdit(), y(E.target, false), scheduleSave());
     }),
       r.addEventListener('change', (E) => {
         (o.startEdit(), y(E.target, true), o.endEdit());
@@ -1910,6 +1912,7 @@ export async function openEditor(assets, snapshot, offlineSource) {
     transaction = null,
     toastTimer,
     saveTimer,
+    deadline,
     dirty = false,
     sameValue = (o, e) => JSON.stringify(o) === JSON.stringify(e);
   function notify(o) {
@@ -1919,23 +1922,36 @@ export async function openEditor(assets, snapshot, offlineSource) {
       (toastTimer = setTimeout(() => byId('toast').classList.remove('show'), 2100)));
   }
   let syncPlaytest;
-  function saveDraft() {
+  const backups = createBackups(storageKey, notify);
+  function saveDraft(force = false) {
+    clearTimeout(saveTimer);
+    clearTimeout(deadline);
+    deadline = null;
+    if (comparison) return;
+    const scene = captureScene();
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(scene));
+      dirty = false;
+      byId('saved').innerHTML = icon('Check', 15) + '已自动保存';
+    } catch {
+      byId('saved').innerHTML = icon('CloudOff', 15) + '请另存文件';
+      dirty = true;
+    }
+    backups.save(scene, force);
     syncPlaytest?.();
-    if ((clearTimeout(saveTimer), !comparison))
-      try {
-        (localStorage.setItem(storageKey, JSON.stringify(captureScene())),
-          (dirty = false),
-          (byId('saved').innerHTML = icon('Check', 15) + '已自动保存'));
-      } catch {
-        ((byId('saved').innerHTML = icon('CloudOff', 15) + '请另存文件'), (dirty = true));
-      }
   }
   function scheduleSave() {
-    ((dirty = true),
-      clearTimeout(saveTimer),
-      byId('saved').textContent !== '正在保存' &&
-        (byId('saved').innerHTML = icon('CircleDot', 13) + '正在保存'),
-      (saveTimer = setTimeout(saveDraft, 420)));
+    dirty = true;
+    clearTimeout(saveTimer);
+    if (byId('saved').textContent !== '正在保存')
+      byId('saved').innerHTML = icon('CircleDot', 13) + '正在保存';
+    saveTimer = setTimeout(saveDraft, 420);
+    // Continuous edits or camera movement should not postpone a draft indefinitely.
+    deadline ??= setTimeout(saveDraft, 2000);
+  }
+  function flushDraft() {
+    if (!comparison && (dirty || transaction)) saveDraft();
+    backups.flush();
   }
   editor.cameraChanged = () => {
     !comparison && editor.ui && scheduleSave();
@@ -1977,6 +1993,7 @@ export async function openEditor(assets, snapshot, offlineSource) {
   }
   editor.transformChanged = (o) => {
     (recordTransform(editor, o), editor.ui.syncAxes());
+    if (transaction) scheduleSave();
   };
   editor.duplicate = (o, e = false) => {
     if (!o || comparison || previewing) return;
@@ -2035,6 +2052,7 @@ export async function openEditor(assets, snapshot, offlineSource) {
         editor.vp.select(editor.items.get(editor.active)),
         scheduleSave());
     }
+    if (o === 'compare' && !e) flushDraft();
     ((previewing = o === 'preview' && !previewing && !e),
       o === 'compare' &&
         !e &&
@@ -2118,30 +2136,76 @@ export async function openEditor(assets, snapshot, offlineSource) {
     }
     return count;
   }
+  function replaceScene(scene, reset = false) {
+    editor.endEdit();
+    backups.save(captureScene(), true);
+    editor.record(() => {
+      restoreScene(editor, scene);
+      selectItem('sun');
+      if (reset) showCamera(0);
+      else if (scene.camera) editor.vp.setCamera(scene.camera);
+      editor.ui.film();
+    });
+    saveDraft(true);
+  }
+  function openScene(raw, message) {
+    const ignored = pruneLegacy(raw, editor.sources);
+    const scene = parseScene(raw, editor.sources);
+    replaceScene(scene);
+    notify(message + (ignored ? '，跳过 ' + ignored + ' 项已停用的桥梁或木屋分区' : '，可用 Ctrl+Z 撤销'));
+  }
   async function importScene(o) {
-    let e = o.target,
-      t = e.files[0];
-    if (((e.value = ''), !!t))
-      try {
-        if (t.size > 5 * 1024 * 1024) throw Error('文件超过 5 MB，请选择场景 JSON');
-        const raw = JSON.parse(await t.text());
-        const ignored = pruneLegacy(raw, editor.sources);
-        let r = parseScene(raw, editor.sources);
-        (editor.record(() => {
-          (restoreScene(editor, r),
-            selectItem('sun'),
-            r.camera && editor.vp.setCamera(r.camera),
-            editor.ui.film());
-        }),
-          scheduleSave(),
-          notify(
-            ignored
-              ? '已打开场景，跳过 ' + ignored + ' 项已停用的桥梁或木屋分区'
-              : '已打开场景，可用 Ctrl+Z 撤销',
-          ));
-      } catch (r) {
-        notify(r instanceof SyntaxError ? '文件内容不是有效的 JSON' : r.message);
-      }
+    const file = o.target.files[0];
+    o.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 5 * 1024 * 1024) throw Error('文件超过 5 MB，请选择场景 JSON');
+      openScene(JSON.parse(await file.text()), '已打开场景');
+    } catch (error) {
+      notify(error instanceof SyntaxError ? '文件内容不是有效的 JSON' : error.message);
+    }
+  }
+  async function showBackups() {
+    const diskNote = backups.disk ? '磁盘副本在项目的 .work/scene-backups/，可用「打开」导入。' : '';
+    let entries;
+    try {
+      entries = await backups.list(captureScene());
+    } catch {
+      showDialog('自动备份', '<p>无法读取浏览器备份，请检查存储权限。' + diskNote + '</p>', '关闭');
+      return;
+    }
+    if (modal.open || comparison || previewing) return;
+    const note = backups.failures.size
+      ? [...backups.failures].join('、') + '备份失败，请按 Ctrl+S 导出 JSON。'
+      : '修改地图时约每分钟备份一次，保留最近 30 份。';
+    if (!entries.length) {
+      showDialog('自动备份', '<p>暂无浏览器备份。' + note + diskNote + '</p>', '关闭');
+      return;
+    }
+    showDialog('恢复自动备份',
+      '<p>' + note + diskNote + '</p>' +
+      '<select id="backup-list" aria-label="备份时间" style="width:100%;padding:6px;background:var(--well)"></select>' +
+      '<p id="backup-info"></p><p>恢复前会自动备份当前场景。恢复后可用 Ctrl+Z 撤销。</p>',
+      '恢复所选版本', () => {
+        try {
+          openScene(entries[list.selectedIndex].scene, '已恢复备份');
+        } catch {
+          notify('备份无效，请选择其他版本');
+        }
+      });
+    const list = byId('backup-list');
+    for (const { time, current } of entries) {
+      const label = new Date(time).toLocaleString('zh-CN', { hour12: false });
+      list.add(new Option(label + (current ? ' · 当前地图' : '')));
+    }
+    if (entries[0].current && entries.length > 1) list.selectedIndex = 1;
+    list.onchange = () => {
+      const { scene } = entries[list.selectedIndex];
+      byId('backup-info').textContent = '物体副本 ' + scene.copies?.length + '　调色对象 ' +
+        Object.keys(scene.paint ?? {}).length + '　灯光 ' + scene.lamps?.length + '　机位 ' + scene.marks?.length;
+    };
+    list.onchange();
+    list.focus();
   }
   function closePopup() {
     ((popup.hidden = true), (popup.innerHTML = ''));
@@ -2324,8 +2388,12 @@ export async function openEditor(assets, snapshot, offlineSource) {
               : '') +
             menuItem('shot', 'Image', '视口截图 PNG') +
             '<hr>' +
+            menuItem('backups', 'FolderOpen', '恢复自动备份') +
             menuItem('reset', 'RotateCcw', '重置整个场景'),
         );
+        break;
+      case 'backups':
+        showBackups();
         break;
       case 'shot':
         exportScene('png');
@@ -2338,11 +2406,7 @@ export async function openEditor(assets, snapshot, offlineSource) {
           '重置整个场景',
           '<p>将恢复初始光照、原始物体、位置和颜色，移除副本、添加的灯光和机位。可以撤销此操作。</p>',
           '重置',
-          () => {
-            editor.record(() => {
-              (restoreScene(editor, emptyScene()), selectItem('sun'), showCamera(0));
-            });
-          },
+          () => replaceScene(emptyScene(), true),
         );
         break;
       case 'newlight':
@@ -2501,7 +2565,7 @@ export async function openEditor(assets, snapshot, offlineSource) {
     for (let l of s.items)
       ((l.base = readTransform(l.object)), collectColorKeys(l), editor.items.set(l.id, l));
     ((editor.sources = new Map(editor.items)), (editor.vp = createViewport(editor)));
-    let i = embedded?.data,
+    let i = embedded?.data ?? defaultScene,
       n = false;
     try {
       let l = localStorage.getItem(storageKey);
@@ -2555,11 +2619,13 @@ export async function openEditor(assets, snapshot, offlineSource) {
         let A = S4;
         (On(), A && editor.active === A && !modal.open && (l.preventDefault(), command('duplicate')));
       }),
-      window.addEventListener('pagehide', () => {
-        !comparison && dirty && saveDraft();
+      window.addEventListener('pagehide', flushDraft),
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) flushDraft();
       }),
       (syncPlaytest = bindPlaytest(() => captureScene(), notify, editor.sources)),
-      n ? notify('无法恢复本地记录，可打开 JSON 文件继续编辑') : saveDraft(),
+      backups.start(captureScene()),
+      n ? notify('草稿无法读取，请在「保存场景」里恢复自动备份') : saveDraft(),
       editor.vp.render(),
       (byId('loading').hidden = true));
   }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createSim} from "./sim.js";
 import {equipped,fellingPreview,nextHit} from "./harvest.js";
+import {objective} from "./guidance.js";
 import {loadValleyLayout} from "./test-layout.mjs";
 
 const layout=await loadValleyLayout();
@@ -214,6 +215,18 @@ test("白桦四斧后黄区预告，松手等待降噪能保留断口并安静�
   assert.ok(s.trees[0].cut&&!s.alerted&&!s.chase);
 });
 
+test("首趟教学与常规伐木在同一噪声阈值警示，降噪时退回对应区间",()=>{
+  const {s,step}=stand(0,'birch',{bears:[],tutorial:true});
+  for(const [noise,zone] of [[.59,''],[.60,'黄区'],[.80,'红区'],[.92,'红区'],[.799,'黄区'],[.599,'']]){
+    Object.assign(s,{noise,quiet:0,chopNoiseActive:true});
+    step(.01);
+    for(const text of [s.hint,objective(s,false)[2],objective(s,true)[2]]){
+      assert.equal(text.match(/黄区|红区/)?.[0]??'',zone,text);
+      if(zone)assert.match(text,/停手/);
+    }
+  }
+});
+
 test("黄区和红区分别可能惊熊，连击只抽一次，退回绿色才重抽",()=>{
   for(const [roll,hits] of [[.08,32],[.21,38],[.95,45]]){
     let rolls=0;
@@ -224,6 +237,7 @@ test("黄区和红区分别可能惊熊，连击只抽一次，退回绿色才�
     }
     assert.equal(rolls,1);
     assert.ok(sim.s.noise<1);
+    assert.match(objective(sim.s,false)[2],hits===32?/黄区.*躲熊/:/红区.*躲熊/);
   }
   let draws=0;
   const sim=stand(2,'birch',{},()=>++draws===1?.99:0);
@@ -288,6 +302,7 @@ test("机械臂第三击惊熊后中断红枫连砍，松手可继续，闪避�
   assert.equal(s.contactId,2);assert.equal(s.roars,0);
   sim.step(.01,held);
   assert.ok(s.firstAlarm>0&&s.stopCut&&s.chase&&s.hint.includes("停手"));
+  assert.match(objective(s,true)[2],/红区.*躲熊/);
   wait(sim,100,held);
   assert.equal(s.contactId,3);assert.equal(s.trees[0].hits,156);
   assert.equal(s.roars,1);assert.equal(events.filter(e=>e.event==="alert").length,1);

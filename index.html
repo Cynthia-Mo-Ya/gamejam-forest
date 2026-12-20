@@ -3,26 +3,300 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#fff2d1">
-<title>豆豆谷</title>
+<meta name="theme-color" content="#244635">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>一腚要发柴 · 豆豆谷</title>
 <link rel="icon" href="data:,">
-<style>body{margin:0;overflow:hidden;background:#fff2d1}body>#view{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}</style>
+<style>body{margin:0;overflow:hidden;background:#fbe8c8}body>#view{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}</style>
 <link rel="stylesheet" href="./play/hud.css">
+<link rel="stylesheet" href="./play/cover.css">
 <link rel="stylesheet" href="./play/face-studio.css">
 <link rel="stylesheet" href="./play/market.css"></head>
 <body>
 <script id="snapshot" type="application/json">null</script>
 <canvas id="view" aria-label="豆豆谷"></canvas>
+<!-- Paper figures share the player's idle proportions. Coordinates are
+     relative to the hips, with the soles at 55 and the crown at -86. -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <path id="paper-grass" fill="#9dbe8e" d="M0 0L-1-12Q0-16 5-8Q9-23 12-9Q19-19 18-11L17 0Z"/>
+    <!-- Taper the paper cutout at the shoulder. Both arms keep this
+         opening as the hand crosses the bean, the timber or the coin. -->
+    <g id="paper-arm">
+      <path fill="#fbe8c8" d="M-2-3Q-1-6 4-4Q14 0 20-1L38-5C43-14 56-10 55 0Q54 11 41 6L20 10Q9 11-2 3Z"/>
+      <path d="M-2-3Q11 3 20 2L40-2C44-10 53-7 52 0Q51 7 41 3L20 7Q11 8-2 2.5Q-5 0-2-3Z"/>
+    </g>
+    <path id="paper-body" d="M-29-48C-28-73-18-86 2-86C22-86 30-69 30-46C31-16 24 3 1 4C-23 6-32-13-29-48Z"/>
+    <g id="paper-eyes" fill="#fbe8c8">
+      <ellipse cx="-9" cy="-59" rx="3.2" ry="7.6"/>
+      <ellipse cx="9.5" cy="-62" rx="3.4" ry="7.2" transform="rotate(-6 9.5 -62)"/>
+    </g>
+    <path id="paper-thigh" d="M-3-6Q0-10 3-6L5 27Q5 30 2 30Q-1 30-1 27Z"/>
+    <path id="paper-shin" d="M-1 27C-1 23 5 23 5 27L0 50L9 54Q11 55 8 55H-5Q-7 55-6 52Z"/>
+    <g id="paper-leg">
+      <use href="#paper-thigh"/>
+      <use href="#paper-shin"/>
+    </g>
+    <g id="paper-legs">
+      <use href="#paper-leg" transform="translate(-11) skewX(-7)"/>
+      <use href="#paper-leg" transform="translate(11) skewX(12)"/>
+    </g>
+    <g id="paper-bean">
+      <use href="#paper-legs"/>
+      <use href="#paper-body"/>
+      <use href="#paper-eyes"/>
+    </g>
+    <path id="paper-star" d="M0-13Q2-1 11 0Q2 2 0 13Q-2 2-11 0Q-2-1 0-13Z"/>
+    <g id="paper-money">
+      <circle r="22" fill="#eda943"/>
+      <path fill="#fbe8c8" d="M-13-12H-7L0-3 7-12H13L5-2H10V2H3V5H10V9H3V14H-3V9H-10V5H-3V2H-10V-2H-5Z"/>
+    </g>
+    <g id="paper-bark">
+      <path fill="#5c310c" d="M-26-92L24-91L25 1H-24Z"/>
+      <path fill="#b58059" d="M10-39Q12-42 13-40V-26Q11-24 10-27ZM18-46H21V-5H19ZM-17-75L-14-76V-55H-17Z"/>
+    </g>
+    <g id="paper-pine">
+      <path fill="#fbe8c8" d="M-32-78L30-77V-52L22-57L2-41L-16-52L-29-42Z"/>
+      <path fill="#4b6b59" d="M-51-66L-34-98L-18-105L-2-95L16-108L33-101L50-70L43-53Q42-49 38-51L23-61L2-45L-16-59L-29-47Q-32-45-35-48L-51-62Q-54-64-51-66Z"/>
+      <path fill="#5e886e" d="M-41-106L-6-171Q-4-176-1-171L37-109Q39-104 34-105L16-114L-1-99L-17-111L-38-102Q-43-101-41-106Z"/>
+    </g>
+    <g id="paper-cabin">
+      <circle fill="#f6bf62" cx="70" cy="64" r="28"/>
+      <path fill="#97613b" d="M32 130H43L45 186H30Z"/>
+      <path fill="#466b57" d="M14 114L32 106L40 113L49 106L60 113L73 142L66 151L55 145L40 156L27 146L17 152L3 141Z"/>
+      <path fill="#658e70" d="M36 55Q38 51 40 55L64 109Q65 112 62 111L49 102L40 109L32 102L13 110Q10 111 11 108Z"/>
+      <path fill="#c78348" d="M99 84L174 109L173 185H99Z"/>
+      <path fill="#efb665" d="M49 121L91 74L135 119L134 185H48Z"/>
+      <path fill="#ae4c32" d="M39 124L89 67L140 65L186 121L133 123L91 86L55 124Z"/>
+      <path fill="#d97543" d="M89 67L140 65L186 121L133 123Z"/>
+      <path fill="#804628" d="M71 185L72 145Q72 133 89 133Q106 133 106 145L107 185Z"/>
+      <path fill="#fff1bc" d="M83 107H99V122H83Z M143 135H164V155H143Z"/>
+      <circle fill="#fac875" cx="99" cy="161" r="3"/>
+      <path fill="#91b47e" d="M9 192L7 181L13 186L17 175L21 186L27 183L25 192Z M116 190L114 178L121 183L126 174L128 184L135 179L134 190Z"/>
+    </g>
+    <g id="paper-timber">
+      <use href="#paper-bark"/>
+      <ellipse cy="-90" rx="24" ry="7" fill="#d89768"/>
+    </g>
+    <g id="paper-looking">
+      <use href="#paper-body"/>
+      <use href="#paper-eyes" x="7"/>
+    </g>
+    <g id="paper-stride">
+      <use href="#paper-leg" fill="#9b64bc" transform="translate(-10) skewX(-28) scale(1 .9)"/>
+      <use href="#paper-leg" transform="translate(10) skewX(24)"/>
+    </g>
+    <g id="paper-bent-leg">
+      <use href="#paper-thigh"/>
+      <use href="#paper-shin" transform="translate(2 27) skewX(-44) translate(-2 -27)"/>
+    </g>
+
+    <!-- First trip. A single bean steps out, fells the tree, picks up
+         the log, carries it on one shoulder and receives the first coin. -->
+    <g id="trip-exit">
+      <use href="#paper-cabin" transform="translate(2 -7) scale(.82)"/>
+      <g transform="translate(118 123) scale(.87)">
+        <use href="#paper-stride"/>
+        <use href="#paper-arm" fill="#9b64bc" transform="translate(12 -30) rotate(-24) scale(.92 -1)"/>
+        <use href="#paper-looking" transform="rotate(10)"/>
+        <use href="#paper-arm" transform="translate(6 -30) rotate(151) scale(.92 -1)"/>
+      </g>
+      <use href="#paper-grass" x="28" y="169"/>
+    </g>
+    <g id="trip-fell">
+      <path fill="#683913" d="M121 54H150L153 164H119L120 97L130 90L120 87Z"/>
+      <path fill="#c18a5f" d="M126 117H130L129 154H125ZM141 103H145V131H141Z"/>
+      <use href="#paper-pine" transform="translate(135 89) scale(.73 .48)"/>
+      <use href="#paper-grass" x="152" y="165"/>
+      <use href="#paper-grass" x="93" y="168"/>
+      <g transform="translate(44 112)">
+        <use href="#paper-stride"/>
+        <use href="#paper-looking" transform="rotate(13)"/>
+        <use href="#paper-arm" transform="translate(11 -31) rotate(9) scale(1.4 1)"/>
+      </g>
+      <path fill="#df802f" d="M102 80L93 70L99 66L107 78ZM108 107L99 118L94 113L104 104ZM113 113L112 126L107 125L109 113Z"/>
+    </g>
+    <g id="trip-lift">
+      <use href="#paper-timber" transform="translate(81 119) rotate(105) scale(.89 .98)"/>
+      <use href="#paper-grass" x="85" y="167"/>
+      <g transform="translate(43 125)">
+        <use href="#paper-arm" fill="#9b64bc" transform="translate(14 -31) rotate(18) scale(.95 -1)"/>
+        <use href="#paper-bent-leg" transform="translate(-6) skewX(25) scale(1 .75)" fill="#9b64bc"/>
+        <use href="#paper-bent-leg" transform="translate(11) skewX(44) scale(1 .75)"/>
+        <use href="#paper-looking" transform="rotate(32)"/>
+        <use href="#paper-arm" transform="translate(14 -22) rotate(24) scale(1.25 1)"/>
+      </g>
+      <path fill="#e7a043" transform="translate(18 -11)" d="M100 78L93 63L98 61L105 76ZM114 78L117 57L124 59L119 79ZM128 83L140 70L144 75L131 87Z"/>
+    </g>
+    <g id="trip-haul">
+      <g transform="translate(86 118)">
+        <use href="#paper-timber" transform="translate(-62 -89) rotate(111) scale(.94 1.56)"/>
+        <use href="#paper-arm" fill="#9b64bc" transform="translate(10 -33) rotate(-19) scale(1.05 -1)"/>
+        <use href="#paper-stride"/>
+        <use href="#paper-looking" transform="rotate(17)"/>
+        <use href="#paper-arm" transform="translate(9 -24) rotate(-8) scale(1.21 1)"/>
+      </g>
+      <path fill="#c68d53" d="M8 95L49 93V98L8 99ZM24 109L51 108V113L24 114Z"/>
+      <use href="#paper-grass" x="145" y="167"/>
+    </g>
+    <g id="trip-sell">
+      <g transform="translate(64 113)">
+        <use href="#paper-arm" fill="#9b64bc" transform="translate(-11 -31) rotate(203) scale(.86 -1)"/>
+        <use href="#paper-legs"/>
+        <use href="#paper-looking" transform="rotate(-5)"/>
+        <use href="#paper-money" transform="translate(59 -78) scale(1.34)"/>
+        <use href="#paper-arm" transform="translate(9 -32) rotate(-25) scale(1.13 1)"/>
+      </g>
+      <g fill="#e79c36">
+        <use href="#paper-star" x="159" y="59"/>
+        <use href="#paper-star" x="77" y="14"/>
+      </g>
+      <use href="#paper-grass" x="117" y="164"/>
+    </g>
+  </defs>
+</svg>
 <div class="rg-hud is-loading">
-  <div class="rg-load"><div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">森林伐木派对</p><h1>豆豆谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div>
-    <button class="rg-enter" type="button" disabled>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2c0-8 16-8 16 0v2Z"/></svg>
-      <span>单人游戏</span>
+  <div class="rg-load">
+    <img class="rg-maple" src="./assets/cover/maple.webp" alt="" hidden>
+    <img class="rg-inscriptions" src="./assets/cover/menu.jpg" alt="" hidden>
+    <h1 class="rg-title" aria-label="一腚要发柴">
+      <svg viewBox="60 24 1920 984" aria-hidden="true">
+        <!-- The supplied ink drawing is the alpha mask for both impressions. -->
+        <filter id="title-ink" color-interpolation-filters="sRGB">
+          <feColorMatrix result="ink" values="0 0 0 0 0
+                                               0 0 0 0 0
+                                               0 0 0 0 0
+                                              -1.23 0 0 1.12 0"/>
+          <feOffset in="ink" dx="12" dy="52" result="shadow"/>
+          <feColorMatrix in="ink" values="0 0 0 0 1
+                                         0 0 0 0 1
+                                         0 0 0 0 1
+                                         0 0 0 1 0" result="white"/>
+          <feMerge><feMergeNode in="shadow"/><feMergeNode in="white"/></feMerge>
+        </filter>
+        <image href="./assets/cover/title.jpg" width="2035" height="1095" filter="url(#title-ink)"/>
+      </svg>
+    </h1>
+    <nav class="rg-sign" aria-label="游戏主菜单">
+      <button class="rg-enter" type="button" aria-label="孤腚伐木" aria-description="单人游戏" disabled></button>
+      <button class="rg-multi" type="button" aria-label="群腚伐木" aria-description="多人游戏" disabled></button>
+    </nav>
+    <button class="rg-back" type="button" aria-label="返回首页" aria-keyshortcuts="Escape" hidden>
+      <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M19 8 5 21l14 12M6 21c20-1 35-2 35 18"/>
+      </svg>
     </button>
-    <button class="rg-multi" type="button" aria-haspopup="dialog" hidden>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2c0-8 14-8 14 0v2ZM16 3.5c4.9.5 4.9 6.5 0 7M18 14q4 1 4 5v2h-3"/></svg>
-      <span>多人游戏</span>
+    <button class="rg-options" type="button" aria-label="游戏设置" title="游戏设置" aria-haspopup="dialog" aria-controls="game-menu" disabled>
+      <svg viewBox="23 115 820 820" aria-hidden="true"><use href="#game-cog"/></svg>
     </button>
+    <div class="rg-cover-tools">
+      <button class="rg-map-editor" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18 3 20V5l6-2 6 2 6-2v6M9 3v15m6-13v5M12 21l1-4 7-7 3 3-7 7-4 1Zm6-9 3 3"/></svg>
+        地图编辑器
+      </button>
+      <button class="rg-fullscreen" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3V9M15 3H21V9M3 15V21H9M15 21H21V15"/></svg>
+        <span>进入全屏</span>
+      </button>
+    </div>
+    <div class="rg-loading-note" role="status">
+      <!-- The standing timber, the carried log and the sale use one shape.
+           The unanimated pose is also the reduced-motion illustration. -->
+      <div class="rg-loader" aria-hidden="true">
+        <div class="loader-origin">
+          <div class="ld-stall">
+            <svg viewBox="0 0 100 100">
+              <use href="#paper-grass" x="68"/>
+              <path fill="#875433" d="M-54-207H-47L-45-3H-56ZM46-207H55L57-4H45Z"/>
+              <path fill="#658771" d="M-59-63L61-65L59 0L-58-1Z"/>
+              <path fill="#4b6b59" d="M-64-70L65-69L64-58L-65-59Z"/>
+              <use href="#paper-money" transform="translate(0 -30) scale(.87)"/>
+              <g transform="translate(0 -58)">
+                <path fill="#cf7857" d="M-51-185L52-184L72-147Q72-123 43-134L15-133Q0-119-14-133L-43-133Q-72-122-72-147Z"/>
+                <path fill="#fff5d9" d="M-30-185L-10-185L-14-140Q-14-119-43-132L-43-146ZM10-184H31L43-147V-135Q27-119 15-134Z"/>
+                <path fill="#875433" d="M-47-186L49-186Q55-182 49-179L-50-180Q-54-185-47-186Z"/>
+              </g>
+            </svg>
+          </div>
+          <div class="ld-stump">
+            <svg viewBox="0 0 100 100">
+              <use href="#paper-grass" x="-54" y="-1"/>
+              <use href="#paper-grass" transform="translate(45 -1) scale(.86 1.25)"/>
+              <path fill="#5c310c" d="M-24-112H25L29-1L-24-1Z"/>
+              <path fill="#b58059" d="M-19-61Q-18-64-16-61L-17-28Q-19-25-19-29ZM-11-74Q-9-77-8-74L-9-1H-12Z"/>
+            </svg>
+            <div class="ld-cut"><svg viewBox="0 0 100 100"><ellipse cy="-111" rx="25" ry="5" fill="#cf9065"/></svg></div>
+          </div>
+          <div class="ld-trail">
+            <svg viewBox="0 0 100 100"><use href="#paper-grass"/><use href="#paper-grass" transform="translate(25) scale(.58)"/></svg>
+          </div>
+          <div class="ld-stride">
+            <div class="ld-log">
+              <svg viewBox="0 0 100 100"><use href="#paper-bark"/></svg>
+              <div class="ld-end"><svg viewBox="0 0 100 100"><ellipse cy="-90" rx="24" ry="7" fill="#d89768"/></svg></div>
+              <div class="ld-crown"><svg viewBox="0 0 100 100"><use href="#paper-pine"/></svg></div>
+            </div>
+            <div class="ld-coin"><svg viewBox="0 0 100 100"><use href="#paper-money"/></svg></div>
+            <div class="ld-bean">
+              <div class="ld-far"><svg viewBox="0 0 100 100" fill="#9b64bc"><use href="#paper-arm"/></svg></div>
+              <div class="ld-left">
+                <svg viewBox="0 0 100 100"><use href="#paper-thigh"/></svg>
+                <div class="ld-knee"><svg viewBox="0 0 100 100"><use href="#paper-shin"/></svg></div>
+              </div>
+              <div class="ld-right">
+                <svg viewBox="0 0 100 100"><use href="#paper-thigh"/></svg>
+                <div class="ld-knee"><svg viewBox="0 0 100 100"><use href="#paper-shin"/></svg></div>
+              </div>
+              <div class="ld-body">
+                <svg viewBox="0 0 100 100"><use href="#paper-body"/></svg>
+                <div class="ld-eyes"><svg viewBox="0 0 100 100"><use href="#paper-eyes" x="7"/></svg></div>
+              </div>
+              <div class="ld-hand">
+                <div class="ld-saw">
+                  <svg viewBox="0 0 100 100">
+                    <path fill="#8c8686" d="M-12-17L22-24L24-5L-10 2Z"/>
+                    <path fill="#fbe8c8" d="M38-33Q97-39 106-29Q122-10 98 3L94 0L88 5L82 2L77 6L69 2L42 4Z"/>
+                    <path fill="#c9c8c6" d="M41-30Q80-34 98-30Q115-24 108-7L103-2L98-4L93 1L88-2L82 2L76-2L71 1L64-2L43-2Z"/>
+                    <path fill="#fbe8c8" d="M60-29H62L52 0H49ZM71-28H73L62 0H59ZM87-25Q100-25 104-17Z"/>
+                    <path fill="#c7c8ca" d="M23-42L36-43L39 10L27 11Z"/>
+                  </svg>
+                </div>
+                <svg viewBox="0 0 100 100"><use href="#paper-arm"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="ld-chips">
+            <svg viewBox="0 0 100 100" fill="#b58059">
+              <path d="M0 2L-8-6L-4-9L3-2ZM11 9L9-1H14L15 7ZM-4 12L-17 9L-16 14Z"/>
+            </svg>
+          </div>
+          <div class="ld-spark">
+            <svg viewBox="0 0 100 100" fill="#e7a043">
+              <use href="#paper-star" x="-22" y="-22"/>
+              <use href="#paper-star" transform="translate(25 -10) scale(.63)"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+      <p class="rg-loadcopy">正在载入林场</p>
+    </div>
+    <img class="rg-map-paper" alt="" hidden>
+    <dialog class="rg-offline" aria-labelledby="offline-title">
+      <svg viewBox="0 0 252 178" aria-hidden="true" fill="#e96a51">
+        <path fill="#538675" d="M89 19Q125-9 163 18L157 25Q126 2 95 26ZM104 35Q126 16 148 34L142 41Q126 30 110 42ZM120 52a6 6 0 1 0 12 0a6 6 0 1 0-12 0"/>
+        <g id="paper-friend" transform="translate(68 119)">
+          <path d="M-26-30Q-46-33-52-53L-57-51Q-50-28-26-24Z M22-31Q42-33 58-13L55-9Q40-28 22-25Z"/>
+          <circle cx="-55" cy="-53" r="6"/>
+          <circle cx="58" cy="-11" r="6"/>
+          <use href="#paper-bean"/>
+        </g>
+        <use href="#paper-friend" transform="translate(252) scale(-1 1)" fill="#629add"/>
+      </svg>
+      <h2 id="offline-title"></h2>
+      <p></p>
+      <form method="dialog"><button type="submit" autofocus>返回</button></form>
+    </dialog>
   </div>
   <button class="rg-map-toggle" type="button" aria-keyshortcuts="M" aria-label="打开地图" title="打开地图 (M)" aria-pressed="false">
     <svg aria-hidden="true" viewBox="75 32 504 514">
@@ -33,7 +307,7 @@
     </svg>
   </button>
   <div class="rg-quick">
-    <button class="rg-quick-toggle" type="button" aria-label="设置" title="设置 (Esc / H)" aria-keyshortcuts="Escape H" aria-haspopup="dialog" aria-controls="game-menu">
+    <button class="rg-quick-toggle" type="button" aria-label="游戏菜单" title="游戏菜单 (Esc / H)" aria-keyshortcuts="Escape H" aria-haspopup="dialog" aria-controls="game-menu">
       <svg aria-hidden="true" viewBox="23 115 820 820">
         <!-- Use the ink density as opacity, including inside the gear. -->
         <filter id="gear-ink" color-interpolation-filters="sRGB">
@@ -42,7 +316,7 @@
                                  0 0 0 0 0
                                 -1.25 0 0 1.16 0"/>
         </filter>
-        <image href="./assets/hud/gear.jpg" width="967" height="938" filter="url(#gear-ink)"/>
+        <image id="game-cog" href="./assets/hud/gear.jpg" width="967" height="938" filter="url(#gear-ink)"/>
       </svg>
     </button>
   </div>
@@ -98,17 +372,8 @@
     </svg>
   </button>
   <section class="rg-guide" role="status" aria-live="polite" hidden>
-    <svg class="rg-badge" viewBox="0 0 68 70" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M10 30Q12 6 37 6C67 5 70 46 46 56Q13 66 10 30Z" fill="#f6c468" stroke="#9e632a" stroke-width="2.2"/>
-      <path d="M33 9Q52 7 58 25 M17 21L24 14" stroke="#ffefb9" stroke-width="3.2"/>
-      <path d="M4 51L19 21L26 33L39 14L63 52Z" fill="#92a47b" stroke="#44301f" stroke-width="2.6"/>
-      <path d="M30 28L39 14L49 30L42 27L39 31L36 26Z" fill="#fff5d3"/>
-      <path d="M39 21L45 31M42 32L53 47M45 42L51 50M13 49L21 34" stroke="#52623d" stroke-width="1.7"/>
-      <path d="M24 59L25 48M53 57L54 46" stroke="#593626" stroke-width="4"/>
-      <path d="M25 22L14 40L19 39L9 51L37 50L29 39L34 40ZM53 30L47 42L50 42L43 50L62 50L57 42L60 42Z" fill="#22614b" stroke="#352e20" stroke-width="2.5"/>
-      <path d="M24 29L19 37M23 37L16 47M53 36L51 40" stroke="#b7d597" stroke-width="2"/>
-      <path d="M4 58Q27 55 63 57M17 62L44 60" stroke="#624527" stroke-width="2.6"/>
-      <path d="M52 10L56 4M58 15L64 11M9 17L5 14" stroke="#a9461f" stroke-width="2.5"/>
+    <svg class="rg-badge" viewBox="0 0 180 180" fill="#b579ce" aria-hidden="true">
+      <use href="#trip-exit"/>
     </svg>
     <div class="rg-step"><div><small></small><i></i><i></i><i></i><i></i></div><strong></strong><p></p></div>
   </section>
@@ -116,9 +381,8 @@
     <i></i>
     <span></span>
   </div>
-  <div class="rg-favors"></div>
   <aside class="rg-offer" hidden><strong class="rg-price"></strong><span></span><b></b></aside>
-  <div class="rg-noise" hidden>
+  <div class="rg-noise">
     <div class="rg-meter" role="meter" aria-label="伐木噪声" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <svg class="rg-noise-bar" viewBox="0 0 48 158" aria-hidden="true">
         <defs>
@@ -135,7 +399,7 @@
           <path fill="#ffae49" d="M0 0H30V49L0 50Z"/>
           <path fill="#ff4937" d="M0 0H30V33L0 35Z"/>
           <g class="rg-noise-empty">
-            <path fill="#fff9eb" d="M0 0H30V155H0Z"/>
+            <path fill="var(--noise-fill,#fff9eb)" d="M0 0H30V155H0Z"/>
             <path fill="url(#noise-hatch)" d="M0 0H30V155H0Z"/>
             <path d="M2 1 28 0" stroke="#251d16" stroke-width="2"/>
           </g>
@@ -150,7 +414,6 @@
       <svg class="rg-noise-amount" preserveAspectRatio="xMinYMid meet"></svg>
     </div>
   </div>
-  <div class="rg-alert"><div><b>林区警戒</b><span class="rg-alert-text">安静</span></div><i><u></u></i></div>
   <div class="rg-center"><div class="rg-cross"><i></i></div><div class="rg-toast"></div><div class="rg-move-learn" role="status" aria-live="polite" hidden></div><div class="rg-hint"></div></div>
   <div class="rg-controls">
     <div class="rg-stick rg-move"><i></i></div><div class="rg-look" aria-label="转动视角"></div>
@@ -160,7 +423,7 @@
       <button data-action="pet" aria-keyshortcuts="P" hidden><small>派工</small></button>
       <button data-action="jump"><small>跳跃</small></button>
       <button data-action="dodge"><small>闪避</small></button>
-      <button data-action="attack"><small>弹开</small></button>
+      <div class="rg-skills" role="group" aria-label="屁屁攻击"></div>
       <button data-action="cable" hidden><small>缆车</small></button>
       <button data-action="board" hidden><small>上车</small></button>
       <button data-action="wood" hidden><small>抬起</small></button>
@@ -173,33 +436,10 @@
   <div class="rg-performance" hidden></div>
   <dialog class="rg-welcome" aria-labelledby="welcome-title" aria-describedby="welcome-goal">
     <header>
-      <svg class="rg-hauler" viewBox="0 0 154 146" aria-hidden="true" fill="none" stroke="#2b2118" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        <!-- A running bean and one freshly cut log. Keep the outlines loose,
-             like the ink drawings on the folded map. -->
-        <path d="M21 132Q59 126 120 129L93 132 123 133 56 136 67 133 29 134Z" fill="#c78b42" stroke="none" opacity=".44"/>
-        <path d="M89 105 99 117 114 112Q124 111 122 118L104 126Q99 129 95 125L82 114 M65 106 51 120 36 112Q30 108 34 104L48 109 57 99" fill="#f4ac35"/>
-        <path d="M64 44C46 54 46 80 52 99Q57 117 80 115C99 115 107 100 104 85L100 63Q96 36 76 40L63 45Z" fill="#ffbb39"/>
-        <path d="M52 70Q53 105 74 109L92 111Q56 126 51 91Z" fill="#e88a27" stroke="none"/>
-        <path d="M55 98Q46 73 56 56M73 114Q99 117 104 94" stroke-width="1.6"/>
-        <path d="M44 60Q44 77 54 82L61 72M101 78Q119 77 117 45L108 46Q108 65 100 67" fill="#ffbe39"/>
-        <path d="M66 70C65 56 78 56 78 69C79 80 66 82 66 70ZM85 66C83 54 96 53 96 65Q96 74 91 75Q86 76 85 66Z" fill="#fff9de" stroke-width="2.25"/>
-        <path d="M74 67 74 71M92 63 92 67" stroke-width="4"/>
-        <path d="M75 85Q83 89 91 81Q89 92 84 93Q80 94 75 85Z" fill="#dd6130" stroke-width="2.3"/>
-        <path d="M63 82 67 80M67 84 71 82M95 78 99 76" stroke="#d97221" stroke-width="2"/>
-        <g transform="rotate(-15 71 41)">
-          <path d="M29 20 55 21 72 19 81 11 90 15 88 20 117 19Q133 21 131 39Q132 54 119 57L86 56 57 58 26 56Z" fill="#ae5a29"/>
-          <path d="M37 27 63 25 57 29 115 24 121 29 94 30 74 34 43 35Z" fill="#dc883b" stroke="none"/>
-          <path d="M40 50 111 48 121 45Q122 53 115 54L42 56Z" fill="#793c22" stroke="none"/>
-          <path d="M43 33 70 30M61 37 80 36M91 27 109 26M89 48 115 47" stroke="#66341b" stroke-width="2"/>
-          <path d="M118 21Q128 33 120 50M42 46 68 43 54 46M50 24 66 24" stroke-width="1.65"/>
-          <path d="M29 20C10 20 8 52 25 56Q44 61 45 40C46 28 39 18 28 20Z" fill="#ffd985"/>
-          <path d="M30 26C17 24 13 49 29 49C46 50 39 23 29 26M31 33Q24 29 24 39Q26 46 32 42L30 37M18 49 23 46" stroke="#9b582b" stroke-width="2"/>
-          <path d="M77 22 85 16M81 14Q81 7 69 5Q68 14 81 14ZM86 13Q89 2 102 6Q99 15 86 13Z" fill="#77a645" stroke-width="2"/>
-        </g>
-        <path d="M43 72Q35 65 39 57Q42 51 48 55Q53 51 55 59L56 64 50 72M107 47Q102 42 103 37Q106 30 111 34Q116 30 118 37Q122 44 115 49" fill="#ffc946" stroke-width="2.7"/>
-        <path d="M42 77 51 81M11 87 33 82M19 94 38 90M7 123 27 120M72 131 90 130" stroke="#865435" stroke-width="2.3"/>
-        <path d="m130 48 13-6m-14 14 9 1m-78 69-5 5" stroke="#ca571d" stroke-width="3.8"/>
-        <path d="M123 131 120 125 128 129 131 117 133 129 144 123 139 131" fill="#85a34a" stroke-width="2.2"/>
+      <svg class="rg-hauler" viewBox="0 -9 197 187" fill="#b579ce" aria-hidden="true">
+        <use href="#trip-haul"/>
+        <use href="#paper-money" transform="translate(153 18) scale(1.06)"/>
+        <use href="#paper-star" fill="#e79c36" x="182" y="40"/>
       </svg>
       <div>
         <small hidden>联机中，游戏继续</small>
@@ -216,96 +456,189 @@
   </dialog>
   <dialog id="game-menu" class="rg-manual" aria-labelledby="manual-title">
     <header>
-      <h2 id="manual-title">操作指南</h2>
+      <svg class="rg-menu-bean" viewBox="0 0 202 164" aria-hidden="true">
+        <g transform="translate(65 104)">
+          <path fill="#d17c27" d="M18-36Q36-32 53-47L57-43Q42-27 18-30Z"/>
+          <use href="#paper-legs" fill="#e89b26"/>
+          <g transform="rotate(6)" fill="#e89b26">
+            <use href="#paper-body"/>
+            <use href="#paper-eyes" x="6" y="6"/>
+            <circle cx="-9" cy="-95" r="5" fill="#e96a51"/>
+            <path fill="#658e70" d="M-34-63Q-33-96-6-95Q21-95 26-74Z"/>
+            <path fill="#416b58" d="M-35-61L-34-68Q9-80 45-78Q52-75 47-72Q4-72-35-61Z"/>
+          </g>
+          <path fill="#558394" fill-rule="evenodd" transform="translate(77 -17) rotate(10)"
+                d="M-8-39H8L10-30L16-27L25-33L35-22L29-14L31-8L40-6V8L30 10L27 16L32 25L21 35L14 29L7 31L5 40H-9L-11 30L-17 27L-25 32L-35 21L-29 14L-31 7L-40 5V-9L-30-11L-27-17L-32-25L-21-35L-14-29L-9-31Z M-14 0a14 14 0 1 0 28 0a14 14 0 1 0-28 0"/>
+          <circle cx="54" cy="-45" r="6" fill="#d17c27"/>
+          <use href="#paper-arm" fill="#e89b26" transform="translate(9 -32) rotate(26) scale(.91 1)"/>
+          <path fill="#e96a51" d="M82-68L84-87L90-86L86-68Z M99-61L110-76L114-71L102-57Z"/>
+          <use href="#paper-grass" x="-52" y="55"/>
+        </g>
+      </svg>
+      <h2 id="manual-title">游戏菜单</h2>
       <small>已暂停</small>
       <button type="button" class="rg-resume" autofocus>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2 17 10 4 18Z" fill="#507b4b"/><path d="M4 7 4 2 17 10 4 18 4 6"/></svg>
-        继续游戏
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2 17 10 4 18Z" fill="currentColor"/></svg>
+        <span>继续游戏</span>
       </button>
     </header>
-    <div role="tablist" aria-label="指南分类">
-      <button type="button" role="tab" id="tab-basics">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path d="M13 7Q12 1 18 2T22 7" fill="#f0b451"/>
-          <path d="M16 6C-2 8 1 35 19 33S35 3 16 6Z" fill="#eda94a"/>
-          <path d="M17 9C3 10 5 31 19 30S32 8 17 9Z" fill="#fff8de"/>
-          <path d="M12 27 15 17 25 12 21 22Z" fill="#5a907b"/><path d="M15 17 25 12 21 22Z" fill="#e5663b"/>
-        </svg>基础操作
-      </button>
-      <button type="button" role="tab" id="tab-logging">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path fill="#5d885b" d="M10 2 4 12 7 12 1 20 5 20 2 25 19 24 15 19 18 19 13 12 16 12Z"/>
-          <path fill="#b3733d" d="M10 22 25 15Q31 12 34 20T29 29L16 34Z"/>
-          <path fill="#f7c778" d="M10 22C1 26 12 39 18 32 22 27 16 19 10 22Z"/>
-          <path d="M12 25Q8 26 12 30T15 26M20 21 27 18M22 27 31 24"/>
-        </svg>砍树运木
-      </button>
-      <button type="button" role="tab" id="tab-bears">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path d="M5 15C-3 8 8 0 12 8Q19 5 24 8C31 0 39 10 31 15 39 36 0 38 4 18Z" fill="#be7a45"/>
-          <path d="M12 15 12 17M24 15 24 17" stroke-width="3"/>
-          <path d="M10 23C10 15 26 15 26 23S10 31 10 23Z" fill="#ffe1a6"/>
-          <path d="M15 21Q18 20 21 21L18 24Z" fill="#3c271b"/><path d="M18 24V26M6 11 7 10M28 10 29 11"/>
-        </svg>遇熊自救
-      </button>
-      <button type="button" role="tab" id="tab-moves">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path d="M6 6 29 5 34 29 21 32 18 20 15 32 2 30Z" fill="#6b9dba"/>
-          <path d="M6 6 29 5 30 10 5 11Z" fill="#a77439"/>
-          <path d="M14 6 21 5 22 10 14 11Z" fill="#ffcc66"/>
-          <path d="M6 14 14 14 13 19 9 21 6 19Z M22 14 29 13 30 18 26 20 22 19Z" fill="#a3c8de"/>
-          <path d="M3 26 13 28 M23 27 33 25"/>
-        </svg>屁屁攻击
-      </button>
-      <button type="button" role="tab" id="tab-town">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path d="M6 15 7 31 30 30 29 14 18 5Z" fill="#efc67e"/>
-          <path d="M23 10 23 4 28 4 28 14M2 16 18 3 34 16 31 19 18 9 5 20Z" fill="#db633c"/>
-          <path d="M12 30 12 20 18 20 18 30" fill="#a86431"/><path d="M22 19 27 19 27 24 22 24Z" fill="#98c4b0"/>
-          <path d="M3 31 33 30"/>
-        </svg>小镇探索
-      </button>
-      <button type="button" role="tab" id="tab-display">
-        <svg viewBox="0 0 36 36" aria-hidden="true">
-          <path d="M4 6 32 5 33 25 3 26Z" fill="#98c4b0"/>
-          <path d="m4 22 9-10 6 6 4-4 9 10-28 1Z" fill="#7d9e57"/>
-          <circle cx="25" cy="10" r="2.4" fill="#efc67e"/>
-          <path d="m16 26-1 5m6-5 1 5m-11 0h15"/>
-        </svg>游戏设置
-      </button>
-    </div>
     <div class="rg-settings">
-      <button type="button" class="rg-menu-sound">声音开</button>
-      <button type="button" class="rg-menu-camera">第三人称</button>
-      <label>转向 <input type="range" min="40" max="200" value="100" step="5" aria-label="转向灵敏度"><output>100%</output></label>
-    </div>
-    <template id="display-options">
-      <fieldset>
-        <legend>画面质量</legend>
-        <label><input type="radio" name="quality" value="auto" checked><b>自动</b><span>随帧率变化调节画质</span></label>
-        <label><input type="radio" name="quality" value="low"><b>流畅</b><span>降低分辨率和阴影精度</span></label>
-        <label><input type="radio" name="quality" value="medium"><b>均衡</b><span>保留更多草地和阴影细节</span></label>
-        <label><input type="radio" name="quality" value="high"><b>高清</b><span>最高精度，实时刷新镜面</span></label>
-      </fieldset>
-      <fieldset>
-        <legend>引擎</legend>
-        <label><input type="checkbox" id="use-webgpu"><b>WebGPU</b><span>不可用时切回 WebGL 2</span></label>
-        <label title="加速原木碰撞"><input type="checkbox" id="use-rapier"><b>Rapier WASM</b><span>关闭后用 Cannon</span></label>
+      <div class="rg-categories" role="tablist" aria-label="菜单分类" aria-orientation="vertical">
+        <button type="button" role="tab" id="tab-general">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M3 8 33 7M3 18 32 17M4 28 33 27" stroke-width="3"/>
+            <path d="M7 8C6 2 16 2 16 8S7 14 7 8Z" fill="#f47240"/>
+            <path d="M21 18C20 11 30 12 30 17S22 23 21 18Z" fill="#82b975"/>
+            <path d="M10 28C10 22 19 22 19 28S10 34 10 28Z" fill="#81b7c9"/>
+          </svg>常用设置
+        </button>
+        <button type="button" role="tab" id="tab-display">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M4 6 32 5 33 25 3 26Z" fill="#98cfdb"/>
+            <path d="m4 22 9-10 6 6 4-4 9 10-28 1Z" fill="#85ae56"/>
+            <circle cx="25" cy="10" r="2.4" fill="#ffbf41"/>
+            <path d="m16 26-1 5m6-5 1 5m-11 0h15"/>
+          </svg>画面设置
+        </button>
+        <button type="button" role="tab" id="tab-advanced">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M4 29C-7 0 41-6 33 28Z" fill="#85b7b4"/>
+            <path d="M7 26C0 4 36 0 30 25Z" fill="#fff4d6"/>
+            <path d="m10 20-3-1m7-5-1-3m7 2 1-3m6 9 3-2"/>
+            <path d="M16 21 26 12 21 23Q17 26 16 21Z" fill="#e46238"/>
+          </svg>性能与引擎
+        </button>
+        <button type="button" role="tab" id="tab-help">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M2 9 33 8 34 30Q24 27 18 32Q11 28 3 31Z" fill="#e16b37"/>
+            <path d="M4 5Q12 4 18 9Q25 4 31 5L32 26Q25 24 18 29Q12 25 5 26Z" fill="#fff8df"/>
+            <path d="m18 9 0 20m-10-17 6 2m-6 3 6 2m8-5 6-2m-6 7 5-2"/>
+          </svg>玩法帮助
+        </button>
+      </div>
+      <section id="guide-general" role="tabpanel">
+        <div class="rg-option">
+          <b id="sound-label">游戏声音</b>
+          <button class="rg-menu-sound" type="button" aria-labelledby="sound-label" aria-pressed="true">开启</button>
+        </div>
+        <div class="rg-option">
+          <b id="camera-label">游戏视角</b>
+          <div class="rg-menu-camera" role="radiogroup" aria-labelledby="camera-label">
+            <label><input type="radio" name="perspective" value="first"><span>第一人称</span></label>
+            <label><input type="radio" name="perspective" value="third" checked><span>第三人称</span></label>
+          </div>
+        </div>
+        <div class="rg-option">
+          <b><label for="menu-turn">转向灵敏度</label></b>
+          <input id="menu-turn" type="range" min="40" max="200" value="100" step="5">
+          <output for="menu-turn">100%</output>
+        </div>
+      </section>
+      <section id="guide-display" role="tabpanel" hidden>
+        <div class="rg-option rg-fullscreen-option" hidden>
+          <b>横屏游玩</b>
+          <button type="button">进入全屏</button>
+        </div>
+        <fieldset>
+          <legend>画面质量</legend>
+          <label><input type="radio" name="quality" value="auto" checked><b>自动</b><span>根据帧率调节画质</span></label>
+          <label><input type="radio" name="quality" value="low"><b>流畅</b><span>降低分辨率和阴影精度</span></label>
+          <label><input type="radio" name="quality" value="medium"><b>均衡</b><span>保留更多草地和阴影</span></label>
+          <label><input type="radio" name="quality" value="high"><b>高清</b><span>最高精度，实时刷新镜面</span></label>
+        </fieldset>
+      </section>
+      <section id="guide-advanced" role="tabpanel" hidden>
+        <label class="rg-check"><input type="checkbox" id="show-performance"><b>显示性能数据</b><span>帧率、耗时、绘制次数和联机网速</span></label>
+        <fieldset>
+          <legend>引擎选择</legend>
+          <label><input type="checkbox" id="use-webgpu"><b>WebGPU</b><span>不支持时使用 WebGL 2</span></label>
+          <label><input type="checkbox" id="use-rapier"><b>Rapier WASM</b><span>关闭后使用 Cannon 物理引擎</span></label>
+        </fieldset>
         <p id="engine-status" role="status"></p>
-      </fieldset>
-      <label><input type="checkbox" id="show-performance"><b>显示性能数据</b><span>帧率、P95 帧间隔、模拟耗时、绘制次数和联机网速</span></label>
-    </template>
+      </section>
+      <section id="guide-help" role="tabpanel" hidden>
+        <div role="tablist" aria-label="帮助主题">
+          <button type="button" role="tab" id="tab-basics">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <path d="M13 7Q12 1 18 2T22 7" fill="#f0b451"/>
+              <path d="M16 6C-2 8 1 35 19 33S35 3 16 6Z" fill="#eda94a"/>
+              <path d="M17 9C3 10 5 31 19 30S32 8 17 9Z" fill="#fff8de"/>
+              <path d="M12 27 15 17 25 12 21 22Z" fill="#5a907b"/><path d="M15 17 25 12 21 22Z" fill="#e5663b"/>
+            </svg>基础操作
+          </button>
+          <button type="button" role="tab" id="tab-logging">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <path fill="#5d885b" d="M10 2 4 12 7 12 1 20 5 20 2 25 19 24 15 19 18 19 13 12 16 12Z"/>
+              <path fill="#b3733d" d="M10 22 25 15Q31 12 34 20T29 29L16 34Z"/>
+              <path fill="#f7c778" d="M10 22C1 26 12 39 18 32 22 27 16 19 10 22Z"/>
+              <path d="M12 25Q8 26 12 30T15 26M20 21 27 18M22 27 31 24"/>
+            </svg>砍树运木
+          </button>
+          <button type="button" role="tab" id="tab-bears">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <path d="M5 15C-3 8 8 0 12 8Q19 5 24 8C31 0 39 10 31 15 39 36 0 38 4 18Z" fill="#be7a45"/>
+              <path d="M12 15 12 17M24 15 24 17" stroke-width="3"/>
+              <path d="M10 23C10 15 26 15 26 23S10 31 10 23Z" fill="#ffe1a6"/>
+              <path d="M15 21Q18 20 21 21L18 24Z" fill="#3c271b"/><path d="M18 24V26M6 11 7 10M28 10 29 11"/>
+            </svg>遇熊自救
+          </button>
+          <button type="button" role="tab" id="tab-moves">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <path d="M6 6 29 5 34 29 21 32 18 20 15 32 2 30Z" fill="#6b9dba"/>
+              <path d="M6 6 29 5 30 10 5 11Z" fill="#a77439"/>
+              <path d="M14 6 21 5 22 10 14 11Z" fill="#ffcc66"/>
+              <path d="M6 14 14 14 13 19 9 21 6 19Z M22 14 29 13 30 18 26 20 22 19Z" fill="#a3c8de"/>
+              <path d="M3 26 13 28 M23 27 33 25"/>
+            </svg>屁屁攻击
+          </button>
+          <button type="button" role="tab" id="tab-town">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <path d="M6 15 7 31 30 30 29 14 18 5Z" fill="#efc67e"/>
+              <path d="M23 10 23 4 28 4 28 14M2 16 18 3 34 16 31 19 18 9 5 20Z" fill="#db633c"/>
+              <path d="M12 30 12 20 18 20 18 30" fill="#a86431"/><path d="M22 19 27 19 27 24 22 24Z" fill="#98c4b0"/>
+              <path d="M3 31 33 30"/>
+            </svg>小镇探索
+          </button>
+        </div>
+      </section>
+    </div>
     <footer class="rg-rescue">
       <button type="button" class="rg-home" aria-describedby="home-note">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11 12 3 22 11 M5 10 5 21 10 21 10 14 14 14 14 21 19 21 19 10"/></svg>
         紧急回家
       </button>
-      <span id="home-note">回家后，肩上的木头和已装货的车会留在原地。</span>
-      <button type="button" class="rg-photo" aria-keyshortcuts="C" title="拍照 (C)">拍照</button>
+      <span id="home-note">肩上的木头会留在原地。车上有货或乘客时，车也会留下。</span>
+      <button type="button" class="rg-photo">
+        <svg viewBox="0 0 30 26" aria-hidden="true">
+          <path d="M2 7 8 7 11 3 19 2 22 6 28 6 29 23 2 24Z"/>
+          <circle cx="15" cy="15" r="6"/><path d="M23 10h2"/>
+        </svg>拍照
+      </button>
+      <button type="button" class="rg-return-title" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M11 3H4v18h7M9 12h13m-5-5 5 5-5 5"/>
+        </svg>返回主界面
+      </button>
     </footer>
   </dialog>
 </div>
 <div class="rg-error" role="alert" hidden><p></p><button type="button" hidden>使用兼容设置重新开始</button></div>
+<dialog class="rg-rotate" aria-labelledby="rotate-title" aria-describedby="rotate-note">
+  <svg viewBox="0 0 128 96" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#ffe2a0" stroke-width="5">
+      <path d="M42 32V14Q42 7 49 7H78Q85 7 85 14V32" opacity=".45"/>
+      <path d="M98 8Q115 15 116 33L106 25M116 33L124 23"/>
+      <rect x="21" y="42" width="86" height="48" rx="8" fill="#fff2ce"/>
+      <path d="M98 62V70" stroke="#814426" stroke-width="3"/>
+    </g>
+    <g transform="translate(60 77) scale(.32)" fill="#ec623d" stroke="#402619" stroke-width="5">
+      <use href="#paper-bean"/>
+    </g>
+  </svg>
+  <h2 id="rotate-title">请把手机横过来</h2>
+  <p id="rotate-note" aria-live="polite"></p>
+  <button type="button">全屏横屏游玩</button>
+</dialog>
 <template id="opening">
   <dialog class="rg-opening" aria-label="一腚要发柴 · 开场动画">
     <video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback
@@ -314,9 +647,9 @@
       <svg viewBox="0 0 36 36" aria-hidden="true">
         <circle cx="18" cy="18" r="15"/>
         <circle class="rg-skip-ring" cx="18" cy="18" r="15" pathLength="1" transform="rotate(-90 18 18)"/>
-        <path d="M11 12.5 18.5 18 11 23.5ZM19 12.5 26.5 18 19 23.5Z"/>
+        <path d="M11.5 12 Q14 14 17 18 L11.5 24 M19 12 Q22 14 25 18 L19 24"/>
       </svg>
-      长按可以跳过
+      长按跳过
     </button>
   </dialog>
 </template>
@@ -325,11 +658,11 @@ if (location.protocol === 'file:') {
   const cover = document.querySelector('.rg-load');
   cover.querySelector('.rg-loadcopy').innerHTML =
     '在项目根目录运行 <code>npm start</code><br>打开游戏首页，选择单人或多人游戏。';
-  cover.querySelector('.rg-loadline').remove();
   const home = document.createElement('a');
   home.href = 'http://127.0.0.1:8173/' + location.search;
   home.textContent = '打开游戏首页';
-  cover.querySelector('.rg-enter').replaceWith(home);
+  cover.querySelector('.rg-loading-note').append(home);
+  cover.classList.add('is-file-hint');
 } else {
   import('./play/boot.js');
 }

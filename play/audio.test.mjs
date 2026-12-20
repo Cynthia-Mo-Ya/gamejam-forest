@@ -359,6 +359,18 @@ test('响指按键在冷却期间不重复发声，也不会触发普通拳',()=
   assert.equal(events.filter(e=>e==='snap').length,1);
 });
 
+test('上岸甩水声左右交替并渐弱，动作打断不会补播',()=>{
+  const {s,frame,ones}=probe();
+  for(let i=0;i<=75;i++){s.shakeTime=1.25-i/60;frame(0)}
+  const drops=()=>ones.filter(([name])=>/^wet/.test(name));
+  assert.deepEqual(drops().map(a=>Math.sign(a[3])),[-1,1,-1,1,-1,1]);
+  assert.ok(drops()[0][1]>drops().at(-1)[1]);
+  s.shakeTime=1.25;frame(0);
+  s.shakeTime=1.0;frame(0);
+  s.shakeTime=0;frame(0);
+  assert.equal(drops().length,7);
+});
+
 test('四款商店载具有对应的行驶声，卡车加速提升转速，离开驾驶位后停止',()=>{
   for(const [ride,key] of [[3,'electric'],[4,'chain'],[5,'engine'],[6,'diesel']]){
     const {s,loops,frame}=probe({loanTruck:true});
@@ -418,14 +430,13 @@ test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
   assert.deepEqual(ones.filter(a=>a[0].startsWith('bearRoar_')).map(a=>a[0]),['bearRoar_'+b.kind]);
 });
 
-test('空手 1 可试招，原皮和三款裤子分开出声，扛木时不会误触',()=>{
+test('空手和扛木都能试招，原皮和三款裤子各自出声',()=>{
   const samples=new Set();
-  for(const [jeans,skill] of [[0,1],[2,2],[3,3],[4,4]]){
+  for(const carrying of [null,{basePrice:10}])for(const [jeans,skill] of [[0,1],[2,2],[3,3],[4,4]]){
     const {sim,s,ones}=probe();
-    s.jeans=jeans;
-    s.carrying={basePrice:10};sim.step(.04,{attack:true});
-    assert.ok(!s.repelTime&&!ones.some(([key])=>key.startsWith('repel')));
-    sim.step(.04,{wood:true});sim.step(.04,{attack:true});
+    Object.assign(s,{jeans,carrying});
+    sim.step(.04,{attack:true});
+    for(let i=0;i<5;i++)sim.step(.04);
     assert.ok(s.repelTime>0&&ones.some(([key])=>key==='repel'+skill));
     samples.add(clips['repel'+skill]);
   }

@@ -130,10 +130,30 @@ test('行驶中仅紧急回家能离座，驾驶员失去更新后可脱离但�
   await rider.read('passenger_denied');
 });
 
-test('驾驶员离座、换车或乘客进入冲突状态会释放座位，两端断开也会通知全房间', async t => {
+test('司机离开停车位后副座仍被占用，司机重新上车也不能让别人抢座', async t => {
   const join = await fixture(t);
   const driver = await join(), rider = await join();
-  for (const state of [walking, { ...driving, truck: { ...driving.truck, ride: 6 } }]) {
+  await board(driver, rider);
+  const parked = { ...walking, driving: false, truck: driving.truck };
+  await driver.update(parked, rider);
+  await driver.update({ ...parked, x: 25 }, rider);
+  const late = await join();
+  assert.equal(late.players.find(p => p.id === rider.id).state.passenger, driver.id);
+  await driver.update(driving, late);
+  await late.update(walking, driver);
+  late.request(driver.id);
+  await late.read('passenger_denied');
+  await driver.update(parked, rider);
+  rider.request(null);
+  assert.equal((await late.read('passenger_change', rider.id)).driverId, null);
+  await board(driver, late);
+});
+
+test('车辆消失、换车或乘客进入冲突状态会释放座位，两端断开也会通知全房间', async t => {
+  const join = await fixture(t);
+  const driver = await join(), rider = await join();
+  for (const state of [walking, { ...driving, truck: { ...driving.truck, ride: 6 } },
+    { ...driving, hp: 0 }, { ...driving, rideHome: true }]) {
     await board(driver, rider);
     await driver.update(state, rider);
     assert.equal((await rider.read('passenger_change')).driverId, null);
@@ -159,7 +179,7 @@ test('驾驶员离座、换车或乘客进入冲突状态会释放座位，两�
 const layout = JSON.parse(readFileSync(new URL('../design/layout.json', import.meta.url)));
 const pose = p => [p.x, p.y, p.yaw];
 for (const [ride, seat] of [[3, '电动车后座'], [5, '小卡车副驾'], [6, '半挂副驾']]) {
-  test(`联机搭车：${seat}跟随驾驶员、停稳下车，乘客的车留在原位`, async t => {
+  test(`联机搭车：${seat}跟随车辆，司机和乘客可分别下车，乘客的车留在原位`, async t => {
     const server = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true });
     const create = () => createSim({ ...layout, trees: [], bears: [], loanTruck: true });
     const driver = create(), rider = create(), d = driver.state, r = rider.state;
@@ -225,7 +245,32 @@ for (const [ride, seat] of [[3, '电动车后座'], [5, '小卡车副驾'], [6, 
     await sync(() => !r.passenger && !guest().passenger);
     assert.ok(rider.canWalk(r.x, r.y) && Math.hypot(r.x - d.x, r.y - d.y) > 1);
     await boardGuest();
-    if (ride === 3) driver.step(.05, { board: true });
+    // The guest stays on the parked vehicle, including while the owner gets back in.
+    async function parkAndLeave() {
+      driver.step(.05, { board: true });
+      assert.equal(d.driving, false);
+      await sync(() => !car().driving);
+      rider.step(.05);
+      assert.equal(r.passenger, driverId);
+      assert.equal(guest().passenger, driverId);
+      assert.equal(r.boardAction, '下车');
+      assert.deepEqual(pose(r), pose(car().truck));
+      assert.ok(Math.hypot(r.x - d.x, r.y - d.y) > 1);
+    }
+    await parkAndLeave();
+    driver.step(.05, { board: true });
+    await sync(() => car().driving);
+    assert.equal(r.passenger, driverId);
+    await parkAndLeave();
+    if (ride === 3) {
+      const spot = pose(d.truck);
+      driver.step(.05, { reset: true });
+      await sync(() => Math.hypot(car().x - d.x, car().y - d.y) < .01);
+      assert.deepEqual(pose(d.truck), spot);
+      assert.equal(r.passenger, driverId);
+      assert.deepEqual(pose(r), pose(car().truck));
+      rider.step(.05, { board: true });
+    }
     if (ride === 5) b.disconnect();
     if (ride === 6) a.disconnect();
     await sync(() => !r.passenger && (ride === 3 ? !guest().passenger : !car() && !guest()));

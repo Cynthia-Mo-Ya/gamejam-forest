@@ -25,7 +25,7 @@ export function createRoomClock(serverTime, localTime) {
 // current phase. Consecutive punches can start without an idle frame.
 export function actionKey(s) {
   return [s.swingId, !!s.swing, !!s.stroke?.landed, !!s.stroke?.ending,
-    !!s.dodge, s.repelSkill, !!s.repelTime, !!s.gasLeft, s.reaction?.kind, !!s.bearRecoil,
+    !!s.dodge, s.repelSkill, !!s.repelTime, !!s.gasLeft, !!s.shakeTime, s.reaction?.kind, !!s.bearRecoil,
     s.trick?.id, !!s.air, !!s.defeat, s.hp, s.skating, s.driving, !!s.rideHome,
     s.passenger, s.rescue?.targetId, s.rescue?.defeatId, s.carrying?.kind, s.running, s.axe].join('|');
 }
@@ -36,7 +36,8 @@ export function queuePose(peer, at, state) {
   if (last && at < last.at) return false;
   // A respawn or a long absence must never interpolate across the map.
   if (last && (at - last.at > 350 || Math.hypot(state.x-last.state.x, state.y-last.state.y) > 4 ||
-      !!last.state.defeat !== !!state.defeat || last.state.passenger !== state.passenger)) frames.length = 0;
+      !!last.state.defeat !== !!state.defeat || last.state.defeat?.id !== state.defeat?.id ||
+      last.state.passenger !== state.passenger)) frames.length = 0;
   if (frames.at(-1)?.at === at) frames.pop();
   frames.push({ at, state });
   if (frames.length > 16) frames.shift();
@@ -47,7 +48,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 const angle = (a, b, t) => a + Math.atan2(Math.sin(b-a), Math.cos(b-a)) * t;
 const linear = ['x','y','air','vertical','pitch','skateSpeed','carve','clampReach','springReach','toolIdle','speed'];
 const angles = ['yaw','riderYaw','skateYaw'];
-const timers = ['swing','previousPunch','snapTime','toolTime','dodge','repelTime','gasLeft','throwTime'];
+const timers = ['swing','previousPunch','snapTime','toolTime','dodge','repelTime','gasLeft','throwTime','shakeTime'];
 
 // Sample one coherent pose. Never mutate a stored packet: gameplay reads the
 // newest target independently and the renderer adds transient rig properties.
@@ -103,7 +104,10 @@ export function samplePose(frames, time) {
     const left = next && next.left <= hit.left ? mix(hit.left,next.left,t) : hit.left - dt;
     pose.bearRecoil = left > 0 ? {...hit,left} : null;
   }
-  if (a.defeat) {
+  if (a.defeat?.wake != null) {
+    const wake = b?.defeat?.wake;
+    pose.defeat = { wake: wake == null ? a.defeat.wake : mix(a.defeat.wake, wake, t) };
+  } else if (a.defeat) {
     const elapsed = b?.defeat ? mix(a.defeat.elapsed, b.defeat.elapsed, t) : a.defeat.elapsed + dt;
     pose.defeat = { ...a.defeat, elapsed };
   }

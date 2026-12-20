@@ -1,4 +1,4 @@
-import {yellowLine} from './harvest.js';
+import {yellowLine,noiseWarning} from './harvest.js';
 // Horizontal bearing, measured clockwise from the camera's actual view.
 // The player can turn around, change shoulders or look out a side window.
 export function bearing(east,south,yaw,width,height,touch=false){
@@ -29,8 +29,12 @@ export function needsIntro(profile,draft){
   return !draft&&profile!=='#full-progress';
 }
 
+export const inTutorial=s=>s.tutorial&&!s.trips;
+const leavingCabin=s=>!s.leftHome&&!s.canCut;
+const tripArt=['exit','fell','lift','haul','sell'];
+
 export function objective(s,touch){
-  if(!s.tutorial||s.trips||s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==='搭车')return;
+  if(!inTutorial(s)||s.rescueTarget||s.rescue||s.defeat||s.passenger||s.boardAction==='搭车')return;
   const stage=s.target?.stage;
   if(!stage||stage>4||s.shop||s.cableAction||s.onBed||s.axe===6)return;
   // The dotted route always reads state.target; keep the action text steady.
@@ -55,11 +59,13 @@ export function objective(s,touch){
     return find(2,title,'原木');
   }
   if(stage!==1||s.driving)return;
-  if(!s.leftHome&&!s.canCut)return show(1,'走出木屋','按 W 前进，移动鼠标环视','推左摇杆前进，右侧拖动环视');
+  if(leavingCabin(s))return show(1,'走出木屋','按 W 前进，移动鼠标环视','推左摇杆前进，右侧拖动环视');
   const title='砍倒第一棵树';
   if(s.canCut){
     if(s.skating)return show(1,title,'按 F 下板','点「下板」');
-    if(s.stopCut||s.noise>=yellowLine||s.prediction?.level>=yellowLine&&s.noise>0)
+    const warning=noiseWarning(s);
+    if(warning)return show(1,title,warning);
+    if(s.stopCut||s.prediction?.level>=yellowLine&&s.noise>0)
       return show(1,title,'先停手，等噪声降低');
     return show(1,title,'按住左键，连点更快','按住「出拳」，连点更快');
   }
@@ -69,6 +75,7 @@ export function objective(s,touch){
 
 export function guidance(root,touch,caption){
   const popup=root.querySelector('.rg-guide'),label=popup.querySelector('small');
+  const illustration=popup.querySelector('.rg-badge use');
   const title=popup.querySelector('strong'),message=popup.querySelector('p');
   const steps=popup.querySelectorAll('i');
   const markers=[root.querySelector('.rg-bearing')];
@@ -123,6 +130,8 @@ export function guidance(root,touch,caption){
       const [stage,heading,action]=step;
       if(current!==heading){
         current=heading;
+        // Leaving the cabin and finding the first tree share step one.
+        illustration.setAttribute('href','#trip-'+tripArt[stage===1&&leavingCabin(s)?0:stage]);
         label.textContent='首趟运木　'+stage+' / 4';
         steps.forEach((bar,i)=>bar.classList.toggle('on',i<stage));
         title.textContent=heading;

@@ -1,3 +1,4 @@
+import {caveNorth,caveWest,caveEast} from './north-cave.js';
 import * as T from './vendor/three.module.min.js';
 import {cliffs} from './cliffs.js';
 import {riverRockFaces} from './riverbed.js';
@@ -66,20 +67,20 @@ function addBody(stamp,points,seams) {
 
 // Bin the upper faces once. At runtime only the triangles under the player's
 // feet are tested, including both slabs where neighbouring rocks overlap.
-function rockSurfaces(ground,width,height){
+function rockSurfaces(ground,width,height,north){
   const cells=new Map(),stride=width+2;
-  function add(positions,index){
+  function add(positions,index,slab=null){
     for(let i=0;i<index.length;i+=3){
       const a=3*index[i],b=3*index[i+1],c=3*index[i+2];
       const x=positions[a],y=positions[a+2],z=positions[a+1];
       const bx=positions[b]-x,by=positions[b+2]-y,cx=positions[c]-x,cy=positions[c+2]-y;
       const det=bx*cy-by*cx;
       // Map Y is scene Z, so an upward-facing triangle winds clockwise.
-      if(det>=-1e-9)continue;
-      const face={x,y,z,ux:cy/det,uy:-cx/det,vx:-by/det,vy:bx/det,
+      if(slab ? Math.abs(det)<1e-9 : det>=-1e-9)continue;
+      const face={x,y,z,slab,ux:cy/det,uy:-cx/det,vx:-by/det,vy:bx/det,
         dz:positions[b+1]-z,ez:positions[c+1]-z};
       const x0=Math.max(0,Math.floor(x+Math.min(0,bx,cx))),x1=Math.min(width,x+Math.max(0,bx,cx));
-      const y0=Math.max(0,Math.floor(y+Math.min(0,by,cy))),y1=Math.min(height,y+Math.max(0,by,cy));
+      const y0=Math.max(north,Math.floor(y+Math.min(0,by,cy))),y1=Math.min(height,y+Math.max(0,by,cy));
       for(let u=x0;u<=x1;u++)for(let v=y0;v<=y1;v++){
         const key=u+v*stride;
         if(!cells.has(key))cells.set(key,[]);
@@ -90,11 +91,24 @@ function rockSurfaces(ground,width,height){
   function rockHeight(x,y){
     const faces=cells.get(Math.floor(x)+Math.floor(y)*stride);
     if(!faces)return 0;
-    let top=-Infinity;
+    // All faces of one slab are consecutive. Where only the high end of
+    // a tilted slab projects onto the trail, keep the floor below it.
+    let top=-Infinity,slab=null,low=Infinity,high=-Infinity,ceiling;
     for(const f of faces){
       const dx=x-f.x,dy=y-f.y,u=dx*f.ux+dy*f.uy,v=dx*f.vx+dy*f.vy;
-      if(u>=-1e-7&&v>=-1e-7&&u+v<=1.0000001)top=Math.max(top,f.z+u*f.dz+v*f.ez);
+      if(u< -1e-7||v< -1e-7||u+v>1.0000001)continue;
+      const z=f.z+u*f.dz+v*f.ez;
+      if(!f.slab){top=Math.max(top,z);continue}
+      if(slab!==f.slab){
+        ceiling??=ground(x,y)+head;
+        if(low<=ceiling)top=Math.max(top,high);
+        slab=f.slab;low=high=z;
+      }else{
+        low=Math.min(low,z);
+        high=Math.max(high,z);
+      }
     }
+    if(slab&&low<=ceiling)top=Math.max(top,high);
     // Only the exposed crown is a landing spot. Keep the flared
     // underwater bases out of the player's wading path.
     return top<waterLevel?0:Math.max(0,top-ground(x,y));
@@ -118,11 +132,12 @@ function projectRocks(layout,ground,mobile) {
   const rocks=new T.Group(), transform=new T.Matrix4(), polygons=[];
   if(layout.edges)cliffs(rocks,null,mobile,layout);
   const {width=192,height=128}=layout;
-  const surfaces=rockSurfaces(ground,width,height);
+  const north=layout.sceneDraft?caveNorth:0;
+  const surfaces=rockSurfaces(ground,width,height,north);
   riverRockFaces(layout,mobile,(_,positions,index)=>surfaces.add(positions,index));
   const bounds=new T.Box3();
   const stamp=hull=>{
-    if(hull.length<3 || hull.every(p=>p[0]<0) || hull.every(p=>p[1]<0)
+    if(hull.length<3 || hull.every(p=>p[0]<0) || hull.every(p=>p[1]<north)
       || hull.every(p=>p[0]>width) || hull.every(p=>p[1]>height)) return;
     polygons.push(hull.map(([x,y])=>[x,y]));
   };
@@ -131,6 +146,10 @@ function projectRocks(layout,ground,mobile) {
     // The first side triangle in sandstone() starts with a vertical edge.
     // Its index stride is the number of stations around each ring.
     const count=index[1]-index[0];
+    // The sandstone model omits its bottom cap. Close it when measuring
+    // vertical clearance, including on slabs flipped in the editor.
+    const closed=[...index];
+    for(let j=1;j<count-1;j++)closed.push(0,j,j+1);
     geometry.computeBoundingBox();
     const land=new Float64Array(position.count);
     const world=new Float64Array(position.count*3);
@@ -139,7 +158,9 @@ function projectRocks(layout,ground,mobile) {
       wall.getMatrixAt(i,transform);
       transform.elements[12]+=96; transform.elements[14]+=64;
       bounds.copy(geometry.boundingBox).applyMatrix4(transform);
-      if(bounds.max.x<0 || bounds.max.z<0 || bounds.min.x>width || bounds.min.z>height) continue;
+      if(bounds.max.x<0 || bounds.max.z<north || bounds.min.x>width || bounds.min.z>height) continue;
+      const atCave=north<0 && bounds.min.z<1 && bounds.max.x>=caveWest && bounds.min.x<=caveEast;
+      if(bounds.max.z<0 && !atCave)continue;
       const seams=Array.from({length:count},()=>[]), points=[];
       // Half-integer station numbers tag the edges between two seams.
       const push=(x,y,j,k)=>{
@@ -148,14 +169,20 @@ function projectRocks(layout,ground,mobile) {
         const point=[x,y,station];points.push(point);
         if(i===q) seams[i].push(point);
       };
+      let lowest=Infinity;
       for(let j=0;j<vertices.length;j++) {
         const p=vertices[j].fromBufferAttribute(position,j).applyMatrix4(transform);
         p.toArray(world,j*3);
         land[j]=ground(p.x,p.z);
         p.y-=land[j];
+        lowest=Math.min(lowest,p.y);
         if(p.y>=step && p.y<=head) push(p.x,p.z,j,j);
       }
-      surfaces.add(world,index);
+      // A slab entirely above head height is a ceiling. Using its top
+      // as the floor would block the passage underneath.
+      if(lowest>head) continue;
+      if(atCave && wall.name==='Canyon_Strata')surfaces.add(world,closed,{});
+      else surfaces.add(world,index);
       for(let j=0;j<index.length;j++) {
         const u=index[j], v=index[j%3===2?j-2:j+1], a=vertices[u], b=vertices[v];
         // Adjacent faces traverse their shared edge in opposite directions.

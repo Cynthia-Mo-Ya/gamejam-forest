@@ -1,9 +1,10 @@
 import layout from '../design/layout.json' with { type: 'json' };
+import {gameLayout} from '../play/game-layout.js';
 import {createSim} from '../play/sim.js';
 import {gameClock} from '../play/game-clock.js';
 import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../play/world-sync.js';
 import {displayDistance,gates} from '../play/tailgate.js';
-import {damageByTool} from '../play/harvest.js';
+import {canFell,damageByTool} from '../play/harvest.js';
 import {workers} from '../play/pet-catalog.mjs';
 import {logPrice,onRug} from '../play/casino.js';
 import {glove} from '../play/snap.js';
@@ -33,7 +34,7 @@ function collectCargo(out,logs,driver){
 // One fixed-step simulation per room. Never run a player's input, shop,
 // tutorial or pause loop here. Only the public world advances on this clock.
 export function createRoomWorld(players,broadcast){
-  const sim=createSim({...layout,tutorial:false});
+  const sim=createSim(gameLayout({...layout,tutorial:false}));
   const {state:s,physics,pursuit}=sim;
   const logs=new Map(),sent=new Map();
   let serial=0,frame=0,target=null;
@@ -139,7 +140,7 @@ export function createRoomWorld(players,broadcast){
 
   function setHealth(index,value){
     const tree=Number.isInteger(index)&&s.trees[index];
-    if(!tree||tree.cut||!Number.isInteger(value)||value<1||value>tree.wood.hp)return;
+    if(!canFell(tree)||!Number.isInteger(value)||value<1||value>tree.wood.hp)return;
     tree.hits=tree.wood.hp-value;
     tree.marks.length=0;
     broadcast({type:'tree_state',index,hits:tree.hits,cut:false,clearMarks:true});
@@ -167,7 +168,7 @@ export function createRoomWorld(players,broadcast){
     const tree=Number.isInteger(msg.index)&&s.trees[msg.index];
     const pet=msg.pet===true;
     const power=pet?workers[p.pet]?.damage:damageByTool[p.axe];
-    if(!tree||tree.cut||!Number.isFinite(power)||distance(p,tree)>(pet?15.5:5.5))return;
+    if(!canFell(tree)||!Number.isFinite(power)||distance(p,tree)>(pet?15.5:5.5))return;
     const damage=Math.min(power,tree.wood.hp-tree.hits);
     const m=msg.mark;
     const mark=m&&[m.x,m.y,m.z].every(Number.isFinite)?{x:m.x,y:m.y,z:m.z,damage}:null;

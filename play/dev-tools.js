@@ -1,12 +1,13 @@
+import {canFell} from './harvest.js';
 import {maxHp} from './health.js';
 // Loaded only when the development server marks the page.
 export function nearestTree(s){
   const selected=s.trees[s.lockedTree];
-  if(selected&&!selected.cut)return selected;
+  if(canFell(selected))return selected;
   let result,range=15;
   for(const tree of s.trees){
     const d=Math.hypot(tree.x-s.x,tree.y-s.y);
-    if(!tree.cut&&d<range){range=d;result=tree}
+    if(canFell(tree)&&d<range){range=d;result=tree}
   }
   return result;
 }

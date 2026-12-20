@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bindWoodControl} from './hud.js';
 
-function controls(){
+function controls(aim){
   const win=new EventTarget(),canvas=new EventTarget(),button=new EventTarget();
   let now=0,pending={};
   win.performance={now:()=>now};
   canvas.ownerDocument={defaultView:win};
   button.setPointerCapture=id=>button.captured=id;
-  const wood=bindWoodControl(canvas,button,()=>true,(name,value=true)=>pending[name]=value);
+  const wood=bindWoodControl(canvas,button,()=>true,(name,value=true)=>pending[name]=value,aim);
   const fire=(target,type,data)=>target.dispatchEvent(Object.assign(new Event(type),data));
   return {
     ...wood,button,
@@ -16,8 +16,9 @@ function controls(){
     read(){const frame=pending;pending={};wood.read(frame);return frame},
     press(){fire(canvas,'mousedown',{button:2})},
     release(){fire(win,'mouseup',{button:2})},
-    touch(type,pointerId=3){
-      fire(type==='pointerdown'||type==='lostpointercapture'?button:win,type,{pointerId,pointerType:'touch'});
+    touch(type,pointerId=3,clientX=0,clientY=0){
+      const target=['pointerdown','pointermove','lostpointercapture'].includes(type)?button:win;
+      fire(target,type,{pointerId,pointerType:'touch',clientX,clientY});
     }
   };
 }
@@ -35,6 +36,20 @@ test('按住右键抬起后不会接着抛出，重新按下计时，松手仅�
   assert.deepEqual(c.read(),{woodHold:.35,woodLog:log});
   c.wait(400);c.release();
   assert.deepEqual(c.read(),{woodRelease:.75,woodLog:log});
+  assert.deepEqual(c.read(),{});
+});
+
+test('触屏抛木在蓄力后才能用同一根手指拖动瞄准，取消后停止转动',()=>{
+  const deltas=[],c=controls((x,y)=>deltas.push([x,y]));
+  c.update({carrying:{}});
+  c.touch('pointerdown');
+  c.touch('pointermove',3,3,4);
+  c.wait(300);
+  c.touch('pointermove',5,30,10);
+  c.touch('pointermove',3,16,-5);
+  c.touch('pointercancel');
+  c.touch('pointermove',3,30,-2);
+  assert.deepEqual(deltas,[[13,-9]]);
   assert.deepEqual(c.read(),{});
 });
 

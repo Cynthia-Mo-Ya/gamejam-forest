@@ -142,8 +142,8 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
   }
 });
 
-async function roomFixture(t, bears = [], serverWorld = true) {
-  const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true });
+async function roomFixture(t, bears = [], serverWorld = true, development = false) {
+  const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true, development });
   const clients = [];
   t.after(async () => {
     for (const net of clients) net.disconnect();
@@ -158,6 +158,31 @@ async function roomFixture(t, bears = [], serverWorld = true) {
     return { ...sim, net, playerId };
   };
 }
+
+test('两人同时用最后 240 金升灯笼裤，只有扣款成功的人学会第四招', async t => {
+  const join=await roomFixture(t,[],true,true),players=[await join(),await join()];
+  // Seed the shared balance on the server. A synthetic client-only log has no sale ID.
+  players[0].net.devChange('coins',240);
+  await waitFor(()=>players.every(p=>p.state.coins===240));
+  for(const {state:s,step} of players){
+    const rack=s.offers.find(o=>o.key==='I4');
+    s.owned.I=[2,3];
+    Object.assign(s,{x:rack.x-2,y:rack.y,yaw:0,jeans:3});
+    step(.02);
+    assert.equal(s.offer,rack);
+    step(.02,{trade:true});
+  }
+  await waitFor(()=>players.every(p=>!p.state.coins)&&players.some(p=>p.state.toast==='团队金币不足'));
+  const loser=players.find(p=>p.state.toast==='团队金币不足');
+  const winner=players.find(p=>p!==loser);
+  assert.deepEqual(winner.state.owned.I,[2,3,4]);
+  assert.equal(winner.state.learnedMove,4);
+  assert.deepEqual(loser.state.owned.I,[2,3]);
+  assert.equal(loser.state.jeans,3);
+  for(const p of players)p.step(.02,{attack:4});
+  assert.equal(winner.state.repelSkill,4);
+  assert.equal(loser.state.repelSkill,0);
+});
 
 test('新房间从白天起点开始，晚加入、移交和暂停都不断档', async t => {
   const join = await roomFixture(t);
@@ -219,7 +244,7 @@ test('服务器忽略旧的房主天气指令', async t => {
   }
 });
 
-test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢复操作', async t => {
+test('联机不选提前回家时保留 60 秒救援，超时回床上，队友也能看到起床', async t => {
   const join = await roomFixture(t, layout.bears, false);
   const host = await join();
   const received = [];
@@ -227,7 +252,6 @@ test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢�
     if (name === 'hurt') received.push(damage);
   });
   const s = client.state;
-  const spawn = [s.x, s.y];
   Object.assign(s, { x: 55.5, y: 77.2, hp: 1, thirdPerson: false });
   Object.assign(host.state.bears[0], {
     visible: true, chasing: true, targetId: client.playerId, x: 56, y: 77.2, hit: .2
@@ -241,7 +265,7 @@ test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢�
   assert.deepEqual([s.hp, s.thirdPerson, s.defeat.black], [0, true, 0]);
   assert.deepEqual(received, [1], '致命一击只响一次，按实际失去的生命值计算');
   const spot = [s.x, s.y, s.yaw, s.viewYaw];
-  for (let i = 0; i < 597; i++) client.step(.1, { forward: 1, reset: true, map: true, strike: true, camera: true });
+  for (let i = 0; i < 596; i++) client.step(.1, { forward: 1, reset: true, map: true, strike: true, camera: true });
   assert.deepEqual([s.x, s.y, s.yaw, s.viewYaw], spot);
   assert.deepEqual([s.hp, s.defeat.black, s.mapOpen, s.swing], [0, 0, false, 0]);
   client.net.tick(.08);
@@ -249,18 +273,46 @@ test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢�
   host.net.tick(.08);
   const peer = host.net.peers.get(client.playerId);
   await waitFor(() => { host.net.tick(.01); return peer.current.hp === 0; });
-  client.step(.1); client.step(.1);
+  for (let i = 0; i < 3; i++) client.step(.1);
   assert.equal(s.hp, 0);
+  assert.ok(s.defeat.black>0&&s.defeat.black<1,'最后一刻才渐暗，仍未回家');
   client.step(.1);
-  assert.deepEqual([s.hp, s.x, s.y], [100, ...spawn]);
-  for (let i = 0; i < 5; i++) client.step(.1);
-  assert.deepEqual([s.hp, s.defeat, s.x, s.y], [100, null, ...spawn]);
+  assert.ok(s.hp===100&&s.defeat.black===1&&s.air>.7&&s.y<92);
+  client.step(.1);
   client.net.tick(.06);
-  await waitFor(() => host.net.peers.get(client.playerId).target.hp === 100);
-  await waitFor(() => { host.net.tick(.01); return peer.current.hp === 100; });
+  await waitFor(() => { host.net.tick(.01); return peer.current.defeat?.wake>0; });
+  assert.ok(peer.current.air>.7&&peer.current.hp===100);
+  for (let i = 0; i < 17; i++) client.step(.1);
+  assert.ok(s.defeat?.wake>1.7&&s.air===0,'双脚落地后先站稳，再恢复控制');
+  client.net.tick(.06);
+  await waitFor(() => { host.net.tick(.01); return peer.current.defeat?.wake>1.7&&peer.current.air===0; });
+  for (let i = 0; i < 2 && s.defeat; i++) client.step(.1);
+  assert.deepEqual([s.hp, s.defeat, s.air], [100, null, 0]);
+  assert.ok(client.canWalk(s.x,s.y)&&s.y>92.8&&s.y<94);
+  client.net.tick(.06);
+  await waitFor(() => { host.net.tick(.01); return !peer.current.defeat; });
   assert.ok(Math.hypot(s.x - host.state.x, s.y - host.state.y) >= playerSpacing);
   const remote = peer.current;
-  assert.deepEqual([remote.hp, remote.defeat, remote.x, remote.y], [100, null, ...spawn]);
+  assert.deepEqual([remote.hp, remote.defeat], [100, null]);
+  assert.ok(Math.hypot(remote.x-s.x,remote.y-s.y)<.001);
+});
+
+test('倒地后可主动回木屋，起床只响一次落地声，床边有人时选空位', async t => {
+  const join=await roomFixture(t),sounds=[];
+  const a=await join({x:36,y:94},name=>sounds.push(name)),b=await join({x:16.05,y:93.25});
+  await waitFor(()=>a.net.peers.get(b.playerId)?.target.x===16.05);
+  a.caught({x:37,y:94});
+  for(let i=0;i<5;i++)a.step(.1);
+  a.step(.05,{returnHome:true});
+  assert.ok(a.state.defeat.returning&&!a.state.hp);
+  for(let i=0;i<18;i++)a.step(.1,{returnHome:true});
+  assert.ok(a.state.defeat?.wake>1&&a.state.air>0&&!sounds.includes('bedLanding'),'连续按回家不能跳过起床');
+  for(let i=0;i<4;i++)a.step(.1,{returnHome:true});
+  const {x,y,hp,defeat}=a.state;
+  assert.deepEqual([hp,defeat],[100,null]);
+  assert.ok(Math.hypot(x-b.state.x,y-b.state.y)>=playerSpacing);
+  assert.ok(a.canWalk(x,y)&&y>92.8&&y<94);
+  assert.deepEqual(sounds.filter(n=>n==='caught'||n==='bedLanding'),['caught','bedLanding']);
 });
 
 test('联机救援：队员和房主都能救人，旁观者看到坐压，原地满血并获得短暂保护', async t => {
@@ -339,13 +391,17 @@ test('联机救援限制距离和载具，过期的救援无效，断线后能�
   b.state.skating=false;
   b.step(.05,{trade:true});
   assert.ok(b.state.rescue);
+  await waitFor(()=>a.net.peers.get(b.playerId)?.target.rescue);
+  a.step(.05,{returnHome:true});
+  assert.ok(a.state.defeat&&!a.state.defeat.returning,'正在救援时不能放弃');
   assert.equal(a.revive(a.net.peers.get(b.playerId),a.state.defeat.id+1),false);
   a.net.disconnect();
   await waitFor(()=>b.net.isHost);
   b.step(.05);
   assert.ok(!b.state.rescue&&!b.state.rescueTarget);
-  for(let i=0;i<20;i++)a.step(.1);
-  assert.deepEqual([a.state.hp,a.state.defeat,a.state.x,a.state.y],[100,null,18,97]);
+  for(let i=0;i<23;i++)a.step(.1);
+  assert.deepEqual([a.state.hp,a.state.defeat,a.state.air],[100,null,0]);
+  assert.ok(a.state.y>92.8&&a.state.y<94);
 });
 
 test('多人倒地时标出所有待救队友，交互仍选近处，已有人施救的目标不再标出', async t => {
@@ -428,6 +484,85 @@ test('联机滑板：同时加入、回家和缆车返程不叠板，换房主�
   checkParking();
 });
 
+test('联机开局可交叉选远处的空闲滑板，骑过再下板不能转给另一位玩家', async t => {
+  const join=await roomFixture(t),party=[];
+  for(let i=0;i<4;i++)party.push(await join());
+  await waitFor(()=>party.every(p=>p.net.peers.size===party.length-1));
+  const starts=party.map(p=>({...p.state.skateboard}));
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const stepNets=()=>party.forEach(p=>p.net.tick(.03));
+  const approach=(player,board,dx=.566,dy=.566)=>{
+    Object.assign(player.state,{x:board.x+dx,y:board.y+dy,yaw:Math.atan2(-dy,-dx),viewYaw:0});
+    player.step(.05);
+    assert.equal(player.state.skating,false);
+    assert.equal(player.state.boardAction,'上板');
+  };
+  const request=player=>{
+    player.step(.05,{board:true});
+    assert.ok(player.state.seatPending>0,'上板请求应等待服务器裁定');
+  };
+  const claimed=(player,board)=>player.state.seatPending===false&&player.state.skating&&distance(player.state,board)<.05;
+  const a=party[0],d=party[3];
+  assert.ok(distance(starts[0],starts[3])>2.4,'目标板不在本人上板范围内');
+
+  // 同时选中彼此开局板后，两位都上原本不属于自己的板。
+  approach(a,starts[3]);
+  approach(d,starts[0]);
+  request(a);request(d);
+  await waitFor(()=>{stepNets();return claimed(a,starts[3])&&claimed(d,starts[0]);});
+  assert.equal(a.state.boardAction,'下板');
+  assert.equal(d.state.boardAction,'下板');
+
+  // 晚加入者的视图读到两位骑手实际选中的板位。
+  const late=await join();
+  await waitFor(()=>{
+    late.net.tick(.03);
+    return [a,d].every(p=>late.net.peers.get(p.playerId));
+  });
+  for(const [player,board] of [[a,starts[3]],[d,starts[0]]]){
+    const peer=late.net.peers.get(player.playerId).target;
+    assert.ok(peer.skating);
+    assert.ok(distance(peer,board)<.08);
+  }
+
+  // 已骑过的板下板后是私人坐骑，另一位玩家无法把它当作开局板重新选择。
+  a.step(.05,{board:true});d.step(.05,{board:true});
+  assert.ok(!a.state.skating&&!d.state.skating);
+  Object.assign(d.state,{x:a.state.skateboard.x+.566,y:a.state.skateboard.y+.566,yaw:-2.36,viewYaw:0});
+  d.step(.05);
+  assert.equal(d.state.boardAction,'');
+  d.step(.05,{board:true});
+  assert.ok(!d.state.skating&&!d.state.seatPending);
+});
+
+test('联机开局滑板争用只让最近同一块的一个请求成功', async t => {
+  const join=await roomFixture(t),party=[];
+  for(let i=0;i<4;i++)party.push(await join());
+  await waitFor(()=>party.every(p=>p.net.peers.size===party.length-1));
+  const starts=party.map(p=>({...p.state.skateboard}));
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const stepNets=()=>party.forEach(p=>p.net.tick(.03));
+  const same=starts[1],left=party[0],right=party[3];
+  for(const [player,dx,dy] of [[left,.566,.566],[right,-.566,-.566]]){
+    Object.assign(player.state,{x:same.x+dx,y:same.y+dy,yaw:Math.atan2(-dy,-dx),viewYaw:0});
+    player.step(.05);
+    assert.equal(player.state.boardAction,'上板');
+    assert.ok(distance(player.state,same)<distance(player.state,player===left?starts[0]:starts[3]));
+  }
+  assert.ok(distance(left.state,right.state)>playerSpacing);
+  left.step(.05,{board:true});right.step(.05,{board:true});
+  assert.ok(left.state.seatPending>0&&right.state.seatPending>0);
+  await waitFor(()=>{
+    stepNets();
+    return left.state.seatPending===false&&right.state.seatPending===false&&
+      Number(left.state.skating)+Number(right.state.skating)===1;
+  });
+  const winner=left.state.skating?left:right,loser=winner===left?right:left;
+  assert.ok(distance(winner.state,same)<.05);
+  assert.equal(loser.state.skating,false);
+  assert.equal(loser.state.boardAction,'上板');
+});
+
 test('联机迎面行走时两端停在身体边缘，队友离开后立即让路', async t => {
   const join = await roomFixture(t);
   const a = await join({ x: 35, y: 96, yaw: 0 });
@@ -485,11 +620,12 @@ test('房主空手击退，成员持斧只让队友短暂原地眩晕，双方�
   assert.deepEqual([a.state.hp, b.state.hp], [1, 2]);
 });
 
-test('踩板高速撞飞队友，落地和起身后保留血量，旁观者同步高度与姿势', async t => {
+test('开车高速撞飞队友，落地和起身后保留血量，旁观者同步高度与姿势', async t => {
   const join = await roomFixture(t);
-  const a = await join({ x: 34, y: 96, yaw: 0, skating: true, skateSpeed: 9 });
+  const truck = { ride: 5, x: 32.2, y: 96, yaw: 0, speed: 12, tailgate: 0 };
+  const a = await join({ x: truck.x, y: truck.y, yaw: 0, driving: true, truck });
   const b = await join({ x: 35.3, y: 96, yaw: 0, hp: 1 });
-  const c = await join({ x: 32, y: 96 });
+  const c = await join({ x: 32, y: 92 });
   await waitFor(() => a.net.peers.get(b.playerId)?.target.x === 35.3);
   a.step(.05, { forward: 1, run: true });
   await waitFor(() => b.state.reaction);
@@ -509,11 +645,12 @@ test('踩板高速撞飞队友，落地和起身后保留血量，旁观者同�
   assert.equal(c.state.reaction, null);
 });
 
-test('数字键独立释放四种招式，玩家只在接触时受击一次', () => {
+for(const carrying of [null,{kind:'pine',radius:.21}])
+test((carrying?'扛木':'空手')+'时数字键独立释放四种招式，玩家只在接触时受击一次', () => {
   for (const [attack, kind] of [[1, 'launch'], [2, 'down'], [3, 'launch'], [4, 'push']]) {
     const a = createSim({ trees: [] });
     const b = createSim({ trees: [] });
-    Object.assign(a.state, { x: 35, y: 96, yaw: 0, jeans: attack === 1 ? 2 : 0 });
+    Object.assign(a.state, { x: 35, y: 96, yaw: 0, jeans: attack === 1 ? 2 : 0, carrying });
     a.state.owned.I = [2, 3, 4];
     Object.assign(b.state, { x: 37, y: 96, hp: 1 });
     const peer = { id: 'b', target: { ...b.state }, lastSeen: performance.now() };
@@ -524,7 +661,8 @@ test('数字键独立释放四种招式，玩家只在接触时受击一次', ()
         assert.equal(id, 'b');
         assert.equal(action, 'repel');
         contacts++;
-        assert.ok(b.receivePlayerHit({ target: a.state, name: '玩家甲' }, action));
+        const target={...a.state,carrying:null,carryingKind:carrying?.kind};
+        assert.ok(b.receivePlayerHit({ target, name: '玩家甲' }, action));
       }
     });
     a.step(.1, { attack });
@@ -535,6 +673,7 @@ test('数字键独立释放四种招式，玩家只在接触时受击一次', ()
     }
     for (let i = 0; i < 35; i++) a.step(.1);
     assert.equal(contacts, 1);
+    assert.equal(a.state.carrying,carrying);
     assert.equal(b.state.reaction.kind, kind);
     assert.equal(b.state.hp, 1);
   }

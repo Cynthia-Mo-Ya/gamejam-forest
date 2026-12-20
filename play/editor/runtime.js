@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
+import { propInstances } from './props.js';
 import { paint } from './paint.js';
 import { sceneLighting } from './light.js';
 import { dayPhase, dayPhases } from '../day-cycle.js';
@@ -17,13 +18,25 @@ const groups = {
   'station-valley': ['Cable_Valley_Terminal'],
   'station-mountain': ['Cable_Mountain_Terminal'],
   'north-bridge': ['Carpentry_NorthStone'],
-  firewood: ['SplitFirewood'],
   laundry: ['Detail_HomeLife'],
   fences: ['Roadside_Fences'],
-  stump: ['Roadside_Claw'],
-  hay: ['Roadside_Bales', 'Roadside_Straw'],
   rack: ['Roadside_Yard', 'Roadside_RackLogs'],
 };
+// Tint copies independently. In particular, a differently coloured copy
+// must not recolour the shared source geometry or its siblings.
+export function placeProps(scene, layout, source, meshes) {
+  scene.remove(...meshes);
+  return propInstances(layout, source).map(({id, matrix, paint: colors}) => {
+    const object = new T.Group();
+    object.name = id;
+    object.applyMatrix4(matrix);
+    for (const mesh of meshes) object.add(mesh.clone());
+    if (colors) paint({id, category:'道具', object}, colors);
+    scene.add(object);
+    return object;
+  });
+}
+
 function applyPaint(scene, colors) {
   for (const [id, parts] of Object.entries(colors)) {
     if (!Object.hasOwn(groups, id)) continue;
@@ -36,11 +49,12 @@ function applyPaint(scene, colors) {
   }
 }
 // Precompute linear colours. Only the transition needs to change the uniforms.
-const skies = dayPhases.map(({values}) => Object.fromEntries(
+const skyColors = values => Object.fromEntries(
   Object.entries(values).map(([key, value]) => [key, key.endsWith('Color') ? new T.Color(value) : value])
-));
+);
 
-function dayLighting(lighting) {
+function dayLighting(lighting, daytime) {
+  const skies = dayPhases.map(({values}, i) => skyColors(i === 0 && daytime ? {...values, ...daytime} : values));
   let previous;
   const mixed = {};
   return seconds => {
@@ -65,7 +79,7 @@ function dayLighting(lighting) {
   };
 }
 
-export function sceneEffects(scene, renderer, draft) {
+export function sceneEffects(scene, renderer, draft, playtest = true) {
   const lighting = sceneLighting(scene, renderer);
   if (!draft) return { update: dayLighting(lighting) };
   const lights = new T.Group();
@@ -98,6 +112,8 @@ export function sceneEffects(scene, renderer, draft) {
   applyPaint(scene, draft.paint);
   scene.add(lights);
   updateLamps(draft.lamps);
+  // Published scenery keeps its daytime palette while sharing the room clock.
+  if (!playtest) return { update: dayLighting(lighting, draft.env) };
   lighting.apply(draft.env);
   return {
     update: lighting.update,

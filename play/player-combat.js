@@ -1,4 +1,4 @@
-import {bearRadius,bumperReach,playerSpacing,vehicleGap} from './collision.js';
+import {bearRadius,bumperReach,vehicleGap} from './collision.js';
 import {repelRange} from './jeans.js';
 import {gasCloud,touchesGas,repelSkill} from './denim-action.js';
 
@@ -13,21 +13,8 @@ export const reactions={
 };
 
 export const meleeReach=axe=>axe?2.1:1.65;
+export const ramSpeed=6;
 export const canBeHit=s=>!s.defeat&&!s.rescue&&s.hp!==0&&!s.driving&&!s.passenger&&!s.rideHome&&!s.mapOpen&&!s.dodge&&!s.reaction&&!s.playerGuard;
-
-function ramHeading(a,b,d,margin){
-  if(a.driving){
-    const truck=a.truck;
-    if(!Number.isInteger(truck?.ride)||!Number.isFinite(truck.yaw)||
-       !Number.isFinite(truck.speed)||truck.speed<6||!Number.isFinite(truck.bend??0))return;
-    // vehicleGap includes the bear's radius. Substitute a player's shoulder.
-    if(vehicleGap(b,truck,a.x,a.y)+bearRadius<=bumperReach+margin)return truck.yaw;
-  }else if(d<=(a.skating?1:playerSpacing+.01)+margin){
-    if(a.dodge>0)return a.dodgeYaw;
-    if(a.skating)return a.skateSpeed>=6?a.skateYaw:undefined;
-    if(a.running)return a.yaw;
-  }
-}
 
 // Use the same contact envelope on the sender, LAN server and recipient.
 // Only the action is requested. Direction and impulse come from game state.
@@ -38,12 +25,16 @@ export function playerImpact(a,b,action,margin=0){
   if(d>7||Math.abs(a.air-b.air)>1.4)return;
   const yaw=d>.01?Math.atan2(y,x):a.yaw;
   if(action==='ram'){
-    const heading=ramHeading(a,b,d,margin);
-    if(!Number.isFinite(heading)||Math.cos(heading-yaw)<=.4)return;
-    return {kind:a.skating||a.driving||a.dodge?'launch':'down',yaw:heading};
+    const truck=a.truck;
+    if(!a.driving||!Number.isInteger(truck?.ride)||truck.ride<3||!Number.isFinite(truck.yaw)||
+       !Number.isFinite(truck.speed)||truck.speed<ramSpeed||!Number.isFinite(truck.bend??0))return;
+    // vehicleGap includes the bear's radius. Substitute a player's shoulder.
+    if(Math.cos(truck.yaw-yaw)>.4&&vehicleGap(b,truck,a.x,a.y)+bearRadius<=bumperReach+margin)
+      return {kind:'launch',yaw:truck.yaw};
+    return;
   }
-  if(a.driving||a.carrying||a.carryingKind||a.dodge)return;
-  if(action==='melee'&&a.swing>0&&d<=meleeReach(a.axe)+margin&&Math.cos(yaw-a.yaw)>.45){
+  if(a.driving||a.dodge)return;
+  if(action==='melee'&&!a.carrying&&!a.carryingKind&&a.swing>0&&d<=meleeReach(a.axe)+margin&&Math.cos(yaw-a.yaw)>.45){
     return {kind:a.axe?'stun':'push',yaw};
   }
   if(action==='repel'){

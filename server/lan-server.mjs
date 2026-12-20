@@ -4,6 +4,7 @@ import https from 'node:https';
 import {getLanAddresses, serverOptions} from './lan-tls.mjs';
 import {createRoomWorld} from './room-world.mjs';
 import {staticFiles} from './static-files.mjs';
+import {saveSceneBackup} from './scene-backups.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -195,6 +196,11 @@ export async function startLanServer({
   tls, httpsPort = 8443,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
+  // Windows can bind 0.0.0.0 alongside a loopback lobby on the same port.
+  // Route both launchers through their normal port reuse checks in that case.
+  if (process.platform === 'win32' && host === '0.0.0.0' && port && await existingLobby(port)) {
+    throw Object.assign(new Error(`端口 ${port} 已有豆豆谷服务`), { code: 'EADDRINUSE', port });
+  }
   const serve = staticFiles(rootDir,{clientDir,development,quiet});
   const rooms = new Map();
   const clients = new Set();
@@ -333,6 +339,7 @@ export async function startLanServer({
 
       client.send({
         type: 'welcome',
+        freeBoards: true,
         deltaSync: true,
         poseDelta: client.poseDelta,
         logBatch: client.logBatch,
@@ -394,6 +401,31 @@ export async function startLanServer({
         client.send({ type: 'clock', sent: msg.sent, serverTime: performance.now() });
         break;
       }
+      case 'board_request': {
+        const rider = client.lastState;
+        const owner = [...room.players.values()].find(p =>
+          msg.starter && p.lastState?.skateboard?.starter === msg.starter &&
+          !p.lastState.skating && !p.lastState.rideHome);
+        const spot = owner?.lastState.skateboard;
+        // Poses are rounded to millimetres on the wire.
+        const inReach = rider && spot && Math.hypot(rider.x - spot.x, rider.y - spot.y) <= 2.401;
+        if (!inReach || !rider.skateboard?.starter || rider.skating || rider.driving || client.driver ||
+            rider.defeat || rider.rideHome || rider.reaction || rider.air || rider.onBed) {
+          client.send({ type: 'board_taken' });
+          break;
+        }
+        // Exchange the two parked positions, leaving player/respawn slots alone.
+        // Removing the starter id commits this choice before the next request.
+        const spare = rider.skateboard;
+        rider.skateboard = { x: spot.x, y: spot.y, yaw: spot.yaw };
+        const boards = [{ id: client.id, board: rider.skateboard }];
+        if (owner !== client) {
+          owner.lastState.skateboard = spare;
+          boards.push({ id: owner.id, board: spare });
+        }
+        broadcast(room, { type: 'board_choice', boards });
+        break;
+      }
       case 'passenger_request': {
         const driver = room.players.get(msg.driverId);
         const now = Date.now();
@@ -424,6 +456,12 @@ export async function startLanServer({
         // Restore the whole pose before applying any gameplay checks.
         if (delta && (!client.poseDelta || !client.lastState ||
             Object.keys(fields).some(key => !Object.hasOwn(client.lastState, key)))) return;
+        // Initial decks stay where the server last assigned them. A full pose
+        // already in transit when a swap happened can still name the old deck.
+        if (fields.skateboard?.starter) {
+          if (client.lastState) fields.skateboard = client.lastState.skateboard;
+          else fields.skateboard.starter = client.id;
+        }
         // Older clients also merge face changes. Don't resend a cached face
         // with every expanded pose. The welcome snapshot uses client.face.
         const payload = delta ? { ...client.lastState, face:undefined, ...fields } : fields;
@@ -432,9 +470,8 @@ export async function startLanServer({
         const now = performance.now();
         const at = Number.isFinite(msg.at) ? Math.min(now, Math.max(now - 200, msg.at)) : now;
         client.sampleAt = Math.max(client.sampleAt, at);
-        // Movement and reading the map are allowed after boarding. A seat
-        // belongs to one vehicle and cannot follow its owner onto another.
-        if (client.rider && (!payload.driving || payload.truck?.ride !== client.lastState.truck.ride ||
+        // The seat stays with the parked vehicle when its owner steps out.
+        if (client.rider && (payload.truck?.ride !== client.lastState.truck.ride ||
             payload.hp === 0 || payload.rideHome || payload.defeat)) setPassenger(client.rider, null);
         if (client.driver && (payload.driving || payload.skating || payload.rideHome || payload.defeat ||
             payload.rescue || payload.hp === 0 || payload.carryingKind || payload.reaction)) setPassenger(client, null);
@@ -671,6 +708,7 @@ export async function startLanServer({
     if (url.pathname === '/TimberValley.html') {
       return res.writeHead(302, { Location: '/' + url.search }).end();
     }
+    if (url.pathname === '/api/scene-backup') return saveSceneBackup(req, res, rootDir);
     if (url.pathname === '/api/health') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ ok: true }));
@@ -691,7 +729,7 @@ export async function startLanServer({
         };
       });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ rooms: list, lanUrls, httpsUrls, httpsPort: httpsServer?.address()?.port }));
+      res.end(JSON.stringify({ rooms: list, lanUrls, httpsUrls, httpsPort: httpsServer?.address()?.port, development, incremental: !!serveBuild }));
       return;
     }
 
@@ -789,7 +827,7 @@ export async function startLanServer({
   const actualPort = server.address().port;
   const lanIps = getLanAddresses();
   if (!quiet) {
-    printLobby(actualPort, lanIps, secureUrls(lanIps), tls);
+    printLobby(actualPort, lanIps, secureUrls(lanIps), tls, development);
     if (!clientDir) console.log('[联机资源] '+(serveBuild?'开发增量构建':'源码和原始模型'));
   }
   return {
@@ -803,8 +841,9 @@ export async function startLanServer({
   };
 }
 
-function printLobby(port, lanIps, httpsUrls, tls, running = false) {
+export function printLobby(port, lanIps, httpsUrls, tls, development, running = false) {
   console.log(running ? '\n🌲 豆豆谷已在运行，可直接使用现有首页。' : '\n🌲 豆豆谷 · 游戏服务已启动');
+  if (development) console.log('   开发修改器已对所有玩家开放，进入林场按 F2 或点齿轮 → 修改器。仅在可信局域网使用。');
   for (const url of httpsUrls) console.log(`   局域网 WebGPU（HTTPS + WSS）：${url}/`);
   if (tls?.caFile) {
     console.log(`   每台设备需先信任房主的公开根证书：${tls.caFile}`);
@@ -814,30 +853,41 @@ function printLobby(port, lanIps, httpsUrls, tls, running = false) {
   if (tls && !httpsUrls.length) console.log('   证书未覆盖当前局域网 IPv4 地址，请使用证书对应的域名或检查网络。');
   console.log(`   本机首页：http://127.0.0.1:${port}/`);
   for (const ip of lanIps) console.log(`   局域网兼容入口（WebGL 2）：http://${ip}:${port}/`);
-  if (!tls && !httpsUrls.length) console.log('   如需局域网 WebGPU，请停止服务后运行 npm run https。');
+  if (!tls && !httpsUrls.length) console.log('   如需局域网 WebGPU，请停止服务后运行 '+(development ? 'npm run dev' : 'npm start -- --https')+'。');
   if (!lanIps.length) console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
-  console.log('   打开首页，选择「单人游戏」或「多人游戏」。\n');
+  console.log('   打开首页，选择「孤腚伐木」单人游玩，或「群腚伐木」联机。\n');
+}
+
+export async function existingLobby(port) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/rooms`, {
+      signal: AbortSignal.timeout(1500), redirect: 'error',
+    });
+    const data = await response.json();
+    if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls)) return data;
+  } catch {}
 }
 
 async function main() {
   const args = process.argv.slice(2);
   const options = serverOptions(args);
   const {port, tls, httpsPort} = options;
+  const raw = args.includes('--raw');
+  const development = raw || args.includes('--dev-tools');
   try {
-    await startLanServer({ ...options, development: args.includes('--raw'), clientDir: args.includes('--raw') ? null : undefined });
+    await startLanServer({ ...options, development, clientDir: raw ? null : undefined });
   } catch (err) {
     if (err.code === 'EADDRINUSE' && err.port === port) {
       // Reuse an active lobby instead of splitting players across two servers.
-      try {
-        const response = await fetch(`http://127.0.0.1:${port}/api/rooms`, {
-          signal: AbortSignal.timeout(1500), redirect: 'error',
-        });
-        const data = await response.json();
-        if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls) &&
-            (!tls || data.httpsPort === httpsPort)) {
-          return printLobby(port, getLanAddresses(), data.httpsUrls || [], undefined, true);
+      const data = await existingLobby(port);
+      if (data && (!tls || data.httpsPort === httpsPort)) {
+        if (!!data.development !== development) {
+          console.error('当前服务的修改器'+(data.development ? '已开启' : '未开启')+'，与本次启动选项不同。请在本局结束后停止旧服务再重新启动。');
+          process.exitCode = 1;
+          return;
         }
-      } catch {}
+        return printLobby(port, getLanAddresses(), data.httpsUrls || [], undefined, development, true);
+      }
     }
     throw err;
   }

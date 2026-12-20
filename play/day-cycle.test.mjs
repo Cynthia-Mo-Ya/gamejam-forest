@@ -17,13 +17,33 @@ test('从默认白天开始，依次经过落日和月夜，每段四分钟，�
   assert.deepEqual(duration, [240,240,240]);
 });
 
-test('每段最后一分钟平滑衔接下一种光照，月夜后回到默认白天', () => {
+function lightingScene() {
   const scene = new T.Scene(), renderer = {};
   const sun = new T.DirectionalLight(), sky = new T.Mesh(undefined, new T.ShaderMaterial());
   sun.castShadow = true;
   sky.name = 'SummerSky';
   scene.fog = new T.FogExp2();
   scene.add(sun, new T.DirectionalLight(), new T.HemisphereLight(), sky);
+  return {scene, renderer, sun, sky};
+}
+
+test('发布地图用场景光照作为白天，编辑器试玩仅跟随实时预览', () => {
+  for (const playtest of [false, true]) {
+    const {scene, renderer, sun} = lightingScene();
+    const draft = {env:{...dayPhases[0].values, sunIntensity:3.5}, paint:{}, lamps:[]};
+    const effects = sceneEffects(scene, renderer, draft, playtest);
+    effects.update(0);
+    assert.equal(sun.intensity, 3.5);
+    effects.update(phaseSeconds);
+    assert.equal(sun.intensity, playtest ? 3.5 : dayPhases[1].values.sunIntensity);
+    if (playtest) effects.preview({env:{...draft.env, sunIntensity:2}, lamps:[]});
+    effects.update(phaseSeconds * dayPhases.length);
+    assert.equal(sun.intensity, playtest ? 2 : 3.5);
+  }
+});
+
+test('每段最后一分钟平滑衔接下一种光照，月夜后回到默认白天', () => {
+  const {scene, renderer, sun, sky} = lightingScene();
   const {update} = sceneEffects(scene, renderer);
   const {sunDir, zenith} = sky.material.uniforms;
   for (const [i, {values: from}] of dayPhases.entries()) {

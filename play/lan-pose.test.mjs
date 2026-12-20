@@ -52,7 +52,7 @@ test('姿态增量保留旧采样，跟踪原地修改和显式清空，晚加�
   const a = await game(), b = await game();
   const peer = b.net.peers.get(a.id);
   Object.assign(a.state, {characterFace:{eyes:2, upper:[0, 0, 1]}, jumpVelocity:8,
-    reaction:{kind:'push', left:.4}, swingPoint:{x:1, y:2, z:3}, bearRecoil:{left:.15}});
+    reaction:{kind:'push', left:.4}, swingPoint:{x:1, y:2, z:3}, bearRecoil:{left:.15}, shakeTime:1.25});
   a.net.tick(.05);
   await until(() => peer.target.reaction?.left === .4);
   const before = peer.target;
@@ -67,18 +67,25 @@ test('姿态增量保留旧采样，跟踪原地修改和显式清空，晚加�
   assert.equal(peer.target.face.upper[1], 3);
   assert.equal(peer.target.swingPoint.y, 4);
   assert.equal(peer.target.bearRecoil.left, .05);
+  assert.equal(peer.target.shakeTime, 1.25);
   const late = await game();
   assert.deepEqual(late.net.peers.get(a.id).target, peer.target);
   Object.assign(a.state, {reaction:null, swingPoint:null, jumpVelocity:undefined,
-    characterFace:null, bearRecoil:null});
+    characterFace:null, bearRecoil:null, shakeTime:0});
   a.net.tick(.05);
   await until(() => peer.target.reaction === null);
   for (const key of ['swingPoint', 'jumpVelocity', 'face', 'bearRecoil']) assert.equal(peer.target[key], null);
+  assert.equal(peer.target.shakeTime, 0);
   a.net.disconnect();
   await until(() => !b.net.peers.has(a.id));
   const next = await a.net.connect(join());
   await until(() => b.net.peers.get(next.playerId)?.lastSeen != null);
-  assert.deepEqual(b.net.peers.get(next.playerId).target, peer.target);
+  // A reconnect can reuse the parking spot, but never the old free deck's id.
+  assert.equal(peer.target.skateboard.starter,a.id);
+  assert.notEqual(next.playerId,a.id);
+  assert.deepEqual(b.net.peers.get(next.playerId).target, {
+    ...peer.target, skateboard:{...peer.target.skateboard,starter:next.playerId}
+  });
 });
 
 test('新旧接收端同房，空采样保留时间戳，动作立即发送并定期补发全姿态', async t => {

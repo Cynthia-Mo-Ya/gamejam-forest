@@ -39,7 +39,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       tutorial:false,sample:0,around:null,closing:null,noiseBurst:null,lastTrack:null,drag:null,
       tripped:new WeakSet(),cautious:false,answerTime:0,engineTime:0,followThrough:0,
       heartStage:0,heartTime:0,heartDamage:0,hitFlee:0,
-      denimHit:'',denimTime:0,denimDuration:0,gasFlee:0,gasSource:null,
+      denimHit:'',denimTime:0,denimDuration:0,followUp:null,gasFlee:0,gasSource:null,
     });
     tactics.equip(b);
   }
@@ -325,7 +325,10 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   const searchTime=(b,source)=>Math.max(6,3+distance(b,source)/5);
   function dispatch(b,source,hauling,options,partner=false){
     if(b.hitFlee>0||b.gasFlee>0)return false;
-    settle(b);
+    // Losing a target mid-stun (e.g. a teammate disconnects) doesn't
+    // make the next hit a fresh encounter or cancel the current recovery.
+    if(b.stun>0){b.retreat=false;b.safeFlee=0}
+    else settle(b);
     const howl=(options.nearby||hauling)?.22:howlSeconds;
     Object.assign(b,{chasing:true,targetId:partner?partner.targetId:options.targetId??null,
       cargoChase:partner?partner.cargoChase:hauling,
@@ -429,7 +432,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       }
       crackHeart(b,2);
     }
-    Object.assign(b,{denimHit:kind,denimTime:duration,denimDuration:duration,denimYaw:yaw});
+    Object.assign(b,{denimHit:kind,denimTime:duration,denimDuration:duration,denimYaw:yaw,followUp:null});
     return true;
   }
   function fleeCloud(b,dt){
@@ -461,11 +464,12 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     b.last=point(source.x,source.y);
   }
   function ordinaryHit(b,source,kind){
-    // Let an active special move finish its stronger pose.
-    if(!b.denimTime||b.denimHit==='punch'||b.denimHit==='tool'){
-      const duration=kind==='punch'?.38:.42;
-      Object.assign(b,{denimHit:kind,denimTime:duration,denimDuration:duration,denimYaw:heading(source,b)});
-    }
+    // A fresh blow can rock the head and shoulders while the longer
+    // special pose and its stun stars keep their original timing.
+    const duration=kind==='punch'?.38:.42;
+    const hit={denimHit:kind,denimTime:duration,denimDuration:duration,denimYaw:heading(source,b)};
+    if(b.denimTime>0&&b.denimHit!=='punch'&&b.denimHit!=='tool')b.followUp=hit;
+    else Object.assign(b,hit,{followUp:null});
     call(b,'bearHit',kind);
   }
   // A bare fist makes the bear flinch, but cannot interrupt its counterattack
@@ -504,7 +508,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     b.tripped.add(log);
     Object.assign(b,{stun:duration,pouncing:false,followThrough:0,hit:0,bracing:0,
       approaching:false,acquiring:false,denimHit:'log',denimTime:duration,denimDuration:duration,
-      denimYaw:heading(source,b),logHitBy:source.playerId});
+      denimYaw:heading(source,b),logHitBy:source.playerId,followUp:null});
     call(b,'bearHit','tool');
     if(source===s)say('原木砸晕了'+b.name+'！',1.3,true);
     return true;
@@ -780,6 +784,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       b.walking=false;
       for(const k of ['hit','stun','cooldown','howl','repath','distract','ram','resist','rest','sprint','chargeWait','followThrough','heartTime','hitFlee','denimTime','gasFlee'])
         b[k]=Math.max(0,b[k]-dt);
+      if(b.followUp&&(b.followUp.denimTime-=dt)<=0)b.followUp=null;
       if(!b.followThrough&&!b.windup&&!b.rush&&b.toolAction==='sweep'&&!b.plan)tactics.equip(b);
       if(b.howl>0){
         b.approaching=true;

@@ -2,8 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {Box3,PerspectiveCamera,Vector3} from './vendor/three.module.min.js';
-import {logger} from './logger.js';
+import {Box3,Object3D,PerspectiveCamera,Scene,Vector3} from './vendor/three.module.min.js';
+import {river} from './weather.js';
+import {logger,poseImpact} from './logger.js';
+import {reactions} from './player-combat.js';
+import {wakeTiming} from './defeat.js';
 import {armLength,carryTarget,gripOffset} from './carry.js';
 import {strokes} from './harvest.js';
 import {createArms,viewLean} from './arms.js';
@@ -22,12 +25,92 @@ async function fixture(){
   root.position.set(3,.23,-9);
   root.rotation.y=1.21;
   const s={axe:0,vertical:0,swing:0,repelTime:0,carrying:null,pitch:0};
-  const pose=(change,dt=.016,aspect=16/9,speed=0)=>{
-    Object.assign(s,change);update(dt,s,speed,0,1.2,aspect);
+  const pose=(change,dt=.016,aspect=16/9,speed=0,heldMesh)=>{
+    Object.assign(s,change);update(dt,s,speed,0,1.2,aspect,null,heldMesh);
     root.updateMatrixWorld(true);
   };
   return {frame,body,pose,root};
 }
+
+test('甩水时豆豆俯身翘臀、左右摆动，双脚不滑，飞出的水珠不跟随转身',async()=>{
+  const {root,pose,body}=await fixture();
+  const scene=new Scene();
+  scene.add(root);
+  river(scene,{river_axis:[[131,0],[131,90]]},{},{});
+  const point=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3()));
+  const seat=()=>point('LeftGlute').lerp(point('RightGlute'),.5);
+  pose({thirdPerson:true},.2);
+  const head=point('Head'),rest=seat(),feet=['LeftFoot','RightFoot'].map(point);
+  const sample=t=>{
+    pose({shakeTime:1.25-t},0);
+    assert.ok(rest.z-seat().z<=.04,'甩水时臀部中心后移不超过四厘米');
+  };
+  sample(.23);
+  const left=seat(),spray=root.getObjectByName('WaterShake');
+  assert.ok(point('Head').z>head.z+.1&&left.y>rest.y+.04&&left.z<rest.z);
+  assert.ok(spray.visible&&spray.count>0);
+  assert.equal(spray.material,scene.getObjectByName('River_Current').material);
+  assert.ok(spray.material.transparent&&!spray.material.depthWrite);
+  const released=spray.instanceMatrix.array.slice(0,16);
+  root.rotation.y+=1.2;
+  sample(.23);
+  assert.deepEqual(spray.instanceMatrix.array.slice(0,16),released);
+  sample(.37);
+  assert.ok(left.x>.12&&seat().x<-.12);
+  for(const [i,name] of ['LeftFoot','RightFoot'].entries())assert.ok(point(name).distanceTo(feet[i])<1e-5);
+  for(let frame=23;frame<75;frame++)sample(frame/60);
+  sample(1.25);
+  assert.ok(!spray.visible&&!spray.count&&seat().distanceTo(rest)<1e-5&&point('Head').distanceTo(head)<1e-5);
+});
+
+test('穿裤子扛木上岸仍能甩水，托木手保持接触',async()=>{
+  const {root,pose,body}=await fixture();
+  const point=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3()));
+  for(const jeans of [2,3,4]){
+    pose({thirdPerson:true,jeans,carrying:{radius:.21},shakeTime:0},.1);
+    const hand=point('RightGrip'),hip=point('Hips');
+    pose({shakeTime:.9},0);
+    assert.ok(root.getObjectByName('Denim_Level_'+jeans).visible);
+    assert.ok(hip.distanceTo(point('Hips'))>.06);
+    assert.ok(hand.distanceTo(point('RightGrip'))<.005);
+  }
+});
+
+test('队友轻推、击倒和顶飞都带动躯干和四肢，按同步时间采样且起身后不残留姿势',async()=>{
+  const {body,pose,root}=await fixture();
+  const yaw=Math.PI/2-root.rotation.y;
+  const point=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3()));
+  const joints=['Head','LeftFoot','RightFoot','LeftHand','RightHand'];
+  const frame=(reaction=null)=>{
+    root.rotation.set(0,Math.PI/2-yaw,0,'YXZ');
+    root.position.set(0,-.05,0);
+    poseImpact(root,reaction);
+    pose({yaw,thirdPerson:true,reaction},0);
+    return joints.map(point);
+  };
+  pose({yaw,thirdPerson:true},.2);
+  const rest=frame();
+  for(const kind of ['push','down','launch']){
+    const {duration,travel}=reactions[kind];
+    const sample=t=>frame({kind,yaw:yaw+Math.PI,left:duration-travel*t});
+    const peak=sample(.26);
+    for(const [i,p] of peak.entries()){
+      assert.ok(p.distanceTo(rest[i])>.035,kind+' '+joints[i]);
+    }
+    const catchStep=sample(.82);
+    for(const [i,p] of catchStep.entries()){
+      assert.ok(p.distanceTo(peak[i])>.04,kind+' '+joints[i]);
+    }
+    for(const [i,p] of sample(.26).entries())assert.ok(p.distanceTo(peak[i])<1e-5);
+    if(kind!=='push'){
+      for(const side of [-1,1]){
+        frame({kind,yaw:yaw+side*Math.PI/2,left:duration-travel});
+        assert.ok(Math.abs(new Box3().setFromObject(body,true).min.y)<.09);
+      }
+    }
+    for(const [i,p] of frame().entries())assert.ok(p.distanceTo(rest[i])<1e-5);
+  }
+});
 
 test('熊击退时豆豆朝受力方向倾倒、双臂回摆和踉跄落地，骨骼姿势不累积',async()=>{
   const {body,pose,root}=await fixture();
@@ -176,17 +259,25 @@ test('致命一击收起工具，豆豆仰倒贴地停住，复活后恢复站�
   for(let i=1;i<=24;i++){
     defeat.elapsed=i/25;
     pose({},.04);
-    if(i===6)assert.ok(height()>.85);
+    if(i===4)assert.ok(height()>.85);
     if(i>=19){
       bounds.setFromObject(body,true);
       assert.ok(Math.abs(bounds.min.y-root.position.y)<.03);
       assert.ok(bounds.max.y-root.position.y<.75&&height()<.45);
     }
   }
-  pose({hp:3});
-  assert.ok(height()>1&&toolVisible());
+  pose({hp:100,defeat:{wake:.35}});
+  assert.ok(height()<.65&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.seated}});
+  assert.ok(height()>.55&&height()<.72&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.land-.05}});
+  assert.ok(height()>1&&!toolVisible());
+  pose({defeat:{wake:wakeTiming.land+.06}});
+  const low=height();
+  pose({defeat:{wake:wakeTiming.ready-.01}});
+  assert.ok(height()>low+.1&&!toolVisible(),'双脚踩地后屈膝再站直');
   pose({defeat:null,swing:.16});
-  assert.ok(toolVisible()&&body.geometry.drawRange.count<body.geometry.index.count);
+  assert.ok(height()>1&&toolVisible()&&body.geometry.drawRange.count<body.geometry.index.count);
 });
 
 test('第三人称开局空手自然下垂，单拳在回程中放下双手，瞄准不会把手举回来',async()=>{
@@ -336,6 +427,22 @@ test('托木时腕关节按骨长活动，手掌能托住肩扛和从地毯上�
     assert.ok(wrist.getWorldPosition(new Vector3()).distanceTo(upper.getWorldPosition(new Vector3()))<=armLength+.0001);
     assert.ok(Math.abs(upper.scale.y-1)<1e-6);
     assert.ok(Math.abs(fore.scale.y-1)<1e-6);
+  }
+});
+
+test('扛木出招转身时，本人和队友的木头跟随右肩，手掌仍托住树皮',async()=>{
+  const {body,pose,root}=await fixture();
+  const grip=body.skeleton.getBoneByName('RightGrip'),mesh=new Object3D();
+  const radius=.21;
+  for(const carrying of [{radius},{radius,rotation:[0,0,0,1],x:0,y:.51,height:1.22}]){
+    for(const repelSkill of [1,2,3,4]){
+      root.rotation.y+=1.2;
+      pose({x:0,y:0,yaw:0,repelYaw:0,repelTime:.5,repelSkill,carrying},.1,16/9,0,mesh);
+      const palm=mesh.worldToLocal(grip.getWorldPosition(new Vector3()));
+      assert.ok(Math.abs(Math.hypot(palm.y,palm.z)-radius)<.025,'掌心离开树皮 '+repelSkill);
+      const axis=new Vector3(1,0,0).applyQuaternion(mesh.quaternion);
+      assert.ok(axis.distanceTo(root.getWorldDirection(new Vector3()))<1e-6);
+    }
   }
 });
 

@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {group,mesh,box,contact,printedMap,floor} from './cabin-kit.js';
 import {woodAtlas} from './carpentry.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {drawRecruitPoster,posterWidth,posterHeight} from './recruit-poster.js';
 
 const {PI,sin,cos}=Math;
 const enamel=(color,metalness=0)=>new T.MeshStandardMaterial({color,metalness,roughness:.43});
@@ -19,147 +20,26 @@ function print(w,h,draw){
   const map=printedMap(w,h,draw);
   return map?new T.MeshBasicMaterial({map,side:T.DoubleSide}):paint(0xffe4ad);
 }
-function adArtwork(c){
-  const ink='#183f38',brown='#4d2f21',red='#bd3620',gold='#f2ad37',cream='#fff1c6';
-  let seed=763;
-  const random=()=>(seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296;
-  const fill=color=>{c.fillStyle=color;c.fill()};
-  const stroke=(color,w)=>{c.lineWidth=w;c.strokeStyle=color;c.stroke()};
-  function path([x,y,...v],color,edge,w=5){
-    c.beginPath();c.moveTo(x,y);
-    for(let j=0;j<v.length;j+=2)c.lineTo(v[j],v[j+1]);
-    if(color){c.closePath();fill(color)}
-    if(edge)stroke(edge,w);
-  }
-  function disc(x,y,r,color){
-    c.beginPath();c.arc(x,y,r,0,2*PI);fill(color);
-  }
-  function star(x,y,r,col){
-    path([x,y-r,x+r*.26,y-r*.22,x+r,y,x+r*.26,y+r*.22,x,y+r,x-r*.26,y+r*.22,x-r,y,x-r*.26,y-r*.22],col);
-  }
-  function text(str,x,y,w,size,col,weight=0){
-    c.save();
-    c.fillStyle=c.strokeStyle=col;
-    c.font='400 '+size+'px DoudouKuaile, "PingFang SC", "Microsoft YaHei", sans-serif';
-    c.textBaseline='middle';c.textAlign='center';
-    c.translate(x,y);c.scale(w/c.measureText(str).width,1);
-    if(weight){c.lineWidth=weight;c.strokeText(str,0,0)}
-    c.fillText(str,0,0);
-    c.restore();
-  }
-  c.lineJoin=c.lineCap='round';
-  const paper=c.createRadialGradient(650,460,150,650,460,950);
-  paper.addColorStop(0,'#fff0bd');paper.addColorStop(.83,'#efd194');paper.addColorStop(1,'#c8864e');
-  c.fillStyle=paper;c.fillRect(0,0,1440,1040);
-  // A stamped two-colour border. Off-register shadows and ink scuffs
-  // let the thumbnail and the close-up read as the same paper prop.
-  for(const [n,w] of [[35,10],[53,3]]){
-    path([n,n,1440-n,n,1440-n,1040-n,n,1040-n,n,n],null,ink,w);
-  }
-  for(const side of [-1,1]){
-    for(const y of [112,128])path([720+side*310,y,720+side*540,y],null,ink,5);
-    star(720+side*280,121,23,red);
-    star(720+side*563,121,13,ink);
-  }
-  text('豆 豆 家 具 厂',720,125,453,73,ink,1);
-  // Sign-painter's chunky shadow below the headline.
-  text('急招伐木工',722,315,1188,240,'#b87a3b',9);
-  text('急招伐木工',719,304,1188,240,cream,15);
-  text('急招伐木工',719,304,1188,240,ink,4);
-  for(const side of [-1,1]){
-    for(const y of [-1,0,1])path([720+side*641,295+29*y,720+side*611,295+17*y],null,red,9);
-  }
-  // Letterpress landscape and a speeding logging rig.
-  c.save();c.translate(1080,672);c.rotate(-.06);
-  disc(38,-36,161,gold);
-  for(let j=0;j<4;j++){
-    const y=-33+j*29;path([-126,y,210,y],null,'#f9d78b',8+j);
-  }
-  const pine=(x,y,h,color)=>{
-    for(let j=0;j<3;j++){
-      const w=h*(.14+j*.042),z=y-h+j*h*.21;
-      path([x,z,x+w,z+h*.45,x-w,z+h*.45],color);
-    }
-    path([x,y-h*.18,x,y],null,color,11);
-  };
-  pine(-141,-7,143,'#628362');pine(-198,18,192,ink);pine(-233,32,111,ink);
-  pine(187,11,196,'#5e7952');pine(229,42,175,ink);
-  const outline=(p,col)=>path(p,col,brown,7);
-  for(const [dy,dx] of [[-100,-124],[-62,-148],[-22,-135]]){
-    outline([dx,dy-21,75,dy-21,75,dy+21,dx,dy+21],dy===-62?'#a45432':'#bd6e37');
-    path([dx+13,dy-10,49,dy-10],null,'#e4984c',5);
-    path([dx+60,dy+9,33,dy+9],null,brown,3);
-    for(const [r,col] of [[24,brown],[17,'#ecbe72'],[10,'#bb6536'],[5,'#f0bd70']])disc(dx,dy,r,col);
-  }
-  for(const x of [-97,22]){
-    path([x,-125,x,17],null,ink,14);path([x-3,-123,x-3,1],null,'#4f8975',4);
-  }
-  outline([-197,-4,86,-4,96,39,-197,39],red);
-  path([-192,10,86,10],null,'#faaa41',7);
-  outline([88,32,88,-135,176,-135,220,-39,253,-24,253,39,88,39],red);
-  outline([110,-117,167,-117,197,-46,110,-46],cream);
-  disc(141,-76,29,gold);disc(151,-81,5,ink);disc(162,-78,4,ink);
-  path([147,-69,153,-65,159,-68],null,brown,3);
-  path([82,-136,182,-136],null,brown,15);path([82,-139,182,-139],null,cream,6);
-  path([115,-19,139,-19],null,brown,7);path([232,6,249,6],null,cream,18);
-  path([241,33,267,33],null,ink,12);
-  for(const x of [-152,-79,123,194]){
-    for(const [r,col] of [[37,brown],[26,ink],[17,cream],[8,'#9e643a']])disc(x,49,r,col);
-  }
-  path([-280,86,247,86],null,ink,9);path([-127,104,150,104],null,ink,4);
-  for(const [x,y,r] of [[-207,37,13],[-239,44,18],[-261,23,10]]){
-    disc(x,y,r,cream);c.beginPath();c.arc(x,y,r,PI*.3,PI*1.7);stroke(ink,3);
-  }
-  star(200,-166,24,red);star(236,-194,11,red);
-  c.restore();
-  c.save();c.translate(447,574);c.rotate(-.053);
-  path([-355,-104,363,-102,342,-5,360,106,-354,103,-334,1],'#89351f');
-  path([-355,-114,363,-112,342,-15,360,96,-354,93,-334,-9],red);
-  text('年入百万',0,-5,608,164,cream,4);c.restore();
-  for(const x of [192,700]){
-    disc(x,765,42,brown);disc(x,761,39,gold);disc(x,761,30,'#e98928');
-    text('¥',x,768,37,50,cream);
-  }
-  text('日结现钱',446,769,367,91,red,2);
-  path([99,859,1341,859],null,ink,5);
-  text('工具自备  ·  生死自负',720,926,754,68,brown);
-  for(const x of [248,1192])for(let j=-1;j<=1;j++){
-    path([x+32*j-9,938,x+32*j+9,901],null,red,13);
-  }
-  for(let i=0;i<31000;i++){
-    c.fillStyle=i%2?'#9b471931':'#fff9d22e';
-    c.fillRect(random()*1440,random()*1040,random()*4,random()*2+.5);
-  }
-  // Faded folds and the soft occlusion around the thumb tacks.
-  for(const x of [477,966]){
-    const fold=c.createLinearGradient(x-21,0,x+26,0);
-    for(const [p,color] of [[0,'#744d2600'],[.4,'#70431921'],[.48,'#fffadc36'],[1,'#fffdd800']])fold.addColorStop(p,color);
-    c.fillStyle=fold;c.fillRect(x-21,0,47,1040);
-  }
-  for(const x of [74,1366]){
-    const grad=c.createRadialGradient(x+9,104,0,x+9,104,48);
-    grad.addColorStop(.12,'#4c2619a8');grad.addColorStop(1,'#51250400');
-    c.fillStyle=grad;c.fillRect(x-42,50,100,108);
-  }
-}
 function poster(parent){
-  const g=group(parent,'CabinRecruitPoster',4.75,2.04,-5.575);
-  g.rotation.z=.016;
-  const page=new T.PlaneGeometry(2.16,1.56,32,24);
+  const g=group(parent,'CabinRecruitPoster',4.75,1.964,-5.575);
+  g.rotation.z=.012;
+  const h=1.60,w=h*posterWidth/posterHeight;
+  const page=new T.PlaneGeometry(w,h,40,52);
   const p=page.attributes.position;
   for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i);
-    const tip=Math.max(0,x-y-1.56);
-    p.setXYZ(i,x-.89*tip*tip+.002*cos(24*y),y+.64*tip*tip+.003*sin(25*x),
-      .009*cos(7*x)+.004*sin(12*y)+.035*(.78-y)**2+.006*cos(19*x)+tip*tip);
+    const x=p.getX(i),y=p.getY(i),tip=Math.max(0,x-y-1.16);
+    const seam=.009*Math.exp(-35*Math.abs(x))+.006*Math.exp(-35*Math.abs(y));
+    p.setXYZ(i,x-.56*tip*tip+.002*cos(24*y),y+.48*tip*tip+.002*sin(25*x),
+      .007*cos(9*x)+.004*sin(12*y)+.013*(h/2-y)**2+seam+tip*tip);
   }
   page.computeVertexNormals();
-  mesh(g,page,print(1440,1040,adArtwork),0,0,0);
-  const red=enamel(0xc13d1c),gold=enamel(0xffaf41,.26);
-  for(const x of [-.97,.97]){
-    rod(g,gold,[x,.655,-.02],[x,.655,.038],.017);
-    oval(g,red,x,.655,.044,.039,.039,.029);
-    oval(g,paint(0xffebb8),x-.01,.664,.071,.008);
+  const sheet=print(posterWidth,posterHeight,drawRecruitPoster);
+  sheet.alphaTest=.45;
+  mesh(g,page,sheet,0,0,0);
+  const brass=enamel(0xb77c36,.38);
+  for(const x of [-.50,.50]){
+    rod(g,brass,[x,.75,-.02],[x,.75,.018],.009);
+    oval(g,brass,x,.75,.021,.021,.021,.013);
   }
 }
 

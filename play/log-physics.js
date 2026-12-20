@@ -1,10 +1,11 @@
+import {northLimit} from './north-cave.js';
 import {carryTarget,logHalf as half} from './carry.js';
 import {flightLimit,freeFlight,logTarget,throwPreview,throwVelocity} from './log-throw.js';
 import {cargoPhysics,woodMass} from './cargo.js';
 import {onRug,lockedStake} from './casino.js';
 import {deckHeight} from './fleet.js';
 import {Body,Box,Material,Cylinder,Heightfield,Quaternion,SAPBroadphase,Vec3,World} from './vendor/cannon-es.min.js';
-import {fellingPreview,stumpHeight} from './harvest.js';
+import {canFell,fellingPreview,stumpTop} from './harvest.js';
 import {occupied,regrowthDelay} from './regrowth.js';
 import {surface,waterLevel} from './travel.js';
 import {atRear,gates,gateAngle,gateStep,decks,scooterRails,truckPitch,truckBase} from './tailgate.js';
@@ -192,7 +193,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   // live obstacles and register them in the usual order (including in LAN).
   const floors=new Map(),partsByItem=new Map(),cutShapes=new Map();
   function shapesFor(tree){
-    const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32),height=stumpHeight(tree);
+    const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32),height=stumpTop(tree);
     return {radius,height,log:new Cylinder(radius,radius,2*half,14),
       stump:new Cylinder(radius*1.13,radius*1.35,height,14)};
   }
@@ -233,13 +234,14 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   function makeParts(item){
     // A timber dropped across a tabletop needs the full top surface, not
     // four narrow strips around the perimeter. These fixtures are axis-aligned.
-    if(item.axisAligned&&Number.isFinite(item.hop)){
+    if((item.axisAligned||item.cylinder)&&Number.isFinite(item.hop)){
       const {x0,x1,y0,y1,hop}=item,x=(x0+x1)/2,y=(y0+y1)/2;
       const roll=item.cylinder;
       const body=roll?new Body({
-        shape:new Cylinder(roll.radius,roll.radius,y1-y0,24),
+        shape:new Cylinder(roll.radius,roll.radius,2*roll.length,24),
         position:new Vec3(x,roll.center,y),
-        quaternion:new Quaternion().setFromAxisAngle(X,PI/2-Math.atan(roll.rise))
+        quaternion:new Quaternion().setFromAxisAngle(Y,-roll.yaw).mult(
+          new Quaternion().setFromAxisAngle(X,PI/2-Math.atan(roll.rise)))
       }):new Body({
         shape:new Box(new Vec3((x1-x0)/2,hop/2,(y1-y0)/2)),
         position:new Vec3(x,ground(x,y)+hop/2,y)
@@ -309,7 +311,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     // A kinematic log is a remote pose, a hidden shoulder or a live bet.
     if(body.type!==Body.DYNAMIC||log===s.carrying||s.cargo.includes(log))return;
     const h=ground(p.x,p.z);
-    if(p.x<1||p.x>width-1||p.z<1||p.z>height-1||
+    if(p.x<1||p.x>width-1||p.z<northLimit(layout,p.x)||p.z>height-1||
        p.y<h-.4||p.y+log.radius<waterLevel||p.y>h+80){
       recover(entry);
       return;
@@ -325,7 +327,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     }
   }
   function fell(tree,opts={}){
-    if(tree.cut)return null;
+    if(!canFell(tree))return null;
     if(!world)init();
     tree.regrowIn=regrowthDelay(tree.kind);
     tree.cut=true;tree.hits=tree.wood.hp;
@@ -364,7 +366,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     return log;
   }
   function markTreeCut(tree){
-    if(tree.cut)return;
+    if(!canFell(tree))return;
     if(!world)init();
     tree.regrowIn=regrowthDelay(tree.kind);
     tree.cut=true;tree.hits=tree.wood.hp;tree.fall=null;
@@ -373,7 +375,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       solids.delete(item);
     }
     const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32);
-    const height=stumpHeight(tree),soil=ground(tree.x,tree.y);
+    const height=stumpTop(tree),soil=ground(tree.x,tree.y);
     const stump=new Body({shape:new Cylinder(radius*1.13,radius*1.35,height,14),
       position:new Vec3(tree.x,soil+height/2,tree.y)});
     world.addBody(stump);

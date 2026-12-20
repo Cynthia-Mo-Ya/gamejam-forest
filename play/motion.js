@@ -5,7 +5,7 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const angle=(a,b,t)=>b-Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-t);
 const close=(a,b)=>Math.abs(a.x-b.x)<1&&Math.abs(a.y-b.y)<1;
 
-export function motionHistory(state){
+export function motionHistory(state,ground){
   const poses=new WeakMap(),view=Object.create(state);
   let serial=0,alpha=1;
   function save(obj){
@@ -29,6 +29,7 @@ export function motionHistory(state){
     p.air=state.air;
     p.driving=state.driving;p.skating=state.skating;
     p.seat=state.passenger;p.truck=state.truck;
+    if(state.petPose)save(state.petPose);
     if(state.truck)save(state.truck);
     if(state.carrying)saveLog(state.carrying);
     for(const log of state.cargo)saveLog(log);
@@ -55,6 +56,12 @@ export function motionHistory(state){
     view.x=lerp(p.x,state.x,t);
     view.y=lerp(p.y,state.y,t);
     view.air=lerp(p.air,state.air,t);
+    // Interpolate raised feet in world space across floor discontinuities,
+    // e.g. where the cabin floor begins beneath the sloping roof.
+    if(ground&&p.air>0&&state.air>0&&(p.x!==state.x||p.y!==state.y)){
+      view.air+=lerp(ground(p.x,p.y),ground(state.x,state.y),t)-ground(view.x,view.y);
+    }
+    view.petPose=state.petPose&&sample(state.petPose);
     view.truck=state.truck&&p.truck===state.truck?sample(state.truck):state.truck;
     // Keep the camera's response to the mouse immediate while the body turns.
     view.yaw=state.driving?view.truck.yaw:angle(p.yaw,state.yaw,t);

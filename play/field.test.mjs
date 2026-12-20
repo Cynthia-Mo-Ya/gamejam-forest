@@ -136,17 +136,19 @@ test("步行切换到驾驶时自动进入第三人称，仍能切回第一人�
   step(.05,{camera:true});assert.ok(!s.thirdPerson&&s.driving);
 });
 
-test("扛木时不能顶熊，右键放木后可立即用原皮 1 顶开熊，X 方向闪避有冷却",()=>{
+test("扛木时可用原皮后弹顶熊，收招后能放木，X 方向闪避有冷却",()=>{
   const {step,state:s}=createSim(layout);
-  Object.assign(s,{x:84,y:70,yaw:0,carrying:{...log}});
+  const wood={...log};
+  Object.assign(s,{x:84,y:70,yaw:0,carrying:wood});
   const bear=s.bears[0];
   Object.assign(bear,{visible:true,chasing:true,x:86.5,y:70,windup:.8});
-  step(.05,{attack:true});assert.ok(s.hint.includes("右键")&&!bear.stun);
-  step(.05,{wood:true});assert.equal(s.drops.length,1);
-  step(.05,{strike:true});assert.ok(!bear.stun&&!s.carrying);
+  step(.05,{strike:true});assert.ok(!bear.stun&&!s.swing);
+  assert.ok(s.repelPrompt&&s.hint.includes("按 1 攻击"));
   step(.05,{attack:true});
-  for(let i=0;i<11;i++)step(.05);
+  for(let i=0;i<14;i++)step(.05);
   assert.ok(bear.stun&&bear.x>87&&s.jeans===0);
+  assert.equal(s.carrying,wood);
+  step(.05,{wood:true});assert.equal(s.drops[0],wood);
   step(.05,{dodge:true,right:-1});assert.ok(s.y<69.5&&s.dodge>0);
   for(let i=0;i<6;i++)step(.05);
   step(.05,{dodge:true});assert.equal(s.dodge,0);

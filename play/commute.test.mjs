@@ -53,6 +53,7 @@ test("交货后继续开到山顶，未停稳不发车",()=>{
   Object.assign(s.truck,{x:summit.x,y:summit.y,yaw:Math.PI/2,speed:2});
   step(.05,{cable:true});
   assert.ok(!s.rideHome);
+  assert.equal(s.hasRiddenLift,false);
   assert.match(s.toast,/停稳/);
   for(let i=0;i<20;i++)step(.05);
   assert.ok(s.cableAction&&s.truck.speed===0);
@@ -60,7 +61,7 @@ test("交货后继续开到山顶，未停稳不发车",()=>{
   step(.05);
   assert.equal(s.target.label,"山顶双缆站");
   step(.05,{cable:true});
-  assert.ok(s.rideHome);
+  assert.ok(s.rideHome&&s.hasRiddenLift);
 });
 
 test("双缆停靠即在客厢下方恢复操作，保留血量、装备、货物和砍伐进度",()=>{

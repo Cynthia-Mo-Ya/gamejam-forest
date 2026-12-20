@@ -50,27 +50,28 @@ export function bearHitReaction(actor){
     });
   }
   const x=new T.Vector3(1,0,0),y=new T.Vector3(0,1,0),z=new T.Vector3(0,0,1);
-  let previousTime=0,snap=0,lift=0,initialSnap=0,initialLift=0;
+  let previousAge=0,snap=0,lift=0,initialSnap=0,initialLift=0;
 
   function apply(b){
-    const kind=b.denimHit,time=Number(b.denimTime)||0,duration=Number(b.denimDuration)||0;
-    const impact=kind==='punch'||kind==='tool'||kind==='log';
-    if(!impact||time<=0||duration<=0)previousTime=snap=lift=initialSnap=initialLift=0;
-    if(!kind||time<=0||duration<=0)return;
+    const hit=b.followUp??b;
+    const impact=hit.denimTime>0&&hit.denimDuration>0&&
+      (hit.denimHit==='punch'||hit.denimHit==='tool'||hit.denimHit==='log');
+    const special=b.denimTime>0&&b.denimDuration>0;
+    if(!impact)previousAge=snap=lift=initialSnap=initialLift=0;
+    if(!impact&&!special)return;
     capture();
-    // The log's recoil is quick, but the stars last for the entire stun.
-    const elapsed=clamp(duration-time,0,duration),age=elapsed/(kind==='log'?.42:duration);
     if(impact){
       // The muzzle leads the impulse. The weight rocks over the hips without
       // translating the rig or disturbing the planted hind feet.
-      if(kind==='log')showStars(elapsed,time,2.34*baseScale.y);
+      const kind=hit.denimHit;
+      const age=(hit.denimDuration-hit.denimTime)/(kind==='log'?.42:hit.denimDuration);
       const force=kind==='log'?1.25:kind==='tool'?1.16:1;
-      const direction=(b.yaw??0)-(b.denimYaw??b.yaw??0);
+      const direction=(b.yaw??0)-(hit.denimYaw??b.yaw??0);
       const side=Math.sin(direction),front=(1-Math.cos(direction))*.5;
       // Another jab can land before the last one settles. Crossfade the
       // two weights, never the accumulated transforms of the skinned rig.
-      if(time>previousTime){initialSnap=snap;initialLift=lift}
-      previousTime=time;
+      if(age<previousAge){initialSnap=snap;initialLift=lift}
+      previousAge=age;
       const blend=initialSnap||initialLift?smooth(age/.14):1;
       snap=T.MathUtils.lerp(initialSnap,force*smooth((age+.035)/.16)*smooth((.54-age)/.34),blend);
       lift=T.MathUtils.lerp(initialLift,force*smooth((age+.02)/.22)*smooth((.66-age)/.4),blend);
@@ -93,6 +94,14 @@ export function bearHitReaction(actor){
         rotate(elbow,z,-.6*pitch-3.8*land);
         rotate(paw,z,.46*pitch+1.9*land);
       }
+    }
+    // Keep the log's stars and the special poses independent of a jab,
+    // even when the jab ends after the original stun has worn off.
+    if(!special)return;
+    const kind=b.denimHit,time=b.denimTime,duration=b.denimDuration;
+    const elapsed=clamp(duration-time,0,duration),age=elapsed/duration;
+    if(kind==='log'){
+      showStars(elapsed,time,2.34*baseScale.y);
     }else if(kind==='clamp'){
       // First quarter-second: two jaws compress the silhouette and pop both
       // paws up. The rest is a short dazed collapse which eases back upright.

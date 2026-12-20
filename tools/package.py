@@ -40,11 +40,15 @@ def bundle(editor: bool = False, lan: bool = False) -> str:
 
 def inline_html(script: str, *, opening: bool = True) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
-    # Preserve the inline SVG clips and ink mask in the single-file build.
-    for path in set(re.findall(r'href="\./(assets/hud/[\w-]+\.jpg)"', source)):
+    # Cover layers use <img src> and the HUD's inline SVGs use <image href>.
+    def embed_image(match: re.Match[str]) -> str:
+        attribute, path, extension = match.groups()
+        subtype = 'jpeg' if extension == 'jpg' else extension
         data = base64.b64encode((ROOT / path).read_bytes()).decode('ascii')
-        source = source.replace(f'href="./{path}"', f'href="data:image/jpeg;base64,{data}"')
-    for name in ('hud', 'market', 'face-studio'):
+        return f'{attribute}="data:image/{subtype};base64,{data}"'
+
+    source = re.sub(r'\b(src|href)="\./(assets/(?:hud|cover)/[\w-]+\.(jpe?g|png|webp))"', embed_image, source)
+    for name in ('hud', 'cover', 'market', 'face-studio'):
         css = (ROOT / f'play/{name}.css').read_text(encoding='utf-8')
         tag = f'<link rel="stylesheet" href="./play/{name}.css">'
         if source.count(tag) != 1:

@@ -21,7 +21,9 @@ test('拍照时只留快门，拖动和双指缩放不触发攻击，退出后�
   button.onclick();
   assert.ok(!photo.active);
   status.ready=true;
-  key('KeyC');
+  assert.equal(key('KeyC'),false);
+  assert.ok(!photo.active);
+  button.onclick();
   assert.ok(photo.active&&classes.has('is-photo')&&!shutter.hidden);
   assert.equal(status.stops,1);
   assert.ok(key('Digit1'));
@@ -34,6 +36,8 @@ test('拍照时只留快门，拖动和双指缩放不触发攻击，退出后�
   events.pointermove(pointer(2,250));
   const zoom=photo.read();
   assert.ok(zoom.fov<frame.fov&&zoom.look===0);
+  assert.equal(key('KeyC'),true);
+  assert.ok(photo.active,'C 键不会退出拍照');
   key('Escape');
   assert.ok(!photo.active&&shutter.hidden&&!classes.size);
   assert.equal(status.resumes,1);

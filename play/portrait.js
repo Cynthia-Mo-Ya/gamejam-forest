@@ -1,6 +1,7 @@
 import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {skinColor} from './face-config.js';
+import {defeatExpression,drawDefeatFace} from './defeat-face.js';
 
 // Project the ink in the rig's bind pose. The head and chest can then bend
 // together without a floating decal or a second face on the back of the head.
@@ -41,11 +42,27 @@ export function bindFace(body,canvas){
     };
   }
   material.needsUpdate=true;
-  function paint(config,art){
-    art.drawFace(canvas,config);
+  // Use the same ink texture on local and remote rigs. A changed outfit or
+  // face sent during a rescue must still be there when the player gets up.
+  let face,artwork,expression=null;
+  function refresh(){
+    if(!artwork)return;
+    if(expression)drawDefeatFace(canvas,expression,material.color,artwork,face);
+    else artwork.drawFace(canvas,face);
     ink.needsUpdate=true;
+  }
+  body.userData.updateExpression=s=>{
+    const next=defeatExpression(s);
+    if(next?.waking===expression?.waking&&next?.t===expression?.t)return;
+    expression=next;
+    refresh();
+  };
+  function paint(config,art){
+    face=config;
+    artwork=art;
     // Mutate the existing Color: the first-person mittens share it by reference.
     material.color.set(skinColor(config));
+    refresh();
     return material.color.getHex();
   }
   paint.dispose=()=>ink.dispose();

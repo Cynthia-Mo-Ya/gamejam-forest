@@ -2,8 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {Texture,Vector3} from './vendor/three.module.min.js';
+import {PerspectiveCamera,Scene,Texture,Vector3} from './vendor/three.module.min.js';
 import {guardian} from './bears.js';
+import {bearImpact} from './hit-effects.js';
+import {createPursuit} from './pursuit.js';
 
 const bytes=readFileSync(new URL('../assets/bears/ranger.glb',import.meta.url));
 const loader=new GLTFLoader().register(()=>({name:'TestCoat',loadTexture:async()=>new Texture()}));
@@ -71,6 +73,47 @@ test('抛木砸中后立即仰头，眩晕中星星旋转，恢复时隐藏',()=
       assert.ok(stars.children[0].position.distanceTo(before)>.15);
       assert.ok(stars.children.every(o=>o.scale.x>.95&&o.position.y>2.2));
     }
+  }
+});
+
+test('夹晕或原木砸晕后每次追打都仰头、闪光、响一声，原有星星和眩晕照常消退',()=>{
+  for(const kind of ['clamp','log']){
+    const b={kind:'ranger',x:2,y:0,yaw:Math.PI},hits=[];
+    const s={x:0,y:0,yaw:0,hp:100,bears:[b],drops:[],cargo:[],trees:[]};
+    const p=createPursuit(s,()=>false,()=>{},()=>{},()=>false,
+      (name,data)=>{if(name==='bearHit')hits.push(data.melee)});
+    if(kind==='clamp')assert.ok(p.denimHit(b,'clamp'));
+    else{
+      assert.ok(p.hitWithLog(b,{}));
+      p.withdraw(b); // The original thrower left before the next hit.
+    }
+    p.tick(.5);
+    hits.length=0;
+    const bear=guardian('ranger',asset),base=guardian('ranger',asset);
+    const scene=new Scene(),camera=new PerspectiveCamera(),show=bearImpact(scene,bear);
+    const stars=bear.children[1],burst=scene.children[0];
+    function frame(dt){
+      p.tick(dt);
+      bear.userData.animate(dt,b);
+      base.userData.animate(dt,{...b,followUp:null});
+      show(b,camera,true);
+      return point(bear,'Jaw').distanceTo(point(base,'Jaw'));
+    }
+    for(const melee of ['punch','tool','punch']){
+      const before=[b.stun,b.denimTime,b.denimYaw,b.resist,b.heartDamage,b.heartTime];
+      assert.ok(melee==='tool'?p.hitWithTool(b):p.punch(b));
+      assert.deepEqual([b.stun,b.denimTime,b.denimYaw,b.resist,b.heartDamage,b.heartTime],before);
+      assert.equal(b.denimHit,kind);
+      assert.ok(frame(.08)>.4&&burst.visible&&stars.visible);
+      assert.ok(burst.position.x<0);
+      assert.deepEqual(bear.children[0].scale,base.children[0].scale);
+      frame(.18);
+      assert.ok(!burst.visible&&stars.visible);
+    }
+    assert.deepEqual(hits,['punch','tool','punch']);
+    assert.ok(frame(.17)<1e-6&&stars.visible);
+    frame(b.stun);
+    assert.ok(!stars.visible&&!burst.visible);
   }
 });
 

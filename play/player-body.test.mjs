@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
+import {playerImpact} from './player-combat.js';
 import {peerBody,playerSpacing,vehicleGap,bearRadius} from './collision.js';
 
 function field(pose={}){
@@ -15,7 +16,7 @@ function field(pose={}){
   return {...sim,s,p,peer,peers,hits};
 }
 
-test('步行、奔跑、闪避和滑板都挡在队友身前，可以退开，冲撞只触发一次',()=>{
+test('步行、奔跑、闪避和滑板都挡在队友身前，可以退开，不触发冲撞',()=>{
   for(const dt of [.016,.05,.12])for(const mode of ['walk','run','dodge','board']){
     const {s,p,step,canWalk,hits}=field(mode==='board'?{skating:true,skateSpeed:9}:{});
     for(let i=0;i<Math.ceil(1/dt);i++){
@@ -24,7 +25,7 @@ test('步行、奔跑、闪避和滑板都挡在队友身前，可以退开，�
       assert.ok(canWalk(s.x,s.y));
     }
     assert.ok(p.x-s.x<playerSpacing+.001);
-    assert.deepEqual(hits,mode==='walk'?[]:[['b','ram']]);
+    assert.deepEqual(hits,[],mode+' @ '+dt);
     const old=s.x;
     step(dt,{forward:-1});
     assert.ok(s.x<old);
@@ -82,6 +83,22 @@ test('双方同时迎面闪避，延迟一帧收到位置后恢复原侧，持�
     send(a,b);send(b,a);
     if(i>0)assert.ok(Math.abs(b.s.x-a.s.x-playerSpacing)<.001);
   }
+});
+
+test('联机冲撞判定拒绝徒步、闪避、滑板和低速车，只有车头高速接触才撞飞',()=>{
+  const a={x:35,y:96,yaw:0,air:0};
+  const b={x:35+playerSpacing,y:96,air:0};
+  for(const pose of [{running:true},{dodge:.2,dodgeYaw:0},{skating:true,skateSpeed:9,skateYaw:0}]){
+    assert.equal(playerImpact({...a,...pose},b,'ram',.35),undefined);
+  }
+  const truck={ride:5,yaw:0,speed:5.9};
+  const driver={...a,driving:true,truck};
+  b.x=37.65;
+  assert.equal(playerImpact(driver,b,'ram',.35),undefined);
+  truck.speed=6;
+  assert.deepEqual(playerImpact(driver,b,'ram'),{kind:'launch',yaw:0});
+  b.x=32.15;
+  assert.equal(playerImpact(driver,b,'ram',.35),undefined);
 });
 
 test('驾车会在队友面前停下并撞飞一次，行人也不能穿过队友驾驶的车辆',()=>{

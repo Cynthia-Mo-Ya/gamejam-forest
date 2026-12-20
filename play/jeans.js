@@ -14,5 +14,12 @@ export const moves=[
   {name:'白烟驱熊',touch:'熏跑',garment:jeans[2][0]}
 ];
 export const jeanStands=[-3,0,3];
-export const repelMode=jeansId=>jeansId||1;
+export const repelMode=jeansId=>moves[jeansId]?jeansId:1;
+// Each upgrade teaches every move up to that tier. A legacy inventory
+// can list only the highest pair, even after switching back to the base skin.
+export function moveLevel(s){
+  let level=repelMode(s.jeans);
+  for(const id of s.owned?.I??[])if(moves[id]&&id>level)level=id;
+  return level;
+}
 export const repelRange=[0,3.1,2.7,4.5,6];
