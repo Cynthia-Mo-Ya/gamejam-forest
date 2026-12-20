@@ -43,10 +43,19 @@ async function desktop(browser,base,mode){
   await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2',physics==='cannon'?'Cannon':'Rapier');
   await enterGame(page);
   await page.waitForFunction(()=>testRun.state.atMirror);
+  await page.locator('.rg-guide:visible').waitFor();
+  assert.equal(await page.locator('.rg-guide strong').textContent(),'走出木屋');
+  assert.match(await page.locator('.rg-hint:visible').innerText(),/换装/);
   await page.keyboard.down('s');
   await page.waitForFunction(()=>testRun.state.y>93);
   await page.keyboard.up('s');
+  await page.keyboard.press('e');
+  await page.locator('.rg-toast.show').waitFor();
   await shot(game,mode+'-guide');
+  const guide=await page.locator('.rg-guide').boundingBox();
+  const toast=await page.locator('.rg-toast').boundingBox();
+  assert.match(await page.locator('.rg-toast').textContent(),/在收木场圆台交货/);
+  assert.ok(toast.y>=guide.y+guide.height&&toast.y+toast.height<page.viewportSize().height/2);
   await page.keyboard.press('m');
   await page.waitForFunction(()=>testRun.state.mapOpen);
   await frames(page,64);
@@ -243,13 +252,17 @@ async function lan(browser,base,hostPhysics,guestPhysics){
 
 async function offline(browser,gpu){
   const query=gpu?'#full-progress':'?renderer=webgl&physics=cannon#new-game';
-  const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{window.DecompressionStream=undefined}});
+  const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{
+    window.DecompressionStream=undefined;
+    localStorage.setItem('doudou:first-trip:v1','seen');
+  }});
   const page=game.page;
   await backend(page,gpu?'WebGPU':'WebGL 2',gpu?'Rapier':'Cannon');
   assert.equal(await page.locator('.rg-lan').count(),0);
   assert.match(await page.title(),gpu?/100%/:/重新玩/);
   await enterGame(page);
   await page.waitForSelector('.rg-performance:visible');
+  assert.equal(await page.locator('.rg-guide').isVisible(),!gpu);
   await shot(game,gpu?'offline-gpu':'offline-cpu');
   assert.equal(await page.evaluate(()=>'testRun' in window),false);
   await page.close();

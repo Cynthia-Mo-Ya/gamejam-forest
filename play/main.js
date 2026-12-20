@@ -7,7 +7,7 @@ import {makeWorld} from './world.js';
 import {riverStones} from './riverbed.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
-import {needsIntro,rememberIntro} from './guidance.js';
+import {needsIntro} from './guidance.js';
 import {createAudio} from './audio.js';
 import {loadFaceArt} from './face-art.js';
 import {faceAssets} from './face-assets.mjs';
@@ -186,7 +186,6 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       hud.update(s,draw.heading);
       if(s.tutorial)draw(0,{},0);
       hud.start(s,net.connected);
-      if(s.tutorial)rememberIntro();
       audio.start();
       resetClock();
       requestAnimationFrame(animate);

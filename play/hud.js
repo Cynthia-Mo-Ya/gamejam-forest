@@ -659,7 +659,7 @@ export function createHud(canvas, audio, faceArt) {
       const note=!!toast&&performance.now()<toastUntil;
       const impact=note&&refs.toast.classList.contains('is-hit-note');
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
-      refs.hint.hidden=teaching&&!urgent&&!state.carrying||!!item||!hint||impact&&!state.windup;
+      refs.hint.hidden=teaching&&!urgent&&!state.carrying&&!state.atMirror||!!item||!hint||impact&&!state.windup;
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
       const danger = Number.isFinite(state.danger) ? state.danger : Infinity;
       const windup = Math.max(0, state.windup || 0);
