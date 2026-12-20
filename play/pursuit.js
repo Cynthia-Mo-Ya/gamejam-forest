@@ -492,7 +492,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     const bow=b.attack==='bow';
     if(bow)knockback={yaw:b.yaw,left:1};
     else slide(b,heading(s,b),1.2);
-    say((heavy?'被重扑击中！':bow?'被熊顶开了！':'挨了一掌！')+'还剩 '+s.hp+' 颗心');
+    say((heavy?'被重扑击中！':bow?'被熊顶开了！':'挨了一掌！')+'生命值剩余 '+Math.round(s.hp/3*100)+'%');
   }
   // Ease off the impulse over 160 ms, using the same swept contacts as walking.
   function recoil(dt){

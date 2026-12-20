@@ -1,3 +1,4 @@
+import {homeObstacles} from './home-plan.js';
 import {stumpHeight} from './harvest.js';
 import {logHalf} from './carry.js';
 import {gates,gateAngle,truckBase,truckPitch,decks} from './tailgate.js';
@@ -115,6 +116,11 @@ function buildings(layout,add){
     add.box((x0+x1)*.5,(y0+y1)*.5,x1-x0,y1-y0,0,'NoParking');
     // The dealership is a roof on four posts, without enclosing walls.
     if(key==='garage')continue;
+    if(key==='cabin'&&layout.cottage){
+      for(const {x0,y0,x1,y1,label} of homeObstacles)
+        add.box((x0+x1)/2,(y0+y1)/2,x1-x0,y1-y0,0,label);
+      add.box(22,89.68,2.48,.32,0,'Cabin_Mirror');
+    }
     const door=layout.nodes[entrances[key]];
     for(const x of [x0,x1]){
       if(door.x===x){
@@ -188,7 +194,7 @@ export function collisionMap(layout,standing,state){
     for(const [x,y] of posts)add.circle(x,y,.16,'Guardrail_Post');
   }
   const terrainTop=rockObstacles(layout,add,(x,y)=>surface(layout,x,y));
-  const cabinTop=cabinObstacles(layout,add,foot);
+  const cabinTop=layout.cottage?null:cabinObstacles(layout,add,foot);
   const terrainHeight=cabinTop?(x,y)=>cabinTop(x,y)||terrainTop(x,y):terrainTop;
   for(const b of layout.stones??[]){
     const {x,y,rx,rz,angle}=b;

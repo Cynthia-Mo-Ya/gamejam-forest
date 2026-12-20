@@ -1,3 +1,4 @@
+import {bedside} from './home-plan.js';
 import {orbit,face,stopTurning} from './orbit.js';
 import {timber,equipped,nextHit,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
@@ -41,7 +42,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const stationBoard={x:passengerStop.x+1.6,y:passengerStop.y+1,yaw:0};
   const boardParking={x:35,y:96,yaw:.35};
   const pickTrick=trickPicker();
-  const home = { x: 18, y: 97, yaw:Math.atan2(-2,9) };
+  const home = layout.cottage ? bedside : { x: 18, y: 97, yaw:Math.atan2(-2,9) };
   const trees = (layout.trees ?? []).map((tree,index)=>{
     const kind=tree.kind??({A:"birch",B:"pine",C:"maple"}[tree.grove]||"oak");
     return {...tree,kind,index,cut:false,hits:0,marks:[],fall:null,wood:timber[kind]||timber.oak};
@@ -816,7 +817,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     let note=record?" · 单趟新纪录！":"";
     if(needsScissors())note=suggestScissors()?" · 去工具铺买剪刀":" · 剪刀还差 "+(scissors.price-state.coins)+" 金";
     if(achieved)note=" · 300 金大单达成！";
-    say("整单交货  +"+paid+" 金币"+note,achieved?4:2.5);
+    say("整单交货  +"+paid+" 豆币"+note,achieved?4:2.5);
   };
   function reachableLog(){
     let best=null,score=Infinity;

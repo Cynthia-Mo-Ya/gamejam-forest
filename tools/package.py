@@ -41,7 +41,7 @@ def bundle(editor: bool = False, lan: bool = False) -> str:
 def inline_html(script: str) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
     # Preserve the inline SVG clips and ink mask in the single-file build.
-    for path in set(re.findall(r'href="\./(assets/hud/[\w-]+\.jpg)"', source)):
+    for path in set(re.findall(r'href="\./(assets/(?:hud|ui)/[\w-]+\.jpg)"', source)):
         data = base64.b64encode((ROOT / path).read_bytes()).decode('ascii')
         source = source.replace(f'href="./{path}"', f'href="data:image/jpeg;base64,{data}"')
     for name in ('hud', 'market', 'face-studio'):
@@ -74,6 +74,7 @@ def main() -> None:
     targets = parser.add_mutually_exclusive_group()
     targets.add_argument('--lan', action='store_true', help='Build the fast HTTP client for the LAN server')
     targets.add_argument('--editor', action='store_true', help='Build the separate development editor')
+    targets.add_argument('--desktop', action='store_true', help='Also publish the verified offline file for the desktop launcher')
     args = parser.parse_args()
     if args.lan:
         bundle(lan=True)
@@ -99,6 +100,8 @@ def main() -> None:
             raise RuntimeError('ZIP did not round-trip the single offline page')
     if max(len(page), OUT_ZIP.stat().st_size) > 30_000_000:
         raise RuntimeError('Playtest package exceeds 30 MB')
+    if args.desktop:
+        shutil.copyfile(OUT_HTML, ROOT / OUT_HTML.name)
     print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': OUT_ZIP.stat().st_size}))
 
 

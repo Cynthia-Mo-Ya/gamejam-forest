@@ -233,7 +233,7 @@ test('剪刀后两根云杉不够升级，三根可养鸟，五根可在斧、�
     assert.doesNotMatch(s.toast,/剪刀/);
     assert.deepEqual(afford(),[]);
     buy('L2');
-    assert.equal(s.toast,'还差 58 枚金币');
+    assert.equal(s.toast,'还差 58 枚豆币');
     assert.equal(s.coins,52);
     assert.equal(s.axe,1);
     deliver(sim,'pine');

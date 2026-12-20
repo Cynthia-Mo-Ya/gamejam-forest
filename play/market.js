@@ -138,7 +138,7 @@ export function transact(s,item,say,cue,canPark){
     return say(name+' 回到宠物店了');
   }
   if(!action)return reject('先买'+prerequisite(s,item));
-  if(s.coins<price)return reject('还差 '+(price-s.coins)+' 枚金币');
+  if(s.coins<price)return reject('还差 '+(price-s.coins)+' 枚豆币');
   if(shop==='V'){
     if(s.cargo.length)return reject('先卸下车上的木材再换车');
     const old=s.truck;

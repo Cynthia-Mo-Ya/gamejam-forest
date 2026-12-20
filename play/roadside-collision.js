@@ -47,7 +47,10 @@ export function roadsideObstacles(layout,add){
     // projects from both sides. Neither the porch nor the roof touches ground.
     add.box(east+.68,mid+1.15,2.05,.252,0,'Cabin_Door');
     add.box(east+1.516,mid+1.15,.137,.574,0,'Cabin_Latch');
-    for(const s of [-1,1]){
+    if(layout.cottage){
+      add.circle(30.8,101.8,.46,'Home_Tree');
+      add.circle(27.8,86.3,.46,'Home_Tree');
+    }else for(const s of [-1,1]){
       add.box(east+.204,mid+s*1.32,.18,.22,0,'Cabin_Jamb');
       add.box(east-.595,mid+s*1.315,.19,.21,0,'Cabin_Jamb');
       add.box(east+.196,mid+s*3.25,.357,2.063,0,'Cabin_Sill');

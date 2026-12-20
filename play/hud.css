@@ -332,7 +332,9 @@
   --size:clamp(42px,4.5vw,56px);display:flex;align-items:center;gap:7px;
   color:#ffcc60;transform:rotate(-1.5deg);filter:drop-shadow(0 2px 1px #351b1799)
 }
-.rg-coin-art{order:-1;width:var(--size);height:var(--size)}
+.rg-coin-art{order:-1;width:var(--size);height:var(--size);position:relative;transform-style:preserve-3d}
+.rg-coin-art svg{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;overflow:hidden;backface-visibility:hidden}
+.rg-coin-art svg+svg{transform:rotateY(180deg)}
 .rg-coin-count{
   height:calc(var(--size)*.85);max-width:24vw;fill:none;stroke:currentColor;stroke-width:3.2;
   stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 1px #391d06) drop-shadow(0 1px 1px #391d06)
@@ -827,8 +829,8 @@
 #guide-display span,#guide-display p{color:var(--muted);font-size:14px}
 #guide-display p{margin:3px 8px 0}
 .rg-performance{position:absolute;left:16px;top:76px;z-index:3;pointer-events:none;white-space:pre;
-  color:#fff5d8;background:#1d2c25dd;padding:6px 10px;border-radius:7px;
-  font:600 12px/1.55 ui-monospace,monospace;text-shadow:none}
+  color:#ffeda9;background:none;padding:6px 10px;
+  font:600 12px/1.55 ui-monospace,monospace;text-shadow:0 1px 2px #28190d,0 0 4px #28190d}
 @media(min-width:716px){
   .rg-manual [role=tab]{font-size:14px;gap:4px}
   .rg-manual [role=tab] svg{width:25px}
