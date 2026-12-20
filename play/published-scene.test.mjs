@@ -68,7 +68,7 @@ for(const mobile of [false,true])test((mobile?'触屏':'桌面')+'北侧山洞�
 
 test('发布场景和编辑器试玩均保留全部树木，只有红枫 439 的副本 81 受保护',()=>{
   for(const map of [layout,gameLayout(base,scene)]){
-    assert.equal(map.trees.length,552);
+    assert.equal(map.trees.length,573);
     assert.deepEqual(map.trees.filter(t=>t.protected).map(t=>t.instanceId),['copy-81']);
     const maple=map.trees.find(t=>t.instanceId==='copy-81');
     assert.equal(maple.kind,'maple');
@@ -76,12 +76,17 @@ test('发布场景和编辑器试玩均保留全部树木，只有红枫 439 的
     assert.equal(maple.x,96+scene.edits['copy-81'].p[0]);
     assert.equal(maple.y,64+scene.edits['copy-81'].p[2]);
     assert.equal(maple.heightScale,base.trees[438].scale*scene.edits['copy-81'].s[1]);
-    assert.equal(map.trees.filter(canFell).length,551);
+    assert.equal(map.trees.filter(canFell).length,572);
   }
+  const prior=gameLayout(base, {...scene,copies:scene.copies.slice(0,83)});
+  const copyIds=prior.trees.filter(t=>t.instanceId.startsWith('copy-')).map(t=>t.instanceId);
+  assert.deepEqual(layout.trees.slice(base.trees.length,552).map(t=>t.instanceId),copyIds);
+  assert.deepEqual(layout.trees.slice(552).map(t=>t.instanceId),
+    scene.copies.slice(83).filter(c=>c.source.startsWith('tree-')).map(c=>c.id));
   assert.ok(base.trees.every((_,i)=>layout.trees[i].seedIndex===i));
 });
 
-test('38 棵复制树和红枫原树均能瞄准、伐倒并掉落原木，保护树保留碰撞',()=>{
+test('59 棵复制树和红枫原树均能瞄准、伐倒并掉落原木，保护树保留碰撞',()=>{
   const sim=createSim(layout),s=sim.state;
   const {trees}=plantForest(new Scene(),layout,{},sim.ground);
   for(const id of ['copy-15','copy-17','copy-40','copy-68','tree-095','tree-098','tree-255']){
@@ -128,7 +133,7 @@ test('38 棵复制树和红枫原树均能瞄准、伐倒并掉落原木，保�
     sim.resetTimber();
     felled++;
   }
-  assert.equal(felled,39);
+  assert.equal(felled,60);
 });
 
 test('联机房间拒绝伤害和响指砍倒保护树，普通复制树正常掉落',t=>{

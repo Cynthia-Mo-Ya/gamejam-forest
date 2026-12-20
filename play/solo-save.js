@@ -42,9 +42,9 @@ function snapshot(s,map){
   };
 }
 
-// These four trees kept their published indices and instance IDs when
-// moved in scene 6. Accept their exact scene 4 positions on old saves.
+// Trees moved in published scenes keep their IDs. Accept only known old positions.
 const previousPositions=new Map([
+  ['tree-292',[202.32,86.95]],
   ['tree-095',[99.27,67.28]],['tree-098',[105.6,62.8]],
   ['tree-255',[99.37,48.09]],['copy-68',[148.65082423046238,75.26801629082004]]
 ]);
@@ -154,7 +154,8 @@ function apply(sim,data){
 
 export function soloSave(sim,scope=globalThis){
   const {layout,state:s}=sim;
-  const map=['valley',layout.width,layout.height,s.trees.length].join(':');
+  const prefix=`valley:${layout.width}:${layout.height}:`;
+  const map=prefix+s.trees.length;
   // Published maps also carry sceneDraft. Only editor previews are private.
   const preview=layout.playtest??!!layout.sceneDraft;
   const solo=()=>!layout.fullProgress&&!preview&&!s.remotePeers&&s.playerId==null;
@@ -164,11 +165,13 @@ export function soloSave(sim,scope=globalThis){
     try{
       const text=scope.localStorage.getItem(key);
       const data=JSON.parse(text);
-      // The reverted expansion appended 99 trees without changing the first 552.
-      // Convert only on read, then validate the retained trees against this map.
-      if(layout.playtest===false&&s.trees.length===552&&data?.map===`valley:${layout.width}:${layout.height}:651`){
-        if(!Array.isArray(data.trees)||data.trees.length>651)return;
-        data.trees=data.trees.filter(({index})=>!(count(index)&&index>=552&&index<651));
+      // Both older maps share the first 552 IDs. The reverted expansion's
+      // remaining trees are unrelated to the new trees at those indices.
+      if(layout.playtest===false&&s.trees.length===573&&data?.map!==map){
+        const limit=data?.map===prefix+651?651:data?.map===prefix+552?552:0;
+        if(!limit||!Array.isArray(data.trees)||data.trees.length>limit||
+          data.trees.some(t=>!count(t?.index)||t.index>=limit))return;
+        if(limit===651)data.trees=data.trees.filter(t=>t.index<552);
         data.map=map;
       }
       if(valid(data,sim,map))return {data,text};
