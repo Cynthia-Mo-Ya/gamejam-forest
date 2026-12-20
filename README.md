@@ -170,11 +170,11 @@ npm run dev
 | `npm run test:physics` | 集中检查时钟、装卸、驾驶、交货和追逐 |
 | `npm run typecheck` | 用 TypeScript 严格检查时钟、性能计时和画质模块的 JavaScript 类型 |
 | `npm run check` | 验证分级选择规则，核对锁定依赖生成的浏览器文件，检查类型，再跑两套完整逻辑回归 |
-| `npm run test:browser` | 构建完成后，用本机 Chrome 测试双渲染器、菜单与拍照、编辑器试玩、手机横屏触控模拟、联机、兼容回退和离线文件 |
+| `npm run test:browser` | 构建完成后，用本机 Chrome 测试 WebGL 2、WebGL 2 · TSL 和 WebGPU，覆盖菜单与拍照、编辑器试玩、手机横屏触控模拟、联机、兼容回退和离线文件 |
 | `npm run bench:startup -- --headed` | 构建离线包后，用独立 Chrome 配置各测三轮开发服、玩家服和断网 HTML 的首次加载与刷新，记录菜单可操作时间、最长主线程任务和累计阻塞时间。加 `--mobile` 测手机横屏模拟 |
 | `npm run bench:gpu` | 1080p 高清不限帧，六个场景各 1,200 帧，轮换两个后端各三轮，记录 1% low、长帧和逐帧耗时 |
 | `npm run bench:harvest` | 独立启动 Chrome 测首次伐木和响指，各三轮，每轮记录 1,000 帧及命中帧模拟耗时。追加 `-- --actions mark,chop,snap` 可同时测首次砍痕，`--mobile` 模拟手机横屏 |
-| `npm run bench:lan` | 本机八人联机，核对静止、跑动、宠物跟随、伐木和小浣熊护货时的完整与增量姿态，详见[联机同步排查](design/联机同步排查.md) |
+| `npm run bench:lan` | 本机八人联机，核对静止、跑动、宠物跟随、伐木、小浣熊护货、缆车返程和滑板翻转时的完整与增量姿态，详见[联机同步排查](design/联机同步排查.md) |
 | `npm run bench:logs` | 两个本机客户端回放半挂满载停车与直行，核对原木姿态、消息数和上行字节 |
 | `node tools/mountain-benchmark.mjs 51627ef` | 在 Chrome 对照指定提交与工作区的山路高度及九轮采样耗时 |
 | `npm run test:browser -- lifecycle` | 每轮装卸 21 根原木、队友换装和离场，连续 20 轮检查渲染资源 |
@@ -185,6 +185,8 @@ npm run dev
 
 渲染压测默认关闭 Chrome 帧率限制和 GPU 垂直同步，正常刷新节奏用 `npm run bench -- --capped`。排查首次经过地标的卡顿时，单独运行 `npm run bench -- --renderer webgl --physics rapier --resolution 1920x1080 --scenes travel --rounds 3 --label first-travel`，避免其他场景提前预热材质。1% low 由最慢 1% 绘制间隔的平均值换算。
 
-[第二轮优化实测](design/第二轮优化实测.md)　·　[第一轮优化实测](design/第一轮优化实测.md)　·　[不限帧、长帧和联机流量实测](design/长帧与联机性能实测.md)　·　[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
+跨目录比较渲染和伐木时，在各目录运行 `python3 tools/package.py --lan`，再用 `--root` 指向待测目录。检查日志中的 `Game entry` 与该目录 `.work/lan/manifest.json` 的 `entry` 是否一致。显示 `boot.js` 或场景加载器路径时，浏览器使用了源码。开发服压测需进入目标目录再用 `--dev`，脚本和场景都从当前目录构建。
+
+[远程合并性能实测](design/远程合并性能实测.md)　·　[第二轮优化实测](design/第二轮优化实测.md)　·　[第一轮优化实测](design/第一轮优化实测.md)　·　[不限帧、长帧和联机流量实测](design/长帧与联机性能实测.md)　·　[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
 
 ![豆豆谷关卡平面图](design/map.png)
