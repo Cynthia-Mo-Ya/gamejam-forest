@@ -100,6 +100,43 @@ test('角色渲染按 repelSkill 选招，不把裤装误当动作或白烟',asy
   cloud.dispose();
 });
 
+test('夹击用两片短扁的布垫合拢，横扫只伸出一根细长的布棍，结束后全部收起',async()=>{
+  const {root,animate}=logger(await realDoudou());
+  const left=root.getObjectByName('LeftClamp'),right=root.getObjectByName('RightClamp');
+  const baton=root.getObjectByName('SweepBaton'),burst=root.getObjectByName('DenimSnap');
+  const size=mesh=>new T.Box3().setFromObject(mesh,true).getSize(new T.Vector3());
+  const frame=(id,t,clampReach=2.7)=>{
+    animate(.016,{jeans:3,repelSkill:id,repelTime:duration[id]-t,clampReach,
+      yaw:Math.PI,repelYaw:0,impacts:0,axe:0,swing:0},0);
+    root.updateMatrixWorld(true);
+  };
+  frame(1,.2);
+  assert.ok(burst.visible&&!left.visible&&!right.visible&&!baton.visible);
+  frame(2,.37);
+  const gap=left.position.x-right.position.x;
+  assert.ok(left.visible&&right.visible&&!baton.visible&&!burst.visible);
+  for(const pad of [left,right]){
+    const box=new T.Box3().setFromObject(pad,true);
+    assert.ok(box.min.z> -2.2&&box.min.z< -1.8,'布垫止于熊的近侧');
+  }
+  frame(2,.5);
+  assert.ok(burst.visible&&left.position.x-right.position.x<gap*.65);
+  assert.ok(size(left).x<size(left).y*.4);
+  const far=left.position.z;
+  frame(2,.5,1.55);
+  assert.ok(left.position.z>far,'贴近时收短夹击');
+  for(const part of root.children.filter(m=>m.name==='ClampFold')){
+    assert.ok(part.visible&&part.scale.z>0&&Number.isFinite(part.scale.z));
+  }
+  frame(3,.54);
+  const span=size(baton);
+  assert.ok(baton.visible&&!left.visible&&!right.visible&&!burst.visible);
+  assert.ok(span.z>3.5&&span.z>span.x*4&&span.y<.86);
+  assert.equal(baton.material.color.getHex(),denimDye(3));
+  frame(0,0);
+  assert.ok(!baton.visible&&!left.visible&&!right.visible&&!burst.visible);
+});
+
 test('白烟从弯腰后的裤缝喷出，只有一簇，散开后随人平移且不随转身甩动',async()=>{
   const player=logger(await realDoudou()),scene=new T.Scene();
   scene.add(player.root);

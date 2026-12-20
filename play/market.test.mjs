@@ -368,14 +368,22 @@ test('满进度测试档解锁所有商品，换装与卸下都不改普通开�
   const full=createSim({...layout,fullProgress:true}).state;
   assert.ok(full.offers.length>0&&full.offers.every(o=>full.owned[o.shop].includes(o.id)&&!cost(full,o)));
   assert.equal(full.bestOrder,full.orderGoal);
-  assert.deepEqual([full.axe,full.jeans,full.pet,full.truck.ride,full.treeBridge.phase],[6,4,'Naiwa',6,'open']);
+  assert.deepEqual([full.coins,full.axe,full.jeans,full.pet,full.truck.ride,full.treeBridge.phase],
+    [9999,6,4,'Naiwa',6,'open']);
   const pants=full.offers.find(o=>o.shop==='I'&&o.id===4);
   for(const level of [0,4]){
     transact(full,pants,()=>{},()=>{});
     assert.equal(full.jeans,level);
     assert.equal(full.coins,9999);
   }
-  const normal=createSim(layout).state;
-  assert.deepEqual([normal.axe,normal.jeans,normal.pet,normal.truck,normal.coins,normal.treeBridge.phase],
-    [0,0,'',null,0,'standing']);
+  // A second launch must inherit neither the full profile nor the first run.
+  const first=createSim(layout).state;
+  first.coins=150;
+  first.owned.I.push(2);
+  for(const normal of [createSim(layout).state,createSim({...layout,fullProgress:false}).state]){
+    assert.deepEqual([normal.axe,normal.jeans,normal.pet,normal.truck,normal.coins,normal.treeBridge.phase],
+      [0,0,'',null,0,'standing']);
+    assert.deepEqual(normal.owned,{L:[0],I:[],Y:[],V:[]});
+    assert.equal(normal.bestOrder,0);
+  }
 });

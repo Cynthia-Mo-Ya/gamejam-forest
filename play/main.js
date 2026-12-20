@@ -11,11 +11,20 @@ import {createLanNet} from './net.js';
 import {createLanUi} from './lan-ui.js';
 const canvas=document.querySelector('#view');
 async function start(){
+  // Desktop shortcuts select an in-memory profile only.  Nothing is written
+  // here, so a replay starts fresh while the face room can retain its own
+  // saved preference.
+  const offline=location.protocol==='file:';
+  const profile=offline?location.hash:'';
+  const fullProgress=profile==='#full-progress';
+  const newGame=profile==='#new-game';
+  if(fullProgress)document.title='豆豆谷 · 全通关 100%';
+  else if(newGame)document.title='豆豆谷 · 每次重新玩';
   const paper=new Image();
   paper.src=typeof __PAPER_URL__==='undefined'?'./assets/paper-map.png':__PAPER_URL__;
   const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art]=await Promise.all([loadAssets(),loadFaceArt(faceAssets),paper.decode()]);
   layout.paperArt=paper;
-  layout.fullProgress=location.protocol==='file:'&&location.hash==='#full-progress';
+  layout.fullProgress=fullProgress;
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(layout,(...args)=>audio.cue(...args)),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable);
@@ -85,8 +94,11 @@ async function start(){
   });
   lanUi.ready();
   if(layout.fullProgress){
-    document.querySelector('.rg-enter').textContent='开始捏脸 · 100% 进度测试';
-    document.querySelector('.rg-loadcopy').textContent='全装备已解锁 · 在商店免费切换 · 不影响普通开局';
+    document.querySelector('.rg-enter').textContent='开始捏脸 · 全通关 100%';
+    document.querySelector('.rg-loadcopy').textContent='9999 金币 · 全装备与招式已解锁 · 不影响普通开局';
+  }else if(newGame){
+    document.querySelector('.rg-enter').textContent='开始捏脸 · 重新玩';
+    document.querySelector('.rg-loadcopy').textContent='零金币新局 · 从新手引导开始 · 保留你的捏脸偏好';
   }
 }
 const warning=document.querySelector('.rg-error');
