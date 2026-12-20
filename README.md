@@ -130,12 +130,16 @@ npm run dev
 | `npm run typecheck` | 用 TypeScript 严格检查时钟、性能计时和画质模块的 JavaScript 类型 |
 | `npm run check` | 核对锁定依赖生成的浏览器文件，检查类型，再跑两套逻辑回归 |
 | `npm run test:browser` | 构建完成后，用本机 Chrome 测试双渲染器、菜单与拍照、编辑器试玩、手机横屏触控模拟、联机、兼容回退和离线文件 |
-| `npm run bench:gpu` | 开发专用不限帧测试，1080p 高清，五个场景，轮换两个后端各三轮 |
+| `npm run bench:gpu` | 1080p 高清不限帧，六个场景各 1,200 帧，轮换两个后端各三轮，记录 1% low、长帧和逐帧耗时 |
+| `npm run bench:harvest` | 独立启动 Chrome 测首次伐木和响指，各三轮，每轮记录 1,000 帧及命中帧模拟耗时 |
+| `npm run bench:lan` | 本机八人联机，比较完整和增量姿态的上下行流量并逐次核对接收结果 |
 | `npm run bench:physics` | 比较 1、3、12、21 根原木的等载物理开销 |
 | `python3 -X utf8 design/check_layout.py` | 检查路网、地标和树林布局 |
 
 浏览器测试使用独立配置，不读写个人 Chrome 档案。可用 `CHROME_PATH` 指定可执行文件。没有原生 WebGPU 时可用 `SKIP_WEBGPU=1 npm run test:browser` 跳过要求原生设备的用例。截图和压测 JSON 保存在 `.work/browser/`。升级 Three.js 或 Rapier 后运行 `npm run vendor`，将生成的前端模块、WASM 与锁文件一起更新。
 
-[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
+渲染压测默认关闭 Chrome 帧率限制和 GPU 垂直同步，正常刷新节奏用 `npm run bench -- --capped`。排查首次经过地标的卡顿时，单独运行 `npm run bench -- --renderer webgl --physics rapier --resolution 1920x1080 --scenes travel --rounds 3 --label first-travel`，避免其他场景提前预热材质。1% low 由最慢 1% 绘制间隔的平均值换算。
+
+[不限帧、长帧和联机流量实测](design/长帧与联机性能实测.md)　·　[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
 
 ![豆豆谷关卡平面图](design/map.png)

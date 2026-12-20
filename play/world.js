@@ -50,6 +50,40 @@ import {createRemotePlayers} from './remote-players.js';
 import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
+
+// The first time an outdoor material casts a shadow, WebGL has to link a
+// second program. A synchronous uniform lookup can then wait for the whole
+// GPU backlog. Exercise both passes on the cover, with no visible triangles.
+function warmOutdoorMaterials(renderer,scene,camera){
+  if(!renderer.isWebGLRenderer)return;
+  const sources=[
+    scene.getObjectByName('Event_FallenTree_StandingCrown'),
+    scene.getObjectByName('Cable_Deck')?.children.find(o=>o.isMesh),
+    scene.children.find(o=>o.name.startsWith('RollingStone_'))
+  ];
+  const group=new T.Group(),geometry=new T.PlaneGeometry();
+  geometry.setDrawRange(0,0);
+  for(const source of sources){
+    if(!source)continue;
+    const mesh=new T.Mesh(geometry,source.material);
+    mesh.frustumCulled=false;
+    mesh.castShadow=source.castShadow;
+    mesh.receiveShadow=source.receiveShadow;
+    // Opaque casters share a depth material. Re-evaluate its map and side
+    // for each warm-up mesh instead of inheriting the preceding caster.
+    mesh.onBeforeShadow=(_renderer,_object,_eye,_sun,_geo,depth)=>{depth.needsUpdate=true};
+    group.add(mesh);
+  }
+  // Set up the scene lights before the first shadow pass. compile() alone
+  // doesn't initialize the shadow variants or their uniform locations.
+  renderer.compile(group,camera,scene);
+  scene.add(group);
+  return ()=>{
+    scene.remove(group);
+    geometry.dispose();
+  };
+}
+
 export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
@@ -176,6 +210,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
   const motion=motionHistory(s);
+  let firstRender=true;
   function draw(dt,controls,t,shot='game',alpha=1){
     const s=motion.frame(alpha);
     const qualityChanged=nextQuality!==quality;
@@ -574,7 +609,11 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     const time=preview||photo||controls.reset||qualityChanged?undefined:t;
     if(!preview)reflect(camera,quality.mirrorFrames,time);
-    light.render(camera,time);
+    if(firstRender){
+      firstRender=false;
+      const cleanup=warmOutdoorMaterials(renderer,scene,camera);
+      try{light.render(camera,time)}finally{cleanup?.()}
+    }else light.render(camera,time);
     if(draw.monitor){
       timer?.end();
       draw.gpuMs=timer?.ms;

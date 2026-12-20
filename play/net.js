@@ -9,6 +9,7 @@ import {hasTimber} from './delivery.js';
 import {actionKey,createRoomClock,queuePose,renderPeer} from './player-sync.js';
 
 const STATE_INTERVAL = 0.05;   // 20 Hz 玩家状态同步
+const POSE_INTERVAL = 40;     // Full pose every ~2 s, sooner during action bursts.
 const WORLD_INTERVAL = 0.066;  // 15 Hz 房主世界（原木 + 护林熊）同步
 const FULL_INTERVAL = 30; // Refresh absolute poses about every two seconds.
 
@@ -71,6 +72,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   const localLogs = new Set(), sentLogs = new Map(), seen = new Set();
   const traffic = { sent: 0, received: 0, enabled: false };
   let serverDelta = false, lastFace, fullIn = 0;
+  let poseBaseline, poseFullIn;
   // 成员端护林熊插值目标
   const bearTargets = [];
   const pendingHits = new Set();
@@ -185,10 +187,30 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   function sendPose() {
     lastAction = actionKey(s);
     const state = packSelfState();
+    const at = clock.now(performance.now());
+    if (poseBaseline) {
+      // WebSockets preserve order. An empty patch still timestamps a sample
+      // for interpolation, contact checks and the room's liveness timeout.
+      const full = poseFullIn === 0;
+      poseFullIn = full ? POSE_INTERVAL - 1 : poseFullIn - 1;
+      const fields = full ? state : {};
+      for (const key in state) {
+        // A removed optional field must survive JSON as an explicit clear.
+        // Rescue, reaction and other nested objects can change in place.
+        const value = state[key] ?? null;
+        const signature = value && typeof value === 'object' ? JSON.stringify(value) : value;
+        if (full || poseBaseline[key] !== signature) {
+          fields[key] = value;
+          poseBaseline[key] = signature;
+        }
+      }
+      send({ type: full ? 'state' : 'state_delta', at, state: fields });
+      return;
+    }
     // The face editor replaces the configuration on confirmation.
     if (serverDelta && state.face === lastFace) state.face = undefined;
     else lastFace = state.face;
-    send({ type: 'state', at: clock.now(performance.now()), state });
+    send({ type: 'state', at, state });
   }
 
   function probeClock(now) {
@@ -446,6 +468,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         break;
       case 'welcome': {
         serverDelta = msg.deltaSync === true;
+        poseBaseline = msg.poseDelta === true ? Object.create(null) : null;
+        poseFullIn = 0;
         lastFace = undefined;
         sentLogs.clear();
         fullIn = 0;
@@ -555,10 +579,12 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         applyWorldTick(msg);
         break;
       }
+      case 'player_state_delta':
       case 'player_state': {
         const peer = peers.get(msg.id);
         if (!peer || !msg.state) return;
         const previous = peer.lastSeen == null ? null : peer.target;
+        if (!previous && msg.type === 'player_state_delta') return;
         const now = performance.now();
         const target = { ...peer.target, ...msg.state };
         const at = msg.at ?? clock.now(now);
@@ -979,7 +1005,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     },
   };
 
-  function connect({ mode = 'join', room, name, wsUrl, serverWorld = true }) {
+  function connect({ mode = 'join', room, name, wsUrl, serverWorld = true, poseDelta = true }) {
     disconnect();
     return new Promise((resolve, reject) => {
       const url = wsUrl || `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`;
@@ -988,7 +1014,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       let settled = false;
 
       socket.addEventListener('open', () => {
-        if (socket === ws) send({ type: 'join', mode, room, name, serverWorld, deltaSync: true });
+        if (socket === ws) send({ type: 'join', mode, room, name, serverWorld, deltaSync: true, poseDelta });
       });
 
       socket.addEventListener('message', ev => {
