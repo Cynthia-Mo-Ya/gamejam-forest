@@ -20,6 +20,30 @@ function patrol(x=18,y=97,phase='standing',terrain=map){
   return {s,p,bearBlocked,safe};
 }
 
+test('发布地图上玩家站在草捆旁，松针和苔球从围栏外巡林，四熊都能绕过长栏杆返巢',()=>{
+  const {s,p,bearBlocked,safe}=patrol(20,77,'standing',published);
+  const [west,north,east,south]=published.home_yard_minxy_maxxy;
+  const inside=t=>t.x>=west&&t.x<=east&&t.y>=north&&t.y<=south;
+  const unheard=new Set(s.trees.filter(t=>inside(t)&&!t.protected));
+  assert.ok(unheard.size);
+  const returned=new Set();
+  for(let i=1;i<=850*60&&returned.size<s.bears.length;i++){
+    p.tick(1/60);
+    for(const t of unheard)if(p.nearby(t))unheard.delete(t);
+    for(const b of s.bears){
+      assert.ok(!bearBlocked(b.x,b.y)&&!safe(b));
+      if(b.kind==='ranger'||b.kind==='brush'){
+        assert.ok(Math.hypot(b.x-b.stepX,b.y-b.stepY)<=2.4/60+.00001);
+        assert.ok(!inside(b),b.name+'不穿院子抄近路');
+        if(b.patrolGoal)assert.ok(!inside(b.patrolGoal));
+      }
+      if(b.retreat&&distance(b,b.home)<.7)returned.add(b.kind);
+    }
+  }
+  assert.equal(unheard.size,0);
+  assert.equal(returned.size,4);
+});
+
 function inGrove(b,polygon){
   let inside=false;
   for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
@@ -33,21 +57,21 @@ test('正式地图的松针和苔球能从木屋围栏与柴堆间绕到下一�
   const {s,p,bearBlocked}=patrol(18,97,'standing',published);
   const ranger=s.bears.find(b=>b.kind==='ranger'),brush=s.bears.find(b=>b.kind==='brush');
   Object.assign(ranger,{x:17.82,y:80.44,legs:38});
-  Object.assign(brush,{x:10.56,y:106.37,legs:35});
-  for(let i=0;i<75*60&&(ranger.legs===38||brush.legs===35);i++){
+  Object.assign(brush,{x:10.56,y:106.37,legs:41});
+  for(let i=0;i<75*60&&(ranger.legs===38||brush.legs===41);i++){
     p.tick(1/60);
     for(const b of [ranger,brush]){
       assert.ok(!bearBlocked(b.x,b.y)&&!bearContact(b,s.x,s.y));
       assert.ok(Math.hypot(b.stepX-b.x,b.stepY-b.y)<=2.4/60+.00001);
     }
   }
-  assert.ok(ranger.legs>38&&brush.legs>35);
+  assert.ok(ranger.legs>38&&brush.legs>41);
 });
 
 test('恢复巡逻时浪头一次绕过河岸护栏，苔球能从木屋边绕过玩家',()=>{
   // A clean pass takes about 42 seconds. Cutting the corner sends the
   // bear back along the same stretch of railing for another 35 seconds.
-  for(const [kind,x,y,legs] of [['river',273.36,133.58,16],['brush',16.69,95.3,35]]){
+  for(const [kind,x,y,legs] of [['river',273.36,133.58,16],['brush',16.69,95.3,41]]){
     const terrain={...published,bears:published.bears.filter(b=>b.kind===kind)};
     const {s,p,bearBlocked}=patrol(18,97,'standing',terrain),[b]=s.bears;
     Object.assign(b,{x,y,legs});

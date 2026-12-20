@@ -2,7 +2,7 @@ import {vehicleGap,bearRadius} from './collision.js';
 import {takeBearHit} from './health.js';
 import {bearTactics,blocksBarrier,rearPoint} from './bear-tactics.js';
 import {advanceGait} from './bear-gait.js';
-import {patrolRounds} from './bear-patrol.js';
+import {patrolRounds,patrolBypass} from './bear-patrol.js';
 import {bearContact,bearTravel,faceDistance,torsoRadius} from './bear-body.js';
 import {gates} from './tailgate.js';
 import {crossings,riverX,surface} from './travel.js';
@@ -230,43 +230,6 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     return gap<4.5&&!vehicleClear(goal)&&vehicleGap(b,s.truck)<tolerance;
   }
   const patrolOccupied=(b,p)=>s.driving?!vehicleClear(p):distance(s,p)<faceDistance(b);
-  // Long guardrails and yard fences can require moving away from the stop.
-  // The local search then returns an empty path every tick. Only for a
-  // stalled patrol, try a wider metre grid, nearest-to-goal cells first.
-  // Spread the work across ticks and bound it even for sealed-off stops.
-  function* patrolDetour(b,goal,firstStep=1){
-    const stride=(layout.width??512)+2;
-    const buckets=[[{x:b.x,y:b.y,key:0}]],seen=new Set([0]);
-    let next=0;
-    for(let n=0;n<4096&&next<buckets.length;n++){
-      if(n&&n%128===0)yield;
-      const here=buckets[next].pop(),step=n?1:firstStep;
-      if(reached(here,goal,2)&&clear(here,goal)){
-        const path=[];
-        for(let p=here;p.prev;p=p.prev)path.push(point(p.x,p.y));
-        return path;
-      }
-      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
-        const key=here.key+dx+stride*dy;
-        if(seen.has(key))continue;
-        const x=here.x+dx*step,y=here.y+dy*step,p={x,y,key,prev:here};
-        if(safe(p)||blocked(x,y)||patrolOccupied(b,p)){
-          seen.add(key);
-          continue;
-        }
-        if(!clear(here,p))continue;
-        seen.add(key);
-        const cost=Math.floor(distance(p,goal));
-        (buckets[cost]??=[]).push(p);
-        next=Math.min(next,cost);
-      }
-      while(next<buckets.length&&!buckets[next]?.length)next++;
-      // The woodpile and a fence post leave less than a metre to turn.
-      // Retry only an isolated start, keeping the rest of the grid intact.
-      if(!n&&next===buckets.length&&firstStep===1)return yield* patrolDetour(b,goal,.75);
-    }
-    return [];
-  }
   function followDetour(b,route,speed,dt){
     if(route.search){
       const result=route.search.next();
@@ -290,34 +253,48 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     }
   }
   function patrolStep(b,goal,speed,dt){
-    const route=patrolRoutes.get(b);
-    if(route){
-      if(route.goal===goal&&(route.search||route.path)&&!clear(b,goal))return followDetour(b,route,speed,dt);
-      patrolRoutes.delete(b);
-    }
     const d=distance(b,s);
     if(!s.driving&&d<5&&d<distance(b,goal)){
       const angle=heading(b,goal),turn=heading(b,s)-angle;
       if(Math.cos(turn)>0&&Math.abs(Math.sin(turn))*d<2.35){
         const side=Math.sin(turn)<0?1:-1;
         for(const sign of [side,-side]){
-          // If the near side is fenced off, aiming across the player can
-          // flip the chosen side every tick. Plan around both obstacles.
-          if(sign!==side&&d<2.35&&goal===b.patrolGoal&&!clear(b,goal)){
-            patrolRoutes.set(b,{goal,search:patrolDetour(b,goal)});
-            return;
-          }
           const via=offset(s,angle+sign*1.75,3);
           if(clear(b,via)){goal=via;break}
         }
       }
     }
     b.walking=true;
-    const failed=moveTo(b,goal,speed,dt,clear(b,goal));
-    if(failed&&goal===b.patrolGoal){
-      const misses=route?.goal===goal?route.misses+1:1;
-      patrolRoutes.set(b,{goal,misses,search:misses>=4?patrolDetour(b,goal):null});
+    return moveTo(b,goal,speed,dt,clear(b,goal));
+  }
+  function circuitStep(b,goal,dt){
+    let route=patrolRoutes.get(b);
+    if(route?.goal!==goal){
+      route={goal,best:Infinity,stalled:0,misses:0};
+      patrolRoutes.set(b,route);
     }
+    // A planned path may lead away from the goal for several seconds.
+    // Each step is checked by slide, so only time stalls in local steering.
+    if(route.search||route.path){
+      if(!clear(b,goal)||distance(b,s)<5)return followDetour(b,route,2.4,dt);
+      route.search=route.path=null;
+      route.best=Infinity;
+      route.misses=0;
+    }
+    const gap=distance(b,goal);
+    if(gap<route.best-.4){route.best=gap;route.stalled=0}
+    else route.stalled+=dt;
+    // Empty local searches are costly. Reversing direction every tick can
+    // also strand a bear even when each individual step succeeds.
+    if(route.misses>=4||route.stalled>2.5){
+      b.path=[];
+      route.search=patrolBypass(b,goal,{
+        width:layout.width,clear,reached,
+        blocked:p=>safe(p)||blocked(p.x,p.y)||patrolOccupied(b,p)
+      });
+      return followDetour(b,route,2.4,dt);
+    }
+    route.misses=patrolStep(b,goal,2.4,dt)?route.misses+1:0;
   }
   // A return trail follows the same turns and bridge openings that the
   // bear actually used. Discard turns once there is a clear route home.
@@ -348,7 +325,8 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
         b.patrolGoal=route.next().value??b.home;
       }
       const goal=b.patrolGoal;
-      if(!reached(b,goal,.65))return patrolStep(b,goal,2.4,dt);
+      if(!reached(b,goal,.65))return circuitStep(b,goal,dt);
+      patrolRoutes.delete(b);
       b.patrolGoal=null;
       if(goal===b.home)b.retreat=true;
       else if(++b.legs%4===0&&!goal.transit)b.pause=1.5;
