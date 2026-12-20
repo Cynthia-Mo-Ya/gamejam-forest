@@ -1,18 +1,20 @@
+import {southWindows} from './cabin-layout.js';
 import * as T from './vendor/three.module.min.js';
 import {bridgePlan,shopWindows} from './town-collision.js';
 import {elevation} from './mountain.js';
 import {shopEaves} from './travel.js';
+import {shopTiles,roofSkin,relief,sheet,shutter,flowerBox} from './shop-surfaces.js';
 
 // Map metres, with each facade drawn in its own right / up / outward frame.
 // All siding, wood grain, shutters and window trim share one local atlas.
 const cream=0xffe5ad, iron=0x433831, oak=0x86502e, edge=0x623824, brass=0xeead54;
 // Layout key, GLB shell, door, siding, trim, roof, rise and eave.
 const shops=[
-  ['tools','ToolShop','L',0xb28c64,0x6d4736,0x634b41,2.76,shopEaves.tools],
-  ['pets','PetShop','Y',0xb59a7b,0x506156,0x605249,3.19,shopEaves.pets],
-  ['denim','DenimShop','I',0x899795,0x354752,0x4b5458,1.83,shopEaves.denim],
+  ['tools','ToolShop','L',0xd49656,0x8a4127,0x9a4630,2.76,shopEaves.tools],
+  ['pets','PetShop','Y',0xe9b778,0x347567,0x3e7867,3.19,shopEaves.pets],
+  ['denim','DenimShop','I',0x8da8c0,0x264967,0x34516a,1.83,shopEaves.denim],
   ['garage','Garage','V'],
-  ['prize','PrizeShop','Z',0xb0977c,0x514037,0x4a4e48,2.58,shopEaves.prize]
+  ['prize','PrizeShop','Z',0xe2ae71,0x932f31,0x96352f,2.58,shopEaves.prize]
 ];
 const white=[956,980,1,1], concrete=[535,531,195,196], cloth=[754,522,248,219];
 const planks=[774,771,44,234];
@@ -97,6 +99,7 @@ function drawAtlas(){
     fill('#fffdfa',774,785+i*20,44,2);
   }
   bridgeFinishes(c);
+  shopTiles(c,random(253));
   const texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
   return texture;
@@ -105,6 +108,7 @@ function drawAtlas(){
 // Keep the original indexed geometry for landmarks. Bake
 // embellishments into the same buffer once; distance changes only drawRange.
 function batch(scene,material,name,seed){
+  const shop=shops.some(row=>row[1]===name);
   const position=[],color=[],uv=[],index=[],r=random(seed);
   const c=new T.Color(),v=new T.Vector3();
   function include(mesh,skip){
@@ -129,20 +133,24 @@ function batch(scene,material,name,seed){
     const w=530+r()*474;
     return [9+r()*(1005-w),6+128*Math.floor(r()*4),w,116];
   }
-  function quad(points,tint,patch=white,light=1){
+  function quad(points,tint,patch=white,light=1,vertical=false){
     const [x,y,w,h]=patch,offset=position.length/3;
     c.set(tint).multiplyScalar(light);
     for(let j=0;j<4;j++){
       position.push(...points[j]);color.push(c.r,c.g,c.b);
-      uv.push((x+(j===1||j===2?w:0))/1024,1-(y+(j<2?h:0))/1024);
+      const k=vertical?(j+3)%4:j;
+      uv.push((x+(k===1||k===2?w:0))/1024,1-(y+(k<2?h:0))/1024);
     }
     index.push(offset,offset+1,offset+2,offset,offset+2,offset+3);
   }
   function facade(x,z,nx=0,nz=1){
+    // The pet lodge faces away from the sun. Bake a little reflected light
+    // from the bright road into the north-facing porch without a new light.
+    const fill=name==='PetShop'&&nz===-1?1.54:1;
     const point=(u,h,d)=>[x-96+nz*u+nx*d,h,z-64-nx*u+nz*d];
     function panel(u,h,d,w,height,col,tex=white,light=1){
       const a=u-w/2,b=u+w/2,l=h-height/2,t=h+height/2;
-      quad([point(a,l,d),point(b,l,d),point(b,t,d),point(a,t,d)],col,tex,light);
+      quad([point(a,l,d),point(b,l,d),point(b,t,d),point(a,t,d)],col,tex,light*fill);
     }
     function top(u,h,d,w,depth,col,tex=white,light=1){
       const a=u-w/2,b=u+w/2,l=d-depth/2,t=d+depth/2;
@@ -154,13 +162,18 @@ function batch(scene,material,name,seed){
         return [point(u-a-p,h-b-q,k),point(u+a-p,h+b-q,k),point(u+a+p,h+b+q,k),point(u-a+p,h-b+q,k)];
       }
       const f=ring(d+depth/2),back=ring(d-depth/2);
-      quad(f,col,tex,light);quad([back[1],back[0],back[3],back[2]],col,tex,light);
+      // Run the grain along the length of posts, truss ties and lintels,
+      // including the faces that point down the side of the building.
+      const grain=shop&&tex[1]<512;
+      quad(f,col,tex,light*fill,grain&&height>w);
+      quad([back[1],back[0],back[3],back[2]],col,tex,light,grain&&height>w);
       for(let j=0;j<4;j++){
         const next=(j+1)%4;
-        quad([back[j],back[next],f[next],f[j]],col,j%2?white:tex,light*(j%2?.78:.9));
+        quad([back[j],back[next],f[next],f[j]],col,j%2&&!grain?white:tex,light*(j%2?.78:.9),
+          grain&&depth>(j%2?height:w));
       }
     }
-    return {panel,top,box,point};
+    return {panel,top,box,point,fill};
   }
   function finish(farCount,foundation=0){
     const g=new T.BufferGeometry();
@@ -260,7 +273,7 @@ function cabinDress(b,layout,names){
   const sides=[
     [b.facade(x1,midZ,1,0),z1-z0,.55,[[3.25,1.58,1.72],[-3.25,1.58,1.72]],true],
     [b.facade(midX,z0,0,-1),x1-x0,.36,[[4.2,1.35,2.1],[.8,1.35,2.1]]],
-    [b.facade(midX,z1),x1-x0,.36,[[-2,1.85,1.77],[1,1.85,1.77],[4,1.85,1.77]]],
+    [b.facade(midX,z1),x1-x0,.36,southWindows],
     [b.facade(x0,midZ,-1,0),z1-z0,.55,[]]
   ];
   for(const [f,width,t,windows,door] of sides){
@@ -406,8 +419,19 @@ function shellWall(b,id,nx,nz,face,eave,street,width){
       const bot=Math.max(.287+.254*i,y0),top=Math.min(.287+.254*(i+1),y1);
       if(top-bot<.008)continue;
       const h=(top+bot)*.5,wood=b.wood();
-      const tone=(.94+b.r()*.13)*(h>eave-.42?.69:h<.53?.78:1);
-      face.panel(u,h,.164,span,top-bot-.003,paint,wood,tone);
+      const tone=(.88+b.r()*.23)*(h>eave-.42?.72:h<.53?.78:1);
+      // Each clapboard overlaps the board below. Split the longer runs
+      // into staggered pieces so knots are not stretched across an entire wall.
+      const count=Math.ceil(span/4.45);
+      let left=a;
+      for(let j=1;j<=count;j++){
+        const right=j===count?d:a+span*(j+(i%2?.16:-.16))/count;
+        const p=face.point;
+        b.quad([p(left,bot,.192),p(right-.006,bot,.192),p(right-.006,top,.156),p(left,top,.156)],
+          paint,b.wood(),tone*(.93+b.r()*.14)*face.fill);
+        left=right;
+      }
+      b.quad([face.point(a,bot,.192),face.point(d,bot,.192),face.point(d,bot,.151),face.point(a,bot,.151)],edge);
       face.panel(u,h,-.162,span,top-bot-.003,h<1.217?paint:interior,wood,tone*.94);
     }
   }
@@ -421,14 +445,21 @@ function shellWall(b,id,nx,nz,face,eave,street,width){
     if(y0===.29)continue;
     const mid=(y0+y1)*.5;
     for(const s of [-1,1]){
-      face.box(u+s*(w*.5+.043),mid,0,.138,y1-y0+.24,.482,cream);
+      face.box(u+s*(w*.5+.043),mid,0,.138,y1-y0+.24,.482,cream,b.wood());
       face.box(u,(s<0?y0:y1)+s*.032,0,w+.323,.148,.517,cream,b.wood());
     }
-    face.box(u,mid,.048,.078,y1-y0,.135,cream);
-    face.box(u,street?mid+.28:mid,.048,w,.069,.117,cream);
+    face.box(u,mid,.048,.078,y1-y0,.135,cream,b.wood());
+    face.box(u,street?mid+.28:mid,.048,w,.069,.117,cream,b.wood());
     face.box(u,y0-.141,-.199,w+.308,.115,.226,oak,b.wood());
+    face.box(u,y1+.108,.19,w+.399,.076,.182,trim,b.wood());
+    face.box(u,y1+.164,.205,w+.448,.04,.17,cream,b.wood());
     if(!street){
-      for(const side of [-1,1])face.panel(u+side*(w*.5+.324),mid,.216,.413,1.517,trim,planks);
+      for(const side of [-1,1]){
+        const j=u+side*(w*.5+.324);
+        face.box(j,mid,.211,.413,1.517,.047,trim,b.wood());
+        face.panel(j,mid,.242,.349,1.33,trim,planks,1.42);
+        for(const k of [-1,1])face.panel(j,mid+k*.521,.247,.333,.056,iron);
+      }
     }
   }
   wall(left,width*.5,.29,eave);
@@ -439,7 +470,7 @@ function shellWall(b,id,nx,nz,face,eave,street,width){
     face.box(u,.434,-.176,length,.225,.118,oak,b.wood());
     face.box(u,1.166,-.188,length,.085,.124,oak,b.wood());
     face.box(side*(width/2-.047),eave*.5+.1,.073,.304,eave-.19,.347,cream,b.wood());
-    face.box(side*(width/2-.27),eave*.5+.11,-.204,.224,eave-.21,.24,oak);
+    face.box(side*(width/2-.27),eave*.5+.11,-.204,.224,eave-.21,.24,oak,b.wood());
   }
   face.box(0,eave-.171,.168,width+.139,.213,.186,cream,b.wood());
   face.box(0,eave-.262,-.196,width,.291,.216,oak,b.wood());
@@ -476,7 +507,7 @@ function emptyRoom(b,front,span,depth,eave){
 // Four corner posts carry the whole span. No walls, shutters or sills across
 // the approach to the beds. The parked trucks, gates and people share +.055.
 function garageCanopy(b,front,span,depth){
-  const tin=0x5e726a,trim=0x3f504d,timber=0x947357,steel=0x424947;
+  const tin=0x4a827e,trim=0x345454,timber=0xc68d53,steel=0x424947;
   const post=span/2-.45,run=span/2+1.08,mid=-depth/2,cover=depth+2.24;
   const eave=7.27,rise=2.71,peak=eave+rise,slope=Math.atan2(rise,run);
   const length=hypot(run,rise),top=u=>peak-abs(u)*rise/run;
@@ -490,10 +521,11 @@ function garageCanopy(b,front,span,depth){
     const u=s*post;
     for(const v of [.45,depth-.45]){
       front.box(u,3.46,-v,.557,6.89,.557,timber,b.wood());
-      front.box(u,.54,-v,.79,1.03,.79,steel);
+      front.box(u,.54,-v,.79,1.03,.79,steel,sheet);
       front.box(u,1.07,-v,.791,.15,.79,brass);
       front.box(u,5.98,-v,.657,.21,.657,trim);
-      front.box(u,6.38,-v,.681,.59,.681,oak);
+      front.box(u,6.38,-v,.681,.59,.681,oak,b.wood());
+      front.box(u-s*.812,5.739,-v,2.228,.287,.279,oak,b.wood(),-s*.76);
     }
     // Longitudinal bearers, standing seam roof and overhanging gutters.
     front.box(u,6.89,mid,.449,.566,depth+.67,timber,b.wood());
@@ -511,7 +543,7 @@ function garageCanopy(b,front,span,depth){
   // the front truss free for the wooden nameboard.
   for(const v of frames){
     front.box(0,6.788,-v,span,.43,.388,timber,b.wood());
-    front.box(0,6.554,-v,span+.056,.096,.451,edge);
+    front.box(0,6.554,-v,span+.056,.096,.451,edge,b.wood());
     front.box(0,8.22,-v,.282,3.09,.239,timber,b.wood());
     for(const s of [-1,1]){
       front.box(s*run/2,eave+rise/2-.241,-v,length-.19,.322,.299,oak,b.wood(),-s*slope);
@@ -522,10 +554,28 @@ function garageCanopy(b,front,span,depth){
       }
     }
   }
+  // A wheel suspended from the open end truss.
+  const hub=8.69;
+  relief(b,front,0,hub,-.337,.72,.72,.248,0x332f2c,24);
+  relief(b,front,0,hub,-.09,.516,.516,.11,cream,20);
+  relief(b,front,0,hub,.019,.424,.424,.058,trim,20);
+  for(let j=0;j<3;j++){
+    const a=j*2*PI/3-PI/2;
+    front.box(.234*cos(a),hub+.234*sin(a),.079,.416,.107,.064,brass,white,a);
+  }
+  relief(b,front,0,hub,.106,.153,.153,.061,cream,12);
   const low=b.count();
+  roofSkin(b,front,run,eave,rise,cover,tin,false,mid);
   for(const s of [-1,1]){
-    for(let j=1;j<30;j++){
-      front.box(s*run/2,eave+rise/2+.149,mid+(j/30-.5)*cover,length,.093,.068,tin,white,-s*slope,1.32);
+    for(const v of [.45,depth-.45]){
+      const u=s*post;
+      for(const y of [1.326,5.183,6.164]){
+        front.box(u,y,-v,.689,.157,.684,steel);
+        for(const j of [-1,1])front.box(u+.181*j,y,-v+.35,.078,.078,.043,brass,white,PI/4);
+      }
+      for(const k of [-1,1]){
+        for(let i=0;i<3;i++)front.box(u,.297+.238*i,-v+k*.396,.67,.11,.014,brass,white,.258*s);
+      }
     }
     for(let j=1;j<=6;j++){
       const u=s*j*run/7;
@@ -551,11 +601,20 @@ function shopShell(b,id,bounds,front,nx,nz){
     if(!sx)continue;
     const gable=id===1?0x954f34:trim;
     b.quad([f.point(-run,eave-.07,.167),f.point(run,eave-.07,.167),f.point(.01,eave+rise,.167),f.point(-.01,eave+rise,.167)],gable);
+    const boards=Math.ceil(run/.358);
+    for(let i=-boards;i<boards;i++){
+      const a=i*run/boards,d=(i+1)*run/boards-.009;
+      const at=u=>eave+.01+rise*(1-abs(u)/run);
+      b.quad([f.point(a,eave-.035,.184),f.point(d,eave-.035,.184),
+        f.point(d,at(d),.184),f.point(a,at(a),.184)],gable,b.wood(),1.05+.38*b.r(),true);
+    }
     f.box(0,eave,.207,run*2,.215,.24,oak,b.wood());
-    f.box(0,eave+rise*.48,.239,.19,rise,.192,oak);
+    f.box(0,eave+rise*.48,.239,.19,rise,.192,oak,b.wood());
     for(const side of [-1,1]){
       const pitch=-side*Math.atan2(rise,run);
       f.box(side*run*.5,eave+rise*.5,.495,hypot(run,rise)+.16,.302,.187,cream,b.wood(),pitch);
+      f.box(side*run*.5,eave+rise*.5+.145,.502,hypot(run,rise)+.18,.113,.243,tin,b.wood(),pitch);
+      f.box(side*run*.5,eave+rise*.5-.185,.433,hypot(run,rise)+.128,.134,.212,oak,b.wood(),pitch);
       f.box(side*run*.187,eave+rise*.3,.254,hypot(run*.375,rise*.6),.17,.173,oak,b.wood(),-pitch*1.43);
     }
   }
@@ -563,20 +622,36 @@ function shopShell(b,id,bounds,front,nx,nz){
   for(const side of [-1,1]){
     const pitch=-side*Math.atan2(rise,run),len=hypot(run,rise);
     end.box(side*run*.5,eave+rise*.5,0,len+.18,.254,width,tin,white,pitch);
-    end.box(side*run,eave-.081,0,.18,.269,width,edge);
+    end.box(side*run,eave-.081,0,.18,.269,width,edge,b.wood());
   }
   end.box(0,eave+rise+.139,0,.344,.18,width+.267,iron);
   const awning=1.486;
-  front.box(0,3.587,awning/2,span-.293,.183,awning,tin);
+  front.box(0,3.587,awning/2,span-.293,.183,awning,tin,sheet);
   for(const side of [-1,1]){
     const u=side*(span*.5-.345);
-    front.box(u,1.83,.406,.242,3.416,.218,oak);
-    front.box(u,.526,.406,.348,.672,.334,edge);
-    front.box(u,3.042,.806,.159,.17,.932,oak);
-    front.box(u,3.211,1.073,.192,.673,.196,oak);
+    front.box(u,1.83,.406,.242,3.416,.218,oak,b.wood());
+    front.box(u,.526,.406,.348,.672,.334,trim,b.wood());
+    front.box(u,3.042,.806,.159,.17,.932,oak,b.wood());
+    front.box(u,3.211,1.073,.192,.673,.196,oak,b.wood());
+    front.box(u-side*.405,3.014,.416,1.079,.152,.161,oak,b.wood(),-side*.771);
+    for(const y of [.408,.85,2.717]){
+      front.box(u,y,.406,.358,.095,.346,iron);
+      front.box(u,y,.583,.066,.066,.031,brass,white,PI/4);
+    }
+    front.box(u,.953,.406,.317,.071,.293,cream,b.wood());
   }
   front.box(0,3.452,awning,span-.293,.396,.156,trim,b.wood());
-  front.box(0,3.683,awning,span-.234,.129,.165,trim);
+  front.box(0,3.683,awning,span-.234,.129,.165,trim,b.wood());
+  for(const s of [-1,1]){
+    const len=span/2-2.04,u=s*(1.88+len/2);
+    front.box(u,3.649,awning+.084,len,.066,.061,cream,b.wood());
+    front.box(u,3.282,awning+.063,len,.054,.061,brass);
+    for(let k=0;k<3;k++){
+      const j=u+s*(k-1)*len*.413;
+      front.box(j,3.464,awning+.095,.145,.369,.054,iron);
+      for(const y of [3.373,3.552])front.box(j,y,awning+.137,.06,.06,.032,brass,white,PI/4);
+    }
+  }
 
   return {eave,run,rise,width,end};
 }
@@ -586,14 +661,18 @@ function shopShell(b,id,bounds,front,nx,nz){
 function landmark(b,id,front,bounds){
   const [x0,z0,x1,z1]=bounds,cx=(x0+x1)/2,cz=(z0+z1)/2;
   const [,,,paint,trim,tin]=shops[id];
-  function disc(u,y,d,w,h,col,steps=16){
-    const p=(i)=>front.point(u+w*cos(PI*2*i/steps),y+h*sin(PI*2*i/steps),d);
-    for(let j=0;j<steps;j+=2)b.quad([front.point(u,y,d),p(j),p(j+1),p(j+2)],col);
-  }
+  const disc=(...args)=>relief(b,front,...args);
   function brick(x,z,h){
     const stack=b.facade(x,z);
-    stack.box(0,h-1.402,0,1.089,3.088,.912,0x9f5132);
-    for(let j=0;j<7;j++)stack.box(0,h-.326*j,0,1.133,.059,.969,0xe59663);
+    stack.box(0,h-1.402,0,1.089,3.088,.912,0xe1a074);
+    for(let j=0;j<9;j++){
+      const shift=j%2?.149:-.149;
+      for(const s of [-1,1]){
+        const w=.553+s*shift;
+        stack.box(s*(.553-w*.5),h-.326*j,0,w-.013,.301,.949,j%3?0xb25a36:0x9c4729,concrete);
+      }
+      for(const side of [-1,1])stack.box(.557*side,h-.326*j,shift,.021,.302,.023,0xdd9869);
+    }
     stack.box(0,h+.211,0,1.317,.29,1.101,edge);
     stack.box(0,h+.559,0,.811,.475,.654,iron);
     stack.box(0,h+.831,0,1,.132,.831,iron);
@@ -602,17 +681,28 @@ function landmark(b,id,front,bounds){
     // Taller sawmill roof monitor, kiln stack and iron axe medallion.
     brick(cx-4.7,cz-.4,8.361);
     front.box(0,6.717,-4.745,6.32,1.826,2.58,oak,b.wood());
-    front.box(0,7.671,-4.745,6.893,.263,3.241,trim);
+    front.box(0,7.671,-4.745,6.893,.263,3.241,trim,sheet);
+    front.box(0,7.499,-4.745,6.618,.105,3.018,cream,b.wood());
+    for(let k=-5;k<=5;k++)front.box(.596*k,7.831,-4.745,.054,.067,3.22,tin);
     for(let k=-3;k<=3;k++){
       front.box(k*.821,6.997,-3.392,.792,.768,.144,cream);
       front.panel(k*.821,6.997,-3.306,.643,.591,iron);
     }
-    front.box(0,4.281,.387,4.751,1.792,.247,edge,b.wood());
+    for(let i=0;i<5;i++)front.box(0,4.001+.285*i,.389,4.163,.284,.257,edge,b.wood(),0,1+b.r()*.23);
     for(const side of [-1,1]){
-      front.box(side*2.143,4.228,.552,.161,1.974,.121,brass);
-      front.box(side*.823,4.267,.631,2.138,.194,.16,cream,b.wood(),side*.77);
-      front.box(side*1.536,4.497,.734,.674,.776,.172,iron,white,-side*.39);
-      front.box(side*1.678,4.186,.788,.773,.155,.206,0xd1cdc3,white,-side*.39);
+      front.box(side*1.958,4.581,.535,.131,1.436,.107,brass);
+      // Handles cross at different depths; a flared blade, sloped cheeks
+      // and a bright steel edge make the axe readable over the shop name.
+      const d=side<0?.64:.77;
+      front.box(0,4.461,d,2.743,.141,.108,0xf8c67e,b.wood(),side*.59);
+      front.box(side*1.022,5.147,d,.429,.398,.207,0x55504d,white,side*.59);
+      const p=(u,v,z)=>front.point(side*(1.022+.831*u+.557*v),5.147+.557*u-.831*v,d+z);
+      for(const [v,V,w,W,col] of [[.112,.518,.173,.413,0x6c6a60],[.518,.677,.413,.461,0xffefca]]){
+        b.quad([p(-w,v,.106),p(w,v,.106),p(W,V,.072),p(-W,V,.072)],col);
+        for(const t of [-1,1])b.quad([p(t*w,v,.106),p(t*W,V,.072),p(t*W,V,-.085),p(t*w,v,-.085)],col,white,.67);
+        b.quad([p(-W,V,.072),p(W,V,.072),p(W,V,-.085),p(-W,V,-.085)],col,white,.69);
+      }
+      disc(side*1.022,5.147,d+.103,.071,.071,.044,brass,8);
     }
   }else if(id===1){
     brick(cx+4.73,cz+1.472,7.875);
@@ -623,31 +713,42 @@ function landmark(b,id,front,bounds){
     for(const side of [-1,1]){
       front.box(side*1.532,6.002,-1.732,3.812,.211,5.361,tin,white,-side*.542);
       front.box(side*1.532,6.002,.977,3.976,.248,.211,cream,b.wood(),-side*.542);
-      front.box(side*2.682,4.45,.815,.306,1.72,.221,oak);
+      front.box(side*2.682,4.45,.815,.306,1.72,.221,oak,b.wood());
       front.box(side*2.231,4.415,.815,1.428,.162,.188,oak,b.wood(),-side*.746);
     }
-    disc(0,5.047,.811,1.318,1.318,cream);
-    disc(0,5.047,.838,1.197,1.197,trim);
-    disc(0,4.826,.853,.576,.466,cream);
+    roofSkin(b,front,3.163,5.078,1.897,5.361,tin,true,-1.732);
+    front.box(0,7.142,-1.652,.219,.171,5.531,trim,b.wood());
+    disc(0,5.154,.721,1.31,1.31,.196,0xc17837,28);
+    disc(0,5.154,.914,1.245,1.245,.073,cream,28);
+    disc(0,5.154,.984,1.138,1.138,.096,trim,28);
+    disc(0,4.886,1.077,.56,.397,.139,0xffda9f);
     for(const side of [-1,1]){
-      disc(side*.649,5.255,.861,.193,.254,cream,10);
-      disc(side*.235,5.573,.861,.196,.266,cream,10);
+      disc(side*.585,5.322,1.077,.181,.237,.129,cream,12);
+      disc(side*.202,5.642,1.077,.176,.264,.134,cream,12);
+      disc(side*1.196,5.154,.987,.046,.046,.033,brass,8);
     }
   }else if(id===2){
     // Western-style stepped parapet with raised stitching and a jeans crest.
     for(let j=0;j<3;j++){
       const top=5.127+.699*j,w=12.36-j*2.881;
-      front.box(0,(3.729+top)/2,.611-.089*j,w,top-3.729,.302,paint);
+      const bottom=j?5.127+.699*(j-1):3.729;
+      const strips=j?2:4;
+      const strip=(top-bottom)/strips;
+      for(let i=0;i<strips;i++)for(const side of [-1,1]){
+        front.box(side*w/4,bottom+(i+.5)*strip,.611-.089*j,w/2,strip-.01,.302,paint,b.wood(),0,.9+.23*b.r());
+      }
       front.box(0,top,.626-.089*j,w+.35,.221,.437,cream,b.wood());
       front.box(0,top-.144,.71-.089*j,w+.093,.072,.341,trim);
     }
-    front.box(0,4.973,.891,5.754,2.566,.257,trim);
+    for(let j=0;j<7;j++)front.box(0,3.898+j*.366,.891,5.754,.362,.257,trim,b.wood());
     for(const side of [-1,1]){
       front.box(side*2.712,4.984,1.036,.096,2.441,.101,brass);
       front.box(side*1.866,5.026,1.036,.841,.128,.089,cream);
       front.box(side*1.864,4.773,1.036,.467,.075,.087,cream);
-      front.box(side*.39,4.898,1.135,.616,1.741,.232,0x4786a6,white,side*.125);
-      front.box(side*.51,4.137,1.27,.661,.211,.143,0x96c6cb,white,side*.125);
+      front.box(side*.39,4.978,1.135,.616,1.63,.232,0x448ab4,concrete,side*.125);
+      front.box(side*.484,4.233,1.27,.656,.211,.143,0xbacfcf,concrete,side*.125);
+      for(let j=0;j<8;j++)front.panel(side*(.702-j*.021),4.42+j*.157,1.257,.025,.087,0xffd598);
+      for(let j=0;j<9;j++)front.panel(side*(.845+j*.186),5.957,1.025,.114,.038,brass);
       front.box(side*.361,5.342,1.291,.362,.367,.149,0x246784);
       front.box(side*.353,5.252,1.374,.327,.075,.076,brass);
     }
@@ -655,12 +756,23 @@ function landmark(b,id,front,bounds){
     front.box(0,5.747,1.326,1.327,.127,.093,0xaa5f34);
     front.box(0,5.742,1.404,.246,.186,.074,brass);
   }else{
-    // Single brass wheel on a timber board above the open door.
-    front.box(0,4.64,.378,3.29,1.744,.226,trim,b.wood());
-    disc(0,4.64,.52,.714,.714,brass,32);
-    disc(0,4.64,.54,.638,.638,trim,32);
-    for(let i=0;i<4;i++)front.box(0,4.64,.573,1.314,.058,.046,brass,white,i*PI/4);
-    disc(0,4.64,.61,.157,.157,cream);
+    // An enamel wheel with alternating lacquer insets and a turned hub.
+    for(let j=0;j<5;j++)front.box(0,4.01+j*.316,.417,3.734,.313,.208,trim,b.wood());
+    disc(0,4.877,.511,.977,.977,.139,0x803f28,32);
+    disc(0,4.877,.648,.931,.931,.071,brass,32);
+    disc(0,4.877,.718,.819,.819,.041,edge,32);
+    for(let j=0;j<12;j++){
+      const a=j*PI/6;
+      const at=(r,t)=>front.point(r*cos(a+t),4.877+r*sin(a+t),.764);
+      b.quad([at(.146,-.231),at(.745,-.231),at(.745,.231),at(.146,.231)],[0xe34b27,0xffd382,0x2a7368][j%3]);
+      disc(.866*cos(a),4.877+.866*sin(a),.713,.041,.041,.033,cream,8);
+    }
+    disc(0,4.877,.76,.222,.222,.087,brass);
+    disc(0,4.877,.842,.129,.129,.071,cream,10);
+    for(const s of [-1,1]){
+      front.box(s*1.436,4.68,.542,.353,.353,.071,brass,white,PI/4);
+      front.box(s*1.436,4.68,.589,.169,.169,.046,cream,white,PI/4);
+    }
   }
 }
 
@@ -678,11 +790,7 @@ function storefront(b,id,layout,names){
   landmark(b,id,front,bounds);
   const low=b.count();
   const {eave,run,rise,width,end}=parts;
-  for(const side of [-1,1]){
-    const pitch=-side*Math.atan2(rise,run),len=hypot(run,rise);
-    for(let j=.19;j<width;j+=.51)end.box(side*run*.5,eave+rise*.5+.151,j-width/2,
-      len+.139,.079,.052,tin,white,pitch,1.41);
-  }
+  roofSkin(b,end,run,eave,rise,width,tin,id===1||id===4);
 
   emptyRoom(b,front,span,nx?w:d,eave);
   for(const side of [-1,1]){
@@ -694,34 +802,33 @@ function storefront(b,id,layout,names){
   for(const offset of shopWindows[kind]){
     const u=(nz||1)*offset;
     front.box(u,1.27,.267,1.972,.126,.273,oak,b.wood());
+    front.box(u,1.225,.275,1.914,.052,.251,trim,b.wood());
     for(const side of [-1,1]){
-      const shutter=u+side*1.08;
-      front.box(shutter,2.05,.236,.395,1.482,.073,trim);
-      front.panel(shutter,2.05,.286,.336,1.346,trim,planks);
-      front.box(u+side*.415,.462,.731,.099,.343,.041,iron);
+      shutter(b,front,u+side*1.08,trim);
+      front.box(u+side*.632,1.144,.274,.127,.21,.186,oak,b.wood());
     }
-    front.box(u,.631,.54,1.339,.077,.49,edge,b.wood());
-    // Cedar box with individual sprigs tucked below the pane.
-    front.box(u,.474,.475,1.354,.333,.405,oak,b.wood());
-    for(let j=0;j<9;j++){
-      const p=u+(j-4)*.131,ht=.155+b.r()*.174,lean=b.r()*.24-.12;
-      front.panel(p,.658+ht*.5,.467,.082,ht,0x47653b);
-      b.quad([front.point(p-.083,.673,.626),front.point(p+.056,.66,.594),
-        front.point(p+lean+.053,.65+ht,.588),front.point(p+lean-.013,.69+ht,.602)],j%2?0x718941:0x246338);
-      if(j%2)front.box(p+lean,.722+ht,.598,.139,.13,.121,0xd5c39e,white,b.r());
-    }
+    flowerBox(b,front,u,trim,[0xe35e24,0xff7161,0xb2a1ff,0,0xef3234][id]);
   }
   for(const side of [-1,1]){
-    front.box(1.32*side,1.632,.163,.232,2.67,.238,cream);
-    front.box(1.25*side,1.563,.259,.087,2.53,.161,oak);
+    front.box(1.32*side,1.632,.163,.232,2.67,.238,cream,b.wood());
+    front.box(1.25*side,1.563,.259,.087,2.53,.161,trim,b.wood());
+    for(const y of [.48,2.723])front.box(1.326*side,y,.293,.239,.159,.078,trim,b.wood());
     front.box((span/2-.328)*side,3.191,.889,.225,.51,.225,oak);
     front.box((span/2-.328)*side,3.15,.684,.12,.104,1.261,oak);
-    front.box(1.483*side,2.437,.217,.177,.36,.252,iron);
-    front.box(1.483*side,2.449,.393,.188,.291,.171,0xffbd45,white,0,3.);
-    front.box(1.483*side,2.621,.38,.318,.093,.289,iron);
+    const lamp=1.56*side;
+    front.box(lamp,2.405,.211,.184,.526,.149,iron);
+    front.box(lamp,2.401,.415,.229,.375,.206,0xffbd45,white,0,4.2);
+    front.panel(lamp,2.405,.521,.139,.366,0xffec96,white,6);
+    for(const s of [-1,1]){
+      front.box(lamp+s*.116,2.403,.511,.033,.395,.037,iron);
+      front.box(lamp,2.403+s*.211,.406,.306,.064,.273,iron);
+    }
+    front.box(lamp,2.404,.523,.242,.024,.025,brass);
+    front.box(lamp,2.654,.397,.164,.043,.15,brass);
+    front.box(lamp,2.721,.329,.059,.15,.26,iron);
   }
   front.box(0,2.88,.186,2.863,.175,.23,cream,b.wood());
-  front.box(0,3.216,.1,2.443,.514,.135,trim,b.wood());
+  front.box(0,3.216,.141,2.443,.514,.153,trim,b.wood());
 
   return low;
 }

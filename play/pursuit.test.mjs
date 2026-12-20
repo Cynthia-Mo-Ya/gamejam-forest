@@ -143,30 +143,51 @@ function closePursuit({air=0,dodge=0}={}){
   return {state,bear,pursuit};
 }
 
-test("使用工具不会清空反击后的三秒抗性",()=>{
-  const {bear,pursuit}=closePursuit();
-  assert.ok(pursuit.repel(bear,0,.6));
-  assert.ok(pursuit.hitWithTool(bear));
-  assert.equal(bear.resist,3);
-  assert.equal(pursuit.launch(bear,.6),false);
-  assert.equal(bear.toolHits,1);
+test("工具能打断蓄力，不能刷新心碎提示、缩短夹晕或重置三秒抗性",()=>{
+  const {bear:b,pursuit:p}=closePursuit();
+  b.windup=.4;
+  assert.ok(p.hitWithTool(b));
+  assert.equal(b.windup,0);
+  assert.equal(b.stun,.34);
+  assert.ok(p.denimHit(b,'clamp'));
+  p.tick(.1);
+  const before=[b.heartDamage,b.heartStage,b.heartTime,b.resist,b.stun];
+  assert.equal(b.heartDamage,2);
+  assert.ok(b.heartTime>0&&b.stun>1);
+  for(let i=0;i<5;i++)assert.ok(p.hitWithTool(b));
+  assert.equal(p.launch(b,.6),false);
+  assert.equal(p.denimHit(b,'spin'),false);
+  assert.deepEqual([b.heartDamage,b.heartStage,b.heartTime,b.resist,b.stun],before);
 });
 
-test("工具命中熊逐级显示心碎，第三击后撤离且短时间不再接战",()=>{
-  const {state,bear,pursuit}=closePursuit();
-  bear.x=2.5;
-  assert.equal(pursuit.hitWithTool(bear),true);
-  assert.deepEqual([bear.toolHits,bear.heartStage],[1,1]);assert.ok(bear.heartTime>1&&bear.stun>0);
-  bear.stun=0;
-  assert.equal(pursuit.hitWithTool(bear),true);
-  assert.deepEqual([bear.toolHits,bear.heartStage],[2,2]);
-  bear.stun=0;
-  assert.equal(pursuit.hitWithTool(bear),true);
-  assert.deepEqual([bear.toolHits,bear.heartStage],[3,3]);
-  assert.ok(!bear.chasing&&bear.retreat&&bear.hitFlee>3);
-  assert.equal(pursuit.hitWithTool(bear),false,'逃跑期间不刷新三击状态');
-  assert.equal(bear.toolHits,3);
-  assert.equal(pursuit.alarm(false,state,{nearby:true}),false);
+test("交替用屁股招式累计裂心，最后一击保留弹飞，撤退期间不能再打，重新接战时重置",()=>{
+  const {state,bear:b,pursuit:p}=closePursuit();
+  for(const [index,kind] of ['clamp','spin'].entries()){
+    assert.ok(p.denimHit(b,kind));
+    assert.deepEqual([b.heartDamage,b.heartStage],[2*(index+1),index+1]);
+    assert.equal(p.launch(b,.6),false);
+    for(let i=0;i<31;i++)p.tick(.1);
+    assert.equal(b.heartTime,0);
+    assert.equal(b.resist,0);
+    Object.assign(b,{x:2.5,y:0});
+    assert.ok(p.hitWithTool(b));
+    assert.equal(b.heartTime,0);
+    assert.ok(b.chasing&&!b.hitFlee);
+  }
+  assert.ok(p.launch(b,.6));
+  assert.deepEqual([b.heartDamage,b.heartStage],[5,3]);
+  assert.ok(!b.chasing&&b.retreat&&b.hitFlee>3&&b.heartTime>1);
+  assert.equal(p.hitWithTool(b),false);
+  assert.equal(p.alarm(false,state,{nearby:true}),false);
+  p.tick(.1);
+  assert.ok(b.launchHeight>0&&b.x>2.5);
+  for(let i=0;i<32;i++)p.tick(.1);
+  assert.equal(b.launchHeight,0);
+  assert.equal(b.heartTime,0);
+  assert.equal(b.hitFlee,0);
+  b.x=2.5;b.y=0;
+  assert.ok(p.alarm(false,state,{nearby:true}));
+  assert.deepEqual([b.heartDamage,b.heartStage],[0,0]);
 });
 
 test("熊会保持和玩家、其他熊的实体间距，不会贴身穿过",()=>{

@@ -172,24 +172,30 @@ test("触屏提示沿用身上裤子的有效距离，键盘提示只对应 1 �
   assert.equal(s.repelPrompt,false);
 });
 
-test("后弹、夹击和旋转能打断攻击，不计入工具连续三击",()=>{
+test("后弹五次、夹击或旋转三次才赶走熊，每次命中只更新一颗心",()=>{
   for(const jeans of [0,2,3]){
     const {state:s,step}=createSim({...layout,trees:[]});
     const b=s.bears[0];
     Object.assign(s,{x:80,y:70,yaw:0,jeans,chase:true,alerted:true});
     Object.assign(b,{x:88,y:70,visible:true,chasing:true,entry:{x:99,y:70}});
-    step(.04,{attack:true});assert.equal(b.bumps,0);
-    for(let i=1;i<=3;i++){
-      Object.assign(b,{x:82,y:70,windup:.7,stun:0,resist:0,launchHeight:0,flight:null});
+    step(.04,{attack:true});
+    assert.equal(b.bumps,0);
+    assert.equal(b.heartDamage,0);
+    const stages=jeans?[1,2,3]:[1,1,2,2,3];
+    for(const [i,stage] of stages.entries()){
+      Object.assign(b,{x:82,y:70,windup:.7,stun:0,resist:0,launchHeight:0,flight:null,heartTime:0});
       Object.assign(s,{denimReady:0,repelTime:0});
       step(.04,{attack:true});
       for(let j=0;j<12;j++)step(.04);
-      assert.equal(b.bumps,i);
-      assert.equal(b.toolHits,0);
-      assert.equal(b.heartStage,0);
-      assert.equal(b.hitFlee,0);
-      assert.ok(s.chase&&b.visible&&b.chasing&&b.resist>2);
+      assert.equal(b.bumps,i+1);
+      assert.equal(b.windup,0);
+      assert.equal(b.heartStage,stage);
+      assert.ok(b.heartTime>0&&b.visible&&b.resist>2);
+      assert.equal(b.chasing,stage!==3);
+      assert.equal(b.hitFlee>0,stage===3);
     }
+    assert.match(s.toast,/逃回林里/);
+    assert.ok(b.retreat);
   }
 });
 

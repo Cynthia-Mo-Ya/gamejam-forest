@@ -64,3 +64,45 @@ export function cameraFollow(){
     position.y=eye+(position.y-eye)*Math.max(.28,boom);
   };
 }
+
+// Keep independent framing for walking, driving and the first-person lens.
+// The existing follow rig smooths third-person distance before collision checks.
+export function cameraZoom(camera){
+  const normal=camera.fov,scales={walk:1,drive:1,first:1};
+  return (dt,third,mounted,ride,delta,active)=>{
+    const mode=!third?'first':mounted?'drive':'walk';
+    const near=!third?.61:!mounted?.52:ride===6?.68:ride===5?.46:.33;
+    let scale=active?Math.max(near,scales[mode]):1;
+    if(active&&delta){
+      scale=Math.min(third?1.85:1.34,Math.max(near,scale*Math.exp(delta)));
+      scales[mode]=scale;
+    }
+    const target=third||scale===1?normal:Math.atan(Math.tan(normal*Math.PI/360)*scale)*360/Math.PI;
+    if(target!==camera.fov){
+      const k=third||!active||Math.abs(target-camera.fov)<.02?1:1-Math.exp(-dt*13);
+      camera.fov+=(target-camera.fov)*k;
+      camera.updateProjectionMatrix();
+    }
+    return third?scale:1;
+  };
+}
+
+// Swing the boom up over the highest point along the sight line. A camera
+// above the ground at its endpoint can still be behind an intervening ridge.
+export function clearSlope(position,x,y,z,mapX,mapY,ground){
+  const dx=position.x-x,dz=position.z-z,reach=Math.hypot(dx,dz);
+  if(reach<.1)return;
+  const height=position.y-y,steps=Math.ceil(reach/.75);
+  let grade=height/reach;
+  for(let i=1;i<=steps;i++){
+    const t=i/steps;
+    const rise=ground(mapX+dx*t,mapY+dz*t)-y;
+    // Leave room above the turf for the rear wheels and the whole bed.
+    grade=Math.max(grade,(rise-.08)*1.3/(reach*t)+.16);
+  }
+  if(grade<=height/reach)return;
+  const horizontal=Math.hypot(reach,height)/Math.hypot(1,grade);
+  position.x=x+dx*horizontal/reach;
+  position.z=z+dz*horizontal/reach;
+  position.y=y+horizontal*grade;
+}

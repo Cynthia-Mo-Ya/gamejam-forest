@@ -89,7 +89,7 @@ function lettering(signs){
     ctx.fillStyle=css(bg);ctx.fillRect(0,0,512,128);
     ctx.fillStyle=ctx.strokeStyle=css(ink);ctx.lineWidth=4;ctx.strokeRect(10,10,492,108);
     ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.font='bold 76px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.font='82px DoudouKuaile, "PingFang SC","Microsoft YaHei",sans-serif';
     ctx.fillText(text,256,67,405);
     for(const x of [36,476]){ctx.beginPath();ctx.arc(x,64,6,0,Math.PI*2);ctx.fill();}
     ctx.restore();

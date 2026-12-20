@@ -14,7 +14,7 @@ function portrait(canvas,face,art,sheet){
   ctx.drawImage(sheet,114,0,284,284,0,0,96,96);
 }
 
-export function createTeamHud(root,faceArt){
+export function createTeamHud(root,faceArt,onPage){
   const panel=document.createElement('aside'),sheet=document.createElement('canvas');
   panel.className='rg-team';
   panel.setAttribute('aria-label','队友');
@@ -131,6 +131,7 @@ export function createTeamHud(root,faceArt){
   update.nextPage=()=>{
     if(!update.canPage)return false;
     page=(page+1)%pages;
+    onPage?.(page);
     render();
     return true;
   };

@@ -11,7 +11,7 @@ const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 const directions=['left','right','up','down'];
 const layerMaps={top:panelTransform('top'),bottom:panelTransform('bottom')};
 
-export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirror,onConfirm,onFinish}){
+export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirror,onPreview,onConfirm,onFinish}){
   const canvas=renderer.domElement,layers=createHandheldArt(art);
   const bean=createBean(renderer,assets,art);
   const screen=createHandheld(renderer,assets,layers,bean.texture);
@@ -20,6 +20,7 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     hover:null,pressed:null,focus:null,scales:{}};
   const root=document.createElement('dialog');
   root.className='face-studio';
+  root.classList.toggle('fs-opening',!!onPreview);
   root.setAttribute('aria-label','豆豆表情屋');
   root.innerHTML='<div class="fs-space"><div class="fs-machine"><div class="fs-top"></div><div class="fs-bottom"></div><div class="fs-keys"></div><div class="fs-boot"></div></div></div>';
   const get=key=>root.querySelector('.fs-'+key);
@@ -242,8 +243,9 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
       edit(false,false);
       state.saved=onConfirm(state.face);
       play('confirm');state.notice='';turn(0,true);pop();
-      // Keep the original save feedback visible before switching to the valley.
+      // Hold the confirmation while the handheld lowers out of the shot.
       closing=.58;dirty=true;boot.hidden=false;
+      if(onPreview)root.classList.add('fs-saved');
     }
   }
 
@@ -372,6 +374,7 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   }
   window.addEventListener('keydown',keydown);
 
+  let reflected='';
   function resize(){
     const scale=Math.min(space.clientWidth/1527,space.clientHeight/1079*(space.clientHeight<500?.96:.90));
     if(!scale)return;
@@ -380,7 +383,11 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
     const w=Math.round(1527*scale),h=Math.round(1079*scale);
     space.style.setProperty('--width',w+'px');space.style.setProperty('--height',h+'px');
     machine.style.setProperty('--scale',scale);
-    renderer.setDrawingBufferSize(w,h,Math.min(devicePixelRatio,2540/w));
+    // While at the mirror this buffer also supplies the room behind the
+    // handheld. Keep enough pixels for both without reallocating per edit.
+    const density=onPreview?Math.max(devicePixelRatio,Math.max(innerWidth,innerHeight)/w):devicePixelRatio;
+    renderer.setDrawingBufferSize(w,h,Math.min(density,2540/w));
+    reflected='';
     dirty=modelDirty=true;
   }
   const observer=new ResizeObserver(resize);
@@ -388,13 +395,16 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   canvas.addEventListener('webglcontextrestored',resize);
   function finish(){
     observer.disconnect();
-    window.removeEventListener('keydown',keydown);
     canvas.removeEventListener('webglcontextrestored',resize);
     sound.stop();screen.destroy();bean.destroy();
-    backdrop.width=backdrop.height=0;
-    root.close();root.remove();
-    document.body.prepend(canvas);
-    onFinish();
+    root.classList.add('fs-reveal');
+    root.append(canvas);
+    onFinish(()=>{
+      window.removeEventListener('keydown',keydown);
+      backdrop.width=backdrop.height=0;
+      root.close();root.remove();
+      document.body.prepend(canvas);
+    });
   }
   let last=0;
   function frame(now){
@@ -413,6 +423,11 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
       anim.update(Math.min(1,anim.age/anim.duration));
       if(anim.age>=anim.duration)tweens.delete(id);
     }
+    if(onPreview&&modelDirty){
+      // Rotating or bouncing the LCD model alone needs no cabin redraw.
+      const next=JSON.stringify(state.face);
+      if(next!==reflected){onPreview(state.face);reflected=next}
+    }
     if(modelDirty)bean.render(state.face,angle,zoom,bounce);
     if(dirty)layers.paint(state);
     screen.render(elapsed,dirty,zoom);
@@ -422,5 +437,5 @@ export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirro
   resize();setTab('face',false);
   if(fromMirror){elapsed=bootEnd;boot.hidden=true;play('pick')}
   else replay();
-  requestAnimationFrame(frame);
+  frame(performance.now());
 }

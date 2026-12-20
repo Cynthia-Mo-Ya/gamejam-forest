@@ -15,7 +15,7 @@ import {trickPicker} from './skate-tricks.js';
 import {collisionMap} from './collision.js';
 import {canBeHit,meleeReach,moveReaction,playerImpact,reactions} from './player-combat.js';
 import {cabinMirror,facingMirror} from './cabin-mirror.js';
-import {rooms,waterDepth,surface as groundAt} from './travel.js';
+import {rooms,smooth,waterDepth,surface as groundAt} from './travel.js';
 import { freight } from "./routes.js";
 import {glove,snapTrees} from "./snap.js";
 import { createPursuit } from "./pursuit.js";
@@ -230,10 +230,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   // A chassis samples both wheel contacts on the same surface that is rendered.
   // The change in road slope, not a speed zone, determines the vertical impact.
   function surface(x,y,yaw=0){
-    const dx=Math.cos(yaw)*1.65,dy=Math.sin(yaw)*1.65;
+    const span=1.65,dx=Math.cos(yaw)*span,dy=Math.sin(yaw)*span;
     const height=groundAt(layout,x,y);
-    const curvature=(groundAt(layout,x+dx,y+dy)+groundAt(layout,x-dx,y-dy)-2*height)/(1.65**2);
-    return {height,curvature};
+    const front=groundAt(layout,x+dx,y+dy),rear=groundAt(layout,x-dx,y-dy);
+    const curvature=(front+rear-2*height)/(span*span);
+    return {height,curvature,grade:(front-rear)/(2*span)};
   }
   const nearest = (items, range, filter = () => true) => {
     let result = null, best = range;
@@ -422,10 +423,19 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   }
   // Resolve the same bear at wind-up and contact. Never transfer a missed
   // tool stroke to a tree behind it, or to a second passing bear.
-  const toolReach=()=>1.53+(strokes[state.axe]?.reach??.66);
-  function reachableBear(b){
-    return b?.visible&&!b.hitFlee&&!b.flight&&!roads.safe(state)&&near(state,b,toolReach())&&
-      !obstructed(state,b)&&Math.abs((state.air||0)+groundAt(layout,state.x,state.y)-groundAt(layout,b.x,b.y))<1.4;
+  const toolReach=(source=state)=>1.53+(strokes[source.axe]?.reach??.66);
+  function reachableBear(b,source=state){
+    return b?.visible&&!b.hitFlee&&!b.gasFlee&&!b.flight&&!roads.safe(source)&&near(source,b,toolReach(source))&&
+      !obstructed(source,b)&&Math.abs((source.air||0)+groundAt(layout,source.x,source.y)-groundAt(layout,b.x,b.y))<1.4;
+  }
+  function toolContact(b,source){
+    if(!reachableBear(b,source)||!(Math.cos(Math.atan2(b.y-source.y,b.x-source.x)-source.yaw)>.4))return false;
+    if(net?.isClient){
+      // Mode zero is a tool stroke. Only the host changes the bear's stun.
+      net.onBearRepel(bears.indexOf(b),0);
+      return true;
+    }
+    return pursuit.hitWithTool(b,source);
   }
   function bearTarget(controls){
     if(!state.axe||state.carrying||state.shop||state.driving)return;
@@ -561,9 +571,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       return;
     }
     if(stroke.bear){
-      const b=stroke.bear;
-      const facing=Math.cos(Math.atan2(b.y-state.y,b.x-state.x)-state.yaw)>.4;
-      if(!facing||!reachableBear(b)||!pursuit.hitWithTool(b)||b.hitFlee){
+      if(!toolContact(stroke.bear,state)){
         heldBear=null;stopSaw();
       }
       return;
@@ -690,12 +698,14 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const headingTo=b=>Math.atan2(b.y-state.y,b.x-state.x);
   // A swept contact can span multiple packets or simulation frames.
   const contacted=new Set();
-  function contact(b,mode){
+  function contact(b,mode,message,seconds){
     if(contacted.has(b)||b.hitFlee||b.resist>0||b.gasFlee>0)return false;
     if(net?.isClient){
       net.onBearRepel?.(bears.indexOf(b),mode);
     }else if(!impactBear(b,mode,state))return false;
     contacted.add(b);
+    if(b.hitFlee>0)say(b.name+'逃回林里了！',1.5);
+    else say(message,seconds);
     return true;
   }
   const attack = request => {
@@ -746,16 +756,14 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(t<squeeze&&withinReach(b,id)){
         state.repelYaw=headingTo(b);
         state.clampReach=d2(state,b);
-        if(t+dt>=squeeze){
-          say(contact(b,2)?'夹晕了，趁现在快跑！':'熊站稳了，快闪避！');
-        }
+        if(t+dt>=squeeze&&!contact(b,2,'夹晕了，趁现在快跑！'))say('熊站稳了，快闪避！');
       }
       if(t+dt>=squeeze)state.clampTarget=null;
     }
     if(id===3&&state.repelTime>0){
       for(const b of bears){
         if(b.resist||!withinReach(b,id)||!crosses(t,t+dt,headingTo(b)-state.repelYaw,d2(state,b)))continue;
-        if(contact(b,3))say('甩飞了！',.85);
+        contact(b,3,'甩飞了！',.85);
       }
       for(const peer of net?.peers?.values()??[]){
         const p=peer.target;
@@ -766,7 +774,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     if(state.gasLeft>0){
       state.gasLeft=Math.max(0,state.gasLeft-dt);
       const cloud=gasCloud(state);
-      for(const b of bears)if(touchesGas(cloud,b)&&inRange(b,repelRange[4])&&contact(b,4))say('熊被熏跑了！',1);
+      for(const b of bears)if(touchesGas(cloud,b)&&inRange(b,repelRange[4]))contact(b,4,'熊被熏跑了！',1);
       for(const peer of net?.peers?.values()??[]){
         if(!contacted.has(peer)&&hitPlayer(peer,'repel'))contacted.add(peer);
       }
@@ -1326,9 +1334,13 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
         +dt*.17*(truck.bias||0)*travel;
       const old = { x: state.truck.x, y: state.truck.y };
       const rough=surface(old.x,old.y,state.truck.yaw);
-      const jolt=Math.abs(rough.curvature)*state.truck.speed**2;
+      // Keep road handling unchanged. On steep banks, project wheel
+      // travel onto the map along the heading, never across the slope.
+      const steep=smooth((Math.abs(rough.grade)-.25)/.35);
+      const horizontalSpeed=truck.speed/Math.hypot(1,rough.grade*steep);
+      const jolt=Math.abs(rough.curvature)*horizontalSpeed**2;
       state.truck.bounce=(state.truck.bounce||0)*Math.exp(-dt*7)+Math.min(1,jolt/18)*dt*7;
-      const hitWall=!drive(state.truck.speed*dt,steering);
+      const hitWall=!drive(horizontalSpeed*dt,steering);
       if(state.orbitTime){
         const offset=state.viewYaw+state.yaw-state.truck.yaw;
         state.viewYaw=Math.atan2(Math.sin(offset),Math.cos(offset));
@@ -1481,7 +1493,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       if(b?.visible&&b.chasing&&near(state,b,3.25)&&!obstructed(state,b)){
         state.repelYaw=Math.atan2(b.y-state.y,b.x-state.x);
         state.springReach=clamp(d2(state,b)-1.06,.38,2.05);
-        say(contact(b,1)?"把熊弹开了，快撤！":"熊站稳了，快闪避！");
+        if(!contact(b,1,"把熊弹开了，快撤！"))say("熊站稳了，快闪避！");
       }
       state.springTarget=null;
     }
@@ -1500,16 +1512,17 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       const p=state.skateboard;
       p.x=state.x;p.y=state.y;p.yaw=state.riderYaw;
     }
-    // Walking, balancing, carrying and repelling all share the player's view.
-    // The garage and driving cockpit remember their own manual choices.
-    const mode=state.passenger?"passenger":state.driving?"drive":shopAtPlayer()?"shop":"walk";
-    if(controls.camera)views[mode]=!views[mode];
-    if(!views[mode]&&state.thirdPerson&&!state.driving&&!state.passenger){state.yaw+=state.viewYaw;state.viewYaw=state.orbitTime=0}
-    state.thirdPerson=!!state.rescue||views[mode];
-    for(const key of ["dodge","dodgeReady","denimReady","toolTime"])state[key]=Math.max(0,state[key]-dt);
-    if(state.dodgeReady<1e-8)state.dodgeReady=0;
     state.repelTime=Math.max(0,state.repelTime-dt);
     if(!state.repelTime&&!state.gasLeft)state.repelSkill=0;
+    // Show the full move without changing the player's saved view.
+    // Lingering smoke and cooldowns don't keep the camera in third person.
+    const mode=state.passenger?"passenger":state.driving?"drive":shopAtPlayer()?"shop":"walk";
+    if(controls.camera)views[mode]=!views[mode];
+    const thirdPerson=!!state.rescue||state.repelTime>0||views[mode];
+    if(!thirdPerson&&state.thirdPerson&&!state.driving&&!state.passenger){state.yaw+=state.viewYaw;state.viewYaw=state.orbitTime=0}
+    state.thirdPerson=thirdPerson;
+    for(const key of ["dodge","dodgeReady","denimReady","toolTime"])state[key]=Math.max(0,state[key]-dt);
+    if(state.dodgeReady<1e-8)state.dodgeReady=0;
     if(controls.locate||controls.board||controls.strike||state.chase||state.carrying)state.tryAttack=false;
     state.wading=state.driving||state.passenger||state.onRock?0:waterDepth(layout,state.x,state.y);
     attackCooldown=Math.max(0,attackCooldown-dt);
@@ -1580,6 +1593,12 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   }
   function applyRemoteBearRepel(bearIndex,mode,source){
     const bear=bears[bearIndex];
+    if(mode===0){
+      if(!source||net?.isClient||source.driving||source.carryingKind||source.carrying||source.mapOpen||
+        source.rideHome||source.reaction||source.dodge||!(source.swing>0)||source.swingTool!==source.axe||
+        !Number.isInteger(source.axe)||!(source.axe===1||strokes[source.axe]))return false;
+      return toolContact(bear,source);
+    }
     if(!bear?.visible||!source||!Number.isInteger(mode)||mode<1||mode>4||
       !near(source,bear,repelRange[mode]+.45)||obstructed(source,bear)||bear.hitFlee||bear.gasFlee)return false;
     if(mode===4&&Number.isFinite(source.repelYaw)&&!touchesGas(gasCloud(source),bear,.45))return false;

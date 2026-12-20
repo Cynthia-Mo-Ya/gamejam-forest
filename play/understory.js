@@ -1,9 +1,9 @@
 import * as T from './vendor/three.module.min.js';
 const {sin,cos,PI}=Math;
 
-// The rendered floor interpolates between samples, with coarser cells on
-// mobile. Seat small pebbles on those same triangles, even on the crests.
-function terrainHeight(terrain){
+// The ground has coarser cells on mobile. Use the original vertex rows,
+// since the index buffer is reordered every time the camera culls tiles.
+export function terrainGrid(terrain){
   const grid=terrain?.geometry,params=grid?.parameters;
   if(!params?.widthSegments||!params.heightSegments)return null;
   const cols=params.widthSegments+1,rows=params.heightSegments+1;
@@ -18,13 +18,19 @@ function terrainHeight(terrain){
   }
   const xs=Array.from({length:cols},(_,i)=>v.getX(i));
   const zs=Array.from({length:rows},(_,i)=>v.getZ(i*cols));
-  return (x,z)=>{
+  function height(x,z){
     const i=cell(xs,x),j=cell(zs,z),a=i+j*cols;
     const u=(x-xs[i])/(xs[i+1]-xs[i]),w=(z-zs[j])/(zs[j+1]-zs[j]);
     const b=v.getY(a+1),c=v.getY(a+cols);
     return u+w<=1?v.getY(a)*(1-u-w)+b*u+c*w:
       v.getY(a+cols+1)*(u+w-1)+b*(1-w)+c*(1-u);
-  };
+  }
+  // Top left vertex of a square patch around the cell containing (x,z).
+  function patch(x,z,pad){
+    const start=(axis,value)=>Math.max(0,Math.min(axis.length-2-2*pad,cell(axis,value)-pad));
+    return start(xs,x)+start(zs,z)*cols;
+  }
+  return {height,patch,cols,position:v};
 }
 
 // Small-scale dressing, sampled against the same shoulder/river mask as the
@@ -65,7 +71,7 @@ export function understory(scene,layout,sample,mobile){
       }
     }
   }
-  const floor=terrainHeight(scene.getObjectByName('Terrain_Valley'));
+  const floor=terrainGrid(scene.getObjectByName('Terrain_Valley'))?.height;
   // Separate stream for shape and wear. Each cluster still consumes the
   // original four placement samples per stone after generating the leaves.
   let wearSeed=991;

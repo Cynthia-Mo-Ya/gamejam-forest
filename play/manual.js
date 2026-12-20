@@ -9,7 +9,7 @@ function topics(touch){
       ["移动","W A S D","左摇杆",touch?"推摇杆移动，推到底快跑。":"按住 Shift 快跑，滑板上也能加速。"],
       ["跳跃","空格","跳跃","越过矮障碍，在滑板上跳起能做花式。"],
       ["环视","移动鼠标","滑动右侧",touch?"拖动屏幕右侧，松手后停止转动。":"转动视角，按 Esc 释放鼠标。"],
-      ["切换视角","V","视角","在第一人称和第三人称之间切换。"],
+      ["切换视角","V","视角",touch?"在第一人称和第三人称之间切换。":"按 V 切换人称。滚轮向上拉近镜头，向下拉远。"],
       ["查看地图","M","地图","边走边看位置，再按一次收起地图。"],
       ["指路","T","光柱","点亮当前目的地的光柱，跟着箭头走。"],
       ["声音","N","喇叭","关闭或恢复游戏声音。"],
@@ -29,8 +29,8 @@ function topics(touch){
       ["降低噪声","松开左键","松手","噪声到黄区就停手，轻响也会惊动附近的熊。"],
       ["避开追击","绕行","绕行","运木进镇容易引来熊，空车不会。"],
       ["闪避","X","闪避","熊低头或准备重扑时，朝侧面闪开。扛木时也能闪避。"],
-      ["屁屁攻击","1","招式按钮",touch?"放下木头，点右侧招式按钮。换条裤子就能换招。":"放下木头，按 1 攻击。更多招式见「屁屁攻击」。"],
-      ["用工具反击","左键","工具按钮","用工具打中同一只熊三次，心碎后它会逃走。"],
+      ["屁屁攻击","1","招式按钮","放下木头，用后弹顶中同一只熊 5 次，它就会心碎逃走。"],
+      ["工具眩晕","左键","工具按钮","工具只能短暂打晕熊，不会让爱心开裂。"],
       ["脱身","去收木场","去收木场","收木场的驱熊钟会让追来的熊掉头。"]
     ],
     town:[
@@ -52,7 +52,7 @@ function setupMoves(panel,touch,caption){
     "放下木头，按 1 攻击。买过对应的裤子就能按 2、3、4 出招，无需换装。");
   list.className="rg-move-list";
   panel.append(note,list);
-  const effects=["","弹开最近的熊","转身夹住近处的熊","转一圈甩开周围的熊","喷出随身扩散的白烟"];
+  const effects=["","弹开近处的熊，5 次心碎","夹晕近处的熊，3 次心碎","甩飞周围的熊，3 次心碎","熊碰到白烟就会逃走"];
   const cards=moves.map((move,id)=>{
     if(!move)return null;
     const card=document.createElement("article"),button=touch?document.createElement("span"):keycap(String(id));
@@ -76,7 +76,7 @@ function setupMoves(panel,touch,caption){
   };
 }
 
-export function setupManual(dialog,touch,caption){
+export function setupManual(dialog,touch,caption,onPage){
   const pages=topics(touch);
   const tabs=[...dialog.querySelectorAll('[role=tab]')];
   const steps=new Map();
@@ -112,8 +112,9 @@ export function setupManual(dialog,touch,caption){
     }
     return panel;
   });
-  let selected=0;
+  let selected=-1;
   function select(index){
+    if(selected>=0)onPage(index);
     selected=index;
     tabs.forEach((tab,i)=>{
       const active=i===index;

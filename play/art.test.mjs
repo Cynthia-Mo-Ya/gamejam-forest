@@ -124,7 +124,7 @@ test('第一人称双手跟随角色颜色，剪刀握点随铰链运动，换�
   draw({axe:1},0,0,0,false);assert.equal(root.visible,false);
 });
 
-test('无限手套先捏指再弹开，铠甲与宝石使用哑光材质',()=>{
+test('有限手套先捏指再弹开，铠甲与宝石使用哑光材质',()=>{
   const camera=new T.PerspectiveCamera(),draw=createHandPoses(camera,new T.Color(),toolModels);
   const pose=elapsed=>draw({axe:glove.level,snapTime:glove.duration-elapsed},0,0,elapsed,true);
   pose(.17);

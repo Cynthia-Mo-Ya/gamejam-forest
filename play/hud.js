@@ -24,7 +24,7 @@ function touchTransport(text){
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
 }
 
-export function createHud(canvas, onSound, faceArt, draft=false) {
+export function createHud(canvas, audio, faceArt, draft=false) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
   installHudInk(document.documentElement);
@@ -36,7 +36,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
   const quick=root.querySelector(".rg-quick");
   const toggle=quick.querySelector(".rg-quick-toggle");
   const shortcuts=quick.querySelector(".rg-quick-list");
-  const team=createTeamHud(root,faceArt);
+  const team=createTeamHud(root,faceArt,audio.page);
   const wait=document.createElement('div');
   wait.className='rg-rescue-wait';
   wait.hidden=true;
@@ -82,7 +82,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
   };
   const toolLabel=document.createElement('span');
   refs.gear[0].previousSibling.replaceWith(toolLabel);
-  const result = { touch, look:0, forward: 0, right: 0, turn: 0, pitch: 0, run:false };
+  const result = { touch, look:0, forward: 0, right: 0, turn: 0, pitch: 0, zoom: 0, run:false };
   const held = new Set();
   const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight']);
   // Only show the three shortcuts while wood is on the table. The player
@@ -123,7 +123,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
       }else node.append(document.createTextNode(token));
     }
   }
-  const openManual=setupManual(manual,touch,caption);
+  const openManual=setupManual(manual,touch,caption,audio.page);
   let deliveryStep,ownedMoves=[];
   const buttons=[...shortcuts.querySelectorAll("button")];
   if(!touch)for(const button of buttons)button.append(keycap(button.getAttribute("aria-keyshortcuts")));
@@ -195,13 +195,20 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
   const toggleSound = () => {
     enabled = !enabled;
     showSound();
-    onSound?.(enabled);
+    audio.enable(enabled);
   };
   sound.addEventListener("click", event => {
     if (!live) return;
     if (event.detail) sound.blur();
     toggleSound();
   });
+  // Bind to the buttons themselves so crossing their lettering or SVG paths
+  // can't retrigger the hover sound. Touch gets only the activation cue.
+  for(const button of root.querySelectorAll(".rg-top button,.rg-quick button,.rg-map-toggle,.rg-manual button,.rg-welcome button")){
+    button.addEventListener("pointerenter",event=>{
+      if(live&&event.pointerType==="mouse"&&!event.buttons&&!document.pointerLockElement)audio.hover();
+    });
+  }
   // With a thumb holding the joystick, a second touch gets no native click.
   for(const button of [toggle,mapToggle,...buttons])button.addEventListener("pointerup", event => {
     if (event.pointerType !== "touch" || event.isPrimary) return;
@@ -232,7 +239,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
     mouseHeld=false;
     if(!keepMovement){held.clear();stickId=null;resetStick()}
     lookId=toolPointer=mouseStart=lookAt=null;
-    result.look=result.pitch=result.turn=0;
+    result.look=result.pitch=result.turn=result.zoom=0;
     result.aim=result.bet=null;
     pending={cancel:true};
   }
@@ -293,6 +300,12 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
   });
   window.addEventListener("keyup", event => held.delete(event.code));
   const playing=()=>live&&!welcome.open&&!defeated&&!reading&&!manual.open;
+  window.addEventListener("wheel",event=>{
+    if(!playing()||rescuing||!ride.hidden||!shortcuts.hidden||event.metaKey||event.ctrlKey||!event.deltaY)return;
+    event.preventDefault();
+    const unit=event.deltaMode===1?32:event.deltaMode===2?240:1;
+    result.zoom+=clamp(event.deltaY*unit,-240,240)*.0018;
+  },{passive:false});
   const mouse=touch?null:mouseLook(canvas,(dx,dy)=>{
     if(!playing())return;
     result.look+=dx*.004;
@@ -433,7 +446,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
       // on the same tree only and can interrupt a hold after an alarm.
       if(toolPointer!==null&&toolPointer===lookId&&mouseStart)copy.aim=screenPoint(mouseStart.x,mouseStart.y);
       result.aim=result.bet=null;
-      result.look=result.turn=result.pitch=0;
+      result.look=result.turn=result.pitch=result.zoom=0;
       pending={};
       return copy;
     },
@@ -547,7 +560,7 @@ export function createHud(canvas, onSound, faceArt, draft=false) {
       const vehicle=state.passenger?rides[state.ride]:display?rides[display]:truckLoad?rides[state.truck.ride]:state.skating?board:null;
       const tool=equipped(state);
       caption(toolLabel,snapping?(seconds?seconds+" 秒":touch?"响指就绪":"R 响指"):"工具");
-      refs.gear[0].textContent=snapping?glove.name:tool.name;
+      refs.gear[0].textContent=tool.name;
       refs.gear[1].parentNode.firstChild.textContent=display?"展车":vehicle?"载具":"移动";
       refs.gear[1].textContent=vehicle?.name??"徒步";
       const moving=seated||state.skating;

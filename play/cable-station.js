@@ -1,32 +1,39 @@
 import * as T from './vendor/three.module.min.js';
+import {woodAtlas} from './carpentry.js';
+import {sheet} from './shop-surfaces.js';
+import {nameboard} from './landmark-sign.js';
 import {batchRigid} from './batch.js';
 import {stationPosts,terminal} from './cable-plan.js';
 
 const {PI,hypot,cos,sin}=Math;
-const wood=0x984c2b,oak=0xbf7642,edge=0x623421,iron=0x283d3f,steel=0x577175;
+const wood=0xbb6a3a,oak=0xe5a25a,edge=0x7f4225,iron=0x263a39,steel=0x597374;
 const gold=0xffb842,cream=0xffe3a7,moss=0x176359,red=0xc94226;
 const sides=[-1,1];
 
-function signFace(text){
-  const canvas=document.createElement('canvas');
-  canvas.width=1024;canvas.height=200;
-  const c=canvas.getContext('2d');
-  c.fillStyle='#11453f';c.fillRect(0,0,1024,200);
-  c.strokeStyle='#ffc458';c.lineWidth=5;c.strokeRect(9,9,1006,182);
-  c.fillStyle='#fff0c5';
-  c.font='bold 124px "Microsoft YaHei",sans-serif';
-  c.textAlign='center';c.textBaseline='middle';
-  c.fillText(text,592,107,720);
-  // A suspended cabin with cream windows.
-  c.lineWidth=8;c.lineCap='round';c.strokeStyle='#ffdea1';
-  c.beginPath();c.moveTo(45,58);c.lineTo(184,31);c.moveTo(114,45);c.lineTo(114,82);c.stroke();
-  c.fillStyle='#ff773c';c.beginPath();c.roundRect(52,71,125,88,20);c.fill();
-  c.fillStyle='#ffebb8';
-  for(const x of [64,99,134])c.fillRect(x,85,30,40);
-  c.fillRect(199,48,4,104);
-  const map=new T.CanvasTexture(canvas);
-  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  return new T.MeshBasicMaterial({map});
+const metal=new Set([iron,steel,gold,0xbc7530,0xffdc85,0xe04b29]);
+const stone=[536,531,190,196],flat=[956,980,0,0];
+
+// The roof panels, concrete pads, and sawn timber all live on the same
+// surface sheet. Rotate grain along each face before rotating the truss.
+function finish(geo,c,x,y,z){
+  const {uv,normal}=geo.attributes;
+  const {width:w,height:h,depth:d}=geo.parameters;
+  const seed=Math.abs(Math.round(x*13+y*23+z*19));
+  const plank=[12,128*(seed%4)+3,1000,121];
+  const tile=!w||metal.has(c)?flat:c===0xaaa392?stone:
+    (c===moss||c===red)&&w>5?sheet:plank;
+  for(let i=0;i<uv.count;i++){
+    let a=uv.getX(i),b=uv.getY(i);
+    if(tile===plank){
+      const across=Math.abs(normal.getX(i))>.5?d:w;
+      const up=Math.abs(normal.getY(i))>.5?d:h;
+      if(up>across)[a,b]=[b,a];
+      if(seed%3===0)a=1-a;
+    }else if(tile===sheet){
+      [a,b]=[b,a];
+    }
+    uv.setXY(i,(tile[0]+a*tile[2])/1024,1-(tile[1]+b*tile[3])/1024);
+  }
 }
 
 // Treat each column, gable and piece of overhead machinery as a unit. A
@@ -58,7 +65,9 @@ export function buildTerminal(parent,point,ground,mountain){
   root.position.set(point.x-96,h,point.y-64);
   parent.add(root);
   const {halfWidth:width,halfDepth:depth,postX,postZ,foot,ropeHeight,lane}=terminal;
-  const roof=mountain?red:moss,seam=mountain?0xf06833:0x358979;
+  const atlas=typeof document==='undefined'?null:woodAtlas();
+  const roof=mountain?red:moss,seam=mountain?0xef6939:0x429282;
+  const cedar=mountain?0xa65535:0xbf753d;
   function section(name,cutaway=true){
     const g=new T.Group();
     g.name='Cable_'+name;
@@ -67,7 +76,8 @@ export function buildTerminal(parent,point,ground,mountain){
     return g;
   }
   function part(g,geo,color,x,y,z){
-    if(!mats.has(color))mats.set(color,new T.MeshLambertMaterial({color}));
+    if(!mats.has(color))mats.set(color,new T.MeshLambertMaterial({color,map:atlas}));
+    finish(geo,color,x,y,z);
     const mesh=new T.Mesh(geo,mats.get(color));
     mesh.position.set(x,y,z);
     mesh.castShadow=mesh.receiveShadow=true;
@@ -116,13 +126,18 @@ export function buildTerminal(parent,point,ground,mountain){
 
   stationPosts(mountain,(x,z,s,f)=>{
     const g=section('Post_'+s+'_'+f);
-    box(g,steel,x,.2,z,foot,.42,foot);
+    box(g,0xaaa392,x,.18,z,foot,.38,foot);
+    box(g,steel,x,.38,z,.731,.08,.731);
+    box(g,iron,x,.049,z,foot+.008,.103,foot+.008);
     box(g,iron,x,.48,z,.64,.25,.64);
-    box(g,wood,x,2.98,z,.47,4.92,.47);
+    box(g,cedar,x,2.98,z,.47,4.92,.47);
+    for(const y of [.579,1.234,1.888,4.27])box(g,0xbc7530,x,y,z,.52,.045,.52);
     for(const a of sides)box(g,oak,x+a*.2,2.95,z+f*.237,.055,4.9,.024);
     for(const y of [.68,1.07,4.18,5.12]){
       box(g,iron,x,y,z,.53,.157,.53);
-      disc(g,gold,x,y,z+f*.275,.055,.04,6);
+      disc(g,steel,x,y,z+f*.269,.073,.026,8);
+      disc(g,gold,x,y,z+f*.29,.048,.039,6);
+      disc(g,0xbc7530,x,y,z-f*.274,.054,.037,6);
     }
     // Lower chevron paint, bolted knee brace and a cage lantern.
     for(let i=0;i<3;i++)box(g,i===1?cream:roof,x,1.36+.21*i,z,.485,.212,.485);
@@ -134,76 +149,110 @@ export function buildTerminal(parent,point,ground,mountain){
         box(g,iron,x-f*gap/2,y,z,gap+.54,.17,.55);
       return;
     }
-    rail(g,oak,x,4.18,x-s*(mountain?1.38:3.6),5.48,z,.28,.3);
+    const run=mountain?1.57:3.6;
+    rail(g,wood,x,4.18,x-s*run,5.48,z,.34,.31);
+    rail(g,oak,x,4.23,x-s*run,5.53,z+f*.16,.102,.038);
+    for(const t of [.22,.76])disc(g,iron,x-s*run*t,4.18+1.3*t,z+f*.18,.059,.061,6);
+    box(g,edge,x,5.09,z,.69,.29,.63);
+    box(g,oak,x,5.217,z,.89,.125,.68);
     const a=x-s*.67;
-    box(g,iron,a,4.2,z+f*.24,.075,1.48,.086);
+    const hanger=4.18+1.3*.67/run;
+    box(g,iron,a,(hanger+3.852)/2,z+f*.24,.062,hanger-3.852,.083);
+    disc(g,iron,a,hanger,z+f*.212,.115,.168,10);
+    disc(g,gold,a,hanger,z+f*.302,.052,.054,6);
+    part(g,new T.TorusGeometry(.107,.029,4,12),0xbc7530,a,3.782,z+f*.24);
     part(g,new T.CylinderGeometry(.13,.36,.22,12),iron,a,3.57,z+f*.24);
+    part(g,new T.CylinderGeometry(.36,.356,.042,12),gold,a,3.466,z+f*.24);
     part(g,new T.CylinderGeometry(.218,.175,.46,10),0xffda6a,a,3.235,z+f*.24);
     part(g,new T.CylinderGeometry(.23,.23,.085,10),iron,a,3,z+f*.24);
-    for(const u of sides)box(g,iron,a+u*.17,3.22,z+f*.35,.028,.43,.038);
+    part(g,new T.CylinderGeometry(.202,.082,.112,10),0xbc7530,a,2.91,z+f*.24);
+    for(const u of sides)for(const v of sides)
+      box(g,iron,a+u*.14,3.232,z+f*.24+v*.132,.038,.48,.038);
   });
 
   const rise=2.78,span=6.64,ridge=8.34,eave=ridge-rise;
-  const sheet=hypot(span,rise),tilt=Math.atan2(rise,span);
+  const slope=hypot(span,rise),tilt=Math.atan2(rise,span);
   const canopy=section('Canopy');
   for(const s of sides){
     const x=s*span/2,y=ridge-rise/2;
     const sill=section('Tie_'+s);
     box(sill,edge,s*postX,5.47,0,.36,.37,11.14);
     for(const z of [-lane,lane])box(sill,iron,s*postX,5.81,z,.41,.78,.46);
-    box(canopy,wood,x,y-.12,0,sheet,.26,11.98,-s*tilt);
-    box(canopy,roof,x,y+.05,0,sheet+.14,.17,12.16,-s*tilt);
+    for(let j=0;j<15;j++){
+      const t=(j+.5)/15;
+      box(canopy,j%3?cedar:wood,s*span*t,ridge-rise*t-.12,0,slope/15-.006,.26,11.98,-s*tilt);
+    }
+    for(let j=-2;j<=2;j++)box(canopy,roof,x,y+.05,j*2.432,slope+.14,.17,2.432,-s*tilt);
     for(let j=-10;j<=10;j++)
-      box(canopy,seam,x,y+.16,j*.59,sheet+.08,.085,.068,-s*tilt);
+      box(canopy,seam,x,y+.16,j*.608,slope+.08,.085,.068,-s*tilt);
     box(canopy,edge,s*span,eave-.08,0,.19,.27,12.28);
     box(canopy,gold,s*span,eave+.065,0,.22,.07,12.31);
     for(let j=-4;j<=4;j++)box(canopy,oak,s*5.89,5.57,j*1.23,1.4,.18,.16,-s*tilt);
   }
-  disc(canopy,iron,0,ridge+.09,0,.19,12.47);
+  disc(canopy,roof,0,ridge+.09,0,.205,12.48,16);
+  for(let j=-3;j<=3;j++)disc(canopy,iron,0,ridge+.09,j*2.04,.222,.13,16);
   for(const f of sides){
     const g=section(f===1?'Entrance':'Rear'),z=f*postZ;
+    disc(g,iron,0,ridge+.09,f*6.239,.218,.092,12);
+    disc(g,gold,0,ridge+.09,f*6.293,.141,.04,12);
+    disc(g,0xbc7530,0,ridge+.09,f*6.32,.076,.028,6);
     // Front and back trusses have separate sight-line bounds.
     box(g,edge,0,5.44,z,12.25,.42,.47);
     box(g,oak,0,5.51,z+f*.23,12.34,.2,.12);
     for(let j=-12;j<=12;j++){
-      const x=j*.435,l=2.45-Math.abs(x)*rise/span;
-      box(g,j%3?wood:oak,x,5.56+l*.5,z,.424,l,.18);
+      const x=j*.435,l=2.553-Math.abs(x)*rise/span;
+      box(g,j%3?cedar:wood,x,5.56+l*.5,z,.425,l,.18);
+      box(g,edge,x+.207,5.56+l*.5,z+f*.093,.029,l,.022);
     }
     for(const s of sides){
-      box(g,edge,s*span/2,ridge-rise/2-.2,f*6.04,sheet+.21,.36,.18,-s*tilt);
-      box(g,cream,s*span/2,ridge-rise/2-.12,f*6.145,sheet+.18,.14,.09,-s*tilt);
+      box(g,edge,s*span/2,ridge-rise/2-.2,f*6.04,slope+.21,.36,.18,-s*tilt);
+      box(g,cream,s*span/2,ridge-rise/2-.12,f*6.145,slope+.18,.15,.09,-s*tilt);
+      box(g,oak,s*span/2,ridge-rise/2-.275,f*6.145,slope+.095,.147,.11,-s*tilt);
+      box(g,roof,s*span/2,ridge-rise/2+.065,f*6.118,slope+.24,.184,.18,-s*tilt);
+      // Projecting purlins with iron end plates under the deep overhang.
+      for(const t of [.4,.71,.945]){
+        const u=s*span*t,v=ridge-rise*t-.47;
+        box(g,wood,u,v,z+f*.51,.357,.351,1.32,-s*tilt);
+        box(g,iron,u,v,f*6.147,.367,.362,.16,-s*tilt);
+        disc(g,steel,u,v,f*6.231,.103,.032,10);
+        disc(g,gold,u,v,f*6.25,.065,.043,6);
+      }
       rail(g,oak,0,5.51,s*2.61,6.94,z+f*.135,.17,.18);
       rail(g,edge,s*postX,5.51,s*2.61,6.94,z+f*.17,.19,.18);
       box(g,iron,s*postX,5.45,z+f*.217,.63,.54,.17);
       for(const side of sides)disc(g,gold,s*postX+side*.16,5.46,z+f*.31,.057,.06,6);
     }
-    // Raised clock on the king post, with a rim, wooden hands and hour studs.
+    // A stepped enamel clock, cast brass bezel and recessed minute track.
     const face=z+f*.45;
-    disc(g,edge,0,6.98,face,.935,.55,32);
-    disc(g,gold,0,6.98,face+f*.295,.85,.1,32);
-    disc(g,cream,0,6.98,face+f*.35,.736,.052,32);
-    for(let j=0;j<12;j++){
-      const a=PI*j/6;
-      box(g,iron,.61*sin(a),6.98+.61*cos(a),face+f*.385,.047,j%3?.093:.15,.026,-a);
+    const dial=(color,r,d,offset)=>disc(g,color,0,6.98,face+f*offset,r,d,48);
+    dial(edge,.925,.55,0);
+    dial(iron,.91,.119,.31);
+    dial(0xbc7530,.864,.084,.39);
+    dial(cream,.762,.036,.436);
+    part(g,new T.TorusGeometry(.812,.061,7,48),gold,0,6.98,face+f*.424);
+    for(let j=0;j<60;j++){
+      const a=PI*j/30,minor=j%5!==0,major=j%15===0,r=minor?.678:major?.593:.625;
+      box(g,major?0xe04b29:iron,r*sin(a),6.98+r*cos(a),face+f*.465,
+        minor?.017:major?.077:.046,minor?.046:major?.18:.13,.022,-a);
     }
-    rail(g,iron,0,6.98,-.36,7.19,face+f*.42,.092,.06);
-    rail(g,iron,0,6.98,.41,7.31,face+f*.43,.066,.07);
-    disc(g,red,0,6.98,face+f*.49,.102,.088);
+    rail(g,iron,.067*f,6.94,-.38*f,7.21,face+f*.494,.1,.055);
+    rail(g,iron,-.069*f,6.924,.443*f,7.34,face+f*.521,.065,.061);
+    rail(g,0xe04b29,-.067*f,7.14,.191*f,6.46,face+f*.565,.022,.023);
+    disc(g,red,0,6.98,face+f*.595,.108,.083,16);
+    disc(g,0xffdc85,0,6.98,face+f*.642,.057,.031,12);
     if(f<0)continue;
     const name=mountain?'山顶双缆站':'木屋到站';
     const plate=new T.Group();
     plate.name=mountain?'Cable_Mountain_Sign':'Cable_Valley_Sign';
     plate.userData.label=name;
     g.add(plate);
-    for(const s of sides)box(plate,iron,s*2.19,5.69,z+.62,.105,.56,.94);
-    box(plate,edge,0,5.38,5.96,6.15,1.36,.21);
-    box(plate,gold,0,5.38,6.077,5.99,1.21,.075);
-    box(plate,iron,0,5.38,6.122,5.86,1.13,.03);
-    if(typeof document!=='undefined'){
-      const face=new T.Mesh(new T.PlaneGeometry(5.86,1.13),signFace(name));
-      face.position.set(0,5.38,6.14);
-      plate.add(face);
+    for(const s of sides){
+      box(plate,iron,s*2.58,5.54,z+.55,.184,.56,.92);
+      box(plate,0xbc7530,s*2.58,5.54,z+.848,.226,.64,.141);
     }
+    const board=nameboard(mountain?'summit':'valley',name,6.68,1.402);
+    board.position.set(0,5.27,6.025);
+    plate.add(board);
   }
 
   // Each independent line runs to the underside of a grooved sheave.
@@ -226,6 +275,10 @@ export function buildTerminal(parent,point,ground,mountain){
     }
     part(wheel,new T.TorusGeometry(r-.047,.079,6,32),iron,0,0,0);
     disc(wheel,red,0,0,0,.247,.39);
+    for(let j=0;j<4;j++){
+      const a=j*PI/2+.39;
+      disc(wheel,gold,.19*cos(a),.19*sin(a),0,.029,.418,6);
+    }
     for(let i=0;i<4;i++)box(wheel,red,0,0,0,1.47,.103,.19,i*PI/4);
     for(const dist of [2.72,4.86]){
       const x=dir*dist;
@@ -235,7 +288,7 @@ export function buildTerminal(parent,point,ground,mountain){
       disc(g,iron,x,ropeHeight+.218,z,.06,.42,8);
     }
   }
-  batchRigid(root);
+  batchRigid(root,new Set(),atlas);
   const view=stationView(root,parts);
   return {ground:h,view(eye,target,travel=0){
     view(eye,target);

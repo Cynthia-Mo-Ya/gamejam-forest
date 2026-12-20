@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {collisionMap} from './collision.js';
+import {createSim} from './sim.js';
 import {showroom} from './fleet.js';
 import {vehicleFiles} from './vehicle-assets.mjs';
 import {vehicleModel} from './vehicle-models.js';
@@ -90,4 +91,45 @@ test('半挂车身能碰到相邻网格内的障碍',()=>{
   const {field}=fixture(6,[{x:40,y:41.56,kind:'birch'}]);
   assert.equal(field.canDrive(40,39.97,0),false);
   assert.equal(field.canDrive(40,39.8,0),true);
+});
+
+test('工具铺和车行对面的草坡可以下行和倒车，实体护栏仍拦车',()=>{
+  const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
+  for(const ride of [3,4,5,6]){
+    const truck={ride,x:312,y:60,yaw:Math.PI,bend:0};
+    const s={truck,driving:true,bears:[]};
+    const field=collisionMap(layout,layout.trees,s);
+    for(const y of [60,102]){
+      truck.y=y;
+      assert.ok(field.drive(10,0),'驶入坡面 '+ride);
+      assert.ok(field.drive(8,0),'到达谷底 '+ride);
+      assert.ok(Math.abs(truck.x-294)<.001);
+      assert.ok(field.drive(-18,0),'倒车爬回路面 '+ride);
+      assert.ok(Math.abs(truck.x-312)<.001);
+    }
+    Object.assign(truck,{x:310.1,y:80});
+    assert.ok(field.canDrive(truck.x,truck.y,truck.yaw));
+    assert.equal(field.drive(18,0),false,'护栏 '+ride);
+    assert.ok(truck.x>305);
+    assert.ok(field.drive(-.2,0),'撞栏后仍能退出 '+ride);
+  }
+});
+
+test('车头停在草坡边缘也能按住前进重新起步，连续驶到坡底',()=>{
+  const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
+  for(const ride of [3,4,5,6]){
+    const sounds=[],{state:s,step,ground}=createSim(layout,name=>sounds.push(name));
+    const start={x:305,y:60,yaw:Math.PI};
+    Object.assign(s,start,{driving:true,truck:{...start,ride,speed:0,bend:0,tailgate:0}});
+    const top=ground(s.x,s.y);
+    for(let n=0;n<80&&s.x>294;n++){
+      const x=s.x,h=ground(x,s.y);
+      step(.05,{forward:1});
+      assert.ok(s.x<x&&s.truck.speed>0);
+      const travel=Math.hypot(x-s.x,h-ground(s.x,s.y));
+      assert.ok(travel<s.truck.speed*.05*1.15,'陡坡上不能突然加速 '+ride);
+    }
+    assert.ok(top-ground(s.x,s.y)>11&&s.x<=294);
+    assert.ok(!sounds.includes('impact'));
+  }
 });

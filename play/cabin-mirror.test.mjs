@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {cabinMirror,facingMirror} from './cabin-mirror.js';
+import {cabinMirror,facingMirror,frameMirror,mirrorEntrance} from './cabin-mirror.js';
 import {aimReflection} from './dressing-mirror.js';
 import {objective} from './guidance.js';
 import {createSim} from './sim.js';
@@ -9,6 +9,43 @@ import {loadValleyLayout} from './test-layout.mjs';
 
 const layout=await loadValleyLayout(),mirror=cabinMirror(layout);
 const front={x:mirror.x,y:mirror.y+1.8,yaw:-Math.PI/2};
+
+test('首次捏脸正对穿衣镜，保存后可走开，回家仍回到原位置',()=>{
+  const {state:s,canWalk,step}=createSim(layout);
+  const home=[s.x,s.y];
+  Object.assign(s,mirrorEntrance(mirror));
+  step(0);
+  assert.ok(s.atMirror&&s.thirdPerson&&canWalk(s.x,s.y));
+  assert.equal(s.tradeAction,'换装');
+  assert.equal(s.openMirror,false);
+  for(let i=0;i<35;i++)step(1/60,{forward:-1});
+  assert.ok(!s.atMirror&&s.y>mirror.y+3);
+  step(.016,{reset:true});
+  assert.deepEqual([s.x,s.y],home);
+});
+
+test('捏脸时镜面避开掌机，过渡末帧和实际游玩相机一致',()=>{
+  const view=new T.PerspectiveCamera();
+  for(const [w,h] of [[1280,720],[844,390],[390,844]]){
+    const game=new T.PerspectiveCamera(70,w/h,.04,620);
+    game.position.set(0,2.58,3.02);
+    game.lookAt(0,1.08,0);
+    game.updateMatrixWorld();
+    const pose=game.matrixWorld.clone(),lens=game.projectionMatrix.clone();
+    for(const mix of [1,.75,.5,.25,0]){
+      frameMirror(view,game,w,h,mix);
+      view.updateMatrixWorld();
+      if(mix===1){
+        const face=new T.Vector3(0,1.33,-1.115).project(view);
+        assert.ok(w>h?face.x<-.3:face.y>.2);
+        assert.ok(Math.abs(face.x)<1&&Math.abs(face.y)<1);
+      }
+      assert.ok(view.position.z>1.2);
+    }
+    assert.ok(pose.equals(game.matrixWorld)&&lens.equals(game.projectionMatrix));
+    assert.ok(pose.equals(view.matrixWorld)&&lens.equals(view.projectionMatrix));
+  }
+});
 
 test('必须站在镜前朝向镜面，远处、背面、跳起和骑行时不触发换装',()=>{
   assert.ok(facingMirror(front,mirror));

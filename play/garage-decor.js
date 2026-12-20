@@ -1,7 +1,7 @@
 import {rides,showroom} from './fleet.js';
 import * as T from './vendor/three.module.min.js';
 
-const timber=0x746e61,sage=0x394e49,linen=0xefe9d8,brass=0x998769;
+const sage=0x394e49,linen=0xefe9d8,brass=0x998769;
 const diffuser=new T.MeshBasicMaterial({color:0xdad8cc});
 
 // Small enamel model plates on the existing front bumpers. They move
@@ -15,10 +15,8 @@ export function garageShop(r,layout){
     r.sign(rides[id].name,u+.023*Math.sin(yaw),v+.023*Math.cos(yaw),height,w,w*.31,sage,linen,angle);
   }
 
-  // One painted timber board on the front tie beam.
+  // Mounts behind the nameboard on the front tie beam.
   for(const u of [-2.36,2.36])r.add(brass,u,.2,6.75,.14,.42,.22);
-  r.round(timber,0,.02,6.95,6.26,1.62,.24,.055);
-  r.sign(r.title,0,-.11,6.95,6.14,1.5,sage,linen);
 
   // One recessed light above each vehicle, with a longer fixture over the semi.
   for(const [u,v,length] of [[-6.8,1,2.8],[3.15,1,1.6],[7.75,1,2],[3.92,2,4.8]]){

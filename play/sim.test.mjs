@@ -28,7 +28,7 @@ test("开局只拥有空手，空手左右交替捶 50 下后白桦倒地并只�
   assert.equal(sim.state.drops[0].basePrice,10);
   assert.equal(sim.state.bears.filter(b=>b.chasing).length, 1);
 });
-test("无限手套只抽取半径内仍站立的树，含边界、奇数向上取整且不重复",()=>{
+test("有限手套只抽取半径内仍站立的树，含边界、奇数向上取整且不重复",()=>{
   const trees=[{x:2,y:1,cut:true},{x:0,y:-glove.radius},{x:glove.radius+.01,y:0},
     {x:1,y:3},{x:-2,y:0},{x:0,y:4},{x:4,y:-1}];
   const center={x:0,y:0};
@@ -80,7 +80,7 @@ test("附近没有树时打响指不消耗冷却",()=>{
   assert.match(state.toast,/没有可伐/);
 });
 
-test("无限手套普通拳与响指分键，响指冷却时仍能按住连续出拳",()=>{
+test("有限手套普通拳与响指分键，响指冷却时仍能按住连续出拳",()=>{
   const trees=[{x:80,y:73,kind:"birch"},{x:81,y:70,kind:"maple"}];
   const {state:s,step}=createSim({...layout,trees,bears:[]},()=>{},()=>0);
   Object.assign(s,{x:80,y:70,yaw:0,axe:glove.level});

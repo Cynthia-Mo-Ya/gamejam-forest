@@ -74,13 +74,6 @@ function inkMap(canvas,image,crossed){
   ink('M478 444 Q491 450 504 460 L516 471 532 487','#80683dc9',5.3);
   ink('M477 444 L491 451 M515 470 L526 480','#6c52339a',2.6);
   ink('M503 449 L496 464 M521 467 L512 478','#674931',2.9);
-  // Complete 豆豆车行 above the original hand-lettered 车行 on the truck.
-  // Follow the roof angle, fitting both characters below the cable.
-  ctx.save();
-  ctx.translate(1265,433);ctx.rotate(-.19);
-  ink('M1 1 Q9 0 19 1 M4 6 L5 12 M4 6 L17 5 16 11 5 12 M5 15 L8 18 M16 14 L13 19 M0 21 Q11 20 21 21','#503629',2.7);
-  ink('M28 0 L46 -1 M30 5 L31 12 M30 5 Q36 4 44 5 L43 11 31 11 M32 14 L35 18 M43 14 L39 19 M27 21 L48 20','#503629',2.7);
-  ctx.restore();
   ctx.scale(canvas.width/870,canvas.height/539);
   ink('M435 200 Q451 218 438 240 L428 267','#80683dbb',2);
   ink('M439 215 l8 -2 M432 244 l7 3','#6b513e',1.6);

@@ -5,7 +5,8 @@ import {loadValleyLayout} from './test-layout.mjs';
 import {rooms} from './travel.js';
 import {lookAtStock,equippedItem,transact,verb,cost,priceLabel,prerequisite} from './market.js';
 import {economyRuns} from '../tools/economy-probe.mjs';
-import {timber} from './harvest.js';
+import {equipped,timber} from './harvest.js';
+import {glove} from './snap.js';
 
 const layout=await loadValleyLayout();
 
@@ -48,6 +49,20 @@ test('步入四间商店，站在可通行位置面对每件商品，逐一选�
     }
   }
   assert.equal(s.coins,6000-1450-960-1250-90-240-480);
+});
+
+test('工具铺、购买提示、装备栏和响指技能统一使用「有限手套」',()=>{
+  const sim=createSim(layout),{state:s,step}=sim;
+  s.owned.L.push(5);
+  s.coins=1450;
+  const item=s.offers.find(o=>o.key==='L6');
+  face(sim,item);
+  assert.equal(s.offer.name,'有限手套');
+  step(.02,{trade:true});
+  assert.equal(s.toast,'已装备「有限手套」');
+  assert.equal(s.axe,glove.level);
+  assert.equal(equipped(s).name,'有限手套');
+  assert.equal(glove.name,'有限手套');
 });
 
 test('第三人称在店里转镜头时，选择和购买都跟随镜头对准的裤架',()=>{

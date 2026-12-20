@@ -28,7 +28,7 @@ test('工具铺只标店名和七件可装备的实物，按购买顺序独立�
   r.sign=text=>titles.push(text);
   toolShop(r,scene);shopDetails(r);
   const labels=titles.filter(t=>t!=='响木工具铺'&&t!=='工具铺');
-  assert.deepEqual(labels,['剪刀','短柄斧','手锯','电锯','油锯','机械臂','无限手套']);
+  assert.deepEqual(labels,['剪刀','短柄斧','手锯','电锯','油锯','机械臂','有限手套']);
   const wall=r.finish().getObjectByName('WallTools');
   assert.deepEqual(wall.children.map(t=>t.name),[1,2,3,7,4,5,6].map(i=>'Tool_'+i));
   const [x,y,z]=r.at(0,0);
@@ -103,6 +103,27 @@ test('商店装修后，七件工具、三条牛仔裤和四只宠物的价签�
       assert.ok(Math.abs(sample.position.z+64-y)<.01,key+' 价签居中');
       assert.ok(Math.abs(sample.position.x+96-x)<.5,key+' 价签位于展品附近');
     }
+  }
+});
+
+test('五家店的门牌朝向街道，在室内展品隐藏后仍可辨认且不挡门',async()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const tools=await loadScene('tools/forestry.glb'),player=await loadScene('characters/doudou.glb');
+  const update=dressShops(scene,layout,ground,{},tools,player.getObjectByName('DoudouBody'));
+  for(const kind of Object.keys(shopWindows)){
+    const {x,y,name}=layout.nodes[entrances[kind]];
+    const sign=scene.getObjectByName('Nameboard_'+kind),room=scene.getObjectByName('Interior_'+kind);
+    assert.equal(sign.userData.label,name);
+    const forward=sign.getWorldDirection(new T.Vector3());
+    assert.ok(kind==='pets'?forward.z<-.99:forward.x<-.99);
+    const base=new T.Box3().setFromObject(sign,true).min.y;
+    assert.ok(base>elevation(x,y)+(kind==='garage'?6:3));
+    camera.position.copy(room.userData.anchor).addScaledVector(forward,82);
+    update(camera);
+    assert.ok(sign.visible&&!room.visible);
+    camera.position.addScaledVector(forward,90);
+    update(camera);
+    assert.ok(!sign.visible);
   }
 });
 
