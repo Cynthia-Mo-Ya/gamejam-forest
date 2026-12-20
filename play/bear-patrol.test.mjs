@@ -9,13 +9,13 @@ import {freight} from './routes.js';
 import {crossings,riverX} from './travel.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
-const map=await loadValleyLayout(),bridges=crossings(map);
+const map=await loadValleyLayout(),bridges=crossings(map),published=gameLayout(map);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function patrol(x=18,y=97,phase='standing'){
+function patrol(x=18,y=97,phase='standing',terrain=map){
   // Share the live bridge with collision and pursuit, as createSim does.
-  const treeBridge={phase},layout={...map,treeBridge};
-  const s={x,y,yaw:0,treeBridge,trees:map.trees,bears:map.bears.map(b=>({...b})),drops:[],cargo:[],trips:0};
-  const {bearBlocked}=collisionMap(layout,s.trees,s),{safe}=freight(layout);
+  const treeBridge={phase},layout={...terrain,treeBridge};
+  const s={x,y,yaw:0,treeBridge,trees:terrain.trees,bears:terrain.bears.map(b=>({...b})),drops:[],cargo:[],trips:0};
+  const {bearBlocked}=collisionMap(layout,s.trees,s,terrain),{safe}=freight(layout);
   const p=createPursuit(s,bearBlocked,()=>{},()=>{},safe,undefined,layout);
   return {s,p,bearBlocked,safe};
 }
@@ -29,13 +29,27 @@ function inGrove(b,polygon){
   return inside;
 }
 
+test('正式地图的松针和苔球能从木屋围栏与柴堆间绕到下一个巡逻点',()=>{
+  const {s,p,bearBlocked}=patrol(18,97,'standing',published);
+  const ranger=s.bears.find(b=>b.kind==='ranger'),brush=s.bears.find(b=>b.kind==='brush');
+  Object.assign(ranger,{x:17.82,y:80.44,legs:38});
+  Object.assign(brush,{x:10.56,y:106.37,legs:35});
+  for(let i=0;i<75*60&&(ranger.legs===38||brush.legs===35);i++){
+    p.tick(1/60);
+    for(const b of [ranger,brush]){
+      assert.ok(!bearBlocked(b.x,b.y)&&!bearContact(b,s.x,s.y));
+      assert.ok(Math.hypot(b.stepX-b.x,b.stepY-b.y)<=2.4/60+.00001);
+    }
+  }
+  assert.ok(ranger.legs>38&&brush.legs>35);
+});
+
 test('正式地图的浪头能绕出长护栏，遇到玩家、车或临时路障仍能安全到达巡逻点',()=>{
-  const published=gameLayout(map);
   for(const obstacle of ['player','truck','barrier','parked','semi']){
     const treeBridge={phase:'standing'},layout={...published,treeBridge};
     const b={...layout.bears.find(b=>b.kind==='river')};
     const s={x:18,y:97,yaw:0,treeBridge,trees:layout.trees,bears:[b],drops:[],cargo:[],trips:0};
-    const {bearBlocked,canDrive}=collisionMap(layout,s.trees,s),{safe}=freight(layout);
+    const {bearBlocked,canDrive}=collisionMap(layout,s.trees,s,published),{safe}=freight(layout);
     let probes=0;
     const p=createPursuit(s,(...args)=>{probes++;return bearBlocked(...args)},()=>{},()=>{},safe,undefined,layout);
     // Start inside the guardrail bend. The exit is behind the bear.

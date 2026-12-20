@@ -234,13 +234,13 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   // The local search then returns an empty path every tick. Only for a
   // stalled patrol, try a wider metre grid, nearest-to-goal cells first.
   // Spread the work across ticks and bound it even for sealed-off stops.
-  function* patrolDetour(b,goal){
+  function* patrolDetour(b,goal,firstStep=1){
     const stride=(layout.width??512)+2;
     const buckets=[[{x:b.x,y:b.y,key:0}]],seen=new Set([0]);
     let next=0;
     for(let n=0;n<4096&&next<buckets.length;n++){
       if(n&&n%128===0)yield;
-      const here=buckets[next].pop();
+      const here=buckets[next].pop(),step=n?1:firstStep;
       if(reached(here,goal,2)&&clear(here,goal)){
         const path=[];
         for(let p=here;p.prev;p=p.prev)path.push(point(p.x,p.y));
@@ -249,7 +249,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
         const key=here.key+dx+stride*dy;
         if(seen.has(key))continue;
-        const x=here.x+dx,y=here.y+dy,p={x,y,key,prev:here};
+        const x=here.x+dx*step,y=here.y+dy*step,p={x,y,key,prev:here};
         if(safe(p)||blocked(x,y)||patrolOccupied(b,p)){
           seen.add(key);
           continue;
@@ -261,6 +261,9 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
         next=Math.min(next,cost);
       }
       while(next<buckets.length&&!buckets[next]?.length)next++;
+      // The woodpile and a fence post leave less than a metre to turn.
+      // Retry only an isolated start, keeping the rest of the grid intact.
+      if(!n&&next===buckets.length&&firstStep===1)return yield* patrolDetour(b,goal,.75);
     }
     return [];
   }
