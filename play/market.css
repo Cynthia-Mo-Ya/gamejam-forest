@@ -116,16 +116,3 @@
 @media(max-height:540px),(pointer:coarse){
   .rg-wagers span{font-size:13px;padding:3px 7px}
 }
-
-/* Use the hand-drawn icons as anchors. Keep play hints off the paper panels. */
-.rg-hud :is(.rg-hint,.rg-toast,.rg-offer,.rg-homeward,.rg-guide,.rg-move-learn,
-  .rg-alert,.rg-favors,.rg-rescue-wait,.rg-bets button,.rg-wagers span,.rg-bearing span){
-  --paper-ink:#ffeda9;
-  color:var(--paper-ink);background:none;filter:none;
-  text-shadow:0 1px 2px #251709,0 2px 5px #281a0c,0 0 3px #38210b
-}
-.rg-hud :is(.rg-step small,.rg-move-learn b,.rg-price,.rg-offer b){color:#ffdc86}
-.rg-hud :is(.rg-hint,.rg-move-learn,.rg-offer,.rg-toast,.rg-step) kbd{
-  color:inherit;padding:0 3px;min-width:0;width:auto;text-shadow:inherit
-}
-.rg-hud :is(.rg-hint,.rg-move-learn,.rg-offer,.rg-toast,.rg-step) kbd svg{display:none}

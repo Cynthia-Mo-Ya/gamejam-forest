@@ -4,7 +4,6 @@ import * as T from './vendor/three.module.min.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
 import {collisionMap} from './collision.js';
-import {cottageReach} from './home-plan.js';
 import {cabinMirror} from './cabin-mirror.js';
 import {furnishCabin} from './cabin.js';
 import {surface} from './travel.js';
@@ -141,15 +140,4 @@ test('释放的原木能横放在小屋桌面和床垫上，底部不会穿过�
     for(let i=0;i<120;i++)step(1/60);
     assert.ok(Math.abs(log.height-ground(x,y)-log.radius-height)<.015,`木头落在 ${log.x},${log.y} 高度 ${log.height-ground(x,y)-log.radius} / ${height}`);
   }
-});
-
-test('独立木屋可从床边穿过走廊走到东门，床与隔墙会阻挡人物',()=>{
-  const {state,canWalk}=createSim({...layout,cottage:true});
-  assert.deepEqual([state.x,state.y],[22,91.25]);
-  assert.ok(cottageReach(22,91.25,22,96)<.6);
-  assert.equal(cottageReach(22,91.25,16,91.25),1);
-  for(let x=22;x>=16;x-=.25)assert.ok(canWalk(x,91.25));
-  for(let y=91.25;y<=95;y+=.25)assert.ok(canWalk(16,y));
-  for(let x=16;x<=28;x+=.25)assert.ok(canWalk(x,95));
-  assert.ok(!canWalk(22,93)&&!canWalk(22,94));
 });

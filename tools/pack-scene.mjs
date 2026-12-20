@@ -70,9 +70,9 @@ function geometryID(geometry) {
 }
 function materialID(material) {
   if (!materialIDs.has(material)) {
-    const {name, side, metalness, roughness, vertexColors, color, emissive, emissiveIntensity, alphaTest, transparent, opacity, depthWrite} = material.toJSON();
+    const {name, side, metalness, roughness, vertexColors, color, emissive, transparent, opacity, depthWrite} = material.toJSON();
     const image=images.get(material.map);
-    materialIDs.set(material, materials.push({name, side, metalness, roughness, vertexColors, color, emissive, emissiveIntensity, alphaTest, transparent, opacity, depthWrite, image}) - 1);
+    materialIDs.set(material, materials.push({name, side, metalness, roughness, vertexColors, color, emissive, transparent, opacity, depthWrite, image}) - 1);
   }
   return materialIDs.get(material);
 }
@@ -90,7 +90,6 @@ function pack(node, valley) {
   return result;
 }
 const root = pack(cleanValleyModel(await readScene('scene/valley.glb')), true);
-const cottage=pack(await readScene('assets/home/cottage.glb'),false);
 const vehicles = {};
 for (const [level, name] of Object.entries(vehicleFiles)) {
   vehicles[level] = pack(await readScene(`assets/vehicles/${name}.glb`), false);
@@ -103,5 +102,5 @@ const tools=pack(await readScene('assets/tools/forestry.glb'),false);
 const bean=(await readScene(studioModel)).getObjectByProperty('isMesh',true);
 const studio={geometry:geometryID(bean.geometry),shaders:Object.fromEntries(
   Object.entries(studioShaders).map(([name,path])=>[name,readFileSync(path,'utf8')]))};
-writeFileSync(`${stage}/scene.json`, JSON.stringify({root, cottage, vehicles, geometries, materials, pets, bear, doudou, tools, studio}));
+writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, pets, bear, doudou, tools, studio}));
 writeFileSync(`${stage}/geometry.bin`, gzipSync(Buffer.concat(chunks),{level:9}));

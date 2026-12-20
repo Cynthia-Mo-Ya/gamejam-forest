@@ -989,8 +989,7 @@ export function dressBuildings(scene,layout,names){
     const b=batch(scene,name==='Cabin'?cabinLight(material,layout):surface,name,232+updates.length);
     updates.push(b.finish(build(b),foundation(node)));
   }
-  if(layout.cottage)names.Building_Cabin.visible=false;
-  else group('Cabin',b=>cabinDress(b,layout,names),'H');
+  group('Cabin',b=>cabinDress(b,layout,names),'H');
   shops.forEach((row,i)=>group(row[1],b=>storefront(b,i,layout,names),row[2]));
   group('NorthStone',b=>crossing(b,names,bridgePlan(layout,'U')),'U');
   group('Scale',b=>unloading(b,layout,names),'T');

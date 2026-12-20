@@ -31,7 +31,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   const paper=new Image();
   paper.src=typeof __PAPER_URL__==='undefined'?'./assets/paper-map.png':__PAPER_URL__;
   const options=engineOptions(params);
-  const [{layout,model,vehicles,bear,doudou,pets,tools,studio,cottage},art,renderer,PhysicsWorld]=await Promise.all([
+  const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art,renderer,PhysicsWorld]=await Promise.all([
     loadAssets(),loadFaceArt(faceAssets),
     initRenderer(document.querySelector('#view'),options.renderer),initPhysics(options.physics),paper.decode()
   ]);
@@ -39,7 +39,6 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   canvas.dataset.physics=PhysicsWorld?'Rapier':'Cannon';
   layout.paperArt=paper;
   layout.fullProgress=fullProgress;
-  layout.cottage=profile==='#cottage'&&!!cottage;
   layout.tutorial=needsIntro(profile,draft);
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
@@ -54,7 +53,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     edit.onclick=openEditor;
     document.querySelector('.rg-load').append(edit);
   }
-  const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art,layout.cottage?cottage():null);
+  const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
   const lighting=document.querySelector('.rg-settings select');
   let appliedLighting='base';
   const net=lanUi?createLanNet(sim,info=>{
@@ -183,7 +182,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   const enter=()=>{
     window.removeEventListener('resize',cover);
     const mirror=cabinMirror(sim.layout);
-    if(mirror&&!layout.cottage){
+    if(mirror){
       Object.assign(s,mirrorEntrance(mirror));
       sim.step(0);
     }

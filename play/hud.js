@@ -510,13 +510,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
 
       const coins=String(Math.max(0,Math.floor(state.coins||0)));
       if(refs.coin.dataset.amount!==coins){
-        if(refs.coin.dataset.amount!==undefined&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-          const art=refs.coin.querySelector('.rg-coin-art');
-          art.getAnimations().forEach(flip=>flip.cancel());
-          art.animate([{transform:'rotateY(0)'},{transform:'rotateY(180deg)',offset:.38},
-            {transform:'rotateY(180deg)',offset:.62},{transform:'rotateY(360deg)'}],
-            {duration:1050,easing:'ease-in-out'});
-        }
         refs.coin.dataset.amount=coins;
         refs.coin.setAttribute('aria-label',coins+' 金币');
         drawDigits(refs.coin.querySelector('.rg-coin-count'),coins);

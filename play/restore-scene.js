@@ -88,5 +88,5 @@ export async function restoreScene(layout,scene,bytes) {
   const bear=restoreRig(scene.bear,geometries,bytes,coat);
   const doudou=restoreRig(scene.doudou,geometries,bytes);
   const studio={geometry:geometries[scene.studio.geometry],shaders:scene.studio.shaders};
-  return {layout, cottage:()=>restore(scene.cottage), model:restore(scene.root), vehicles, pets, bear, doudou, tools:restore(scene.tools),studio};
+  return {layout, model:restore(scene.root), vehicles, pets, bear, doudou, tools:restore(scene.tools),studio};
 }

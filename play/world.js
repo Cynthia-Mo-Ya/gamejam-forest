@@ -1,4 +1,3 @@
-import {cottageReach} from './home-plan.js';
 import {gpuTimer} from './performance.js';
 import {motionHistory} from './motion.js';
 import {sceneEffects} from './editor/runtime.js';
@@ -47,7 +46,7 @@ import {createRemotePlayers} from './remote-players.js';
 import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
-export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt,cottage){
+export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
   const timer=gpuTimer(renderer);
@@ -69,11 +68,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     if(/^(Cable_Plan|Bridge_FallenCedar|Bell_Ref)/.test(o.name))o.visible=false;
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
-  const furnishings=cottage??furnishCabin(scene,layout,g);
-  if(cottage){
-    cottage.position.set(20-96,0,95-64);
-    scene.add(cottage);
-  }
+  const furnishings=furnishCabin(scene,layout,g);
   const reflect=dressingMirror(scene,layout,g,renderer,mobile);
   const mirror=cabinMirror(layout);
   const cabin=layout.buildings_minxy_maxxy.cabin;
@@ -452,7 +447,6 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       // Shop portals and furniture have dedicated boom limits below.
       if(inside===cabin){
         const [w,n,,b]=cabin;
-        if(cottage)reach=cottageReach(s.x,s.y,cx,cy);
         if(cx<s.x)reach=Math.min(reach,(s.x-w-.4)/(s.x-cx));
         if(cy<s.y)reach=Math.min(reach,(s.y-n-.4)/(s.y-cy));
         if(cy>s.y)reach=Math.min(reach,(b-.4-s.y)/(cy-s.y));
