@@ -4,7 +4,7 @@ import {gameClock} from '../play/game-clock.js';
 import {packBear,packLog,sameLog,validThrow} from '../play/world-sync.js';
 import {damageByTool} from '../play/harvest.js';
 import {workers} from '../play/pet-catalog.mjs';
-import {logPrice} from '../play/casino.js';
+import {logPrice,onRug} from '../play/casino.js';
 import {glove} from '../play/snap.js';
 import {stepTreeBridge} from '../play/commute.js';
 
@@ -160,12 +160,29 @@ export function createRoomWorld(players,broadcast){
     physics.setLogPose(log,{x:p.x,y:p.y,height:p.height,rotation:p.rotation,carrierId:null,falling:false},false);
     sent.delete(log.netId);
   }
+  // A carried log is hidden at y=-50 on the authoritative simulation.  Do
+  // not reuse that pose if a client sends a stale/invalid release or leaves.
+  function playerDrop(client,log){
+    const p=position(client.lastState)?client.lastState:log;
+    return {x:p.x,y:p.y,height:sim.ground(p.x,p.y)+1,rotation:log.rotation};
+  }
+  function validRelease(client,log,msg){
+    const p=client.lastState;
+    if(!pose(msg))return false;
+    if(msg.throwSpec)return log.carrierId===client.id&&position(p)&&Date.now()-client.lastUpdate<=1000&&
+      validThrow(p,msg,sim.ground);
+    // The owner can walk away from a parked truck or a rug deposit.
+    if(Math.abs(msg.height-sim.ground(msg.x,msg.y))>9)return false;
+    if(log.ownerId===client.id&&distance(log,msg)<=7)return true;
+    if(!position(p))return false;
+    const truck=position(p.truck)?p.truck:null;
+    return distance(p,msg)<=7||(truck&&distance(truck,msg)<=11);
+  }
   function leave(client){
     for(const log of logs.values()){
       if(log.ownerId===client.id){release(log,log);continue}
       if(log.carrierId!==client.id)continue;
-      const p=position(client.lastState)?client.lastState:log;
-      release(log,{x:p.x,y:p.y,height:sim.ground(p.x,p.y)+1,rotation:log.rotation});
+      release(log,playerDrop(client,log));
     }
     if(target===client)target=null;
   }
@@ -208,10 +225,11 @@ export function createRoomWorld(players,broadcast){
       }
       case 'log_drop': {
         const log=logs.get(msg.logId);
-        if(!log||log.carrierId!==client.id&&log.ownerId!==client.id||!pose(msg))break;
-        if(msg.throwSpec){
-          if(log.carrierId!==client.id||!position(p)||Date.now()-client.lastUpdate>1000||
-              !validThrow(p,msg,sim.ground))break;
+        if(!log||log.carrierId!==client.id&&log.ownerId!==client.id)break;
+        if(!validRelease(client,log,msg)){
+          release(log,playerDrop(client,log));
+          client.send({type:'log_denied',log:packLog(log)});
+        }else if(msg.throwSpec){
           release(log,msg);
           physics.launchLog(log,msg.throwSpec,client.id);
         }else if(msg.local){
@@ -222,8 +240,22 @@ export function createRoomWorld(players,broadcast){
         }else release(log,msg);
         break;
       }
-      case 'log_lost': {
-        if(logs.get(msg.logId)?.ownerId===client.id)sell(client,[msg.logId]);
+      // Only the roulette settlement may consume a log without paying coins.
+      // A missing local body is a recovery request, never a sale.
+      case 'log_wager_lost': {
+        const log=logs.get(msg.logId);
+        if(log?.ownerId===client.id&&onRug(layout.nodes?.Z,log.x,log.y)){
+          logs.delete(log.netId);sent.delete(log.netId);physics.removeLog(log);
+          broadcast({type:'log_wager_lost',logIds:[log.netId],by:client.id});
+        }
+        break;
+      }
+      case 'log_recover': {
+        const log=logs.get(msg.logId);
+        if(log?.ownerId===client.id)release(log,log);
+        else if(log?.carrierId===client.id)release(log,playerDrop(client,log));
+        // release invalidates the cached pose, so the next world delta
+        // also restores the owner who lost their local body.
         break;
       }
       // In particular, no player may replace the room snapshot, tick,

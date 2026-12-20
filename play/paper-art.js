@@ -1,6 +1,6 @@
 import {crossings,passable} from './travel.js';
 import {cableStops} from './cable-plan.js';
-import {drawVehicles,paperMarkers} from './paper-markers.js';
+import {drawLogs,drawVehicles,paperMarkers} from './paper-markers.js';
 
 // Pixel coordinates in the supplied illustration. Only the pins move.
 // The river bends and the town is compressed, so a single scale would
@@ -100,9 +100,9 @@ export function createMapArt(layout,image){
   const canvas=document.createElement('canvas');
   canvas.width=image.width;canvas.height=image.height;
   const project=paperProjection(layout);
-  let crossed,parked=[];
+  let crossed,parked=[],markedLogs=[];
   return {canvas,update(state,pin){
-    const {player,vehicles}=paperMarkers(layout,state,project,labels);
+    const {player,vehicles,logs}=paperMarkers(layout,state,project,labels);
     pin.set(player.x,player.y,Math.cos(player.heading),Math.sin(player.heading));
     // The pointer moves on the GPU. Upload paper only when the bridge
     // falls, a vehicle moves, or a sketch shifts to clear the pointer.
@@ -110,12 +110,16 @@ export function createMapArt(layout,image){
     if(crossed===open&&parked.length===vehicles.length&&vehicles.every((v,i)=>{
       const p=parked[i];
       return p.id===v.id&&p.x===v.x&&p.y===v.y&&p.badge.x===v.badge.x&&p.badge.y===v.badge.y;
+    })&&markedLogs.length===logs.length&&logs.every((log,i)=>{
+      const previous=markedLogs[i];
+      return log.log===previous.log&&log.x===previous.x&&log.y===previous.y;
     }))return false;
-    crossed=open;parked=vehicles;
+    crossed=open;parked=vehicles;markedLogs=logs;
     inkMap(canvas,image,open);
     const ctx=canvas.getContext('2d');
     ctx.save();
     ctx.scale(canvas.width/paperWidth,canvas.height/paperHeight);
+    drawLogs(ctx,logs);
     drawVehicles(ctx,vehicles);
     ctx.restore();
     return true;

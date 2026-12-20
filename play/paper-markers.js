@@ -19,6 +19,15 @@ export function paperMarkers(layout,s,project,labels=[]){
   const vehicles=[];
   if(s.skateboard&&!s.skating)vehicles.push({...project(s.skateboard.x,s.skateboard.y),id:board.id});
   if(s.truck&&!s.driving)vehicles.push({...project(s.truck.x,s.truck.y),id:s.truck.ride});
+  // A log leaves this list while it is on a shoulder or a vehicle. Keep every
+  // loose log on the paper so a throw into brush, water or a ravine has a
+  // reliable way back. Server rooms retain a carrierId until the holder drops
+  // it, which avoids drawing the same log beneath a teammate.
+  const logs=(s.drops??[]).filter(log=>!log.carrierId&&Number.isFinite(log.x)&&Number.isFinite(log.y))
+    // A failed collision recovery can briefly leave a body outside the playable
+    // rectangle. Keep its pin on the paper's nearest edge until physics brings
+    // it back, instead of making the recovery cue disappear with the body.
+    .map(log=>({...project(Math.max(0,Math.min(layout.width,log.x)),Math.max(0,Math.min(layout.height,log.y))),log}));
 
   const nw=project(0,0),se=project(layout.width,layout.height);
   for(const pin of vehicles){
@@ -41,7 +50,7 @@ export function paperMarkers(layout,s,project,labels=[]){
       if(cost<best){best=cost;pin.badge=badge}
     }
   }
-  return {player:{...player,heading:yaw},vehicles};
+  return {player:{...player,heading:yaw},vehicles,logs};
 }
 
 // Opaque wax under loose, slightly overrun pen strokes. Use fixed paths
@@ -130,5 +139,20 @@ export function drawVehicles(ctx,vehicles){
     ctx.restore();
   }
   for(const pin of vehicles)vehicle(ctx,pin);
+  ctx.restore();
+}
+
+// These small end-grain circles sit on the actual map position. Unlike the
+// vehicle sketches they do not need a leader because a pile can span several
+// metres and should still read as several recoverable logs.
+export function drawLogs(ctx,logs){
+  ctx.save();ctx.lineCap=ctx.lineJoin='round';
+  for(const {x,y} of logs){
+    ctx.save();ctx.translate(x,y);
+    pen(ctx,'M-9 0 Q-7 -9 1 -9 Q9 -7 9 1 Q7 9 -1 9 Q-9 7 -9 0Z',paper,7,paper);
+    pen(ctx,'M-9 0 Q-7 -9 1 -9 Q9 -7 9 1 Q7 9 -1 9 Q-9 7 -9 0Z',ink,3.2,'#bc7139');
+    pen(ctx,'M-4 -1 Q-3 -5 1 -5 Q5 -3 4 1 Q3 5 -1 5 Q-5 3 -4 -1Z','#f4c57a',2.2);
+    ctx.restore();
+  }
   ctx.restore();
 }

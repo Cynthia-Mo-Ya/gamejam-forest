@@ -203,8 +203,8 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   const houses=rooms(layout);
   const roads=freight(layout);
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
-  const {obstacles,walk,drive,separatePlayers,supportHeight,bedHeight,canDrive,canStand,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
-  const physics=logPhysics(layout,state,obstacles,cue,PhysicsWorld,onLogHit);
+  const {obstacles,walk,drive,separatePlayers,supportHeight,bedHeight,canDrive,canStand,clearForLog,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
+  const physics=logPhysics(layout,state,obstacles,cue,PhysicsWorld,onLogHit,clearForLog);
   const table=createTable(layout,state,physics,say,cue,random);
   const displays=Object.values(state.displayBeds);
   const nearDisplay=()=>displays.find(t=>t.id===3?displayDistance(state,t)<1.4:atRear(state,t,t.id));
@@ -854,14 +854,13 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     cue("sale");state.alerted=false;state.noise=0;state.chopNoiseActive=false;noiseLimit=null;state.lastShop="";
     state.coins+=paid;state.trips=(state.trips||0)+1;
     state.tutorial=false;
-    if(truckHere)state.cargo=state.cargo.filter(log=>!logs.includes(log));
+    for(const log of logs)physics.removeLog(log);
     // Only timber counts toward the challenge, even when a log has won a multiplier.
     const value=logs.reduce((sum,log)=>sum+log.basePrice,0);
     const record=value>state.bestOrder;
     const achieved=state.bestOrder<state.orderGoal&&value>=state.orderGoal;
     state.bestOrder=Math.max(state.bestOrder,value);
     state.lastOrder={count:logs.length,paid,value,record,achieved};
-    state.carrying = null;
     state.braced=false;state.crossed="";state.ramLost=false;
     net?.onSell?.(logs,paid,value);
     let note=record?" · 单趟新纪录！":"";

@@ -83,7 +83,7 @@ test('最后一根原木被消耗后，空场仍按实际时长再生，重新�
   physics.fell(tree);
   const total=tree.regrowIn;
   for(let i=0;i<18;i++)physics.tick(.1,{});
-  s.drops.length=0;
+  physics.removeLog(s.drops[0]);
   physics.tick(.05,{});
   assert.ok(!tree.fall&&!s.drops.length);
   // Fast-forward small simulation steps with no dynamic logs left.

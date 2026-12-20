@@ -58,7 +58,10 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     for (const [log, until] of attached) {
       if (log === s.carrying) { attached.delete(log); continue; }
       if (!s.cargo.includes(log) && !s.drops.includes(log)) {
-        send({type:'log_lost',logId:log.netId});
+        // Keep live bodies indexed so the next world update reuses them.
+        // Only the actual roulette settlement can consume a missing log.
+        if (!physics.getLogBody(log)) logsById.delete(log.netId);
+        send({type:log.wagerLost?'log_wager_lost':'log_recover',logId:log.netId});
         attached.delete(log);
         continue;
       }
@@ -726,6 +729,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         if (ownsWorld()) releaseRemoteLog(msg);
         break;
       }
+      case 'log_wager_lost':
       case 'log_sold': {
         for (const id of msg.logIds || []) {
           const log = logsById.get(id);
