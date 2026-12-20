@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {effects} from './gpu/effects.js';
 import {groundRoute} from './ground-route.js';
+import {inTutorial} from './guidance.js';
 
 // One terrain-following ribbon. Its UVs are in metres so dashes keep the
 // same length around bends and the animation never needs a new texture.
@@ -55,7 +56,7 @@ export function groundGuide(scene,layout,canWalk,ground,reducedMotion){
   let last,x0,y0;
   return (s,dt,hidden=false)=>{
     mesh.visible=false;
-    if(hidden||s.hasRiddenLift||!s.target||s.mapOpen||s.rideHome||s.defeat||s.passenger||s.rescue||s.rescueTarget||
+    if(hidden||!inTutorial(s)||!s.target||s.mapOpen||s.rideHome||s.defeat||s.passenger||s.rescue||s.rescueTarget||
        s.shop||s.atMirror||s.onBed||s.tradeAction==='交货'||s.target.board&&s.boardAction==='上板'||
        s.target.stage===1&&s.canCut||s.target.stage===2&&s.woodAction==='抬起')return;
     const points=find(s);

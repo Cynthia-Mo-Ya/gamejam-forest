@@ -233,7 +233,8 @@ test('首趟还差 20 金，第二趟累计 34 金自动指向工具铺，买剪
   assert.match(s.toast,/工具铺买剪刀/);
   assert.deepEqual([s.target.x,s.target.y],[layout.nodes.L.x,layout.nodes.L.y]);
   for(let i=0;i<125;i++)step(.1);
-  assert.match(s.hint,/地面虚线去工具铺/);
+  assert.match(s.hint,/去工具铺/);
+  assert.doesNotMatch(s.hint,/虚线/);
   step(.05);
   assert.equal(s.target.label,'工具铺');
   Object.assign(s,{x:layout.nodes.L.x+1,y:layout.nodes.L.y,yaw:0});

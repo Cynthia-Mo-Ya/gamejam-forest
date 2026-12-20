@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
 import {gameLayout} from './game-layout.js';
 import {soloSave} from './solo-save.js';
+import {inTutorial} from './guidance.js';
 import {preload} from './test-cargo.mjs';
 import {loadValleyLayout} from './test-layout.mjs';
 
@@ -65,10 +66,14 @@ test('第四版存档中移动过的四棵树保留砍伐进度，续存时使�
   assert.equal(soloSave(createSim(gameLayout(layout)),scope).available,false);
 });
 
-test('首次乘缆车后续玩仍关闭虚线，旧存档不凭交货次数推断乘车',()=>{
+test('续玩不重开首趟教学，旧存档不凭交货次数推断乘车',()=>{
   const scope=browser(),sim=createSim(layout);
   const save=soloSave(sim,scope);
   assert.ok(save.start());
+  const fresh=createSim(layout);
+  assert.ok(soloSave(fresh,scope).restore());
+  assert.equal(fresh.state.hasRiddenLift,false);
+  assert.ok(!inTutorial(fresh.state));
   Object.assign(sim.state,layout.nodes.O);
   sim.step(.05,{cable:true});
   assert.ok(sim.state.rideHome);
@@ -85,6 +90,7 @@ test('首次乘缆车后续玩仍关闭虚线，旧存档不凭交货次数推�
   assert.ok(soloSave(legacy,scope).restore());
   assert.equal(legacy.state.trips,2);
   assert.equal(legacy.state.hasRiddenLift,false);
+  assert.ok(!inTutorial(legacy.state));
 });
 
 test('继续单人时原位恢复装备、行程、视角、桥和树桩，沿用最新捏脸',()=>{

@@ -6,7 +6,7 @@ import {groundGuide} from './ground-guide.js';
 test('地面虚线随地形起伏，静止时只移动纹理，减少动态效果时停住',()=>{
   const scene=new T.Scene(),motion={matches:false},height=(x,y)=>x*.18+y*.02;
   const draw=groundGuide(scene,{},()=>true,height,motion);
-  const s={x:5,y:5,target:{x:21,y:5,stage:1}};
+  const s={x:5,y:5,tutorial:true,target:{x:21,y:5,stage:1}};
   draw(s,.1);
   const mesh=scene.getObjectByName('GroundGuide');
   const {position}=mesh.geometry.attributes,offset=mesh.material.uniforms.offset;
@@ -29,7 +29,7 @@ test('地面虚线随地形起伏，静止时只移动纹理，减少动态效�
 
 test('看图、拍照或已经可以交互时收起虚线，恢复后仍指向原目标',()=>{
   const scene=new T.Scene(),draw=groundGuide(scene,{},()=>true,()=>0,{matches:false});
-  const s={x:5,y:5,target:{x:21,y:5,stage:1}};
+  const s={x:5,y:5,tutorial:true,target:{x:21,y:5,stage:1}};
   const mesh=scene.getObjectByName('GroundGuide');
   for(const patch of [{mapOpen:true},{passenger:true},{tradeAction:'交货'},{canCut:true},
     {shop:'L'},{defeat:{}},{target:null},{target:{x:21,y:5,stage:2},woodAction:'抬起'}]){
@@ -41,4 +41,16 @@ test('看图、拍照或已经可以交互时收起虚线，恢复后仍指向�
   draw(s,.1);
   assert.ok(mesh.visible);
   assert.deepEqual(s.target,{x:21,y:5,stage:1});
+});
+
+test('跳过引导或完成首趟后即使有目标也不显示虚线',()=>{
+  const scene=new T.Scene(),draw=groundGuide(scene,{},()=>true,()=>0,{matches:false});
+  const mesh=scene.getObjectByName('GroundGuide');
+  const s={x:5,y:5,tutorial:true,target:{x:21,y:5,stage:1}};
+  for(const patch of [{tutorial:false},{trips:1}]){
+    draw(s,.1);
+    assert.ok(mesh.visible);
+    draw({...s,...patch},.1);
+    assert.ok(!mesh.visible);
+  }
 });
