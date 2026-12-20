@@ -9,12 +9,25 @@ import {faceAssets} from './face-assets.mjs';
 import {prepareFaceRoom} from './face-room.js';
 import {createLanNet} from './net.js';
 import {createLanUi} from './lan-ui.js';
+import {readPlaytest,switchMode,followEditor} from './editor/session.js';
+import {playtestLayout} from './editor/layout.js';
 const canvas=document.querySelector('#view');
+// Source builds expose the editor on loopback or a development host only.
+const packaged=typeof __DEV_EDITOR__!=='undefined';
+const development=packaged ? __DEV_EDITOR__ :
+  ['localhost','127.0.0.1','[::1]'].includes(location.hostname) || document.documentElement.hasAttribute('data-development');
 async function start(){
   // Desktop shortcuts select an in-memory profile only.  Nothing is written
   // here, so a replay starts fresh while the face room can retain its own
   // saved preference.
   const offline=location.protocol==='file:';
+  const snapshot=JSON.parse(document.querySelector('#snapshot').textContent);
+  if(development && !snapshot?.play && (location.hash==='#scene-editor'||(snapshot&&!location.hash))){
+    const source=offline?'<!doctype html>\n'+document.documentElement.outerHTML:'';
+    const [{openEditor},assets]=await Promise.all([import('./editor/editor.js'),loadAssets()]);
+    return openEditor(assets,snapshot,source);
+  }
+  const draft=snapshot?.play ? snapshot.data : (development ? readPlaytest() : null);
   const profile=offline?location.hash:'';
   const fullProgress=profile==='#full-progress';
   const newGame=profile==='#new-game';
@@ -26,13 +39,29 @@ async function start(){
   layout.paperArt=paper;
   layout.fullProgress=fullProgress;
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
-  const sim=createSim(layout,(...args)=>audio.cue(...args)),s=sim.state;
-  const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable);
+  const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args)),s=sim.state;
+  const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable,!!draft);
   const enterBtn=document.querySelector('.rg-enter');
   let lanUi;
-  const net=createLanNet(sim,info=>lanUi?.update(info));
-  lanUi=createLanUi(net,{onEnter:()=>enterBtn.click()});
+  const net=draft?{connected:false}:createLanNet(sim,info=>lanUi?.update(info));
+  if(!draft)lanUi=createLanUi(net,{onEnter:()=>enterBtn.click()});
+  const openEditor=()=>switchMode('#scene-editor');
+  if(development && !draft){
+    const edit=document.createElement('button');
+    edit.type='button';
+    edit.className='rg-editor';
+    edit.title='开发工具';
+    edit.textContent='场景编辑器';
+    edit.onclick=openEditor;
+    document.querySelector('.rg-load').append(edit);
+  }
   const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
+  const lighting=document.querySelector('.rg-settings select');
+  lighting.onchange=()=>draw.selectLighting(lighting.value==='base'?'base':Number(lighting.value));
+  followEditor(draft,live=>{
+    lighting.value='-1';
+    draw.selectLighting(-1,live);
+  });
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
   const reticle={x:0,y:0};
@@ -40,7 +69,7 @@ async function start(){
   canvas.addEventListener('webglcontextlost',()=>audio.pause(true));
   canvas.addEventListener('webglcontextrestored',()=>audio.pause(false));
   function animate(now){
-    const dt=Math.min(.06,(now-last)/1000);last=now;
+    const dt=Math.max(0,Math.min(.06,(now-last)/1000));last=now;
     const c=hud.read();
     if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
     if(net.connected)net.tick(dt);
@@ -92,12 +121,23 @@ async function start(){
       requestAnimationFrame(animate);
     });
   });
-  lanUi.ready();
+  if(draft){
+    if(development && !snapshot?.play){
+      const back=document.createElement('button');
+      back.type='button';back.textContent='返回编辑器';back.className='rg-home rg-back-edit';
+      back.onclick=openEditor;
+      document.querySelector('.rg-manual footer').append(back);
+    }
+    window.removeEventListener('resize',cover);
+    hud.start();
+    audio.start();
+    last=performance.now();
+    requestAnimationFrame(animate);
+  }else lanUi.ready();
+  if(packaged)document.querySelector('.rg-loadcopy').textContent='先给豆豆选个表情和肤色';
   if(layout.fullProgress){
-    document.querySelector('.rg-enter').textContent='开始捏脸 · 全通关 100%';
     document.querySelector('.rg-loadcopy').textContent='9999 金币 · 全装备与招式已解锁 · 不影响普通开局';
   }else if(newGame){
-    document.querySelector('.rg-enter').textContent='开始捏脸 · 重新玩';
     document.querySelector('.rg-loadcopy').textContent='零金币新局 · 从新手引导开始 · 保留你的捏脸偏好';
   }
 }
@@ -114,5 +154,13 @@ canvas.addEventListener('webglcontextlost',event=>{
 canvas.addEventListener('webglcontextrestored',()=>{warning.hidden=true;window.dispatchEvent(new Event('resize'))});
 start().catch(error=>{
   console.error(error);
-  warn('林场载入失败，请重新打开，或换用支持三维图形的浏览器。');
+  if(document.querySelector('#loading')){
+    document.querySelector('#loading').textContent='编辑器载入失败，请重新打开或检查 WebGL 支持。';
+  }else if(development && (location.hash==='#scene-play'||document.querySelector('#snapshot')?.textContent!=='null')){
+    warn('试玩载入失败，请检查场景坐标和参数。');
+    const back=document.createElement('button');
+    back.textContent='返回编辑器';
+    back.onclick=()=>switchMode('#scene-editor');
+    warning.append(back);
+  }else warn('林场载入失败，请重新打开，或换用支持三维图形的浏览器。');
 });

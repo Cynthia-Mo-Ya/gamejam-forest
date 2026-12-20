@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import shutil
@@ -17,7 +18,7 @@ OUT_HTML = DIST / 'TimberValley.html'
 OUT_ZIP = DIST / 'TimberValley.zip'
 
 
-def bundle() -> str:
+def bundle(editor: bool = False) -> str:
     node = shutil.which('node')
     if not node:
         raise RuntimeError('Node.js 18+ is required to build the offline page')
@@ -40,7 +41,10 @@ def bundle() -> str:
         pet_deps.mkdir(parents=True, exist_ok=True)
         subprocess.run([npm, '--prefix', str(pet_deps), 'install', '--no-save',
                         '--no-package-lock', 'sharp@0.33.5'], cwd=ROOT, check=True)
-    subprocess.run([node, 'tools/bundle.mjs'], cwd=ROOT, check=True)
+    command = [node, 'tools/bundle.mjs']
+    if editor:
+        command.append('--editor')
+    subprocess.run(command, cwd=ROOT, check=True)
     return (WORK / 'package-stage/game.bundle.js').read_text(encoding='utf-8')
 
 
@@ -67,7 +71,16 @@ def inline_html(script: str) -> bytes:
 
 
 def main() -> None:
-    page = inline_html(bundle())
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--editor', action='store_true', help='Build the separate development editor')
+    args = parser.parse_args()
+    page = inline_html(bundle(args.editor))
+    if args.editor:
+        DIST.mkdir(parents=True, exist_ok=True)
+        target = DIST / 'TimberValley-editor.html'
+        target.write_bytes(page)
+        print('EDITOR', target)
+        return
     offline = DIST / 'offline'
     offline.mkdir(parents=True, exist_ok=True)
     (offline / 'index.html').write_bytes(page)

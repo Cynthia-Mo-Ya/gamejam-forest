@@ -20,7 +20,7 @@ test('联机同步牛仔招式距离、白烟余时和熊受击反应字段',asy
   const host=createSim(structuredClone(layout)),client=createSim(structuredClone(layout));
   const a=createLanNet(host),b=createLanNet(client);
   try{
-    const ai=await a.connect({room:'DENIM',name:'房主',wsUrl:url});
+    const ai=await a.connect({mode:'create',room:'DENIM',name:'房主',wsUrl:url});
     const bi=await b.connect({room:'DENIM',name:'队友',wsUrl:url});
     Object.assign(client.state,{x:43,y:79,jeans:2,repelSkill:4,repelTime:.63,repelYaw:.9,
       clampReach:2.04,springReach:1.72,gasLeft:2.68});

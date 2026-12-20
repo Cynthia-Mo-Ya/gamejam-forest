@@ -1,3 +1,4 @@
+import {sceneInstances} from './editor/layout.js';
 import {elevation} from './mountain.js';
 import * as T from './vendor/three.module.min.js';
 
@@ -114,7 +115,8 @@ export function buriedTrees(layout, ground) {
 const placements=new WeakMap();
 function rockPlacement(layout) {
   if(placements.has(layout)) return placements.get(layout);
-  const {width,height,trees=[],nodes={}}=layout;
+  const {width,height,nodes={}}=layout;
+  const trees=layout.originalTrees??layout.trees??[];
   const hard=[],soft=[],ledges=[],lanes=[];
   function lane([x,y],[u,v],radius) {
     const dx=u-x, dy=v-y;
@@ -219,9 +221,15 @@ export function cliffs(scene,grain,mobile,layout,terrain) {
   const object=new T.Object3D(), color=new T.Color();
   const m=rockMaterial(grain);
   function paint(items,geometry,name,flat){
-    const mesh=new T.InstancedMesh(geometry,m,items.length);
+    const instances=items.flatMap((rock,i)=>{
+      const id='rock-'+name.slice(7)+'-'+String(i).padStart(3,'0');
+      const edits=layout.sceneDraft?sceneInstances(layout.sceneDraft,id):[{}];
+      return edits.map(edit=>({rock,i,...edit}));
+    });
+    const mesh=new T.InstancedMesh(geometry,m,instances.length);
+    const pivot=new T.Object3D();
     mesh.name=name;
-    for(const [i,r] of items.entries()){
+    for(const [slot,{rock:r,i,pose,paint}] of instances.entries()){
       object.position.set(r.x-96,r.h,r.y-64);
       object.rotation.set((hash(i,r.x)-.5)*.16,r.turn,(hash(r.y,i)-.5)*.16);
       const dy=flat ? Math.min(1.6,r.h*.35) : r.h*(name==='Canyon_HardFaces'?2.25:1.42);
@@ -232,8 +240,21 @@ export function cliffs(scene,grain,mobile,layout,terrain) {
         object.matrix.elements[13]=dy*.55;
       }
       object.matrix.elements[13]+=elevation(r.x,r.y);
-      mesh.setMatrixAt(i,object.matrix);
-      mesh.setColorAt(i,color.setScalar(r.tone));
+      if(pose){
+        // Use the same ground pivot as the editor proxies. Collision hulls
+        // and jump surfaces both derive from this exact instance matrix.
+        object.matrix.elements[12]=object.matrix.elements[14]=0;
+        object.matrix.elements[13]-=elevation(r.x,r.y);
+        pivot.position.fromArray(pose.p);
+        pivot.rotation.set(...pose.r.map(T.MathUtils.degToRad));
+        pivot.scale.fromArray(pose.s.map(v=>Math.min(4,Math.max(.25,v))));
+        pivot.updateMatrix();
+        object.matrix.premultiply(pivot.matrix);
+      }
+      mesh.setMatrixAt(slot,object.matrix);
+      color.setScalar(r.tone);
+      if(paint?.all)color.lerp(new T.Color(paint.all.tint).multiplyScalar(2.4),paint.all.mix/100);
+      mesh.setColorAt(slot,color);
     }
     mesh.castShadow=!flat||!mobile;
     mesh.receiveShadow=true;

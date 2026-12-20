@@ -4,8 +4,8 @@ export function seeded(value) {
   return () => ((state = (state * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 export function trunkFrame(tree,index=tree.index){
-  const random=seeded(index*991+tree.x*17);
-  const angle=random()*Math.PI*2,scale=tree.scale||1;
+  const random=seeded((tree.seedIndex??index)*991+(tree.seedX??tree.x)*17);
+  const angle=random()*Math.PI*2+(tree.turn??0),scale=tree.scale||1;
   const height=scale*(.94+random()*.17);
   return {angle,scale,height,random};
 }

@@ -1,47 +1,180 @@
-// 局域网联机大厅与局内状态面板（仅在联机服务可用时显示）
-
+// The lobby exists only on the cover. The room drawer stays available in-game.
 export function createLanUi(net, { onEnter }) {
   const hud = document.querySelector('.rg-hud');
-  const load = hud?.querySelector('.rg-load');
-  const top = hud?.querySelector('.rg-top');
-  if (!hud || !load || !top) return { ready() {}, update() {} };
-
-  const params = new URLSearchParams(location.search);
-  const savedName = localStorage.getItem('tv_lan_name') || '';
-  const initialRoom = (params.get('room') || localStorage.getItem('tv_lan_room') || 'FOREST').toUpperCase();
-
-  // 1. 标题页联机面板
-  const panel = document.createElement('div');
+  const load = hud.querySelector('.rg-load');
+  const top = hud.querySelector('.rg-top');
+  const multi = load.querySelector('.rg-multi');
+  const invitation = new URLSearchParams(location.search).get('room');
+  const panel = document.createElement('dialog');
   panel.className = 'rg-lan';
-  panel.hidden = true;
+  panel.setAttribute('aria-labelledby', 'lan-title');
   panel.innerHTML = `
-    <div class="rg-lan-head">
-      <span class="rg-lan-dot"></span>
-      <b>局域网实时联机</b>
-      <small>共享林场 · 团队金币</small>
-    </div>
-    <div class="rg-lan-form">
-      <input class="rg-lan-name" type="text" maxlength="14" placeholder="你的昵称（可选）" autocomplete="off">
-      <input class="rg-lan-room" type="text" maxlength="12" placeholder="房间号" autocomplete="off">
-      <button class="rg-lan-join" type="button" disabled>联机进入</button>
-    </div>
-    <div class="rg-lan-rooms" hidden></div>
-    <div class="rg-lan-share" hidden></div>
-    <p class="rg-lan-status" role="status"></p>
-  `;
+    <header>
+      <h2 id="lan-title">多人游戏</h2>
+      <button type="button" class="rg-lan-close" aria-label="关闭多人游戏">×</button>
+    </header>
+    <form autocomplete="off">
+      <fieldset>
+        <div class="rg-lan-modes" role="group" aria-label="房间操作">
+          <button type="button" data-mode="create">创建房间</button>
+          <button type="button" data-mode="join">加入房间</button>
+        </div>
+        <label>房间名<input class="rg-lan-room" maxlength="16" required placeholder="给房间起个名字"></label>
+        <div class="rg-lan-list">
+          <div class="rg-lan-caption">在线房间<button type="button" class="rg-lan-refresh">刷新</button></div>
+          <div class="rg-lan-rooms" role="radiogroup" aria-label="在线房间"></div>
+        </div>
+        <label>游戏昵称<input class="rg-lan-name" maxlength="16" required placeholder="输入你的昵称"></label>
+      </fieldset>
+      <p class="rg-lan-status" role="status"></p>
+      <button type="submit" class="rg-lan-join"></button>
+    </form>
+    <small class="rg-lan-share"></small>`;
+  panel.querySelector('h2').prepend(load.querySelector('.rg-mark svg').cloneNode(true));
   load.append(panel);
 
-  const nameInput = panel.querySelector('.rg-lan-name');
-  const roomInput = panel.querySelector('.rg-lan-room');
-  const joinBtn = panel.querySelector('.rg-lan-join');
-  const roomsBox = panel.querySelector('.rg-lan-rooms');
+  const form = panel.querySelector('form');
+  const fields = form.querySelector('fieldset');
+  const modes = form.querySelectorAll('[data-mode]');
+  const nameInput = form.querySelector('.rg-lan-name');
+  const roomInput = form.querySelector('.rg-lan-room');
+  const submit = form.querySelector('[type=submit]');
+  const roomsBox = form.querySelector('.rg-lan-rooms');
   const shareBox = panel.querySelector('.rg-lan-share');
-  const statusText = panel.querySelector('.rg-lan-status');
+  const statusText = form.querySelector('.rg-lan-status');
+  const closeBtn = panel.querySelector('.rg-lan-close');
+  try { nameInput.value = localStorage.getItem('tv_lan_name') || ''; } catch {}
 
-  nameInput.value = savedName;
-  roomInput.value = initialRoom;
+  let creating = true, pending = false, connected = false;
+  let pollTimer, request, renderedRooms;
+  let base = location.origin;
+  const shareUrl = room => `${base}/?room=${encodeURIComponent(room)}`;
+  const selectedRoom = () => roomsBox.querySelector(':checked')?.value;
 
-  // 2. 局内顶部联机徽章 + 浮层
+  function updateSubmit() {
+    submit.disabled = pending || !connected || (!creating && !selectedRoom());
+    submit.textContent = pending ? '正在连接…' : creating ? '创建并进入' : '加入游戏';
+  }
+
+  function setMode(create) {
+    creating = create;
+    for (const button of modes) button.setAttribute('aria-pressed', (button.dataset.mode === 'create') === create);
+    roomInput.parentElement.hidden = roomInput.disabled = !create;
+    roomsBox.parentElement.hidden = create;
+    statusText.textContent = '';
+    updateSubmit();
+  }
+
+  function renderRooms(rooms) {
+    // Keep focus and the radio selection in place during routine polls.
+    const signature = JSON.stringify(rooms.map(({code, hostName, count}) => [code, hostName, count]));
+    if (signature === renderedRooms) return;
+    renderedRooms = signature;
+    const selected = selectedRoom();
+    const focused = roomsBox.contains(document.activeElement);
+    const scroll = roomsBox.scrollTop;
+    roomsBox.replaceChildren();
+    if (!rooms.length) roomsBox.textContent = '暂无房间，试试创建一个吧。';
+    for (const room of rooms) {
+      const row = document.createElement('label');
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'room';
+      radio.value = room.code;
+      radio.checked = room.code === (selected || invitation) || (!selected && !invitation && rooms.length === 1);
+      const title = document.createElement('b');
+      title.textContent = room.code;
+      const host = document.createElement('small');
+      host.textContent = '房主 · ' + room.hostName;
+      const count = document.createElement('span');
+      count.textContent = room.count + ' 人';
+      row.append(radio, title, host, count);
+      roomsBox.append(row);
+    }
+    if (!creating && selected && !selectedRoom()) statusText.textContent = '房间已关闭，请重新选择。';
+    if (focused) (roomsBox.querySelector(':checked') || roomsBox.querySelector('input'))?.focus();
+    roomsBox.scrollTop = scroll;
+  }
+
+  async function refreshRooms() {
+    if (pending || request || !panel.open) return;
+    const controller = new AbortController();
+    request = controller;
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch('/api/rooms', { cache: 'no-store', signal: controller.signal });
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (request !== controller || pending) return;
+      connected = true;
+      if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) base = data.lanUrls[0] || location.origin;
+      shareBox.textContent = '同一局域网的朋友可访问 ' + base;
+      renderRooms(data.rooms);
+    } catch {
+      if (request !== controller || pending) return;
+      connected = false;
+      renderedRooms = null;
+      roomsBox.textContent = '暂时无法获取房间列表';
+      shareBox.textContent = '未连接到联机服务，请打开房主分享的局域网地址。';
+    } finally {
+      clearTimeout(timer);
+      if (request === controller) request = null;
+      updateSubmit();
+    }
+  }
+
+  multi.onclick = () => {
+    connected = false;
+    renderedRooms = null;
+    roomsBox.textContent = '正在查找房间…';
+    shareBox.textContent = '正在连接局域网…';
+    setMode(!invitation);
+    panel.showModal();
+    (creating ? roomInput : nameInput).focus();
+    refreshRooms();
+    pollTimer = setInterval(refreshRooms, 3500);
+  };
+  closeBtn.onclick = () => panel.close();
+  panel.onclose = () => {
+    clearInterval(pollTimer);
+    request?.abort();
+    request = null;
+    if (pending) net.disconnect();
+  };
+  for (const button of modes) button.onclick = () => setMode(button.dataset.mode === 'create');
+  form.querySelector('.rg-lan-refresh').onclick = refreshRooms;
+  form.oninput = () => {
+    statusText.textContent = '';
+    updateSubmit();
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const room = creating ? roomInput.value.trim() : selectedRoom();
+    const name = nameInput.value.trim();
+    if (!room || !name) {
+      statusText.textContent = !room ? '请填写房间名。' : '请填写游戏昵称。';
+      (!room ? roomInput : nameInput).focus();
+      return;
+    }
+    pending = fields.disabled = true;
+    statusText.textContent = '';
+    updateSubmit();
+    try {
+      await net.connect({ mode: creating ? 'create' : 'join', room, name });
+    } catch (err) {
+      statusText.textContent = err.message;
+      return;
+    } finally {
+      pending = fields.disabled = false;
+      updateSubmit();
+    }
+    if (!panel.open) return net.disconnect();
+    try { localStorage.setItem('tv_lan_name', name); } catch {}
+    panel.close();
+    onEnter();
+  };
+
   const badge = document.createElement('button');
   badge.type = 'button';
   badge.className = 'rg-lan-badge';
@@ -74,84 +207,6 @@ export function createLanUi(net, { onEnter }) {
   const dShare = drawer.querySelector('.rg-lan-d-share');
   const copyBtn = drawer.querySelector('.rg-lan-copy');
   const leaveBtn = drawer.querySelector('.rg-lan-leave');
-
-  let assetReady = false;
-  let serverAvailable = false;
-  let lanUrls = [];
-  let pollTimer = null;
-
-  function shareUrl(room) {
-    const base = lanUrls[0] || location.origin;
-    return `${base}/?room=${encodeURIComponent(room || 'FOREST')}`;
-  }
-
-  function renderRooms(list) {
-    if (!list.length) {
-      roomsBox.hidden = true;
-      roomsBox.replaceChildren();
-      return;
-    }
-    roomsBox.hidden = false;
-    roomsBox.replaceChildren();
-    const label = document.createElement('small');
-    label.textContent = '在线房间（点击加入）：';
-    roomsBox.append(label);
-    for (const r of list) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'rg-lan-chip';
-      btn.textContent = `${r.code} · ${r.hostName} · ${r.count}人 · ◎${r.coins}`;
-      btn.onclick = () => {
-        roomInput.value = r.code;
-        doJoin(r.code);
-      };
-      roomsBox.append(btn);
-    }
-  }
-
-  async function refreshRooms() {
-    if (!location.protocol.startsWith('http')) return;
-    try {
-      const res = await fetch('/api/rooms', { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      serverAvailable = true;
-      panel.hidden = false;
-      lanUrls = Array.isArray(data.lanUrls) ? data.lanUrls : [];
-      renderRooms(data.rooms || []);
-      if (lanUrls.length) {
-        shareBox.hidden = false;
-        shareBox.textContent = `同 Wi-Fi 伙伴打开：${lanUrls[0]}`;
-      }
-      joinBtn.disabled = !assetReady;
-    } catch {
-      // 非联机服务模式（如单机 HTML 或普通静态服务器），静默隐藏
-    }
-  }
-
-  async function doJoin(overrideRoom) {
-    if (!assetReady || !serverAvailable) return;
-    const room = (overrideRoom ?? roomInput.value).trim().toUpperCase() || 'FOREST';
-    const name = nameInput.value.trim();
-    localStorage.setItem('tv_lan_room', room);
-    if (name) localStorage.setItem('tv_lan_name', name);
-
-    joinBtn.disabled = true;
-    statusText.textContent = '正在连接房间…';
-    try {
-      await net.connect({ room, name });
-      statusText.textContent = '';
-      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-      onEnter?.();
-    } catch (err) {
-      statusText.textContent = err?.message || '连接失败，请确认联机服务正在运行';
-      joinBtn.disabled = false;
-    }
-  }
-
-  joinBtn.addEventListener('click', () => doJoin());
-  roomInput.addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
-  nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
 
   badge.addEventListener('click', () => {
     drawer.hidden = !drawer.hidden;
@@ -197,16 +252,5 @@ export function createLanUi(net, { onEnter }) {
     dShare.textContent = `邀请地址：${shareUrl(info.room)}`;
   }
 
-  refreshRooms();
-  pollTimer = setInterval(() => {
-    if (!net.connected && !hud.classList.contains('is-live')) refreshRooms();
-  }, 4000);
-
-  return {
-    ready() {
-      assetReady = true;
-      if (serverAvailable) joinBtn.disabled = false;
-    },
-    update,
-  };
+  return { ready() { multi.hidden = false; }, update };
 }

@@ -9,11 +9,11 @@ function attribute([offset, length, width, size, normalized, uint32]) {
   return new T.BufferAttribute(new Type(bytes.buffer, bytes.byteOffset + offset, length), size, normalized);
 }
 
-async function restoreCoat(image){
+async function restoreTexture(image){
   const bitmap=new Image();
   await new Promise((done,fail)=>{
     bitmap.onload=done;
-    bitmap.onerror=()=>fail(new Error('Cannot decode embedded coat'));
+    bitmap.onerror=()=>fail(new Error('Cannot decode embedded texture'));
     bitmap.src=image;
   });
   const map=new T.Texture(bitmap);
@@ -60,7 +60,11 @@ function restoreRig({nodes,clips},geometries,map=null){
 }
 
 export async function loadAssets() {
-  const materials = scene.materials.map(spec => new T.MeshStandardMaterial(spec));
+  const materials = await Promise.all(scene.materials.map(async ({image,...spec})=>{
+    const material=new T.MeshStandardMaterial(spec);
+    if(image)material.map=await restoreTexture(image);
+    return material;
+  }));
   const geometries = scene.geometries.map(data => {
     const geometry = new T.BufferGeometry();
     for (const [key, spec] of Object.entries(data.attributes)) geometry.setAttribute(key, attribute(spec));
@@ -81,8 +85,8 @@ export async function loadAssets() {
   const vehicles = {};
   for (const [level, data] of Object.entries(scene.vehicles)) vehicles[level] = restore(data);
   const pets=Object.fromEntries(await Promise.all(Object.entries(scene.pets).map(async ([id,pet])=>
-    [id,restoreRig(pet,geometries,await restoreCoat(pet.image))])));
-  const bear=restoreRig(scene.bear,geometries,await restoreCoat(scene.bear.image));
+    [id,restoreRig(pet,geometries,await restoreTexture(pet.image))])));
+  const bear=restoreRig(scene.bear,geometries,await restoreTexture(scene.bear.image));
   const doudou=restoreRig(scene.doudou,geometries);
   const studio={geometry:geometries[scene.studio.geometry],shaders:scene.studio.shaders};
   return {layout, model:restore(scene.root), vehicles, pets, bear, doudou, tools:restore(scene.tools),studio};

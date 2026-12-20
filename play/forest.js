@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {paint} from './editor/paint.js';
 import {broadCrown} from './broadleaf.js';
 import {treeMaterials} from './needles.js';
 import {seeded,trunkFrame} from './trunk-frame.js';
@@ -223,13 +224,17 @@ export function plantForest(scene,layout,names,ground) {
       group.add(near);
       return entry.near=near;
     }});
+    if(tree.paint){
+      paint({id:'tree-'+suffix,object:group,category:'树木',originalKeys:{}},tree.paint);
+      entry.painted=entry.near.visible;
+    }
     return group;
   });
 
   function update(state,cam,time=0) {
     for(const entry of entries) {
       const {group}=entry, {treeIndex}=group.userData, tree=state?.trees?.[treeIndex];
-      if(tree?.cut || tree?.hits) group.userData.near.visible=true;
+      if(entry.painted || tree?.cut || tree?.hits) group.userData.near.visible=true;
       else if(entry.near) entry.near.visible=false;
       group.visible=true;
       if(!tree?.cut) group.rotation.z=Math.sin(time*.85+treeIndex)*.006;

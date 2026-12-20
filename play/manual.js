@@ -120,7 +120,7 @@ export function setupManual(dialog,touch,caption){
   }
   tabs.forEach((tab,i)=>tab.addEventListener("click",()=>select(i)));
   dialog.addEventListener("keydown",event=>{
-    if(event.metaKey||event.ctrlKey||event.altKey)return;
+    if(event.target.closest('.rg-settings')||event.metaKey||event.ctrlKey||event.altKey)return;
     let next;
     switch(event.key){
       case "ArrowLeft":next=(selected+tabs.length-1)%tabs.length;break;

@@ -138,6 +138,15 @@ function stoneBuilder(bed,mobile){
         indices.push(a-n,a,b,b,b-n,a-n);
       }
     }
+    if(colors&&b.paint?.all){
+      const {tint,mix}=b.paint.all;
+      const target=new T.Color(tint);
+      for(let j=base*3;j<colors.length;j+=3){
+        tone.fromArray(colors,j);
+        const shade=(tone.r+tone.g+tone.b)/3;
+        tone.lerp(target.clone().multiplyScalar(Math.min(1.6,.18+shade*4)),mix/100).toArray(colors,j);
+      }
+    }
     const last=base+(rings.length-1)*n;
     for(let i=1;i<n-1;i++)indices.push(last,last+i+1,last+i);
   };

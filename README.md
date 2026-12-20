@@ -2,7 +2,7 @@
 
 ## [下载豆豆谷单机版 HTML，双击就能玩](https://github.com/Cynthia-Mo-Ya/gamejam-forest/raw/refs/heads/main/TimberValley.html)
 
-下载后用 Chrome 或 Edge 打开 `TimberValley.html`，点「开始捏脸」进入豆豆表情屋。选好眉眼、鼻子、嘴巴和肤色，点掌机右下角的「确认」进入林场。造型会保存在当前浏览器，下次打开仍可以重新捏脸。
+下载后用 Chrome 或 Edge 打开 `TimberValley.html`，点「单人游戏」进入豆豆表情屋。选好眉眼、鼻子、嘴巴和肤色，点掌机右下角的「确认」进入林场。造型会保存在当前浏览器，下次打开仍可以重新捏脸。
 
 点击屏幕可跳过掌机开机动画。拖动豆豆查看侧面，点放大镜看近景，点骰子随机搭配。点「微调」可移动、缩放整张脸或单独的五官。左上角金币重置造型，确认后才会覆盖上次的选择。点机身左侧的喇叭孔或按 M 切换掌机音效，按 B 重播开机动画。
 
@@ -24,6 +24,8 @@
 6. **卖木、购物与返程**　收木场入口的驱熊钟会自动响起，熊听到就撤退。进场停稳按 E 交货。白桦、橡树、云杉、红枫每根分别值 10、16、24、36 金币。单趟原价达到 300 金币即完成大单。工具、宠物、载具各自逐档购买，升级只补差价。山顶双缆站在主路东侧的独立站台，停稳按 E 返程，保留采伐进度及未交的实物。到木屋站直接下车，按 F 可上车或上板。
 
 卡住时按 H 打开菜单，选择「紧急回家」。肩上的木头和已装货的车会留在原地，滑板和空车会一起回家。
+
+在同一局域网打开联机服务地址，点击「多人游戏」。房主在「创建房间」填写房间名和游戏昵称，其他玩家在「加入房间」选中房间，填写游戏昵称即可。邀请链接会预选对应的在线房间。
 
 局域网联机时，每人有独立的滑板停车位，靠近自己的板按 F 上板。面对队友按左键，空手能击退，持工具能击倒。按 1–4 可用已解锁的招式，附近有可反击的熊时优先对熊出招。按住 Shift 奔跑能撞倒队友，踩滑板、开车加速或按 X 闪身能把人撞飞。玩家互击不扣血，倒地后会自动起身，起身后有短暂保护。
 
@@ -48,6 +50,8 @@
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js)
 - [原木物理](play/log-physics.js) 使用 cannon-es。原木从倒伏、肩扛到手动装车沿用同一刚体。
 - [手持工具](play/tools.js) 使用 [工具模型](assets/tools/forestry.glb)。[四只护林熊](assets/bears/) 共用骨架与动作系统。
-- 根目录运行 `python -m http.server 8173 --bind 127.0.0.1`，访问 [本地试玩](http://127.0.0.1:8173/)；运行 `node server/lan-server.mjs` 启动局域网实时联机服务（同 Wi-Fi 设备打开终端打印的局域网 IP 即可同房联机）。运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 与 `python -X utf8 design/check_layout.py`。
+- 在根目录运行 `node server/lan-server.mjs`，本机访问 [开发版](http://127.0.0.1:8173/)，同一局域网的玩家打开终端打印的局域网地址。开发版左下角提供「场景编辑器」。
+- `python3 tools/package.py` 生成离线单机版。运行 `python3 tools/package.py --editor` 单独生成开发用的 `.work/dist/TimberValley-editor.html`，可以导出场景副本和试玩 HTML。
+- 运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 与 `python -X utf8 design/check_layout.py`。
 
 ![豆豆谷关卡平面图](design/map.png)

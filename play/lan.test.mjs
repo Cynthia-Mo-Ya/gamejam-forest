@@ -32,7 +32,7 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
 
   try {
     // 1. 房主 A 创建房间，成员 B 加入房间
-    const infoA = await netA.connect({ room: 'LAN99', name: '房主甲', wsUrl });
+    const infoA = await netA.connect({ mode: 'create', room: 'LAN99', name: '房主甲', wsUrl });
     assert.equal(infoA.isHost, true);
     assert.equal(infoA.room, 'LAN99');
 
@@ -153,7 +153,7 @@ async function roomFixture(t, bears = []) {
     Object.assign(sim.state, pose);
     const net = createLanNet(sim);
     clients.push(net);
-    const { playerId } = await net.connect({ wsUrl: `ws://127.0.0.1:${srv.port}/ws` });
+    const { playerId } = await net.connect({ mode: clients.length === 1 ? 'create' : 'join', room: 'FOREST', name: '豆豆' + clients.length, wsUrl: `ws://127.0.0.1:${srv.port}/ws` });
     return { ...sim, net, playerId };
   };
 }
@@ -344,4 +344,28 @@ test('近战不能穿过树干、打中闪避者或重复击倒，击退被障�
   for (let i = 0; i < 7; i++) sim.step(.1);
   assert.equal(hit(), true);
   assert.equal(s.hp, 1);
+});
+
+test('房间必须显式创建，支持中文名，拒绝重名、空昵称及加入已关闭的房间', async t => {
+  const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true });
+  const host = createLanNet(createSim(structuredClone(layout)));
+  const guest = createLanNet(createSim(structuredClone(layout)));
+  t.after(async () => { host.disconnect(); guest.disconnect(); await srv.close(); });
+  const options = { wsUrl: `ws://127.0.0.1:${srv.port}/ws`, room: '小熊的林场', name: '小树' };
+  const list = async () => (await (await fetch(`http://127.0.0.1:${srv.port}/api/rooms`)).json()).rooms;
+  await assert.rejects(host.connect({ ...options, mode: 'create', room: '  ' }), /房间名/);
+  await assert.rejects(host.connect({ ...options, mode: 'create', name: '  ' }), /昵称/);
+  assert.equal((await host.connect({ ...options, mode: 'create' })).isHost, true);
+  await assert.rejects(guest.connect({ ...options, mode: 'create' }), /已被使用/);
+  await assert.rejects(guest.connect({ ...options, name: '  ' }), /昵称/);
+  assert.equal((await list())[0].count, 1);
+  const info = await guest.connect({ ...options, name: '小石头' });
+  assert.equal(info.room, options.room);
+  assert.equal(info.isHost, false);
+  assert.equal((await list())[0].count, 2);
+  guest.disconnect();
+  host.disconnect();
+  await waitFor(() => !guest.connected && !host.connected);
+  await assert.rejects(guest.connect(options), /已关闭/);
+  assert.deepEqual(await list(), []);
 });

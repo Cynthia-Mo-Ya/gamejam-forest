@@ -1,3 +1,5 @@
+import {sceneEffects} from './editor/runtime.js';
+import {healthColor} from './health.js';
 import {cameraFollow} from './follow-camera.js';
 import {leanRoom} from './bear-body.js';
 import {createCable} from './cable.js';
@@ -113,6 +115,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const updateTreeBridge=fallenTree(scene,layout);
   const updateRoadside=roadside(scene,layout,names,g);
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
+  const effects=sceneEffects(scene,renderer,layout.sceneDraft);
   const shadows=[];
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
@@ -141,7 +144,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   function draw(dt,controls,t,shot='game'){
     const studio=shot==='studio',preview=studio||shot==='cover';
     updateTreeBridge(s,dt);
-    player.color.set(s.characterColor);
+    player.color.set(healthColor(s));
     if(s.truck&&oldRide!==s.truck.ride){
       oldRide=s.truck.ride;
       if(cart)scene.remove(cart);
@@ -433,6 +436,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       light(camera,{x:35,y:96,yaw:-.84});
     }else if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
+    effects.update();
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
     ringBell(s.bellTime,station.visible);
     updateBuildings(camera);
@@ -467,6 +471,11 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       if(d<best){chosen=i;best=d}
     });
     return chosen;
+  };
+  draw.selectLighting=(index,live)=>{
+    effects.select(index,live);
+    prepareForest(camera);
+    renderer.render(scene,camera);
   };
   draw.aim=createTreeAim(camera,trees,s);
   draw.openStudio=fromMirror=>{

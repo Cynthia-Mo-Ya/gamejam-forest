@@ -11,9 +11,19 @@
 <link rel="stylesheet" href="./play/face-studio.css">
 <link rel="stylesheet" href="./play/market.css"></head>
 <body>
+<script id="snapshot" type="application/json">null</script>
 <canvas id="view" aria-label="豆豆谷"></canvas>
 <div class="rg-hud is-loading">
-  <div class="rg-load"><div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">森林伐木派对</p><h1>豆豆谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div><button class="rg-enter" type="button" disabled>准备中</button></div>
+  <div class="rg-load"><div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">森林伐木派对</p><h1>豆豆谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div>
+    <button class="rg-enter" type="button" disabled>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2c0-8 16-8 16 0v2Z"/></svg>
+      <span>准备中</span>
+    </button>
+    <button class="rg-multi" type="button" aria-haspopup="dialog" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2c0-8 14-8 14 0v2ZM16 3.5c4.9.5 4.9 6.5 0 7M18 14q4 1 4 5v2h-3"/></svg>
+      <span>多人游戏</span>
+    </button>
+  </div>
   <header class="rg-top">
   <button class="rg-sound" type="button" aria-label="音效开关" aria-keyshortcuts="N"><svg aria-hidden="true" viewBox="0 0 24 24">
     <path fill="currentColor" d="M3.4 8.2H7l4.3-3.7a1 1 0 0 1 1.6.76v13.48a1 1 0 0 1-1.6.76L7 15.8H3.4A1.4 1.4 0 0 1 2 14.4V9.6a1.4 1.4 0 0 1 1.4-1.4Z"/>
@@ -26,7 +36,26 @@
   <button class="rg-paper" type="button" aria-keyshortcuts="M" aria-pressed="false">地图</button>
   <button type="button" class="rg-help" aria-keyshortcuts="H" aria-label="打开暂停菜单和操作指南" aria-haspopup="dialog">菜单</button>
   <button class="rg-locate" type="button" aria-keyshortcuts="T" aria-label="点亮目的地光柱"><span>光柱</span></button>
-  <div class="rg-stats"><span class="rg-coin">◎ 0</span><span class="rg-heart">♥♥♥</span></div></header>
+  <div class="rg-stats"><span class="rg-coin">◎ 0</span><div class="rg-heart" role="meter" aria-valuemin="0" aria-valuemax="100" aria-label="生命值">
+      <svg class="hp-bar" viewBox="0 0 400 62" aria-hidden="true">
+        <defs>
+          <clipPath id="hp-shape"><path d="M5 55 Q19 34 60 8 L103 6 268 4 396 8 397 55 327 54 326 57 195 56 189 54Z"/></clipPath>
+        </defs>
+        <path fill="#100e12" d="M1 57L22 34 15 45 42 19 30 34 58 7 100 5 278 3 396 6 396 10 399 8 398 58 344 57 332 60 173 58 157 57 151 59 8 58Z"/>
+        <g clip-path="url(#hp-shape)">
+          <path class="hp-fill" fill="currentColor" d="M-400 2H-9L-91 56 -9 11 -66 54 0 15 -58 55 0 28 -43 55 0 36 -29 56 0 49V60H-400Z"/>
+        </g>
+        <path d="M5 54L45 18 18 46 60 11M3 56L80 55 145 56 168 54 221 57 394 55M287 6L396 8 397 54" stroke="#100e12" stroke-width="3" fill="none"/>
+        <svg class="hp-count" x="52" y="13" width="82" height="38"></svg>
+      </svg>
+      <svg class="hp-bean" viewBox="0 0 118 100" aria-hidden="true">
+        <path fill="currentColor" d="M4 83L10 40Q14 5 44 6C70 5 87 35 88 60Q109 59 114 86Q92 100 4 83Z"/>
+        <path d="M4 79Q34 89 54 87L114 84Q117 98 104 97L87 96 80 98 32 96 3 89Z M80 62Q89 51 102 63Q91 58 80 62" fill="#08070b"/>
+        <path fill="white" d="M16 29Q24 14 25 23Q22 35 17 35Q14 34 16 29M30 29Q39 14 40 24Q35 40 30 36Z"/>
+        <g class="hp-bump"><path fill="#a23755" d="M53 12Q57 -3 74 2Q93 10 83 27L78 32Q62 28 53 12"/>
+          <path d="M30 33Q32 42 36 43L37 35M38 46Q32 53 39 54Q42 53 38 46" fill="white"/></g>
+      </svg>
+    </div></div></header>
   <section class="rg-guide" role="status" aria-live="polite" hidden>
     <svg class="rg-badge" viewBox="0 0 68 70" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M10 30Q12 6 37 6C67 5 70 46 46 56Q13 66 10 30Z" fill="#f6c468" stroke="#9e632a" stroke-width="2.2"/>
@@ -84,6 +113,12 @@
         继续游戏
       </button>
     </header>
+    <div class="rg-settings">
+      <button type="button" class="rg-menu-sound">声音开</button>
+      <button type="button" class="rg-menu-camera">第三人称</button>
+      <label>转向 <input type="range" min="40" max="200" value="100" step="5" aria-label="转向灵敏度"><output>100%</output></label>
+      <label>光照 <select aria-label="光照预设"></select></label>
+    </div>
     <div role="tablist" aria-label="指南分类">
       <button type="button" role="tab" id="tab-basics">
         <svg viewBox="0 0 36 36" aria-hidden="true">

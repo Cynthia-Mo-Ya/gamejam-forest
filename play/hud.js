@@ -1,3 +1,5 @@
+import {updateHealth} from './health.js';
+import {presets} from './editor/light.js';
 import {setupManual} from './manual.js';
 import {installHudInk} from './hud-ink.js';
 import {landTime} from './defeat.js';
@@ -19,7 +21,7 @@ function touchTransport(text){
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
 }
 
-export function createHud(canvas, onSound) {
+export function createHud(canvas, onSound, draft=false) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
   installHudInk(document.documentElement);
@@ -55,7 +57,7 @@ export function createHud(canvas, onSound) {
   const carry = root.querySelector(".rg-carry");
   const controls = root.querySelector(".rg-controls");
   const refs = {
-    enter: load.querySelector("button"), loadcopy: load.querySelector(".rg-loadcopy"),
+    enter: load.querySelector(".rg-enter"), loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), heart: top.querySelector(".rg-heart"),
     locate: top.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"), moveLearn:center.querySelector(".rg-move-learn"),
     hint: center.querySelector(".rg-hint"),
@@ -127,7 +129,27 @@ export function createHud(canvas, onSound) {
   camera.onclick=()=>{if(!reading)pulse("camera");camera.blur()};
   paper.onclick=()=>{pulse("map");paper.blur()};
   let enabled = true;
+  const settings=manual.querySelector('.rg-settings');
+  const level=settings.querySelector('select'),sensitivity=settings.querySelector('input');
+  if(draft)level.add(new Option('编辑场景','-1'));
+  else level.add(new Option('默认','base'));
+  presets.forEach(({name},i)=>level.add(new Option(name,i)));
+  const menuSound=settings.querySelector('.rg-menu-sound');
+  const menuCamera=settings.querySelector('.rg-menu-camera');
+  menuSound.onclick=()=>toggleSound();
+  menuCamera.onclick=()=>{
+    pulseView=!pulseView;
+    menuCamera.textContent=menuCamera.textContent==='第三人称'?'第一人称':'第三人称';
+  };
+  let pulseView=false;
+  manual.addEventListener('close',()=>{
+    if(pulseView)pulse('camera');
+    pulseView=false;
+  });
+  sensitivity.oninput=()=>settings.querySelector('output').textContent=sensitivity.value+'%';
   const showSound = () => {
+    menuSound.textContent=enabled?'声音开':'声音关';
+    menuSound.setAttribute('aria-pressed',String(enabled));
     sound.setAttribute("aria-pressed", String(enabled));
     sound.title = (enabled ? "静音" : "恢复声音") + (touch ? "" : "（N）");
   };
@@ -306,8 +328,8 @@ export function createHud(canvas, onSound) {
   return {
     ready(openStudio) {
       refs.enter.disabled = false;
-      refs.enter.textContent = "开始捏脸";
-      refs.loadcopy.textContent = "先给豆豆选个表情和肤色";
+      refs.enter.querySelector("span").textContent = "单人游戏";
+      refs.loadcopy.textContent = "选好模式，出发去林场";
       load.classList.add("ready");
       refs.enter.addEventListener("click",openStudio,{once:true});
     },
@@ -338,7 +360,8 @@ export function createHud(canvas, onSound) {
       }
       const holding=mouseHeld||toolPointer!==null;
       result.orbiting=!reading&&!!mouseStart&&mouseMoved;
-      const copy={...result,...pending,mouseLook:!!mouse,paused:manual.open,holding,holdStrike:holding};
+      const ratio=Number(sensitivity.value)/100;
+      const copy={...result,...pending,look:result.look*ratio,pitch:result.pitch*ratio,turn:result.turn*ratio,mouseLook:!!mouse,paused:manual.open,holding,holdStrike:holding};
       // Keep the initial press distinct from a hold. The simulation repeats
       // on the same tree only and can interrupt a hold after an alarm.
       if(toolPointer!==null&&toolPointer===lookId&&mouseStart)copy.aim=screenPoint(mouseStart.x,mouseStart.y);
@@ -381,6 +404,8 @@ export function createHud(canvas, onSound) {
       caption(paper,(touch?"":"M ")+(reading?"收起":"地图"));
       paper.setAttribute("aria-pressed",String(!!reading));
       camera.setAttribute("aria-pressed",String(!!state.thirdPerson));
+      const perspective=state.thirdPerson?'第三人称':'第一人称';
+      if(menuCamera.textContent!==perspective)menuCamera.textContent=perspective;
       cross.hidden=!!state.atMirror;
       if(reading)return;
       const item=state.offer;
@@ -418,16 +443,11 @@ export function createHud(canvas, onSound) {
       const teaching=live&&guide(state,heading);
       refs.locate.hidden=!state.target||!!state.shop;
 
-      const coins=String(Math.max(0,state.coins||0)),hp=clamp(state.hp??3,0,3);
+      const coins=String(Math.max(0,state.coins||0));
       if(refs.coin.textContent!==coins){
         refs.coin.textContent=coins;refs.coin.setAttribute('aria-label',coins+' 金币');
       }
-      if(refs.heart.dataset.hp!==String(hp)){
-        refs.heart.dataset.hp=hp;
-        refs.heart.textContent='♥'.repeat(hp)+'♡'.repeat(3-hp);
-        refs.heart.setAttribute('aria-label','体力 '+hp+' / 3');
-        refs.heart.style.setProperty('--hp','var(--ink-hp'+hp+')');
-      }
+      updateHealth(refs.heart,state);
       const truckLoad=state.truck&&(state.driving||state.onBed||(!state.skating&&state.cargo.length>0));
       const display=state.displayId;
       const vehicle=display?rides[display]:truckLoad?rides[state.truck.ride]:state.skating?board:null;

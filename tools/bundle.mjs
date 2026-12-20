@@ -18,9 +18,22 @@ esbuild.buildSync({stdin:{resolveDir:process.cwd(), contents:
   "export {GLTFLoader} from './play/vendor/GLTFLoader.js'; export {Texture} from './play/vendor/three.module.min.js';"}, bundle:true,
   platform:'node', format:'esm', outfile:loader});
 const {GLTFLoader,Texture} = await import(pathToFileURL(resolve(loader)).href);
+// Keep rigid mesh textures embedded without requiring a DOM at build time.
+const images=new Map();
 async function readScene(path) {
+  const loader=new GLTFLoader().register(parser=>({
+    name:'EmbeddedTexture',
+    async loadTexture(index){
+      const {textures,images:source}=parser.json;
+      const {mimeType,bufferView}=source[textures[index].source];
+      const data=await parser.getDependency('bufferView',bufferView);
+      const map=new Texture();
+      images.set(map,'data:'+mimeType+';base64,'+Buffer.from(data).toString('base64'));
+      return map;
+    }
+  }));
   const glb = readFileSync(path);
-  const {scene, animations} = await new GLTFLoader().parseAsync(
+  const {scene, animations} = await loader.parseAsync(
     glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength), '');
   if (animations.length) throw Error(`Expected rigid GLB without animations: ${path}`);
   return scene;
@@ -64,7 +77,8 @@ function geometryID(geometry) {
 function materialID(material) {
   if (!materialIDs.has(material)) {
     const {name, side, metalness, roughness, vertexColors, color, emissive} = material.toJSON();
-    materialIDs.set(material, materials.push({name, side, metalness, roughness, vertexColors, color, emissive}) - 1);
+    const image=images.get(material.map);
+    materialIDs.set(material, materials.push({name, side, metalness, roughness, vertexColors, color, emissive, image}) - 1);
   }
   return materialIDs.get(material);
 }
@@ -73,8 +87,8 @@ function pack(node, valley) {
     scale:node.scale.toArray(), userData:node.userData,
     children:node.children.map(child => pack(child, valley))};
   if (node.isMesh) {
-    if (!node.material.isMeshStandardMaterial || node.material.map || node.isSkinnedMesh || node.morphTargetInfluences) {
-      throw Error(`Expected untextured rigid mesh: ${node.name}`);
+    if (!node.material.isMeshStandardMaterial || (node.material.map && !images.has(node.material.map)) || node.isSkinnedMesh || node.morphTargetInfluences) {
+      throw Error(`Unsupported rigid mesh or texture: ${node.name}`);
     }
     result.material = materialID(node.material);
     if (!valley || !replaced.test(node.name)) result.geometry = geometryID(node.geometry);
@@ -100,9 +114,15 @@ writeFileSync(`${stage}/geometry.bin`, Buffer.concat(chunks));
 await esbuild.build({
   entryPoints:['play/main.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
   format:'iife', platform:'browser', target:['chrome119','safari13.1'], charset:'utf8',
-  define:{__PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
+  define:{__DEV_EDITOR__:String(process.argv.includes('--editor')),
+    __PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
   minify:true, legalComments:'none', loader:{'.bin':'binary'},
   plugins:[{name:'offline-assets', setup(build) {
+    if (!process.argv.includes('--editor')) {
+      build.onLoad({filter:/[/\\]editor[/\\]editor\.js$/}, () => ({
+        contents:'export function openEditor(){}'
+      }));
+    }
     // Only the HTTP build has a room server. Keep the file:// edition
     // self-contained without relaxing the offline network checks.
     build.onLoad({filter:/[/\\]lan-ui\.js$/}, () => ({

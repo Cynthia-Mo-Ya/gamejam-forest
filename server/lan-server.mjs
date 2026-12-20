@@ -215,23 +215,15 @@ class WsClient {
   }
 }
 
-export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false } = {}) {
+export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false, development = false } = {}) {
   const rooms = new Map();
   const clients = new Set();
   let nextClientId = 1;
 
-  function sanitizeRoom(code) {
-    const clean = String(code || 'FOREST')
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9_-]/g, '')
-      .slice(0, 12);
-    return clean || 'FOREST';
-  }
-
-  function sanitizeName(name, fallback) {
-    const clean = String(name || '').trim().slice(0, 16);
-    return clean || fallback;
+  function cleanLabel(value) {
+    if (typeof value !== 'string') return '';
+    const label = value.trim().normalize('NFC');
+    return label.length <= 16 && !/[\p{Cc}\p{Cf}]/u.test(label) ? label : '';
   }
 
   function pickColor(room) {
@@ -254,7 +246,7 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
     room.players.delete(client.id);
     client.room = null;
     if (room.players.size === 0) {
-      rooms.delete(room.code);
+      rooms.delete(room.code.toUpperCase());
       return;
     }
     broadcast(room, { type: 'player_leave', playerId: client.id, name: client.name });
@@ -275,10 +267,17 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join') {
-      leaveRoom(client);
-      const code = sanitizeRoom(msg.room);
-      let room = rooms.get(code);
-      if (!room) {
+      const fail = message => client.send({ type: 'room_error', message });
+      const code = cleanLabel(msg.room);
+      const name = cleanLabel(msg.name);
+      if (!name) return fail('请填写游戏昵称，最多 16 个字符。');
+      if (!code) return fail('请填写房间名，最多 16 个字符。');
+      if (client.room) return fail('请先退出当前房间。');
+      const key = code.toUpperCase();
+      let room = rooms.get(key);
+      // Check and reserve in one turn. The room list can change after selection.
+      if (msg.mode === 'create') {
+        if (room) return fail('房间名已被使用，请换个名字。');
         room = {
           code,
           hostId: client.id,
@@ -288,7 +287,11 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
           colorCursor: 0,
           createdAt: Date.now(),
         };
-        rooms.set(code, room);
+        rooms.set(key, room);
+      } else if (msg.mode !== 'join') {
+        return fail('请刷新页面后重新进入多人游戏。');
+      } else if (!room) {
+        return fail('房间已关闭，请重新选择。');
       }
       client.room = room;
       // Keep parking independent of host migration, colours and connection IDs.
@@ -298,7 +301,7 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
       client.lastState = null;
       client.lastImpact = 0;
       client.color = pickColor(room);
-      client.name = sanitizeName(msg.name, `伐木工${room.players.size + 1}`);
+      client.name = name;
       room.players.set(client.id, client);
 
       const players = [...room.players.values()].map(p => ({
@@ -559,7 +562,10 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
         return;
       }
       const ext = path.extname(filePath).toLowerCase();
-      const data = await fs.readFile(filePath);
+      let data = await fs.readFile(filePath);
+      if (development && relPath === '/index.html' && req.socket.remoteAddress === req.socket.localAddress) {
+        data = data.toString('utf8').replace('<html ', '<html data-development ');
+      }
       res.writeHead(200, {
         'Content-Type': MIME[ext] || 'application/octet-stream',
         'Cache-Control': ext === '.glb' ? 'public, max-age=3600' : 'no-cache',

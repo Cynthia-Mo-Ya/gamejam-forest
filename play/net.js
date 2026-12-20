@@ -688,7 +688,7 @@ export function createLanNet(sim, onChange = () => {}) {
     },
   };
 
-  function connect({ room = 'FOREST', name = '', wsUrl } = {}) {
+  function connect({ mode = 'join', room, name, wsUrl }) {
     disconnect();
     return new Promise((resolve, reject) => {
       const url = wsUrl || `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`;
@@ -697,13 +697,19 @@ export function createLanNet(sim, onChange = () => {}) {
       let settled = false;
 
       socket.addEventListener('open', () => {
-        send({ type: 'join', room, name });
+        if (socket === ws) send({ type: 'join', mode, room, name });
       });
 
       socket.addEventListener('message', ev => {
         if (socket !== ws) return;
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
+        if (!settled && msg.type === 'room_error') {
+          settled = true;
+          socket.close();
+          reject(new Error(msg.message));
+          return;
+        }
         handleServerMessage(msg);
         if (!settled && msg.type === 'welcome') {
           settled = true;
