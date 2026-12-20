@@ -53,6 +53,10 @@ function releaseLostContext(source){
     const init=name+' = new '+type+'( _gl, '+fields+' );';
     patch(init,'if ('+name+') '+name+'.rebind({'+fields+'}); else '+init);
   }
+  // Alpha-tested foliage keeps one depth variant per shadow map. The map
+  // uses the rebound objects and only caches the texture size limit.
+  patch('shadowMap = new WebGLShadowMap( _this, objects, capabilities );',
+    'if ( !shadowMap || _this.capabilities.maxTextureSize !== capabilities.maxTextureSize ) $&');
   return source;
 }
 for(const name of ['core','module','tsl','webgpu']){
