@@ -192,12 +192,29 @@ export function logPhysics(layout,s,obstacles,cue){
   }
   function addSolid(item){
     if(item.stand||solids.has(item)||item.tree?.cut||item.label==='NoParking')return;
+    // A timber dropped across a tabletop needs the full top surface, not
+    // four narrow strips around the perimeter. These fixtures are axis-aligned.
+    if(item.axisAligned&&Number.isFinite(item.hop)){
+      const {x0,x1,y0,y1,hop}=item,x=(x0+x1)/2,y=(y0+y1)/2;
+      const roll=item.cylinder;
+      const body=roll?new Body({
+        shape:new Cylinder(roll.radius,roll.radius,y1-y0,24),
+        position:new Vec3(x,roll.center,y),
+        quaternion:new Quaternion().setFromAxisAngle(X,PI/2-Math.atan(roll.rise))
+      }):new Body({
+        shape:new Box(new Vec3((x1-x0)/2,hop/2,(y1-y0)/2)),
+        position:new Vec3(x,ground(x,y)+hop/2,y)
+      });
+      world.addBody(body);
+      solids.set(item,[body]);
+      return;
+    }
     const parts=[];
     for(const line of item.edges||[item]){
       const {ax,ay,dx,dy,r}=line;
       const cx=ax+dx/2,cz=ay+dy/2,len=hypot(dx,dy);
       const radius=item.tree?r*.83:Math.max(edgePadding,r);
-      const height=item.tree?6:Number.isFinite(item.hop)?item.hop:item.edges?3:1.1;
+      const height=item.tree?6:Number.isFinite(item.hop)?item.hop:(item.edges||item.label==='Wall')?3:1.1;
       const shape=len?new Box(new Vec3(len/2+radius,height/2+.15,radius)):new Cylinder(radius,radius,height+.3,10);
       const body=new Body({shape,position:new Vec3(cx,ground(cx,cz)+height/2-.15,cz),
         quaternion:new Quaternion().setFromAxisAngle(Y,-Math.atan2(dy,dx))});
@@ -304,6 +321,13 @@ export function logPhysics(layout,s,obstacles,cue){
     bodies.get(s.carrying)?.body.wakeUp();
     s.drops.push(s.carrying);
     s.carrying=null;grip=null;
+  }
+  function hitsObstacle(body){
+    for(const {bi,bj} of world.contacts){
+      const other=bi===body?bj:bj===body?bi:null;
+      if(other&&other!==player&&!other.wood&&!(other.shapes[0] instanceof Heightfield))return true;
+    }
+    return false;
   }
 
   // Count uninterrupted, quiet, upward support. Cannon stops reporting
@@ -514,7 +538,7 @@ export function logPhysics(layout,s,obstacles,cue){
         to={p,q:to.q.slerp(prev.q,ratio)};
       }
     }
-    let target,velocity,point;
+    let target,velocity,point,scraped=false;
     if(picked&&grip){
       target=holdTarget(s.carrying);
       velocity=target.vsub(grip.previous||target).scale(1/grip.elapsed);
@@ -542,12 +566,18 @@ export function logPhysics(layout,s,obstacles,cue){
       }
       cargo.step(truck,step);
       world.step(step);
+      // A tip can glance off a post and separate within one render frame.
+      // Release after the impact impulse, before the next shoulder pull.
+      if(picked&&grip&&s.skating&&(s.skateSpeed>0||s.dodge>0)&&hitsObstacle(picked.body)){
+        release();
+        scraped=true;
+      }
       // Rolling resistance from rough bark acts only at a supporting contact.
       for(const entry of bodies.values()){
         const {body}=entry;
         trackRug(entry);
         if(body.material===slidingWood)body.material=null;
-        if(body===picked?.body||body.sleepState===Body.SLEEPING)continue;
+        if(body.wood===s.carrying||body.sleepState===Body.SLEEPING)continue;
         if(!world.contacts.some(pair=>(pair.bi===body||pair.bj===body)&&abs(pair.ni.y)>.5))continue;
         const axis=body.quaternion.vmult(X),spin=axis.dot(body.angularVelocity);
         body.angularVelocity.addScaledVector(-clamp(spin,-step*14,step*14),axis,body.angularVelocity);
@@ -578,6 +608,7 @@ export function logPhysics(layout,s,obstacles,cue){
       }
     }
     cargo.classify(world,truck,count*step);
+    return scraped;
   }
   function reset(){
     cargo.reset();

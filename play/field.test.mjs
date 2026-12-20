@@ -51,7 +51,7 @@ test("步行切换到驾驶时自动进入第三人称，仍能切回第一人�
   step(.05,{camera:true});assert.ok(!s.thirdPerson&&s.driving);
 });
 
-test("扛木时不能顶熊，右键放木后可立即用初始牛仔裤 Q 顶开熊，X 方向闪避有冷却",()=>{
+test("扛木时不能顶熊，右键放木后可立即用原皮 Q 顶开熊，X 方向闪避有冷却",()=>{
   const {step,state:s}=createSim(layout);
   Object.assign(s,{x:84,y:70,yaw:0,carrying:{...log}});
   const bear=s.bears[0];
@@ -61,7 +61,7 @@ test("扛木时不能顶熊，右键放木后可立即用初始牛仔裤 Q 顶�
   step(.05,{strike:true});assert.ok(!bear.stun&&!s.carrying);
   step(.05,{attack:true});
   for(let i=0;i<11;i++)step(.05);
-  assert.ok(bear.stun&&bear.x>87&&s.jeans===1);
+  assert.ok(bear.stun&&bear.x>87&&s.jeans===0);
   step(.05,{dodge:true,right:-1});assert.ok(s.y<69.5&&s.dodge>0);
   for(let i=0;i<6;i++)step(.05);
   step(.05,{dodge:true});assert.equal(s.dodge,0);

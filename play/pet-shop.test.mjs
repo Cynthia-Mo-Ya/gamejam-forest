@@ -15,7 +15,7 @@ test('宠物店只卖四只伙伴，四个实物与价签一一对应',()=>{
   assert.deepEqual(petCatalog.map(({id,name})=>[id,name]),[
     ['Woodpecker','啄木鸟'],['Maodie','耄耋'],['Raccoon','小浣熊'],['Naiwa','奶蛙']
   ]);
-  assert.deepEqual(petCatalog.map(p=>p.price),[8,32,90,240]);
+  assert.deepEqual(petCatalog.map(p=>p.price),[60,180,420,960]);
 });
 
 test('工作触树位置和命中时间与烘焙动作逐一对应',()=>{

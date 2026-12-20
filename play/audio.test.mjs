@@ -65,7 +65,8 @@ test('脚步按实际移动距离触发，停下或顶着墙没有脚步，桥�
 });
 
 test('每击都发声，倒树不播放抬木声，抬木、落入车斗与上车各触发一次',()=>{
-  const {sim,s,events,ones}=probe({loanTruck:true});
+  // Keep the pickup and loading path clear of random bear patrols.
+  const {sim,s,events,ones}=probe({loanTruck:true,bears:[]});
   Object.assign(s,{x:38.8,y:75.46,yaw:0});
   const wait=n=>{for(let i=0;i<n;i++)sim.step(.05)};
   function press(key="strike"){sim.step(.1,{[key]:true});wait(4)}
@@ -139,7 +140,7 @@ test('四款商店载具有对应的行驶声，卡车加速提升转速，离�
   }
 });
 
-test('四只熊按各自方位出声，预警只响一次，牛仔招式打断同一只的低吼',()=>{
+test('四只熊按各自方位出声，预警只响一次，防身招式打断同一只的低吼',()=>{
   const calls=new Set();
   for(const i of [0,1,2,3]){
     const {sim,s,ones}=probe();
@@ -178,16 +179,16 @@ test('伐木触发远处的第一声熊吼，声源与出场的熊一致',()=>{
   assert.deepEqual(ones.filter(a=>a[0].startsWith('bearRoar_')).map(a=>a[0]),['bearRoar_'+b.kind]);
 });
 
-test('空手 Q 可试招，四款牛仔裤分开出声，扛木时不会误触',()=>{
+test('空手 Q 可试招，原皮和三款裤子分开出声，扛木时不会误触',()=>{
   const samples=new Set();
-  for(let jeans=1;jeans<=4;jeans++){
+  for(const [jeans,skill] of [[0,1],[2,2],[3,3],[4,4]]){
     const {sim,s,ones}=probe();
     s.jeans=jeans;
     s.carrying={basePrice:10};sim.step(.04,{attack:true});
     assert.ok(!s.repelTime&&!ones.some(([key])=>key.startsWith('repel')));
     sim.step(.04,{wood:true});sim.step(.04,{attack:true});
-    assert.ok(s.repelTime>0&&ones.some(([key])=>key==='repel'+jeans));
-    samples.add(clips['repel'+jeans]);
+    assert.ok(s.repelTime>0&&ones.some(([key])=>key==='repel'+skill));
+    samples.add(clips['repel'+skill]);
   }
   assert.equal(samples.size,4);
 });
@@ -223,9 +224,10 @@ test('七招滑板花式的起跳、掠风与落地声各有区别，停帧和�
         if(rider.flip<.18)assert.equal(ones.length,1);
       }
       audio.cue('land',id);
-      assert.deepEqual(ones.map(a=>a[0]),['tick',...Array(passes).fill('swipe'),'rattle','tick'],id);
-      assert.ok(ones.every(([,gain,rate,,delay=0])=>gain>0&&gain<=.23&&rate>0&&delay<.04));
-      const signature=JSON.stringify(ones);
+      assert.deepEqual(ones.slice(0,-1).map(a=>a[0]),['skatePop',...Array(passes).fill('swipe')],id);
+      assert.match(ones.at(-1)[0],/^skateLand[123]$/);
+      assert.ok(ones.every(([,gain,rate,,delay=0])=>gain>0&&gain<=.42&&rate>0&&delay===0));
+      const signature=JSON.stringify(ones.map(([name,...mix])=>[name.replace(/skateLand\d/,'skateLand'),...mix]));
       if(previous)assert.equal(signature,previous);
       previous=signature;
     }
@@ -261,7 +263,7 @@ for(const carrying of [null,{basePrice:10}]){
     assert.ok(!ones.some(([name])=>/^(wood|grass|dirt|stone)\d/.test(name)));
     loops.length=0;
     sim.step(.05,{forward:1,jump:true});
-    while(s.air){frame(0,1);sim.step(.05,{forward:1,jump:s.flip>.3})}
+    while(s.air){frame(.32,1);sim.step(.05,{forward:1,jump:s.flip>.3})}
     assert.deepEqual(events.filter(k=>k==='pop'||k==='land'),['pop','land']);
     assert.ok(ones.some(a=>a[0]==='swipe'));
     assert.ok(!loops.some(a=>a[0]==='roll'));
@@ -270,6 +272,7 @@ for(const carrying of [null,{basePrice:10}]){
     for(let i=0;i<10;i++)sim.step(.05);
     sim.step(.05,{board:true});
     assert.ok(!s.skating&&s.carrying===carrying);
+    assert.ok(!ones.some(([name])=>name==='tick'||name==='rattle'));
     loops.length=ones.length=0;
     for(let i=0;i<10;i++){
       const {x,y}=s;

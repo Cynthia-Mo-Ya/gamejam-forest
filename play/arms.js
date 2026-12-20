@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {createHandPoses} from './hands.js';
 import {palmPoint,shoulderSide,gripOffset} from './carry.js';
 import {glove} from './snap.js';
+import {leanRoom} from './bear-body.js';
 
 const Y=new T.Vector3(0,1,0);
 
@@ -98,8 +99,9 @@ function arm(root,side){
 
 // Lean over the feet as the gaze drops. The wrists follow the same pivot
 // in both views, so looking down never brings the elbows up to the reticle.
-export function viewLean(pitch){
-  return .605*T.MathUtils.smoothstep(-pitch,.28,1.52);
+export function viewLean(pitch,s){
+  const reach=.605*T.MathUtils.smoothstep(-pitch,.28,1.52);
+  return reach*leanRoom(s,s?.yaw,reach,.05);
 }
 
 export function createArms(player,toolModels){
@@ -174,7 +176,7 @@ export function createArms(player,toolModels){
     frame.aspect=aspect;
     const pitch=s.pitch||0;
     const tilt=pitch<0?pitch:Math.min(pitch,.5)*.68;
-    frame.position.set(0,(s.skating?1.31:1.36)+.024*bob,viewLean(pitch));
+    frame.position.set(0,(s.skating?1.31:1.36)+.024*bob,viewLean(pitch,s));
     const drop=bare?0:lowered;
     frame.position.z*=1-drop;
     frame.position.y-=.13*drop;

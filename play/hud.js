@@ -1,13 +1,15 @@
 import {guidance} from './guidance.js';
 import {equipped,yellowLine,redLine,isSaw} from './harvest.js';
 import {bets} from './casino.js';
-import {priceLabel} from './market.js';
+import {priceLabel,prerequisite} from './market.js';
+import {repelMode} from './jeans.js';
 import {glove} from './snap.js';
 import {board,rides} from './fleet.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 function touchTransport(text){
   return text.replace(/(?:按 )?T 找滑板/g,"点「光柱」找滑板")
+    .replace("T 找工具铺","点「光柱」找工具铺")
     .replace(/(?:按 )?F (上板|下板|上车|下车|驾驶)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
 }
@@ -42,6 +44,7 @@ export function createHud(canvas, onSound) {
   const offer=root.querySelector(".rg-offer");
   const price=offer.querySelector(".rg-price");
   const center = root.querySelector(".rg-center");
+  const cross=center.querySelector(".rg-cross");
   const carry = root.querySelector(".rg-carry");
   const controls = root.querySelector(".rg-controls");
   const refs = {
@@ -90,8 +93,8 @@ export function createHud(canvas, onSound) {
   const lessons=[
     ["砍一棵树",touch?"推左摇杆移动，右侧滑动转身。按住「出拳」或连点加速。噪声进黄区就可能引来熊。附近的熊也能听见轻响。":"W A S D 移动，Shift 加速，鼠标转身。按住左键砍树，连点更快。噪声进黄区就可能引来熊。附近的熊也能听见轻响。"],
     ["扛起原木",touch?"等木头落地，靠近点「抬起」，再点「放下」松手。扛木也能闪避，放下后能顶开熊。":"靠近落地的原木按右键扛起，再按右键放下。扛木时也能按 X 闪避，放下后按 Q 对付熊。"],
-    ["滑板与装车",touch?"点「光柱」找滑板，扛木也能上板。靠近车尾，跳进车斗点「放下」，再点「上车」。":"按 T 找滑板，F 上下板或上下车。空格跳跃，滑板上可做花式。装车时跳进车斗，右键放下。"],
-    ["交货与返程",touch?"点「光柱」找收木场，到红顶棚前点「交货」。进店面对商品选购，在山顶双缆站点「缆车」回家。":"按 T 找收木场，到红顶棚前按 E 交货。面对商品按 E 选购，在山顶双缆站停稳按 E 乘缆车。"]
+    ["滑板与装车",touch?"点「光柱」找滑板。滑行时原木蹭到障碍会掉落。跳进车斗点「放下」，再点「上车」。":"按 T 找滑板，F 上下板或上下车。滑行时原木蹭到障碍会掉落。空格跳进车斗，右键放下。"],
+    ["交货与返程",touch?"到红顶棚前点「交货」。攒够钱后跟光柱去工具铺，对准剪刀点「购买」。在山顶双缆站点「缆车」回家。":"按 T 找收木场，按 E 交货。攒够钱后跟光柱去工具铺，对准剪刀按 E 购买。在山顶双缆站停稳按 E 乘缆车。"]
   ];
   for(const [title,desc] of lessons){
     const row=document.createElement("li"),head=document.createElement("b"),body=document.createElement("p");
@@ -297,12 +300,28 @@ export function createHud(canvas, onSound) {
       button.setPointerCapture?.(event.pointerId);
     }
     pulse(button.dataset.action); }));
-  refs.enter.addEventListener("click", () => { if (refs.enter.disabled) return; live = true; root.classList.remove("is-loading"); root.classList.add("is-live"); captureMouse(); });
 
   refs.stick.addEventListener('pointercancel',()=>{stickId=null;resetStick()});
   window.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=mouseStart=lookAt=null});
   return {
-    ready() { refs.enter.disabled = false; refs.enter.textContent = "进入响木谷"; refs.loadcopy.textContent = touch?"步行出门 · 扛木上板 · 滑到收木场":"鼠标转向 · Esc 释放鼠标 · 点击画面继续"; load.classList.add("ready"); },
+    ready(openStudio) {
+      refs.enter.disabled = false;
+      refs.enter.textContent = "开始捏脸";
+      refs.loadcopy.textContent = "先给豆豆选个表情和肤色";
+      load.classList.add("ready");
+      refs.enter.addEventListener("click",openStudio,{once:true});
+    },
+    start() {
+      live = true;
+      root.classList.remove("is-loading");
+      root.classList.add("is-live");
+      captureMouse();
+    },
+    suspend(){
+      live=false;
+      stopInput();
+      releaseMouse();
+    },
     read() {
       const forward = Number(held.has("KeyW")||held.has("ArrowUp"))
         -Number(held.has("KeyS")||held.has("ArrowDown"))+stick.y;
@@ -335,14 +354,15 @@ export function createHud(canvas, onSound) {
       caption(paper,(touch?"":"M ")+(reading?"收起":"地图"));
       paper.setAttribute("aria-pressed",String(!!reading));
       camera.setAttribute("aria-pressed",String(!!state.thirdPerson));
+      cross.hidden=!!state.atMirror;
       if(reading)return;
       const item=state.offer;
       offer.hidden=!item;
       if(item){
-        const verb=state.tradeAction;
+        const verb=state.tradeAction,required=prerequisite(state,item);
         price.textContent=priceLabel(state,item);
         offer.querySelector("span").textContent=item.detail;
-        caption(offer.querySelector("b"),verb==="首单赠送"?"交首单领取":verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
+        caption(offer.querySelector("b"),required?"先买"+required:verb?(touch?"点「"+verb+"」":"E "+verb):"已装备");
       }
       const table=state.roulette;
       betButtons.hidden=!(table?.near&&table.logs.length&&!table.settling&&!table.round?.rolling&&!state.carrying);
@@ -407,7 +427,7 @@ export function createHud(canvas, onSound) {
       actions.pet.hidden=state.driving||!!state.shop||!state.petWork&&
         (state.pet!=="Naiwa"&&state.pet!=="Raccoon"||!state.canCut);
       actions.pet.firstElementChild.textContent=state.petWork?"召回":"派工";
-      controls.querySelector('[data-action="attack"] small').textContent = ["顶开","顶开","夹晕","回旋","臭气"][state.jeans||0];
+      controls.querySelector('[data-action="attack"] small').textContent = ["","顶开","夹晕","回旋","臭气"][repelMode(state.jeans)];
       const stage=state.target?.stage||1;
       refs.locate.classList.toggle("active",!!state.beacon);
       caption(refs.locate.querySelector("span"),touch?"光柱":"T 光柱");
@@ -416,7 +436,7 @@ export function createHud(canvas, onSound) {
       let hint=state.hint||"";
       if(touch){
         hint=touchTransport(hint)
-          .replace(/E (交货|转动)/g,"点「$1」")
+          .replace(/E (交货|转动|换装)/g,"点「$1」")
           .replace(/E (乘缆车|带滑板)回家/g,"点「缆车」回家")
           .replace("W 滑行 · Shift 加速 · 空格 随机花式","点「跳跃」玩随机花式").replace("T 看收木场","点「光柱」看收木场")
           .replace("空格 随机花式","点「跳跃」玩随机花式")

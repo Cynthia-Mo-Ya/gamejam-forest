@@ -1,5 +1,7 @@
 import {bearTactics,blocksBarrier,rearPoint} from './bear-tactics.js';
 import {advanceGait} from './bear-gait.js';
+import {patrolRounds} from './bear-patrol.js';
+import {bearContact,bearTravel,faceDistance,torsoRadius} from './bear-body.js';
 import {gates} from './tailgate.js';
 import {crossings,riverX} from './travel.js';
 
@@ -59,14 +61,48 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
     }
     return true;
   };
+  // Keep the logger out of sight/path queries: the bear must still see
+  // its target and be able to plan a route all the way to it.
+  function stepBear(b,angle,amount){
+    const dx=Math.cos(angle)*amount,dy=Math.sin(angle)*amount;
+    const x=b.x+dx,y=b.y+dy;
+    if(blocked(x,y,false))return 'terrain';
+    const travel=b===s||s.driving?1:bearTravel(b,s.x,s.y,-dx,-dy);
+    if(travel<1){
+      b.x+=dx*travel;b.y+=dy*travel;
+      return 'player';
+    }
+    b.x=x;b.y=y;
+    return '';
+  }
   function slide(b,angle,amount) {
     const steps=Math.ceil(amount/.16);
     for(let i=0;i<steps;i++){
-      const p=offset(b,angle,amount/steps);
-      if(blocked(p.x,p.y,false))return false;
-      Object.assign(b,p);
+      if(stepBear(b,angle,amount/steps))return false;
     }
     return true;
+  }
+  // Turns and changes of pose can sweep a shoulder over a stationary
+  // player even without a translation. Move the bear back, never use
+  // the player's landing recovery to teleport them out of a squeeze.
+  function separate(b){
+    if(s.driving)return;
+    let h=bearContact(b,s.x,s.y);
+    if(!h)return;
+    const p=point(b.x,b.y);
+    for(let i=0;i<4&&h;i++){
+      p.x-=h.nx*(h.depth+.0001);p.y-=h.ny*(h.depth+.0001);
+      h=bearContact(b,s.x,s.y,torsoRadius,p.x,p.y);
+    }
+    if(!h&&clear(b,p)){
+      b.x=p.x;b.y=p.y;
+      return;
+    }
+    // In a narrow gap keep the last clear stance if the new heading
+    // would require backing through a trunk, railing or wall.
+    if(!bearContact(b,s.x,s.y,torsoRadius,b.stepX,b.stepY,b.stepYaw)){
+      b.x=b.stepX;b.y=b.stepY;b.yaw=b.stepYaw;
+    }
   }
   // Local breadth-first steering, only when line of sight is obstructed.
   // The search seeks a visible exit, so a single tree never needs a full route.
@@ -147,29 +183,53 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
     }
     if(distance(b,next)<.15)b.path.shift();
   }
+  // A logger can stand on a patrol stop or a recorded return waypoint.
+  // Accept a close pass there and give them room when crossing their lane.
+  function reached(b,goal,tolerance){
+    return distance(b,goal)<tolerance||
+      !s.driving&&distance(s,goal)<2.4&&distance(b,s)<3;
+  }
+  function patrolStep(b,goal,speed,dt){
+    const d=distance(b,s);
+    if(!s.driving&&d<5&&d<distance(b,goal)){
+      const angle=heading(b,goal),turn=heading(b,s)-angle;
+      if(Math.cos(turn)>0&&Math.abs(Math.sin(turn))*d<2.35){
+        const side=Math.sin(turn)<0?1:-1;
+        for(const sign of [side,-side]){
+          const via=offset(s,angle+sign*1.75,3);
+          if(clear(b,via)){goal=via;break}
+        }
+      }
+    }
+    b.walking=true;
+    moveTo(b,goal,speed,dt,clear(b,goal));
+  }
   // A return trail follows the same turns and bridge openings that the
   // bear actually used. Discard turns once there is a clear route home.
   function patrol(b,dt) {
     if(b.retreat){
-      if(distance(b,b.home)<.7){
+      if(reached(b,b.home,.7)){
         b.retreat=false;b.trail.length=0;b.pause=1.4;b.legs=0;
       }else{
-        while(b.trail.length&&distance(b,b.trail.at(-1))<.5)b.trail.pop();
-        const target=b.trail.at(-1)||b.home;
-        b.walking=true;
-        moveTo(b,target,4.6,dt,clear(b,target));
+        while(b.trail.length&&reached(b,b.trail.at(-1),.5))b.trail.pop();
+        patrolStep(b,b.trail.at(-1)||b.home,4.6,dt);
         return;
       }
     }
     if(b.pause>0){b.pause-=dt;return}
-    // After two short legs by the den, visit the assigned grove. The
-    // southern forest and the loading roads get a moving patrol too.
+    // Two short legs by the den, then a circuit through the assigned woods.
+    const round=rounds[b.kind];
+    if(round&&b.legs>=2){
+      const goal=round[b.legs-2]||b.home;
+      if(!reached(b,goal,.65))return patrolStep(b,goal,2.4,dt);
+      if(goal===b.home)b.retreat=true;
+      else if(++b.legs%4===0)b.pause=1.5;
+      b.path=[];
+      return;
+    }
+    // Small maps without the valley circuit still support a local post.
     if(b.post&&b.legs===2){
-      if(distance(b,b.post)>.7){
-        b.walking=true;
-        moveTo(b,b.post,2.4,dt,clear(b,b.post));
-        return;
-      }
+      if(!reached(b,b.post,.7))return patrolStep(b,b.post,2.4,dt);
       b.legs++;
     }
     if(!b.patrolGoal){
@@ -188,7 +248,7 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
     b.walking=true;
     if(!slide(b,b.yaw,Math.min(distance(b,goal),1.65*dt))||distance(b,goal)<.12){
       b.patrolGoal=null;b.pause=1.6+.5*Math.sin(b.sector);
-      if(b.post&&++b.legs>=6)b.retreat=true;
+      if((round||b.post)&&++b.legs>=6)b.retreat=true;
     }
   }
   function nearby(source=s){
@@ -200,6 +260,7 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
       pan:.82*Math.sin(heading(s,b)-s.yaw)});
   }
   const tactics=bearTactics(s,layout,{clear,moveTo,call,say,gates});
+  const rounds=patrolRounds(layout,blocked,safe,hearingRadius);
   for(const [i,b] of s.bears.entries()){
     b.x??=b.homeX;b.y??=b.homeY;b.yaw??=0;
     b.home=point(b.homeX??b.x,b.homeY??b.y);
@@ -359,18 +420,20 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
     b.walking=true;
     while(advance>1e-7){
       const length=Math.min(.15,advance);
-      if(!slide(b,b.yaw,length)){
+      const hit=stepBear(b,b.yaw,length);
+      if(hit==='terrain'||hit==='player'&&!clear(b,s)){
         finish(b,true);b.stun=1.5;
         call(b,'bearHit');say(b.name+'撞晕了！快撤');
         return;
       }
       advance-=length;
       if(tripOver(b))return;
-      // A lowered head only catches targets in its own lane. Sample the
-      // nose at each successful movement step so a blocked rush cannot hit.
-      const contact=bow?distance(offset(b,b.yaw,.76),s)<.82:distance(b,s)<1.23;
-      if(!s.driving&&contact&&clear(b,s)){
-        if(!evade(b))hurt(b);
+      // A shoulder can block movement outside the attacking lane without
+      // dealing damage. Never require the muzzle to enter the player's body.
+      if(hit==='player'){
+        const x=s.x-b.x,y=s.y-b.y,c=Math.cos(b.yaw),v=Math.sin(b.yaw);
+        if(x*c+y*v<=0||Math.abs(y*c-x*v)>=(bow?.82:1.23))finish(b,true);
+        else if(!evade(b))hurt(b);
         return;
       }
     }
@@ -465,8 +528,10 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
       if(wheelMarks.length>55)wheelMarks.shift();
     }
     s.approachTime=0;s.approachDistance=Infinity;s.approachName='';
+    for(const b of s.bears){
+      b.stepX=b.x;b.stepY=b.y;b.stepYaw=b.yaw;
+    }
     for(const b of s.bears) {
-      b.stepX=b.x;b.stepY=b.y;
       // Keep only waypoints needed to get around obstacles on the way back.
       if(!b.retreat&&(!b.trail.length||distance(b,b.trail.at(-1))>3)){
         if(b.trail.length>1&&clear(b,b.trail.at(-2)))b.trail.pop();
@@ -576,7 +641,8 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
       if(!b.rest&&seen&&gap>3.05&&gap<(hauling?8.8:17)){
         b.sprint=1.2;b.rest=6.2;
       }
-      if(gap>.28&&(!seen||gap>(hauling?2.45:1.95))){
+      const standOff=hauling?2.45:Math.max(1.95,faceDistance(b)+.01);
+      if(gap>.28&&(!seen||gap>standOff)){
         b.walking=true;
         const pace=b.sprint?10.5:profile(b).speed;
         const speed=hauling?Math.max(pace,Math.min(18,Math.abs(s.truck.speed)+(b.sprint||hook?4.5:.84*(gap-5.4)))):pace;
@@ -584,7 +650,10 @@ export function createPursuit(s, terrainBlocked, say, respawn, safe, cue=()=>{},
         tactics.track(b);
       }else b.yaw=heading(b,goal)+Math.sin(b.lost*6)*.52;
     }
-    for(const b of s.bears)advanceGait(b,dt);
+    for(const b of s.bears){
+      separate(b);
+      advanceGait(b,dt);
+    }
     recoil(dt);
   }
   function status(){

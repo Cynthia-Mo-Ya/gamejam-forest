@@ -57,7 +57,7 @@ func run():
     var original=ui.configuration()
     var eye_start=ui.MOUTHS
     var nose_start=ui.MOUTHS+ui.EYES
-    check(ui.tiles.size()==24 and ui.FACE_COUNT==400,"10 mouths, 10 eyes, 4 nose choices")
+    check(ui.tiles.size()==21 and ui.FACE_COUNT==288,"8 mouths, 9 eyes, 4 nose choices")
     for screen in [ui.top,ui.bottom]:
         for x in [0.,.23,.74,1.]:
             for y in [0.,.39,.68,1.]:
@@ -67,17 +67,17 @@ func run():
     await click_at(art(Vector2(487,650)))
     check(ui.eyes==0,"upper left tile")
     await click_at(art(Vector2(1000,628)))
-    check(ui.eyes==9,"upper right tile")
+    check(ui.eyes==8 and ui.configuration().eyes==10 and ui.tiles[eye_start+8].accessibility_name=="眯眼笑","upper right tile")
     await click_at(art(Vector2(990,710)))
     check(ui.nose==3,"last nose")
     await click_at(art(Vector2(1030,786)))
-    check(ui.mouth==9,"last mouth")
+    check(ui.mouth==7 and ui.configuration().mouth==8 and ui.tiles[7].accessibility_name=="小撇嘴","last mouth")
     await click_at(art(Vector2(1045,872)))
     check(ui.skin==11,"last swatch")
     await click_at(art(Vector2(310,900)))
     check(ui.skin==11 and not ui.editing,"outside screen")
-    await tile(original.mouth-1)
-    await tile(eye_start+original.eyes-1)
+    await tile(ui.MOUTH_IDS.find(original.mouth))
+    await tile(eye_start+ui.EYE_IDS.find(original.eyes))
     await tile(nose_start+original.nose-1)
     var samples=[]
     for i in 12:
@@ -88,7 +88,7 @@ func run():
         var sample=ui.avatar.get_child(0).get_texture().get_image().get_pixel(460,290)
         check(sample.a>.95 and not samples.has(sample),"body preview %s"%i)
         samples.append(sample)
-    check(ui.mouth+1==original.mouth and ui.eyes+1==original.eyes and ui.nose+1==original.nose,"skin preserves face")
+    check(ui.configuration().mouth==original.mouth and ui.configuration().eyes==original.eyes and ui.nose+1==original.nose,"skin preserves face")
     await click_at(art(Vector2(1155,252)))
     await create_timer(.36).timeout
     check(abs(ui.avatar.yaw-PI/4)<.025,"preview arrow")
@@ -120,7 +120,7 @@ func run():
                 check(ui.avatar.mat.get_shader_parameter("brows").x==ui.avatar.EYES[j].position.x,"eye region")
                 check(ui.avatar.mat.get_shader_parameter("nose_id")==k,"nose style")
     await tile(nose_start)
-    for i in range(6,10):
+    for i in range(6,ui.MOUTHS):
         await tile(i)
         await tile(eye_start+i)
         await shot("extra"+str(i+1))
@@ -156,8 +156,8 @@ func run():
     check(ui.skin!=rolled_skin and ui.swatches[ui.skin].chosen,"R changes skin")
     rolled_skin=ui.skin
     await shot("shuffled")
-    await tile(9)
-    await tile(eye_start+7)
+    await tile(ui.MOUTHS-1)
+    await tile(eye_start+8)
     await tile(nose_start+3)
     ui.face_confirmed.connect(func(data): received=data)
     await click_at(art(Vector2(1397,846)))
@@ -169,9 +169,19 @@ func run():
     other.save_path=ui.save_path
     root.add_child(other)
     check(other.configuration()==received,"saved config")
-    check(other.mouth==9 and other.eyes==7 and other.tiles[9].chosen and other.tiles[eye_start+7].chosen,"saved extra eyes and mouth")
+    check(other.mouth==7 and other.eyes==8 and other.tiles[7].chosen and other.tiles[eye_start+8].chosen,"saved extra eyes and mouth")
     check(other.skin==rolled_skin and other.swatches[rolled_skin].chosen,"saved randomized skin")
     check(other.nose==3 and other.offsets[3].x==2,"saved nose and position")
+    for retired in [["eyes",9],["mouth",9],["mouth",10]]:
+        var feature=retired[0]
+        var previous_face=received.duplicate(true)
+        previous_face[feature]=retired[1]
+        var old_save=FileAccess.open(ui.save_path,FileAccess.WRITE)
+        old_save.store_string(JSON.stringify(previous_face))
+        old_save.close()
+        other._restore()
+        previous_face[feature]=original[feature]
+        check(other.configuration()==previous_face,"retired %s %d resets only itself"%retired)
     for retired in [5,6]:
         var older=received.duplicate(true)
         older.nose=retired
@@ -184,6 +194,7 @@ func run():
     for i in 100:
         var previous=other.skin
         other._shuffle()
+        check(other.configuration().eyes in ui.EYE_IDS and other.configuration().mouth in ui.MOUTH_IDS,"random excludes retired options")
         check(other.nose>=0 and other.nose<4,"random valid nose")
         check(other.skin!=previous and other.skin>=0 and other.skin<12,"random new skin")
         var expected=other.avatar.SKINS[other.skin]

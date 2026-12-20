@@ -1,6 +1,6 @@
 import {gates} from './tailgate.js';
 import {jeanStands} from './jeans.js';
-import {wheelU,wheelDepth,wheelRadius} from './casino.js';
+import {wheelU,wheelDepth,wheelRadius,wheelHeight} from './casino.js';
 import {entrances,crossings} from './travel.js';
 import {showroom} from './fleet.js';
 import {cableStops,stationPosts,terminal} from './cable-plan.js';
@@ -11,7 +11,7 @@ export const shopWindows={
   garage:[],prize:[-3.12,3.12]
 };
 
-// Floor footprints in metres [along the facade, inward, width, depth, label].
+// Floor footprints in metres [along the facade, inward, width, depth, label, top?].
 // Kept in door space so the floor shadows, camera and walking agree, including
 // the north-facing pet lodge. Decorations on top of a fixture share its bounds.
 export function shopFixtures(kind){
@@ -23,22 +23,24 @@ export function shopFixtures(kind){
     return fixtures;
   }
   if(kind==='prize'){
-    return [[wheelU,wheelDepth,2*wheelRadius,2*wheelRadius,'Shop_Wheel']];
+    return [[wheelU,wheelDepth,2*wheelRadius,2*wheelRadius,'Shop_Wheel',wheelHeight+.315]];
   }
   if(kind==='pets'){
     fixtures.push([0,11.2,12,1.55,'Shop_Kennels']);
     for(const s of [-1,1]){
-      fixtures.push([s*5.68,6,1.94,3.35,'Shop_Shelf'],[s*5.69,8.79,1.9,1.86,'Shop_Bench']);
+      fixtures.push([s*5.68,6,1.94,3.35,'Shop_Shelf',s<0?.52:.299],[s*5.69,8.79,1.9,1.86,'Shop_Bench',s<0?.574:.52]);
     }
     return fixtures;
   }
   for(const s of [-1,1]){
-    fixtures.push([s*3.94,3.36,1.42,2.4,'Shop_Bench'],[s*3.94,7,1.42,3.9,'Shop_Shelf']);
+    const bench=kind==='tools'?.614:s<0?.791:.502;
+    fixtures.push([s*3.94,3.36,1.42,2.4,'Shop_Bench',bench],
+      [s*3.94,7,1.42,3.9,'Shop_Shelf',kind==='tools'?.846:.87]);
   }
   fixtures.push([0,13.25,9.3,.86,'Shop_Backwall']);
   if(kind==='denim'){
     for(const u of jeanStands)fixtures.push([u,10.05,1.62,1.15,'Shop_Display']);
-  }else fixtures.push([0,11,4.45,1.65,'Shop_Counter']);
+  }else fixtures.push([0,11,4.45,1.65,'Shop_Counter',.8825]);
   return fixtures;
 }
 
@@ -60,13 +62,22 @@ function storefronts(layout,add){
     const sign=door.x===x0||door.y===y0?-1:1;
     // Along a street facade, u is an absolute map coordinate, d points out.
     const box=(u,d,w,depth,label)=>{
-      if(vertical)add.box(door.x+sign*d,u,depth,w,0,label);
-      else add.box(u,door.y+sign*d,w,depth,0,label);
+      if(vertical)return add.box(door.x+sign*d,u,depth,w,0,label);
+      return add.box(u,door.y+sign*d,w,depth,0,label);
     };
-    for(const [u,v,w,d,label] of shopFixtures(kind)){
-      if(label==='Shop_Wheel')add.circle(door.x+v,door.y+u,w/2,label);
-      else box(mid+u,-v,w,d,label);
+    for(const [u,v,w,d,label,top] of shopFixtures(kind)){
+      const shape=label==='Shop_Wheel'?add.circle(door.x+v,door.y+u,w/2,label):box(mid+u,-v,w,d,label);
+      if(top)shape.hop=top;
     }
+    // Raised equipment occupies only part of a worktop.
+    if(kind==='tools')box(mid-3.91,-7.32,.58,1.84,'Shop_Planks').hop=1.17;
+    if(kind==='denim')box(mid-3.92,-3.37,.56,1.34,'Shop_Machine').hop=1.47;
+    if(kind==='pets'){
+      box(mid+5.77,-5.26,1.51,1.56,'Shop_PetDen').hop=1.49;
+      // The cat tree reaches within standing height of the ceiling.
+      add.circle(door.x+5.82,door.y+6.793,.716,'Shop_CatTree');
+    }
+    if(kind==='prize')add.circle(door.x+wheelDepth,door.y+wheelU,.28,'Shop_Spindle').hop=wheelHeight+.722;
     if(kind==='garage')continue;
     for(const side of [-1,1]){
       box(mid+side*(span/2-.345),.406,.348,.334,'Shop_AwningPost');
@@ -101,11 +112,20 @@ function bridges(layout,add){
   // and leaves both mouths open for steering into the span.
   for(const [id,kind] of [['U','NorthStone'],['M','MiddleTimber'],['S','SouthSteel']]){
     if(!layout.nodes?.[id])continue;
-    const {x,y,end,rail}=bridgePlan(layout,id);
+    const {x,y,end,rail,post}=bridgePlan(layout,id);
     for(const side of [-1,1]){
       add.segment(x-end+.8,y+side*rail,x+end-.8,y+side*rail,.15,'Bridge_'+kind+'_Rail');
-      add.box(x-end+.17,y+side*rail,.54,.58,0,'Bridge_Anchor');
-      add.box(x+end-.17,y+side*rail,.54,.58,0,'Bridge_Anchor');
+      // The timber handrail is lower between the iron-capped uprights.
+      if(id==='M'){
+        for(let u=-post+.45;u<post;u+=1.65)
+          add.box(x+u,y+side*rail,.42,.16,0,'Bridge_Cap').hop=.893;
+        for(let u=-post+1;u<post;u+=3.3)
+          add.box(x+u,y+side*rail,.13,.34,0,'Bridge_Post').hop=1.133;
+      }
+      for(const sign of [-1,1]){
+        const anchor=add.box(x+sign*(end-.17),y+side*rail,.54,.58,0,'Bridge_Anchor');
+        anchor.hop=id==='S'?1.802:id==='U'?.673:.528;
+      }
     }
   }
 }

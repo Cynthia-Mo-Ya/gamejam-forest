@@ -36,9 +36,11 @@ export function riverBed(d,y,layout){
   return -(1-smooth((d-5.4)/2.6))*1.56;
 }
 
+// Include the edge beams that carry the rails outside the traffic lanes.
+const beamWidth=.56;
 export function onBridge(x,y,layout){
   return Object.values(crossings(layout)).some(span=>
-    Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
+    Math.abs(y-span.y)<=span.halfWidth+beamWidth&&Math.abs(x-span.x)<=span.halfLength);
 }
 
 // Ease the wheels from the soil onto each deck over the approach slab.
@@ -57,6 +59,8 @@ export function waterDepth(layout,x,y){
 }
 
 export const entrances={cabin:'H',tools:'L',pets:'Y',denim:'I',garage:'V',prize:'Z'};
+// Same eave heights as the shop shells. The ceiling planks are .109 below.
+export const shopEaves={tools:3.74,pets:3.58,denim:4.4,prize:3.66};
 const mountainFloor=.055;
 export function rooms(layout){
   return Object.entries(layout.buildings_minxy_maxxy??{}).map(([key,bounds])=>{
@@ -73,7 +77,8 @@ export function rooms(layout){
       if((across?dy:dx)>1.24||(across?dx:dy)>1.1)return 0;
       return .065+(h-.065)*smooth(1-(across?dx:dy)/1.1);
     };
-    return {id,door,contains,floor};
+    const ceiling=shopEaves[key]?shopEaves[key]-.109-h:Infinity;
+    return {id,door,contains,floor,ceiling};
   });
 }
 
@@ -82,9 +87,10 @@ const floors=new WeakMap();
 const active=(t,l,h,f)=>smooth((t-l)/f)*smooth((h-t)/f);
 export function surface(layout,x,y) {
   const bridge=Object.entries(crossings(layout)).find(([,span])=>
-    Math.abs(y-span.y)<=span.halfWidth&&Math.abs(x-span.x)<=span.halfLength);
+    Math.abs(y-span.y)<=span.halfWidth+beamWidth&&Math.abs(x-span.x)<=span.halfLength);
   if(bridge){
     const [id,span]=bridge;
+    if(Math.abs(y-span.y)>span.halfWidth)return .117;
     const approach=bridgeApproach(layout,x,y);
     // North stone and south steel decks are deliberately near-flat.  The
     // central timber shortcut has raised cross boards; choosing either wheel

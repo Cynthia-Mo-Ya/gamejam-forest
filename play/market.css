@@ -63,6 +63,12 @@
   .rg-bearing{width:31px;height:31px}
   .rg-bearing i{inset:-11px}
   .rg-bearing span{font-size:11px}
+  .rg-bearing[data-edge=top]:not([hidden])~.rg-center .rg-toast{top:max(126px,24%)}
+}
+/* The tutorial replaces the bottom hint. Use its vacant space for feedback. */
+.rg-guide:not([hidden])~.rg-center .rg-toast{top:auto;bottom:9%}
+@media(pointer:coarse) and (orientation:portrait){
+  .rg-guide:not([hidden])~.rg-center .rg-toast{bottom:196px}
 }
 
 /* Each settled log has a value tied to its own projected position. */

@@ -10,7 +10,7 @@ import {entrances,surface} from './travel.js';
 import {elevation} from './mountain.js';
 import {shopFixtures,shopWindows} from './town-collision.js';
 import {createSim} from './sim.js';
-import {stock} from './market.js';
+import {stock,lookAtStock} from './market.js';
 import {dressShops} from './interiors.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
@@ -70,8 +70,21 @@ test('宠物店入口两侧没有旧动物碰撞，车行四面敞开，地坪�
 });
 
 
-test('商店装修后，七件工具、四条牛仔裤和四只宠物的价签仍对准对应实物',async()=>{
+test('三个裤架都能从前方选中，展架之间的两条通道能走到后柜',()=>{
+  const sim=createSim(layout),{x,y}=layout.nodes.I,offers=stock(layout);
+  for(const [u,id] of [[-2.4,2],[0,3],[2.4,4]]){
+    const view={x:x+8.2,y:y+u,yaw:0};
+    assert.ok(sim.canWalk(view.x,view.y));
+    assert.equal(lookAtStock(view,'I',offers)?.id,id);
+  }
+  for(const u of [-1.5,1.5])for(let v=8;v<12;v+=.1){
+    assert.ok(sim.canWalk(x+v,y+u),'裤架间过道 '+[u,v]);
+  }
+});
+
+test('商店装修后，七件工具、三条牛仔裤和四只宠物的价签仍对准对应实物',async()=>{
   const scene=new T.Scene(),offers=stock(layout);
+  assert.deepEqual(offers.filter(o=>o.shop==='I').map(o=>o.id),[2,3,4]);
   const tools=await loadScene('tools/forestry.glb'),player=await loadScene('characters/doudou.glb');
   dressShops(scene,layout,ground,{},tools,player.getObjectByName('DoudouBody'));
   for(const {key,shop,id,x,y} of offers){
@@ -93,23 +106,31 @@ test('商店装修后，七件工具、四条牛仔裤和四只宠物的价签�
   }
 });
 
-test('牛仔裤店的四个裤架和款名按购买顺序排列，展示角色穿戴的真实布料',async()=>{
+test('牛仔裤店只保留三个裤架，每架的款名、实物、叠放布料和碰撞位置一致',async()=>{
   const {denimShop}=await import('./denim-decor.js');
-  const {jeans,jeanStands}=await import('./jeans.js');
-  const data=readFileSync(new URL('../assets/characters/doudou.glb',import.meta.url));
-  const {scene}=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
+  const {denimDye}=await import('./denim.js');
+  const {jeanStands}=await import('./jeans.js');
+  const scene=await loadScene('characters/doudou.glb');
   const r=shopRoom(layout,'denim',ground),labels=[];
-  r.sign=text=>labels.push(text);
+  r.sign=(text,u)=>labels.push([text,u]);
   denimShop(r,scene.getObjectByName('DoudouBody'));
+  assert.deepEqual(labels,[['铁钳工装裤',-3],['龙卷喇叭裤',0],['漏气灯笼裤',3]]);
+  assert.deepEqual(shopFixtures('denim').filter(f=>f[4]==='Shop_Display').map(f=>f[0]),jeanStands);
+  const folded=r.g.children.filter(m=>m.name==='FoldedDenim');
+  const table=folded.filter(m=>m.position.x<r.at(0,9)[0]);
+  assert.deepEqual(table.map(m=>m.material.color.getHex()),[2,3,4].map(denimDye));
   const room=r.finish();
-  assert.deepEqual(labels,jeans.map(([name])=>name));
-  assert.equal(labels.length,4);
+  assert.equal(room.getObjectByName('Denim_Level_1'),undefined);
   for(const [index,u] of jeanStands.entries()){
-    const sample=room.getObjectByName('Denim_Level_'+(index+1));
+    const id=[2,3,4][index],sample=room.getObjectByName('Denim_Level_'+id);
     assert.equal(sample.position.z,r.at(u,10.05)[2]);
     const cloth=sample.children[0];
     assert.ok(cloth.geometry.getAttribute('cutPoint'));
-    assert.equal(cloth.material.customProgramCacheKey(),'doudou-jeans-'+(index+1));
+    assert.equal(cloth.material.customProgramCacheKey(),'doudou-jeans-'+id);
+    assert.equal(cloth.material.color.getHex(),denimDye(id));
+    assert.ok(cloth.material.emissiveIntensity>0);
+    const stack=folded.filter(m=>Math.abs(m.position.z-sample.position.z)<.5);
+    assert.ok(stack.length&&stack.every(m=>m.material.color.equals(cloth.material.color)));
   }
 });
 

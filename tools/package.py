@@ -46,7 +46,7 @@ def bundle() -> str:
 
 def inline_html(script: str) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
-    for name in ('hud', 'market'):
+    for name in ('hud', 'market', 'face-studio'):
         css = (ROOT / f'play/{name}.css').read_text(encoding='utf-8')
         tag = f'<link rel="stylesheet" href="./play/{name}.css">'
         if source.count(tag) != 1:
@@ -57,6 +57,9 @@ def inline_html(script: str) -> bytes:
         raise RuntimeError('Unexpected script tag in the entry page or browser bundle')
     license_text = '\n'.join((ROOT / 'play/vendor' / name).read_text(encoding='utf-8')
                              for name in ('LICENSE', 'LICENSE.cannon-es'))
+    # Keep the bundled typeface's copyright and full license with the page.
+    ofl = (ROOT / 'DoudouFace/assets/OFL.txt').read_text(encoding='utf-8')
+    license_text += '\n' + ofl.replace('https://', '')
     html = source.replace(tag, f'<!--\n{license_text}\n-->\n<script>\n{script}\n</script>')
     if re.search(r'https?://|\b(?:fetch|eval)\s*\(|\bXMLHttpRequest\b|<script\b[^>]*\bsrc=', html, re.I):
         raise RuntimeError('Offline page contains an external reference or unsupported API')

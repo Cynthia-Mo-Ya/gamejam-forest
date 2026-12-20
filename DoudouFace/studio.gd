@@ -2,8 +2,11 @@
 extends Control
 signal face_confirmed(configuration:Dictionary)
 const Avatar=preload("res://model/avatar.gd")
-const MOUTHS=10
-const EYES=10
+# Both rows use contiguous slots but keep their original v1 save IDs.
+const EYE_IDS=[1,2,3,4,5,6,7,8,10]
+const MOUTH_IDS=[1,2,3,4,5,6,7,8]
+const MOUTHS=8
+const EYES=9
 const NOSES=4
 const FACE_COUNT=MOUTHS*EYES*NOSES
 const Paper=preload("res://ui/page.gd")
@@ -67,8 +70,8 @@ var old_zoom=false
 var save_tween:Tween
 
 func _set_defaults():
-    mouth=initial_mouth-1
-    eyes=initial_eyes-1
+    mouth=clampi(initial_mouth-1,0,MOUTHS-1)
+    eyes=clampi(initial_eyes-1,0,EYES-1)
     nose=initial_nose-1 if initial_nose in range(1,NOSES+1) else 0
     skin=initial_skin-1
     offsets.fill(DEFAULT)
@@ -236,8 +239,8 @@ func _build_controls():
         layer.mouse_filter=MOUSE_FILTER_IGNORE
         bottom.panel.add_child(layer)
     var names=[
-        ["嘟嘴","抿嘴","吐舌","微张","坏笑","小月牙","浅笑","小撇嘴","歪嘴笑","露齿笑"],
-        ["斜眼","冷静","豆豆眼","瞪大眼","紧张","无辜","点点眼","翻白眼","泪眼","眯眼笑"],
+        ["嘟嘴","抿嘴","吐舌","微张","坏笑","小月牙","浅笑","小撇嘴"],
+        ["斜眼","冷静","豆豆眼","瞪大眼","紧张","无辜","点点眼","翻白眼","眯眼笑"],
         Avatar.NOSE_NAMES]
     for part in 3:
         var row=[2,0,1][part]
@@ -253,7 +256,7 @@ func _build_controls():
             else:
                 var region=Avatar.MOUTHS[slot] if part==0 else Avatar.EYES[slot]
                 var extra=slot>=Avatar.EXTRA_START
-                var fit=Vector2(63,69) if part==1 else Vector2([40,50,58,43,61,34,45,27,60,63][slot],54)
+                var fit=Vector2(63,69) if part==1 else Vector2([40,50,58,43,61,34,45,27][slot],54)
                 tile.ink(region,Avatar.EXTRA_ATLAS if extra else Avatar.ATLAS,extra,fit)
             tiles.append(tile)
     var hues=["红","橙红","橙","橙黄","黄","黄绿","绿","蓝绿","蓝","蓝紫","紫","紫红"]
@@ -463,7 +466,7 @@ func _unhandled_key_input(event:InputEvent):
             sfx.play("turn")
 
 func configuration()->Dictionary:
-    var data={"mouth":mouth+1,"eyes":eyes+1,"nose":nose+1,"skin":skin+1,"version":1}
+    var data={"mouth":MOUTH_IDS[mouth],"eyes":EYE_IDS[eyes],"nose":nose+1,"skin":skin+1,"version":1}
     for i in PARTS.size():
         var v:Vector3=offsets[i]
         data[PARTS[i]]=[v.x,v.y,v.z]
@@ -490,12 +493,16 @@ func _save():
     save_tween.tween_callback(func():page.saved=false;page.queue_redraw())
     face_confirmed.emit(data)
 
+func _style_slot(ids:Array,id:int,fallback:int)->int:
+    var slot=ids.find(clampi(id,1,10))
+    return slot if slot>=0 else fallback-1
+
 func _restore():
     if not FileAccess.file_exists(save_path):return
     var data=JSON.parse_string(FileAccess.get_file_as_string(save_path))
     if not data is Dictionary or data.get("version")!=1:return
-    mouth=clampi(int(data.get("mouth",3))-1,0,MOUTHS-1)
-    eyes=clampi(int(data.get("eyes",4))-1,0,EYES-1)
+    mouth=_style_slot(MOUTH_IDS,int(data.get("mouth",3)),3)
+    eyes=_style_slot(EYE_IDS,int(data.get("eyes",4)),4)
     skin=clampi(int(data.get("skin",initial_skin))-1,0,Avatar.SKINS.size()-1)
     # Older portraits included a drawn nose in the second and sixth eye options.
     var original_nose={1:3,5:2}.get(eyes,1)

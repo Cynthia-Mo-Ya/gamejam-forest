@@ -78,9 +78,9 @@ func run():
         for y in [299,355]:
             var p=root.get_stretch_transform()*ui.studio.get_global_transform_with_canvas()*Vector2(443,y)
             check(frame.get_pixelv(Vector2i(p)).get_luminance()>.70,"bare shell behind prompt")
-    ui._pick(9)
-    ui._pick(19)
-    ui._pick(23)
+    ui._pick(ui.MOUTHS-1)
+    ui._pick(ui.MOUTHS+ui.EYES-1)
+    ui._pick(ui.tiles.size()-1)
     ui._pick_skin(7)
     ui._edit(true)
     for part in ui.PARTS.size():

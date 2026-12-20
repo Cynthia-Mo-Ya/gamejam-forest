@@ -1,0 +1,127 @@
+import * as T from './vendor/three.module.min.js';
+import {expressionIds,skins} from './face-config.js';
+
+// The illustrated handheld uses the original 390-triangle display mesh.
+// Smooth coincident normals without changing the source geometry or topology.
+function displayMesh(source){
+  const geometry=source.clone(),{position,normal}=geometry.attributes;
+  const sums=new Map(),vertex=new T.Vector3(),v=new T.Vector3(),normals=[];
+  for(let i=0;i<position.count;i++){
+    const key=vertex.fromBufferAttribute(position,i).multiplyScalar(1000).round().toArray().join(',');
+    if(!sums.has(key))sums.set(key,new T.Vector3());
+    normals.push(sums.get(key).add(v.fromBufferAttribute(normal,i)));
+  }
+  geometry.setAttribute('normal',new T.Float32BufferAttribute(normals.flatMap(n=>n.normalize().toArray()),3));
+  return geometry;
+}
+
+// Use the Godot shader bodies verbatim. VERTEX and NORMAL refer to model
+// space in vertex() and view space in fragment(), just as in avatar.gd.
+function material(shaders,name,uniforms,side){
+  const source=shaders[name]
+    .replace(/^(shader_type|render_mode).*$/gm,'')
+    .replace(/#include "res:\/\/model\/(ink|nose)\.gdshaderinc"/g,(_,id)=>shaders[id])
+    .replace(/^(uniform \w+ \w+)\s*[:=][^;]*;/gm,'$1;');
+  const [header,vertex,fragment]=source.split(/void (?:vertex|fragment)\(\)\s*\{/);
+  const varyings='varying vec3 viewVertex, viewNormal;\n';
+  return new T.ShaderMaterial({
+    uniforms,side,toneMapped:false,
+    vertexShader:varyings+(header.match(/varying [^;]+;/g)||[]).join('\n')+`
+      void main(){
+        vec3 VERTEX=position, NORMAL=normal;
+        ${vertex.slice(0,vertex.lastIndexOf('}'))}
+        viewVertex=(modelViewMatrix*vec4(VERTEX,1.)).xyz;
+        viewNormal=normalize(normalMatrix*NORMAL);
+        gl_Position=projectionMatrix*vec4(viewVertex,1.);
+      }`,
+    fragmentShader:varyings+header+`
+      void main(){
+        vec3 VERTEX=viewVertex, NORMAL=viewNormal, ALBEDO;
+        ${fragment.slice(0,fragment.lastIndexOf('}'))}
+        gl_FragColor=vec4(ALBEDO,1.);
+      }`
+  });
+}
+
+function atlas(image){
+  const texture=new T.Texture(image);
+  texture.flipY=false;
+  texture.generateMipmaps=false;
+  texture.minFilter=T.LinearFilter;
+  texture.needsUpdate=true;
+  return texture;
+}
+
+function expression(u,art,face){
+  const e=expressionIds.eyes.indexOf(face.eyes),m=expressionIds.mouth.indexOf(face.mouth),n=face.nose-1;
+  const [dx,dy,s]=face.face;
+  function place(box,[px,py,ps],x,y,w,h){
+    box.value.set(x*s+(dx+px*s)*.001,.254+(y-.254)*s+(dy+py*s)*.001,w*s*ps,h*s*ps);
+  }
+  function sheet(region,box,part,row){
+    region.value.fromArray(row);
+    place(box,part,0,row[5],row[4],row[4]*row[3]/row[2]);
+  }
+  u.skin_rgb.value.set(skins[face.skin-1]).convertLinearToSRGB();
+  u.extra_eyes.value=e>=6;
+  u.extra_mouth.value=m>=6;
+  sheet(u.brows,u.eyes_box,face.upper,art.eyes[e]);
+  sheet(u.lips,u.mouth_box,face.lower,art.mouths[m]);
+  u.nose_id.value=n;
+  let x=0,y=[0,.273,.247,.270][n],height=[.06,.063,.088,.061][n];
+  if(n===2&&e===1){x=.017;y=.242;height=.123}
+  else if(n===1&&e===5){x=.006;y=.262}
+  else if(e===3){x=-.003;if(n!==2){y=.274;height*=.93}}
+  place(u.nose_box,face.nose_transform,x,y,height*58/46,height);
+}
+
+export function createBean(renderer,assets,art){
+  const scene=new T.Scene(),rig=new T.Group();
+  const width=920,height=570,unit=1.21496/510;
+  const target=new T.WebGLRenderTarget(width,height,{samples:4});
+  const camera=new T.OrthographicCamera(-width*unit/2,width*unit/2,height*unit/2,-height*unit/2,.1,10);
+  const geometry=displayMesh(assets.geometry);
+  const u={
+    atlas:{value:atlas(art.base)},extra_atlas:{value:atlas(art.extra)},
+    brows:{value:new T.Vector4()},lips:{value:new T.Vector4()},
+    eyes_box:{value:new T.Vector4()},mouth_box:{value:new T.Vector4()},nose_box:{value:new T.Vector4()},
+    extra_eyes:{value:false},extra_mouth:{value:false},nose_id:{value:0},skin_rgb:{value:new T.Color()}
+  };
+  const body=material(assets.shaders,'body',u,T.FrontSide);
+  const outline=material(assets.shaders,'outline',{},T.BackSide);
+  scene.add(rig);
+  for(const mat of [body,outline]){
+    const mesh=new T.Mesh(geometry,mat);
+    // Native +Z is up and +Y is the face. Drop the GLB's import transform.
+    mesh.matrixAutoUpdate=false;
+    mesh.matrix.set(-.01,0,0,-.0325, 0,0,.01,.0378, 0,.01,0,0, 0,0,0,1);
+    rig.add(mesh);
+  }
+  const clearColor=new T.Color();
+  function render(face,angle,zoom,bounce){
+    expression(u,art,face);
+    rig.rotation.y=angle;
+    rig.scale.set(1+.028*bounce,1-.025*bounce,1+.025*bounce);
+    camera.position.set(0,T.MathUtils.lerp(.6075,.924,zoom),4);
+    camera.zoom=1/T.MathUtils.lerp(1,1/1.93,zoom);
+    camera.updateProjectionMatrix();
+
+    const previous=renderer.getRenderTarget(),alpha=renderer.getClearAlpha();
+    const layer=renderer.getActiveCubeFace(),level=renderer.getActiveMipmapLevel();
+    renderer.getClearColor(clearColor);
+    try{
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0,0);
+      if(!renderer.autoClear)renderer.clear();
+      renderer.render(scene,camera);
+    }finally{
+      renderer.setRenderTarget(previous,layer,level);
+      renderer.setClearColor(clearColor,alpha);
+    }
+  }
+  function destroy(){
+    u.atlas.value.dispose();u.extra_atlas.value.dispose();
+    body.dispose();outline.dispose();geometry.dispose();target.dispose();
+  }
+  return {texture:target.texture,render,destroy};
+}

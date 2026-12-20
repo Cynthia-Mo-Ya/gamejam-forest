@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {denimRig,denimSample} from './denim.js';
+import {denimDye,denimRig,denimSample} from './denim.js';
 
 async function realDoudou(){const f=readFileSync(new URL('../assets/characters/doudou.glb',import.meta.url));return new GLTFLoader().parseAsync(f.buffer.slice(f.byteOffset,f.byteOffset+f.byteLength),'');}
-test('四款牛仔裤沿豆豆臀腿蒙皮裁剪，随真实走路和顶击动画变形',async()=>{
+test('三款牛仔裤沿豆豆臀腿蒙皮裁剪，随真实走路和顶击动画变形',async()=>{
   const {scene,animations}=await realDoudou();
   const body=scene.getObjectByName('DoudouBody'),dress=denimRig(scene);
   const mixer=new T.AnimationMixer(scene);
   const hems=new Set(),colors=new Set();
-  for(let id=1;id<=4;id++){
+  for(let id=2;id<=4;id++){
     dress({jeans:id});
     const mesh=scene.getObjectByName('Denim_Level_'+id);
     assert.equal(mesh.skeleton,body.skeleton);
@@ -23,6 +23,7 @@ test('四款牛仔裤沿豆豆臀腿蒙皮裁剪，随真实走路和顶击动�
     assert.ok(indices.length>300);
     const sample=denimSample(id,body).children[0];
     assert.deepEqual(sample.geometry.index.array,mesh.geometry.index.array);
+    assert.equal(denimDye(id),mesh.material.color.getHex());
     hems.add(Math.min(...indices.map(i=>position.getY(i))));
     colors.add(mesh.material.color.getHex());
     for(const name of ['Walk','Bump']){
@@ -36,42 +37,52 @@ test('四款牛仔裤沿豆豆臀腿蒙皮裁剪，随真实走路和顶击动�
       }
     }
   }
-  assert.equal(hems.size,4);assert.equal(colors.size,4);
+  assert.equal(hems.size,3);assert.equal(colors.size,3);
 });
 
-test('初始短裤和豆豆共用伸缩位移，达峰后回弹，其他裤型不继承位移',async()=>{
+test('原皮不生成短裤，Q 先蓄力再向后弹出、回弹，换装会复位',async()=>{
   const {scene}=await realDoudou(),dress=denimRig(scene);
-  const body=scene.getObjectByName('DoudouBody'),shorts=scene.getObjectByName('Denim_Level_1');
-  assert.equal(shorts.visible,true);
-  dress({jeans:1,repelTime:.52,springReach:1.7});
-  assert.ok(body.morphTargetInfluences[0]>1.69);
-  assert.equal(body.morphTargetInfluences[0],shorts.morphTargetInfluences[0]);
-  dress({jeans:1,repelTime:0});assert.equal(body.morphTargetInfluences[0],0);
-  dress({jeans:2,repelTime:.52});assert.equal(body.morphTargetInfluences[0],0);
+  const body=scene.getObjectByName('DoudouBody');
+  assert.equal(scene.getObjectByName('Denim_Level_1'),undefined);
+  const pants=[2,3,4].map(id=>scene.getObjectByName('Denim_Level_'+id));
+  assert.ok(pants.every(mesh=>!mesh.visible));
+  const extension=(jeans,repelTime)=>{
+    dress({jeans,repelTime,springReach:1.7});
+    return body.morphTargetInfluences[0];
+  };
+  assert.ok(extension(0,.65)<0);
+  assert.equal(extension(0,.52),1.7);
+  assert.ok(extension(0,.30)<0);
+  assert.equal(extension(0,0),0);
+  for(const id of [2,3,4]){
+    assert.equal(extension(id,.52),0);
+    assert.deepEqual(pants.filter(mesh=>mesh.visible),[pants[id-2]]);
+    assert.equal(extension(0,.52),1.7);
+    assert.ok(pants.every(mesh=>!mesh.visible));
+  }
+  assert.equal(extension(1,.52),1.7);
+  assert.ok(pants.every(mesh=>!mesh.visible));
 });
 
-test('弹出和回弹时只遮住四款裤子共有的内侧，不切掉手、脚和腰部',async()=>{
-  const {scene}=await realDoudou(),dress=denimRig(scene);
+test('遮罩仅覆盖三款裤子共有的内侧，原皮变形不拉动手、脚和腰部',async()=>{
+  const {scene}=await realDoudou();
+  denimRig(scene);
   const body=scene.getObjectByName('DoudouBody');
   const {denimInset:inset,position:p,skinIndex}=body.geometry.attributes;
   const spring=body.geometry.morphAttributes.position[0];
-  const cuts=[1,2,3,4].map(level=>new Set(scene.getObjectByName('Denim_Level_'+level).geometry.index.array));
+  const cuts=[2,3,4].map(level=>new Set(scene.getObjectByName('Denim_Level_'+level).geometry.index.array));
   let moving=0;
   for(let i=0;i<p.count;i++){
     const y=p.getY(i),bone=body.skeleton.bones[skinIndex.getX(i)].name;
     if(inset.getX(i)>0){
       assert.ok(cuts.every(c=>c.has(i)),bone);
       assert.doesNotMatch(bone,/Arm|Hand|Shoulder|Grip/);
-      assert.ok(y>.474&&y<.953);
+      assert.ok(y>.326&&y<.953);
     }
     if(spring.getZ(i)<-.1){
-      assert.ok(inset.getX(i)>0,'受力面必须完全在裤内');
+      assert.ok(p.getZ(i)<0&&inset.getX(i)>0,'受力面只在背面臀部');
       moving++;
     }
   }
   assert.ok(moving>50);
-  for(const seconds of [.68,.52,.49,.4,.3,.19,.08,0]){
-    dress({jeans:1,repelTime:seconds,springReach:2.05});
-    assert.equal(body.geometry.attributes.denimInset,inset);
-  }
 });

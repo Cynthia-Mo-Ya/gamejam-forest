@@ -4,21 +4,21 @@ const BODY=preload("res://assets/doudou.glb")
 const ATLAS=preload("res://assets/expressions.jpg")
 const EXTRA_ATLAS=preload("res://assets/expressions_extra.png")
 const EXTRA_START=6
-# Slots 7–10 are read left to right, with mouths above eyes on the second sheet.
+# Extra sheet columns 1 and 2 supply mouths, with column 4 also used for eyes.
 const MOUTHS=[
     Rect2(357,115,87,75),Rect2(581,126,122,43),Rect2(797,121,217,81),
     Rect2(1175,162,73,23),Rect2(1415,170,242,64),Rect2(1871,181,45,37),
-    Rect2(123,165,68,23),Rect2(481,166,26,18),Rect2(790,83,193,124),Rect2(1163,56,264,135)]
+    Rect2(123,165,68,23),Rect2(481,166,26,18)]
 const EYES=[
     Rect2(74,391,205,93),Rect2(355,387,237,61),Rect2(682,434,228,48),
     Rect2(1089,401,220,157),Rect2(1473,421,248,131),Rect2(1827,421,165,68),
-    Rect2(77,444,190,41),Rect2(374,374,258,174),Rect2(789,389,170,192),Rect2(1141,389,282,124)]
-const MOUTH_WIDTH=[.074,.121,.153,.078,.155,.067,.084,.045,.177,.216]
-const MOUTH_Y=[.333,.321,.331,.321,.321,.321,.321,.321,.339,.351]
-const EYE_WIDTH=[.265,.255,.249,.231,.25,.205,.206,.249,.191,.257]
+    Rect2(77,444,190,41),Rect2(374,374,258,174),Rect2(1141,389,282,124)]
+const MOUTH_WIDTH=[.074,.121,.153,.078,.155,.067,.084,.045]
+const MOUTH_Y=[.333,.321,.331,.321,.321,.321,.321,.321]
+const EYE_WIDTH=[.265,.255,.249,.231,.25,.205,.206,.249,.257]
 # The two eyes originally drawn with noses are cropped above the nose.
 # Preserve the eye positions from saved layouts when changing the crop.
-const EYE_Y=[.209,.17458,.209,.209,.209,.18167,.203,.183,.215,.195]
+const EYE_Y=[.209,.17458,.209,.209,.209,.18167,.203,.183,.195]
 const NOSE_NAMES=["无鼻","双鼻孔","长鼻","小狗鼻"]
 const NOSE_HEIGHT=[.06,.063,.088,.061]
 const NOSE_Y=[.27,.273,.247,.270]
@@ -93,12 +93,11 @@ func set_expression(m:int,e:int,offsets:Array,nose:int=0):
     var whole:Vector3=offsets[0]
     var eyes:Rect2=EYES[e]
     var mouth:Rect2=MOUTHS[m]
-    var eye_x=.014 if e==8 else 0. # The right tear extends beyond the eye.
     mat.set_shader_parameter("extra_eyes",e>=EXTRA_START)
     mat.set_shader_parameter("extra_mouth",m>=EXTRA_START)
     mat.set_shader_parameter("brows",Vector4(eyes.position.x,eyes.position.y,eyes.size.x,eyes.size.y))
     mat.set_shader_parameter("lips",Vector4(mouth.position.x,mouth.position.y,mouth.size.x,mouth.size.y))
-    mat.set_shader_parameter("eyes_box",_placement(whole,offsets[1],Vector2(eye_x,EYE_Y[e]),eyes.size*(EYE_WIDTH[e]/eyes.size.x)))
+    mat.set_shader_parameter("eyes_box",_placement(whole,offsets[1],Vector2(0,EYE_Y[e]),eyes.size*(EYE_WIDTH[e]/eyes.size.x)))
     mat.set_shader_parameter("mouth_box",_placement(whole,offsets[2],Vector2(0,MOUTH_Y[m]),mouth.size*(MOUTH_WIDTH[m]/mouth.size.x)))
     var nose_offset:Vector3=offsets[3] if offsets.size()>3 else Vector3(0,0,1)
     var anchor=Vector2(0,NOSE_Y[nose])

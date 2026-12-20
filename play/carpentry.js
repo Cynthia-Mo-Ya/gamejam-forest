@@ -1,17 +1,18 @@
 import * as T from './vendor/three.module.min.js';
 import {bridgePlan,shopWindows} from './town-collision.js';
 import {elevation} from './mountain.js';
+import {shopEaves} from './travel.js';
 
 // Map metres, with each facade drawn in its own right / up / outward frame.
 // All siding, wood grain, shutters and window trim share one local atlas.
 const cream=0xffe5ad, iron=0x433831, oak=0x86502e, edge=0x623824, brass=0xeead54;
 // Layout key, GLB shell, door, siding, trim, roof, rise and eave.
 const shops=[
-  ['tools','ToolShop','L',0xb28c64,0x6d4736,0x634b41,2.76,3.74],
-  ['pets','PetShop','Y',0xb59a7b,0x506156,0x605249,3.19,3.58],
-  ['denim','DenimShop','I',0x899795,0x354752,0x4b5458,1.83,4.4],
+  ['tools','ToolShop','L',0xb28c64,0x6d4736,0x634b41,2.76,shopEaves.tools],
+  ['pets','PetShop','Y',0xb59a7b,0x506156,0x605249,3.19,shopEaves.pets],
+  ['denim','DenimShop','I',0x899795,0x354752,0x4b5458,1.83,shopEaves.denim],
   ['garage','Garage','V'],
-  ['prize','PrizeShop','Z',0xb0977c,0x514037,0x4a4e48,2.58,3.66]
+  ['prize','PrizeShop','Z',0xb0977c,0x514037,0x4a4e48,2.58,shopEaves.prize]
 ];
 const white=[956,980,1,1], concrete=[535,531,195,196], cloth=[754,522,248,219];
 const planks=[774,771,44,234];

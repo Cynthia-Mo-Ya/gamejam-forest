@@ -116,7 +116,7 @@ test("交货会给金币", () => {
   const sim = createSim(layout); sim.state.carrying={basePrice:10};
   sim.state.x=154; sim.state.y=72; sim.step(.01,{trade:true});
   assert.equal(sim.state.coins,10); assert.equal(sim.state.carrying,null);
-  assert.deepEqual(sim.state.owned.L,[0,1]);assert.equal(sim.state.axe,1);
+  assert.deepEqual(sim.state.owned.L,[0]);assert.equal(sim.state.axe,0);
   assert.deepEqual(sim.state.lastOrder,{count:1,paid:10,value:10,record:true,achieved:false});
 });
 test("步行能直接下河、减速涉水再上岸，桥面保持干燥", () => {

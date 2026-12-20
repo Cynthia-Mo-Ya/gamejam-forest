@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {sawReleaseTime} from './harvest.js';
 import {glove} from './snap.js';
 import {denimRig} from './denim.js';
+import {repelMode} from './jeans.js';
 
 // Phase, ankle X, sole lift, ankle Z, toe angle. +X is the rider's left,
 // +Z points toward the nose. The rear foot scoops the tail on a shove-it.
@@ -123,8 +124,7 @@ export function logger({scene:root,animations}){
   const jeans=denimRig(root);
   let active,lastRepel=0,lastImpacts=0,counter=false;
   function animate(dt,s,speed){
-    // Q is a hip check and must keep its denim deformation rather than
-    // borrowing the ordinary bump clip used by a bear impact.
+    // Distinguish a Q hip check from a counter triggered by bear contact.
     if(s.repelTime>lastRepel)counter=s.impacts!==lastImpacts;
     lastRepel=s.repelTime;
     lastImpacts=s.impacts;
@@ -224,7 +224,7 @@ function denimEffects(root){
     // Local Y follows each glute out from the pelvis. Widen the pinch and
     // lengthen the spin without adding a second pair of rigid hip meshes.
     for(const bone of glutes){
-      if(state.jeans===1){
+      if(repelMode(state.jeans)===1){
         const squash=Math.sin(Math.PI*flex);
         bone.scale.set(1+.14*squash,1-.11*squash,1+.08*squash);
         continue;

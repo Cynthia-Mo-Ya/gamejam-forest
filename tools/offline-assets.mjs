@@ -84,5 +84,6 @@ export async function loadAssets() {
     [id,restoreRig(pet,geometries,await restoreCoat(pet.image))])));
   const bear=restoreRig(scene.bear,geometries,await restoreCoat(scene.bear.image));
   const doudou=restoreRig(scene.doudou,geometries);
-  return {layout, model:restore(scene.root), vehicles, pets, bear, doudou, tools:restore(scene.tools)};
+  const studio={geometry:geometries[scene.studio.geometry],shaders:scene.studio.shaders};
+  return {layout, model:restore(scene.root), vehicles, pets, bear, doudou, tools:restore(scene.tools),studio};
 }

@@ -4,26 +4,26 @@ import {riverStones} from './riverbed.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
 import {createAudio} from './audio.js';
+import {loadFaceArt} from './face-art.js';
+import {faceAssets} from './face-assets.mjs';
+import {prepareFaceRoom} from './face-room.js';
 const canvas=document.querySelector('#view');
 async function start(){
-  const {layout,model,vehicles,bear,doudou,pets,tools}=await loadAssets();
+  const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art]=await Promise.all([loadAssets(),loadFaceArt(faceAssets)]);
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const audio=createAudio(layout);
   const hud=createHud(canvas,audio.enable),sim=createSim(layout,audio.cue),s=sim.state;
   const draw=makeWorld(canvas,layout,model,s,vehicles,bear,doudou,pets,tools);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
-  let last=performance.now(),started=false,paused=false;
-  document.querySelector('.rg-enter').addEventListener('click',()=>{
-    started=true;
-    audio.start();
-  });
+  const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
+  let last,paused=false;
   canvas.addEventListener('webglcontextlost',()=>audio.pause(true));
   canvas.addEventListener('webglcontextrestored',()=>audio.pause(false));
   function animate(now){
     const dt=Math.min(.06,(now-last)/1000);last=now;
     const c=hud.read();
     if(c.paused!==paused){paused=c.paused;audio.pause(paused)}
-    if(started&&!c.paused&&!document.hidden&&warning.hidden){
+    if(!c.paused&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
       const wasReading=s.mapOpen;
       if(!wasReading&&!c.map&&!s.driving&&!s.carrying){
@@ -33,6 +33,19 @@ async function start(){
         if(c.strike||c.holding)c.hit=c.aim?draw.aim(c.aim):center;
       }else c.lock=-1;
       sim.step(dt,c);
+      if(s.openMirror){
+        // Hand the sole animation loop and the mouse to the handheld. Resume
+        // in place without resetting the run or advancing it by the edit time.
+        hud.suspend();
+        audio.pause(true);
+        enterStudio(()=>{
+          hud.start();
+          audio.pause(false);
+          last=performance.now();
+          requestAnimationFrame(animate);
+        },true);
+        return;
+      }
       if(wasReading!==s.mapOpen)audio.pause(s.mapOpen);
       const distance=Math.hypot(s.x-x,s.y-y);
       // Ignore entering/exiting the vehicle, respawns and other teleports.
@@ -42,8 +55,18 @@ async function start(){
     }
     requestAnimationFrame(animate);
   }
-  window.addEventListener('resize',()=>{if(!started)draw(0,{},0,!started)});
-  draw(0,{},0,true);hud.update(s);hud.ready();requestAnimationFrame(animate);
+  const cover=()=>draw(0,{},0,'cover');
+  window.addEventListener('resize',cover);
+  cover();hud.update(s);
+  hud.ready(()=>{
+    window.removeEventListener('resize',cover);
+    enterStudio(()=>{
+      hud.start();
+      audio.start();
+      last=performance.now();
+      requestAnimationFrame(animate);
+    });
+  });
 }
 const warning=document.querySelector('.rg-error');
 const warn=text=>{

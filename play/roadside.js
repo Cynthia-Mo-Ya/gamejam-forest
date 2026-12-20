@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {cutLog} from './timber.js';
-import {rackAnchor,bendReflectors,roadFlags,slopeSigns} from './roadside-collision.js';
+import {rackAnchor,bendReflectors,roadFlags,slopeSigns,baleCenters,baleRise} from './roadside-collision.js';
 
 const {sin,cos,PI,abs}=Math, tau=2*PI;
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -125,9 +125,9 @@ function batch(scene,name,material){
 // strands are culled when the camera moves out of walking distance.
 function rolls(b,detail,ground){
   const r=random(813),n=32,palette=[0xffd153,0xffe6a3,0xffb92b,0xe38722];
-  for(const [k,x] of [67,69.35,71.7].entries()){
+  for(const [k,x] of baleCenters.entries()){
     // Match the longitudinal pitch of the bank without shifting either end.
-    const h=ground(x,92)+.93,rise=.5*(ground(x,93)-ground(x,91));
+    const h=ground(x,92)+.93,rise=baleRise(ground,x);
     const point=(a,d,z)=>{
       const radius=d*(1+.018*sin(5*a+k)+.013*cos(8*a)+.014*sin(3*a+2*z+k));
       return [x+radius*cos(a),h+rise*z+radius*sin(a),92+z];

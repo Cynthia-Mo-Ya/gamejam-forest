@@ -110,7 +110,8 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
   assert.ok(Math.hypot(log.x-s.x,log.y-s.y)<.65);
   step(.05,{locate:true});
   assert.deepEqual([s.beacon.x,s.beacon.y],[layout.nodes.T.x,layout.nodes.T.y]);
-  for(const p of [[43,79.7],[76,80],[85,72],[120,72],[188,72]])approach(...p);
+  // Leave room for the front of the log to turn past the cable post.
+  for(const p of [[43,81.1],[76,80],[85,72],[120,72],[188,72]])approach(...p);
   assert.equal(s.wading,0);
   assert.ok(s.skateSpeed>6);
   assert.ok(Math.abs(log.height-ground(s.x,s.y)-deckHeight-1.01-log.radius)<.05);
@@ -128,8 +129,54 @@ test('首趟从木屋空手砍白桦，扛一根木头踩滑板过中吊桥，�
   assert.equal(s.tradeAction,'交货');
   step(.05,{trade:true});
   assert.deepEqual([s.coins,s.trips],[10,1]);
+  assert.equal(s.axe,0);
+  assert.ok(!s.beacon);
+  assert.match(s.toast,/剪刀还差 20 金/);
+  assert.equal(s.target.stage,1);
   assert.ok(!s.carrying&&s.skating&&s.thirdPerson&&!s.skateSpeed&&!s.drops.length);
   assert.equal(s.truck,null);
+});
+
+function ridePastTree(offset,mount=true){
+  const events=[],trees=[32,40].map((x,i)=>({x,y:96+i*offset,kind:'birch',scale:1}));
+  const {state:s,step,physics}=createSim({trees},name=>events.push(name));
+  Object.assign(s,{x:30,y:96,yaw:0});
+  physics.fell(s.trees[0]);
+  for(let i=0;i<60;i++)step(.05);
+  const log=s.drops[0];
+  s.x=35;
+  step(.05,{wood:true});
+  if(mount)step(.05,{board:true});
+  for(let i=0;i<14;i++)step(.05);
+  assert.equal(s.carrying,log);
+  return {s,step,events,log};
+}
+
+test('滑行时只有木头端部擦到树也会脱手，保留惯性，落地后能捡回同一根',()=>{
+  for(const fps of [20,60,120]){
+    const {s,step,events,log}=ridePastTree(.85);
+    for(let i=0;i<fps&&s.carrying;i++)step(1/fps,{forward:1,run:true});
+    assert.ok(s.skating&&s.skateSpeed>6&&s.x<40&&s.carrying===null);
+    assert.match(s.toast,/蹭掉/);
+    assert.deepEqual(s.drops,[log]);
+    const height=log.height;
+    for(let i=0;i<fps*2;i++)step(1/fps);
+    assert.ok(log.height<height-.7);
+    assert.equal(events.filter(name=>name==='drop').length,1);
+    step(1/fps,{wood:true});
+    assert.equal(s.carrying,log);
+    assert.equal(s.drops.length,0);
+  }
+});
+
+test('滑板左侧身体擦树、木头刚好避开和步行扛木擦树都不掉木',()=>{
+  for(const [offset,mount] of [[-.48,true],[1.3,true],[.85,false]]){
+    const {s,step,events,log}=ridePastTree(offset,mount);
+    for(let i=0;i<30;i++)step(.05,{forward:1,run:true});
+    assert.ok(s.x>41);
+    assert.equal(s.carrying,log);
+    assert.ok(!events.includes('drop'));
+  }
 });
 
 test('下板后滑板留在原地，隔远不能召回，携木再上板，回家后重置停车位',()=>{

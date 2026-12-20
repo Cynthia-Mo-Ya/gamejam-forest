@@ -1,8 +1,12 @@
+import {surface} from './travel.js';
+
 // The remaining markers authored in scene/src/land.py are in the west.
 // The two new freight lanes have reflector pairs instead of isolated flags.
 export const slopeSigns=[[61,95],[89,96],[114,96]];
 // Mark the outer approach, clear of the returning vehicle and its sling.
 export const roadFlags=[[31.6,89.8]];
+export const baleCenters=[67,69.35,71.7];
+export const baleRise=(ground,x)=>(ground(x,93)-ground(x,91))*.5;
 export const rackAnchor=layout=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
 
 export function bendReflectors(layout,place){
@@ -63,10 +67,26 @@ export function roadsideObstacles(layout,add){
       seen.add(key);add.circle(a,b,.187,'Home_FencePost');
     }
   }
-  // Only the bottom row sets the footprint of timber.js's 4/3/2 pile.
-  add.box(28,104+.55*1.5,4,3*.55+2*.268,0,'Home_Firewood');
-  add.circle(46,42,1.13,'Claw_Stump');
-  for(const x of [67,69.35,71.7])add.box(x,92,2.14,2,0,'Hay_Bales');
+  // Match the receding 4/3/2 courses of timber.js's firewood pile.
+  for(let row=0;row<3;row++)
+    add.box(28,104+.55*1.5,4,(3-row)*.55+2*.268,0,'Home_Firewood').hop=.513+.49*row;
+  const ground=(x,y)=>surface(layout,x,y);
+  const claw=add.circle(46,42,1.13,'Claw_Stump'),cut=ground(46,42)+1.87;
+  claw.topRadius=.89;
+  claw.hop=1.87;
+  claw.profile=(x,y)=>cut-ground(x,y);
+  for(const x of baleCenters){
+    const roll=add.box(x,92,2.14,2,0,'Hay_Bales');
+    const center=ground(x,92)+.93,rise=baleRise(ground,x);
+    roll.cylinder={center,rise,radius:1.07};
+    roll.hop=2;
+    // The lower, nearly vertical sides still block walking. Follow the
+    // rounded crown and its pitch independently of the slope underneath.
+    roll.profile=(u,v)=>{
+      const dx=Math.min(.96,Math.abs(u-x));
+      return center+rise*(v-92)+Math.sqrt(1.07**2-dx*dx)-ground(u,v);
+    };
+  }
 
   // Road centreline from HW to WJ, matching scene/src/land.py. Leave the
   // space between the reflectors passable, including the flatter south side.
@@ -76,7 +96,7 @@ export function roadsideObstacles(layout,add){
   }
   for(const [x,y] of slopeSigns)add.box(x,y,.29,1.85,0,'Road_SlopeSigns');
   for(const [x,y] of roadFlags)add.circle(x,y,.15,'Road_Flag');
-  bendReflectors(layout,(x,y)=>add.circle(x,y,.12,'Road_Reflector'));
+  bendReflectors(layout,(x,y)=>{add.circle(x,y,.12,'Road_Reflector').hop=1.032});
 
   // Cargo_Yard: three logs lie inside a pair of narrow rails. The low wooden
   // sleepers finish at .309 m. No collision plane over the unloading circle.
@@ -85,6 +105,6 @@ export function roadsideObstacles(layout,add){
     for(const x of [yard-2.6,yard+2.6])add.circle(x,y,.187,'Cargo_Yard_RackPost');
     add.box(yard,y,5.4,.17,0,'Cargo_Yard_RackRail');
   }
-  for(const y of [mid-.58,mid,mid+.58])add.box(yard,y,4.7,.48,0,'Cargo_Rack_log');
+  for(const y of [mid-.58,mid,mid+.58])add.box(yard,y,4.7,.48,0,'Cargo_Rack_log').hop=y===mid?1.025:.735;
   add.box(yard,mid+5.2,2.9,.29,0,'Cargo_Yard_SellWoodSign');
 }

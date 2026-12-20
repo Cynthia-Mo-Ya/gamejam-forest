@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {rooms} from './travel.js';
-import {lookAtStock,equippedItem,transact,verb,cost,grantScissors,priceLabel} from './market.js';
-import {logPrice} from './casino.js';
+import {lookAtStock,equippedItem,transact,verb,cost,priceLabel,prerequisite} from './market.js';
+import {economyRuns} from '../tools/economy-probe.mjs';
 import {timber} from './harvest.js';
 
 const layout=await loadValleyLayout();
@@ -24,11 +24,10 @@ function face(sim,item){
 
 test('步入四间商店，站在可通行位置面对每件商品，逐一选购',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
-  s.coins=1600;
+  s.coins=6000;
   s.trips=1;
-  grantScissors(s);
   assert.equal(s.truck,null);
-  for(const [shop,n] of Object.entries({L:8,Y:4,V:4,I:4})){
+  for(const [shop,n] of Object.entries({L:8,Y:4,V:4,I:3})){
     const items=s.offers.filter(o=>o.shop===shop);
     assert.equal(items.length,n);
     for(const item of items){
@@ -40,29 +39,68 @@ test('步入四间商店，站在可通行位置面对每件商品，逐一选�
       assert.equal(priceLabel(s,item),'',item.name);
       assert.ok(equippedItem(s,item),item.name+' '+s.toast);
       assert.equal(s.coins,coins-price,item.name);
-      assert.equal(verb(s,item),shop==='Y'?'送回':'已装备');
+      assert.equal(verb(s,item),shop==='Y'?'送回':shop==='I'?'卸下':'已装备');
       if(shop==='V'){
         assert.equal(s.ride,1);
         assert.equal(s.truck.ride,item.id);
       }
     }
   }
-  assert.equal(s.coins,1600-620-240-460-10-18-22);
+  assert.equal(s.coins,6000-1450-960-1250-90-240-480);
 });
 
-test('初始没车，停车位受阻不扣款，140 金币买到小卡车后可上车行驶',()=>{
+test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣钱也不刷新招式',()=>{
+  const sim=createSim(layout),{state:s,step}=sim;
+  const pants=s.offers.filter(o=>o.shop==='I');
+  assert.deepEqual([s.jeans,s.owned.I],[0,[]]);
+  assert.deepEqual(pants.map(o=>[o.key,o.price]),[['I2',90],['I3',240],['I4',480]]);
+  const trade=()=>step(.02,{trade:true});
+  s.coins=34;
+  face(sim,pants[0]);trade();
+  assert.deepEqual([s.coins,s.jeans,s.owned.I],[34,0,[]]);
+  assert.match(s.toast,/还差 56/);
+  s.coins=480;
+  face(sim,pants[2]);trade();
+  assert.deepEqual([s.coins,s.jeans,s.owned.I,s.tradeAction],[0,4,[4],'卸下']);
+  step(.02,{attack:true});
+  trade();
+  assert.equal(s.jeans,4,'施放过程中不能换招');
+  for(let i=0;i<15;i++)step(.05);
+  trade();
+  assert.ok(s.denimReady>0);
+  assert.deepEqual([s.coins,s.jeans,s.owned.I,s.tradeAction],[0,0,[4],'换上']);
+  trade();
+  assert.deepEqual([s.coins,s.jeans,s.owned.I],[0,4,[4]]);
+  trade();
+  Object.assign(s,{x:84,y:70,yaw:0});
+  for(let i=0;i<10;i++)step(.05);
+  const b=s.bears[0];
+  Object.assign(b,{visible:true,chasing:true,x:86.5,y:70,windup:.8});
+  step(.05,{attack:true});
+  assert.equal(s.springTarget,b);
+  for(let i=0;i<8;i++)step(.05);
+  assert.ok(b.stun&&b.x>87);
+});
+
+test('三轮车换小卡车补 300 金，余额不足或停车位受阻保留原车和金币',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   const item=s.offers.find(o=>o.key==='V5');
-  assert.equal(item.price,140);
+  assert.equal(item.price,560);
+  s.coins=260;
+  for(const key of ['V3','V4'])transact(s,s.offers.find(o=>o.key===key),()=>{},()=>{},()=>true);
+  const previous=s.truck;
+  assert.equal(previous.ride,4);
+  assert.equal(cost(s,item),300);
   face(sim,item);
-  s.coins=139;
+  s.coins=299;
   step(.02,{trade:true});
-  assert.equal(s.truck,null);
-  assert.equal(s.coins,139);
-  s.coins=140;
+  assert.equal(s.truck,previous);
+  assert.equal(s.coins,299);
+  s.coins=300;
   transact(s,item,()=>{},()=>{},()=>false);
-  assert.equal(s.truck,null);
-  assert.equal(s.coins,140);
+  assert.equal(s.truck,previous);
+  assert.equal(s.coins,300);
+  assert.deepEqual(s.owned.V,[3,4]);
   step(.1);step(.05);step(.05,{trade:true});
   assert.equal(s.coins,0);
   assert.equal(s.truck?.ride,5);
@@ -73,54 +111,142 @@ test('初始没车，停车位受阻不扣款，140 金币买到小卡车后可�
   assert.ok(s.y<100);
 });
 
-test('首单前不能先取剪刀，交货后自动装备，重复领取不改当前工具',()=>{
+function deliver(sim,kind){
+  const {state:s,step}=sim;
+  Object.assign(s,{...layout.nodes.T,carrying:{kind,basePrice:timber[kind].value}});
+  step(.12);step(.05);step(.02,{trade:true});
+}
+
+test('首趟还差 20 金，第二趟累计 34 金亮起工具铺光柱，买剪刀后剩 4 金',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   const item=s.offers.find(o=>o.key==='L1');
-  assert.equal(priceLabel(s,item),'');
+  assert.equal(priceLabel(s,item),'◎ 30');
   face(sim,item);
   step(.02,{trade:true});
+  assert.match(s.toast,/还差 30/);
   assert.deepEqual(s.owned.L,[0]);
   assert.equal(s.axe,0);
-  Object.assign(s,{...layout.nodes.T,carrying:{basePrice:10,kind:'birch'}});
-  step(.12);step(.05);step(.02,{trade:true});
-  assert.equal(s.coins,10);
+  deliver(sim,'birch');
+  assert.match(s.toast,/剪刀还差 20 金/);
+  assert.ok(!s.beacon&&!s.target.scissors);
+  assert.equal(s.target.stage,1);
+  deliver(sim,'pine');
+  assert.equal(s.trips,2);
+  assert.equal(s.coins,34);
+  assert.deepEqual(s.offers.filter(o=>o.shop!=='I'&&verb(s,o)==='购买'&&cost(s,o)<=s.coins)
+    .map(o=>o.key),['L1']);
+  assert.equal(s.axe,0);
+  assert.deepEqual(s.owned.L,[0]);
+  assert.match(s.toast,/工具铺买剪刀/);
+  assert.deepEqual([s.beacon.x,s.beacon.y],[layout.nodes.L.x,layout.nodes.L.y]);
+  for(let i=0;i<125;i++)step(.1);
+  assert.ok(!s.beacon);
+  assert.match(s.hint,/T 找工具铺/);
+  step(.05,{locate:true});
+  assert.equal(s.beacon.label,'工具铺');
+  Object.assign(s,{x:layout.nodes.L.x+1,y:layout.nodes.L.y,yaw:0});
+  step(.05);
+  assert.ok(!s.beacon);
+  assert.match(s.hint,/剪刀在后墙最左边/);
+  face(sim,item);
+  assert.equal(s.tradeAction,'购买');
+  step(.02,{trade:true});
+  assert.equal(s.coins,4);
   assert.deepEqual(s.owned.L,[0,1]);
   assert.equal(s.axe,1);
-  s.axe=0;
-  assert.equal(grantScissors(s),false);
-  assert.equal(s.axe,0);
+  const axe=s.offers.find(o=>o.key==='L2');
+  assert.equal(cost(s,axe),axe.price-item.price);
+  step(.02,{trade:true});
+  assert.equal(s.coins,4);
 });
 
-test('三线独立补差、跳级解锁、换回免费，裤子单独购买',()=>{
+test('剪刀后两根云杉不够升级，三根可养鸟，五根可在斧、车、鸟中选一件',()=>{
+  for(const [choice,balance] of [['L2',14],['V3',4],['YWoodpecker',64]]){
+    const sim=createSim(layout),{state:s,step}=sim;
+    const item=key=>s.offers.find(o=>o.key===key);
+    const buy=key=>{face(sim,item(key));step(.02,{trade:true})};
+    const choices=['L2','V3','YWoodpecker'];
+    const afford=()=>choices.filter(key=>cost(s,item(key))<=s.coins);
+    deliver(sim,'birch');deliver(sim,'pine');
+    buy('L1');
+    assert.equal(priceLabel(s,item('L2')),'补 ◎ 110');
+    deliver(sim,'pine');deliver(sim,'pine');
+    assert.ok(!s.beacon);
+    assert.doesNotMatch(s.toast,/剪刀/);
+    assert.deepEqual(afford(),[]);
+    buy('L2');
+    assert.equal(s.toast,'还差 58 枚金币');
+    assert.equal(s.coins,52);
+    assert.equal(s.axe,1);
+    deliver(sim,'pine');
+    assert.deepEqual(afford(),['YWoodpecker']);
+    deliver(sim,'pine');deliver(sim,'pine');
+    assert.equal(s.coins,124);
+    assert.deepEqual(afford(),choices);
+    buy(choice);
+    assert.equal(s.coins,balance);
+    assert.ok(equippedItem(s,item(choice)));
+    assert.deepEqual(afford(),[choice]);
+  }
+});
+
+test('即使金币充足，三线跨档也只提示下一件，按 E 不扣款也不送低档',()=>{
+  const sim=createSim(layout),{state:s,step}=sim;
+  s.coins=6000;
+  const owned=structuredClone(s.owned);
+  for(const [key,next] of [['L3','剪刀'],['L6','剪刀'],['YMaodie','啄木鸟'],['V6','电动车']]){
+    const item=s.offers.find(o=>o.key===key);
+    face(sim,item);
+    assert.equal(prerequisite(s,item),next);
+    assert.equal(s.tradeAction,'');
+    step(.02,{trade:true});
+    assert.equal(s.toast,'先买'+next);
+    assert.equal(s.coins,6000);
+    assert.deepEqual(s.owned,owned);
+    assert.equal(s.truck,null);
+  }
+});
+
+test('三线独立按展位顺序补差，换回低档不丢抵扣，裤子单独购买',()=>{
   const {state:s}=createSim(layout);
-  s.coins=2000;
+  s.coins=6000;
   const item=key=>s.offers.find(o=>o.key===key);
   const buy=(key,due)=>{
     const before=s.coins;
+    assert.equal(prerequisite(s,item(key)),'',key);
     assert.equal(cost(s,item(key)),due,key);
     transact(s,item(key),()=>{},()=>{},()=>true);
     assert.equal(before-s.coins,due,key);
   };
-  buy('L7',76);
+  buy('L1',30);
+  assert.equal(prerequisite(s,item('L6')),'短柄斧');
+  buy('L2',110);
+  buy('L3',130);
+  assert.equal(prerequisite(s,item('L4')),'电锯');
+  buy('L7',190);
   assert.deepEqual(s.owned.L,[0,1,2,3,7]);
   buy('L2',0);
-  assert.equal(priceLabel(s,item('L4')),'补 ◎ 64');
-  buy('L4',64);
-  buy('YRaccoon',90);
+  assert.equal(priceLabel(s,item('L4')),'补 ◎ 200');
+  buy('L4',200);
+  buy('YWoodpecker',60);
+  buy('YMaodie',120);
+  buy('YRaccoon',240);
   assert.deepEqual(s.owned.Y,['Woodpecker','Maodie','Raccoon']);
   buy('YMaodie',0);
-  buy('YNaiwa',150);
+  buy('YNaiwa',540);
   buy('YNaiwa',0);
   assert.equal(s.pet,'');
-  buy('I2',10);
-  buy('I3',18);
-  buy('V4',60);
+  buy('I2',90);
+  buy('I3',240);
+  buy('V3',120);
+  buy('V4',140);
   assert.deepEqual(s.owned.V,[3,4]);
   buy('V3',0);
-  buy('V5',80);
-  buy('V6',320);
-  buy('L6',480);
-  assert.equal(s.coins,2000-620-240-460-10-18);
+  buy('V5',300);
+  buy('V6',690);
+  buy('L5',290);
+  buy('L6',500);
+  assert.equal(s.coins,6000-1450-960-1250-90-240);
 });
 
 test('旧小浣熊的购入权保留，载货换车被拒绝时不扣费、不转移货物',()=>{
@@ -134,50 +260,37 @@ test('旧小浣熊的购入权保留，载货换车被拒绝时不扣费、不�
   purchase('V3');
   const parked=s.truck,log={basePrice:10};
   s.cargo=[log];
-  purchase('V6');
-  assert.equal(s.coins,480);
+  purchase('V4');
+  assert.equal(s.coins,380);
   assert.equal(s.truck,parked);
   assert.equal(s.cargo[0],log);
   assert.deepEqual(s.owned.V,[3]);
 });
 
-test('按送达的实物直接计价，参考路线零本金可逐趟成交，第十四趟买齐三线',()=>{
-  const {state:s}=createSim(layout);
-  // Delivered logs only. Driving, stacking and losses en route are measured
-  // separately. This fixture fixes the input to the price and trade system.
-  const route=[
-    [{birch:1},['YWoodpecker'],2],
-    [{oak:1},['L2'],4],
-    [{pine:1},['V3'],8],
-    [{oak:2},['L3'],20],
-    [{pine:2},['V4'],28],
-    [{pine:3},['L7','YMaodie'],34],
-    [{pine:2,maple:1},['V5'],38],
-    [{pine:2,maple:2},['L4'],94],
-    [{pine:2,maple:2},['YRaccoon'],156],
-    [{pine:1,maple:3},['L5'],148],
-    [{maple:4},[],292],
-    [{maple:4},['V6'],116],
-    [{pine:6,maple:4},['YNaiwa'],254],
-    [{pine:6,maple:4},['L6'],202],
-    [{pine:6,maple:6},[],562]
-  ];
-  for(const [i,[load,keys,balance]] of route.entries()){
-    let paid=0;
-    for(const [kind,n] of Object.entries(load)){
-      paid+=n*logPrice({kind,basePrice:timber[kind].value});
-    }
-    s.coins+=paid;
-    s.trips=i+1;
-    if(!i)grantScissors(s);
-    for(const key of keys){
-      const offer=s.offers.find(item=>item.key===key);
-      transact(s,offer,()=>{},()=>{},()=>true);
-      assert.ok(equippedItem(s,offer),key);
-    }
-    assert.equal(s.coins,balance,'第 '+s.trips+' 趟');
-    if(i===13)assert.ok(s.axe===6&&s.truck.ride===6&&s.pet==='Naiwa');
-    assert.equal(paid>=s.orderGoal,i===14);
+test('同一钱包连续购齐三条线，换购买顺序和装法也逐笔结转余额',()=>{
+  const runs=economyRuns(layout);
+  assert.equal(runs.length,6);
+  for(const run of runs){
+    const {purchases,spent,income,coins}=run;
+    assert.equal(new Set(purchases.map(p=>p.name)).size,15);
+    assert.equal(spent,1450+960+1250);
+    assert.equal(income-spent,coins);
+    assert.equal(purchases[0].name,'剪刀');
+    assert.equal(purchases[0].coins,4);
+    assert.equal(purchases[1].name,({车:'电动车',斧:'短柄斧',鸟:'啄木鸟'})[run.priority]);
+    assert.ok(purchases.every(p=>p.coins>=0));
+  }
+  const mixed=runs.find(r=>r.priority==='车'&&r.load==='混装');
+  assert.deepEqual(mixed.purchases.map(p=>p.trip),[2,7,9,10,13,14,18,19,20,22,23,27,28,30,32]);
+  assert.deepEqual(mixed.purchases.map(p=>p.coins),[4,4,14,14,54,8,44,10,46,118,74,8,6,42,118]);
+  assert.equal(mixed.income,3778);
+  const tools=mixed.purchases.filter(p=>p.shop==='L');
+  assert.equal(tools.length,7);
+  // The starter scissors are intentionally early. Later intervals also
+  // include time spent earning and buying vehicles and helpers.
+  for(let i=1;i<tools.length;i++){
+    const gap=tools[i].minutes-tools[i-1].minutes;
+    assert.ok(gap>=9&&gap<=13,tools[i].name+' '+gap.toFixed(2)+' 分钟');
   }
 });
 

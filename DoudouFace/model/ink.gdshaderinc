@@ -5,7 +5,7 @@ uniform sampler2D extra_atlas : filter_linear, repeat_disable;
 float oval(vec2 p, vec2 c, vec2 radius) {
     return 1.0 - smoothstep(0.96, 1.05, length((p-c)/radius));
 }
-// Points describe (x, top, bottom) through the outlines of the eyes and teeth.
+// Points describe (x, top, bottom) through the outlines of the eyes.
 // Only the enclosed paper stays white. All other paper shows the skin below.
 float band(vec2 p, vec3 a, vec3 b) {
     if (p.x < a.x || p.x >= b.x) return 0.;
@@ -14,17 +14,7 @@ float band(vec2 p, vec3 a, vec3 b) {
 }
 
 float extra_white(vec2 p,vec2 origin) {
-    if (origin.y < 300.) {
-        if (origin.x < 1100.) return 0.;
-        return band(p,vec3(1190.,96.,147.),vec3(1211.,109.,174.))
-             + band(p,vec3(1211.,109.,174.),vec3(1255.,118.,176.))
-             + band(p,vec3(1255.,118.,176.),vec3(1285.,116.,175.))
-             + band(p,vec3(1285.,116.,175.),vec3(1330.,106.,164.))
-             + band(p,vec3(1330.,106.,164.),vec3(1365.,94.,142.))
-             + band(p,vec3(1365.,94.,142.),vec3(1382.,87.,127.))
-             + band(p,vec3(1382.,87.,127.),vec3(1401.,80.,102.));
-    }
-    if (origin.x < 300.) return 0.;
+    if (origin.y < 300. || origin.x < 300.) return 0.;
     if (origin.x < 700.) {
         return band(p,vec3(404.,482.,522.),vec3(420.,467.,538.))
              + band(p,vec3(420.,467.,538.),vec3(444.,461.,539.))
@@ -35,9 +25,6 @@ float extra_white(vec2 p,vec2 origin) {
              + band(p,vec3(562.,423.,506.),vec3(576.,420.,508.))
              + band(p,vec3(576.,420.,508.),vec3(595.,439.,509.))
              + band(p,vec3(595.,439.,509.),vec3(619.,466.,493.));
-    }
-    if (origin.x < 1000.) {
-        return max(oval(p,vec2(814.,466.),vec2(11.,15.)),oval(p,vec2(894.,450.),vec2(11.,13.)));
     }
     return oval(p,vec2(1175.,471.),vec2(24.,10.))
          + band(p,vec3(1289.,470.,481.),vec3(1319.,452.,480.))

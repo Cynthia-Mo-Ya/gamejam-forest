@@ -1,6 +1,9 @@
 import {cameraFollow} from './follow-camera.js';
+import {leanRoom} from './bear-body.js';
 import {createCable} from './cable.js';
 import {furnishCabin} from './cabin.js';
+import {cabinMirror} from './cabin-mirror.js';
+import {dressingMirror} from './dressing-mirror.js';
 import {createPaper} from './paper.js';
 import {driverView} from './cab.js';
 import {createTreeAim} from './tree-aim.js';
@@ -33,7 +36,7 @@ import {skateTrails} from './skate-trails.js';
 const {cos,sin,PI,hypot}=Math;
 export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   const resize=()=>{
@@ -50,6 +53,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
   furnishCabin(scene,layout,g);
+  const reflect=dressingMirror(scene,layout,g,renderer,mobile);
+  const mirror=cabinMirror(layout);
   const cabin=layout.buildings_minxy_maxxy.cabin;
   const [,north,east,south]=cabin;
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
@@ -120,7 +125,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
-  function draw(dt,controls,t,preview=false){
+  function draw(dt,controls,t,shot='game'){
+    const studio=shot==='studio',preview=studio||shot==='cover';
     player.color.set(s.characterColor);
     if(s.truck&&oldRide!==s.truck.ride){
       oldRide=s.truck.ride;
@@ -254,8 +260,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     people.rotation.set(0,PI/2-s.yaw,0,'YXZ');
     const lunge=sin(PI*s.dodge/.32);
     if(s.dodge>0){
-      people.rotation.z+=.48*sin(s.dodgeYaw-s.yaw)*lunge;
-      people.rotation.x+=.34*cos(s.dodgeYaw-s.yaw)*lunge;
+      const tilt=lunge*leanRoom(s,s.dodgeYaw,lunge*.74,.36);
+      people.rotation.z+=.48*sin(s.dodgeYaw-s.yaw)*tilt;
+      people.rotation.x+=.34*cos(s.dodgeYaw-s.yaw)*tilt;
       people.position.y+=.1*lunge;
     }
     if(s.driving){
@@ -268,11 +275,11 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.rotation.set(0,PI/2-cover.yaw,0,'YXZ');
     }
     const inside=roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
-    const deck=showBoard(rider,people,s.mapOpen?0:dt,!preview&&!inside);
+    const deck=showBoard(studio?{...rider,skateboard:null}:rider,people,s.mapOpen?0:dt,!preview&&!inside);
     if(rider.repelTime>0&&!rider.flip){
       const a=1-rider.repelTime/.72,force=sin(PI*a);
       people.rotation.y=PI/2-rider.repelYaw+PI+(rider.jeans===3?2*PI*a:0);
-      people.rotation.x+=rider.jeans===1?0:force*.45;
+      if(rider.jeans>=2)people.rotation.x+=force*.45;
       people.position.y+=.22*force;
     }
     spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!s.driving;
@@ -292,7 +299,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     const follow=s.skating?deckHeight-(s.flip ? .35*s.air*far : 0):0;
     const eye=z+follow+(s.driving?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge);
     const pitch=(s.pitch||0)+(s.driving?roadPitch*.53-.09:0);
-    const lean=s.driving?0:(1-far)*viewLean(pitch);
+    const lean=s.driving||far?0:viewLean(pitch,s);
     camera.position.set(dx+(lean-back)*vx,eye+lift,dz+(lean-back)*vz);
     if(s.driving&&third){
       // Raise the boom when the player backs up a slope.
@@ -305,6 +312,21 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       const distance=3.35*(1+.34*orbitPitch);
       camera.position.lerp(out.set(dx-distance*c,eye+1.32-1.15*orbitPitch,dz-distance*v),1-loading);
       aim.lerp(out.set(dx+c*1.6,eye-.47+orbitPitch,dz+v*1.6),1-loading);
+    }
+    if(inside===cabin&&!preview){
+      const gap=s.y-mirror.y,side=s.x-mirror.x;
+      if(third&&!s.driving){
+        // Slide to a shoulder before the back of the head hides its own
+        // reflection. Keep mouse look and walking direction independent.
+        const blend=smooth((3.6-gap)/1.65)*smooth((2.25-Math.abs(side))/.98)*smooth((-vz-.56)/.36);
+        const close=smooth((1.45-gap)/.95);
+        const distance=1.48+.42*gap-.48*close;
+        const shoulder=(1.57-2.98*smooth((side-.22)/1.14))*(1+.30*close);
+        camera.position.lerp(out.set(dx-vx*distance*.55+shoulder,eye+.85,dz-vz*distance),blend);
+        aim.lerp(out.set(dx+vx*gap,eye-.60+orbitPitch,dz+vz*gap),blend);
+      }else if(Math.abs(side)<mirror.width/2+.2){
+        camera.position.z=Math.max(camera.position.z,mirror.y-64+.21);
+      }
     }
     followFrame(s,dt,camera.position,aim,dx,z,dz,vx,vz,eye,preview||!!s.rideHome||!!controls.reset);
     // Shorten the smoothed camera boom along the sight line. Clamping
@@ -335,6 +357,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       if(reach<1){
         camera.position.x=dx+Math.max(0,reach)*(cx-s.x);
         camera.position.z=dz+Math.max(0,reach)*(cy-s.y);
+      }
+      if(inside===cabin&&Math.abs(camera.position.x+96-mirror.x)<mirror.width/2+.14){
+        camera.position.z=Math.max(camera.position.z,mirror.y-64+mirror.depth/2+.10);
       }
       frameShop(camera.position,aim,s);
     }
@@ -372,8 +397,35 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     const paper=showPaper(s.mapOpen,dt,t,camera.aspect);
     arms(dt,rider,speed,bob,t,camera.aspect,s.mapOpen&&!far&&!s.driving?paper:null);
     showWagers(s,camera);
+    // Keep the actual valley behind the handheld without a second avatar.
+    if(studio)people.visible=shadows[0].visible=false;
+    if(!preview)reflect(camera);
     renderer.render(scene,camera);
   }
   draw.aim=createTreeAim(camera,trees,s);
+  draw.openStudio=fromMirror=>{
+    window.removeEventListener('resize',resize);
+    // One wide frame also covers portrait and rotation. The game stays paused
+    // while the same WebGL context runs the two LCDs.
+    const backdrop=document.createElement('canvas');
+    if(fromMirror){
+      // Capture the current room without changing the pose or camera rig.
+      const scale=Math.min(1,1280/Math.max(canvas.width,canvas.height));
+      backdrop.width=Math.round(canvas.width*scale);
+      backdrop.height=Math.round(canvas.height*scale);
+      renderer.render(scene,camera);
+    }else{
+      backdrop.width=1280;backdrop.height=720;
+      renderer.setDrawingBufferSize(backdrop.width,backdrop.height,1);
+      camera.aspect=backdrop.width/backdrop.height;
+      camera.updateProjectionMatrix();
+      draw(0,{},0,'studio');
+    }
+    backdrop.getContext('2d',{alpha:false}).drawImage(canvas,0,0,backdrop.width,backdrop.height);
+    return {renderer,backdrop,restore(){
+      resize();
+      window.addEventListener('resize',resize);
+    }};
+  };
   return draw;
 }

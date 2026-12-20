@@ -6,16 +6,19 @@ import {woodwork} from './tool-decor.js';
 const walnut=0x583b2d,oak=0x916245,top=0xb8895f,iron=0x363534,hide=0x965633;
 const brass=0xc9995d,thread=0xd7b580;
 
-// Bind-pose waistband offsets from the sample origin. Align all four
-// waistbands on one rail height while preserving the different hem lengths.
-const beltOffsets=[.162,.308,.143,.235];
+// Waistband offset, shadow length and room for folded stock depend on
+// the cut, not on the order of the stands.
+const displayCuts={
+  2:{beltOffset:.308,shadow:129,folds:1},
+  3:{beltOffset:.143,shadow:120,folds:1},
+  4:{beltOffset:.235,shadow:95,folds:2}
+};
 
-// All four linen inserts share a single sheet. The soft shade under each
-// cut follows its hip and leg length without adding four shadow lights.
+// Share one sheet of linen inserts with soft shadows under each cut.
 function linen(r){
   if(typeof document==='undefined')return;
   const canvas=document.createElement('canvas'),positions=[],uv=[],indices=[];
-  canvas.width=1024;canvas.height=512;
+  canvas.width=256*jeanStands.length;canvas.height=512;
   const c=canvas.getContext('2d');
   jeanStands.forEach((u,i)=>{
     c.save();c.translate(i*256,0);c.beginPath();c.rect(0,0,256,512);c.clip();
@@ -32,14 +35,14 @@ function linen(r){
       halo.addColorStop(0,'#38231083');halo.addColorStop(.55,'#38231044');halo.addColorStop(1,'#38231000');
       c.fillStyle=halo;c.fillRect(-1,-1,2,2);c.restore();
     };
-    const length=[56,129,120,95][i];
+    const length=displayCuts[jeans[i][3]].shadow;
     shade(128,184,129,99);
     for(const x of [88,168])shade(x,204+length,42,length+21);
     c.restore();
     const j=i*4;
     for(const [s,t] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
       positions.push(...r.at(u+s*.711,10.457,1.61+t*1.248));
-      uv.push((i+(s<0?.002:.998))/4,t<0?0:1);
+      uv.push((i+(s<0?.002:.998))/jeanStands.length,t<0?0:1);
     }
     indices.push(j,j+1,j+2,j,j+2,j+3);
   });
@@ -96,7 +99,7 @@ function displayCase(r,u,v){
 // Folded stock uses the same dye as the hanging sample. A rolled crease,
 // contrast seam and riveted leather patch show which edge is the waist.
 function folded(r,color,u,v,h){
-  r.round(color,u,v,h+.059,.747,.118,.563,.049);
+  r.round(color,u,v,h+.059,.747,.118,.563,.049).name='FoldedDenim';
   r.round(color,u-.009,v-.229,h+.071,.744,.074,.173,.033);
   for(let i=-6;i<=6;i++)r.add(thread,u+i*.05,v-.316,h+.074,.032,.006,.005);
   r.round(hide,u+.182,v-.313,h+.074,.145,.061,.011,.005);
@@ -105,15 +108,16 @@ function folded(r,color,u,v,h){
 
 function jeansDisplay(r,body,u,index){
   const v=10.05,belt=2.354;
+  const [name,,,id]=jeans[index],{beltOffset,folds}=displayCuts[id];
   displayCase(r,u,v);hanger(r,u,v);
   r.round(walnut,u,v-.19,2.949,1.528,.383,.129,.061);
   r.round(brass,u,v-.253,2.949,1.478,.34,.034,.017);
-  r.sign(jeans[index][0],u,v-.274,2.949,1.445,.314,0x252e36,0xffebc7);
-  const sample=denimSample(index+1,body);
+  r.sign(name,u,v-.274,2.949,1.445,.314,0x252e36,0xffebc7);
+  const sample=denimSample(id,body);
   sample.rotation.y=r.front;
   // Hang the fabric flatter than it sits on the rounded character.
   sample.scale.set(1.772,1.894,.689);
-  sample.position.set(...r.at(u,v,belt-beltOffsets[index]*sample.scale.y));
+  sample.position.set(...r.at(u,v,belt-beltOffset*sample.scale.y));
   sample.traverse(part=>{
     if(!part.isMesh)return;
     // Preserve the original twill shader and its cutPoint attribute. A
@@ -122,8 +126,8 @@ function jeansDisplay(r,body,u,index){
     part.material.emissiveIntensity=Math.min(.71,.23+.021/part.material.color.g);
   });
   r.g.add(sample);
-  const dye=denimDye(index+1);
-  for(let i=0;i<(index===0||index===3?2:1);i++)folded(r,dye,u-.058+i*.084,v-.139+i*.027,.376+i*.118);
+  const dye=denimDye(id);
+  for(let i=0;i<folds;i++)folded(r,dye,u-.058+i*.084,v-.139+i*.027,.376+i*.118);
   return dye;
 }
 
@@ -147,11 +151,11 @@ function worktable(r,u){
   }
 }
 
-function sewingMachine(r){
+function sewingMachine(r,dye){
   // Feed denim through the needle, with a finished seam over the edge.
   r.round(iron,-3.91,3.37,.832,.562,.083,1.337,.021);
-  r.add(0x3f5868,-3.638,3.083,.887,.819,.029,.537);
-  r.add(0x3f5868,-3.241,3.083,.701,.025,.371,.537);
+  r.add(dye,-3.638,3.083,.887,.819,.029,.537);
+  r.add(dye,-3.241,3.083,.701,.025,.371,.537);
   for(let j=0;j<10;j++)r.add(thread,-3.226,3.282,.543+j*.036,.008,.023,.009);
   r.cyl(iron,-3.92,3.737,1.096,.17,.486,'h',.127);
   r.round(iron,-3.92,3.406,1.363,.264,.218,.962,.083);
@@ -186,8 +190,8 @@ function cupboards(r){
 
 export function denimShop(r,body){
   const dyes=jeanStands.map((u,index)=>jeansDisplay(r,body,u,index));
-  linen(r);cupboards(r);sewingMachine(r);
+  linen(r);cupboards(r);sewingMachine(r,dyes[1]);
   worktable(r,-3.94);worktable(r,3.94);
-  for(let i=0;i<3;i++)folded(r,dyes[2],3.91+.022*i,6.26+.042*i,.87+.118*i);
+  dyes.forEach((dye,i)=>folded(r,dye,3.91+.022*i,6.26+.042*i,.87+.118*i));
   woodwork(r,[oak,walnut,top]);
 }

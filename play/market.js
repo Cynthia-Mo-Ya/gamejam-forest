@@ -1,5 +1,5 @@
 import {catalog} from './harvest.js';
-import {showroom,rides} from './fleet.js';
+import {showroom,rides,fleet} from './fleet.js';
 import {jeans,jeanStands} from './jeans.js';
 import {petCatalog} from './pet-catalog.mjs';
 export {jeans};
@@ -10,21 +10,21 @@ export const toolBays=[
   [1,1.08,.21],[2,1.09,.45],[3,1.28,-.71],[7,1.6,-.59],
   [4,1.65,-.59],[5,1.17,.47],[6,1.17,.19]
 ];
-const prices={3:20,4:60,5:140,6:460};
+const prices={3:120,4:260,5:560,6:1250};
 const slot={L:'axe',I:'jeans',Y:'pet',V:'ride'};
 
 // The best unlocked item is the credit on that track, regardless of what
 // is currently equipped. Denim is purchased by the pair.
 const tracks={
-  L:new Map(catalog.map(([, ,price,id])=>[id,price])),
-  Y:new Map(petCatalog.map(({id,price})=>[id,price])),
-  V:new Map(Object.entries(prices).map(([id,price])=>[Number(id),price]))
+  L:new Map(catalog.map(([name,,price,id])=>[id,{name,price}])),
+  Y:new Map(petCatalog.map(p=>[p.id,p])),
+  V:new Map(fleet.map(({id,name})=>[id,{name,price:prices[id]}]))
 };
 function invested(s,shop){
   const track=tracks[shop];
   let total=0;
   for(const id of s.owned?.[shop]??[]){
-    total=Math.max(total,track.get(id==='raccoon'?'Raccoon':id)??0);
+    total=Math.max(total,track.get(id==='raccoon'?'Raccoon':id)?.price??0);
   }
   return total;
 }
@@ -33,11 +33,18 @@ export function cost(s,item){
   if(!tracks[item.shop]?.has(item.id))return item.price;
   return Math.max(0,item.price-invested(s,item.shop));
 }
-export function grantScissors(s){
-  if(s.owned.L.includes(1))return false;
-  s.owned.L.push(1);
-  if(!s.axe)s.axe=1;
-  return true;
+
+// Follow display order, not asset IDs (electric saw 7 comes before gas 4).
+// Point at the first missing purchase, even when previewing the final tier.
+export function prerequisite(s,item){
+  const track=tracks[item.shop];
+  if(!track?.has(item.id))return '';
+  const paid=invested(s,item.shop);
+  if(item.price<=paid)return '';
+  for(const [id,tier] of track){
+    if(tier.price>paid)return id===item.id?'':tier.name;
+  }
+  return '';
 }
 
 export function stock(layout){
@@ -60,7 +67,7 @@ export function stock(layout){
       add('L',id,name,detail,price,L.x+v,L.y+u);
     }
   }
-  if(I)jeans.forEach(([name,detail,price],i)=>add('I',i+1,name,detail,price,I.x+9.6,I.y+jeanStands[i]));
+  if(I)jeans.forEach(([name,detail,price,id],i)=>add('I',id,name,detail,price,I.x+9.6,I.y+jeanStands[i]));
   // The four animated companions are the entire pet shop inventory.
   if(Y)petCatalog.forEach(({id,name,note,price},i)=>{
     add('Y',id,name,note,price,Y.x+4.5-3*i,Y.y+11);
@@ -104,27 +111,31 @@ export function equippedItem(s,item){
 }
 export function verb(s,item){
   if(!item)return '';
-  if(equippedItem(s,item))return item.shop==='Y'?'送回':'已装备';
-  if(item.key==='L1'&&!s.owned.L.includes(1)&&!s.trips)return '首单赠送';
+  if(equippedItem(s,item))return item.shop==='Y'?'送回':item.shop==='I'?'卸下':'已装备';
+  if(prerequisite(s,item))return '';
   return cost(s,item)>0?'购买':'换上';
 }
-// The action hint already covers gifts, owned and equipped items.
+// The action hint already covers owned and equipped items.
 export function priceLabel(s,item){
   const amount=cost(s,item);
   return amount>0?(amount<item.price?'补 ':'')+'◎ '+amount:'';
 }
 export function transact(s,item,say,cue,canPark){
-  s.owned??={L:[0],I:[1],Y:[],V:[]};
+  s.owned??={L:[0],I:[],Y:[],V:[]};
   for(const key of ['L','I','Y','V'])s.owned[key]??=[];
   const {id,shop,name,slot}=item;
   const action=verb(s,item),price=cost(s,item);
   function reject(text){say(text);cue('deny')}
   if(action==='已装备')return say('正在使用「'+name+'」');
-  if(action==='首单赠送')return reject('交付第一单木材后自动获得剪刀');
+  if(action==='卸下'){
+    s.jeans=0;cue('equip');
+    return say('换回原皮 · 向后顶开熊');
+  }
   if(action==='送回'){
     s.pet='';s.petWork=null;cue('equip');
     return say(name+' 回到宠物店了');
   }
+  if(!action)return reject('先买'+prerequisite(s,item));
   if(s.coins<price)return reject('还差 '+(price-s.coins)+' 枚金币');
   if(shop==='V'){
     if(s.cargo.length)return reject('先卸下车上的木材再换车');
@@ -137,13 +148,8 @@ export function transact(s,item,say,cue,canPark){
     }
   }
   s.coins-=price;
-  const owned=s.owned[shop],track=tracks[shop];
-  if(track?.has(id)){
-    const total=Math.max(item.price,invested(s,shop));
-    for(const [level,value] of track){
-      if(value<=total&&!owned.includes(level))owned.push(level);
-    }
-  }else if(!owned.includes(id))owned.push(id);
+  const owned=s.owned[shop];
+  if(!owned.includes(id))owned.push(id);
   if(shop==='Y')s.petWork=null;
   if(shop!=='V')s[slot]=id;
   cue(price?'buy':'equip');

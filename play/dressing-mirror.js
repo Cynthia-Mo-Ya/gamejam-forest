@@ -1,0 +1,83 @@
+import * as T from './vendor/three.module.min.js';
+import {cabinMirror} from './cabin-mirror.js';
+import {makeMirrorFrame} from './mirror-frame.js';
+
+const width=2.12,height=2.35;
+
+// North-wall glass faces +Z. Reflect the viewer across it, then use the
+// four glass edges as an off-axis near plane. Nothing behind the wall can
+// get between the virtual eye and the reflected room.
+export function aimReflection(camera,eye,center){
+  const d=eye.z-center.z;
+  if(d<.03)return false;
+  const x=eye.x-center.x,y=center.y-eye.y;
+  camera.position.set(eye.x,eye.y,center.z-d);
+  camera.rotation.y=Math.PI;
+  camera.near=d;
+  camera.far=d+32;
+  camera.projectionMatrix.makePerspective(x-width/2,x+width/2,y+height/2,y-height/2,d,camera.far);
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  return true;
+}
+
+export function dressingMirror(scene,layout,ground,renderer,mobile){
+  const site=cabinMirror(layout);
+  if(!site)return ()=>{};
+  const frame=makeMirrorFrame();
+  frame.position.set(site.x-96,ground(site.x,site.y)-.035,site.y-64);
+  scene.add(frame);
+  const pixels=mobile?320:576;
+  const target=new T.WebGLRenderTarget(pixels,Math.round(pixels*height/width));
+  const material=new T.ShaderMaterial({
+    uniforms:{reflection:{value:target.texture}},
+    vertexShader:`
+      varying vec2 pane;
+      void main(){
+        pane=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform sampler2D reflection;
+      varying vec2 pane;
+      void main(){
+        vec3 room=texture2D(reflection,vec2(1.-pane.x,pane.y)).rgb;
+        vec2 edge=min(pane,1.-pane);
+        float bevel=1.-smoothstep(.001,.013,min(edge.x,edge.y));
+        float glint=abs(pane.x-.52*pane.y+.29);
+        float streak=.045*(1.-smoothstep(.025,.037,glint));
+        vec3 silver=vec3(.66,.86,.98);
+        gl_FragColor=vec4(room*vec3(1.55,1.60,1.66)+silver*(.009+.16*bevel+streak),1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  const glass=new T.Mesh(new T.PlaneGeometry(width,height),material);
+  glass.name='Cabin_Mirror_Glass';
+  glass.position.set(0,1.325,.085);
+  frame.add(glass);
+  const center=glass.getWorldPosition(new T.Vector3());
+  const bounds=new T.Box3().setFromObject(glass);
+  const reflected=new T.PerspectiveCamera(),frustum=new T.Frustum(),matrix=new T.Matrix4();
+  const clear=new T.Color();
+  return camera=>{
+    if(camera.position.distanceToSquared(center)>15*15)return;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    if(!frustum.intersectsBox(bounds)||!aimReflection(reflected,camera.position,center))return;
+    const previous=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate;
+    const alpha=renderer.getClearAlpha();
+    renderer.getClearColor(clear);
+    try{
+      // The sun shadow is shared with the player view. Reuse it here.
+      renderer.shadowMap.autoUpdate=false;
+      frame.visible=false;
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(0xc4e6f1,1);
+      renderer.render(scene,reflected);
+    }finally{
+      renderer.setRenderTarget(previous);
+      renderer.setClearColor(clear,alpha);
+      renderer.shadowMap.autoUpdate=shadows;
+      frame.visible=true;
+    }
+  };
+}

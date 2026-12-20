@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPursuit,bearProfiles} from './pursuit.js';
+import {bearSize} from './bear-gait.js';
+import {torsoRadius} from './bear-body.js';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
@@ -28,7 +30,9 @@ test('前顶低头不足半秒，向前移动到接触才掉一心，击退在�
     }
     assert.ok(frames/hz>=prep&&frames/hz<=.5,kind+' @ '+hz);
     assert.equal(s.hp,2);
-    assert.ok(b.x>78.4&&b.x<79);
+    // The muzzle meets the near edge of the torso before the impulse.
+    const impact=80-torsoRadius-1.50*bearSize(kind);
+    assert.ok(Math.abs(b.x-impact)<.0001,kind+' @ '+hz+' '+b.x);
     assert.ok(b.followThrough>0&&!b.rush);
     assert.ok(s.x>80&&s.x<81.55);
     for(let i=0;i<Math.ceil(.2*hz);i++)tick();

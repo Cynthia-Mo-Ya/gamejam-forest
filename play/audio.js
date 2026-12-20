@@ -8,13 +8,13 @@ const panTo=(s,x,y)=>.8*((y-s.y)*cos(s.yaw)-(x-s.x)*sin(s.yaw))/max(1,hypot(x-s.
 // Pop and landing rates shape the deck hit. Each wind pass starts at
 // a point in the jump arc [fraction, gain, rate, pan].
 const trickSounds={
-  kick:    {pop:1.12,land:1.34,wind:[[.24,.14,1.36, .12]]},
-  heel:    {pop:1.26,land:1.46,wind:[[.19,.12,1.54,-.22],[.47,.11,1.67,-.08]]},
-  shove:   {pop: .96,land:1.27,wind:[[.22,.12,1.02,-.48],[.49,.11,1.12, .48]]},
-  tre:     {pop:1.18,land:1.38,wind:[[.18,.14,1.15, .35],[.42,.12,1.59,-.29]]},
-  dolphin: {pop:1.32,land:1.23,wind:[[.29,.16, .92, .04]]},
-  casper:  {pop:1.04,land:1.52,wind:[[.20,.11,1.65,-.15],[.55,.13,1.28, .19]]},
-  backflip:{pop: .85,land:1.12,wind:[[.25,.16, .68,   0]]}
+  kick:    {pop:1.00,land:1.00,wind:[[.24,.14,1.36, .12]]},
+  heel:    {pop:1.06,land:1.04,wind:[[.19,.12,1.54,-.22],[.47,.11,1.67,-.08]]},
+  shove:   {pop: .94,land: .98,wind:[[.22,.12,1.02,-.48],[.49,.11,1.12, .48]]},
+  tre:     {pop:1.03,land:1.02,wind:[[.18,.14,1.15, .35],[.42,.12,1.59,-.29]]},
+  dolphin: {pop:1.09,land: .96,wind:[[.29,.16, .92, .04]]},
+  casper:  {pop: .98,land:1.06,wind:[[.20,.11,1.65,-.15],[.55,.13,1.28, .19]]},
+  backflip:{pop: .89,land: .92,wind:[[.25,.16, .68,   0]]}
 };
 
 export function createAudio(layout,mix=createMixer()){
@@ -70,26 +70,28 @@ export function createAudio(layout,mix=createMixer()){
       case 'pop': {
         const trick=trickSounds[value]??trickSounds.kick;
         wind=trick.wind;pass=0;
-        play('tick',.23,trick.pop);
+        play('skatePop',.29,trick.pop);
         break;
       }
       case 'land': {
         wind=null;
         const {land}=trickSounds[value]??trickSounds.kick;
-        play('rattle',.22,land);play('tick',.12,land*.55,0,.034);
+        play(pick('skateLand',3),.41,land);
         break;
       }
       case 'load': play('load',.63,variation(),.08);play('rattle',.15,1,0,.06);break;
       case 'drop': play('drop',.62,variation(),-.26,.08);break;
       case 'board':
         driveTime=0;gear=1;lastSpeed=0;cargoTravel=0;reverseAt=0;
-        if(value>=5){
+        if(value===1)play('skateLand2',.17,1.04);
+        else if(value>=5){
           play('door',.40,value===6?.87:1,-.24);
           play('starter',.31,value===6?.88:1,0,.134);
         }else{play('rattle',.25,1.25);if(value===3)ui('note',.16,1.65,.07)}
         break;
       case 'leave':
-        if(value>=5){play('stopMotor',.33);play('door',.4,1.05,-.24,.218)}
+        if(value===1)play('skatePop',.13,.87);
+        else if(value>=5){play('stopMotor',.33);play('door',.4,1.05,-.24,.218)}
         else play('rattle',.21,1.14);
         break;
       case 'ram':
@@ -268,13 +270,14 @@ export function createAudio(layout,mix=createMixer()){
       if(!s.trick||!s.skating||!s.air||phase>.75)wind=null;
       else if(phase>=wind[pass][0]){
         const [,gain,rate,pan]=wind[pass++];
-        play('swipe',gain,rate,pan);
+        play('swipe',gain*.72,rate,pan);
         if(pass===wind.length)wind=null;
       }
     }
     if(s.skating){
-      const roll=min(1,dist/max(.001,dt*9));
-      if(roll)loop('roll',roll*(depth?.06:.17),.63+.86*roll,0,'vehicle');
+      const grounded=!s.air||s.onBed||s.onRock;
+      const roll=grounded?min(1,dist/max(.001,dt*9)):0;
+      if(roll)loop('roll',roll*(depth?.05:.14),.69+.62*roll,0,'vehicle');
     }else if(s.driving)vehicle(s,c,dt,depth,dist);
     else if(dist>.0001){
       gait+=dist*(depth?.78:.67);

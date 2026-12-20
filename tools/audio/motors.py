@@ -134,13 +134,21 @@ def _road(rate, board):
     spin = TAU*(97 if board else 13)*s
     surface = 1 + .105*c.noise(.5,7) + .055*np.sin(spin)
     if board:
-        c.audio += surface * (.34*c.noise(116,460)+.16*c.noise(410,1180)
-                              + .061*c.noise(1100,3900))
-        c.audio += .14*np.sin(4*spin+.22*np.sin(spin)) + .094*np.sin(8*spin+.45)
-        for start in [.14,.78,1.66,2.13]:
-            for d in [0.,.092]:
-                c.hit(start+d,c.rng.uniform(.43,.9),[(218,1,.014),(572,.68,.012),
-                      (1103,.47,.006)],hiss=.21,decay=.005,wrap=True)
+        # Both axles cross the same grain about a wheelbase apart. Bearing
+        # rotation modulates the texture without adding a steady motor note.
+        tread = (.15*c.noise(110,270) + .25*c.noise(255,410)
+                 + .105*c.noise(630,950) + .048*c.noise(1350,3600))
+        tread *= surface * (1 + .29*c.noise(18,94) + .16*np.sin(2*spin))
+        c.audio += tread + .62*np.roll(tread,round(.067*rate)) + .072*c.noise(140,820)
+        for start in c.rng.uniform(0,c.length,106):
+            gain = c.rng.uniform(.18,.77)
+            for d in [0.,.067]:
+                c.hit(start+d,gain,[(308,.82,.009),(781,.48,.006),
+                      (1490,.29,.003)],hiss=.24,decay=.003,wrap=True)
+        for start in (.24, .83, 1.97):
+            for d in (0., .067):
+                c.hit(start+d,c.rng.uniform(.76,1.27),[(262,.79,.014),(568,.54,.01),
+                      (1734,.48,.005)],hiss=.18,decay=.004,wrap=True)
     else:
         c.audio += surface * (.54*c.noise(54,215)+.29*c.noise(200,650)
                               + .12*c.noise(610,1560)+.057*c.noise(1300,5600))
@@ -149,6 +157,29 @@ def _road(rate, board):
             c.hit(t,c.rng.uniform(.12,.51),[(380,.67,.012),(1190,.36,.007)],
                   hiss=.27,decay=.006,wrap=True)
     return c.finish(True)
+
+
+def _skate(rate, take):
+    # The unloaded tail slaps once. On landing the two trucks strike
+    # separately, then the rider's weight damps the flex of the deck.
+    pop = take == 0
+    c = _Track(rate, .145 if pop else .225, 928+take)
+    deck = [(263,.75,.024),(610,.62,.014),(1152,.51,.009),(2260,.25,.005)]
+    loaded = [(125,.69,.022),(247,.58,.017),(456,.66,.014),(992,.52,.008),(2016,.35,.006)]
+    contacts = [(.003,1)] if pop else [(.003,.86),(.003+(.035,.026,.041)[take-1],1)]
+    for at, gain in contacts:
+        modes = [(hz*c.rng.uniform(.94,1.06), amp, decay)
+                 for hz,amp,decay in (deck if pop else loaded)]
+        c.hit(at,gain,modes,hiss=.67 if pop else .52,decay=.003)
+        c.hit(at+.0026,gain*.47,[(680,.85,.007),(1880,.54,.004)],hiss=.38,decay=.002)
+        t = np.maximum(c.t-at,0)
+        grain = c.noise(420,4300) if pop else c.noise(230,2600)
+        c.audio += gain*.63*grain*(1-np.exp(-t/.0005))*np.exp(-t/(.012 if pop else .011))
+    if not pop:
+        t = np.maximum(c.t-contacts[-1][0],0)
+        c.hit(contacts[-1][0]+.013,.28,[(573,.64,.011),(1760,.47,.005)],hiss=.5,decay=.005)
+        c.audio += .16*c.noise(85,510)*(1-np.exp(-t/.008))*np.exp(-t/.046)
+    return c.finish()
 
 
 def _ignition(rate, start):
@@ -220,6 +251,8 @@ def make(rate):
         'engine': _motor(rate,False), 'diesel': _motor(rate,True),
         'electric': _electric(rate), 'chain': _chain(rate),
         'wheels': _road(rate,False), 'roll': _road(rate,True),
+        'skatePop': _skate(rate,0),
+        **{f'skateLand{i}':_skate(rate,i) for i in (1,2,3)},
         'starter': _ignition(rate,True), 'stopMotor': _ignition(rate,False),
         'brake': _brake(rate),
         **{action:_body(rate,action) for action in ('door','crash','rattle')},

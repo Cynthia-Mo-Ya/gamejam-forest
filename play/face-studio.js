@@ -1,0 +1,343 @@
+import {bounds,defaults,shuffleFace} from './face-config.js';
+import {createHandheldArt} from './handheld-art.js';
+import {createHandheld,panelTransform} from './handheld-renderer.js';
+import {createBean} from './handheld-bean.js';
+import {handheldSound} from './handheld-sound.js';
+
+const powerOn=1.46,bootEnd=2.06;
+const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
+const directions=['left','right','up','down'];
+const layerMaps={top:panelTransform('top'),bottom:panelTransform('bottom')};
+
+export function createFaceStudio({renderer,backdrop,assets,art,initial,fromMirror,onConfirm,onFinish}){
+  const canvas=renderer.domElement,layers=createHandheldArt(art);
+  const bean=createBean(renderer,assets,art);
+  const screen=createHandheld(renderer,assets,layers,bean.texture);
+  const sound=handheldSound(assets.sounds);
+  const state={face:initial,part:'face',editing:false,zoom:false,notice:'',saved:false,
+    hover:null,pressed:null,focus:null,scales:{}};
+  const root=document.createElement('dialog');
+  root.className='face-studio';
+  root.setAttribute('aria-label','豆豆表情屋');
+  root.innerHTML='<div class="fs-space"><div class="fs-machine"><div class="fs-top"></div><div class="fs-bottom"></div><div class="fs-keys"></div><div class="fs-boot"></div></div></div>';
+  const get=key=>root.querySelector('.fs-'+key);
+  const machine=get('machine'),space=get('space'),boot=get('boot'),top=get('top');
+  for(const [layer,map] of Object.entries(layerMaps))get(layer).style.transform=map.css;
+  backdrop.className='fs-backdrop';
+  backdrop.setAttribute('aria-hidden','true');
+  root.prepend(backdrop);
+  space.prepend(canvas);
+  document.body.append(root);
+  root.showModal();
+  root.focus();
+
+  const nodes={},tweens=new Map();
+  let dirty=true,modelDirty=true,drag=null,muted=false,oldZoom=false;
+  let elapsed=0,notice=0,closing=0,angle=0,zoom=0,bounce=0;
+  const play=(...args)=>{if(!muted)sound.play(...args)};
+  function tween(key,duration,update){
+    tweens.set(key,{age:0,duration,update});
+  }
+  function turn(delta,front=false){
+    const start=angle;
+    if(front)delta=-wrap(start);
+    else play('turn',delta<0?.95:1.05);
+    tween('turn',.32,t=>{angle=wrap(start+delta*(1-(1-t)**3));modelDirty=true});
+  }
+  function pop(){
+    tween('pop',.315,t=>{
+      const time=t*.315,back=(time-.065)/.25-1;
+      bounce=time<.065?time/.065:-(2.70158*back**3+1.70158*back**2);
+      modelDirty=true;
+    });
+  }
+  function setZoom(close,audible=true){
+    if(state.zoom===close)return;
+    if(audible)play(close?'zoom':'back');
+    state.zoom=close;
+    const start=zoom;
+    tween('zoom',.28,t=>{zoom=start+(Number(close)-start)*(1-(1-t)**3);modelDirty=true});
+    nodes.zoom.setAttribute('aria-label',close?'看全身':'看近点');
+    dirty=true;
+  }
+  function refresh(animate=false){
+    dirty=modelDirty=true;
+    for(const node of Object.values(nodes)){
+      const {part,id,key}=node.dataset;
+      if(part)node.setAttribute('aria-pressed',String(state.face[part]===Number(id)));
+      if(key)node.setAttribute('aria-pressed',String(state.part===key));
+    }
+    if(animate){turn(0,true);pop()}
+  }
+  function setTab(part,audible=true){
+    if(audible&&state.part!==part)play('pick',.93+Object.keys(bounds).indexOf(part)*.07);
+    state.part=part;
+    bounds[part].forEach((limit,i)=>{
+      const node=nodes['slider-'+i],unit=i===2?100:1;
+      node.min=i===2?70:-limit;
+      node.max=Math.round(limit*unit);
+      node.value=Math.round(state.face[part][i]*unit);
+    });
+    refresh();
+  }
+  function change(axis,value){
+    const slider=nodes['slider-'+axis];
+    slider.value=Math.round(value);
+    const v=Number(slider.value)/(axis===2?100:1);
+    if(v===state.face[state.part][axis])return;
+    state.face[state.part][axis]=v;
+    play('tick',.95+.05*axis);
+    dirty=modelDirty=true;
+  }
+  function edit(active,audible=true){
+    if(state.editing===active)return;
+    if(audible)play(active?'pick':'back');
+    state.editing=active;
+    drag=null;
+    root.classList.toggle('fs-editing',active);
+    for(const {mode,id} of layers.controls){
+      nodes[id].hidden=mode!=='both'&&mode!==(active?'edit':'pick');
+    }
+    if(!root.contains(document.activeElement))root.focus();
+    const labels=active?['向左移','向右移','向上移','向下移','返回 (Esc)']:['左转','右转','看近点','看全身','调整位置 (F2)'];
+    [...directions.map(key=>'key-'+key),'tweak'].forEach((id,i)=>{
+      nodes[id].title=labels[i];nodes[id].setAttribute('aria-label',labels[i]);
+    });
+    if(active){
+      oldZoom=state.zoom;
+      turn(0,true);setTab('face',false);
+    }
+    setZoom(active||oldZoom,false);
+    dirty=true;
+  }
+  function replay(){
+    sound.stop();
+    elapsed=0;boot.hidden=false;
+    root.focus();
+    play('power');
+  }
+  function skip(){
+    sound.stop();
+    elapsed=bootEnd;boot.hidden=true;
+    play('pick',1.18,-3);
+  }
+  function leaveMirror(){
+    if(closing)return;
+    play('back');
+    closing=.12;
+    boot.hidden=false;
+  }
+  if(fromMirror){
+    const back=document.createElement('button');
+    back.type='button';
+    back.className='fs-leave';
+    back.textContent='取消换装';
+    back.setAttribute('aria-keyshortcuts','Escape');
+    back.onclick=leaveMirror;
+    root.append(back);
+  }
+  function reset(){
+    state.face=defaults();state.notice='';
+    oldZoom=false;edit(false,false);setTab('face',false);setZoom(false,false);
+    tweens.clear();state.scales={};
+    angle=zoom=bounce=notice=0;
+    refresh();replay();
+  }
+  function toggleSound(){
+    muted=!muted;
+    if(muted)sound.stop();else play('pick');
+    state.notice=muted?'已静音':'音效开';
+    nodes.sound.setAttribute('aria-pressed',String(!muted));
+    notice=1.1;dirty=true;
+  }
+  function direction(i){
+    if(state.editing){
+      const axis=Math.floor(i/2);
+      change(axis,Number(nodes['slider-'+axis].value)+(i%2?2:-2));
+    }else if(i<2)turn((i?1:-1)*Math.PI/4);
+    else setZoom(i===2);
+  }
+  function activate(id){
+    if(closing||elapsed<bootEnd)return;
+    const {part,id:choice,key}=nodes[id].dataset;
+    if(part){
+      const value=Number(choice);
+      state.face[part]=value;
+      play(part==='skin'?'color':'pick',part==='skin'?.91+(value-1)*.032:part==='eyes'?1.12:part==='nose'?.90:1);
+      refresh(part!=='skin');
+    }else if(key)setTab(key);
+    else if(id.startsWith('key-'))direction(directions.indexOf(id.slice(4)));
+    else if(id==='left'||id==='right')direction(id==='left'?0:1);
+    else if(id==='zoom')setZoom(!state.zoom);
+    else if(id==='dice'){
+      shuffleFace(state.face);
+      play('shuffle');refresh(true);
+    }else if(id==='tweak'||id==='done')edit(!state.editing);
+    else if(id==='reset'||id==='reset-all'){
+      for(const part of id==='reset'?[state.part]:Object.keys(bounds))state.face[part]=[0,0,1];
+      play('back');setTab(state.part,false);
+    }else if(id==='sound')toggleSound();
+    else if(id==='coin')reset();
+    else if(id==='confirm'){
+      edit(false,false);
+      state.saved=onConfirm(state.face);
+      play('confirm');state.notice='';turn(0,true);pop();
+      // Keep the original save feedback visible before switching to the valley.
+      closing=.58;dirty=true;boot.hidden=false;
+    }
+  }
+
+  function point(event,layer){
+    const box=machine.getBoundingClientRect();
+    return layerMaps[layer].point((event.clientX-box.left)*1527/box.width,(event.clientY-box.top)*1079/box.height);
+  }
+  function highlight(id){
+    dirty=true;
+    const to=state.pressed===id?.95:state.hover===id?1.048:1;
+    const from=state.scales[id]??1;
+    if(to!==from)tween(id,.10,t=>{state.scales[id]=from+(to-from)*(1-(1-t)**2);dirty=true});
+    else tweens.delete(id);
+  }
+  function addControl({id,layer,label,x,y,w,h,mode}){
+    const slide=id.startsWith('slider-');
+    const node=nodes[id]=document.createElement(slide?'input':'button');
+    node.type=slide?'range':'button';
+    node.className='fs-'+id;
+    node.hidden=mode==='edit';
+    node.setAttribute('aria-label',label);
+    Object.assign(node.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+    const option=id.match(/^(eyes|nose|mouth|skin)-(\d+)$/);
+    if(option){node.dataset.part=option[1];node.dataset.id=option[2]}
+    if(id.startsWith('tab-'))node.dataset.key=id.slice(4);
+    if(id==='sound')node.setAttribute('aria-pressed','true');
+    if(layer==='keys')node.title=label;
+    get(layer).append(node);
+    node.onpointerenter=()=>{state.hover=id;highlight(id)};
+    node.onpointerleave=()=>{if(state.hover===id)state.hover=null;highlight(id)};
+    node.onfocus=()=>{if(node.matches(':focus-visible'))state.focus=id;dirty=true};
+    node.onblur=()=>{state.focus=null;dirty=true};
+    node.onpointerup=node.onpointercancel=node.onlostpointercapture=()=>{
+      if(state.pressed===id){state.pressed=null;highlight(id)}
+    };
+    const axis=Number(id.slice(-1));
+    function moveSlider(event){
+      const ratio=clamp((point(event,layer)[0]-x-12)/(w-24),0,1);
+      change(axis,Number(node.min)+ratio*(node.max-node.min));
+    }
+    node.onpointerdown=event=>{
+      if(event.button||!event.isPrimary||closing)return;
+      state.pressed=id;highlight(id);
+      if(slide){
+        event.preventDefault();node.setPointerCapture(event.pointerId);
+        moveSlider(event);
+      }else if(id==='coin'||id==='sound')activate(id);
+    };
+    if(slide){
+      node.onpointermove=event=>{if(node.hasPointerCapture(event.pointerId))moveSlider(event)};
+      node.oninput=()=>change(axis,Number(node.value));
+    }else node.onclick=event=>{
+      if(event.detail===0||id!=='coin'&&id!=='sound')activate(id);
+    };
+  }
+  layers.controls.forEach(addControl);
+  addControl({layer:'keys',id:'coin',x:357,y:118.5,w:132,h:138,label:'重置造型、位置和大小，重新开机'});
+  addControl({layer:'keys',id:'sound',x:267,y:395,w:300,h:73,label:'开关音效 (M)'});
+
+  top.onpointerdown=event=>{
+    if(event.button||!event.isPrimary||event.target!==top||closing)return;
+    top.setPointerCapture(event.pointerId);
+    drag={id:event.pointerId,point:point(event,'top'),initial:state.face[state.part].slice(),angle};
+    tweens.delete('turn');
+  };
+  top.onpointermove=event=>{
+    if(event.pointerId!==drag?.id)return;
+    const [x,y]=point(event,'top'),dx=x-drag.point[0],dy=y-drag.point[1];
+    if(state.editing){
+      const k=1000/(510*1.93*(state.part==='face'?1:state.face.face[2]));
+      change(0,drag.initial[0]+dx*k);change(1,drag.initial[1]+dy*k);
+    }else{angle=wrap(drag.angle+dx*.012);modelDirty=true}
+  };
+  top.onpointerup=top.onpointercancel=top.onlostpointercapture=event=>{if(event.pointerId===drag?.id)drag=null};
+  top.onwheel=event=>{event.preventDefault();if(!state.editing)setZoom(event.deltaY<0)};
+  boot.onpointerdown=event=>{if(event.button===0&&!closing){event.preventDefault();skip()}};
+  root.oncancel=event=>event.preventDefault();
+  // The browser may move focus to the document when a tab or Done disappears.
+  // Keep the studio shortcuts active until the modal hands control to the game.
+  function keydown(event){
+    if(event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return;
+    const key=event.code;
+    if(closing){event.preventDefault();return}
+    if(key==='KeyM'&&!event.repeat)toggleSound();
+    else if(elapsed<bootEnd){
+      if(['Enter','Space','Escape'].includes(key)&&!event.repeat)skip();
+      event.preventDefault();
+    }else if(event.target.type==='range'&&key.startsWith('Arrow'))return;
+    else if(key.startsWith('Arrow')){
+      event.preventDefault();if(!event.repeat||state.editing)direction(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].indexOf(key));
+    }else if(!event.repeat){
+      if(key==='KeyB')replay();
+      if(key==='KeyR'&&!state.editing)activate('dice');
+      if(key==='Home'){event.preventDefault();play('turn');turn(0,true)}
+      if(key==='F2'){event.preventDefault();edit(!state.editing)}
+      if(key==='Escape'){
+        event.preventDefault();
+        if(fromMirror&&!state.editing)leaveMirror();
+        else edit(false);
+      }
+    }
+  }
+  window.addEventListener('keydown',keydown);
+
+  function resize(){
+    const scale=Math.min(space.clientWidth/1527,space.clientHeight/1079*(space.clientHeight<500?.96:.90));
+    if(!scale)return;
+    // Size the drawing buffer directly. Scaling a parent of the rendered
+    // canvas would filter the pixel type and LCD scanlines a second time.
+    const w=Math.round(1527*scale),h=Math.round(1079*scale);
+    space.style.setProperty('--width',w+'px');space.style.setProperty('--height',h+'px');
+    machine.style.setProperty('--scale',scale);
+    renderer.setDrawingBufferSize(w,h,Math.min(devicePixelRatio,2540/w));
+    dirty=modelDirty=true;
+  }
+  const observer=new ResizeObserver(resize);
+  observer.observe(space);
+  canvas.addEventListener('webglcontextrestored',resize);
+  function finish(){
+    observer.disconnect();
+    window.removeEventListener('keydown',keydown);
+    canvas.removeEventListener('webglcontextrestored',resize);
+    sound.stop();screen.destroy();bean.destroy();
+    backdrop.width=backdrop.height=0;
+    root.close();root.remove();
+    document.body.prepend(canvas);
+    onFinish();
+  }
+  let last=0;
+  function frame(now){
+    const dt=last?Math.max(0,(now-last)/1000):0;
+    last=now;
+    const previous=elapsed;
+    // Only the boot sequence limits its step when compiling a shader stalls.
+    elapsed+=elapsed<bootEnd?Math.min(dt,.065):dt;
+    if(previous<.44&&elapsed>=.44)play('static');
+    if(previous<powerOn&&elapsed>=powerOn)play('boot');
+    if(previous<bootEnd&&elapsed>=bootEnd)boot.hidden=true;
+    if(notice>0&&(notice-=dt)<=0){state.notice='';dirty=true}
+    if(closing>0&&(closing-=dt)<=0){finish();return}
+    for(const [id,anim] of tweens){
+      anim.age+=dt;
+      anim.update(Math.min(1,anim.age/anim.duration));
+      if(anim.age>=anim.duration)tweens.delete(id);
+    }
+    if(modelDirty)bean.render(state.face,angle,zoom,bounce);
+    if(dirty)layers.paint(state);
+    screen.render(elapsed,dirty,zoom);
+    dirty=modelDirty=false;
+    requestAnimationFrame(frame);
+  }
+  resize();setTab('face',false);
+  if(fromMirror){elapsed=bootEnd;boot.hidden=true;play('pick')}
+  else replay();
+  requestAnimationFrame(frame);
+}

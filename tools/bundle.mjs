@@ -5,6 +5,7 @@ import {resolve} from 'node:path';
 import esbuild from '../.work/packdeps/node_modules/esbuild/lib/main.js';
 import {pathToFileURL} from 'node:url';
 import {vehicleFiles} from '../play/vehicle-assets.mjs';
+import {faceAssets,studioModel,studioShaders} from '../play/face-assets.mjs';
 import {cleanValleyModel} from '../play/valley-model.mjs';
 import {packBear,packRig} from './bears/pack.mjs';
 import {packPets} from './pets/pack.mjs';
@@ -90,7 +91,10 @@ const pets=await packPets(rigOptions);
 const bear=await packBear('assets/bears/ranger.glb',rigOptions);
 const doudou=await packRig('assets/characters/doudou.glb',rigOptions);
 const tools=pack(await readScene('assets/tools/forestry.glb'),false);
-writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, pets, bear, doudou, tools}));
+const bean=(await readScene(studioModel)).getObjectByProperty('isMesh',true);
+const studio={geometry:geometryID(bean.geometry),shaders:Object.fromEntries(
+  Object.entries(studioShaders).map(([name,path])=>[name,readFileSync(path,'utf8')]))};
+writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, pets, bear, doudou, tools, studio}));
 writeFileSync(`${stage}/geometry.bin`, Buffer.concat(chunks));
 
 await esbuild.build({
@@ -98,6 +102,13 @@ await esbuild.build({
   format:'iife', platform:'browser', target:['chrome119','safari13.1'], charset:'utf8',
   minify:true, legalComments:'none', loader:{'.bin':'binary'},
   plugins:[{name:'offline-assets', setup(build) {
+    build.onLoad({filter:/face-assets\.mjs$/}, () => {
+      const mime={jpg:'image/jpeg',png:'image/png',ttf:'font/ttf',wav:'audio/wav'};
+      const embedded=JSON.stringify(faceAssets,(_,path)=>typeof path==='string'
+        ? `data:${mime[path.split('.').pop()]};base64,${readFileSync(path).toString('base64')}`
+        : path);
+      return {contents:`export const faceAssets=${embedded};`};
+    });
     build.onResolve({filter:/^\.\/assets\.js$/}, args => {
       if (args.importer === resolve('play/main.js')) return {path:resolve('tools/offline-assets.mjs')};
     });

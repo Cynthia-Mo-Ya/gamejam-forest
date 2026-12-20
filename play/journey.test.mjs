@@ -93,12 +93,12 @@ test("从木屋砍白桦，经南钢桥和盘山公路送到山腰收木场", ()
 });
 
 test("回旋同时击退近身的两只熊，基础弹开只影响一只",()=>{
-  for(const jeans of [1,3]){
+  for(const jeans of [0,3]){
     const sim=createSim(layout),s=sim.state;
     s.jeans=jeans; s.x=84; s.y=70;
     for(let i=0;i<2;i++)Object.assign(s.bears[i],{x:s.x+(i===0?2:-2.5),y:s.y,visible:true,chasing:true});
     sim.step(.01,{attack:true});sim.step(.1);sim.step(.1);
-    assert.equal(s.bears.filter(b=>b.stun>0).length,jeans===1?1:2);
+    assert.equal(s.bears.filter(b=>b.stun>0).length,jeans===0?1:2);
     if(jeans===3)assert.ok(s.bears[1].x<s.x-2.5);
   }
 });

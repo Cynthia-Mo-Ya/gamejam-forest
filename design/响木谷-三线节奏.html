@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>响木谷 · 三条升级线的收支</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#173f34;--muted:#597065;--paper:#faf5e6;--sheet:#fffdf4;--rule:#dadcc8;--gold:#ffbc55;--font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+body{margin:0;background:var(--paper);font:15px/1.58 var(--font);color:var(--ink);font-variant-numeric:tabular-nums}
+button{background:none;border:0;color:inherit;cursor:pointer;font:inherit;line-height:inherit;padding:0;touch-action:manipulation}
+button:focus-visible{outline:3px solid #de8635;outline-offset:4px}
+svg{display:block}
+main{max-width:1140px;margin:0 auto;padding:28px 36px 52px}
+header{position:relative;isolation:isolate;overflow:hidden;border-bottom:1px solid #bacaba;padding-bottom:21px}
+.brand{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:800;letter-spacing:.07em}
+.brand b{width:1px;height:13px;background:#98aa95;margin:0 4px}
+.brand span{color:var(--muted);font-weight:500;font-size:13px}
+header h1{font-size:clamp(30px,3.5vw,42px);letter-spacing:-.035em;line-height:1.25;margin:14px 0 8px;font-weight:850}
+header h1 i{font-style:normal;white-space:nowrap}
+p{margin:0;color:var(--muted)}
+header p strong{color:var(--ink)}
+#forest{position:absolute;bottom:-1px;right:0;width:40%;z-index:-1}
+.blockhead{display:flex;align-items:center;justify-content:space-between;margin:22px 0 13px;gap:8px;flex-wrap:wrap}
+h2{font-size:20px;line-height:1.36;font-weight:800;margin:0}
+.choose{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}
+.switch{display:flex;align-items:center;border:1px solid #cdd3c1;padding:3px;border-radius:30px;gap:2px;background:#eeefde}
+.switch button{padding:6px 17px;line-height:1.35;border-radius:23px;font-weight:650;color:#53675f}
+.switch button[aria-pressed=true]{background:var(--ink);color:#fffdf3}
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.option{position:relative;background:var(--sheet);padding:16px 20px;text-align:left;border:1px solid #c9d1c1;border-radius:16px;display:flex;flex-direction:column;gap:5px}
+.option::after{content:"";position:absolute;right:18px;top:19px;width:15px;height:15px;border:1.5px solid #a1b5a8;border-radius:50%}
+.option[aria-pressed=true]{background:#174837;color:var(--sheet);border-color:#174837}
+.option[aria-pressed=true]::after{background:var(--gold);border-color:var(--gold);box-shadow:inset 0 0 0 3px #174837}
+.option:hover{border-color:#3a6750}
+.option .caption{font-weight:740;display:flex;align-items:center;gap:9px;font-size:16px}
+.option .caption svg{width:22px;height:22px}
+.fig{font-size:14px;font-weight:500;line-height:1.23;display:flex;align-items:baseline;gap:7px}
+.fig strong{font-size:39px;letter-spacing:-.045em;font-family:"Avenir Next","Helvetica Neue",Arial,sans-serif;font-weight:780}
+.option[aria-pressed=true] .fig strong,.option[aria-pressed=true] .caption svg{color:var(--gold)}
+.sub{color:var(--muted);font-size:13px}.option .sub span{margin-left:5px}
+.option[aria-pressed=true] .sub{color:#d5e7da}
+.panel{margin-top:16px;background:var(--sheet);border:1px solid #d2d8c8;border-radius:18px;overflow:hidden}
+.panelhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:20px 24px 0;flex-wrap:wrap}
+.panelhead small{font-size:13px;color:var(--muted)}
+.chart{display:grid;grid-template-columns:98px 1fr;position:relative;padding:12px 28px 12px 24px;--lane:75px}
+.series{display:grid;grid-template-rows:repeat(3,var(--lane))}
+.series div{display:flex;flex-direction:column;justify-content:center;line-height:1.3;gap:3px}
+.series strong{font-size:15px;font-weight:800;color:var(--col)}
+.series small{font-size:12px;color:var(--muted)}
+.L{--col:#b45316;--shade:#ffebcf}
+.Y{--col:#1f7753;--shade:#e0efde}
+.V{--col:#245f97;--shade:#deebf4}
+#lines{position:relative;min-width:0;height:calc(3 * var(--lane) + 28px);margin:0 10px}
+.tick,.reticle{position:absolute;top:5px;bottom:25px;border-left:1px dashed #dcded2;pointer-events:none}
+.tick em{position:absolute;bottom:-26px;left:0;transform:translateX(-50%);color:#657a6e;font-size:12px;white-space:nowrap;font-style:normal}
+.reticle{border-color:#7b9685}
+.rail{position:absolute;left:0;right:0;top:calc((var(--row) + .5)*var(--lane));height:3px;transform:translateY(-50%);border-radius:4px;background:#e6e6da}
+.rail i{display:block;position:absolute;top:0;left:0;height:100%;background:var(--col);border-radius:4px;opacity:.62}
+.dot{position:absolute;top:calc((var(--row) + .5)*var(--lane));transform:translate(-50%,-50%);min-height:40px;width:40px;display:grid;place-items:center;z-index:2;border-radius:50%;color:var(--col)}
+.dot i{display:block;width:14px;height:14px;border-radius:50%;border:3px solid var(--sheet);box-shadow:0 0 0 1px var(--col);background:var(--col)}
+.dot span{display:block;position:absolute;bottom:31px;line-height:1.3;white-space:nowrap;font-size:13px;font-weight:650;transform:translateX(var(--adjust,0px))}
+.dot.below span{top:32px;bottom:auto}
+.dot[aria-pressed=true]{z-index:4}
+.dot[aria-pressed=true] i{box-shadow:0 0 0 3px var(--col),0 0 0 7px var(--shade);width:15px;height:15px}
+.dot[aria-pressed=true] span{font-weight:850}
+.detail{display:flex;align-items:center;gap:18px;margin:3px 22px 20px;border:1px solid #d9dfcc;background:#f5f5e7;border-radius:12px;padding:12px 18px;font-size:14px}
+.detail .product{font-weight:850;font-size:18px;color:var(--col)}
+.detail .when{color:var(--muted);font-size:13px}
+.detail .money{margin-left:auto;display:flex;align-items:center;gap:15px;color:var(--muted);font-size:13px}
+.money strong{font-weight:760;font-size:18px;color:var(--ink);margin-left:3px}
+.money .paid{color:#a0521c}
+.money i{font-style:normal;color:#788e7f}
+.cashbook{margin-top:26px}
+.cashbook .sub{display:inline-block}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px;white-space:nowrap}
+.tablepanel{overflow:auto;margin-top:11px}
+th,td{padding:11px 22px;line-height:1.45}
+th{background:#edf0e1;color:#5a6d5f;font-size:13px;font-weight:600}
+td{border-top:1px solid #e9e9db}
+th:first-child,td:first-child,th:nth-child(3),td:nth-child(3){text-align:left}
+td:nth-child(3){font-weight:700}
+td:nth-child(3) i{display:inline-block;width:9px;height:9px;vertical-align:1px;background:var(--col);border-radius:50%;margin-right:8px}
+td:nth-child(4){color:#38705d}
+td:nth-child(5){color:#99541c}
+td:last-child{font-weight:760}
+td button{display:inline-flex;align-items:center;justify-content:flex-start;font-weight:700;cursor:pointer}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#f6f7ee}
+tbody tr.active{background:#fff0cc}
+tfoot td{background:#edf0e1;font-weight:760}
+.note{margin:24px 0 12px;font-size:13px;line-height:1.75}
+.note h2{font-size:16px;margin-bottom:7px}
+.note p{margin:5px 0}
+.note b{color:var(--ink)}
+@media(max-width:850px){main{padding:24px 20px 42px}#forest{width:32%}header p{font-size:14px}.option{padding:14px}.chart{grid-template-columns:86px 1fr;padding:10px 22px 10px 18px}.detail{gap:12px;margin:4px 14px 15px;padding:12px 14px}.detail .money{gap:10px}th,td{padding:11px 14px}}
+@media(max-width:900px){.dot{width:20px}}
+@media(max-width:675px){
+ main{padding:17px 12px 28px}header{padding:0 2px 13px}#forest{width:122px;top:-7px;bottom:auto;opacity:.9}header h1{font-size:clamp(23px,6.7vw,31px);letter-spacing:-.04em;margin:18px 0 8px}
+ header p{font-size:13px}.blockhead{margin:16px 0 10px;gap:5px}.choose>span{display:none}
+ .switch button{font-size:12px;padding:6px 11px}
+ h2{font-size:16px}.choices{gap:6px}.option{padding:10px 9px;border-radius:11px;gap:4px}.option .caption{font-size:14px;gap:5px;line-height:1.4}.option .caption svg{width:17px;height:17px}.option::after{display:none}
+ .fig{font-size:11px;gap:3px}.fig strong{font-size:clamp(22px,6vw,30px)}.sub{font-size:12px}.option .sub{font-size:11px;line-height:1.5}.option .sub span{display:block;margin-left:0}
+ .panel{border-radius:13px;margin-top:12px}.panelhead{padding:13px 12px 0}.panelhead small{font-size:11px}
+ .chart{grid-template-columns:52px 1fr;padding:6px 11px 7px 11px;--lane:78px}.series strong{font-size:13px}.series small{font-size:11px}
+ #lines{margin-left:11px;margin-right:12px}.dot{width:17px;min-height:36px}.dot span{font-size:11px;bottom:29px;padding:3px 0}.dot.below span{top:29px}
+ .tick em{font-size:10px}.detail{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;margin:0 9px 10px;padding:9px 10px}
+ .detail .when{text-align:right;font-size:12px}.detail .product{font-size:15px}.detail .money{grid-column:span 2;margin:0;justify-content:space-between;gap:3px;font-size:12px}.money strong{font-size:15px;margin-left:2px}
+ .tablepanel{margin-top:8px}table{font-size:12px}th,td{padding:10px 5px}th{font-size:12px}
+ td:nth-child(3) i{width:7px;height:7px;margin-right:4px;vertical-align:0}
+ th:first-child,td:first-child{padding-left:9px}th:last-child,td:last-child{padding-right:9px}.note{font-size:12px}
+}
+@media(max-width:355px){.fig strong{font-size:19px}.fig{font-size:10px;white-space:nowrap}.dot i{width:10px;height:10px;border-width:2px}.dot[aria-pressed=true] i{width:11px;height:11px;box-shadow:0 0 0 1px var(--col),0 0 0 3px var(--shade)}.dot{width:12px}}
+@media(max-width:390px){.option .sub{font-size:10px}.panelhead small{font-size:10px}.option .caption svg{display:none}.choose .switch button{padding:5px 8px}.mobileHide{display:none}th,td{padding:10px 4px}}
+@media print{body{background:white}main{padding:0}.panel,.option{break-inside:avoid}.cashbook{break-before:page}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><svg width="25" height="25" viewBox="0 0 26 26" fill="#184735" aria-hidden="true"><path d="M11 1 4 10h3L1 19h8v6h4v-6h7l-6-9h3z"/><path fill="#d08a2f" d="m21 5-4 6h2l-3 6h9l-3-6h2z"/></svg>响木谷<b></b><span>收支推演</span></div>
+ <h1>三条升级线，<i>共用一袋金币</i></h1>
+ <p>白桦和云杉两趟赚 <strong>34 金</strong>。花 <strong>30 金</strong> 买剪刀，带着 <strong>4 金</strong> 出发。</p>
+ <svg id="forest" viewBox="0 0 440 160" fill="none" aria-hidden="true">
+  <defs>
+   <g id="pine"><path fill="currentColor" d="M-2 0h4v-11h12L5-24h6L3-37h5L0-54-8-37h5l-8 13h5l-9 13h13Z"/></g>
+   <g id="hub"><circle r="7" fill="#163d32"/><circle r="3.3" fill="#eee2be"/></g>
+  </defs>
+  <circle cx="287" cy="86" r="54" fill="#f8c265"/>
+  <path d="M29 142 108 72 146 103 223 39 281 91 321 65 425 149Z" fill="#ccdbc3"/>
+  <path d="m179 76 44-37 44 39-35-18-12 8-11-6z" fill="#fffbeb"/>
+  <path d="m0 159 90-42 44 11 72-46 45 19 33 16 71-28 85 42v29z" fill="#92b497"/>
+  <path d="M6 160q60-17 132-16t115-7 94-8 93 4v27Z" fill="#477b59"/>
+  <g color="#477b59"><use href="#pine" transform="translate(69 154) scale(.81)"/><use href="#pine" transform="translate(98 144) scale(1.22)"/><use href="#pine" transform="translate(125 148) scale(.94)"/><use href="#pine" transform="translate(201 150) scale(.65)"/><use href="#pine" transform="translate(352 137) scale(.96)"/><use href="#pine" transform="translate(412 137) scale(1.6)"/></g>
+  <path d="M62 160q46-8 100-8h170q58-3 108-11v19Z" fill="#164a37"/>
+  <g color="#174938"><use href="#pine" transform="translate(154 157) scale(1.21)"/><use href="#pine" transform="translate(184 157) scale(.89)"/><use href="#pine" transform="translate(345 156) scale(.67)"/><use href="#pine" transform="translate(377 157) scale(1.8)"/><use href="#pine" transform="translate(416 158) scale(1.15)"/></g>
+  <g transform="translate(220 146)">
+   <path d="M-2-18h64v15H-2z" fill="#714524"/>
+   <path d="M-7-25h62m-55-9h54m-65 18h65" stroke="#996037" stroke-width="9" stroke-linecap="round"/>
+   <g fill="#efb878" stroke="#83512e" stroke-width="1.8"><circle cx="-6" cy="-25" r="5"/><circle cx="1" cy="-34" r="5"/><circle cx="-10" cy="-16" r="5"/></g>
+   <path d="M-2-23v14m32-14v14" stroke="#5f371d" stroke-width="3"/>
+   <path d="M58-35h22l10 17 7 3v13H58Z" fill="#dd792b"/><path d="M64-30h12l7 11H64Z" fill="#ffefd1"/>
+   <path d="M-5-5H98" stroke="#173f34" stroke-width="5"/><use href="#hub" x="12"/><use href="#hub" x="44"/><use href="#hub" x="80"/>
+  </g>
+ </svg>
+</header>
+<section aria-labelledby="selection">
+ <div class="blockhead"><h2 id="selection">剪刀之后的三种选择</h2>
+  <div class="choose"><span>交货方式</span><div class="switch" role="group" aria-label="交货方式"><button data-load="混装" aria-pressed="true">混装</button><button data-load="云杉" aria-pressed="false">只运云杉</button></div></div>
+ </div>
+ <div class="choices" id="paths" role="group" aria-label="切换优先购买路线"></div>
+</section>
+<section aria-labelledby="timeline" class="panel">
+ <div class="panelhead"><h2 id="timeline">三线购买时间</h2><small>点选节点查看支出和余额</small></div>
+ <div class="chart">
+   <div id="legend" class="series"></div>
+   <div id="lines" role="group" aria-label="购买时间线"></div>
+ </div>
+ <div id="details" class="detail" aria-live="polite"></div>
+</section>
+<section aria-labelledby="book" class="cashbook">
+ <div class="blockhead"><h2 id="book">逐笔收支</h2><p class="sub" id="totals"></p></div>
+ <div class="panel tablepanel">
+  <table>
+   <thead><tr><th>趟次</th><th>分钟</th><th>商品</th><th><span class="mobileHide">期间</span>收入</th><th>实付</th><th>余额</th></tr></thead>
+   <tbody id="entries"></tbody><tfoot id="sum"></tfoot>
+  </table>
+ </div>
+</section>
+<section class="note">
+ <h2>这些数字怎么算</h2>
+ <p><b>金币</b>　从零开始，上一笔的余额带到下一趟。收入按两次购买之间交到的木材结算。同类升级只付差价，工具、宠物、载具都从同一份余额扣款。</p>
+ <p><b>运法</b>　前两趟分别交一根白桦和一根云杉，此后滑板每趟一根云杉。混装时，电动车送一根云杉和一根红枫，三轮送两根云杉和一根红枫，小卡送两根云杉和三根红枫，半挂送六根云杉和四根红枫。选只运云杉时保留根数。实际送达量由装车和路况决定。</p>
+ <p><b>时间</b>　按各档工具和当时拥有的宠物实测砍树用时，前两趟走远线，之后远近交替。每根另计 10 秒搬运和缓冲，每趟计 8 秒停靠，每次购买计 25 秒。未计追逐、落木、轮盘和其他消费。各路线展示预计买齐三线的用时，实玩会有差异。</p>
+</section>
+</main>
+<script>
+const runs=[{"priority":"车","load":"混装","trips":32,"minutes":69.70683333333332,"spent":3660,"income":3778,"coins":118,"purchases":[{"shop":"L","name":"剪刀","trip":2,"minutes":3.8810000000000002,"price":30,"coins":4},{"shop":"V","name":"电动车","trip":7,"minutes":11.381000000000002,"price":120,"coins":4},{"shop":"L","name":"短柄斧","trip":9,"minutes":15.50766666666667,"price":110,"coins":14},{"shop":"Y","name":"啄木鸟","trip":10,"minutes":17.420000000000005,"price":60,"coins":14},{"shop":"V","name":"三轮车","trip":13,"minutes":22.814333333333327,"price":140,"coins":54},{"shop":"L","name":"手锯","trip":14,"minutes":25.073833333333326,"price":130,"coins":8},{"shop":"V","name":"小卡车","trip":18,"minutes":33.1505,"price":300,"coins":44},{"shop":"L","name":"电锯","trip":19,"minutes":35.94716666666666,"price":190,"coins":10},{"shop":"Y","name":"耄耋","trip":20,"minutes":38.30399999999999,"price":120,"coins":46},{"shop":"Y","name":"小浣熊","trip":22,"minutes":42.854333333333315,"price":240,"coins":118},{"shop":"L","name":"油锯","trip":23,"minutes":45.452499999999986,"price":200,"coins":74},{"shop":"V","name":"半挂","trip":27,"minutes":53.751166666666656,"price":690,"coins":8},{"shop":"L","name":"机械臂","trip":28,"minutes":57.10016666666665,"price":290,"coins":6},{"shop":"Y","name":"奶蛙","trip":30,"minutes":63.42683333333331,"price":540,"coins":42},{"shop":"L","name":"无限手套","trip":32,"minutes":69.70683333333332,"price":500,"coins":118}]},{"priority":"斧","load":"混装","trips":35,"minutes":72.86933333333332,"spent":3660,"income":3778,"coins":118,"purchases":[{"shop":"L","name":"剪刀","trip":2,"minutes":3.8810000000000002,"price":30,"coins":4},{"shop":"L","name":"短柄斧","trip":7,"minutes":11.381000000000002,"price":110,"coins":14},{"shop":"V","name":"电动车","trip":12,"minutes":18.203500000000002,"price":120,"coins":14},{"shop":"Y","name":"啄木鸟","trip":13,"minutes":20.449166666666667,"price":60,"coins":14},{"shop":"V","name":"三轮车","trip":16,"minutes":25.510166666666656,"price":140,"coins":54},{"shop":"L","name":"手锯","trip":17,"minutes":28.186333333333323,"price":130,"coins":8},{"shop":"V","name":"小卡车","trip":21,"minutes":36.26299999999999,"price":300,"coins":44},{"shop":"L","name":"电锯","trip":22,"minutes":38.74299999999998,"price":190,"coins":10},{"shop":"Y","name":"耄耋","trip":23,"minutes":41.41649999999998,"price":120,"coins":46},{"shop":"Y","name":"小浣熊","trip":25,"minutes":45.966833333333305,"price":240,"coins":118},{"shop":"L","name":"油锯","trip":26,"minutes":48.24833333333331,"price":200,"coins":74},{"shop":"V","name":"半挂","trip":30,"minutes":56.54699999999998,"price":690,"coins":8},{"shop":"L","name":"机械臂","trip":31,"minutes":60.26266666666665,"price":290,"coins":6},{"shop":"Y","name":"奶蛙","trip":33,"minutes":66.5893333333333,"price":540,"coins":42},{"shop":"L","name":"无限手套","trip":35,"minutes":72.86933333333332,"price":500,"coins":118}]},{"priority":"鸟","load":"混装","trips":37,"minutes":75.79383333333332,"spent":3660,"income":3922,"coins":262,"purchases":[{"shop":"L","name":"剪刀","trip":2,"minutes":3.8810000000000002,"price":30,"coins":4},{"shop":"Y","name":"啄木鸟","trip":5,"minutes":8.607666666666667,"price":60,"coins":16},{"shop":"L","name":"短柄斧","trip":9,"minutes":14.356333333333335,"price":110,"coins":2},{"shop":"V","name":"电动车","trip":14,"minutes":21.06883333333333,"price":120,"coins":2},{"shop":"V","name":"三轮车","trip":17,"minutes":26.463166666666655,"price":140,"coins":42},{"shop":"L","name":"手锯","trip":19,"minutes":30.982166666666654,"price":130,"coins":80},{"shop":"V","name":"小卡车","trip":22,"minutes":36.935499999999976,"price":300,"coins":32},{"shop":"L","name":"电锯","trip":24,"minutes":41.79549999999997,"price":190,"coins":154},{"shop":"Y","name":"耄耋","trip":24,"minutes":42.21216666666664,"price":120,"coins":34},{"shop":"Y","name":"小浣熊","trip":26,"minutes":46.76249999999996,"price":240,"coins":106},{"shop":"L","name":"油锯","trip":27,"minutes":49.36066666666663,"price":200,"coins":62},{"shop":"V","name":"半挂","trip":32,"minutes":59.47149999999997,"price":690,"coins":152},{"shop":"L","name":"机械臂","trip":33,"minutes":63.187166666666634,"price":290,"coins":150},{"shop":"Y","name":"奶蛙","trip":35,"minutes":69.5138333333333,"price":540,"coins":186},{"shop":"L","name":"无限手套","trip":37,"minutes":75.79383333333332,"price":500,"coins":262}]},{"priority":"车","load":"云杉","trips":38,"minutes":80.9358333333333,"spent":3660,"income":3802,"coins":142,"purchases":[{"shop":"L","name":"剪刀","trip":2,"minutes":3.8810000000000002,"price":30,"coins":4},{"shop":"V","name":"电动车","trip":7,"minutes":11.381000000000002,"price":120,"coins":4},{"shop":"L","name":"短柄斧","trip":10,"minutes":16.851000000000003,"price":110,"coins":38},{"shop":"Y","name":"啄木鸟","trip":11,"minutes":19.02333333333333,"price":60,"coins":26},{"shop":"V","name":"三轮车","trip":14,"minutes":23.908333333333335,"price":140,"coins":30},{"shop":"L","name":"手锯","trip":16,"minutes":28.31,"price":130,"coins":44},{"shop":"V","name":"小卡车","trip":20,"minutes":36.24666666666667,"price":300,"coins":32},{"shop":"L","name":"电锯","trip":22,"minutes":40.89666666666667,"price":190,"coins":82},{"shop":"Y","name":"耄耋","trip":23,"minutes":43.494166666666665,"price":120,"coins":82},{"shop":"Y","name":"小浣熊","trip":25,"minutes":47.8925,"price":240,"coins":82},{"shop":"L","name":"油锯","trip":26,"minutes":50.12749999999999,"price":200,"coins":2},{"shop":"V","name":"半挂","trip":32,"minutes":61.98916666666664,"price":690,"coins":32},{"shop":"L","name":"机械臂","trip":34,"minutes":68.46916666666665,"price":290,"coins":222},{"shop":"Y","name":"奶蛙","trip":36,"minutes":74.70249999999997,"price":540,"coins":162},{"shop":"L","name":"无限手套","trip":38,"minutes":80.9358333333333,"price":500,"coins":142}]},{"priority":"斧","load":"云杉","trips":40,"minutes":82.35749999999999,"spent":3660,"income":3778,"coins":118,"purchases":[{"shop":"L","name":"剪刀","trip":2,"minutes":3.8810000000000002,"price":30,"coins":4},{"shop":"L","name":"短柄斧","trip":7,"minutes":11.381000000000002,"price":110,"coins":14},{"shop":"V","name":"电动车","trip":12,"minutes":18.203500000000002,"price":120,"coins":14},{"shop":"Y","name":"啄木鸟","trip":13,"minutes":20.375833333333333,"price":60,"coins":2},{"shop":"V","name":"三轮车","trip":16,"minutes":25.260833333333334,"price":140,"coins":6},{"shop":"L","name":"手锯","trip":18,"minutes":29.6625,"price":130,"coins":20},{"shop":"V","name":"小卡车","trip":22,"minutes":37.59916666666667,"price":300,"coins":8},{"shop":"L","name":"电锯","trip":24,"minutes":42.249166666666675,"price":190,"coins":58},{"shop":"Y","name":"耄耋","trip":25,"minutes":44.84666666666667,"price":120,"coins":58},{"shop":"Y","name":"小浣熊","trip":27,"minutes":49.245,"price":240,"coins":58},{"shop":"L","name":"油锯","trip":29,"minutes":53.614999999999995,"price":200,"coins":98},{"shop":"V","name":"半挂","trip":34,"minutes":63.410833333333315,"price":690,"coins":8},{"shop":"L","name":"机械臂","trip":36,"minutes":69.89083333333332,"price":290,"coins":198},{"shop":"Y","name":"奶蛙","trip":38,"minutes":76.12416666666665,"price":540,"coins":138},{"shop":"L","name":"无限手套","trip":40,"minutes":82.35749999999999,"price":500,"coins":118}]},{"priority":"鸟","load":"云杉","trips":41,"minutes":83.38383333333331,"spent":3660,"income":3778,"coins":118,"purchases":[{"shop":"L","name":"剪刀","trip":2,"minutes":3.8810000000000002,"price":30,"coins":4},{"shop":"Y","name":"啄木鸟","trip":5,"minutes":8.607666666666667,"price":60,"coins":16},{"shop":"L","name":"短柄斧","trip":9,"minutes":14.356333333333335,"price":110,"coins":2},{"shop":"V","name":"电动车","trip":14,"minutes":21.06883333333333,"price":120,"coins":2},{"shop":"V","name":"三轮车","trip":17,"minutes":26.287166666666668,"price":140,"coins":6},{"shop":"L","name":"手锯","trip":19,"minutes":30.68883333333333,"price":130,"coins":20},{"shop":"V","name":"小卡车","trip":23,"minutes":38.6255,"price":300,"coins":8},{"shop":"L","name":"电锯","trip":25,"minutes":43.2755,"price":190,"coins":58},{"shop":"Y","name":"耄耋","trip":26,"minutes":45.556333333333335,"price":120,"coins":58},{"shop":"Y","name":"小浣熊","trip":28,"minutes":49.95466666666666,"price":240,"coins":58},{"shop":"L","name":"油锯","trip":30,"minutes":54.32466666666666,"price":200,"coins":98},{"shop":"V","name":"半挂","trip":35,"minutes":64.43716666666664,"price":690,"coins":8},{"shop":"L","name":"机械臂","trip":37,"minutes":70.91716666666665,"price":290,"coins":198},{"shop":"Y","name":"奶蛙","trip":39,"minutes":77.15049999999998,"price":540,"coins":138},{"shop":"L","name":"无限手套","trip":41,"minutes":83.38383333333331,"price":500,"coins":118}]}];
+const $=id=>document.getElementById(id);
+const text=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=n=>n.toLocaleString('zh-CN');
+const paths={'车':['先换车','<path d="M4 16H2V6h12v10H8m6-7h5l3 4v3h-2m-4 0h-2"/><circle cx="6" cy="17" r="2.4"/><circle cx="18" cy="17" r="2.4"/>'],'斧':['先买斧','<path d="m3 21 2 1L18 4l-2-2L3 21Zm7-11 7 4 5-6-5-4M9 11l-4-3 4-6 5 3"/>'],'鸟':['先养鸟','<path d="M4 17c1-2 2-5 3-9a5 5 0 0 1 9-2l5 3-5 1c0 4-5 8-10 8l-4 3 2-4Zm6-7-4 5M9 18l1 3m2-4 2 4"/><circle cx="12" cy="7" r=".6" fill="currentColor"/>']};
+const shops={L:'工具',Y:'宠物',V:'载具'},lanes=Object.keys(shops);
+let priority='车',load='混装',chosen=1,run;
+const maxTime=Math.ceil(Math.max(...runs.map(r=>r.minutes))/10)*10;
+const at=p=>100*p.minutes/maxTime+'%';
+const find=key=>runs.find(r=>r.priority===key&&r.load===load);
+const icon=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+function paint(){
+ run=find(priority);
+ for(const button of document.querySelectorAll('[data-load]'))button.setAttribute('aria-pressed',String(button.dataset.load===load));
+ for(const [key,[name,path]] of Object.entries(paths)){
+   const r=find(key);
+   let b=$('path'+key);
+   if(!b){
+     b=document.createElement('button');b.className='option';b.id='path'+key;
+     b.onclick=()=>{priority=key;chosen=1;paint()};$('paths').appendChild(b);
+   }
+   b.setAttribute('aria-pressed',String(key===priority));
+   b.innerHTML='<span class="caption">'+icon(path)+name+'</span><span class="fig"><strong>'+r.minutes.toFixed(1)+'</strong>分钟</span><span class="sub">'+r.trips+' 趟买齐 <span>余 '+r.coins+' 金</span></span>';
+ }
+ $('timeline').textContent=paths[priority][0]+' · 购买时间线';
+ $('legend').innerHTML=lanes.map(k=>'<div class="'+k+'"><strong>'+shops[k]+'</strong><small>'+num(run.purchases.filter(p=>p.shop===k).reduce((sum,p)=>sum+p.price,0))+' 金</small></div>').join('');
+ $('totals').textContent='累计支出 '+num(run.spent)+' 金';
+ $('entries').innerHTML=run.purchases.map((p,i)=>{
+    const earned=p.price+p.coins-(i?run.purchases[i-1].coins:0);
+    return '<tr data-row="'+i+'"><td>'+p.trip+'</td><td>'+p.minutes.toFixed(1)+'</td><td class="'+p.shop+'"><button><i></i>'+text(p.name)+'</button></td><td>+'+num(earned)+'</td><td>−'+num(p.price)+'</td><td>'+num(p.coins)+'</td></tr>';
+ }).join('');
+ for(const row of $('entries').rows){
+   row.onclick=()=>select(+row.dataset.row);
+   row.querySelector('button').onfocus=()=>select(+row.dataset.row);
+ }
+ $('sum').innerHTML='<tr><td colspan="3">合计<span class="mobileHide"> · 金币</span></td><td>+'+num(run.coins+run.spent)+'</td><td>−'+num(run.spent)+'</td><td>'+num(run.coins)+'</td></tr>';
+ chart();
+}
+function chart(){
+ const lines=$('lines'),width=lines.clientWidth,compact=width<620;
+ const spacing=width<450?20:10;
+ let html='';
+ for(let t=0;t<=maxTime;t+=spacing){
+   html+='<div class="tick" style="left:'+100*t/maxTime+'%"><em>'+t+(t===0?' 分':'')+'</em></div>';
+ }
+ for(const [row,k] of lanes.entries()){
+   const points=run.purchases.filter(p=>p.shop===k);
+   html+='<div class="rail '+k+'" style="--row:'+row+'"><i style="width:'+at(points.at(-1))+'"></i></div>';
+   for(const [index,p] of points.entries()){
+     const i=run.purchases.indexOf(p);
+     const estWidth=p.name.length*(compact?12:14);
+     const x=p.minutes*width/maxTime;
+     const diff=Math.max(estWidth/2-x,-Math.max(0,x+estWidth/2-width));
+     html+='<button class="dot '+k+(index%2?' below':'')+'" data-id="'+i+'" style="--row:'+row+';left:'+at(p)+';--adjust:'+diff+'px" aria-label="'+text(p.name)+'，第 '+p.trip+' 趟，'+p.minutes.toFixed(1)+' 分钟"><i></i><span>'+text(p.name)+'</span></button>';
+   }
+ }
+ lines.innerHTML=html+'<div id="cursor" class="reticle"></div>';
+ for(const b of lines.querySelectorAll('button')){
+    const show=()=>select(+b.dataset.id);
+    b.onpointerenter=e=>{if(e.pointerType==='mouse')show()};
+    b.onfocus=show;b.onclick=show;
+ }
+ select(chosen);
+}
+function select(i){
+ chosen=i;
+ const p=run.purchases[i];
+ for(const b of $('lines').querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.id===i));
+ for(const r of $('entries').rows)r.classList.toggle('active',+r.dataset.row===i);
+ $('cursor').style.left=at(p);
+ $('details').className='detail '+p.shop;
+ $('details').innerHTML='<div class="product">'+text(p.name)+'</div><div class="when">第 '+p.trip+' 趟 · '+p.minutes.toFixed(1)+' 分钟</div><div class="money"><span>购前 <strong>'+num(p.coins+p.price)+'</strong></span><i>−</i><span>实付 <strong class="paid">'+num(p.price)+'</strong></span><i>=</i><span>余 <strong>'+num(p.coins)+'</strong> 金</span></div>';
+}
+for(const b of document.querySelectorAll('[data-load]'))b.onclick=()=>{load=b.dataset.load;paint()};
+paint();
+let lastWidth=$('lines').clientWidth;
+new ResizeObserver(()=>{if(lastWidth!==$('lines').clientWidth){lastWidth=$('lines').clientWidth;chart()}}).observe($('lines'));
+</script>
+</body>
+</html>

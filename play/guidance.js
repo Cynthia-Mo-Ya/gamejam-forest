@@ -25,6 +25,7 @@ export function bearing(east,south,yaw,width,height,touch=false){
 }
 
 export function objective(s,touch){
+  if(s.atMirror)return;
   const stage=s.target?.stage;
   if(!stage||s.trips||stage>4||s.driving||s.chase||s.shop||s.cableAction||s.trick||s.onBed||s.repelTime>0)return;
   const show=(title,keys,finger)=>[stage,title,touch?finger:keys];

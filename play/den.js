@@ -1,3 +1,4 @@
+import {surface as groundHeight} from './travel.js';
 import * as T from './vendor/three.module.min.js';
 const {PI,sin,cos,abs,min,max,hypot}=Math,TAU=2*PI;
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -49,7 +50,14 @@ function outline([x,z,w,d,yaw]){
 }
 export function denObstacles(layout,add){
   const {x,y}=origin(layout);
-  for(const row of walls)add.polygon(outline(row).map(([u,v])=>[x+u,y+v]),'Den_Cave');
+  const base=groundHeight(layout,x,y)-.055;
+  for(const row of walls){
+    const face=add.polygon(outline(row).map(([u,v])=>[x+u,y+v]),'Den_Cave');
+    if(row[6]<2){
+      face.hop=row[6];
+      face.profile=(u,v)=>base+row[6]-groundHeight(layout,u,v);
+    }
+  }
 }
 
 // Earth, sandstone, bark and plants share one vertex-colour draw and the

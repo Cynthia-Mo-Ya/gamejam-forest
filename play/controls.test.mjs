@@ -67,7 +67,7 @@ test("放木、上下车、交易不串键，驾驶时不跳，圆台下车不�
   Object.assign(s,{x:325,y:60});step(.05);assert.equal(s.shop,"L");assert.ok(!s.offer);
 });
 
-test("只有挥工具会砍树，牛仔招式和木材键不会触发砍伐",()=>{
+test("只有挥工具会砍树，防身招式和木材键不会触发砍伐",()=>{
   const {state:s,step}=createSim(layout);
   const tree=s.trees[0];
   Object.assign(s,{x:tree.x-1.5,y:tree.y,yaw:0});
@@ -144,8 +144,8 @@ test("真实起跳越过木屋北栏，落地可行走，扛木亦能跳",()=>{
     assert.ok(s.y<80.5&&s.air===0&&canWalk(s.x,s.y),JSON.stringify([s.y,s.air]));
   }
 });
-test("牛仔招式能救急，连续命中三次也不会赶走熊",()=>{
-  for(const jeans of [1,2,3,4]){
+test("防身招式能救急，连续命中三次也不会赶走熊",()=>{
+  for(const jeans of [0,2,3,4]){
     const {state:s,step}=createSim({...layout,trees:[]});
     const b=s.bears[0];
     Object.assign(s,{x:80,y:70,yaw:0,jeans,chase:true,alerted:true});

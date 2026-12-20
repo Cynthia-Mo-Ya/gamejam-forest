@@ -56,7 +56,7 @@ function mapDesk(g){
 }
 
 function toolWall(g){
-  // West wall remains decorative only, with tools above head/shoulder height.
+  // The west rack and its protruding tool handles share one collision box.
   box(g,colors.pine,-6.56,1.95,-.98,.16,3.46,6.34,.04);
   for(const z of [-3.1,-1.02,1.1])box(g,colors.pineHi,-6.42,2.38,z,.18,.13,1.42,.02);
   const hang=(z,head)=>{rod(g,colors.leather,[-6.35,1.28,z],[-6.35,3.20,z],.045);box(g,head,-6.35,3.36,z,.16,.47,.24,.03,[0,0,.28]);};
@@ -77,7 +77,7 @@ function rug(g){
   }
 }
 
-/** Visual-only cabin furnishing.  `ground` already includes the cabin floor. */
+/** Furniture footprints live in cabin-collision.js. `ground` includes the floor. */
 export function furnishCabin(scene,layout,ground){
   const [x0,y0,x1,y1]=layout.buildings_minxy_maxxy.cabin;
   const cx=(x0+x1)/2,cy=(y0+y1)/2,g=new T.Group();g.name='Cabin_Furnishings';
