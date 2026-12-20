@@ -34,6 +34,25 @@ function browser(t){
   return {motion,pending,step};
 }
 
+test('没有影片时，开场预绘也等待图形恢复，断开后不再进入游戏',async t=>{
+  browser(t);
+  document.querySelector=()=>null;
+  const passes=[];
+  const stages=[()=>passes.push('cabin'),()=>passes.push('mirror')];
+  const begin=()=>passes.push('start');
+  const {promise,resolve}=Promise.withResolvers();
+  const graphics={restoring:promise};
+  const ready=playOpening(begin,stages,graphics);
+  assert.deepEqual(passes,[]);
+  graphics.restoring=null;
+  resolve();
+  await ready;
+  assert.deepEqual(passes,['cabin','mirror','start']);
+  graphics.failed=true;
+  playOpening(begin,stages,graphics);
+  assert.deepEqual(passes,['cabin','mirror','start']);
+});
+
 test('封面被加载纸、后台或影片遮挡时停帧，返回后不补帧，减弱动态仅按需刷新',async t=>{
   const {motion,pending,step}=browser(t);
   const load=new EventTarget(),clock=Object.assign(new EventTarget(),{

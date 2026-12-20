@@ -4,9 +4,29 @@ import {woodWipe} from './opening-wipe.js';
 // Keep the face editor and gameplay clock stopped until the picture is covered.
 const holdMs = 900;
 
-export function playOpening(next) {
+export function playOpening(next, preparation = [], graphics) {
+  // The film is opaque. Retire the menu and stage the next view on separate
+  // frames while it plays. A failed, skipped or omitted clip must run exactly
+  // the same remaining steps before handing control to the next screen.
+  let step = 0, pending;
+  function prepare() {
+    if (graphics?.failed || pending === null) return;
+    if (graphics?.restoring) return graphics.restoring.then(prepare);
+    if (step < preparation.length) preparation[step++]();
+    if (step < preparation.length) pending = requestAnimationFrame(prepare);
+  }
+  function ready() {
+    cancelAnimationFrame(pending);
+    pending = null;
+    // The video can end while WebGL is unavailable. Keep the remaining
+    // passes in order and resume only once the renderer is usable again.
+    if (graphics?.failed) return;
+    if (graphics?.restoring) return graphics.restoring.then(ready);
+    while (step < preparation.length) preparation[step++]();
+    next();
+  }
   const template = document.querySelector('#opening');
-  if (!template) return next();
+  if (!template) return ready();
   if (document.querySelector('.rg-opening')) return;
   const dialog = template.content.firstElementChild.cloneNode(true);
   const video = dialog.querySelector('video');
@@ -44,7 +64,7 @@ export function playOpening(next) {
     video.load();
     dialog.close();
     dialog.remove();
-    next();
+    ready();
   }
 
   // A short press, interrupted gesture or focus change never counts as a skip.
@@ -108,7 +128,11 @@ export function playOpening(next) {
   video.onended = () => finish('ended');
   video.onerror = () => finish();
   video.onwaiting = waiting;
-  video.onplaying = video.ontimeupdate = watchPlayback;
+  video.onplaying = () => {
+    if (pending === undefined) pending = requestAnimationFrame(prepare);
+    watchPlayback();
+  };
+  video.ontimeupdate = watchPlayback;
   document.body.append(dialog);
   dialog.showModal();
   play();

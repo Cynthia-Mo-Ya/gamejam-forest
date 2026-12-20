@@ -13,12 +13,14 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
   const assets={...studio,...faceAssets,caseImage:art.caseImage,coinImage:art.coinImage};
   const createView=()=>createStudioView(draw.studioRenderer(),assets,art);
   let prepared;
-  function enter(resume,fromMirror=false){
-    const {backdrop,refresh,restore}=draw.openStudio(fromMirror);
+  function enter(resume,fromMirror=false,room=draw.openStudio(fromMirror)){
+    const {backdrop,refresh,restore}=room;
+    if(refresh&&(room.width!==innerWidth||room.height!==innerHeight))refresh();
+    const primed=!!prepared;
     const view=prepared??createView();
     prepared=null;
     createFaceStudio({
-      view,backdrop,assets,fromMirror,initial:normalizeFace(current),
+      view,primed,backdrop,assets,fromMirror,initial:normalizeFace(current),
       // Preview on the actual actor. Only confirmation changes the saved
       // appearance or the configuration broadcast to other players.
       onPreview:refresh&&((config)=>{paint(config,art);refresh()}),
@@ -28,7 +30,7 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
         state.characterColor=paint(current,art);
         return saveFace(current);
       },
-      onFinish(){restore();resume()}
+      onLower:restore,onFinish:resume
     });
   }
   // Prime the actual WebGL materials without opening a dialog or starting
@@ -36,8 +38,9 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
   enter.prepare=()=>{
     if(prepared)return;
     prepared=createView();
+    prepared.layers.paint({face:current});
     prepared.bean.render(current,0,0,0);
-    prepared.screen.render(0,false,0);
+    prepared.screen.render(0,true,0);
   };
   enter.discardPrepared=()=>{
     prepared?.destroy();

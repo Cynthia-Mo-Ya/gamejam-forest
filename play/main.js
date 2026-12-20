@@ -51,6 +51,8 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
       if(!retry.hidden)return;
       warning.hidden=true;
       if(!initialized)return;
+      // A primed handheld's offscreen textures did not survive the loss.
+      enterStudio.discardPrepared();
       resetClock();
       audio.pause(paused);
       window.dispatchEvent(new Event('resize'));
@@ -217,9 +219,9 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
   }else{
     await Promise.all([...document.querySelectorAll('.rg-inscriptions,.rg-maple')].map(image=>image.decode()));
     const save=fullProgress||newGame?null:soloSave(sim);
-    function begin(slot,reset=false){
+    function begin(slot){
       if(graphics.failed)return;
-      if(reset||s.tutorial)draw(0,{reset},0);
+      draw.paused=false;
       hud.update(s,draw.heading);
       hud.start(s,net.connected);
       slot?.start();
@@ -250,22 +252,34 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
       cover.suspend();
       // Another tab may have saved a game since this tab warmed the mirror.
       if(!showStudio)enterStudio.discardPrepared();
-      playOpening(function handoff(){
-        if(graphics.failed)return;
-        if(graphics.restoring)return graphics.restoring.then(handoff);
+      let room;
+      // Stage only the picture. Keep input, simulation and the solo slot
+      // untouched until handoff. A LAN player can have a solo save and
+      // therefore have skipped the handheld warm-up on the loading screen.
+      const preparation=[()=>{
         closeCover();
         cover.dispose();
         cover=null;
+      }];
+      if(showStudio){
+        preparation.push(draw.prepareCabin,()=>{room=draw.openStudio(false)},enterStudio.prepare);
+      }else{
+        preparation.push(()=>{
+          draw(0,{reset:true},0);
+          draw.paused=true; // Repaint the frozen view on resize during the film.
+        });
+      }
+      playOpening(()=>{
         // A saved appearance skips the mirror, never the film. Keep the
         // restored position (or the fresh cabin spawn) and start saving now.
-        if(!showStudio)return begin(slot,true);
+        if(!showStudio)return begin(slot);
         const mirror=cabinMirror(sim.layout);
         if(mirror){
           Object.assign(s,mirrorEntrance(mirror));
           sim.step(0);
         }
-        enterStudio(()=>begin(slot));
-      });
+        enterStudio(()=>begin(slot),false,room);
+      },preparation,graphics);
     }
     cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
     // Keep the loading paper opaque while the three first renders upload

@@ -27,7 +27,7 @@
 .fs-saved .fs-space {pointer-events:none;animation:lower-handheld .58s both}
 @keyframes lower-handheld {
   0%,38% {transform:translateY(0);opacity:1}
-  100% {transform:translateY(28%);opacity:0}
+  78%,100% {transform:translateY(28%);opacity:0}
 }
 @media (prefers-reduced-motion:reduce) {
   .fs-saved .fs-space,.fs-saved .fs-backdrop {animation:none}

@@ -68,11 +68,14 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const levels=qualityLevels(mobile);
   let quality=levels.high;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  const bufferSize=new T.Vector2();
   const resize=()=>{
     const w=innerWidth,h=innerHeight;
     const pixels=quality.pixels;
     const ratio=Math.min(mobile?1.45:2,devicePixelRatio,Math.sqrt(pixels/(w*h)));
-    renderer.setDrawingBufferSize(w,h,ratio);
+    renderer.getSize(bufferSize);
+    if(bufferSize.x!==w||bufferSize.y!==h||renderer.getPixelRatio()!==ratio)
+      renderer.setDrawingBufferSize(w,h,ratio);
     camera.aspect=w/h;camera.updateProjectionMatrix();
     // Rotation clears the canvas. Repaint the frozen view behind the menu
     // without advancing the simulation or the character animations.
@@ -672,9 +675,6 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   draw.openStudio=fromMirror=>{
     window.removeEventListener('resize',resize);
     const opening=!fromMirror&&!!mirror;
-    // Establish the real gameplay pose and the indoor shadow map once.
-    // Subsequent edits repaint the reflection without advancing the sim.
-    if(opening)draw(0,{reset:true},0);
     const view=camera.clone(false);
     const backdrop=document.createElement('canvas');
     const ctx=backdrop.getContext('2d',{alpha:false});
@@ -687,13 +687,15 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       light.render(view);
       ctx.drawImage(canvas,0,0,w,h);
     }
-    if(!opening)refresh();
-    return {backdrop,refresh:opening?refresh:null,restore(){
+    // The first pass established the indoor shadow map. Capture its lit
+    // reflection now, before the handheld takes over the drawing buffer.
+    refresh();
+    return {backdrop,refresh:opening?refresh:null,width:innerWidth,height:innerHeight,restore(){
       resize();
       window.addEventListener('resize',resize);
-      // Paint the same view before the browser can present the resized canvas.
-      reflect(camera);
-      renderer.render(scene,camera);
+      // A single world draw supplies the mirror, shadows and playable view.
+      draw(0,{},0);
+      if(opening)draw.paused=true;
     }};
   };
   return draw;

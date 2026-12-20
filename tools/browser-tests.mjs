@@ -311,6 +311,19 @@ async function opening(browser,base){
     const {page}=game;
     await page.emulateMedia({reducedMotion:quick?'reduce':'no-preference'});
     await page.locator('.rg-enter').click();
+    // Count real world passes instead of relying on CI frame times. The
+    // handheld has an orthographic camera and must not redraw the cabin.
+    await page.evaluate(()=>{
+      const renderer=testRender.renderer,render=renderer.render;
+      window.entryPasses=[];
+      renderer.render=function(scene,camera,...args){
+        if(camera.isPerspectiveCamera&&!camera.userData.mirror&&!scene.getObjectByName('ForestMenu')){
+          entryPasses.push(document.querySelector('.rg-opening[open]')?'film':
+            document.querySelector('.fs-saved')?'lowering':'exposed');
+        }
+        return render.call(this,scene,camera,...args);
+      };
+    });
     await page.locator('.rg-sign [data-action=new]').click();
     const dialog=page.locator('.rg-opening[open]');
     await dialog.getByRole('button',{name:'长按跳过',exact:true}).waitFor();
@@ -331,6 +344,12 @@ async function opening(browser,base){
     await page.locator('.face-studio[open]').waitFor();
     await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
     assert.equal(await page.locator('dialog[open]').count(),1);
+    assert.deepEqual(await page.evaluate(()=>entryPasses),['film','film']);
+    await page.keyboard.press('Enter');
+    await page.locator('.fs-confirm').click();
+    await page.locator('.rg-welcome[open]').waitFor();
+    assert.deepEqual(await page.evaluate(()=>entryPasses),['film','film','lowering']);
+    assert.equal(await page.locator('body > #view').count(),1);
     await game.clean();
     await page.close();
   }
