@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, writeFile, rm, stat, utimes} from 'node:fs/promises';
+import {mkdtemp, mkdir, copyFile, writeFile, rm, stat, utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startLanServer} from '../server/lan-server.mjs';
@@ -9,7 +9,7 @@ async function fixture(t) {
   const rootDir = await mkdtemp(join(tmpdir(), 'forest-lan-'));
   const clientDir = join(rootDir, 'client');
   await mkdir(clientDir);
-  await writeFile(join(rootDir,'index.html'), '<html lang="zh"><head></head><script type="module" src="./play/boot.js"></script></html>');
+  await copyFile(new URL('../index.html', import.meta.url), join(rootDir,'index.html'));
   const server = await startLanServer({host:'127.0.0.1',port:0,quiet:true,development:true,rootDir,clientDir});
   t.after(async () => {
     await server.close();
@@ -18,6 +18,19 @@ async function fixture(t) {
   const get = (url,headers={},method='GET') => fetch('http://127.0.0.1:'+server.port+url,{headers,method});
   return {rootDir,clientDir,get};
 }
+
+test('游戏首页提供单人和多人选择，旧地址保留邀请，构建目录不提供单机入口', async t=>{
+  const {get} = await fixture(t);
+  const response = await get('/TimberValley.html?room=forest');
+  assert.equal(response.redirected, true);
+  assert.equal(response.url, new URL('/?room=forest', response.url).href);
+  const page = await response.text();
+  assert.match(page, /单人游戏/);
+  assert.match(page, /多人游戏/);
+  assert.match(page, /npm start/);
+  assert.doesNotMatch(page, /TimberValley\.html/);
+  assert.equal((await get('/.work/dist/TimberValley.html')).status, 403);
+});
 
 test('联机资源按浏览器支持压缩，协商缓存命中后不再传输，更新后立即生效', async t=>{
   const {rootDir,get} = await fixture(t);

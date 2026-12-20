@@ -55,8 +55,6 @@ def bundle(editor: bool = False, lan: bool = False) -> str:
 
 def inline_html(script: str) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
-    # Only the source index redirects a double click to the standalone game.
-    source = re.sub(r'<script id="file-entry">.*?</script>\n', '', source, count=1, flags=re.S)
     # Preserve the inline SVG clips and ink mask in the single-file build.
     for path in set(re.findall(r'href="\./(assets/hud/[\w-]+\.jpg)"', source)):
         data = base64.b64encode((ROOT / path).read_bytes()).decode('ascii')
@@ -67,9 +65,11 @@ def inline_html(script: str) -> bytes:
         if source.count(tag) != 1:
             raise RuntimeError(f'Expected one stylesheet tag for {name}')
         source = source.replace(tag, f'<style>\n{css}\n</style>')
-    tag = '<script type="module" src="./play/boot.js"></script>'
-    if source.count(tag) != 1 or re.search(r'</script\b', script, re.I):
+    # Standalone exports replace the entire development entry, including the file-open hint.
+    entries = re.findall(r'<script type="module" id="game-entry">.*?</script>', source, re.S)
+    if len(entries) != 1 or re.search(r'</script\b', script, re.I):
         raise RuntimeError('Unexpected script tag in the entry page or browser bundle')
+    tag = entries[0]
     license_text = '\n'.join((ROOT / 'play/vendor' / name).read_text(encoding='utf-8')
                              for name in ('LICENSE', 'LICENSE.cannon-es'))
     # Keep the bundled typeface's copyright and full license with the page.
@@ -111,7 +111,6 @@ def main() -> None:
             raise RuntimeError('ZIP did not round-trip the single offline page')
     if max(len(page), OUT_ZIP.stat().st_size) > 30_000_000:
         raise RuntimeError('Playtest package exceeds 30 MB')
-    shutil.copyfile(OUT_HTML, ROOT / OUT_HTML.name)
     print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': OUT_ZIP.stat().st_size}))
 
 

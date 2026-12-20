@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#fff2d1">
 <title>豆豆谷</title>
-<script id="file-entry">
-if (location.protocol === 'file:') location.replace('./TimberValley.html' + location.search + location.hash);
-</script>
 <link rel="icon" href="data:,">
 <style>body{margin:0;overflow:hidden;background:#fff2d1}body>#view{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}</style>
 <link rel="stylesheet" href="./play/hud.css">
@@ -263,6 +260,19 @@ if (location.protocol === 'file:') location.replace('./TimberValley.html' + loca
   </dialog>
 </div>
 <div class="rg-error" role="alert" hidden><p></p></div>
-<script type="module" src="./play/boot.js"></script>
+<script type="module" id="game-entry">
+if (location.protocol === 'file:') {
+  const cover = document.querySelector('.rg-load');
+  cover.querySelector('.rg-loadcopy').innerHTML =
+    '在项目根目录运行 <code>npm start</code><br>打开游戏首页，选择单人或多人游戏。';
+  cover.querySelector('.rg-loadline').remove();
+  const home = document.createElement('a');
+  home.href = 'http://127.0.0.1:8173/' + location.search;
+  home.textContent = '打开游戏首页';
+  cover.querySelector('.rg-enter').replaceWith(home);
+} else {
+  import('./play/boot.js');
+}
+</script>
 </body>
 </html>

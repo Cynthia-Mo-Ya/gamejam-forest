@@ -60,7 +60,8 @@ export function createStaticFiles({rootDir, project, clientDir, development, mim
       const name = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
       const packed = clientDir && name.match(packFile);
       const file = packed ? path.join(clientDir, packed[1]) : path.resolve(root, '.' + name);
-      if (!packed && path.relative(root,file).startsWith('..')) {
+      const relative = path.relative(root,file);
+      if (!packed && (relative.startsWith('..') || relative.startsWith('.work' + path.sep))) {
         res.writeHead(403).end('Forbidden');
         return;
       }

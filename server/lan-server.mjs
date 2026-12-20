@@ -636,6 +636,10 @@ export function startLanServer({
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    // Old bookmarks should open the same lobby, including room invitations.
+    if (url.pathname === '/TimberValley.html') {
+      return res.writeHead(302, { Location: '/' + url.search }).end();
+    }
     if (url.pathname === '/api/health') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ ok: true }));
@@ -717,18 +721,7 @@ export function startLanServer({
     server.listen(port, host, () => {
       const actualPort = server.address().port;
       const lanIps = getLanAddresses();
-      if (!quiet) {
-        console.log('\n🌲 豆豆谷 · 游戏服务已启动');
-        console.log(`   本机访问：  http://127.0.0.1:${actualPort}`);
-        if (lanIps.length) {
-          for (const ip of lanIps) {
-            console.log(`   局域网访问：http://${ip}:${actualPort}`);
-          }
-        } else {
-          console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
-        }
-        console.log('   选择「单人游戏」开始游玩，或让同一局域网的朋友打开局域网地址，选择「多人游戏」。\n');
-      }
+      if (!quiet) printLobby(actualPort, lanIps);
       resolve({
         server,
         port: actualPort,
@@ -743,10 +736,30 @@ export function startLanServer({
   });
 }
 
+function printLobby(port, lanIps, running = false) {
+  console.log(running ? '\n🌲 豆豆谷已在运行，可直接使用现有首页。' : '\n🌲 豆豆谷 · 游戏服务已启动');
+  console.log(`   本机首页：http://127.0.0.1:${port}/`);
+  for (const ip of lanIps) console.log(`   局域网首页：http://${ip}:${port}/`);
+  if (!lanIps.length) console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
+  console.log('   打开首页，选择「单人游戏」或「多人游戏」。\n');
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const argPort = Number(process.argv[2] || process.env.PORT || 8173);
-  startLanServer({ port: argPort }).catch(err => {
-    console.error('启动局域网服务失败:', err.message);
+  startLanServer({ port: argPort }).catch(async err => {
+    if (err.code === 'EADDRINUSE') {
+      // Reuse an active lobby instead of splitting players across two servers.
+      try {
+        const response = await fetch(`http://127.0.0.1:${argPort}/api/rooms`, {
+          signal: AbortSignal.timeout(1500), redirect: 'error',
+        });
+        const data = await response.json();
+        if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls)) {
+          return printLobby(argPort, getLanAddresses(), true);
+        }
+      } catch {}
+    }
+    console.error('启动游戏服务失败:', err.message);
     process.exit(1);
   });
 }

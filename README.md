@@ -2,8 +2,10 @@
 
 ## 启动游戏
 
-- **本机和局域网**　在项目根目录运行 `npm start`，打开 [豆豆谷首页](http://127.0.0.1:8173/)。点「单人游戏」直接玩，或点「多人游戏」创建房间。朋友用同一局域网打开终端显示的局域网地址即可加入。启动服务只需 Node.js 和 npm，无需安装项目依赖。
-- **离线单机**　[下载 TimberValley.html](https://github.com/Cynthia-Mo-Ya/gamejam-forest/raw/refs/heads/main/TimberValley.html)，用 Chrome 或 Edge 双击打开。双击仓库中的 `index.html` 也会打开同目录的离线版。离线版只显示「单人游戏」。
+在项目根目录运行 `npm start`，保持终端开启，打开 [豆豆谷首页](http://127.0.0.1:8173/)。只需 Node.js 和 npm，无需安装项目依赖。
+
+- **单人游戏**　点击后直接进入捏脸界面。
+- **多人游戏**　创建或加入房间。同一局域网的朋友打开终端显示的局域网地址，在同一个首页选择「多人游戏」即可加入，无需再启动服务。
 
 进入游戏后，选好眉眼、鼻子、嘴巴和肤色，点掌机右下角的「确认」进入林场。造型会保存在当前浏览器，下次打开仍可以重新捏脸。
 
@@ -65,9 +67,9 @@
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js)
 - [原木物理](play/log-physics.js) 使用 cannon-es。原木从倒伏、肩扛到手动装车沿用同一刚体。
 - [手持工具](play/tools.js) 使用 [工具模型](assets/tools/forestry.glb)。[四只护林熊](assets/bears/) 共用骨架与动作系统。
-- 网页、联机加速包和离线版共用 [启动入口](play/boot.js)。本机首页左下角提供「场景编辑器」。端口被占用时可运行 `npm start -- 8174`。
+- 开发阶段统一从 [游戏首页](http://127.0.0.1:8173/) 进入。本机首页左下角提供「场景编辑器」。双击 `index.html` 可查看启动指引。端口被占用时可运行 `npm start -- 8174`，按终端显示的地址访问。
 - 可选加速。运行 `python3 tools/package.py --lan`，把精简后的模型和分包脚本生成到 `.work/lan/`。服务器会自动启用新版本，玩家刷新原网址即可使用加速包。源码版和加速包都能在林场加载时先选房间。修改打包所用的源码或模型后，服务器会暂时切回源码版，重新运行这条命令即可恢复加速，无需重启。
-- `python3 tools/package.py` 生成离线单机版。运行 `python3 tools/package.py --editor` 单独生成开发用的 `.work/dist/TimberValley-editor.html`，可以导出场景副本和试玩 HTML。
+- 发行和编辑器导出文件只保存在 `.work/dist/`。运行 `python3 tools/package.py` 生成单机发行包，运行 `python3 tools/package.py --editor` 生成可导出场景副本和试玩 HTML 的独立编辑器。
 - 运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 与 `python -X utf8 design/check_layout.py`。
 
 ![豆豆谷关卡平面图](design/map.png)
