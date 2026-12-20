@@ -1,6 +1,7 @@
 // The same drawings scale with the translated captions. Keep pen widths in
 // CSS pixels so a long tip doesn't turn its side strokes into thick bars.
 export function installHudInk(root){
+  if(root.style.getPropertyValue('--ink-paper'))return;
   const ns=root.querySelector('svg').namespaceURI;
   const paint=(key,w,h,paths)=>{
     const svg=`<svg xmlns="${ns}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none"

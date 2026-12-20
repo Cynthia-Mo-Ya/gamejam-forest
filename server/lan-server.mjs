@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import http from 'node:http';
-import fs from 'node:fs/promises';
+import { createStaticFiles } from './static-files.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -28,6 +28,7 @@ const MIME = {
   '.mp3': 'audio/mpeg',
   '.ico': 'image/x-icon',
   '.wasm': 'application/wasm',
+  '.ttf': 'font/ttf',
 };
 
 const PALETTE = [
@@ -220,7 +221,11 @@ class WsClient {
   }
 }
 
-export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false, development = false } = {}) {
+export function startLanServer({
+  port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false, development = false,
+  clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
+} = {}) {
+  const serve = createStaticFiles({rootDir, project: DEFAULT_ROOT, clientDir, development, mime:MIME});
   const rooms = new Map();
   const clients = new Set();
   let nextClientId = 1;
@@ -654,36 +659,7 @@ export function startLanServer({ port = 8173, host = '0.0.0.0', rootDir = DEFAUL
       return;
     }
 
-    let relPath = decodeURIComponent(url.pathname);
-    if (relPath === '/') relPath = '/index.html';
-    const filePath = path.resolve(rootDir, '.' + relPath);
-    if (!filePath.startsWith(rootDir)) {
-      res.writeHead(403);
-      res.end('Forbidden');
-      return;
-    }
-
-    try {
-      const stat = await fs.stat(filePath);
-      if (stat.isDirectory()) {
-        res.writeHead(404);
-        res.end('Not Found');
-        return;
-      }
-      const ext = path.extname(filePath).toLowerCase();
-      let data = await fs.readFile(filePath);
-      if (development && relPath === '/index.html' && req.socket.remoteAddress === req.socket.localAddress) {
-        data = data.toString('utf8').replace('<html ', '<html data-development ');
-      }
-      res.writeHead(200, {
-        'Content-Type': MIME[ext] || 'application/octet-stream',
-        'Cache-Control': ext === '.glb' ? 'public, max-age=3600' : 'no-cache',
-      });
-      res.end(data);
-    } catch {
-      res.writeHead(404);
-      res.end('Not Found');
-    }
+    return serve(req, res, url.pathname);
   });
 
   server.on('upgrade', (req, socket) => {

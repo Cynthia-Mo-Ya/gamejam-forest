@@ -19,7 +19,7 @@ OUT_HTML = DIST / 'TimberValley.html'
 OUT_ZIP = DIST / 'TimberValley.zip'
 
 
-def bundle(editor: bool = False) -> str:
+def bundle(editor: bool = False, lan: bool = False) -> str:
     node = shutil.which('node')
     if not node:
         raise RuntimeError('Node.js 18+ is required to build the offline page')
@@ -45,7 +45,11 @@ def bundle(editor: bool = False) -> str:
     command = [node, 'tools/bundle.mjs']
     if editor:
         command.append('--editor')
+    if lan:
+        command.append('--lan')
     subprocess.run(command, cwd=ROOT, check=True)
+    if lan:
+        return ''
     return (WORK / 'package-stage/game.bundle.js').read_text(encoding='utf-8')
 
 
@@ -61,7 +65,7 @@ def inline_html(script: str) -> bytes:
         if source.count(tag) != 1:
             raise RuntimeError(f'Expected one stylesheet tag for {name}')
         source = source.replace(tag, f'<style>\n{css}\n</style>')
-    tag = '<script type="module" src="./play/main.js"></script>'
+    tag = '<script type="module" src="./play/boot.js"></script>'
     if source.count(tag) != 1 or re.search(r'</script\b', script, re.I):
         raise RuntimeError('Unexpected script tag in the entry page or browser bundle')
     license_text = '\n'.join((ROOT / 'play/vendor' / name).read_text(encoding='utf-8')
@@ -77,8 +81,13 @@ def inline_html(script: str) -> bytes:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument('--editor', action='store_true', help='Build the separate development editor')
+    targets = parser.add_mutually_exclusive_group()
+    targets.add_argument('--lan', action='store_true', help='Build the fast HTTP client for the LAN server')
+    targets.add_argument('--editor', action='store_true', help='Build the separate development editor')
     args = parser.parse_args()
+    if args.lan:
+        bundle(lan=True)
+        return
     page = inline_html(bundle(args.editor))
     if args.editor:
         DIST.mkdir(parents=True, exist_ok=True)

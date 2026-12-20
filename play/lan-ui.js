@@ -2,7 +2,9 @@ import { keycap } from './combat-icons.js';
 import { rescueWindow } from './rescue.js';
 
 // The lobby exists only on the cover. The room drawer stays available in-game.
-export function createLanUi(net, { onEnter }) {
+export function createLanUi({ onEnter }) {
+  let net, resume, update;
+  const gameReady = new Promise(resolve => { resume = resolve; });
   const hud = document.querySelector('.rg-hud');
   const load = hud.querySelector('.rg-load');
   const top = hud.querySelector('.rg-top');
@@ -56,7 +58,8 @@ export function createLanUi(net, { onEnter }) {
 
   function updateSubmit() {
     submit.disabled = pending || !connected || (!creating && !selectedRoom());
-    submit.textContent = pending ? '正在连接…' : creating ? '创建并进入' : '加入游戏';
+    submit.textContent = pending ? (net ? '正在连接…' : '林场载入后自动进入…')
+      : creating ? '创建并进入' : '加入游戏';
   }
 
   function setMode(create) {
@@ -142,7 +145,10 @@ export function createLanUi(net, { onEnter }) {
     clearInterval(pollTimer);
     request?.abort();
     request = null;
-    if (pending) net.disconnect();
+    if (pending) {
+      pending = fields.disabled = false;
+      net?.disconnect();
+    }
   };
   for (const button of modes) button.onclick = () => setMode(button.dataset.mode === 'create');
   form.querySelector('.rg-lan-refresh').onclick = refreshRooms;
@@ -160,17 +166,25 @@ export function createLanUi(net, { onEnter }) {
       (!room ? roomInput : nameInput).focus();
       return;
     }
-    pending = fields.disabled = true;
+    const attempt = { mode: creating ? 'create' : 'join', room, name };
+    pending = attempt;
+    fields.disabled = true;
     statusText.textContent = '';
     updateSubmit();
     try {
-      await net.connect({ mode: creating ? 'create' : 'join', room, name });
+      // Do not reserve a room or start the socket timeout while loading.
+      await gameReady;
+      if (pending !== attempt || !panel.open) return;
+      updateSubmit();
+      await net.connect(attempt);
     } catch (err) {
-      statusText.textContent = err.message;
+      if (pending === attempt) statusText.textContent = err.message;
       return;
     } finally {
-      pending = fields.disabled = false;
-      updateSubmit();
+      if (pending === attempt) {
+        pending = fields.disabled = false;
+        updateSubmit();
+      }
     }
     if (!panel.open) return net.disconnect();
     try { localStorage.setItem('tv_lan_name', name); } catch {}
@@ -178,8 +192,15 @@ export function createLanUi(net, { onEnter }) {
     onEnter();
   };
 
-  const update = createRoomDrawer(hud, top, net, shareUrl);
-  return { ready() { multi.hidden = false; }, update };
+  multi.hidden = false;
+  return {
+    ready(connection) {
+      net = connection;
+      update = createRoomDrawer(hud, top, net, shareUrl);
+      resume();
+    },
+    update(info) { update?.(info); },
+  };
 }
 
 // The room sign and its open sheet share the same drawing.

@@ -63,6 +63,7 @@
 - [原木物理](play/log-physics.js) 使用 cannon-es。原木从倒伏、肩扛到手动装车沿用同一刚体。
 - [手持工具](play/tools.js) 使用 [工具模型](assets/tools/forestry.glb)。[四只护林熊](assets/bears/) 共用骨架与动作系统。
 - 在根目录运行 `node server/lan-server.mjs`，本机访问 [开发版](http://127.0.0.1:8173/)，同一局域网的玩家打开终端打印的局域网地址。开发版左下角提供「场景编辑器」。
+- 局域网联机前运行一次 `python3 tools/package.py --lan`，把精简后的模型和分包脚本生成到 `.work/lan/`。服务器会自动启用新版本，玩家刷新原网址即可在林场加载时先选房间。修改打包所用的源码或模型后，服务器会暂时切回源码版，重新运行这条命令即可恢复加速，无需重启。
 - `python3 tools/package.py` 生成离线单机版。运行 `python3 tools/package.py --editor` 单独生成开发用的 `.work/dist/TimberValley-editor.html`，可以导出场景副本和试玩 HTML。
 - 运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 与 `python -X utf8 design/check_layout.py`。
 

@@ -10,7 +10,6 @@ import {faceAssets} from './face-assets.mjs';
 import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
 import {prepareFaceRoom} from './face-room.js';
 import {createLanNet} from './net.js';
-import {createLanUi} from './lan-ui.js';
 import {readPlaytest,switchMode,followEditor} from './editor/session.js';
 import {playtestLayout} from './editor/layout.js';
 import {setupDisplay} from './quality.js';
@@ -19,7 +18,7 @@ const canvas=document.querySelector('#view');
 const packaged=typeof __DEV_EDITOR__!=='undefined';
 const development=packaged ? __DEV_EDITOR__ :
   ['localhost','127.0.0.1','[::1]'].includes(location.hostname) || document.documentElement.hasAttribute('data-development');
-async function start(){
+async function start(lanUi){
   // Desktop shortcuts select an in-memory profile only.  Nothing is written
   // here, so a replay starts fresh while the face room can retain its own
   // saved preference.
@@ -45,10 +44,7 @@ async function start(){
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args)),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,!!draft);
-  const enterBtn=document.querySelector('.rg-enter');
-  let lanUi;
   const net=draft?{connected:false}:createLanNet(sim,info=>lanUi?.update(info));
-  if(!draft)lanUi=createLanUi(net,{onEnter:()=>enterBtn.click()});
   const openEditor=()=>switchMode('#scene-editor');
   if(development && !draft){
     const edit=document.createElement('button');
@@ -149,7 +145,7 @@ async function start(){
     audio.start();
     last=performance.now();
     requestAnimationFrame(animate);
-  }else lanUi.ready();
+  }else lanUi?.ready(net);
   if(packaged)document.querySelector('.rg-loadcopy').textContent='先给豆豆选个表情和肤色';
   if(layout.fullProgress){
     document.querySelector('.rg-loadcopy').textContent='9999 金币 · 全装备与招式已解锁 · 不影响普通开局';
@@ -168,7 +164,13 @@ canvas.addEventListener('webglcontextlost',event=>{
   warn('画面恢复中，请稍候。');
 });
 canvas.addEventListener('webglcontextrestored',()=>{warning.hidden=true;window.dispatchEvent(new Event('resize'))});
-start().catch(error=>{
+export function launch(lanUi){
+  return start(lanUi).catch(reportError);
+}
+if(packaged)launch();
+
+function reportError(error){
+  document.querySelector('.rg-lan[open]')?.close();
   console.error(error);
   if(document.querySelector('#loading')){
     document.querySelector('#loading').textContent='编辑器载入失败，请重新打开或检查 WebGL 支持。';
@@ -179,4 +181,4 @@ start().catch(error=>{
     back.onclick=()=>switchMode('#scene-editor');
     warning.append(back);
   }else warn('林场载入失败，请重新打开，或换用支持三维图形的浏览器。');
-});
+}

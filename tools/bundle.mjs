@@ -8,6 +8,7 @@ import {vehicleFiles} from '../play/vehicle-assets.mjs';
 import {faceAssets,studioModel,studioShaders} from '../play/face-assets.mjs';
 import {cleanValleyModel} from '../play/valley-model.mjs';
 import {packBear,packRig} from './bears/pack.mjs';
+import {petCatalog} from '../play/pet-catalog.mjs';
 import {packPets} from './pets/pack.mjs';
 
 const stage = '.work/package-stage';
@@ -111,7 +112,16 @@ const studio={geometry:geometryID(bean.geometry),shaders:Object.fromEntries(
 writeFileSync(`${stage}/scene.json`, JSON.stringify({root, vehicles, geometries, materials, pets, bear, doudou, tools, studio}));
 writeFileSync(`${stage}/geometry.bin`, Buffer.concat(chunks));
 
-await esbuild.build({
+if (process.argv.includes('--lan')) {
+  const {buildLan} = await import('./build-lan.mjs');
+  await buildLan(esbuild, [
+    'scene/valley.glb', 'assets/bears/ranger.glb', 'assets/characters/doudou.glb',
+    'assets/tools/forestry.glb', studioModel, ...Object.values(studioShaders),
+    ...Object.values(vehicleFiles).map(name=>'assets/vehicles/'+name+'.glb'),
+    ...petCatalog.map(({id})=>'assets/pets/'+id+'.glb'),
+    'tools/bundle.mjs','tools/build-lan.mjs','tools/bears/pack.mjs','tools/pets/pack.mjs','play/valley-model.mjs'
+  ]);
+} else await esbuild.build({
   entryPoints:['play/main.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
   format:'iife', platform:'browser', target:['chrome119','safari13.1'], charset:'utf8',
   define:{__DEV_EDITOR__:String(process.argv.includes('--editor')),
@@ -125,9 +135,6 @@ await esbuild.build({
     }
     // Only the HTTP build has a room server. Keep the file:// edition
     // self-contained without relaxing the offline network checks.
-    build.onLoad({filter:/[/\\]lan-ui\.js$/}, () => ({
-      contents:'export function createLanUi(){return {ready(){},update(){}}}'
-    }));
     build.onLoad({filter:/[/\\]net\.js$/}, () => ({
       contents:'export function createLanNet(){return {connected:false}}'
     }));
