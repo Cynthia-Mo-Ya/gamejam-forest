@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {plan} from './test-tiers.mjs';
+
+test('开发按测试名或路径精确选取，重复项只跑一次，拼错时失败',async()=>{
+  assert.deepEqual(await plan('dev',['hud','play/hud.test.mjs','static-files','timber']),{
+    rapier:['play/hud.test.mjs','scene/logic/timber.test.mjs','server/static-files.test.mjs'],cannon:[]
+  });
+  await assert.rejects(plan('dev',['does-not-exist']),/无法匹配/);
+});
+
+test('提交包含快速检查、单人和多人核心场景，同步可追加指定测试',async()=>{
+  const dev=await plan('dev'),commit=await plan('commit'),sync=await plan('sync',['quality'],['play/hud.css']);
+  for(const name of [...dev.rapier,'play/solo-save.test.mjs','play/lan.test.mjs'])assert.ok(commit.rapier.includes(name));
+  for(const name of [...commit.rapier,'play/quality.test.mjs','play/wood-controls.test.mjs'])assert.ok(sync.rapier.includes(name));
+  assert.deepEqual(sync.cannon,[]);
+  assert.ok(!sync.rapier.includes('play/reach.test.mjs'));
+});
+
+test('同步包含改动测试、直接导入和地图慢测，物理变更单独补测 Cannon',async()=>{
+  const {rapier,cannon}=await plan('sync',[],['play/log-physics.js','play/health.test.mjs','design/layout.json','play/test-room.mjs']);
+  for(const name of ['log-physics','health','reach','lan-log-throw'])assert.ok(rapier.includes('play/'+name+'.test.mjs'));
+  assert.ok(cannon.includes('play/log-physics.test.mjs'));
+  assert.ok(cannon.every(file=>rapier.includes(file)));
+  assert.ok(!cannon.includes('play/hud.test.mjs'));
+});
+
+test('共享模拟小改动不会自动触发全林遍历，直接修改慢测仍会执行',async()=>{
+  const changes=['play/sim.js','play/harvest.js'];
+  const {rapier}=await plan('sync',[],changes);
+  assert.ok(rapier.includes('play/harvest.test.mjs'));
+  assert.ok(!rapier.includes('play/reach.test.mjs'));
+  assert.ok((await plan('sync',[],[...changes,'play/reach.test.mjs'])).rapier.includes('play/reach.test.mjs'));
+});

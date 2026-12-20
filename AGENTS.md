@@ -10,3 +10,21 @@
 游戏模式分为单人游戏和多人游戏
 commit信息写中文
 每次提交前检查下是否考虑了性能优化
+
+## 分级测试
+
+按改动范围选级别。高级别已覆盖的检查无需重复执行。纯文档改动检查内容和 `git diff --check` 即可。保留开发服务启动时的 HUD 检查，日常刷新和 Git 钩子不挂全量回归。
+
+| 场景 | 命令 | 范围 |
+| --- | --- | --- |
+| 日常开发 | `npm run test:dev -- hud touch-controls` | 按本次改动替换测试名，也可传 `play/hud.test.mjs` 等路径。不带参数时只检查 HUD、横屏触控、启动模式和引擎偏好。 |
+| 普通代码提交前 | `npm run test:commit` | 类型检查和 Rapier 核心回归，包含上一级默认检查、开场、渲染、操作、单人存档、多人房间和物理。追加受影响的专项，例如 `npm run test:commit -- harvest tree-aim`。 |
+| 远程同步 | `npm run test:sync -- --base <同步前提交>` | 在整合双方改动后运行。包含提交级检查，按 Git 差异追加相关测试，物理改动补跑 Cannon 专项。 |
+| 发布或重大架构调整 | `npm run test:release` | 依次运行 `npm run check`、离线构建和完整浏览器回归。保留 Rapier、Cannon 各自的全部逻辑用例及所有浏览器场景。 |
+
+- 同步前用 `git rev-parse HEAD` 记录基准。合并还未提交时默认对比 `HEAD`，合并提交后默认对比第一父提交。快进多个提交或变基时显式传入记录的基准。同步检查包含工作区、暂存区和未跟踪的非忽略文件。
+- 前三级可加 `--list` 预览，例如 `npm run test:sync -- --base HEAD --list`。同步按改动的测试、同名文件、直接导入和功能分组选择，不能覆盖所有间接依赖。检查清单，必要时追加测试名。修改全图可达性、碰撞边界或巡逻路线时，分别补测 `reach`、`collision` 或 `bear-patrol`。
+- 改动原木、装卸、驾驶、追逐或物理步进时，按需运行 `npm run test:physics`。涉及引擎适配、共享模拟大改、底层依赖升级或影响范围难以判断时，至少运行 `npm run check`。不可为提速删除、跳过或放宽现有断言。
+- 改动界面、开场、图形恢复或联机交互时，补跑对应浏览器场景，例如 `npm run test:browser -- opening recovery`、`npm run test:browser -- touch`、`npm run test:browser -- lan lan-opening`。离线场景先运行 `npm run build`。只验收电脑和手机横屏。
+- 逻辑回归与浏览器、性能压测串行运行。失败时单独复现并排查，报告实际执行和未覆盖的范围。遇到缺少 Chrome 或原生 WebGPU 的环境，明确说明未验证项，不把部分通过当作完整发布验证。
+- 提交前检查性能影响。改动启动、渲染、物理或联机热点时，按 README 选对应基准，在一致环境下比较。新增测试保留在全量入口中，需要快速发现的回归再加入 `tools/test-tiers.mjs` 的核心或功能分组。

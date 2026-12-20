@@ -152,6 +152,8 @@ npm run dev
 
 ### 构建与回归
 
+日常按[分级测试规则](AGENTS.md#分级测试)选择范围。前三个分级命令均可加 `--list` 查看计划，例如 `npm run test:sync -- --base HEAD --list`。指定测试时使用文件短名或完整相对路径，多个名称用空格分隔。
+
 三种版本共用场景构建、材质预编译和加载动画。修改启动流程后，先运行 `npm run build`，再用 `npm run bench:startup -- --headed` 检查三个入口。开发服默认显示帧率面板并提供修改器，玩家服默认关闭面板且不提供修改器。两种在线版都支持单人和联机。比赛交付用 `.work/dist/TimberValley.html`，可断网打开，仅支持单人。
 
 启动测试从页面导航计时到主菜单可以点击，每轮使用新的 Chrome 进程和独立配置，然后在同一标签页刷新。累计阻塞时间只计算每个主线程任务超出 50 毫秒的部分。在线版使用本机回环地址，实机还需考虑局域网速度。比较两次结果时应保持渲染器、物理引擎和横屏尺寸一致。
@@ -160,10 +162,14 @@ npm run dev
 |---|---|
 | `npm run build` | 生成 `.work/dist/TimberValley.html` 和 `.work/dist/TimberValley.zip`，实时渲染 46 秒开场并内嵌原声音轨，检查离线依赖和 ZIP 内容 |
 | `python3 tools/package.py --playtest` | 在 `.work/dist/playtest/` 生成跳过开场的试玩包并检查 30 MB 上限 |
+| `npm run test:dev -- hud touch-controls` | 只跑指定测试。省略参数时快速验证 HUD、触控、启动模式和引擎偏好 |
+| `npm run test:commit` | 类型检查和单人、多人核心回归。可追加专项，如 `npm run test:commit -- harvest` |
+| `npm run test:sync -- --base <同步前提交>` | 提交级检查加 Git 差异相关测试，物理改动追加 Cannon 专项。默认基准在合并中为 HEAD，合并后为 HEAD 的第一父提交 |
+| `npm run test:release` | 串行运行完整检查、离线构建和浏览器全套回归 |
 | `npm test` / `npm run test:cannon` | 分别运行默认 Rapier 和备用 Cannon 的全套逻辑回归 |
 | `npm run test:physics` | 集中检查时钟、装卸、驾驶、交货和追逐 |
 | `npm run typecheck` | 用 TypeScript 严格检查时钟、性能计时和画质模块的 JavaScript 类型 |
-| `npm run check` | 核对锁定依赖生成的浏览器文件，检查类型，再跑两套逻辑回归 |
+| `npm run check` | 验证分级选择规则，核对锁定依赖生成的浏览器文件，检查类型，再跑两套完整逻辑回归 |
 | `npm run test:browser` | 构建完成后，用本机 Chrome 测试双渲染器、菜单与拍照、编辑器试玩、手机横屏触控模拟、联机、兼容回退和离线文件 |
 | `npm run bench:startup -- --headed` | 构建离线包后，用独立 Chrome 配置各测三轮开发服、玩家服和断网 HTML 的首次加载与刷新，记录菜单可操作时间、最长主线程任务和累计阻塞时间。加 `--mobile` 测手机横屏模拟 |
 | `npm run bench:gpu` | 1080p 高清不限帧，六个场景各 1,200 帧，轮换两个后端各三轮，记录 1% low、长帧和逐帧耗时 |

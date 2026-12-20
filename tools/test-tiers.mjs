@@ -1,0 +1,121 @@
+// Run from the project root. Full verification keeps the original independent
+// test globs in package.json so a selection mistake cannot hide a release test.
+import {execFileSync,spawnSync} from 'node:child_process';
+import {existsSync,globSync} from 'node:fs';
+import {posix,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {parseArgs} from 'node:util';
+
+const files=globSync(['play/*.test.mjs','server/*.test.mjs','scene/logic/*.test.mjs','tools/test-tiers.test.mjs'])
+  .map(path=>path.replaceAll('\\','/')).sort();
+const smoke=['hud','touch-controls','launch','engines'];
+const core=[...smoke,'loading-steps','cover','render-visibility','controls','sim','solo-save','lan','rapier-world','timber'];
+const physics=['log-physics','cargo','delivery','lan-logs'];
+
+function testFile(name){
+  const path=name.replaceAll('\\','/').replace(/^\.\//,'').replace(/\.test\.mjs$/,'')+'.test.mjs';
+  const matches=files.filter(file=>file===path||posix.basename(file)===path);
+  if(matches.length!==1)throw new Error('请指定唯一的测试名或测试文件路径，无法匹配 '+name);
+  return matches[0];
+}
+
+// Use esbuild's parser for direct imports, including dynamic imports. Following
+// every import through sim.js would select most of the game for a small change.
+async function directTests(changed){
+  const {build}=await import('esbuild');
+  const {metafile:{inputs}}=await build({
+    entryPoints:files,bundle:true,platform:'node',format:'esm',external:['./*','../*'],
+    packages:'external',metafile:true,write:false,outdir:'.work/test-selection'
+  });
+  // Shared simulation and vendor imports occur in most suites. Exercise
+  // these via explicit groups below, reserving exhaustive runs for release.
+  return files.filter(file=>changed.has(file)||inputs[file].imports.some(({path})=>{
+    if(!path.startsWith('.'))return false;
+    const source=posix.join(posix.dirname(file),path);
+    return source!=='play/sim.js'&&!source.startsWith('play/vendor/')&&changed.has(source);
+  }));
+}
+
+// Entry points, assets read from disk and integration paths also need coverage.
+const areas=[
+  [/^(package\.json|tools\/test-tiers\.)/,['test-tiers']],
+  [/^play\/sim\./,['harvest','health','collision','server-world','skateboard']],
+  [/^play\/vendor\/three/,['renderer','release-view','timber-clip','forest-paint']],
+  [/^play\/(travel|navigation|game-layout|ground-route)\.|^design\/layout\.json$/,['reach','journey','bear-patrol']],
+  [/^play\/(log-physics|carry|tailgate|cargo)\./,['display-bed','log-recovery','log-throw']],
+  [/^(index\.html|manifest\.json|play\/(main|boot|assets|launch|startup-worker|world-loading)\.|tools\/(bundle|build-lan|package|dev)\.)/,['lan-loading','static-files','renderer']],
+  [/^(play\/(hud|manual|mobile-screen|touch-controls|market|team-hud)|index\.html)/,['wood-controls','combat-icons','market']],
+  [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer']],
+  [/^(server\/|play\/(lan-|net\.|.*-sync\.|remote-players))/,['server-world','lan-logs','lan-wheel','lan-passenger','lan-pose']],
+  [/^(play\/(forest|harvest|tree-|timber|editor\/tree-paint)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip']],
+  [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|dressing-mirror)|assets\/characters\/)/,['renderer','cabin-mirror','release-view','forest-paint']],
+  [/^(design\/.*\.json$|play\/(editor\/|game-layout|restore-scene)|scene\/.*\.glb$)/,['editor','published-scene','navigation','shared-terrain']],
+  [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]
+];
+const physicsChange=/^(play\/(log-|rapier|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim\.|game-clock|vendor\/(cannon|rapier))|tools\/physics-probe\/|server\/room-world\.)/;
+
+export async function plan(tier,names=[],changes=[]){
+  if(!['dev','commit','sync'].includes(tier))throw new Error('未知测试级别 '+tier);
+  const defaults=tier==='dev'?smoke:core;
+  const suites=tier==='dev'&&names.length?names:[...defaults,...names];
+  const selected=new Set(suites.map(testFile));
+  const cannon=new Set();
+  if(tier==='sync'){
+    const changed=new Set(changes);
+    for(const file of await directTests(changed)){
+      // The all-tree traversal also imports render helpers and the axe
+      // table. Only run it automatically for map, navigation or test edits.
+      if(file!=='play/reach.test.mjs'||changed.has(file))selected.add(file);
+    }
+    for(const path of changed){
+      const sibling=path.endsWith('.test.mjs')?path:path.replace(/\.(m?js|css)$/,'.test.mjs');
+      if(files.includes(sibling))selected.add(sibling);
+      for(const [pattern,tests] of areas){
+        if(pattern.test(path))for(const name of tests)selected.add(testFile(name));
+      }
+      if(physicsChange.test(path)){
+        for(const name of physics)cannon.add(testFile(name));
+        if(files.includes(sibling))cannon.add(sibling);
+      }
+    }
+    for(const file of cannon)selected.add(file);
+  }
+  return {rapier:[...selected].sort(),cannon:[...cannon].sort()};
+}
+
+function changesSince(base){
+  const git=(...args)=>execFileSync('git',args,{encoding:'utf8'});
+  // During a merge HEAD is still the previous local tip. After a merge use
+  // its first parent. An explicit base also covers multi-commit fast-forwards.
+  const merging=existsSync(git('rev-parse','--git-path','MERGE_HEAD').trim());
+  const ref=base??(merging?'HEAD':'HEAD^1');
+  const sha=git('rev-parse','--verify','--end-of-options',ref+'^{commit}').trim();
+  console.log('同步对比基准',ref,sha.slice(0,10));
+  return [...git('diff','--name-only','--no-renames','-z',sha,'--').split('\0'),
+    ...git('ls-files','--others','--exclude-standard','-z').split('\0')].filter(Boolean);
+}
+
+function run(args){
+  const result=spawnSync(process.execPath,args,{stdio:'inherit'});
+  if(result.error)throw result.error;
+  if(result.status!==0)process.exit(result.status??1);
+}
+
+async function main(){
+  const {values,positionals:[tier,...names]}=parseArgs({allowPositionals:true,
+    options:{base:{type:'string'},list:{type:'boolean'}}});
+  if(values.base!==undefined&&tier!=='sync')throw new Error('--base 仅用于 test:sync');
+  const tests=await plan(tier,names,tier==='sync'?changesSince(values.base):[]);
+  if(tier!=='dev'&&!values.list)run(['node_modules/typescript/bin/tsc','--noEmit']);
+  for(const [engine,paths] of Object.entries(tests)){
+    if(!paths.length)continue;
+    console.log(engine,paths.length+' 个测试文件');
+    if(values.list){console.log(paths.join('\n'));continue}
+    const preload=engine==='rapier'?['--import','./tools/physics-probe/game.mjs']:[];
+    run([...preload,'--test','--test-concurrency=6',...paths]);
+  }
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  main().catch(error=>{console.error(error.message);process.exitCode=1});
+}
