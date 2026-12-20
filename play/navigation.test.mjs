@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bearing,objective,needsIntro,rememberIntro} from './guidance.js';
-import {cameraFollow} from './follow-camera.js';
+import {cameraFollow,cameraZoom,clearSlope} from './follow-camera.js';
+import {surface} from './travel.js';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
@@ -188,4 +189,45 @@ test('镜头遇到前方树干不缩臂，侧向构图平滑过渡，后方遮�
   assert.ok(before>-1.5);
   s.trees[0].cut=true;
   assert.ok(Math.abs(frame(-1.55).x-before)<.32);
+});
+
+test('滚轮分开记住步行、开车和第一人称的缩放，特殊镜头恢复原视野',()=>{
+  const lens={fov:70,updateProjectionMatrix(){}},zoom=cameraZoom(lens);
+  const walk=zoom(.05,true,false,0,-.3,true);
+  assert.ok(walk>0&&walk<1);
+  assert.equal(zoom(.05,true,true,4,0,true),1);
+  const drive=zoom(.05,true,true,4,1,true);
+  assert.ok(drive>1&&drive<2);
+  assert.equal(zoom(.05,true,true,4,-1,false),1);
+  assert.equal(zoom(.05,true,true,4,0,true),drive);
+  assert.equal(zoom(.05,true,false,0,0,true),walk);
+  const close=zoom(.05,true,true,4,-10,true);
+  const trailer=zoom(.05,true,true,6,0,true);
+  assert.ok(trailer>close&&zoom(.05,true,true,6,.1,true)>trailer);
+  zoom(.05,false,false,0,-1,true);
+  assert.ok(lens.fov<70&&lens.fov>40);
+  zoom(.05,false,false,0,1,false);
+  assert.equal(lens.fov,70);
+  zoom(.05,false,true,5,1,true);
+  assert.ok(lens.fov>70&&lens.fov<90);
+  zoom(.05,true,true,5,0,true);
+  assert.equal(lens.fov,70);
+});
+
+test('工具铺前从坡顶到谷底，近景和远景都能越过坡面看到车身',()=>{
+  const ground=(x,y)=>surface(layout,x,y);
+  for(const scale of [.33,1,1.85]){
+    for(let x=312;x>=294;x-=.5){
+      const y=ground(x,60);
+      const p={x:12.6*scale,y:y+1.25+7.91*scale,z:0};
+      const distance=Math.hypot(p.x,p.y-y);
+      clearSlope(p,0,y,0,x,60,ground);
+      assert.ok(Math.abs(distance-Math.hypot(p.x,p.y-y))<1e-6);
+      assert.ok(p.x>0&&p.z===0);
+      for(let i=1;i<=50;i++){
+        const t=i/50;
+        assert.ok(y+.3+(p.y-y-.3)*t>ground(x+p.x*t,60),'车身被坡挡住 '+x);
+      }
+    }
+  }
 });

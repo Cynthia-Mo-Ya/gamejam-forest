@@ -1,11 +1,11 @@
 import {sceneEffects} from './editor/runtime.js';
 import {healthColor} from './health.js';
-import {cameraFollow} from './follow-camera.js';
+import {cameraFollow,cameraZoom,clearSlope} from './follow-camera.js';
 import {qualityLevels} from './quality.js';
 import {leanRoom} from './bear-body.js';
 import {createCable} from './cable.js';
 import {furnishCabin} from './cabin.js';
-import {cabinMirror} from './cabin-mirror.js';
+import {cabinMirror,frameMirror} from './cabin-mirror.js';
 import {dressingMirror} from './dressing-mirror.js';
 import {createPaper} from './paper.js';
 import {driverView} from './cab.js';
@@ -35,6 +35,7 @@ import {guardian} from './bears.js';
 import {plantForest} from './forest.js';
 import {weathering} from './weather.js';
 import {sunlitValley} from './valley.js';
+import {footShadows} from './foot-shadow.js';
 import * as T from './vendor/three.module.min.js';
 import {deckHeight,showroom} from './fleet.js';
 import {vehicleModel,displayFleet,riderBoard} from './vehicle-models.js';
@@ -63,7 +64,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     if(/^(Cable_Plan|Bridge_FallenCedar|Bell_Ref)/.test(o.name))o.visible=false;
     if(o.name.match(/^Vehicle_(RedLoaded|TealHalf|HandCart)_body$/))o.visible=false;
   });
-  furnishCabin(scene,layout,g);
+  const furnishings=furnishCabin(scene,layout,g);
   const reflect=dressingMirror(scene,layout,g,renderer,mobile);
   const mirror=cabinMirror(layout);
   const cabin=layout.buildings_minxy_maxxy.cabin;
@@ -78,7 +79,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   // Capture an unpatched copy of Doudou before logger() and prepareFaceRoom()
   // attach local denim/face shader patches and accessory meshes.
   const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
-  const baseBodyMaterial=playerAsset.scene.getObjectByName('DoudouBody')?.material?.clone();
+  const body=playerAsset.scene.getObjectByName('DoudouBody');
+  const baseBodyMaterial=body?.material?.clone();
   const player=logger(playerAsset,camera),people=player.root;
   const cloud=followCloud(scene,people);
   const cab=driverView(camera);
@@ -121,7 +123,6 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const updateRoadside=roadside(scene,layout,names,g);
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
   const effects=sceneEffects(scene,renderer,layout.sceneDraft);
-  const shadows=[];
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
   gradient.addColorStop(0,'white');gradient.addColorStop(.4,'#ffffffcc');gradient.addColorStop(1,'#ffffff00');
@@ -132,16 +133,19 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const displays=Object.values(s.displayBeds);
   const showBoard=riderBoard(scene,vehicles,g,contact);
   const trails=skateTrails(scene,camera,reducedMotion);
-  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera);
-  for (let i=0;i<units.length+2;i++){
+  const feet=footShadows(names.Terrain_Valley,layout,g,contact);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet);
+  const shadows=[feet.create(.62)];
+  scene.add(shadows[0]);
+  for (let i=1;i<units.length+2;i++){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
-    m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);
+    m.rotation.x=-PI/2;m.scale.set(1.25,.9,1);scene.add(m);shadows.push(m);
   }
   // The title is a separate pose. Never inherit the live rider's mount
   // status or move the real parked board while framing the cover.
   const cover={...s,x:34.3,y:96,yaw:.56,riderYaw:.56,toolIdle:3,
     skating:false,skateboard:{x:35,y:96,yaw:-.88}};
-  const followFrame=cameraFollow();
+  const followFrame=cameraFollow(),zoomFrame=cameraZoom(camera);
   let cart,partner,oldRide,oldPet,phase=0,rescueFocus=0;
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
@@ -152,7 +156,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       light.setQuality(quality);
       resize();
     }
-    const studio=shot==='studio',preview=studio||shot==='cover';
+    const preview=shot==='cover';
     updateTreeBridge(s,dt);
     player.color.set(healthColor(s));
     if(s.truck&&oldRide!==s.truck.ride){
@@ -286,6 +290,8 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     const guestCart=remotePlayers.update(s.remotePeers,worldDt,s,cart);
     const mounted=s.passenger?guestCart:s.driving?cart:null;
     const roadPitch=mounted?.rotation.z??0;
+    const freeView=!preview&&!s.defeat&&!s.rescue&&!s.rideHome;
+    const zoom=zoomFrame(dt,third,!!mounted,s.ride,s.mapOpen?0:controls.zoom,freeView&&(third||!s.mapOpen));
     cab?.(!!mounted&&!third&&!s.mapOpen&&s.ride>=5,s.passengerTruck??truck,dt,!!s.passenger);
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
     people.visible=(!mounted||third)&&!inverted&&(third||!s.repelTime&&!s.reaction);
@@ -304,7 +310,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.rotation.set(0,PI/2-cover.yaw,0,'YXZ');
     }
     const inside=roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
-    const deck=showBoard(studio?{...rider,skateboard:null}:rider,people,worldDt,!preview&&!inside);
+    const deck=showBoard(rider,people,worldDt,!preview&&!inside);
     const special=rider.repelTime>0&&!rider.flip&&repelSkill(rider)>=2?denimPose(rider):null;
     if(special){
       people.rotation.y=PI/2-special.yaw+PI;
@@ -313,14 +319,9 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.position.y+=.22*sin(PI*(1-rider.repelTime/.72));
     }
     const fall=poseImpact(people,rider.reaction);
-    spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!mounted;
-    if(rider.rescue){
-      poseRescue(people,rider,g);
-      shadows[0].position.copy(people.position);
-      shadows[0].position.y+=.06;
-    }
-    shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
-    shadows[0].scale.x=.65;
+    if(rider.rescue)poseRescue(people,rider,g);
+    shadows[0].visible=!mounted;
+    feet.place(shadows[0],rider,people);
     const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
     const orbitPitch=third?(s.pitch||0):0;
     // A higher angle lets the driver see past the near sidewall while placing logs.
@@ -338,29 +339,34 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     const pitch=(s.pitch||0)+(mounted?roadPitch*.53-.09:0);
     const lean=mounted||far?0:viewLean(pitch,s);
     camera.position.set(dx+(lean-back)*vx,eye+lift,dz+(lean-back)*vz);
-    if(mounted&&third){
-      // Raise the boom when the player backs up a slope.
-      camera.position.y=Math.max(camera.position.y,g(s.x-back*vx,s.y-back*vz)+4.5);
-    }
     aim.set(dx+vx*(lean+4),eye+Math.tan(pitch)*4*(1-far)-far+orbitPitch*1.3,dz+vz*(lean+4));
     if(loading)aim.addScaledVector(out.set(vx,0,vz),-2.5*loading);
     // Use the same forward axis on foot, on the board and with a log.
+    let windshield=0;
     if(third&&mounted&&mounted.userData.passengerSeat){
       // Orbiting around the front brings the windscreen into view. Keep
       // the wide chase framing behind the truck, especially with a trailer.
-      const focus=smooth((.55-cos(s.viewYaw))/1.1);
+      windshield=smooth((.55-cos(s.viewYaw))/1.1);
       const [front,height]=mounted.userData.seat;
       const distance=(s.ride===6?4.1:s.ride===5?3.25:2.85)*Math.max(1,.88/camera.aspect);
       mounted.localToWorld(out.set(front,height+.39,0));
-      aim.lerp(out,focus);
+      aim.lerp(out,windshield);
       out.x-=distance*vx;out.z-=distance*vz;
       out.y=Math.max(out.y+.48-orbitPitch*1.65,g(out.x+96,out.z+64)+.55);
-      camera.position.lerp(out,focus);
+      camera.position.lerp(out,windshield);
     }
     if(third&&!mounted&&!s.chase){
       const distance=3.35*(1+.34*orbitPitch);
       camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
       aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
+    }
+    if(zoom!==1){
+      // Move both endpoints about the subject to preserve framing, including
+      // the close view of the occupants when looking through the windshield.
+      out.set(dx,z+(mounted?1.25:1),dz).lerp(aim,windshield);
+      const amount=1-Math.max(zoom,.68*windshield);
+      camera.position.lerp(out,amount);
+      aim.lerp(out,amount);
     }
     if(third&&fall){
       aim.lerp(out.set(dx,z+.45,dz),fall*.72);
@@ -414,6 +420,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       aim.set(dx-centre*c,z+.85-.51*focus+.56*rescueFocus+.58*high,dz-centre*v);
     }else rescueFocus=0;
     followFrame(s,dt,camera.position,aim,dx,z,dz,vx,vz,eye,preview||!!s.rideHome||!!s.defeat||!!controls.reset);
+    if(third&&freeView&&!inside&&s.x>=218)clearSlope(camera.position,dx,z,dz,s.x,s.y,g);
     // Shorten the smoothed camera boom along the sight line. Clamping
     // each axis separately would swivel the view near a wall or doorway.
     if(far&&!mounted){
@@ -435,6 +442,15 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
           const wall=inside===cabin?east-.4:east+.48;
           const limit=T.MathUtils.clamp((wall-s.x)/(cx-s.x),0,1);
           reach=Math.min(reach,T.MathUtils.lerp(limit,1,open));
+        }
+        // The wide attack shot can back into the open door beside the skateboard.
+        // Keep it in front of the porch once the player has stepped clear.
+        const porch=east+2.2;
+        if(s.repelTime>0&&s.x>porch&&cx<porch){
+          const limit=(s.x-porch)/(s.x-cx);
+          const gap=Math.abs(s.y+(cy-s.y)*limit-layout.nodes.H.y);
+          const avoid=smooth((s.x-porch)/1.2)*smooth((3-gap)/.5);
+          reach=Math.min(reach,T.MathUtils.lerp(1,limit,avoid));
         }
         const passage=smooth((Math.max(s.x,cx)-east+3)/2.5)*smooth((east+3.4-cx)/1.3);
         camera.position.y=T.MathUtils.lerp(camera.position.y,Math.min(2.48,camera.position.y),passage);
@@ -482,15 +498,21 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
     ringBell(s.bellTime,station.visible);
     updateBuildings(camera);
+    // Drop the indoor batches and their shadows beyond the detailed cabin shell.
+    furnishings.visible=camera.position.distanceToSquared(furnishings.position)<64**2;
     updateInteriors(camera,dt);
-    updateRoadside(camera);
+    updateRoadside(camera,reducedMotion.matches?0:t);
     prepareForest(camera);
     arms(dt,rider,speed,bob,t,camera.aspect,paper);
+    // Soft light returned by the dressing mirror. Use the same fill as
+    // under the cab roof so even dark skin colours keep their hue indoors.
+    if(!preview&&inside===cabin&&body?.userData.cabFill){
+      const distance=hypot(s.x-mirror.x,s.y-mirror.y);
+      body.userData.cabFill.value=.22*smooth((3.2-distance)/1.9);
+    }
     if(mounted&&third&&!preview)seatRider(people,mounted,!!s.passenger);
     cloud(rider,dx,z,dz);
     showWagers(s,camera);
-    // Keep the actual valley behind the handheld without a second avatar.
-    if(studio)people.visible=shadows[0].visible=false;
     if(draw.monitor){
       renderer.info.autoReset=false;
       renderer.info.reset();
@@ -534,26 +556,41 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   draw.aim=createTreeAim(camera,trees,s);
   draw.openStudio=fromMirror=>{
     window.removeEventListener('resize',resize);
-    // One wide frame also covers portrait and rotation. The game stays paused
-    // while the same WebGL context runs the two LCDs.
+    const opening=!fromMirror&&!!mirror;
+    // Establish the real gameplay pose and the indoor shadow map once.
+    // Subsequent edits repaint the reflection without advancing the sim.
+    if(opening)draw(0,{reset:true},0);
+    const view=camera.clone(false);
     const backdrop=document.createElement('canvas');
-    if(fromMirror){
-      // Capture the current room without changing the pose or camera rig.
-      const scale=Math.min(1,1280/Math.max(canvas.width,canvas.height));
-      backdrop.width=Math.round(canvas.width*scale);
-      backdrop.height=Math.round(canvas.height*scale);
-      renderer.render(scene,camera);
-    }else{
-      backdrop.width=1280;backdrop.height=720;
-      renderer.setDrawingBufferSize(backdrop.width,backdrop.height,1);
-      camera.aspect=backdrop.width/backdrop.height;
-      camera.updateProjectionMatrix();
-      draw(0,{},0,'studio');
+    const ctx=backdrop.getContext('2d',{alpha:false});
+    function render(mix){
+      if(opening)frameMirror(view,camera,innerWidth,innerHeight,mix);
+      const eye=opening?view:camera;
+      reflect(eye);
+      renderer.render(scene,eye);
     }
-    backdrop.getContext('2d',{alpha:false}).drawImage(canvas,0,0,backdrop.width,backdrop.height);
-    return {renderer,backdrop,restore(){
+    function refresh(){
+      const scale=Math.min(renderer.getPixelRatio(),1600/Math.max(innerWidth,innerHeight));
+      const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
+      if(backdrop.width!==w||backdrop.height!==h){backdrop.width=w;backdrop.height=h}
+      render(1);
+      ctx.drawImage(canvas,0,0,w,h);
+    }
+    if(!opening)refresh();
+    return {renderer,backdrop,refresh:opening?refresh:null,restore(resume){
       resize();
       window.addEventListener('resize',resize);
+      if(!opening||reducedMotion.matches){render(0);resume();return}
+      // Hand the canvas back only after the moving lens and the ordinary
+      // follow camera agree. Avoid one cleared frame between the two scenes.
+      const start=performance.now();
+      function reveal(now){
+        const u=Math.min(1,Math.max(0,(now-start)/680));
+        render(1-smooth(u));
+        if(u<1)requestAnimationFrame(reveal);
+        else resume();
+      }
+      reveal(start);
     }};
   };
   return draw;

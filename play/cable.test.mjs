@@ -47,6 +47,20 @@ test('双索在两端贴合各自的滑轮，过站台的索段水平，吊架�
   }
 });
 
+test('两个站名匾朝向站外，最低边在索道上方，固定在各自的前桁架',()=>{
+  const {scene}=setup();
+  for(const [station,kind,label] of [['Valley','valley','木屋到站'],['Mountain','summit','山顶双缆站']]){
+    const root=scene.getObjectByName('Cable_'+station+'_Terminal');
+    const sign=root.getObjectByName('Cable_Entrance').getObjectByName('Nameboard_'+kind);
+    assert.equal(sign.userData.label,label);
+    const bounds=new T.Box3().setFromObject(sign,true);
+    assert.ok(bounds.min.z>root.position.z+terminal.halfDepth);
+    assert.ok(bounds.min.y>root.position.y+terminal.ropeHeight);
+    assert.ok(bounds.max.z-bounds.min.z>.2);
+    assert.ok(sign.geometry.attributes.uv.array.every(n=>n>=0&&n<=1));
+  }
+});
+
 test('人车在各自吊厢底部，进入木屋站后恢复静态展示',()=>{
   const {scene,camera,cable,player,truck}=setup(),s={rideHome:{progress:.48}};
   const p=scene.getObjectByName('Cable_Passenger_Cabin'),v=scene.getObjectByName('Cable_Vehicle_Carrier');

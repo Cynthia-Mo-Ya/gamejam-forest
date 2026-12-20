@@ -6,67 +6,111 @@ import {createSim} from './sim.js';
 const layout=await loadValleyLayout();
 
 function ready(axe,trees=[]){
-  const sim=createSim({...layout,trees});
+  const hits=[];
+  const sim=createSim({...layout,trees},(name,data)=>{if(name==='bearHit')hits.push(data.id)});
   const s=sim.state,b=s.bears[0];
   Object.assign(s,{x:144,y:72,yaw:0,axe,chase:true});
   Object.assign(b,{x:145.93,y:72,yaw:Math.PI,visible:true,chasing:true,windup:0,stun:0,
-    cooldown:0,retreat:false,hitFlee:0,toolHits:0,heartStage:0});
-  return {sim,s,b};
+    cooldown:0,retreat:false,hitFlee:0});
+  return {sim,s,b,hits};
 }
 
 // Keep a saw held only until its authored contact frame.  This drives the
 // same button state as play, while ensuring one test swing can never become
 // a second repeat contact during recovery.
-function oneSwing(sim,b){
-  const before=b.toolHits;
-  for(let i=0;i<14&&b.toolHits===before;i++){
+function oneSwing({sim,b,hits}){
+  const before=hits.length;
+  for(let i=0;i<14&&hits.length===before;i++){
     sim.step(.05,{strike:i===0,holding:true,hit:null});
   }
+  assert.ok(b.stun>0&&b.stun<=.34);
+  assert.deepEqual([b.heartDamage,b.heartStage,b.heartTime,b.hitFlee],[0,0,0,0]);
+  assert.ok(b.chasing&&!b.retreat&&!b.flight);
   sim.step(.05,{released:true,hit:null});
   for(let i=0;i<12&&sim.state.swing>0;i++)sim.step(.05,{hit:null});
-  assert.equal(b.toolHits,before+1,'一次完整挥击只应结算一次熊受击');
+  assert.equal(hits.length,before+1,'一次完整挥击只应结算一次熊受击');
 }
 
-test('所有已装备工具各自实击三次，第三击令熊逃离而非击杀',()=>{
+test('七种工具连续命中同一只熊都只造成短暂眩晕，不裂心、击飞或驱离',()=>{
   for(let axe=1;axe<=7;axe++){
-    const {sim,b}=ready(axe);
+    const field=ready(axe),{b}=field;
     // Start during recovery so even the slowest saw can reach its contact
     // frame before a charge pushes the player out of range.
+    b.x=145.95; // Start clear of the snout collision volume.
     b.cooldown=.5;
-    oneSwing(sim,b);oneSwing(sim,b);oneSwing(sim,b);
-    assert.equal(b.toolHits,3,'工具 '+axe);
-    assert.equal(b.heartStage,3,'工具 '+axe+' 应显示第三档心碎');
-    assert.ok(b.hitFlee>0&&b.retreat&&!b.chasing,'工具 '+axe+' 第三击应驱离熊');
+    for(let i=0;i<4;i++)oneSwing(field);
+    assert.equal(b.bumps,0);
+    assert.equal(b.x,145.95);
+    assert.equal(b.y,72);
   }
 });
 
+test('追上弹开的熊，在三秒抗性期间用斧头打断扑击，只有第五次后弹会赶跑熊',()=>{
+  const sim=createSim({...layout,trees:[],bears:[{...layout.bears[0],x:171,y:72}]},undefined,()=>.5);
+  const s=sim.state,b=s.bears[0];
+  Object.assign(s,{x:144,y:72,yaw:0,axe:2,chase:true});
+  Object.assign(b,{x:146,y:72,yaw:Math.PI,chasing:true,provoked:true,cooldown:.45,
+    windup:.65,windupTotal:.65,attack:'swipe'});
+  let sawToolStun=false;
+  const stages=[];
+  // Real movement and recovery between contacts. Never reposition the bear
+  // or shorten the player's cooldown after the encounter starts.
+  for(let i=0;i<360&&!b.hitFlee;i++){
+    const gap=Math.hypot(b.x-s.x,b.y-s.y);
+    const attack=!b.resist&&!s.denimReady&&gap<=2.8?1:0;
+    const strike=!s.swing&&b.resist>0&&b.windup>.12&&gap<2.35&&!b.stun;
+    const before=b.heartDamage;
+    sim.step(.05,{attack,strike,bearIndex:strike?0:undefined,forward:gap>2.08&&!s.repelTime?1:0});
+    if(b.heartDamage!==before){
+      assert.ok(b.flight);
+      stages.push(b.heartStage);
+    }
+    if(s.stroke?.bear===b&&s.stroke.landed&&b.stun>0)sawToolStun=true;
+  }
+  assert.ok(sawToolStun);
+  assert.deepEqual(stages,[1,1,2,2,3]);
+  assert.ok(b.hitFlee>0&&!b.chasing&&b.retreat);
+});
+
+test('房主拒绝无工具、挥空、背身或扛木时上报的工具眩晕',()=>{
+  const {sim,b}=ready(2);
+  const source={x:144,y:72,yaw:0,axe:2,swingTool:2,swing:.2};
+  for(const invalid of [{axe:0,swingTool:0},{swing:0},{swingTool:7},{yaw:Math.PI},
+    {x:140},{air:2},{driving:true},{carryingKind:'birch'}]){
+    assert.equal(sim.applyRemoteBearRepel(0,0,{...source,...invalid}),false);
+  }
+  assert.equal(b.stun,0);
+  assert.ok(sim.applyRemoteBearRepel(0,0,source));
+  assert.deepEqual([b.stun,b.heartDamage,b.hitFlee],[.34,0,0]);
+});
+
 test('熊先撞开刚启动手锯的玩家，锯刃够不到时不计命中',()=>{
-  const {sim,s,b}=ready(3);
+  const {sim,s,hits}=ready(3);
   for(let i=0;i<9;i++)sim.step(.05,{strike:i===0,holding:true,hit:null});
   assert.ok(s.hp<3);
-  assert.equal(b.toolHits,0);
+  assert.equal(hits.length,0);
 });
 
 test('一次持续按住的工具挥击只记一次，空手不造成熊受击',()=>{
   const armed=ready(2);
   for(let i=0;i<7;i++)armed.sim.step(.05,{strike:i===0,holding:true,hit:null});
-  assert.equal(armed.b.toolHits,1);
+  assert.equal(armed.hits.length,1);
 
   const bare=ready(0);
   for(let i=0;i<12;i++)bare.sim.step(.05,{strike:i===0,holding:true,hit:null});
-  assert.equal(bare.b.toolHits,0);
+  assert.equal(bare.hits.length,0);
   assert.equal(bare.b.heartStage,0);
 });
 
-test('树干遮挡或未朝向熊时，工具挥空而不计伤害',()=>{
+test('树干遮挡或未朝向熊时，工具挥空而不造成眩晕',()=>{
   const blocked=ready(2,[{x:144.95,y:72,kind:'pine'}]);
   for(let i=0;i<10;i++)blocked.sim.step(.05,{strike:i===0,holding:true,hit:null});
-  assert.equal(blocked.b.toolHits,0);
+  assert.equal(blocked.hits.length,0);
 
   const turned=ready(2);
   turned.s.yaw=Math.PI;
   for(let i=0;i<10;i++)turned.sim.step(.05,{strike:i===0,holding:true,hit:null});
-  assert.equal(turned.b.toolHits,0);
+  assert.equal(turned.hits.length,0);
 });
 
 test('熊硬直时玩家不能跑穿熊，借用卡车也不能从熊身上开过',()=>{

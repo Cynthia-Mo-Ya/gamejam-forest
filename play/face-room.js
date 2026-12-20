@@ -11,17 +11,20 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
   state.characterFace=normalizeFace(current);
   state.characterColor=paint(current,art);
   return (resume,fromMirror=false)=>{
-    const {renderer,backdrop,restore}=draw.openStudio(fromMirror);
+    const {renderer,backdrop,refresh,restore}=draw.openStudio(fromMirror);
     createFaceStudio({
       renderer,backdrop,art,fromMirror,initial:normalizeFace(current),
       assets:{...studio,...faceAssets,caseImage:art.caseImage},
+      // Preview on the actual actor. Only confirmation changes the saved
+      // appearance or the configuration broadcast to other players.
+      onPreview:refresh&&((config)=>{paint(config,art);refresh()}),
       onConfirm(config){
         current=normalizeFace(config);
         state.characterFace=current;
         state.characterColor=paint(current,art);
         return saveFace(current);
       },
-      onFinish(){restore();resume()}
+      onFinish(done){restore(()=>{done();resume()})}
     });
   };
 }

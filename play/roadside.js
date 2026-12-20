@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {cutLog} from './timber.js';
+import {roadFlag} from './road-flag.js';
 import {rackAnchor,bendReflectors,roadFlags,slopeSigns,baleCenters,baleRise} from './roadside-collision.js';
 
 const {sin,cos,PI,abs}=Math, tau=2*PI;
@@ -292,31 +293,13 @@ function board(b,x,y,h,w,height,grade){
     }
   }
 }
-function flag(b,x,y,h){
-  // The marker keeps its original anchor and heading. Form broad cloth folds
-  // in the silhouette, with a folded hem and a forked fly end.
-  const p=(u,t)=>{
-    const a=.1+2.34*u-(1-abs(t))*u**5*.38;
-    return [x+a,h+2.81+.1*sin(u*5)+.07*u+t*(.536-.236*u),y+.33*u+.16*sin(tau*u)+.047*t*sin(u*8)];
-  };
-  for(let i=0;i<14;i++){
-    const u=i/14,v=(i+1)/14;
-    for(const [a,d,col] of [[-1,-.88,0x972823],[-.88,-.78,brass],[-.78,.76,i<1?0x9c2917:0xf24420],
-      [.76,.85,0xffcf5c],[.85,1,0xe93920]]){
-      b.face([p(u,a),p(v,a),p(v,d),p(u,d)],col,whiteUV,.96+.12*sin(u*tau));
-    }
-  }
-  for(const t of [2.37,3.26])
-    post(b,x,y,h,[[t-.05,.119],[t,.147,brass],[t+.05,.124,cream]],8);
-}
 function markers(b,ground){
-  for(const point of [...slopeSigns,...roadFlags]){
-    const [x,y]=point,h=ground(x,y)-.055,grade=slopeSigns.includes(point),top=grade?1.84:3.33;
+  for(const [x,y] of slopeSigns){
+    const h=ground(x,y)-.055,top=1.84;
     post(b,x,y,h,[[-.19,.15],[.23,.15,0x603919],[.42,.128,0x95542c,true],[.64,.132,cream],
       [.91,.128,0x8e4e26,true],[1.14,.129,cream],[top,.115,0x99552a,true],
       [top+.03,.15,iron],[top+.13,.15,brass],[top+.205,.077,cream]]);
-    if(grade)board(b,x,y,h+2.7,1.85,1.85,true);
-    else flag(b,x,y,h);
+    board(b,x,y,h+2.7,1.85,1.85,true);
   }
   for(let x=59;x<93;x+=3)for(const sign of [-1,1]){
     const y=(x<65?100:x<77?100-(x-65)/6:x<90?98+(x-77)*3/13:101)+sign*3.7;
@@ -412,13 +395,17 @@ export function roadside(scene,layout,names,ground){
   rolls(hay,loose,ground);hay.finish();
   const stalks=loose.finish(false);
   const home=make('Fences');fences(home);home.finish();
-  const signs=make('Markers');markers(signs,ground);signs.finish();
+  const signs=make('Markers');
+  markers(signs,ground);
+  const flags=roadFlags.map(([x,y])=>roadFlag(scene,signs,x,y,ground(x,y)-.055));
+  signs.finish();
   bendMarkers(make,layout,ground);
   const stump=make('Claw');claw(stump,ground);stump.finish();
   const rack=make('Yard'),{x,y}=rackAnchor(layout),h=ground(x,y)-.055;
   yard(rack,scene,x,y,h);rack.finish().position.y=h;
-  return camera=>{
+  return (camera,time=0)=>{
     const p=camera.position;
     stalks.visible=(p.x+26.65)**2+(p.z-28)**2<28*28;
+    for(const update of flags)update(camera,time);
   };
 }

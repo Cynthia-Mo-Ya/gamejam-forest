@@ -1,4 +1,4 @@
-export const glove={level:6,name:"无限手套",radius:15,cooldown:45,duration:.68,contact:.24};
+export const glove={level:6,name:"有限手套",radius:15,cooldown:45,duration:.68,contact:.24};
 
 export function snapPose(remaining){
   const elapsed=glove.duration-remaining;

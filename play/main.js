@@ -7,6 +7,7 @@ import {needsIntro,rememberIntro} from './guidance.js';
 import {createAudio} from './audio.js';
 import {loadFaceArt} from './face-art.js';
 import {faceAssets} from './face-assets.mjs';
+import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
 import {prepareFaceRoom} from './face-room.js';
 import {createLanNet} from './net.js';
 import {createLanUi} from './lan-ui.js';
@@ -43,7 +44,7 @@ async function start(){
   layout.tutorial=needsIntro(profile,draft);
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args)),s=sim.state;
-  const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable,art,!!draft);
+  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,!!draft);
   const enterBtn=document.querySelector('.rg-enter');
   let lanUi;
   const net=draft?{connected:false}:createLanNet(sim,info=>lanUi?.update(info));
@@ -76,7 +77,7 @@ async function start(){
   function animate(now){
     const dt=Math.max(0,Math.min(.06,(now-last)/1000));last=now;
     const c=hud.read();
-    if(c.paused!==paused){paused=c.paused;audio.pause(paused);display.reset()}
+    if(c.paused!==paused){paused=c.paused;audio.manual(paused,c.reset);display.reset()}
     if(!c.paused&&!document.hidden&&warning.hidden){
       const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
       if(!s.defeat&&!s.rescue&&!s.mapOpen&&!c.map&&!s.driving&&!s.passenger&&!s.carrying){
@@ -121,7 +122,13 @@ async function start(){
   cover();hud.update(s);
   hud.ready(()=>{
     window.removeEventListener('resize',cover);
+    const mirror=cabinMirror(sim.layout);
+    if(mirror){
+      Object.assign(s,mirrorEntrance(mirror));
+      sim.step(0);
+    }
     enterStudio(()=>{
+      hud.update(s,draw.heading);
       if(s.tutorial)draw(0,{},0);
       hud.start(s,net.connected);
       if(s.tutorial&&!newGame)rememberIntro();

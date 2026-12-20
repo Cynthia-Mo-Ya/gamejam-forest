@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {nameboard} from './landmark-sign.js';
 import {shopRoom} from './shop-kit.js';
 import {shopFloor} from './shop-floor.js';
 import {shopDetails} from './shop-details.js';
@@ -26,6 +27,11 @@ export function dressShops(scene,layout,ground,pets,toolModels,body){
     if(!open)shopDetails(r);
     shopFloor(r,layout);
     const group=r.finish();
+    // Keep the fascia legible from the road, even beyond the room's draw distance.
+    const sign=open?nameboard(kind,r.title,6.32,1.54):nameboard(kind,r.title,r.title.length===3?3.22:3.83,.8);
+    sign.rotation.y=r.front;
+    sign.position.set(...(open?r.at(0,.02,6.95):r.at(0,-1.64,3.15)));
+    scene.add(sign);
     if(kind==='prize'){
       wheel=createRoulette(r);
       // Bank the bowl slightly toward the aisle. Even at the logger's eye
@@ -41,16 +47,17 @@ export function dressShops(scene,layout,ground,pets,toolModels,body){
     // Preserve the original skinning, eyes, and idle clips outside static batches.
     const updatePets=kind==='pets'?petDisplay(r,pets):null;
     const tools=group.getObjectByName('WallTools');
-    rooms.push({group,tools,updatePets,intensity,range:open?78:36,
+    rooms.push({group,sign,tools,updatePets,intensity,range:open?78:36,
       light:new T.Vector3(...r.at(0,lightDepth,open?4.85:2.44))});
     scene.add(group);
   }
   const key=new T.PointLight(0xffe7ca,0,14,2);scene.add(key);
   function update(camera,dt=0){
     key.intensity=0;
-    for(const {group,tools,updatePets,intensity,range,light} of rooms){
+    for(const {group,sign,tools,updatePets,intensity,range,light} of rooms){
       const d2=camera.position.distanceToSquared(group.userData.anchor);
       group.visible=d2<range*range;
+      sign.visible=d2<96*96;
       if(tools)tools.visible=d2<24*24;
       if(updatePets)updatePets(d2<24*24,dt);
       if(d2<18*18){

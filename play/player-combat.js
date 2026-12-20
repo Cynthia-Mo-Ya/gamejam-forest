@@ -5,6 +5,7 @@ import {gasCloud,touchesGas,repelSkill} from './denim-action.js';
 // Only these reactions cross the gameplay boundary. Bear damage, inventory
 // and respawn are independent of player contact.
 export const reactions={
+  stun:{duration:.34,travel:.34,distance:0,lift:0,tilt:0,label:'打晕'},
   push:{duration:.24,travel:.24,distance:1.55,lift:0,tilt:.38,label:'击退'},
   down:{duration:.88,travel:.32,distance:2.3,lift:3,tilt:1.47,label:'击倒'},
   launch:{duration:1.06,travel:.73,distance:5.2,lift:7.8,tilt:1.47,label:'撞飞'},
@@ -42,7 +43,7 @@ export function playerImpact(a,b,action,margin=0){
   }
   if(a.driving||a.carrying||a.carryingKind||a.dodge)return;
   if(action==='melee'&&a.swing>0&&d<=meleeReach(a.axe)+margin&&Math.cos(yaw-a.yaw)>.45){
-    return {kind:a.axe?'down':'push',yaw};
+    return {kind:a.axe?'stun':'push',yaw};
   }
   if(action==='repel'){
     const mode=repelSkill(a);

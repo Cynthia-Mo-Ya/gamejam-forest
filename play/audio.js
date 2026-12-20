@@ -47,6 +47,31 @@ export function createAudio(layout,mix=createMixer()){
     return name+(i+1);
   }
   function ui(name,level,pitch=1,delay=0){play(name,level,pitch,0,delay,'ui')}
+  // The guide pauses the world, not the context. Keep the UI bus available to
+  // its tabs while page visibility, mute and WebGL loss still affect all buses.
+  let paused=false,lastHover=-Infinity;
+  function manual(open,reset){
+    paused=open;
+    if(open)mix.clear(true);
+    if(reset)return; // The home transition has its own confirmation.
+    ui('tick',.16,open?.72:1.12);
+    ui('note',.13,open?1.5:.75,.055);
+  }
+  function page(index){
+    const pitches=[.78,.88,.98,1.17,1.31];
+    play('tick',.16,pitches[index%pitches.length],0,0,'ui','menu:tab');
+  }
+  function hover(){
+    const now=performance.now();
+    if(now-lastHover<85)return;
+    lastHover=now;
+    play('tick',.045,1.54,0,0,'ui','menu:hover');
+  }
+  function enable(flag){
+    if(!flag)ui('tick',.18,.7); // Fades out immediately with the master.
+    mix.setEnabled(flag);
+    if(flag)ui('tick',.16,1.25);
+  }
   let elapsed=0,lastCrash=-1,lastDeny=-1;
   let gait=.96,side=1,wasWet=false,lastSpeed=0,braking=false;
   let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,roarDuck=0;
@@ -59,6 +84,7 @@ export function createAudio(layout,mix=createMixer()){
     if(accent)play(accent,tool===1?.21:.36,variation(.035),.17,tool===1?.051:0);
   }
   function cue(name,value){
+    if(paused)return;
     switch(name){
       case 'enter': ui('note',.19,.75);ui('note',.15,1.125,.085);break;
       case 'paperDraw': play('paperDraw',.21,variation(.03),.22,0,'ui','paper:hand');break;
@@ -223,6 +249,7 @@ export function createAudio(layout,mix=createMixer()){
         mix.clear();lastSpeed=driveTime=0;wasWet=braking=false;gait=.96;
         bearSteps.clear();
         if(name==='caught'){play('drop',.5,.75);ui('deny',.16,.78,.18)}
+        else ui('tick',.17,.83);
         ui('note',.21,.75,.37);ui('note',.15,.5,.47);
         break;
       case 'sale':
@@ -282,10 +309,20 @@ export function createAudio(layout,mix=createMixer()){
   }
 
   function update(s,c,dt,dist){
+    if(paused)return;
     // Fade stationary world audio once, keeping page turns audible.
     if(s.mapPaused&&!mapPaused)mix.clear();
     mapPaused=s.mapPaused;
+    // One immediate press before the paper itself starts moving. The rustle
+    // and fold still follow the animation, including when it's reversed.
+    if(c.map&&!s.rescue&&!s.defeat&&!s.rideHome)ui('tick',.13,s.mapOpen?1.07:.8);
     if(mapPaused)return;
+    if(!s.mapOpen&&!s.rescue&&!s.defeat&&!s.rideHome&&!s.reaction&&!s.seatPending){
+      if(c.camera)ui('tick',.17,s.thirdPerson?.75:1.26);
+      if(c.locate&&s.beacon&&!s.passenger){
+        ui('note',.16,1.25);ui('note',.12,1.875,.078);
+      }
+    }
     elapsed+=dt;
     roarDuck=max(0,roarDuck-dt);
     // The compressor catches peaks. This small bus dip makes the arrival roar
@@ -350,6 +387,5 @@ export function createAudio(layout,mix=createMixer()){
     }
     mix.finish(cave);
   }
-  return {cue,update,start(){mix.start();cue('enter')},pause:mix.pause,
-    enable(flag){mix.setEnabled(flag);if(flag)ui('tick',.13,1.25)}};
+  return {cue,update,manual,page,hover,enable,start(){mix.start();cue('enter')},pause:mix.pause};
 }

@@ -2,7 +2,6 @@ import {stumpHeight} from './harvest.js';
 import {logHalf} from './carry.js';
 import {gates,gateAngle,truckBase,truckPitch,decks} from './tailgate.js';
 import {freight,railLayout} from './routes.js';
-import {slope} from './mountain.js';
 // Horizontal footprints in map metres. A clear lane, bridge deck or cave
 // floor has no solid volume.
 import {surface,entrances,riverX,crossings} from './travel.js';
@@ -608,7 +607,6 @@ export function collisionMap(layout,standing,state){
     for(let i=0;i<=intervals;i++){
       const d=lo+(hi-lo)*i/intervals,px=x+c*d,py=y+v*d;
       if(px<1||px>width-1||py<1||py>height-1)return false;
-      if(px>220&&slope(px,py)>.64)return false;
       if(abs(px-riverX(layout,py))<6.8&&!roads.crossing(py,true))return false;
       if(contact(px,py,r,true,false))return false;
     }

@@ -1,3 +1,5 @@
+import {glove} from './snap.js';
+
 // Asset ids are stable even though electric (7) was added after gas (4).
 export const damageByTool=[1,3,9,15,32,52,65,20];
 export const noiseByTool=[1,.85,1,.70,1.25,1.10,1.10,1];
@@ -35,7 +37,7 @@ export function alarmThreshold(random){
 // blades must still reach their original contact frame before another cut.
 const tools=[
   ['空手','出拳',.10],['剪刀','合剪',.12],['短柄斧','劈砍',.28],['手锯','推拉'],
-  ['油锯','连锯'],['机械臂','冲压',.22],['无限手套','出拳',.23],['电锯','连锯']
+  ['油锯','连锯'],['机械臂','冲压',.22],[glove.name,'出拳',.23],['电锯','连锯']
 ].map(([name,action,tapInterval],id)=>({name,action,tapInterval,cycle:strokes[id]?.duration??.23}));
 export const equipped=s=>tools[s.axe]??tools[0];
 // Store order covers every authored tool id, including the free initial hand.
@@ -47,7 +49,7 @@ export const catalog=[
   ['电锯','按住别松手，锯子干活，你负责扶稳。',460,7],
   ['油锯','下嘴快，嗓门大，隔壁的熊都听见了。',660,4],
   ['机械臂','铁拳落下，白桦当场躺平。',950,5],
-  ['无限手套','打个响指，附近的树集体请病假。',1450,6]
+  [glove.name,'打个响指，附近的树集体请病假。',1450,glove.level]
 ];
 export function nextHit(s,tree,petDamage){
   // A pet's own contact uses its own damage, even while the player is

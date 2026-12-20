@@ -14,10 +14,12 @@ function encounter(jeans){
 
 test('数字键只调用已解锁的招式，锁定的按键不占冷却',()=>{
   const {state:s,step}=createSim(layout);
+  step(.05,{camera:true});
   for(const attack of [2,3,4,5]){
     step(.05,{attack});
     assert.equal(s.repelSkill,0);
     assert.equal(s.denimReady,0);
+    assert.equal(s.thirdPerson,false);
   }
   s.owned.I.push(3);
   step(.05,{attack:3});
@@ -30,6 +32,37 @@ test('数字键只调用已解锁的招式，锁定的按键不占冷却',()=>{
   assert.equal(s.jeans,0);
   step(.05,{attack:1});
   assert.equal(s.repelSkill,1);
+});
+
+test('四招出手就切第三人称，收招当帧恢复第一人称，冷却和残留白烟不占用镜头',()=>{
+  for(const attack of [1,2,3,4]){
+    const {s,step}=encounter(0);
+    s.owned.I=[2,3,4];
+    step(.05,{camera:true});
+    assert.equal(s.thirdPerson,false);
+    step(.05,{attack});
+    assert.ok(s.repelTime>0);
+    for(let i=0;i<30&&s.repelTime>0;i++){
+      assert.equal(s.thirdPerson,true);
+      step(.05);
+    }
+    assert.equal(s.repelTime,0);
+    assert.equal(s.thirdPerson,false);
+    assert.ok(s.denimReady>0);
+    if(attack===4)assert.ok(s.gasLeft>0);
+    step(.05,{attack});
+    assert.equal(s.thirdPerson,false);
+  }
+});
+
+test('触屏出招时可以环视，收招后沿当前视线恢复第一人称',()=>{
+  const {s,step}=encounter(2);
+  step(.05,{camera:true});
+  step(.05,{touch:true,attack:true});
+  step(.05,{touch:true,look:.6,orbiting:true});
+  assert.ok(s.thirdPerson&&Math.abs(s.viewYaw-.6)<1e-6);
+  for(let i=0;i<12;i++)step(.1);
+  assert.ok(!s.thirdPerson&&s.viewYaw===0&&Math.abs(s.yaw-.6)<1e-6);
 });
 
 test('穿搭不决定数字键的命中方式，白烟在动作结束后仍能驱熊',()=>{

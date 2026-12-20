@@ -54,6 +54,56 @@ test('坐下救援只响一声，弹性冲击后哨音上扬，复活提示前�
   assert.deepEqual(shots.slice(1).map(x=>[x[0],x[5]]),Array(3).fill(['note','ui']));
 });
 
+test('切视角、光柱与纸图的按键提示只随操作响起，地图暂停不会吞掉按键声',()=>{
+  const {audio,ones,sim,s}=probe();
+  function press(c){
+    ones.length=0;
+    sim.step(.05,c);
+    audio.update(s,c,.05,0);
+    return ones.filter(a=>a[5]==='ui');
+  }
+  const first=press({camera:true}),second=press({camera:true});
+  assert.deepEqual([...first,...second].map(a=>a[0]),['tick','tick']);
+  assert.notEqual(first[0][2],second[0][2]);
+  const beacon=press({locate:true});
+  assert.ok(s.beacon);
+  assert.deepEqual(beacon.map(a=>a[0]),['note','note']);
+  assert.ok(beacon[1][2]>beacon[0][2]&&beacon[1][4]>0);
+  assert.deepEqual(press({}),[]);
+  const open=press({map:true});
+  assert.ok(s.mapPaused);
+  assert.deepEqual(press({camera:true,locate:true}),[]);
+  const close=press({map:true});
+  assert.ok(!s.mapPaused);
+  assert.deepEqual([...open,...close].map(a=>a[0]),['tick','tick']);
+  assert.notEqual(open[0][2],close[0][2]);
+});
+
+test('操作指南暂停场景，五个分页、继续游戏和紧急回家通过 UI 声道分别反馈',()=>{
+  const {audio,ones,loops,frame,mixer}=probe();
+  audio.manual(true);
+  assert.equal(mixer.clears,1);
+  assert.deepEqual(ones.map(a=>a[0]),['tick','note']);
+  ones.length=0;
+  frame(1);
+  audio.cue('pickup');
+  assert.equal(loops.length+ones.length,0);
+  for(let i=0;i<5;i++)audio.page(i);
+  assert.equal(ones.length,5);
+  assert.equal(new Set(ones.map(a=>a[2])).size,5);
+  assert.ok(ones.every(a=>a[5]==='ui'&&a[6]==='menu:tab'));
+  audio.manual(false);
+  assert.deepEqual(ones.slice(5).map(a=>a[0]),['tick','note']);
+  frame(0);
+  assert.ok(loops.length);
+  audio.manual(true);
+  ones.length=0;
+  audio.manual(false,true);
+  audio.cue('home');
+  assert.deepEqual(ones.map(a=>a[0]),['tick','note','note']);
+  assert.equal(ones[0][4],0);
+});
+
 test('驾驶位读图时场景音淡出，抽图、左右翻页、合折和收图随动作播放',()=>{
   const {audio,mixer,ones,loops,frame,s,sim}=probe({loanTruck:true});
   s.driving=true;

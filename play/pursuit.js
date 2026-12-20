@@ -36,7 +36,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       rise:0,rage:false,raged:false,misses:0,heavies:0,rush:0,chargeWait:0,probe:0,plan:null,
       tutorial:false,sample:0,around:null,closing:null,noiseBurst:null,lastTrack:null,drag:null,
       tripped:new WeakSet(),cautious:false,answerTime:0,engineTime:0,followThrough:0,
-      heartStage:0,heartTime:0,toolHits:0,hitFlee:0,
+      heartStage:0,heartTime:0,heartDamage:0,hitFlee:0,
       denimHit:'',denimTime:0,denimDuration:0,gasFlee:0,gasSource:null,
     });
     tactics.equip(b);
@@ -382,9 +382,22 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       rest:5,cooldown:.72,bracing:0});
     return true;
   }
+  // Only solid butt contacts crack the heart. Keep this independent of
+  // bumps (AI aggression), so a smoke cloud or a resisted hit cannot score.
+  function crackHeart(b,damage){
+    b.heartDamage=Math.min(5,b.heartDamage+damage);
+    b.heartStage=Math.ceil(b.heartDamage/2);
+    b.heartTime=1.1;
+    if(b.heartStage===3){
+      withdraw(b);
+      b.hitFlee=3.2;
+      b.safeFlee=1.25;
+    }
+  }
   function launch(b,stun,source=s){
     if(!repel(b,0,stun))return false;
     b.flight={age:0,yaw:heading(source,b)};
+    crackHeart(b,1);
     return true;
   }
   function denimHit(b,kind,source=s){
@@ -406,6 +419,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
         b.yaw=yaw+Math.PI;
         b.stun=duration;
       }
+      crackHeart(b,2);
     }
     Object.assign(b,{denimHit:kind,denimTime:duration,denimDuration:duration,denimYaw:yaw});
     return true;
@@ -429,21 +443,19 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     interrupt(b);
     Object.assign(b,{chasing:false,retreat:true,acquiring:false,acquireTime:0,rage:false,answerTime:0,pouncing:false});
   }
-  // Tools do not kill wildlife. Each solid hit produces a brief heart-break
-  // state for the renderer, then the third hit sends this bear back home.
-  function hitWithTool(b) {
-    if(!b||b.visible===false||b.hitFlee>0||safe(s)||distance(s,b)>3.35||!clear(s,b))return false;
-    if(!b.chasing&&!dispatch(b,s,false,{nearby:true}))return false;
+  // A tool can interrupt a wind-up without changing the heart, the
+  // resistance window, or a longer stun already in progress.
+  function hitWithTool(b,source=s) {
+    if(!b||b.visible===false||b.flight||b.hitFlee>0||b.gasFlee>0||
+       safe(source)||distance(source,b)>3.35||!clear(source,b))return false;
+    if(!b.chasing&&!dispatch(b,source,false,{nearby:true}))return false;
     b.provoked=true;
     interrupt(b);
-    b.toolHits=Math.min(3,(b.toolHits||0)+1);
-    b.heartStage=b.toolHits;b.heartTime=1.1;
-    b.stun=.34;b.cooldown=.55;b.rest=2.6;
-    call(b,'bearHit');cue('bearToolHit',{kind:b.kind,id:b.id,stage:b.heartStage});
-    if(b.toolHits>=3){
-      b.hitFlee=3.2;withdraw(b);b.safeFlee=1.25;
-      say(b.name+'被连续击中，夹着尾巴逃回林里！',1.5);
-    }else say(b.name+'被工具打疼了！',.65);
+    b.stun=Math.max(b.stun,.34);
+    b.cooldown=Math.max(b.cooldown,.55);
+    b.rest=Math.max(b.rest,2.6);
+    call(b,'bearHit');
+    if(source===s)say(b.name+'被敲晕了！',.65);
     return true;
   }
   function windup(b,attack,seconds,target=s){

@@ -365,7 +365,7 @@ test('联机迎面行走时两端停在身体边缘，队友离开后立即让�
   assert.ok(a.state.x > blocked);
 });
 
-test('房主空手击退，成员持斧击倒，双方同步受击、恢复控制且不扣血', async t => {
+test('房主空手击退，成员持斧只让队友短暂原地眩晕，双方同步且不扣血', async t => {
   const join = await roomFixture(t);
   const a = await join({ x: 35, y: 96, yaw: 0, hp: 1 });
   const b = await join({ x: 36.3, y: 96, yaw: Math.PI, hp: 2, axe: 2 });
@@ -383,10 +383,14 @@ test('房主空手击退，成员持斧击倒，双方同步受击、恢复控�
   b.step(.05, { strike: true });
   for (let i = 0; i < 4; i++) b.step(.05);
   await waitFor(() => a.state.reaction && b.net.peers.get(a.playerId).target.reaction);
-  assert.equal(a.state.reaction.kind, 'down');
-  a.step(.1, { jump: true, strike: true, forward: 1 });
-  assert.ok(a.state.x < 35 && !a.state.swing && a.state.vertical < 3);
-  for (let i = 0; i < 10; i++) a.step(.1);
+  assert.equal(a.state.reaction.kind, 'stun');
+  assert.equal(b.net.peers.get(a.playerId).target.reaction.kind, 'stun');
+  for (let i = 0; i < 3; i++) {
+    a.step(.1, { jump: true, strike: true, forward: 1 });
+    assert.deepEqual([a.state.x, a.state.y, a.state.air, a.state.vertical, a.state.swing], [35, 96, 0, 0, 0]);
+  }
+  assert.ok(a.state.reaction);
+  a.step(.05);
   assert.equal(a.state.reaction, null);
   const x = a.state.x;
   a.step(.1, { forward: 1 });
@@ -449,7 +453,28 @@ test('数字键独立释放四种招式，玩家只在接触时受击一次', ()
   }
 });
 
-test('近战不能穿过树干、打中闪避者或重复击倒，击退被障碍截停', () => {
+test('工具打中扛木的滑板玩家只会短暂眩晕，不会摔下滑板或丢木头', () => {
+  const sim = createSim({ ...layout, bears: [], trees: [{ x: 32, y: 84, kind: 'birch', scale: 1 }] });
+  const s = sim.state;
+  Object.assign(s, { x: 30.5, y: 84, yaw: 0, axe: 5 });
+  sim.step(.05, { strike: true });
+  for (let i = 0; i < 60; i++) sim.step(.05);
+  const log = s.drops[0];
+  assert.ok(log);
+  Object.assign(s, { x: 32.75, skating: true });
+  sim.step(.05, { wood: true });
+  assert.equal(s.carrying, log);
+  const { x, y, hp } = s;
+  const peer = { name: '队友', target: { x: x + 1.3, y, air: 0, yaw: Math.PI, axe: 3, swing: .2 } };
+  assert.ok(sim.receivePlayerHit(peer, 'melee'));
+  assert.equal(s.reaction.kind, 'stun');
+  for (let i = 0; i < 8; i++) sim.step(.05);
+  assert.deepEqual([s.x, s.y, s.air, s.hp, s.skating, s.reaction], [x, y, 0, hp, true, null]);
+  assert.equal(s.carrying, log);
+  assert.equal(s.drops.length, 0);
+});
+
+test('近战不能穿过树干、打中闪避者或反复眩晕，空手击退被障碍截停', () => {
   const sim = createSim({ trees: [{ x: 36, y: 96, scale: 1 }] });
   const s = sim.state;
   Object.assign(s, { x: 35, y: 96, hp: 1 });
@@ -463,12 +488,15 @@ test('近战不能穿过树干、打中闪避者或重复击倒，击退被障�
   assert.equal(hit(), false);
   s.dodge = 0;
   assert.equal(hit(), true);
-  for (let i = 0; i < 9; i++) sim.step(.1);
-  assert.ok(s.x > 35 && s.x < 36);
+  for (let i = 0; i < 4; i++) sim.step(.1);
+  assert.equal(s.x, 35);
   assert.equal(s.reaction, null);
   assert.equal(hit(), false);
   for (let i = 0; i < 7; i++) sim.step(.1);
+  peer.target.axe = 0;
   assert.equal(hit(), true);
+  for (let i = 0; i < 3; i++) sim.step(.1);
+  assert.ok(s.x > 35 && s.x < 36);
   assert.equal(s.hp, 1);
 });
 

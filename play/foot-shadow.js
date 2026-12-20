@@ -1,0 +1,70 @@
+import * as T from './vendor/three.module.min.js';
+import {terrainGrid} from './understory.js';
+import {deckAt,trunkHeight} from './travel.js';
+
+// A cell plus two neighbours on each side covers the whole disc even
+// where the terrain uses its finest (half-metre) spacing.
+const radius=.54,pad=2,segments=2*pad+1,clearance=.015;
+
+export function footShadows(terrain,layout,ground,map){
+  const grid=terrainGrid(terrain);
+  const rooms=Object.values(layout.buildings_minxy_maxxy);
+  function create(opacity){
+    const geometry=new T.PlaneGeometry(2,2,segments,segments);
+    geometry.attributes.position.setUsage(T.DynamicDrawUsage);
+    geometry.attributes.uv.setUsage(T.DynamicDrawUsage);
+    const material=new T.MeshBasicMaterial({map,color:0x221308,transparent:true,opacity,depthWrite:false});
+    // The patch extends past the disc. Don't stretch the outermost texels.
+    material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\nif (distance(vMapUv, vec2(.5)) > .5) discard;');
+    };
+    const mesh=new T.Mesh(geometry,material);
+    mesh.name='DoudouContact';
+    return mesh;
+  }
+
+  function place(mesh,s,root){
+    if(!mesh.visible)return;
+    const x=s.rescue?root.position.x+96:s.x,y=s.rescue?root.position.z+64:s.y;
+    const raised=s.onBed||s.onRock,down=s.defeat&&!s.hp;
+    const bridge=deckAt(layout,x,y);
+    const indoors=rooms.some(([w,n,e,b])=>x>w&&x<e&&y>n&&y<b);
+    const soil=!raised&&!indoors&&!bridge;
+    const trunk=!raised&&bridge?.[0]==='M'?bridge[1]:null;
+    const dx=x-96,dz=y-64;
+    // Turning in place doesn't move the footprint or change its UVs.
+    if(soil&&!down&&mesh.userData.onSoil&&mesh.position.x===dx&&mesh.position.z===dz)return;
+    mesh.userData.onSoil=soil&&!down;
+    let h;
+    if(soil)h=grid.height(dx,dz)+clearance;
+    else if(raised||indoors)h=ground(x,y)+(raised?s.air:0)+.01;
+    else if(trunk)h=trunkHeight(trunk,x,y-trunk.y)+.022;
+    else h=.125+.012; // flagstones sit above the approach ramp
+    mesh.position.set(dx,h,dz);
+    // poseDefeat shifts, tilts and stretches a flat patch under the torso.
+    mesh.rotation.set(-Math.PI/2,down?-s.yaw:0,0,'YXZ');
+    mesh.scale.set(down?.65:radius,down?.45:radius,1);
+
+    const {position,uv}=mesh.geometry.attributes;
+    const start=mesh.userData.onSoil?grid.patch(dx,dz,pad):null;
+    for(let row=0,k=0;row<=segments;row++)for(let col=0;col<=segments;col++,k++){
+      let u=2*col/segments-1,v=1-2*row/segments,lift=0;
+      if(start!==null){
+        // Both grids use PlaneGeometry's diagonal. Copy the actual triangles
+        // and project the round texture straight down, independent of yaw.
+        const i=start+row*grid.cols+col,p=grid.position;
+        u=(p.getX(i)-dx)/radius;
+        v=(dz-p.getZ(i))/radius;
+        lift=p.getY(i)+clearance-h;
+      }else if(trunk&&!down){
+        lift=trunkHeight(trunk,x+u*radius,y-v*radius-trunk.y)+.022-h;
+      }
+      position.setXYZ(k,u,v,lift);
+      uv.setXY(k,.5+.5*u,.5+.5*v);
+    }
+    position.needsUpdate=uv.needsUpdate=true;
+    mesh.geometry.computeBoundingSphere();
+  }
+  return {create,place};
+}

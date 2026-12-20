@@ -71,7 +71,7 @@ test('低头看树根直到脚下，空手时双腕留在画面下沿',async()=>
   }
 });
 
-test('腕刀和无限手套的袖口跟随右腕，整段出刀、出拳和响指都不脱开',async()=>{
+test('腕刀和有限手套的袖口跟随右腕，整段出刀、出拳和响指都不脱开',async()=>{
   const {frame,body,pose}=await fixture();
   const hand=body.skeleton.getBoneByName('RightHand');
   const localY=new Vector3(0,1,0),wrist=new Vector3(),rim=new Vector3();
@@ -174,7 +174,7 @@ test('第三人称左右连拳时上一拳继续回收，长按连打期间保�
   assert.equal(s.trees[0].hits,4);
 });
 
-test('第三人称无限手套普通拳收招即放下，响指仍保留装备展示',async()=>{
+test('第三人称有限手套普通拳收招即放下，响指仍保留装备展示',async()=>{
   const {frame,pose}=await fixture();
   const {state:s,step}=createSim({width:192,height:128,trees:[{x:19,y:97,kind:'maple'}]});
   s.axe=6;

@@ -55,7 +55,7 @@ function makeNameTag(name,colorHex,isHost){
   return {sprite,tex,mat};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera){
+export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet){
   const views=new Map();
 
   function createView(peer){
@@ -73,12 +73,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     const tag=makeNameTag(peer.name,peer.color,peer.isHost);
     scene.add(tag.sprite);
 
-    const shadow=new T.Mesh(
-      new T.PlaneGeometry(2,2),
-      new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.55,depthWrite:false})
-    );
-    shadow.rotation.x=-PI/2;
-    shadow.scale.set(.65,.45,1);
+    const shadow=feet.create(.55);
     scene.add(shadow);
 
     const board=new T.Group();
@@ -195,10 +190,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       const down=st.defeat&&!st.hp;
       if(st.rescue)poseRescue(v.root,st,g);
       v.shadow.visible=!st.driving&&!st.passenger;
-      v.shadow.rotation.set(-PI/2,-st.yaw,0,'YXZ');
-      v.shadow.scale.x=.65;
-      const sx=st.rescue?v.root.position.x:dx,sz=st.rescue?v.root.position.z:dz;
-      v.shadow.position.set(sx,g(sx+96,sz+64)+(st.onBed||st.onRock?st.air:0)+.02,sz);
+      feet.place(v.shadow,st,v.root);
       if(down)poseDefeat(v.root,v.shadow,st,g);
       st.thirdPerson=true;
       // Choose the passenger's leg pose from the driver's vehicle.

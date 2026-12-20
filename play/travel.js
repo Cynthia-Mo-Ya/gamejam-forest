@@ -40,7 +40,7 @@ export function riverBed(d,y,layout){
 
 // The north stone bridge alone has edge beams under the parapets.
 // Keep the full river width until the fallen trunk comes to rest.
-function deckAt(layout,x,y){
+export function deckAt(layout,x,y){
   return Object.entries(crossings(layout)).find(([id,span])=>
     passable(layout,id)&&Math.abs(y-span.y)<=span.halfWidth+(id==='U'?.56:0)&&Math.abs(x-span.x)<=span.halfLength);
 }

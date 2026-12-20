@@ -79,9 +79,15 @@ function packBear(b) {
     denimDuration: +((b.denimDuration ?? 0).toFixed(3)),
     denimYaw: +((b.denimYaw ?? 0).toFixed(3)),
     launchHeight: +((b.launchHeight ?? 0).toFixed(3)),
+    flight: b.flight || null,
     gasFlee: +((b.gasFlee ?? 0).toFixed(3)),
     resist: +((b.resist ?? 0).toFixed(3)),
     hitFlee: +((b.hitFlee ?? 0).toFixed(3)),
+    retreat: !!b.retreat,
+    safeFlee: +((b.safeFlee ?? 0).toFixed(3)),
+    heartDamage: b.heartDamage ?? 0,
+    heartStage: b.heartStage ?? 0,
+    heartTime: +((b.heartTime ?? 0).toFixed(3)),
     sprint: +((b.sprint ?? 0).toFixed(3)),
     tool: b.tool || '',
     toolAction: b.toolAction || '',
@@ -333,6 +339,21 @@ export function createLanNet(sim, onChange = () => {}) {
     });
   }
 
+  function receiveBear(data, i, snapshot = false) {
+    const bear = s.bears[i], prev = bearTargets[i];
+    if (!bear || !data) return;
+    data.flight ??= null;
+    data.heartDamage = Math.max(0, Math.min(5, data.heartDamage | 0));
+    data.heartStage = Math.max(0, Math.min(3, data.heartStage | 0));
+    data.heartTime = Math.max(0, Math.min(1.1, Number(data.heartTime) || 0));
+    // 房主暂停时仍会发包。同一次命中只允许缩短余时，避免旧帧重播碎心。
+    if (!snapshot && prev && prev.heartDamage === data.heartDamage && prev.heartStage === data.heartStage) {
+      data.heartTime = Math.min(prev.heartTime, data.heartTime);
+    }
+    bearTargets[i] = data;
+    if (snapshot) Object.assign(bear, data);
+  }
+
   function applyWorldSnapshot(msg) {
     for (const item of msg.trees || []) {
       const tree = s.trees[item.index];
@@ -353,13 +374,7 @@ export function createLanNet(sim, onChange = () => {}) {
         physics.setLogPose(log, spec, true);
       }
     }
-    if (Array.isArray(msg.bears)) {
-      msg.bears.forEach((b, i) => {
-        if (!s.bears[i]) return;
-        Object.assign(s.bears[i], b);
-        bearTargets[i] = { ...b };
-      });
-    }
+    if (!isHost && Array.isArray(msg.bears)) msg.bears.forEach((b, i) => receiveBear(b, i, true));
     if (typeof msg.coins === 'number') s.coins = msg.coins;
     if (typeof msg.bestOrder === 'number') s.bestOrder = Math.max(s.bestOrder, msg.bestOrder);
   }
@@ -397,12 +412,7 @@ export function createLanNet(sim, onChange = () => {}) {
       physics.removeLog(log);
       logsById.delete(id);
     }
-    if (Array.isArray(msg.bears)) {
-      msg.bears.forEach((b, i) => {
-        if (!s.bears[i]) return;
-        bearTargets[i] = b;
-      });
-    }
+    if (Array.isArray(msg.bears)) msg.bears.forEach((b, i) => receiveBear(b, i));
   }
 
   function handleServerMessage(msg) {
@@ -424,6 +434,8 @@ export function createLanNet(sim, onChange = () => {}) {
         roomCode = msg.room;
         hostId = msg.hostId;
         isHost = !!msg.isHost;
+        bearTargets.length = 0;
+        if (!isHost) for (const b of s.bears) b.heartDamage = b.heartStage = b.heartTime = 0;
         myName = msg.name;
         myColor = msg.color;
         if (!s.characterFace) s.characterColor = myColor;
@@ -477,6 +489,12 @@ export function createLanNet(sim, onChange = () => {}) {
         isHost = hostId === playerId;
         for (const p of peers.values()) p.isHost = p.id === hostId;
         if (!wasHost && isHost) {
+          // 最后一包可能刚好落在两个模拟帧之间，接管时不能漏掉命中和抗性。
+          s.bears.forEach((b, i) => {
+            Object.assign(b, bearTargets[i]);
+            // 旧房主只同步离地高度，缺少弹道时直接落地。
+            if (!b.flight) b.launchHeight = 0;
+          });
           // 接管房主：将所有地面原木恢复动态物理
           for (const log of allLocalLogs()) {
             ensureLogId(log);
@@ -677,6 +695,14 @@ export function createLanNet(sim, onChange = () => {}) {
       }
       case 'bear_repel': {
         if (!isHost) return;
+        if (msg.mode === 0) {
+          // 工具的朝向、装备和距离统一取接触帧，不能用滞后的插值姿态。
+          const peer = peers.get(msg.by);
+          if (peer?.lastSeen != null && performance.now() - peer.lastSeen < 1000) {
+            sim.applyRemoteBearRepel(msg.bearIndex, 0, peer.target);
+          }
+          break;
+        }
         // The host must use the attacker's replicated state: gas knockback
         // depends on its remaining cloud lifetime, not the host's own state.
         const peer=peers.get(msg.by)?.target;
@@ -783,6 +809,11 @@ export function createLanNet(sim, onChange = () => {}) {
       });
     },
     onBearRepel(bearIndex, mode) {
+      if (mode === 0) {
+        sendPose();
+        send({ type: 'bear_repel', bearIndex, mode });
+        return;
+      }
       send({ type: 'bear_repel', bearIndex, mode, fromX: s.x, fromY: s.y,
         gasLeft:s.gasLeft||0,repelYaw:s.repelYaw });
     },
@@ -834,10 +865,17 @@ export function createLanNet(sim, onChange = () => {}) {
           b.denimTime = target.denimTime;
           b.denimDuration = target.denimDuration;
           b.denimYaw = target.denimYaw;
+          b.flight = target.flight || null;
           b.launchHeight = lerp(b.launchHeight || 0, target.launchHeight || 0, alpha);
           b.gasFlee = target.gasFlee;
           b.resist = target.resist;
           b.hitFlee = target.hitFlee;
+          b.retreat = !!target.retreat;
+          b.safeFlee = target.safeFlee || 0;
+          b.heartDamage = target.heartDamage;
+          b.heartStage = target.heartStage;
+          target.heartTime = Math.max(0, target.heartTime - dt);
+          b.heartTime = target.heartTime;
           b.sprint = target.sprint;
           b.tool = target.tool || '';
           b.toolAction = target.toolAction || '';
