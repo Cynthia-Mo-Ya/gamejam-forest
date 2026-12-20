@@ -2,6 +2,7 @@ import {renderCover,yieldForLoading} from './world-loading.js';
 import {openForestMenu} from './cover-scene.js';
 import {gpuTimer} from './performance.js';
 import {releaseClone} from './release-view.js';
+import {timberViews} from './timber-views.js';
 import {motionHistory} from './motion.js';
 import {sceneEffects,placeProps} from './editor/runtime.js';
 import {healthColor} from './health.js';
@@ -124,8 +125,6 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     const end=logModel(kind).getObjectByName('EndGrain');
     renderer.initTexture(end.material.map);
   }
-  const timberViews=new Map();
-  const live=new Set();
   const showWagers=wagerView(scene,canvas,g);
   scene.add(people);
   const arms=createArms(player,toolModels);
@@ -212,6 +211,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   });
   const aim=new T.Vector3(),out=new T.Vector3();
   const motion=motionHistory(s,g);
+  const showTimber=timberViews(scene,logModel,motion.placeLog);
   let firstRender=true;
   function draw(dt,controls,t,alpha=1){
     render(motion.frame(alpha),dt,controls,t);
@@ -259,10 +259,6 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       }
     }
     showDisplay(s,worldDt);
-    live.clear();
-    for(const d of s.drops)live.add(d);
-    for(const d of s.cargo)live.add(d);
-    if(s.carrying)live.add(s.carrying);
     const {round}=s.roulette;
     if(round&&round!==lastRound)wheel.begin(round.index,round.offset);
     if(round&&(round.rolling||lastRound!==round||round.elapsed!==lastTime)){
@@ -270,18 +266,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       lastTime=round.elapsed;
     }
     lastRound=round;
-    for(const [d,o] of timberViews)if(!live.has(d)){
-      releaseClone(o);timberViews.delete(d);
-    }
-    for(const d of live){
-      if(!d.rotation)continue;
-      let o=timberViews.get(d);
-      if(!o){
-        o=log(d.kind);o.scale.set(1,d.radius/.205,d.radius/.205);
-        timberViews.set(d,o);scene.add(o);
-      }
-      motion.placeLog(d,o);
-    }
+    const heldLog=showTimber(s);
     update(s,camera,t);
     trees.forEach((o,i)=>{
       if(!o)return;
@@ -573,7 +558,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     furnishings.visible=camera.position.distanceToSquared(furnishings.position)<64**2;
     updateInteriors(camera,dt,renderer);
     updateRoadside(camera,reducedMotion.matches?0:t);
-    arms(dt,rider,speed,bob,t,camera.aspect,paper,rider.carrying&&timberViews.get(rider.carrying));
+    arms(dt,rider,speed,bob,t,camera.aspect,paper,heldLog);
     // Soft light returned by the dressing mirror. Use the same fill as
     // under the cab roof so even dark skin colours keep their hue indoors.
     if(inside===cabin&&body?.userData.cabFill){

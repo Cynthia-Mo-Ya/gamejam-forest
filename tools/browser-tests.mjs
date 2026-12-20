@@ -488,13 +488,31 @@ async function lifecycle(browser,base,mode){
     const firstPartner=partner('Woodpecker');
     const owned=new Set(world.children);
     const remoteEffect=name=>world.children.find(o=>o.name===name&&!owned.has(o));
+    function logRecords(){
+      const bark=new Set(),ends=new Set();
+      function collect(object){
+        if(object.name==='LogBark')bark.add(object);
+        if(object.name==='EndGrain')ends.add(object);
+      }
+      if(records)for(const entry of records)collect(entry.object);
+      else world.traverseVisible(collect);
+      const instances=parts=>Array.from(parts).reduce((n,o)=>n+(o.isInstancedMesh?o.count:1),0);
+      return {parts:bark.size+ends.size,bark:instances(bark),ends:instances(ends)};
+    }
     const rows=[];
     for(let i=0;i<20;i++){
       for(let j=0;j<21;j++)s.drops.push({x:81+(j%7)*.52,y:81+(Math.floor(j/7)-1)*.65,
         kind:'birch',radius:.275,rotation:[0,0,0,1],height:testRun.ground(81,81)+.5});
       render();
-      const logRecords=()=>records&&Array.from(records).filter(r=>['LogBark','EndGrain'].includes(r.object.name)).length;
       const live=logRecords();
+      const drawn=new Set();
+      for(const part of world.children){
+        if(part.isInstancedMesh&&['LogBark','EndGrain'].includes(part.name)){
+          part.onAfterRender=()=>drawn.add(part.name);
+        }
+      }
+      render();
+      if(drawn.size!==2)throw Error('Both bark and end grain must be rendered');
       s.drops.length=0;render();
       const left=logRecords();
       const guest=peer(2,82);
@@ -553,10 +571,8 @@ async function lifecycle(browser,base,mode){
   assert.equal(result.lastPartner,undefined,'最后一名队友离开后宠物仍留在场景中');
   assert.deepEqual(result.firstPartner,{x:-16,z:80.4-64,visible:true});
   for(const row of result.rows){
-    if(mode!=='webgl'){
-      assert.ok(row.live>=63,'原木没有全部进入视野');
-      assert.equal(row.left,0,'已退场的原木仍有渲染记录');
-    }
+    assert.deepEqual(row.live,{parts:2,bark:21,ends:21},'每根原木都需要树皮和两端年轮');
+    assert.equal(row.left.parts,0,'已退场的原木仍有渲染记录');
     assert.deepEqual(row.livePartner,{x:-15.5,z:18.25,visible:true});
     assert.equal(row.leftPartner,undefined,'队友离开后宠物仍留在场景中');
     assert.deepEqual(row.memory,result.rows[0].memory,'重复进出后资源数量发生变化');
