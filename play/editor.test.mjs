@@ -65,8 +65,8 @@ test('河石和林场共用坐标换算，移除原石不删除副本',()=>{
   assert.equal(createSim(layout).canWalk(34,95),false);
 });
 test('低血量外观不覆盖玩家的捏脸选择',()=>{
-  const state={hp:1,characterColor:0x12abcd};
-  assert.equal(healthColor(state),0x65449a);
-  state.hp=2;
+  const state={hp:33,characterColor:0x12abcd};
+  assert.equal(healthColor(state),0x12abcd);
+  state.hp=100;
   assert.equal(healthColor(state),0x12abcd);
 });

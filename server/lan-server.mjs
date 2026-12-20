@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { playerImpact } from '../play/player-combat.js';
+import { canBeHit, playerImpact } from '../play/player-combat.js';
 import { canRescue, rescueDuration, rescueWindow } from '../play/rescue.js';
 import { canBoardPassenger, passengerStopped } from '../play/passenger.js';
 import { isRoomLighting } from '../play/lighting-presets.js';
@@ -469,6 +469,20 @@ export function startLanServer({
         if (!impact) return;
         target.lastImpact = now;
         target.send({ type: 'player_hit', by: client.id, action: msg.action, impact, at: client.sampleAt });
+        break;
+      }
+      case 'log_hit': {
+        // The host owns the projectile, even when another player threw it.
+        // Only its collision result may request a stun. No client-supplied
+        // reaction duration, damage or impulse crosses this boundary.
+        if (!isHost || !Number.isFinite(msg.yaw)) return;
+        const target = room.players.get(msg.targetId), by = room.players.get(msg.throwerId);
+        const now = Date.now();
+        if (!target || !by || target === by || target === client ||
+            now - target.lastImpact < 200 || now - target.lastUpdate > 1000 ||
+            !target.lastState || !canBeHit(target.lastState)) return;
+        target.lastImpact = now;
+        target.send({ type: 'log_hit', by: by.id, yaw: msg.yaw });
         break;
       }
       case 'world_snapshot': {

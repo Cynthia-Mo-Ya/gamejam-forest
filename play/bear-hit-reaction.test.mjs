@@ -2,21 +2,98 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {Texture} from './vendor/three.module.min.js';
+import {Texture,Vector3} from './vendor/three.module.min.js';
 import {guardian} from './bears.js';
 
 const bytes=readFileSync(new URL('../assets/bears/ranger.glb',import.meta.url));
 const loader=new GLTFLoader().register(()=>({name:'TestCoat',loadTexture:async()=>new Texture()}));
 const asset=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
 
-function sample(hit,time,duration){
+function sample(hit,time,duration,denimYaw=0,yaw=0){
   const bear=guardian('ranger',asset),actor=bear.children[0];
-  const b={denimHit:hit,denimTime:time,denimDuration:duration,denimYaw:0,yaw:0};
+  const b={denimHit:hit,denimTime:time,denimDuration:duration,denimYaw,yaw};
   bear.userData.animate(1/60,b);
   bear.updateMatrixWorld(true);
   return {bear,actor,b};
 }
 function differs(a,b){return a.some((v,i)=>Math.abs(v-b[i])>1e-5)}
+const point=(bear,name)=>bear.getObjectByName(name).getWorldPosition(new Vector3());
+
+for(const [hit,duration] of [['punch',.38],['tool',.42]]){
+  test(hit+' 命中 50 毫秒内仰头，随后退肩抬爪，以后腿承重再踏稳',()=>{
+    const {bear,b}=sample(hit,duration,duration,Math.PI);
+    const base=sample(null,0,0).bear;
+    for(let frame=1;frame<=Math.ceil(duration*100);frame++){
+      const t=frame/100,stun=hit==='tool'?Math.max(0,.34-t):0;
+      bear.userData.animate(.01,{...b,denimTime:duration-t,stun});
+      base.userData.animate(.01,{stun});
+      const jaw=point(bear,'Jaw'),rest=point(base,'Jaw');
+      if(frame===5)assert.ok(jaw.y>rest.y+.46&&jaw.z<rest.z-.06);
+      if(frame===9)assert.ok(jaw.y>rest.y+(hit==='tool'?.78:.67));
+      if(frame===Math.round(duration*70))assert.ok(jaw.y<rest.y-.1,'踏稳后头部短暂下沉');
+      for(const side of ['L','R']){
+        const shoulder='UpperArm_'+side,paw='FrontPaw_'+side,hind='HindPaw_'+side;
+        assert.ok(point(bear,hind).distanceTo(point(base,hind))<1e-6,'后脚不滑动');
+        if(frame===9){
+          assert.ok(point(bear,shoulder).z<point(base,shoulder).z-.2);
+          assert.ok(point(bear,paw).y>point(base,paw).y+.2);
+        }
+        if(t>=duration*.67)assert.ok(point(bear,paw).distanceTo(point(base,paw))<.01,'落地后前爪稳住');
+      }
+    }
+  });
+  test(hit+' 侧击时头、肩顺着力道侧偏，连击衔接不跳回原位',()=>{
+    const yaw=.9;
+    for(const side of [-1,1]){
+      const {bear,b}=sample(hit,duration-.09,duration,yaw-side*Math.PI/2,yaw);
+      const jaw=point(bear,'Jaw');
+      assert.ok(jaw.x*side>.4);
+      assert.ok(point(bear,'Neck').x*side>.14);
+      bear.userData.animate(0,{...b,denimTime:duration});
+      assert.ok(point(bear,'Jaw').distanceTo(jaw)<.01);
+    }
+  });
+}
+
+test('抛木砸中后立即仰头，眩晕中星星旋转，恢复时隐藏',()=>{
+  const {bear,actor,b}=sample('log',2.5,2.5,Math.PI);
+  const stars=bear.children.find(child=>child!==actor);
+  const base=sample(null,0,0).bear;
+  for(const elapsed of [.09,.6,1.8,2.5]){
+    const stun=2.5-elapsed;
+    const before=stars.children[0].position.clone();
+    bear.userData.animate(1/60,{...b,denimTime:stun,stun});
+    base.userData.animate(1/60,{stun});
+    const dy=point(bear,'Jaw').y-point(base,'Jaw').y;
+    assert.ok(elapsed===.09?dy>.7:Math.abs(dy)<1e-6);
+    assert.equal(stars.visible,stun>0);
+    if(elapsed>.1&&stun>0){
+      assert.ok(stars.children[0].position.distanceTo(before)>.15);
+      assert.ok(stars.children.every(o=>o.scale.x>.95&&o.position.y>2.2));
+    }
+  }
+});
+
+test('拳头和工具交替命中不会叠加骨骼偏移或残留眩晕特效',()=>{
+  const {bear,actor,b}=sample('clamp',.8,1.5);
+  const stars=bear.children.find(child=>child!==actor);
+  assert.ok(stars.visible);
+  const control=sample(null,0,0).bear;
+  for(let frame=0;frame<30;frame++){
+    const gait={walking:true,stride:3,gait:frame/20};
+    const punch=frame%12<6,duration=punch?.38:.42;
+    bear.userData.animate(1/60,{...gait,denimHit:punch?'punch':'tool',denimYaw:Math.PI/2,
+      denimDuration:duration,denimTime:duration-frame%6/60});
+    control.userData.animate(1/60,gait);
+    assert.ok(!stars.visible);
+  }
+  bear.userData.animate(1/60,{...b,denimTime:0});
+  control.userData.animate(1/60,{});
+  actor.traverse(part=>{
+    if(part.isBone)assert.deepEqual(part.quaternion.toArray(),control.getObjectByName(part.name).quaternion.toArray(),part.name);
+  });
+  assert.deepEqual(actor.scale.toArray(),control.children[0].scale.toArray());
+});
 
 test('夹住熊会挤扁抬爪，结束后骨骼和比例完全复原',()=>{
   const {bear,actor,b}=sample('clamp',1.28,1.5);

@@ -28,7 +28,7 @@ test('步行、奔跑、闪避和滑板都挡在队友身前，可以退开，�
     const old=s.x;
     step(dt,{forward:-1});
     assert.ok(s.x<old);
-    assert.equal(s.hp,3);
+    assert.equal(s.hp,100);
   }
 });
 
@@ -92,7 +92,7 @@ test('驾车会在队友面前停下并撞飞一次，行人也不能穿过队�
   const gap=vehicleGap(p,truck)+bearRadius;
   assert.ok(gap>=playerSpacing/2&&gap<playerSpacing/2+.17);
   assert.deepEqual(hits,[['b','ram']]);
-  assert.equal(s.hp,3);
+  assert.equal(s.hp,100);
   const other=field({x:30});
   Object.assign(other.p,{driving:true,truck,x:truck.x});
   for(let i=0;i<35;i++)other.step(.05,{forward:1});

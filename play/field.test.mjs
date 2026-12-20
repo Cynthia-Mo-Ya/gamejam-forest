@@ -150,7 +150,7 @@ test("扛木时不能顶熊，右键放木后可立即用原皮 1 顶开熊，X 
   step(.05,{dodge:true,right:-1});assert.ok(s.y<69.5&&s.dodge>0);
   for(let i=0;i<6;i++)step(.05);
   step(.05,{dodge:true});assert.equal(s.dodge,0);
-  assert.ok(s.dodgeReady>0&&s.hp===3);
+  assert.ok(s.dodgeReady>0&&s.hp===100);
 });
 
 test("同车稳态巡航按油门控制，坑洼高速颠簸更强，原木售价保持不变",()=>{

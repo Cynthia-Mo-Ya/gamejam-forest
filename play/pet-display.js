@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {petCatalog} from './pet-catalog.mjs';
+import {petCatalog,petSize} from './pet-catalog.mjs';
 
 // Shared with the upholstery. Keep the full idle pose below each card.
 // The bird's idle animation already includes its hovering height.
@@ -16,11 +16,11 @@ export function petDisplay(room,pets){
     const {u,v,scale,angle,seat,hover=0}=petStalls[id];
     const asset=pets?.[id];
     if(!asset)continue;
-    const actor=asset.scene;
+    const actor=asset.scene,size=petSize(id);
     actor.name='PetDisplay_'+id;
-    actor.position.set(...room.at(u,v,seat-hover));
+    actor.position.set(...room.at(u,v,seat-hover*size));
     actor.rotation.y=Math.PI+angle;
-    actor.scale.setScalar(scale);
+    actor.scale.setScalar(scale*size);
     actor.traverse(part=>{
       if(!part.isSkinnedMesh)return;
       // A little indirect fill under the lodge roof, using each pet's own

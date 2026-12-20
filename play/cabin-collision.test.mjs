@@ -31,6 +31,7 @@ test('小屋出生点、地毯和东门畅通，跑动和冲刺被家具及穿�
     [17.90,94,north,91.30+.58+.34],   // blanket chest
     [24.78,93,north,89.97+.385+.34],  // boot bench
     [19.3,97,south,99.35-.34],        // kitchen counter
+    [21.30,97,south,98.92-.34],       // refrigerator
     [mirror.x,92,north,mirror.y+mirror.depth/2+.34],
   ];
   for(const [x,y,yaw,stop] of attempts){
@@ -46,6 +47,22 @@ test('小屋出生点、地毯和东门畅通，跑动和冲刺被家具及穿�
   for(let x=16;x<=22.38;x+=.1)assert.ok(canWalk(x,98.54),'厨房通道 '+x);
   for(let z=92.25;z<=99.18;z+=.1)assert.ok(canWalk(22.38,z),'书架通道 '+z);
   for(let x=16.1;x<27.1;x+=.1)assert.ok(canWalk(x,95),'从书桌到门口 '+x);
+});
+
+test('小屋批处理后仍保留招聘海报和冰箱门轴，开门才看见鱼骨',()=>{
+  const scene=new T.Scene();
+  furnishCabin(scene,layout,(x,y)=>surface(layout,x,y));
+  const fridge=scene.getObjectByName('CabinFridge');
+  const fish=fridge.getObjectByName('CabinFishBones'),door=fridge.getObjectByName('CabinFridgeDoor');
+  assert.ok(scene.getObjectByName('CabinRecruitPoster'));
+  scene.updateMatrixWorld(true);
+  const target=fish.getWorldPosition(new T.Vector3());
+  const origin=target.clone().add(new T.Vector3(0,.42,-.66));
+  const ray=new T.Raycaster(origin,target.sub(origin).normalize());
+  assert.equal(ray.intersectObject(fridge,true)[0].object.parent,door);
+  door.rotation.y=-1.95;
+  scene.updateMatrixWorld(true);
+  assert.equal(ray.intersectObject(fridge,true)[0].object.parent,fish);
 });
 
 test('床垫中部、床尾、桌面和箱子的落脚高度对应渲染模型，能跳上再走下',()=>{

@@ -62,13 +62,44 @@ export async function openGame(browser,url,{mobile=false,quality='high',init,dpr
   return {page,clean,errors};
 }
 
+export async function skipOpening(page,touch=false){
+  // Editor and small playtest exports deliberately omit the film.
+  if(!await page.locator('template#opening').count())return;
+  const film=page.locator('.rg-opening[open]');
+  const skip=film.locator('.rg-skip');
+  await skip.waitFor();
+  await page.waitForFunction(()=>document.querySelector('.rg-opening video')?.currentTime>0);
+  const dismissed=()=>film.waitFor({state:'detached',timeout:5000});
+  if(touch){
+    await skip.tap();
+    assert.ok(await film.isVisible(),'A short tap must not skip the opening');
+    // Playwright's touchscreen.tap releases immediately. Keep a real finger
+    // down through Chrome until the game itself completes the long press.
+    const {x,y,width,height}=await skip.boundingBox();
+    const session=await page.context().newCDPSession(page);
+    try{
+      await session.send('Input.dispatchTouchEvent',{type:'touchStart',
+        touchPoints:[{x:x+width/2,y:y+height/2}]});
+      await dismissed();
+    }finally{
+      await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await session.detach();
+    }
+  }else{
+    await skip.hover();
+    await page.mouse.down();
+    try{await dismissed()}finally{await page.mouse.up()}
+  }
+}
+
 export async function enterGame(page,lan){
+  await page.locator(lan?'.rg-multi':'.rg-enter').click();
+  await skipOpening(page);
   if(lan){
-    await page.locator('.rg-multi').click();
     await page.locator('.rg-lan-name').fill(lan.name);
     if(lan.create)await page.locator('.rg-lan-room').fill(lan.create);
     await page.locator('.rg-lan-join:enabled').click();
-  }else await page.locator('.rg-enter').click();
+  }
   await page.locator('.face-studio[open]').waitFor();
   await page.keyboard.press('Enter');
   await page.locator('.fs-confirm').click();

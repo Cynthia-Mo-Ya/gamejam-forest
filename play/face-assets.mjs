@@ -1,6 +1,7 @@
 // Paths are relative to index.html. The offline build embeds this same manifest.
 export const faceAssets={
   handheld:'./DoudouFace/assets/handheld.jpg',
+  coin:'./DoudouFace/assets/coin.jpg',
   expressions:'./DoudouFace/assets/expressions.jpg',
   extra:'./DoudouFace/assets/expressions_extra.png',
   font:'./DoudouFace/assets/Kuaile.ttf',

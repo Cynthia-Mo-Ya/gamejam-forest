@@ -3,22 +3,24 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
 import {createAudio} from './audio.js';
+import {createScore} from './music.js';
 import {turnCues} from './paper.js';
 import {clips,sampleRate} from './sound-bank.js';
 import {gates} from './tailgate.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 function probe(options){
-  const events=[],ones=[],loops=[];
+  const events=[],ones=[],loops=[],music=[];
   const mixer={
-    play(...a){assert.ok(clips[a[0]],a[0]);ones.push(a)},
+    play(...a){assert.ok(typeof a[0]==='function'||clips[a[0]],a[0]);ones.push(a)},
     loop(...a){assert.ok(clips[a[0]],a[0]);if(a[1]>.001)loops.push(a)},
+    music(...a){music.push(a)},
     finish(){}, clears:0, clear(){this.clears++}, volume(){}
   };
   const audio=createAudio(layout,mixer);
   const sim=createSim({...layout,...options},(name,v)=>{events.push(name);audio.cue(name,v)});
   const frame=(travel,forward=0)=>audio.update(sim.state,{forward},.05,travel);
-  return {events,ones,loops,frame,sim,s:sim.state,audio,mixer};
+  return {events,ones,loops,music,frame,sim,s:sim.state,audio,mixer};
 }
 
 test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
@@ -30,6 +32,124 @@ test('离线音效包含有效采样，循环段首尾没有大跳变',()=>{
     const amp=x=>(x-128)*Math.abs(x-128)/(127*127);
     if(seamless.includes(id))assert.ok(Math.abs(amp(bytes[0])-amp(bytes.at(-1)))<.15,id);
   }
+});
+
+test('只有自己被追才变调，熊吼时压低配乐，倒地或暂停时留出提示声',()=>{
+  const {s,audio,frame,music}=probe();
+  frame(0);
+  const [chase,normal]=music.at(-1);
+  assert.ok(!chase&&normal>0&&normal<=.10);
+  Object.assign(s.bears[0],{chasing:true,targetId:'teammate'});
+  audio.cue('alert',{kind:s.bears[0].kind,id:0,distance:8,pan:0});
+  frame(0);
+  assert.equal(music.at(-1)[0],false);
+  assert.ok(music.at(-1)[1]<normal);
+  s.chase=true;
+  for(let i=0;i<24;i++)frame(0);
+  assert.equal(music.at(-1)[0],true);
+  assert.ok(music.at(-1)[1]>0&&music.at(-1)[1]<normal);
+  s.defeat={};frame(0);
+  assert.deepEqual(music.at(-1),[false,0]);
+  s.defeat=null;s.chase=false;frame(0);
+  assert.deepEqual(music.at(-1),[false,normal]);
+  music.length=0;
+  s.mapPaused=true;frame(0);
+  s.mapPaused=false;audio.manual(true);frame(0);
+  assert.equal(music.length,0);
+});
+
+test('同一乐句转调并从 104 加速到 150 BPM，脱险后渐缓，切后台不补奏',()=>{
+  const notes=[];
+  const update=createScore((name,gain,rate,pan,at)=>{
+    assert.ok(clips[name]&&Number.isFinite(rate)&&rate>0&&gain>0,name);
+    notes.push({name,rate,at});
+  });
+  const bass=()=>notes.filter(n=>n.name==='pizz');
+  const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} ≠ ${b}`);
+  // Change just before the second bar. The bass should move from G to
+  // the dominant E of A minor, without restarting on the new tonic A.
+  for(let i=0;i<42;i++)update(i*.05,false);
+  const [first,second]=bass();
+  close(second.at-first.at,2*60/104);
+  assert.ok(!notes.some(n=>n.name==='tom'));
+  for(let i=42;i<136;i++)update(i*.05,true);
+  const running=bass();
+  close(running[2].rate,2**(-3/12));
+  close(running.at(-1).at-running.at(-2).at,60/150);
+  assert.ok(notes.some(n=>n.name==='tom'));
+  notes.length=0;
+  for(let i=136;i<260;i++)update(i*.05,false);
+  const walking=bass();
+  assert.ok(walking[1].at-walking[0].at<2*60/104);
+  close(walking.at(-1).at-walking.at(-2).at,2*60/104);
+  assert.ok(!notes.some(n=>n.name==='tom'));
+  notes.length=0;update(100,false);
+  assert.ok(notes.length<8&&notes.every(n=>n.at>=100));
+});
+
+test('普通攻击打到熊时先响撞击声，再听到熊的叫声，工具声更沉',()=>{
+  const {audio,ones}=probe();
+  for(const melee of ['punch','tool'])audio.cue('bearHit',{kind:'ranger',id:1,distance:2,pan:.5,melee});
+  const [fist,grunt,tool]=ones;
+  assert.equal(ones.length,4);
+  assert.deepEqual(fist.slice(3),[.5,0,'sfx','contact:1']);
+  assert.ok(grunt[4]>0&&grunt[0]==='bearHit_ranger');
+  assert.ok(tool[2]<fist[2]);
+  const samples=fist[0](sampleRate);
+  assert.ok(samples.every(x=>Math.abs(x)<=1)&&samples.some(x=>x>.4));
+  assert.ok(Math.abs(samples[0])+Math.abs(samples.at(-1))<.001);
+});
+
+test('熊掌实际扣血时只有一声受击，预警和无敌期间不误响',()=>{
+  for(const invulnerable of [0,2]){
+    const {s,sim,ones,frame}=probe({trees:[]});
+    const before=s.hp;
+    Object.assign(s,{x:144,y:72,yaw:0,chase:true,invulnerable});
+    Object.assign(s.bears[0],{x:145.93,y:72,yaw:Math.PI,visible:true,chasing:true,cooldown:0});
+    const hits=()=>ones.filter(shot=>shot[6]==='player:hurt');
+    for(let i=0;i<20;i++){
+      sim.step(.05);frame(0);
+      assert.equal(hits().length,Number(s.hp<before));
+    }
+    assert.equal(hits().length,invulnerable?0:1);
+  }
+});
+
+test('掉血轻响一声，起音平缓，重击更低沉且峰值受限',()=>{
+  const {audio,ones}=probe();
+  for(const damage of [0,10,undefined,60])audio.cue('hurt',damage);
+  assert.equal(ones.length,3);
+  const [[generate,gain,rate,pan,delay,bus],normal,heavy]=ones;
+  assert.deepEqual([pan,delay,bus],[0,0,'sfx']);
+  assert.ok(gain<normal[1]&&normal[1]<heavy[1]&&rate>normal[2]&&normal[2]>heavy[2]);
+  const samples=generate(sampleRate);
+  assert.ok(samples.length/(sampleRate*heavy[2])<.20);
+  assert.ok(samples.every(x=>Math.abs(x)<=1));
+  assert.ok(Math.abs(samples[0])+Math.abs(samples.at(-1))<.001);
+  const peak=part=>Math.max(...part.map(Math.abs));
+  assert.ok(peak(samples.subarray(0,sampleRate*.002))*heavy[1]<.14);
+  assert.ok(peak(samples)*heavy[1]<.50);
+  const rms=part=>Math.sqrt(part.reduce((sum,x)=>sum+x*x,0)/part.length);
+  const body=rms(samples.subarray(sampleRate*.008,sampleRate*.066));
+  assert.ok(body*gain>.085&&body*heavy[1]<.15);
+  assert.ok(rms(samples.subarray(sampleRate*.135))<body*.1);
+});
+
+test('扣血短暂压低追逐音乐，音量自动恢复，空击不压低也不打断更长的熊吼',()=>{
+  const {s,audio,frame,music}=probe();
+  s.chase=true;
+  const level=()=>{frame(0);return music.at(-1)[1]};
+  const normal=level();
+  audio.cue('hurt',0);
+  assert.equal(level(),normal);
+  audio.cue('hurt',26);
+  const quiet=level();
+  assert.ok(quiet>0&&quiet<normal*.6);
+  for(let i=0;i<3;i++)assert.equal(level(),quiet);
+  assert.equal(level(),normal);
+  audio.cue('alert',{kind:s.bears[0].kind,id:0,distance:8,pan:0});
+  audio.cue('hurt',32);
+  for(let i=0;i<12;i++)assert.equal(level(),quiet);
 });
 
 test('坐下救援只响一声，弹性冲击后哨音上扬，复活提示前淡出',()=>{

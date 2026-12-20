@@ -27,13 +27,16 @@ import {weighStation,millBell} from './mill.js';
 import {fallenTree} from './fallen-tree.js';
 import {createArms,viewLean,seatRider} from './arms.js';
 import {groundGuide} from './ground-guide.js';
+import {throwGuide} from './throw-guide.js';
 import {dressShops} from './interiors.js';
 import {companion} from './stock-view.js';
+import {petSize} from './pet-catalog.mjs';
 import {spinSeconds} from './casino.js';
 import {wagerView} from './wager-view.js';
 import {shopCamera} from './shop-camera.js';
 import {bearTraces} from './bear-traces.js';
 import {guardian} from './bears.js';
+import {bearImpact,playerHitEffect} from './hit-effects.js';
 import {plantForest} from './forest.js';
 import {weathering} from './weather.js';
 import {sunlitValley} from './valley.js';
@@ -76,6 +79,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
   const cable=createCable(scene,layout,g);
   const guide=groundGuide(scene,layout,canWalk,g,reducedMotion);
+  const showThrow=throwGuide(scene);
   const updateInteriors=dressShops(scene,layout,g,pets,toolModels,playerAsset.scene.getObjectByName('DoudouBody'));
   const wheel=updateInteriors.wheel;
   let lastRound=null,lastTime=0;
@@ -98,6 +102,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const showWagers=wagerView(scene,canvas,g);
   scene.add(people);
   const arms=createArms(player,toolModels);
+  const playerHit=playerHitEffect(scene,people);
   const spawn=(o,x,y,h=0)=>o.position.set(x-96,g(x,y)+h,y-64);
   const grain=weathering();
   const showPaper=createPaper(scene,camera,people,layout,grain,cue,canWalk);
@@ -106,6 +111,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     const obj=guardian(b.kind,bearAsset);
     scene.add(obj);return obj;
   });
+  const impacts=units.map(unit=>bearImpact(scene,unit));
   const ring=new T.RingGeometry(.91,1,48);
   const lane=new T.BufferGeometry();
   const arrows=[];
@@ -147,6 +153,9 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const showBoard=riderBoard(scene,vehicles,g,contact);
   const trails=skateTrails(scene,camera,reducedMotion);
   const feet=footShadows(names.Terrain_Valley,layout,g,contact);
+  const petShadow=feet.create(.55,.42);
+  petShadow.name='PartnerContact';
+  scene.add(petShadow);
   const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet);
   const shadows=[feet.create(.62)];
   scene.add(shadows[0]);
@@ -182,14 +191,23 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       shadows[1].scale.set(length,width,1);
       scene.add(cart);
     }
-    if(oldPet!==s.pet){oldPet=s.pet;if(partner)scene.remove(partner);partner=s.pet?companion(s.pet,pets):null;if(partner)scene.add(partner)}
+    if(oldPet!==s.pet){
+      oldPet=s.pet;
+      if(partner)scene.remove(partner);
+      partner=s.pet?companion(s.pet,pets,canWalk):null;
+      if(partner){
+        petShadow.userData.radius=.42*petSize(s.pet);
+        petShadow.userData.onSoil=false;
+        scene.add(partner);
+      }
+    }
     const worldDt=s.mapPaused?0:dt;
     const falling=s.defeat&&!s.hp;
     const speed=s.mapPaused||s.rideHome||s.defeat||s.rescue||s.passenger?0:s.autoMoving?1:hypot(controls.forward||0,controls.right||0),bob=s.skating?0:sin(phase)*Math.min(1,speed);
     phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
     let hit=0;
-    guide(s,dt,photo||preview||!!layout.sceneDraft);
+    guide(s,dt,photo||preview||!!layout.sceneDraft||!!s.throwAim);
     shadows[1].visible=!!truck;
     if(truck){
       cart.position.set(truck.x-96,truckBase(layout,truck),truck.y-64);
@@ -293,10 +311,6 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       const toothY=traces.tooth.get(obstacle);
       o.userData.animate(worldDt,b,toothY==null?undefined:toothY-o.position.y);
     });
-    if(partner){
-      spawn(partner,s.x-v*1.2+c*.75,s.y+c*1.2+v*.75,Math.abs(bob)*.14);
-      partner.rotation.y=PI/2-s.yaw;partner.userData.tick?.(worldDt,s,g);
-    }
     // Keep the chosen horizon even while the avatar turns or flips.
     const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';
@@ -487,6 +501,13 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     draw.heading=Math.atan2(out.z,out.x);
     trails(rider,deck,worldDt);
     if(!third&&!mounted)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
+    const recoil=s.bearRecoil;
+    if(recoil&&freeView&&!photo&&!mounted&&!reducedMotion.matches){
+      const age=1-recoil.left/recoil.duration;
+      const kick=sin(PI*Math.min(1,age*1.8))*(1-age)**2;
+      camera.rotateX((third?.017:.084)*kick);
+      if(!third)camera.rotateZ(.052*sin(recoil.yaw-lookYaw)*kick);
+    }
     if(hit){
       camera.position.y+=.13*hit*sin(hit*31);
       camera.rotateZ(.026*hit*sin(hit*27));
@@ -495,7 +516,14 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       camera.position.y-=.12*sin(impact*PI*8)*(1-impact/.25)**2;
     }
     const airborne=!!s.rideHome;
-    if(partner)partner.visible=!airborne&&!s.shop&&!mounted;
+    petShadow.visible=!!partner&&!preview&&!airborne&&!s.shop&&!s.driving&&!s.passenger;
+    if(partner){
+      if(petShadow.visible){
+        const pose=partner.userData.tick(worldDt,s,feet.height);
+        feet.place(petShadow,pose,partner,partner.position.y);
+      }else if(partner.visible)partner.userData.reset();
+      partner.visible=petShadow.visible;
+    }
     if(airborne){
       if(cart)cart.visible=true;
       people.visible=true;
@@ -529,6 +557,11 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     if(mounted&&third&&!preview)seatRider(people,mounted,!!s.passenger);
     cloud(rider,dx,z,dz);
+    const showHits=!photo&&!preview&&!reducedMotion.matches;
+    for(let i=0;i<impacts.length;i++)impacts[i](s.bears[i],camera,showHits);
+    playerHit.show(s,camera,showHits&&!s.mapPaused);
+    remotePlayers.showHits(s.remotePeers,showHits);
+    showThrow(photo||preview?null:s.throwAim,camera,renderer.getPixelRatio(),innerHeight);
     showWagers(s,camera);
     if(draw.monitor){
       renderer.info.autoReset=false;
@@ -586,17 +619,13 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     const view=camera.clone(false);
     const backdrop=document.createElement('canvas');
     const ctx=backdrop.getContext('2d',{alpha:false});
-    function render(mix){
-      if(opening)frameMirror(view,camera,innerWidth,innerHeight,mix);
-      const eye=opening?view:camera;
-      reflect(eye);
-      renderer.render(scene,eye);
-    }
     function refresh(){
       const scale=Math.min(renderer.getPixelRatio(),1600/Math.max(innerWidth,innerHeight));
       const w=Math.round(innerWidth*scale),h=Math.round(innerHeight*scale);
       if(backdrop.width!==w||backdrop.height!==h){backdrop.width=w;backdrop.height=h}
-      render(1);
+      frameMirror(view,camera,innerWidth,innerHeight);
+      reflect(view);
+      renderer.render(scene,view);
       ctx.drawImage(canvas,0,0,w,h);
     }
     if(!opening)refresh();
@@ -604,20 +633,12 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       handheld??=new T.WebGLRenderer({alpha:true,antialias:true});
       handheld.domElement.className='fs-screen';
     }
-    return {renderer:handheld??renderer,backdrop,refresh:opening?refresh:null,restore(resume){
+    return {renderer:handheld??renderer,backdrop,refresh:opening?refresh:null,restore(){
       resize();
       window.addEventListener('resize',resize);
-      if(!opening||reducedMotion.matches){render(0);resume();return}
-      // Hand the canvas back only after the moving lens and the ordinary
-      // follow camera agree. Avoid one cleared frame between the two scenes.
-      const start=performance.now();
-      function reveal(now){
-        const u=Math.min(1,Math.max(0,(now-start)/680));
-        render(1-smooth(u));
-        if(u<1)requestAnimationFrame(reveal);
-        else resume();
-      }
-      reveal(start);
+      // Paint the same view before the browser can present the resized canvas.
+      reflect(camera);
+      renderer.render(scene,camera);
     }};
   };
   return draw;

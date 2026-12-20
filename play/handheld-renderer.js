@@ -78,10 +78,11 @@ export function createHandheld(renderer,assets,layers,avatarTexture){
   const scene=new T.Scene(),camera=new T.OrthographicCamera(0,width,0,-height,.1,2);
   camera.position.z=1;
   const plane=new T.PlaneGeometry(),textures=[];
-  function texture(image){
+  function texture(image,mipmaps=false){
     const map=new T.Texture(image);
-    map.minFilter=T.LinearFilter;
-    map.generateMipmaps=map.flipY=false;
+    map.minFilter=mipmaps?T.LinearMipmapLinearFilter:T.LinearFilter;
+    map.generateMipmaps=mipmaps;
+    map.flipY=false;
     map.premultiplyAlpha=true;
     map.needsUpdate=true;
     textures.push(map);
@@ -116,7 +117,7 @@ export function createHandheld(renderer,assets,layers,avatarTexture){
 
   layer(full,copy,{TEXTURE:art},0,true);
   const coin=layer([423,187.5,178,178],glsl(shaders.coin),{
-    art,center:new T.Vector2(423,187.5),extent:new T.Vector2(178,178),turn:new T.Vector2(),power:0,gleam:0
+    art:texture(assets.coinImage,true),extent:new T.Vector2(178,178),turn:new T.Vector2(),power:0,gleam:0
   });
   const marquee=layer([443,327,376,148],glsl(shaders.marquee),{
     TEXTURE:letters,art,origin:new T.Vector2(443,327),extent:new T.Vector2(376,148),tilt:-.034,elapsed:0

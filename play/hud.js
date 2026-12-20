@@ -1,4 +1,5 @@
 import {updateHealth} from './health.js';
+import {chasingPlayer} from './delivery.js';
 import {drawDigits} from './ink-digits.js';
 import {presets} from './editor/light.js';
 import {setupManual} from './manual.js';
@@ -18,7 +19,55 @@ const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 function touchTransport(text){
   return text.replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
+    .replace(/长按右键抛木/g,"长按「放下」抛木")
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
+}
+
+// A pickup consumes the entire press. Only a new press with a log already
+// on the shoulder can start aiming, even if the two events span many frames.
+export function bindWoodControl(canvas,button,playing,pulse){
+  const win=canvas.ownerDocument.defaultView;
+  let log=null,press=null,blocked=false;
+  const elapsed=()=>(win.performance.now()-press.start)/1000;
+  function begin(id){
+    if(press||blocked||!playing())return;
+    if(!log){pulse("wood");return}
+    press={id,start:win.performance.now()};
+  }
+  function end(id){
+    if(!press||press.id!==id)return;
+    if(playing()){
+      pulse("woodLog",log);
+      pulse("woodRelease",elapsed());
+    }
+    press=null;
+  }
+  canvas.addEventListener("mousedown",event=>{
+    if(event.button===2){event.preventDefault();begin("mouse")}
+  });
+  win.addEventListener("mouseup",event=>{if(event.button===2)end("mouse")});
+  button.addEventListener("contextmenu",event=>event.preventDefault());
+  button.addEventListener("pointerdown",event=>{
+    event.preventDefault();
+    begin(event.pointerId);
+    if(press?.id===event.pointerId)button.setPointerCapture?.(event.pointerId);
+  });
+  win.addEventListener("pointerup",event=>end(event.pointerId));
+  win.addEventListener("pointercancel",event=>{
+    if(press?.id===event.pointerId||event.pointerType==="mouse"&&press?.id==="mouse")press=null;
+  });
+  button.addEventListener("lostpointercapture",event=>{if(press?.id===event.pointerId)press=null});
+  return {
+    cancel(){press=null},
+    update(state){
+      blocked=!!(state.reaction||state.bearRecoil||state.rescue||state.rideHome||state.seatPending);
+      if(blocked||log!==state.carrying)press=null;
+      log=state.carrying;
+    },
+    read(copy){
+      if(press&&copy.woodRelease==null){copy.woodLog=log;copy.woodHold=elapsed()}
+    }
+  };
 }
 
 export function createHud(canvas, audio, faceArt, draft=false) {
@@ -198,6 +247,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
 
   function stopInput(keepMovement=false){
     mouseHeld=false;
+    wood.cancel();
     if(!keepMovement){held.clear();stickId=null;resetStick()}
     lookId=toolPointer=mouseStart=lookAt=null;
     result.look=result.pitch=result.turn=result.zoom=0;
@@ -258,6 +308,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   });
   window.addEventListener("keyup", event => held.delete(event.code));
   const playing=()=>live&&!photo.active&&!welcome.open&&!defeated&&!reading&&!manual.open;
+  const wood=bindWoodControl(canvas,actions.wood,playing,pulse);
   window.addEventListener("wheel",event=>{
     if(!playing()||rescuing||!ride.hidden||event.metaKey||event.ctrlKey||!event.deltaY)return;
     event.preventDefault();
@@ -283,6 +334,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   }
   const releaseMouse=()=>{
     mouse?.leave();
+    wood.cancel();
     mouseHeld=false;
     result.look=result.pitch=0;
     mouseStart=lookAt=lookId=null;
@@ -294,7 +346,6 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   canvas.addEventListener("contextmenu",event=>event.preventDefault());
   canvas.addEventListener("mousedown",event=>{
     if(!playing())return;
-    if(event.button===2){event.preventDefault();pulse("wood");return}
     if(!mouse||event.button!==0)return;
     if(!mouse.active){captureMouse();return}
     // A browser that declined the automatic lock may allow a direct click.
@@ -349,7 +400,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   for(const type of ['pointerup','pointercancel','lostpointercapture']){
     refs.stick.addEventListener(type,event=>{if(event.pointerId===stickId){stickId=null;resetStick()}});
   }
-  controls.querySelectorAll("button").forEach(button => button.addEventListener("pointerdown", event => { event.preventDefault();
+  controls.querySelectorAll("button:not([data-action=wood])").forEach(button => button.addEventListener("pointerdown", event => { event.preventDefault();
     if(reading)return;
     if(button===actions.strike){
       toolPointer=event.pointerId;
@@ -407,6 +458,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       result.orbiting=!reading&&!!mouseStart&&mouseMoved;
       const ratio=Number(sensitivity.value)/100;
       const copy={...result,...pending,look:result.look*ratio,pitch:result.pitch*ratio,turn:result.turn*ratio,mouseLook:!!mouse,paused:manual.open,holding,holdStrike:holding};
+      wood.read(copy);
       // Keep the initial press distinct from a hold. The simulation repeats
       // on the same tree only and can interrupt a hold after an alarm.
       if(toolPointer!==null&&toolPointer===lookId&&mouseStart)copy.aim=screenPoint(mouseStart.x,mouseStart.y);
@@ -416,6 +468,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       return copy;
     },
     update(state = {},heading=state.yaw+(state.viewYaw||0)) {
+      wood.update(state);
       photo.afterFrame(state);
       team(state);
       const seated=!!(state.driving||state.passenger);
@@ -473,7 +526,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       }
       const perspective=state.thirdPerson?'第三人称':'第一人称';
       if(menuCamera.textContent!==perspective)menuCamera.textContent=perspective;
-      cross.hidden=!!state.atMirror||rescuing;
+      cross.hidden=!!state.atMirror||rescuing||!!state.throwAim;
       if(reading)return;
       const item=rescuing||state.rescueTarget?.ready?null:state.offer;
       offer.hidden=!item;
@@ -518,7 +571,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       const tool=equipped(state);
       const moving=seated||state.skating;
       for(const name of ["board","wood","trade"]){
-        const label=state[name+"Action"];
+        const label=name==="wood"&&state.throwAim?"抛出":state[name+"Action"];
         actions[name].hidden=!label;
         if(label)actions[name].firstElementChild.textContent=label;
       }
@@ -576,9 +629,14 @@ export function createHud(canvas, audio, faceArt, draft=false) {
           .replace("X 闪避","点「闪避」");
       }
       // Borrow the hint's space during a trick. Pursuit warnings always take priority.
-      const trick=state.skating&&!state.chase&&!state.windup&&state.trick?.name;
+      const aim=state.throwAim;
+      const trick=!aim&&state.skating&&!state.chase&&!state.windup&&state.trick?.name;
       if(trick)hint=trick;
-      if(rescuing)hint='正在进行心肺复苏';
+      if(aim){
+        const target=aim.target?.player?"当心队友":aim.target?.bear?"瞄准护林熊":aim.charge>=1?"已蓄满":"蓄力中";
+        hint=target+(touch?" · 松手抛木":" · 松开右键抛木");
+      }else if(teaching&&state.carrying&&!state.chase&&!trick)hint=touch?"点「放下」 · 长按抛木":"右键放下 · 长按抛木";
+      else if(rescuing)hint='正在进行心肺复苏';
       else if(state.rescueTarget?.ready)hint=touch?'点「救援」坐下做心肺复苏':'按 E 坐下做心肺复苏';
       else if(state.rescueTarget&&!state.windup&&!trick){
         if(state.rescueTarget.near&&moving)hint=touch?'先下车或下板，再点「救援」':'按 F 下车或下板，再按 E 救援';
@@ -588,23 +646,23 @@ export function createHud(canvas, audio, faceArt, draft=false) {
       refs.hint.classList.toggle("is-trick",!!trick);
       if(refs.hint.dataset.caption!==hint){
         caption(refs.hint,hint);
-        if(hint&&!trick)refs.hint.animate([{opacity:0,translate:"0 5px"},{opacity:1,translate:"0 0"}],{duration:190});
+        if(hint&&!trick&&!aim)refs.hint.animate([{opacity:0,translate:"0 5px"},{opacity:1,translate:"0 0"}],{duration:190});
       }
       // Keep the bear's head clear. The impact text takes the lower hint
       // slot, but an incoming attack always gets that space first.
       const urgent=state.repelPrompt||state.windup||state.chase&&state.carrying&&state.danger<6;
-      const toast=learnedMove||rescuing||urgent?"":state.toast;
+      const toast=learnedMove||rescuing||urgent||aim?"":state.toast;
       if(!toast)refs.toast.dataset.value="";
       if(toast&&toast!==refs.toast.dataset.value){
         refs.toast.dataset.value=toast;
-        refs.toast.classList.toggle('is-hit-note',state.bears.some(b=>b.heartTime>0));
+        refs.toast.classList.toggle('is-hit-note',state.hitNote||state.bears.some(b=>b.heartTime>0));
         caption(refs.toast,touch?touchTransport(toast):toast);
         toastUntil=performance.now()+2200;
       }
       const note=!!toast&&performance.now()<toastUntil;
       const impact=note&&refs.toast.classList.contains('is-hit-note');
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
-      refs.hint.hidden=teaching&&!urgent||!!item||!hint||impact&&!state.windup;
+      refs.hint.hidden=teaching&&!urgent&&!state.carrying||!!item||!hint||impact&&!state.windup;
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
       const danger = Number.isFinite(state.danger) ? state.danger : Infinity;
       const windup = Math.max(0, state.windup || 0);
@@ -612,7 +670,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
         const howling=state.approachTime>0;
         const angle=state.approachDirection-state.yaw-(state.viewYaw||0);
         const from=["前方","右前","右侧","右后","后方","左后","左侧","左前"][(Math.round(angle*4/Math.PI)%8+8)%8];
-        const attacker=windup&&state.bears.find(b=>b.windup>0&&b.chasing);
+        const attacker=windup&&state.bears.find(b=>b.windup>0&&chasingPlayer(b,state));
         const verb=({bow:"低头前顶",swipe:"挥击",heavy:"重扑",charge:"冲锋",ram:"撞车",cargo:"掏木"})[attacker?.attack]||"扑击";
         const threat=windup>0?verb+" "+windup.toFixed(1)+" 秒":
           howling?from+"熊吼 · "+Math.round(state.approachDistance)+" 米":

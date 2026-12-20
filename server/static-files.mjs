@@ -1,3 +1,4 @@
+import {createReadStream} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
@@ -17,6 +18,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
   '.ico': 'image/x-icon',
   '.ttf': 'font/ttf',
   '.wasm': 'application/wasm',
@@ -38,6 +40,38 @@ function acceptsGzip(header = '') {
     if (codec === '*') wildcard = allowed;
   }
   return wildcard;
+}
+
+// Safari probes the first bytes before it requests the opening movie.
+// Read just the requested interval, and stop disk I/O when the player skips.
+function serveVideo(req, res, filePath, size, headers) {
+  if (res.destroyed) return;
+  headers['Accept-Ranges'] = 'bytes';
+  let start = 0, end = size - 1;
+  const partial = req.method === 'GET' && req.headers.range !== undefined;
+  if (partial) {
+    const range = /^bytes=(\d*)-(\d*)$/i.exec(req.headers.range);
+    if (range?.[1]) {
+      start = Number(range[1]);
+      if (range[2]) end = Math.min(end, Number(range[2]));
+    } else if (range?.[2]) {
+      start = Math.max(0, size - Number(range[2]));
+    } else {
+      start = size;
+    }
+    if (start > end) {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}`, 'Content-Length': 0 });
+      return res.end();
+    }
+    headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  }
+  headers['Content-Length'] = end - start + 1;
+  res.writeHead(partial ? 206 : 200, headers);
+  if (req.method === 'HEAD' || !size) return res.end();
+  const stream = createReadStream(filePath, { start, end });
+  res.once('close', () => stream.destroy());
+  stream.once('error', () => res.destroy());
+  stream.pipe(res);
 }
 
 // A developer editing source should see those changes even before the next build.
@@ -109,6 +143,8 @@ export function staticFiles(directory,{clientDir=null,development=false}={}) {
       if (zip) headers['Content-Encoding'] = 'gzip';
       const tags = req.headers['if-none-match']?.split(',').map(s=>s.trim());
       if (tags?.includes(etag) || tags?.includes('*')) return res.writeHead(304,headers).end();
+
+      if (headers['Content-Type'] === 'video/mp4') return serveVideo(req, res, file, stat.size, headers);
 
       async function read() {
         const data = await fs.readFile(file);

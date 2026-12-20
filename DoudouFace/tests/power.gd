@@ -45,6 +45,22 @@ func run():
     var snow=await capture(.90,"snow")
     var blank=await capture(1.405,"blank")
     var lit=await capture(2.20,"edge")
+    # Compare the two flat poses before the idle gleam crosses the gold.
+    var back=await capture(ui.POWER_ON+ui.Coin.TURN*.5,"reverse")
+    var front=await capture(ui.POWER_ON+ui.Coin.TURN,"obverse")
+    var different=0
+    var to_pixel=root.get_stretch_transform()*ui.studio.get_global_transform_with_canvas()
+    for y in range(-40,41,2):
+        for x in range(-40,41,2):
+            var p=Vector2i(to_pixel*(ui.Coin.CENTER+Vector2(x,y)))
+            if absf(back.get_pixelv(p).g-front.get_pixelv(p).g)>.12: different+=1
+    check(different>100,"the coin repeats the same illustration on both sides")
+    # The stroke must extend past the curved symbol at both ends.
+    for y in [-42,39]:
+        var center=ui.Coin.CENTER+Vector2(-3.-.076*y,y)
+        var ink=back.get_pixelv(Vector2i(to_pixel*center)).g
+        var gold=back.get_pixelv(Vector2i(to_pixel*(center+Vector2(8,0)))).g
+        check(ink<gold-.09,"missing reverse stroke at "+str(y))
     var ready=await capture(4.56,"on")
     for screen in [ui.top,ui.bottom]:
         var min_lum=1.

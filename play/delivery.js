@@ -1,3 +1,11 @@
+// A parked truck's load belongs to the truck, not the person walking away.
+// Remote poses carry the timber kind and a loaded flag instead of log objects.
+export function hasTimber(player){
+  return player.driving?!!(player.cargo?.length??player.loaded):!!(player.carrying||player.carryingKind);
+}
+
+export const chasingPlayer=(b,s)=>b.chasing&&(!b.targetId||b.targetId===s.playerId);
+
 // Measure progress along the outgoing lane, not camera yaw or throttle.
 // A short turn to load the truck should not summon a patrol. Once committed,
 // slowing for a corner or briefly steering around a tree keeps the same bear.
@@ -12,17 +20,17 @@ export function deliveryRun(s,roads,pursuit,cue){
     s.bellTime=0;
   }
   reset();
-  function tick(dt,x,y){
+  function tick(dt,x,y,canDispatch=true){
     s.bellTime=Math.max(0,s.bellTime-dt);
     if(roads.safe(s)){
-      if(!s.bellTime&&(s.deliveryChase||s.bears.some(b=>b.chasing))){
+      if(!s.bellTime&&(s.deliveryChase||s.bears.some(b=>chasingPlayer(b,s)))){
         s.bellTime=2.8;
         cue('millBell');
       }
       clear();
       return;
     }
-    if(s.driving?!s.cargo.length:!s.carrying||s.onBed){
+    if(!hasTimber(s)||!s.driving&&s.onBed){
       clear();
       return;
     }
@@ -50,8 +58,9 @@ export function deliveryRun(s,roads,pursuit,cue){
       if(progress<1.25)return;
       s.deliveryChase=true;
     }
+    if(!canDispatch)return;
     retry=Math.max(0,retry-dt);
-    if(s.bears.some(b=>b.chasing))retry=1.6;
+    if(s.bears.some(b=>chasingPlayer(b,s)))retry=1.6;
     else if(!retry){
       pursuit.alarm(true);
       retry=1.6;

@@ -48,22 +48,22 @@ test('迎面步行、滑板、闪避及跳跃都不能穿过定身熊，贴身�
     const x=s.x;
     s.skating=false;
     step(1/hz,{forward:-1});
-    assert.ok(s.x>x&&s.hp===3);
+    assert.ok(s.x>x&&s.hp===100);
   }
 });
 
-test('驱离冷却中的熊迎面遇人不能穿身或挤走玩家，冷却后恢复近身目击',()=>{
+test('驱离冷却中的熊不能穿身或挤走玩家，冷却后也不攻击空手玩家',()=>{
   for(const hz of [20,60,120]){
     const {s,b,step,canWalk}=field('ranger',{patrolGoal:{x:85,y:70},hitFlee:1.05});
     for(let i=0;i<hz;i++){
       step(1/hz);
       assert.ok(canWalk(s.x,s.y));
-      assert.deepEqual([s.x,s.y,s.hp],[80,70,3]);
+      assert.deepEqual([s.x,s.y,s.hp],[80,70,100]);
       assert.ok(b.x<78.061);
     }
     assert.ok(b.x>78.059);
     for(let i=0;i<hz*.2;i++)step(1/hz);
-    assert.ok(b.chasing&&s.chase);
+    assert.ok(!b.chasing&&!s.chase&&s.hp===100);
   }
 });
 
@@ -94,7 +94,7 @@ test('贴住熊头时第一人称低头和闪避倾身留在熊身外，反方�
 
 test('追击急转身和两熊夹击先让熊退让，树挡在身后时保持原朝向',()=>{
   for(const wall of [false,true]){
-    const s={x:80,y:70,yaw:0,hp:3,bears:[],trees:[],drops:[]};
+    const s={x:80,y:70,yaw:0,hp:100,bears:[],trees:[],drops:[]};
     for(const x of [78.7,81.3])s.bears.push({kind:'ranger',x,y:70,yaw:Math.PI/2});
     const p=createPursuit(s,x=>wall&&Math.abs(x-80)>1.4,()=>{},()=>{},()=>false);
     for(const b of s.bears)Object.assign(b,{chasing:true,cooldown:1});
@@ -104,12 +104,12 @@ test('追击急转身和两熊夹击先让熊退让，树挡在身后时保持�
       if(wall)assert.equal(b.yaw,Math.PI/2);
       else assert.ok(Math.abs(b.x-80)>=1.94);
     }
-    assert.deepEqual([s.x,s.y,s.hp],[80,70,3]);
+    assert.deepEqual([s.x,s.y,s.hp],[80,70,100]);
   }
 });
 
 test('前顶擦肩时实体挡住熊但不扣血，正撞、重扑和冲锋在接触处结算',()=>{
-  for(const [attack,lateral,hp] of [['bow',.85,3],['bow',0,2],['heavy',0,1],['charge',0,2]]){
+  for(const [attack,lateral,hp] of [['bow',.85,100],['bow',.4,77],['bow',0,74],['heavy',0,45],['charge',0,62]]){
     const {s,b,step,canWalk}=field('ranger',{chasing:true,attack,rush:.18},{y:70+lateral});
     for(let i=0;i<10;i++){
       step(.02);
@@ -124,7 +124,7 @@ test('前顶擦肩时实体挡住熊但不扣血，正撞、重扑和冲锋在�
 test('体型最大的岩背贴到玩家后能停住，攻击冷却期间不会沿玩家身体打转',()=>{
   const {s,b,step}=field('heavy',{chasing:true});
   for(let i=0;i<75;i++)step(1/60);
-  assert.equal(s.hp,2);
+  assert.equal(s.hp,74);
   assert.equal(b.y,s.y);
   assert.ok(!b.walking&&s.x-b.x>2.13);
 });

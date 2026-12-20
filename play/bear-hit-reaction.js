@@ -1,31 +1,28 @@
 import * as T from './vendor/three.module.min.js';
+import {stunStars} from './hit-effects.js';
 
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
 
-// Render-only denim reactions.  Gameplay owns hit timing, displacement and
+// Render-only hit reactions. Gameplay owns hit timing, displacement and
 // flight height; this remembers every local transform it changes so an
 // interrupted reaction cannot leave a bear, or its carried tool, distorted.
 export function bearHitReaction(actor){
-  const names=['Head','Neck','UpperArm_L','UpperArm_R','FrontPaw_L','FrontPaw_R'];
+  const names=['Head','Jaw','Neck','Spine01','Spine02','Chest','Scapula_L','Scapula_R',
+    'UpperArm_L','UpperArm_R','Forearm_L','Forearm_R','FrontPaw_L','FrontPaw_R'];
   const bones=names.map(name=>actor.getObjectByName(name)).filter(Boolean)
     .map(bone=>({bone,base:new T.Quaternion()}));
   const find=name=>bones.find(part=>part.bone.name===name)?.bone;
   const left=find('UpperArm_L'),right=find('UpperArm_R');
   const leftPaw=find('FrontPaw_L'),rightPaw=find('FrontPaw_R');
-  const neck=find('Neck'),head=find('Head');
+  const neck=find('Neck'),head=find('Head'),jaw=find('Jaw');
+  const lower=find('Spine01'),upper=find('Spine02'),chest=find('Chest');
+  const arms=['L','R'].map(side=>({
+    shoulder:find('Scapula_'+side),arm:find('UpperArm_'+side),
+    elbow:find('Forearm_'+side),paw:find('FrontPaw_'+side)
+  }));
   const baseScale=actor.scale.clone(),basePosition=actor.position.clone(),baseRotation=actor.rotation.clone();
-  const star=new T.Shape();
-  for(let i=0;i<10;i++){
-    const a=(i/5+.5)*Math.PI,r=i%2?.065:.155;
-    star[i?'lineTo':'moveTo'](r*Math.cos(a),r*Math.sin(a));
-  }
-  const geometry=new T.ExtrudeGeometry(star,{depth:.025,bevelEnabled:false});
-  const gold=new T.MeshBasicMaterial({color:0xffd347});
-  const stars=new T.Group();
-  actor.parent.add(stars);
-  for(let i=0;i<3;i++)stars.add(new T.Mesh(geometry,gold));
-  stars.visible=false;
+  const stars=stunStars(actor.parent);
   let applied=false;
 
   function restore(){
@@ -43,14 +40,60 @@ export function bearHitReaction(actor){
     applied=true;
   }
   function rotate(bone,axis,amount){bone?.rotateOnAxis(axis,amount)}
+  function showStars(elapsed,time,height){
+    stars.visible=true;
+    stars.children.forEach((o,i)=>{
+      const a=i*Math.PI*2/3+elapsed*6.8;
+      o.position.set(.68*Math.cos(a),height+.11*Math.sin(a*2),.84+.5*Math.sin(a));
+      o.rotation.set(-.42,-.5*Math.sin(a),a);
+      o.scale.setScalar(smooth((elapsed-.09)/.18)*smooth(time/.23));
+    });
+  }
   const x=new T.Vector3(1,0,0),y=new T.Vector3(0,1,0),z=new T.Vector3(0,0,1);
+  let previousTime=0,snap=0,lift=0,initialSnap=0,initialLift=0;
 
   function apply(b){
     const kind=b.denimHit,time=Number(b.denimTime)||0,duration=Number(b.denimDuration)||0;
+    const impact=kind==='punch'||kind==='tool'||kind==='log';
+    if(!impact||time<=0||duration<=0)previousTime=snap=lift=initialSnap=initialLift=0;
     if(!kind||time<=0||duration<=0)return;
     capture();
-    const elapsed=clamp(duration-time,0,duration),age=elapsed/duration;
-    if(kind==='clamp'){
+    // The log's recoil is quick, but the stars last for the entire stun.
+    const elapsed=clamp(duration-time,0,duration),age=elapsed/(kind==='log'?.42:duration);
+    if(impact){
+      // The muzzle leads the impulse. The weight rocks over the hips without
+      // translating the rig or disturbing the planted hind feet.
+      if(kind==='log')showStars(elapsed,time,2.34*baseScale.y);
+      const force=kind==='log'?1.25:kind==='tool'?1.16:1;
+      const direction=(b.yaw??0)-(b.denimYaw??b.yaw??0);
+      const side=Math.sin(direction),front=(1-Math.cos(direction))*.5;
+      // Another jab can land before the last one settles. Crossfade the
+      // two weights, never the accumulated transforms of the skinned rig.
+      if(time>previousTime){initialSnap=snap;initialLift=lift}
+      previousTime=time;
+      const blend=initialSnap||initialLift?smooth(age/.14):1;
+      snap=T.MathUtils.lerp(initialSnap,force*smooth((age+.035)/.16)*smooth((.54-age)/.34),blend);
+      lift=T.MathUtils.lerp(initialLift,force*smooth((age+.02)/.22)*smooth((.66-age)/.4),blend);
+      const returnDip=force*smooth((age-.49)/.21)*smooth((1-age)/.3);
+      const pitch=lift*(.66+.34*front);
+      const recoil=snap-.34*returnDip;
+      const land=returnDip*.06;
+      rotate(lower,z,-.21*pitch);rotate(upper,z,-.14*pitch+land);
+      rotate(chest,z,.08*pitch);
+      rotate(lower,x,.18*side*lift);rotate(chest,y,-.13*side*lift);
+      rotate(neck,z,-.34*recoil);rotate(head,z,-.31*recoil);
+      rotate(neck,x,.28*side*recoil);rotate(head,x,.26*side*recoil);
+      rotate(jaw,z,.17*snap);
+      // Draw the shoulders back and fold the elbows while the paws unload.
+      // Counter-rotate each joint on landing to keep the pads planted as
+      // the chest dips. The four angles cancel the spine's extra pitch.
+      for(const {shoulder,arm,elbow,paw} of arms){
+        rotate(shoulder,z,.52*pitch-.6*land);
+        rotate(arm,z,.05*pitch+1.5*land);
+        rotate(elbow,z,-.6*pitch-3.8*land);
+        rotate(paw,z,.46*pitch+1.9*land);
+      }
+    }else if(kind==='clamp'){
       // First quarter-second: two jaws compress the silhouette and pop both
       // paws up. The rest is a short dazed collapse which eases back upright.
       const pinch=smooth(elapsed/.12)*smooth((.39-elapsed)/.15);
@@ -62,13 +105,7 @@ export function bearHitReaction(actor){
       rotate(leftPaw,z,.31*pinch);rotate(rightPaw,z,-.31*pinch);
       rotate(neck,z,.36*faint);rotate(head,z,.22*faint);
       actor.rotation.z+=.25*faint;
-      stars.visible=true;
-      stars.children.forEach((o,i)=>{
-        const a=i*Math.PI*2/3+elapsed*6.8;
-        o.position.set(.68*Math.cos(a),2.08+.11*Math.sin(a*2)-.48*faint,.84+.5*Math.sin(a));
-        o.rotation.set(-.42,-.5*Math.sin(a),a);
-        o.scale.setScalar(smooth((elapsed-.09)/.18)*smooth(time/.23));
-      });
+      showStars(elapsed,time,2.08-.48*faint);
     }else if(kind==='spin'){
       // Position and height are supplied by simulation.  This only gives the
       // airborne body its tumble, then a small, visible landing rebound.

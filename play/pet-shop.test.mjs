@@ -5,6 +5,7 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {stock} from './market.js';
 import {petCatalog} from './pet-catalog.mjs';
+import {petStalls} from './pet-display.js';
 import {companion} from './stock-view.js';
 import {dressShops} from './interiors.js';
 import {entrances,rooms,surface} from './travel.js';
@@ -43,6 +44,7 @@ test('四只宠物都有待机与工作动作，店内展位可见且播放动�
 
   for(const {id,duration,hits} of petCatalog){
     const asset=pets[id],follower=companion(id,pets);
+    assert.equal(follower.scale.x,1.46*(id==='Naiwa'?1:.85));
     assert.ok(Math.abs(asset.animations.find(a=>a.name==='Work').duration-duration)<1e-5);
     const mesh=follower.getObjectByProperty('isSkinnedMesh',true);
     const original=asset.scene.getObjectByProperty('isSkinnedMesh',true);
@@ -82,6 +84,7 @@ test('四只宠物都有待机与工作动作，店内展位可见且播放动�
   for(const skin of skins)assert.ok(visible.has(skin),skin.name+' 应保留蒙皮并显示在店内');
   const models=petCatalog.map(({id,name})=>{
     const stand=shop.getObjectByName('PetDisplay_'+id);
+    assert.equal(stand.scale.x,petStalls[id].scale*(id==='Naiwa'?1:.85));
     const mesh=stand?.getObjectByProperty('isSkinnedMesh',true);
     assert.ok(visible.has(mesh),name+' 的蒙皮模型应在展位可见');
     const center=new T.Box3().setFromObject(mesh,true).getCenter(new T.Vector3());

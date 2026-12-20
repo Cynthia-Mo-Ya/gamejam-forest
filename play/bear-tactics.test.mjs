@@ -12,7 +12,7 @@ const layout=await loadValleyLayout();
 
 function trial(kind='ranger',blocked=()=>false,others=[]){
   const bears=[kind,...others].map((name,i)=>({id:name,name,kind:name,homeX:55+i,homeY:35}));
-  const s={x:80,y:70,yaw:0,hp:3,roars:1,bears,trees:[],drops:[],cargo:[],trips:0};
+  const s={x:80,y:70,yaw:0,hp:100,roars:1,bears,trees:[],drops:[],cargo:[],trips:0};
   const calls=[];
   const p=createPursuit(s,blocked,()=>{},()=>{s.caught=true},pos=>pos.x>270,name=>calls.push(name),layout);
   const b=bears[0];
@@ -24,8 +24,8 @@ function trial(kind='ranger',blocked=()=>false,others=[]){
 test('四种熊在 20 和 60 Hz 下都能用第一次前顶打中原地站立的玩家',()=>{
   for(const kind of Object.keys(bearProfiles))for(const hz of [20,60]){
     const {b,s,tick}=trial(kind);
-    for(let i=0;i<hz*3&&s.hp===3;i++)tick(1,1/hz);
-    assert.equal(s.hp,2,kind+' @ '+hz);
+    for(let i=0;i<hz*3&&s.hp===100;i++)tick(1,1/hz);
+    assert.equal(s.hp,74,kind+' @ '+hz);
     assert.equal(s.snorts,1);
     assert.equal(s.invulnerable,1.5);
     assert.equal(b.attack,'bow');
@@ -39,7 +39,7 @@ test('前顶一低头就锁定方向，横移出冲撞路线能躲开',()=>{
   assert.ok(b.windup<.35&&b.windup>0);
   s.y+=3;
   tick(10);
-  assert.equal(s.hp,3);
+  assert.equal(s.hp,100);
   assert.equal(b.misses,1);
 });
 
@@ -53,7 +53,7 @@ test('直扑锁定后撞树僵直，绊倒在木头上时也不会连续被同�
   assert.ok(b.rush>0);
   wall=true;
   for(let i=0;i<8&&!b.stun;i++)tick();
-  assert.ok(b.stun>1.4&&s.hp===3&&b.x>76.5&&b.x<77);
+  assert.ok(b.stun>1.4&&s.hp===100&&b.x>76.5&&b.x<77);
   wall=false;
   const log={x:b.x,y:b.y,axis:{x:0,y:0,z:1},radius:.24};
   s.drops.push(log);
@@ -63,7 +63,54 @@ test('直扑锁定后撞树僵直，绊倒在木头上时也不会连续被同�
   assert.equal(b.stun,0);
 });
 
-test('同一只熊三秒内不再受控，第二次相遇会直立一次，重扑两心',()=>{
+test('抛木打断蓄力和奔扑，晕眩后不被同一根落木绊倒，也不计裂心',()=>{
+  for(const phase of ['windup','rush']){
+    const {b,s,p,calls,tick}=trial();
+    const log={x:b.x,y:b.y,radius:.24,axis:{x:1,y:0,z:0},inFlight:true};
+    s.drops.push(log);
+    Object.assign(b,{attack:'charge',[phase]:.25,pouncing:true,walking:true,
+      sprint:1,heartDamage:2,heartStage:1,resist:1,cargoChase:true});
+    assert.ok(p.hitWithLog(b,log));
+    assert.deepEqual([b.attack,b.windup,b.rush,b.walking,b.pouncing,b.sprint],['',0,0,false,false,0]);
+    assert.deepEqual([b.stun,b.denimHit,b.denimTime,b.denimDuration],[2.5,'log',2.5,2.5]);
+    assert.deepEqual([b.heartDamage,b.heartStage,b.resist,b.cargoChase],[2,1,1,false]);
+    assert.ok(b.tripped.has(log));
+    log.inFlight=false;
+    tick(49);
+    assert.ok(b.stun>0&&b.chasing&&!b.walking);
+    assert.deepEqual([b.x,b.y],[log.x,log.y]);
+    tick(3);
+    assert.ok(!b.stun&&b.walking);
+    assert.deepEqual(calls,['bearHit']);
+  }
+});
+
+test('抛木命中巡逻熊后，醒来追扔木头的队友，隐藏的熊不会被砸中',()=>{
+  const {b,s,p,tick}=trial();
+  const source={x:58,y:70,playerId:'guest'};
+  s.remotePeers=new Map([[source.playerId,{target:source}]]);
+  b.chasing=false;b.visible=false;
+  assert.equal(p.hitWithLog(b,{},source),false);
+  assert.equal(b.stun,0);
+  b.visible=true;
+  assert.ok(p.hitWithLog(b,{},source));
+  assert.equal(b.targetId,source.playerId);
+  assert.deepEqual(b.last,{x:58,y:70});
+  tick(52);
+  assert.ok(!s.chase&&b.chasing&&b.x<68);
+});
+
+test('飞过、扛着或藏在地面下的原木不会触发地面绊倒',()=>{
+  for(const pose of [{inFlight:true},{carrierId:'guest'},{height:-50},{height:3}]){
+    const {b,s,tick}=trial();
+    const log={x:b.x,y:b.y,radius:.24,axis:{x:1,y:0,z:0},...pose};
+    s.drops.push(log);
+    tick();
+    assert.ok(!b.stun&&!b.tripped.has(log));
+  }
+});
+
+test('同一只熊三秒内不再受控，第二次相遇会直立一次，重扑扣 55 点生命',()=>{
   const {b,s,tick,p}=trial();
   b.x=77.6;
   assert.ok(p.repel(b,0,.95));
@@ -72,7 +119,7 @@ test('同一只熊三秒内不再受控，第二次相遇会直立一次，重�
   assert.ok(b.rise>1&&b.rage);
   assert.ok(!p.repel(b,2,1));
   tick(52);
-  assert.equal(s.hp,1);
+  assert.equal(s.hp,45);
   assert.equal(b.heavies,1);
   s.dodge=1;
   for(let i=0;i<55&&b.heavies<2;i++)tick();
@@ -206,7 +253,7 @@ test('岩背见过滚动的木头才动钩，瞄准弯折半挂的尾门，一�
   tick(22);
   assert.deepEqual(hits,[['heavy','cargo']]);
   assert.equal(calls.filter(c=>c==='scrape').length,2);
-  assert.ok(s.hp===3&&s.cargo[0]===log&&s.truck.speed===8);
+  assert.ok(s.hp===100&&s.cargo[0]===log&&s.truck.speed===8);
 });
 
 test('同一渡口需要分趟目击，必须亲自到拦截点才会升级木耙',()=>{

@@ -1,9 +1,10 @@
 import {clips,sampleRate} from './sound-bank.js';
+import {createScore} from './music.js';
 
 // One context per page, created on the first playable user gesture. Decode
 // only the samples that are actually heard. PCM has no codec loop padding.
 export function createMixer(){
-  const buffers=new Map(),loops=new Map(),shots=new Set(),bus={};
+  const buffers=new Map(),loops=new Map(),shots=new Set(),notes=new Set(),bus={};
   let ctx,master,echo,frame=0,enabled=true,blocked=false,started=false;
   function sample(name){
     if(!buffers.has(name)){
@@ -27,7 +28,8 @@ export function createMixer(){
     limit.threshold.value=-9;limit.knee.value=6;limit.ratio.value=10;
     limit.attack.value=.003;limit.release.value=.145;limit.connect(ctx.destination);
     master=gain(limit,.88);
-    for(const name of ['sfx','ambience','vehicle','ui'])bus[name]=gain(master,1);
+    for(const name of ['sfx','ambience','vehicle','ui','music'])bus[name]=gain(master,1);
+    bus.music.gain.value=0;
     // A pair of short stone reflections inside the den.
     echo=gain(master,0);
     const damp=ctx.createBiquadFilter();damp.frequency.value=3200;
@@ -66,8 +68,9 @@ export function createMixer(){
   }
   function clear(instant=false){
     for(const v of shots)fade(v,instant);
+    for(const v of notes)fade(v,instant);
     for(const v of loops.values())fade(v,instant);
-    shots.clear();loops.clear();
+    shots.clear();notes.clear();loops.clear();
   }
   function sync(){
     if(blocked||document.hidden){
@@ -82,7 +85,7 @@ export function createMixer(){
     if(ctx)master.gain.setTargetAtTime(enabled?.88:0,ctx.currentTime,.009);
   }
   function active(){return ctx&&enabled&&!blocked&&!document.hidden}
-  function voice(name,volume,rate,pan,group,loop,delay){
+  function voice(name,volume,rate,pan,group,loop,at){
     const source=ctx.createBufferSource(),g=gain(bus[group],volume);
     source.buffer=sample(name);source.loop=loop;
     source.playbackRate.value=rate;
@@ -90,9 +93,28 @@ export function createMixer(){
     if(p){p.pan.value=pan;source.connect(p);p.connect(g)}
     else source.connect(g);
     const v={source,gain:g,p,frame};
-    source.onended=()=>{shots.delete(v);source.disconnect();p?.disconnect();g.disconnect()};
-    source.start(ctx.currentTime+delay);
+    source.onended=()=>{shots.delete(v);notes.delete(v);source.disconnect();p?.disconnect();g.disconnect()};
+    source.start(at);
     return v;
+  }
+  // Music never consumes one of the limited effect voices. Clear also
+  // stops the upcoming notes already scheduled on the Web Audio clock.
+  const score=createScore((name,level,rate,pan,at,hold)=>{
+    const v=voice(name,level,rate,pan,'music',false,at);
+    if(hold){
+      v.gain.gain.setTargetAtTime(0,at+hold,.027);
+      v.source.stop(at+hold+.16);
+    }
+    notes.add(v);
+  });
+  let musicLevel=0;
+  function music(chase,level){
+    if(!active())return;
+    if(level!==musicLevel){
+      bus.music.gain.setTargetAtTime(level,ctx.currentTime,level<musicLevel?.055:.16);
+      musicLevel=level;
+    }
+    if(level>0)score(ctx.currentTime,chase);
   }
   function play(name,volume,rate=1,pan=0,delay=0,group='sfx',slot){
     if(!active())return;
@@ -101,7 +123,7 @@ export function createMixer(){
       fade(shot,false);shots.delete(shot);
     }
     if(shots.size>=28)return;
-    const shot=voice(name,volume,rate,pan,group,false,delay);
+    const shot=voice(name,volume,rate,pan,group,false,ctx.currentTime+delay);
     shot.slot=slot;
     shots.add(shot);
   }
@@ -109,7 +131,7 @@ export function createMixer(){
     if(!active()||volume<.001)return;
     let v=loops.get(name);
     if(!v){
-      v=voice(name,0,rate,pan,group,true,0);
+      v=voice(name,0,rate,pan,group,true,ctx.currentTime);
       loops.set(name,v);
     }
     v.frame=frame;
@@ -128,5 +150,5 @@ export function createMixer(){
   function volume(group,value){
     if(bus[group])bus[group].gain.setTargetAtTime(value,ctx.currentTime,.077);
   }
-  return {start,setEnabled,play,loop,finish,pause,clear,volume};
+  return {start,setEnabled,play,loop,music,finish,pause,clear,volume};
 }

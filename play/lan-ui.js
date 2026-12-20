@@ -1,3 +1,4 @@
+import { playOpening } from './opening.js';
 import { keycap } from './combat-icons.js';
 import { rescueWindow } from './rescue.js';
 
@@ -129,7 +130,8 @@ export function createLanUi() {
     }
   }
 
-  multi.onclick = () => {
+  multi.onclick = () => playOpening(openLobby);
+  function openLobby() {
     connected = false;
     renderedRooms = null;
     roomsBox.textContent = '正在查找房间…';
@@ -139,7 +141,7 @@ export function createLanUi() {
     (creating ? roomInput : nameInput).focus();
     refreshRooms();
     pollTimer = setInterval(refreshRooms, 3500);
-  };
+  }
   closeBtn.onclick = () => panel.close();
   panel.onclose = () => {
     clearInterval(pollTimer);

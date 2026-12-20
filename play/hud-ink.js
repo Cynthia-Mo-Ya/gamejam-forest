@@ -46,12 +46,4 @@ export function installHudInk(root){
       stroke="#71372e" stroke-width="8"/>
     <path d="M26 28 Q17 39 23 54 M34 64 Q47 66 54 52 M46 20 Q56 23 58 37 M67 40 Q65 58 75 62 M95 34 L94 55 M120 22 L117 46 M110 33 L128 35"
       stroke="#904839" stroke-width="2.4" opacity=".8"/>`);
-  // The player's persistent health display is separate from the bear hit.
-  for(let hp=0;hp<=3;hp++){
-    const hearts=[-6,5,-3].map((tilt,i)=>`<g transform="translate(${12+24*i} 12) rotate(${tilt})">
-      <path d="M0-4 C-6-13 -14-5 -8 2 L0 10 Q10 4 10-3 C10-9 4-10 0-4Z" stroke="#842f23" stroke-width="1.9" fill="${i<hp?'#ed5b48':'none'}"/>
-      ${i<hp?'<path d="M-6 1 L-2 -4 M-3 4 L6 -4 M0 6 L7 0" stroke="#af2f29" stroke-width="1.6"/><path d="M-7 -3 L-5 -5" stroke="white" stroke-width="2"/>':''}
-    </g>`).join('');
-    paint('hp'+hp,72,24,hearts);
-  }
 }

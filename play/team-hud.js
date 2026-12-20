@@ -1,4 +1,5 @@
 import {keycap} from './combat-icons.js';
+import {healthPoints,isLowHealth,maxHp} from './health.js';
 import {normalizeFace,skinColor} from './face-config.js';
 import {rescueWindow} from './rescue.js';
 
@@ -50,7 +51,7 @@ export function createTeamHud(root,faceArt,onPage){
     const row=document.createElement('li');
     row.innerHTML=`<canvas width="96" height="96" aria-hidden="true"></canvas>
       <b></b><small></small>
-      <div class="rg-team-hp" role="meter" aria-label="体力" aria-valuemin="0" aria-valuemax="3"><i></i></div>
+      <div class="rg-team-hp" role="meter" aria-label="生命值" aria-valuemin="0" aria-valuemax="${maxHp}"><i></i></div>
       <div class="rg-team-out"><strong>OUT</strong><span></span></div>`;
     const [avatar,name,id,bar,out]=row.children;
     list.append(row);
@@ -66,7 +67,7 @@ export function createTeamHud(root,faceArt,onPage){
       view.id.textContent=peer.id;
     }
     const {face,defeat}=peer.current;
-    const hp=Math.min(3,Math.max(0,peer.current.hp??3));
+    const hp=healthPoints(peer.current.hp);
     // The network replaces the face object each packet, even when unchanged.
     if(view.face!==face||!view.key){
       view.face=face;
@@ -79,7 +80,8 @@ export function createTeamHud(root,faceArt,onPage){
     if(view.hp!==hp){
       view.hp=hp;
       view.bar.setAttribute('aria-valuenow',hp);
-      view.bar.firstElementChild.style.width=100*hp/3+'%';
+      view.bar.classList.toggle('low',isLowHealth(hp));
+      view.bar.firstElementChild.style.width=hp+'%';
       view.bar.hidden=!hp;
       view.out.hidden=!!hp;
     }

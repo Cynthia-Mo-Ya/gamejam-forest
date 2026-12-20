@@ -205,8 +205,8 @@ export async function loadFaceArt(assets) {
   // Canvas lettering is stamped once, so load the original typeface first.
   const font = new FontFace('DoudouKuaile',`url("${assets.font}")`);
   document.fonts.add(font);
-  const [base,extra,caseImage] = await Promise.all([
-    loadSheet(assets.expressions),loadSheet(assets.extra),loadSheet(assets.handheld),font.load()
+  const [base,extra,caseImage,coinImage] = await Promise.all([
+    loadSheet(assets.expressions),loadSheet(assets.extra),loadSheet(assets.handheld),loadSheet(assets.coin),font.load()
   ]);
   const cut = (part,rows) => rows.map((row,i) => stamp(i<6 ? base : extra,part,expressionIds[part][i],row));
   const stamps = {eyes:cut('eyes',eyes),mouth:cut('mouth',mouths),nose:[null,...[2,3,4].map(noseStamp)]};
@@ -246,5 +246,5 @@ export async function loadFaceArt(assets) {
     }
     place(stamps.mouth[m],config.lower,0,mouths[m][5],mouths[m][4]);
   }
-  return {drawFace,stamp:option,base,extra,caseImage:caseTexture(caseImage),eyes,mouths};
+  return {drawFace,stamp:option,base,extra,caseImage:caseTexture(caseImage),coinImage,eyes,mouths};
 }

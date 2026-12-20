@@ -1,11 +1,32 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {panelTransform} from './handheld-renderer.js';
+import {createHandheld,panelTransform} from './handheld-renderer.js';
+import {faceAssets,studioShaders} from './face-assets.mjs';
 import {maskCasePaper,toneCaseRim} from './face-art.js';
 
 const studio=readFileSync(new URL('../DoudouFace/studio.gd',import.meta.url),'utf8');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
+
+test('掌机翻转时使用独立的双面金币原画，半圈显示背面，一圈回到正面',()=>{
+  const load=path=>readFileSync(new URL('../'+path,import.meta.url));
+  const coinImage=load(faceAssets.coin),caseImage=load(faceAssets.handheld);
+  const shaders=Object.fromEntries(Object.entries(studioShaders).map(([id,path])=>[id,load(path).toString()]));
+  let coin;
+  const renderer={setRenderTarget(){},render(scene){
+    coin=scene.children.find(mesh=>mesh.material.uniforms.turn).material.uniforms;
+  }};
+  const screen=createHandheld(renderer,{caseImage,coinImage,shaders},{},null);
+  try{
+    for(const [seconds,direction] of [[0,1],[1.46+1.12,-1],[1.46+2.24,1]]){
+      screen.render(seconds,false,0);
+      assert.equal(coin.art.value.image,coinImage);
+      assert.equal(coin.art.value.flipY,false);
+      near(coin.turn.value.x,direction);
+      near(coin.turn.value.y,0);
+    }
+  }finally{screen.destroy()}
+});
 
 test('只透出掌机轮廓外的场景，保留白屏和机身高光',()=>{
   const rows=['.....','..#..','.#.#.','..#..','.....'];

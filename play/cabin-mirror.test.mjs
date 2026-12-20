@@ -24,26 +24,21 @@ test('首次捏脸正对穿衣镜，保存后可走开，回家仍回到原位�
   assert.deepEqual([s.x,s.y],home);
 });
 
-test('捏脸时镜面避开掌机，过渡末帧和实际游玩相机一致',()=>{
-  const view=new T.PerspectiveCamera();
-  for(const [w,h] of [[1280,720],[844,390],[1024,768]]){
-    const game=new T.PerspectiveCamera(70,w/h,.04,620);
-    game.position.set(0,2.58,3.02);
-    game.lookAt(0,1.08,0);
-    game.updateMatrixWorld();
-    const pose=game.matrixWorld.clone(),lens=game.projectionMatrix.clone();
-    for(const mix of [1,.75,.5,.25,0]){
-      frameMirror(view,game,w,h,mix);
-      view.updateMatrixWorld();
-      if(mix===1){
-        const face=new T.Vector3(0,1.33,-1.115).project(view);
-        assert.ok(face.x<-.3);
-        assert.ok(Math.abs(face.x)<1&&Math.abs(face.y)<1);
-      }
-      assert.ok(view.position.z>1.2);
-    }
-    assert.ok(pose.equals(game.matrixWorld)&&lens.equals(game.projectionMatrix));
-    assert.ok(pose.equals(view.matrixWorld)&&lens.equals(view.projectionMatrix));
+test('全屏换装的背景与镜前游玩视角重合，切换横竖屏时镜子始终居中',()=>{
+  const view=new T.PerspectiveCamera(),game=new T.PerspectiveCamera(70,16/9,.04,620);
+  game.position.set(0,2.58,3.02);
+  game.lookAt(0,1.08,0);
+  game.updateMatrixWorld();
+  const pose=game.matrixWorld.clone(),lens=game.projectionMatrix.clone();
+  for(const [w,h] of [[1280,720],[844,390],[390,844],[1280,720]]){
+    frameMirror(view,game,w,h);
+    view.updateMatrixWorld();
+    const face=new T.Vector3(0,1.33,-1.115).project(view);
+    assert.ok(Math.abs(face.x)<1e-6&&Math.abs(face.y)<1);
+    const restored=game.clone(false);
+    restored.aspect=w/h;restored.updateProjectionMatrix();
+    assert.ok(view.matrixWorld.equals(pose)&&view.projectionMatrix.equals(restored.projectionMatrix));
+    assert.ok(game.matrixWorld.equals(pose)&&game.projectionMatrix.equals(lens));
   }
 });
 

@@ -212,12 +212,15 @@ test('服务器拒绝非房主直接改光照和房主发送的非法预设', as
 test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢复操作', async t => {
   const join = await roomFixture(t, layout.bears);
   const host = await join();
-  const client = await join();
+  const received = [];
+  const client = await join({}, (name, damage) => {
+    if (name === 'hurt') received.push(damage);
+  });
   const s = client.state;
   const spawn = [s.x, s.y];
   Object.assign(s, { x: 55.5, y: 77.2, hp: 1, thirdPerson: false });
   Object.assign(host.state.bears[0], {
-    visible: true, chasing: true, x: 56, y: 77.2, hit: .2
+    visible: true, chasing: true, targetId: client.playerId, x: 56, y: 77.2, hit: .2
   });
   await waitFor(() => {
     host.net.tick(.07);
@@ -226,6 +229,7 @@ test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢�
     return s.defeat;
   });
   assert.deepEqual([s.hp, s.thirdPerson, s.defeat.black], [0, true, 0]);
+  assert.deepEqual(received, [1], '致命一击只响一次，按实际失去的生命值计算');
   const spot = [s.x, s.y, s.yaw, s.viewYaw];
   for (let i = 0; i < 597; i++) client.step(.1, { forward: 1, reset: true, map: true, strike: true, camera: true });
   assert.deepEqual([s.x, s.y, s.yaw, s.viewYaw], spot);
@@ -238,15 +242,15 @@ test('联机成员耗尽体力后保留原地镜头，满 60 秒才回木屋恢�
   client.step(.1); client.step(.1);
   assert.equal(s.hp, 0);
   client.step(.1);
-  assert.deepEqual([s.hp, s.x, s.y], [3, ...spawn]);
+  assert.deepEqual([s.hp, s.x, s.y], [100, ...spawn]);
   for (let i = 0; i < 5; i++) client.step(.1);
-  assert.deepEqual([s.hp, s.defeat, s.x, s.y], [3, null, ...spawn]);
+  assert.deepEqual([s.hp, s.defeat, s.x, s.y], [100, null, ...spawn]);
   client.net.tick(.06);
-  await waitFor(() => host.net.peers.get(client.playerId).target.hp === 3);
-  await waitFor(() => { host.net.tick(.01); return peer.current.hp === 3; });
+  await waitFor(() => host.net.peers.get(client.playerId).target.hp === 100);
+  await waitFor(() => { host.net.tick(.01); return peer.current.hp === 100; });
   assert.ok(Math.hypot(s.x - host.state.x, s.y - host.state.y) >= playerSpacing);
   const remote = peer.current;
-  assert.deepEqual([remote.hp, remote.defeat, remote.x, remote.y], [3, null, ...spawn]);
+  assert.deepEqual([remote.hp, remote.defeat, remote.x, remote.y], [100, null, ...spawn]);
 });
 
 test('联机救援：队员和房主都能救人，旁观者看到坐压，原地满血并获得短暂保护', async t => {
@@ -297,7 +301,7 @@ test('联机救援：队员和房主都能救人，旁观者看到坐压，原�
     assert.deepEqual([h.x,h.y,h.air,h.swing,h.mapOpen],[...start,0,0,false]);
     assert.equal(s.hp,0,'动作未结束不能提前救起');
     for(let i=0;i<Math.ceil((rescueDuration-rescueImpact)/.05)&&h.rescue;i++)helper.step(.05);
-    await waitFor(()=>s.hp===3&&down.target.hp===3&&h.toast.includes('救起了'));
+    await waitFor(()=>s.hp===100&&down.target.hp===100&&h.toast.includes('救起了'));
     assert.equal(s.tutorial,false,'队友救起后不重放引导');
     assert.equal(sounds.length,2,'双方都只应听到一次坐压');
     assert.deepEqual([s.x,s.y,s.defeat,s.invulnerable,s.playerGuard],[...origin,null,3,3]);
@@ -331,7 +335,7 @@ test('联机救援限制距离和载具，过期的救援无效，断线后能�
   b.step(.05);
   assert.ok(!b.state.rescue&&!b.state.rescueTarget);
   for(let i=0;i<20;i++)a.step(.1);
-  assert.deepEqual([a.state.hp,a.state.defeat,a.state.x,a.state.y],[3,null,18,97]);
+  assert.deepEqual([a.state.hp,a.state.defeat,a.state.x,a.state.y],[100,null,18,97]);
 });
 
 test('两人同时救援时只保留一个动作，后加入的队友能看到倒地和救起', async t => {
@@ -348,7 +352,7 @@ test('两人同时救援时只保留一个动作，后加入的队友能看到�
   for(const p of [a,b])p.step(.05);
   assert.ok(a.state.rescue&&!b.state.rescue);
   for(let i=0;i<Math.ceil(rescueDuration/.05)&&a.state.rescue;i++)a.step(.05);
-  await waitFor(()=>victim.state.hp===3&&b.net.peers.get(victim.playerId).target.hp===3);
+  await waitFor(()=>victim.state.hp===100&&b.net.peers.get(victim.playerId).target.hp===100);
   assert.equal(victim.state.defeat,null);
 });
 
@@ -407,7 +411,7 @@ test('联机迎面行走时两端停在身体边缘，队友离开后立即让�
     }));
   }
   assert.ok(Math.abs(b.state.x - a.state.x - playerSpacing) < .002);
-  assert.deepEqual([a.state.hp, b.state.hp], [3, 3]);
+  assert.deepEqual([a.state.hp, b.state.hp], [100, 100]);
   const blocked = b.state.x;
   b.net.disconnect();
   await waitFor(() => !a.net.peers.size);

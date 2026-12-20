@@ -5,12 +5,12 @@ import {deckAt,trunkHeight} from './travel.js';
 
 // A cell plus two neighbours on each side covers the whole disc even
 // where the terrain uses its finest (half-metre) spacing.
-const radius=.54,pad=2,segments=2*pad+1,clearance=.015;
+const pad=2,segments=2*pad+1,clearance=.015;
 
 export function footShadows(terrain,layout,ground,map){
   const grid=terrainGrid(terrain);
   const rooms=Object.values(layout.buildings_minxy_maxxy);
-  function create(opacity){
+  function create(opacity,radius=.54){
     const geometry=new T.PlaneGeometry(2,2,segments,segments);
     geometry.attributes.position.setUsage(T.DynamicDrawUsage);
     geometry.attributes.uv.setUsage(T.DynamicDrawUsage);
@@ -22,15 +22,27 @@ export function footShadows(terrain,layout,ground,map){
     };
     const mesh=new T.Mesh(geometry,effects?effects.contactShadow(material):material);
     mesh.name='DoudouContact';
+    mesh.userData.radius=radius;
     return mesh;
   }
 
-  function place(mesh,s,root){
+  // The movement surface includes clearance. Bare paws and their shadows
+  // need the actual triangles, floorboards or bridge under their own feet.
+  const indoorAt=(x,y)=>rooms.find(([w,n,e,b])=>x>w&&x<e&&y>n&&y<b);
+  function height(x,y){
+    const bridge=deckAt(layout,x,y),room=indoorAt(x,y);
+    if(bridge)return bridge[0]==='M'?trunkHeight(bridge[1],x,y-bridge[1].y):.125;
+    if(room)return room===layout.buildings_minxy_maxxy.cabin ? .249 : ground(x,y);
+    return grid.height(x-96,y-64);
+  }
+
+  function place(mesh,s,root,floor){
     if(!mesh.visible)return;
+    const {radius}=mesh.userData;
     const x=s.rescue?root.position.x+96:s.x,y=s.rescue?root.position.z+64:s.y;
     const raised=s.onBed||s.onRock,down=s.defeat&&!s.hp;
     const bridge=deckAt(layout,x,y);
-    const indoors=rooms.some(([w,n,e,b])=>x>w&&x<e&&y>n&&y<b);
+    const indoors=indoorAt(x,y);
     const soil=!raised&&!indoors&&!bridge;
     const trunk=!raised&&bridge?.[0]==='M'?bridge[1]:null;
     const dx=x-96,dz=y-64;
@@ -38,8 +50,8 @@ export function footShadows(terrain,layout,ground,map){
     if(soil&&!down&&mesh.userData.onSoil&&mesh.position.x===dx&&mesh.position.z===dz)return;
     mesh.userData.onSoil=soil&&!down;
     let h;
-    if(soil)h=grid.height(dx,dz)+clearance;
-    else if(raised||indoors)h=ground(x,y)+(raised?s.air:0)+.01;
+    if(soil)h=(floor??grid.height(dx,dz))+clearance;
+    else if(raised||indoors)h=(floor??ground(x,y))+(raised?s.air:0)+.01;
     else if(trunk)h=trunkHeight(trunk,x,y-trunk.y)+.022;
     else h=.125+.012; // flagstones sit above the approach ramp
     mesh.position.set(dx,h,dz);
@@ -67,5 +79,5 @@ export function footShadows(terrain,layout,ground,map){
     position.needsUpdate=uv.needsUpdate=true;
     mesh.geometry.computeBoundingSphere();
   }
-  return {create,place};
+  return {create,place,height};
 }

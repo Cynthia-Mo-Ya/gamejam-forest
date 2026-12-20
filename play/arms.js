@@ -94,7 +94,7 @@ function arm(root,side){
       hand.matrix.premultiply(compensate).setPosition(0,b,0);
     }
   }
-  return {restore,solve,hand,grip:root.getObjectByName(name+'Grip').position.length()};
+  return {restore,solve,upper,hand,grip:root.getObjectByName(name+'Grip').position.length()};
 }
 
 // Avatar scale, then the wheel or handlebar centre and half grip span,
@@ -209,12 +209,23 @@ export function createArms(player,toolModels){
     }
     joint.solve(root.localToWorld(target),null,false);
   }
+  // Let the wrists trail the shoulders, then sweep them back to catch
+  // balance. Use the same solver as carrying, without stretching either arm.
+  function brace(joint,side,{x,z,kick,land,lag}){
+    const weight=Math.min(1,kick+land+lag);
+    const swing=.17*land-.19*lag;
+    joint.upper.getWorldPosition(target);
+    start.set(side*(.18+.08*kick)+x*swing,.10*kick-.14*land+.05*side*lag,
+      z*swing+.045*side*lag).applyQuaternion(root.quaternion);
+    target.add(start).lerp(joint.hand.getWorldPosition(restWrist),1-weight);
+    joint.solve(target,null,false);
+  }
   return function update(dt,s,speed,bob,time,aspect,paper){
     if(body.userData.cabFill)body.userData.cabFill.value=0;
     root.scale.setScalar(1);
     left.restore();right.restore();
     if(twisted){spine.quaternion.copy(untwisted);twisted=false}
-    if(!s.mapPaused)player.animate(dt,s,speed);
+    const recoil=!s.mapPaused&&player.animate(dt,s,speed);
     if(s.driving||s.passenger||s.rescue||s.defeat&&!s.hp){
       raised=lowered=0;
       ranges(false);
@@ -245,7 +256,8 @@ export function createArms(player,toolModels){
     const relax=rest&&!balancing?(glovePunch&&!continuing?Math.min(1,lowered+dt/.09)
       :T.MathUtils.smoothstep(s.toolIdle??0,2,2.26)):0;
     lowered=holding||s.driving||s.repelTime?0:Math.max(relax,lowered-dt/.10);
-    const active=!s.reaction&&!balancing&&!s.mapOpen&&!paper&&(bare?raised>0:lowered<1)&&!s.driving&&!s.repelTime&&!holding;
+    const throwing=s.throwTime>0&&rest&&!recoil&&!s.reaction&&!s.mapOpen&&!s.flip;
+    const active=!throwing&&!s.reaction&&!balancing&&!s.mapOpen&&!paper&&(bare?raised>0&&!recoil:lowered<1)&&!s.driving&&!s.repelTime&&!holding;
     ranges(active);
     const swing=Math.sin(Math.min(1,remaining/duration)*Math.PI);
     frame.aspect=aspect;
@@ -256,6 +268,16 @@ export function createArms(player,toolModels){
     frame.position.z*=1-drop;
     frame.position.y-=.13*drop;
     frame.rotation.set(T.MathUtils.lerp(tilt,-.94,drop),Math.PI,0,'YXZ');
+    if(recoil&&active){
+      // Turn the tool about the same hinge as the chest. Pull the grips
+      // towards the shoulders instead of lengthening the forearms.
+      aimFrame.setFromAxisAngle(start.set(recoil.z,0,-recoil.x),recoil.lean);
+      frame.position.y-=.85;
+      frame.position.z-=.10*recoil.lag;
+      frame.position.applyQuaternion(aimFrame);
+      frame.position.y+=.85+recoil.lift;
+      frame.quaternion.premultiply(aimFrame);
+    }
     if(active&&s.skating&&s.yaw!=null){
       // Match the camera ray even when carving or crossing a slope.
       aimFrame.setFromAxisAngle(Y,Math.PI/2-s.yaw).premultiply(inverseRoot.copy(root.quaternion).invert());
@@ -263,8 +285,26 @@ export function createArms(player,toolModels){
       frame.quaternion.premultiply(aimFrame);
     }
     const hands=pose(s,swing,bob,time,active);
+    if(recoil&&!active&&!paper){
+      brace(left,1,recoil);
+      if(!holding)brace(right,-1,recoil);
+    }
     if(paper){
       readMap(paper);
+    }else if(throwing){
+      // Follow the departing log with the right palm. Ease both wrists
+      // back to this frame's walking pose without extending the bones.
+      const push=T.MathUtils.smoothstep(.36-s.throwTime,0,.095);
+      const weight=T.MathUtils.smoothstep(s.throwTime,0,.24);
+      untwisted.copy(spine.quaternion);twisted=true;
+      spine.rotateY((-.18+.6*push)*weight);
+      spine.rotateX(.16*push*weight);
+      for(const joint of [left,right]){
+        joint.hand.getWorldPosition(restWrist);
+        if(joint===right)target.set(-.48+.18*push,1.04+(.14+.23*pitch)*push,.1+.53*push);
+        else target.set(.5,.9,.22-.46*push);
+        joint.solve(root.localToWorld(target).lerp(restWrist,1-weight),null,false);
+      }
     }else if(active){
       const weight=bare?raised:1;
       follow(left,hands.left,weight);
@@ -277,7 +317,7 @@ export function createArms(player,toolModels){
         fingers.applyQuaternion(inverseRoot.copy(root.quaternion).invert());
         right.solve(target,fingers);
       }
-    }else if(s.skating&&rest){
+    }else if(!recoil&&s.skating&&rest){
       // Relax at a stop, open the arms at speed and counter the turn.
       const spread=Math.max(T.MathUtils.smoothstep(s.skateSpeed??0,0,7),Math.sin(Math.PI*(s.flip||0)));
       const tilt=.08*spread*Math.sin(s.carve||0);
@@ -286,7 +326,11 @@ export function createArms(player,toolModels){
       balance(s,right,-.46-.13*spread,.76+.17*spread-tilt-sway,.02-.11*spread);
     }else if(holding&&!s.driving&&(!s.repelTime||holdingInAir)){
       const log=s.carrying,r=log.radius||.205;
-      if(s.skating){
+      if(s.throwAim&&!recoil&&!s.flip){
+        untwisted.copy(spine.quaternion);twisted=true;
+        spine.rotateY(-.18*s.throwAim.charge);
+      }
+      if(s.skating&&!recoil){
         // Counterbalance the log with the free arm, keeping both feet planted.
         const reach=T.MathUtils.smoothstep(s.skateSpeed??0,0,7);
         balance(s,left,.59+.035*reach,.87+.10*reach,.075);

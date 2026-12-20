@@ -59,3 +59,16 @@ test('倒地后起身恢复圆影，木屋、桥面和车斗不会把脚影埋�
     for(let i=0;i<p.count;i++)assert.equal(p.getZ(i),0);
   }
 });
+
+test('伙伴的脚底和小圆影共用实景地形、木屋地板和桥面高度',()=>{
+  const {feet,ground}=fixture(),shadow=feet.create(.55,.42);
+  const ray=new T.Raycaster(new T.Vector3(.32,4,-.19),new T.Vector3(0,-1,0));
+  const soil=ray.intersectObject(ground)[0].point.y;
+  for(const [x,y,top] of [[96.32,63.81,soil],[18,97,.249],[188,72,.375],[198,30,.125]]){
+    const floor=feet.height(x,y);
+    assert.ok(Math.abs(floor-top)<1e-6);
+    feet.place(shadow,{x,y},null,floor);
+    assert.equal(shadow.scale.x,.42);
+    assert.ok(shadow.position.y>top&&shadow.position.y<top+.025);
+  }
+});

@@ -1,9 +1,36 @@
-import {MeshBasicNodeMaterial,DoubleSide} from '../vendor/three.webgpu.min.js';
+import {MeshBasicNodeMaterial,DoubleSide,AdditiveBlending} from '../vendor/three.webgpu.min.js';
 import {vec2,vec3,vec4,attribute,positionGeometry,uv,texture,frontFacing,uniform,
-  cos,sRGBTransferEOTF,
+  cos,sRGBTransferEOTF,modelViewMatrix,cameraProjectionMatrix,viewportSize,
   materialColor,normalView,positionViewDirection,output,diffuseColor,vertexColor,
   min,max,abs,mix,sin,dot,select,smoothstep,uniformArray,Fn,Loop,If,Break} from '../vendor/three.tsl.min.js';
 import {node,live} from './materials.js';
+
+// One view-facing quad per lamp, matching the WebGL den's additive glow.
+export function denGlow(){
+  const mat=new MeshBasicNodeMaterial({transparent:true,blending:AdditiveBlending,depthWrite:false,fog:false});
+  const offset=uv().mul(attribute('size','float'),.5);
+  const center=modelViewMatrix.mul(vec4(positionGeometry,1));
+  mat.vertexNode=cameraProjectionMatrix.mul(center.add(vec4(offset,.065,0)));
+  const fade=uv().length().oneMinus().max(0).pow(3);
+  mat.fragmentNode=vec4(sRGBTransferEOTF(vec3(1,.53,.13)),fade.mul(.62));
+  return mat;
+}
+
+// Keep the arc depth-tested but bring its endpoint in front of tall grass.
+export function throwDots(uniforms){
+  const mat=new MeshBasicNodeMaterial({transparent:true,depthWrite:false,fog:false});
+  const point=attribute('guideCenter','vec4'),end=point.w;
+  const clip=cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(point.xyz,1)));
+  const size=end.mul(19).add(8).mul(live(uniforms.size));
+  const offset=positionGeometry.xy.mul(2,clip.w,size).div(viewportSize);
+  mat.vertexNode=vec4(clip.xy.add(offset),clip.z.mul(end.oneMinus()),clip.w);
+  const r=uv().mul(2).sub(1).length(),aa=r.fwidth().max(.04);
+  const shape=select(end.greaterThan(.5),min(abs(r.sub(.72)).sub(.12),r.sub(.18)),r.sub(.62));
+  const edge=smoothstep(aa.negate(),aa,shape.sub(.19)).oneMinus();
+  const color=mix(live(uniforms.tint),vec3(.105,.044,.01),smoothstep(aa.negate(),aa,shape));
+  mat.fragmentNode=vec4(color,edge);
+  return mat;
+}
 
 export function contactShadow(base){
   const mat=node(base);

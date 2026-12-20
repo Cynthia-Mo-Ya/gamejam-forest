@@ -2,18 +2,40 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
 import {nextHit} from './harvest.js';
-import {petCatalog} from './pet-catalog.mjs';
+import {petCatalog,petRadius} from './pet-catalog.mjs';
 import {createPetWork} from './pet-work.js';
+import {trunkFrame} from './trunk-frame.js';
 
 const held={holding:true},start={strike:true,...held};
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' ≠ '+b);
 function clearing(pet,axe=1,kind='birch',options={}){
   const trees=[{kind,x:82,y:70,scale:1},{kind,x:85,y:70,scale:1}];
-  const {state:s,step}=createSim({width:192,height:128,trees,bears:[],...options},undefined,()=>.8);
+  const {state:s,step,canWalk}=createSim({width:192,height:128,trees,bears:[],...options},undefined,()=>.8);
   Object.assign(s,{x:80,y:70,yaw:0,pet,axe});
   const run=(n,buttons={})=>{for(let i=0;i<n;i++)step(.01,buttons)};
-  return {s,tree:s.trees[0],step,run};
+  return {s,tree:s.trees[0],step,run,canWalk};
 }
+
+test('三只伙伴缩小后贴近树干，命中高度和左右落点等比变化，奶蛙保持原尺寸',()=>{
+  for(const {id,surfaceZ,hits} of petCatalog){
+    const size=1.46*(id==='Naiwa'?1:.85);
+    for(const kind of ['birch','oak','pine','maple'])for(const scale of [.72,1,1.29]){
+      const {s,tree,step,run,canWalk}=clearing(id,0,kind,{trees:[{kind,x:82,y:70,scale}]});
+      step(.01,start);
+      const job=s.petWork;
+      assert.ok(job,id+' '+kind+' × '+scale);
+      close(Math.hypot(job.x-tree.x,job.y-tree.y),tree.wood.radius*scale+surfaceZ*size);
+      assert.ok(canWalk(job.x,job.y,petRadius(id)));
+      if(id==='Raccoon'&&kind==='oak'&&scale===1.29)
+        assert.ok(!canWalk(job.x,job.y),'伙伴的近身站位不应放宽玩家碰撞');
+      const [time,side,height]=hits[0];
+      run(Math.ceil(time*100)-1,held);
+      const mark=tree.marks.at(-1),frame=trunkFrame(tree),angle=frame.angle+job.yaw;
+      close(mark.y*frame.height,height*size);
+      close((Math.sin(angle)*mark.x-Math.cos(angle)*mark.z)*scale,side*size);
+    }
+  }
+});
 
 test('剪刀和啄木鸟在 2.77 秒共同砍倒白桦，末击只扣余量，不自动换树',()=>{
   const {s,tree,step,run}=clearing('Woodpecker');

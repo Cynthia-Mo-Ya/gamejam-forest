@@ -1,5 +1,5 @@
 import {lockRange} from './harvest.js';
-import {workers,petScale} from './pet-catalog.mjs';
+import {workers,petScale,petSize,petRadius} from './pet-catalog.mjs';
 import {trunkFrame} from './trunk-frame.js';
 
 const {sin,cos,atan2,hypot,sqrt}=Math;
@@ -11,10 +11,11 @@ const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y);
 function spot(s,tree,pet,canStand){
   const facing=atan2(tree.y-s.y,tree.x-s.x);
   const radius=tree.wood.radius*(tree.scale||1);
-  const reach=radius+petScale*pet.surfaceZ;
+  const reach=radius+petScale*petSize(pet.id)*pet.surfaceZ;
+  const clearance=petRadius(pet.id);
   for(const turn of [-1.35,1.35,-1.95,1.95,-.89,.89,Math.PI]){
     const yaw=facing+turn,x=tree.x-cos(yaw)*reach,y=tree.y-sin(yaw)*reach;
-    if(hypot(x-s.x,y-s.y)>.68&&canStand(x,y))return {x,y,yaw};
+    if(hypot(x-s.x,y-s.y)>.68&&canStand(x,y,clearance))return {x,y,yaw};
   }
 }
 
@@ -22,11 +23,12 @@ function spot(s,tree,pet,canStand){
 // paw/beak contact into that same space so two cutters leave one set of marks.
 function mark(tree,job,[,side,height]){
   const {angle,scale,height:vertical}=trunkFrame(tree);
-  const a=job.yaw+angle,lateral=side*petScale/scale;
+  const size=petScale*petSize(job.id);
+  const a=job.yaw+angle,lateral=side*size/scale;
   const depth=sqrt(Math.max(0,tree.wood.radius**2-lateral**2));
   return {
     x:sin(a)*lateral-cos(a)*depth,
-    y:height*petScale/vertical,
+    y:height*size/vertical,
     z:-cos(a)*lateral-sin(a)*depth
   };
 }

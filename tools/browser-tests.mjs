@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
-import {openGame,enterGame,withGame} from './browser-game.mjs';
+import {openGame,enterGame,skipOpening,withGame} from './browser-game.mjs';
+import {maxHp} from '../play/health.js';
 
 const file=pathToFileURL('.work/dist/TimberValley.html').href;
 const only=process.argv.slice(2);
@@ -169,7 +170,7 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await b.keyboard.press('e');
   await b.waitForFunction(()=>testRun.state.rescue?.elapsed>1.42);
   await b.screenshot({path:'.work/browser/qa-rescue-'+hostPhysics+'.png'});
-  await a.waitForFunction(()=>testRun.state.hp===3&&!testRun.state.defeat);
+  await a.waitForFunction(full=>testRun.state.hp===full&&!testRun.state.defeat,maxHp);
   await b.waitForFunction(()=>!testRun.state.rescue);
   await a.evaluate(()=>{
     const s=testRun.state;
@@ -186,7 +187,11 @@ async function lan(browser,base,hostPhysics,guestPhysics){
     Object.assign(s,{x:log.x,y:log.y+1.15,yaw:-Math.PI/2});
   });
   await b.waitForFunction(()=>testRun.state.woodAction==='抬起');
-  const handleWood=()=>b.locator('#view').dispatchEvent('mousedown',{button:2});
+  const handleWood=()=>b.locator('#view').evaluate(canvas=>{
+    for(const type of ['mousedown','mouseup']){
+      canvas.dispatchEvent(new MouseEvent(type,{button:2,bubbles:true,cancelable:true}));
+    }
+  });
   await handleWood();
   await b.waitForFunction(()=>!!testRun.state.carrying);
   await a.waitForFunction(()=>!!testRun.state.drops[0]?.carrierId);
@@ -288,6 +293,7 @@ async function mobile(browser,base){
   const game=await openGame(browser,base+'/?test&physics=rapier',{mobile:true,quality:'auto',dpr:2});
   const {page}=game;
   await page.locator('.rg-enter').tap();
+  await skipOpening(page,true);
   await page.locator('.fs-confirm').tap();
   await page.locator('.rg-hud.is-live').waitFor();
   await page.locator('.rg-welcome-start').tap();

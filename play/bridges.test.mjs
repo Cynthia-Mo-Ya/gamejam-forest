@@ -18,6 +18,51 @@ function trip(ride=5,x=147,y=72,yaw=0){
   return {sim,s,events,field,map:sim.layout};
 }
 
+function besideTrunk(side,offset){
+  const sim=createSim({...layout,bears:[]}),s=sim.state;
+  Object.assign(s.treeBridge,{phase:'open',progress:1,age:4});
+  Object.assign(s,{x:M.x,y:M.y+side*(M.halfWidth+offset),yaw:-side*Math.PI/2});
+  return sim;
+}
+
+test('从水中走、跑或闪避撞上树干侧面会停下，斜走仍可沿树干移动',()=>{
+  for(const side of [-1,1]){
+    const sim=besideTrunk(side,2),s=sim.state;
+    for(let i=0;i<40;i++){
+      sim.step(.05,{forward:1,run:i>=15,dodge:i===24,right:i>=32?1:0});
+      assert.ok(s.wading>.8&&!s.air&&side*(s.y-M.y)>M.halfWidth,'不能从河床直接踏上桥面');
+    }
+    assert.ok(Math.abs(s.x-M.x)>1,'碰到桥侧还能沿岸移动');
+    assert.ok(Math.abs(s.y-M.y)<M.halfWidth+1.2,'可以走近树皮');
+  }
+});
+
+test('在桥面外沿的树皮上停步不会沉进树干，可以原路走回桥面',()=>{
+  const sim=besideTrunk(1,-.1),s=sim.state;
+  for(let i=0;i<24;i++)sim.step(.05,{forward:i<2?-1:0,mouseLook:true});
+  assert.ok(s.y>M.y+M.halfWidth&&!s.wading);
+  assert.ok(sim.ground(s.x,s.y)+s.air>.25);
+  for(let i=0;i<10;i++)sim.step(.05,{forward:1,mouseLook:true});
+  assert.ok(onBridge(s.x,s.y,sim.layout)&&!s.air&&!s.onRock);
+});
+
+test('跳上树干和从侧面走下时脚底高度连续，不会叠加桥高或瞬间沉到河床',()=>{
+  for(const fps of [20,60,120]){
+    const sim=besideTrunk(1,1.45),s=sim.state;
+    const height=()=>sim.ground(s.x,s.y)+s.air;
+    for(const direction of [1,-1]){
+      for(let i=0;i<fps*1.5;i++){
+        const before=height();
+        sim.step(1/fps,{forward:i<fps*.8?direction:0,jump:direction===1&&i===0});
+        assert.ok(Math.abs(height()-before)<11/fps,'高度突变 '+fps+' fps @ '+i);
+      }
+      assert.equal(s.air,0);
+      assert.equal(onBridge(s.x,s.y,sim.layout),direction===1);
+      assert.equal(s.wading>0,direction===-1);
+    }
+  }
+});
+
 test('北石桥常开且与倒树桥相距四十米以上，旧桥位恢复水面且没有隐形车道',()=>{
   const {map,field}=trip();
   assert.deepEqual(Object.keys(crossings(map)),['U','M']);

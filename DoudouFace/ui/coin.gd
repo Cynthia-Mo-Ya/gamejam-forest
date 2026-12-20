@@ -1,7 +1,7 @@
 @tool
 extends ColorRect
 
-const ART=preload("res://assets/handheld.jpg")
+const ART=preload("res://assets/coin.jpg")
 const CENTER=Vector2(423,187.5)
 const PERIOD=3.85
 const TURN=2.24
@@ -16,7 +16,6 @@ func _init():
     material=ShaderMaterial.new()
     material.shader=preload("res://ui/coin.gdshader")
     material.set_shader_parameter("art",ART)
-    material.set_shader_parameter("center",CENTER)
     material.set_shader_parameter("extent",size)
     set_clock(-1.)
 

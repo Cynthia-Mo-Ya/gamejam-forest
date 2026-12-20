@@ -41,15 +41,17 @@ test("四只熊开局就在林里巡游，远处慢砍和停放空车不会引�
   sim.step(.05,{board:true});wait(sim,4);
   assert.ok(s.driving&&s.bears.every(b=>b.visible&&!b.chasing));
 });
-test("绿区第一斧就会惊动身边的熊，近身目击也会从当前位置追来",()=>{
+test("近身站立安全，绿区第一斧落下才会惊动身边的熊",()=>{
   const sim=clearing(),s=sim.state,b=s.bears[2];
-  Object.assign(b,{x:76,y:70});
+  Object.assign(b,{x:76,y:70,pause:2});
+  wait(sim,.5);
+  assert.ok(!s.chase&&!b.chasing&&!s.roars);
   swing(sim);
   assert.ok(s.noise>0&&s.noise<.5);
   assert.equal(s.roars,1);
   assert.ok(b.chasing&&b.visible&&Math.hypot(b.x-76,b.y-70)<2.5);
   wait(sim,1.4);
-  assert.ok(s.hp<3);
+  assert.ok(s.hp<100);
 });
 test("远处伐木惊动巡逻熊，原地吼叫再跑来，甩开后步行回巢",()=>{
   const sim=clearing(),s=sim.state;
@@ -80,20 +82,20 @@ test("远处伐木惊动巡逻熊，原地吼叫再跑来，甩开后步行回�
     if(!b.chasing&&Math.hypot(b.x-b.homeX,b.y-b.homeY)<.7)returned=true;
   }
   assert.ok(returned&&!s.chase&&s.bears.every(b=>b.visible));
-  assert.equal(s.hp,3);
+  assert.equal(s.hp,100);
 });
-test("最后一颗心耗尽时先原地倒下，全黑时才回木屋，淡出后可行动",()=>{
+test("生命值耗尽时先原地倒下，全黑时才回木屋，淡出后可行动",()=>{
   const sim=clearing(),s=sim.state;
   swing(sim);swing(sim);swing(sim);
   assert.ok(s.chase);
-  const hearts=[];
+  const remaining=[];
   for(let n=0;n<400&&s.hp>0;n++){
     const hp=s.hp;
     sim.step(.05);
-    if(s.hp!==hp)hearts.push(s.hp);
+    if(s.hp!==hp)remaining.push(s.hp);
     if(s.hp>0)assert.equal(s.defeat,null);
   }
-  assert.deepEqual(hearts,[2,1,0]);
+  assert.deepEqual(remaining,[74,48,22,0]);
   const spot=[s.x,s.y];
   assert.notDeepEqual(spot,[18,97]);
   sim.step(.05,{reset:true});
@@ -104,11 +106,11 @@ test("最后一颗心耗尽时先原地倒下，全黑时才回木屋，淡出�
     sim.step(.05,{forward:1,jump:true,strike:true,map:true,camera:true});
     assert.deepEqual([s.x,s.y],s.hp===0?spot:[18,97]);
     assert.ok(!s.mapOpen&&!s.swing&&!s.air&&s.thirdPerson);
-    if(hp===0&&s.hp===3)assert.equal(s.defeat.black,1);
-    if(s.hp===3&&s.defeat?.black>0&&s.defeat.black<1)fading=true;
+    if(hp===0&&s.hp===100)assert.equal(s.defeat.black,1);
+    if(s.hp===100&&s.defeat?.black>0&&s.defeat.black<1)fading=true;
   }
   assert.ok(fading);
-  assert.deepEqual([s.hp,s.defeat],[3,null]);
+  assert.deepEqual([s.hp,s.defeat],[100,null]);
   assert.ok(!s.chase&&!s.alerted&&s.bears.every(b=>b.visible&&!b.chasing&&!b.rush&&!b.windup));
   sim.step(.05,{forward:1});
   assert.ok(s.x>18);
@@ -135,7 +137,7 @@ test("扛木滑行读图时被重扑淘汰，收图下板，木头留在林中�
 });
 function closePursuit({air=0,dodge=0}={}){
   const bear={id:"ranger",name:"巡林熊",kind:"ranger",x:2.7,y:0,homeX:20,homeY:0};
-  const state={x:0,y:0,yaw:0,hp:3,air,dodge,driving:false,cargo:[],truck:{speed:0},bears:[bear],
+  const state={x:0,y:0,yaw:0,hp:100,air,dodge,driving:false,cargo:[],truck:{speed:0},bears:[bear],
     invulnerable:0,alarm:0,chase:true,alerted:true};
   const pursuit=createPursuit(state,()=>false,()=>{},reason=>{state.respawn=reason},()=>false);
   Object.assign(bear,{x:2.7,y:0,visible:true,chasing:true,windup:0,cooldown:0,stun:0,lost:0,path:[],repath:0,
@@ -169,7 +171,8 @@ test("交替用屁股招式累计裂心，最后一击保留弹飞，撤退期�
     for(let i=0;i<31;i++)p.tick(.1);
     assert.equal(b.heartTime,0);
     assert.equal(b.resist,0);
-    Object.assign(b,{x:2.5,y:0});
+    // After a counterattack the player is no longer at the origin.
+    Object.assign(b,{x:state.x+2.5,y:state.y});
     assert.ok(p.hitWithTool(b));
     assert.equal(b.heartTime,0);
     assert.ok(b.chasing&&!b.hitFlee);
@@ -179,13 +182,14 @@ test("交替用屁股招式累计裂心，最后一击保留弹飞，撤退期�
   assert.ok(!b.chasing&&b.retreat&&b.hitFlee>3&&b.heartTime>1);
   assert.equal(p.hitWithTool(b),false);
   assert.equal(p.alarm(false,state,{nearby:true}),false);
+  const launchX=b.x;
   p.tick(.1);
-  assert.ok(b.launchHeight>0&&b.x>2.5);
+  assert.ok(b.launchHeight>0&&b.x>launchX);
   for(let i=0;i<32;i++)p.tick(.1);
   assert.equal(b.launchHeight,0);
   assert.equal(b.heartTime,0);
   assert.equal(b.hitFlee,0);
-  b.x=2.5;b.y=0;
+  b.x=state.x+2.5;b.y=state.y;
   assert.ok(p.alarm(false,state,{nearby:true}));
   assert.deepEqual([b.heartDamage,b.heartStage],[0,0]);
 });
@@ -193,7 +197,7 @@ test("交替用屁股招式累计裂心，最后一击保留弹飞，撤退期�
 test("熊会保持和玩家、其他熊的实体间距，不会贴身穿过",()=>{
   const a={id:'a',name:'甲',kind:'ranger',x:2.1,y:0,homeX:20,homeY:0};
   const b={id:'b',name:'乙',kind:'brush',x:2.12,y:.01,homeX:20,homeY:4};
-  const state={x:0,y:0,yaw:0,hp:3,driving:false,cargo:[],truck:{speed:0},bears:[a,b],
+  const state={x:0,y:0,yaw:0,hp:100,driving:false,cargo:[],truck:{speed:0},bears:[a,b],
     invulnerable:0,alarm:0,chase:true,alerted:true};
   const pursuit=createPursuit(state,()=>false,()=>{},()=>{},()=>false);
   for(const bear of state.bears)Object.assign(bear,{visible:true,chasing:true,howl:0,stun:0,
@@ -205,7 +209,7 @@ test("熊会保持和玩家、其他熊的实体间距，不会贴身穿过",()=
 
 test('熊绕着长半挂追车尾，不会穿过车斗和铰接后的拖车',()=>{
   const bear={id:'semi',name:'岩背',kind:'heavy',x:-10,y:0,homeX:-16,homeY:0};
-  const state={x:0,y:0,yaw:0,hp:3,driving:true,cargo:[{}],deliveryChase:true,
+  const state={x:0,y:0,yaw:0,hp:100,driving:true,cargo:[{}],deliveryChase:true,
     truck:{ride:6,x:0,y:0,yaw:0,bend:.48,speed:0},bears:[bear],trees:[],drops:[],trips:0};
   const pursuit=createPursuit(state,()=>false,()=>{},()=>{},()=>false);
   Object.assign(bear,{visible:true,chasing:true,howl:0,stun:0,cooldown:0,lost:0,
@@ -223,7 +227,7 @@ test("牛仔控场只拉开距离和硬直，熊醒来后仍可继续追",()=>{
   pursuit.tick(1.25);
   assert.equal(bear.stun,0);
   assert.equal(bear.chasing,true);
-  assert.equal(state.hp,3);
+  assert.equal(state.hp,100);
 });
 
 test("牧羊犬只在一次追逐里吠叫引开一次，不造成硬直或伤害",()=>{
@@ -236,7 +240,7 @@ test("牧羊犬只在一次追逐里吠叫引开一次，不造成硬直或伤�
   const before=bear.x;
   pursuit.tick(.2);
   assert.ok(bear.x>before,'bear turns away from the bark');
-  assert.equal(state.hp,3);
+  assert.equal(state.hp,100);
 });
 
 test("扑击可用一次闪避或跳跃躲开，普通近身仍有威胁",()=>{
@@ -244,19 +248,19 @@ test("扑击可用一次闪避或跳跃躲开，普通近身仍有威胁",()=>{
     const {state,bear,pursuit}=closePursuit(evade);
     Object.assign(bear,{windup:.01,attack:"swipe",yaw:Math.PI});
     pursuit.tick(.03);
-    assert.equal(state.hp,3);
+    assert.equal(state.hp,100);
     if(evade.dodge)assert.equal(state.dodge,0,'dodge is consumed once');
     assert.ok(bear.cooldown>0);
   }
   const {state,bear,pursuit}=closePursuit();
   Object.assign(bear,{windup:.01,attack:"swipe",yaw:Math.PI});
   pursuit.tick(.03);
-  assert.equal(state.hp,2,'no dodge remains threatening');
+  assert.equal(state.hp,68,'no dodge remains threatening');
 });
 
 test("扛木或踩板送货会持续引熊，进收木场立刻打断攻击并转身撤离",()=>{
   const bear={id:'ranger',name:'巡林熊',kind:'ranger',x:0,y:0,homeX:-32,homeY:0};
-  const state={x:12,y:0,yaw:0,hp:3,driving:false,skating:true,carrying:{kind:'pine'},
+  const state={x:12,y:0,yaw:0,hp:100,driving:false,skating:true,carrying:{kind:'pine'},
     deliveryChase:true,deliveryPace:11,bears:[bear],trees:[],drops:[],trips:0};
   const pursuit=createPursuit(state,()=>false,()=>{},()=>{},p=>p.x>=100);
   assert.ok(pursuit.alarm(true,state));
@@ -276,7 +280,7 @@ test("扛木或踩板送货会持续引熊，进收木场立刻打断攻击并�
 
 test("追击路径不会踏进收木场的驱熊边界",()=>{
   const bear={id:'ranger',name:'巡林熊',kind:'ranger',x:0,y:0,homeX:-24,homeY:0};
-  const state={x:20,y:0,yaw:0,hp:3,driving:false,carrying:{kind:'pine'},deliveryChase:true,
+  const state={x:20,y:0,yaw:0,hp:100,driving:false,carrying:{kind:'pine'},deliveryChase:true,
     deliveryPace:4,bears:[bear],trees:[],drops:[],trips:0};
   const yard=p=>p.x>=10&&p.x<=15;
   const pursuit=createPursuit(state,()=>false,()=>{},()=>{},yard);

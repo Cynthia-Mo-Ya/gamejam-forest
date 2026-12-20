@@ -4,7 +4,7 @@ import {gates,gateAngle,truckBase,truckPitch,decks} from './tailgate.js';
 import {freight,railLayout} from './routes.js';
 // Horizontal footprints in map metres. A clear lane, bridge deck or cave
 // floor has no solid volume.
-import {surface,entrances,riverX,crossings} from './travel.js';
+import {surface,entrances,riverX,crossings,trunkHeight} from './travel.js';
 import {rockObstacles} from './rock-collision.js';
 import {cabinObstacles} from './cabin-collision.js';
 import {roadsideObstacles} from './roadside-collision.js';
@@ -172,9 +172,14 @@ export function collisionMap(layout,standing,state){
     }
   };
   buildings(layout,add);
-  if(layout.nodes?.M&&state.treeBridge){
-    const m=crossings(layout).M;
-    add.circle(m.x-m.halfLength-2.15,m.y,2.48,'Standing_Cedar');
+  const trunk=layout.nodes?.M&&state.treeBridge&&crossings(layout).M;
+  const bark=.58; // Outermost shoulder of the fallen-tree mesh.
+  if(trunk)add.circle(trunk.x-trunk.halfLength-2.15,trunk.y,2.48,'Standing_Cedar');
+  function besideTrunk(x){
+    return trunk&&state.treeBridge.phase==='open'&&abs(x-trunk.x)<=trunk.halfLength;
+  }
+  function onTrunk(x,y){
+    return besideTrunk(x)&&abs(y-trunk.y)<=trunk.halfWidth;
   }
   if(layout.edges){
     roadsideObstacles(layout,add);
@@ -220,6 +225,15 @@ export function collisionMap(layout,standing,state){
   // partial foot on the actual footprint, never its expanded grid bounds.
   function supportHeight(x,y){
     let top=terrainHeight(x,y);
+    // Support a foot on the overhanging bark only if it cleared the lip.
+    // A wader below it must never inherit the deck as a landing surface.
+    if(besideTrunk(x)){
+      const edge=abs(y-trunk.y)-trunk.halfWidth;
+      if(edge>0&&edge<=bark){
+        const lip=trunkHeight(trunk,x,trunk.halfWidth)-surface(layout,x,y);
+        if(state.onRock||state.air+ankle>=lip)top=max(top,lip);
+      }
+    }
     const bucket=cells.get(floor(x/4)+floor(y/4)*128);
     if(!bucket)return top;
     for(const s of bucket){
@@ -444,6 +458,18 @@ export function collisionMap(layout,standing,state){
     if(abs(x-riverX(layout,y))<6.8&&!roads.crossing(y,false))return true;
     return !!contact(x,y,.49,false,false,ignoreTrees?{ignoreTrees}:undefined);
   }
+  function clearsStep(x,y){
+    // Test the incoming foot before surface() switches to the higher deck.
+    // Moving parallel or away stays free, even if already touching the bark.
+    if(besideTrunk(x)){
+      const from=abs(state.y-trunk.y),to=abs(y-trunk.y);
+      if(from>trunk.halfWidth&&to<from&&to<trunk.halfWidth+bark+foot&&
+         surface(layout,state.x,state.y)+(state.air||0)+ankle<trunkHeight(trunk,x,trunk.halfWidth))return false;
+    }
+    return clearsRock(x,y);
+  }
+  // Route queries sample distant points on the deck. Only an actual step
+  // can run into its side from the player's current position.
   function clearsRock(x,y){
     // Follow gentle rises once landed. Only probe *ahead* of the shins:
     // the higher lip behind a descending foot must never trap it.
@@ -454,8 +480,8 @@ export function collisionMap(layout,standing,state){
     if(terrainHeight(x,y)>feet)return false;
     return d<1e-6||terrainTop(x+.22*dx/d,y+.22*dy/d)<=feet+.26;
   }
-  function canStand(x,y){
-    return x>=1&&x<=width-1&&y>=1&&y<=height-1&&clearsRock(x,y)&&!contact(x,y,foot,false,true);
+  function canStand(x,y,radius=foot){
+    return x>=1&&x<=width-1&&y>=1&&y<=height-1&&clearsRock(x,y)&&!contact(x,y,radius,false,true);
   }
   // Trace a narrow tool path to the selected spot on the bark. The target's
   // own walking collider includes its flared base and must not shield it.
@@ -574,18 +600,28 @@ export function collisionMap(layout,standing,state){
         if(!h)break;
         x+=h.nx*(h.depth+.0001);y+=h.ny*(h.depth+.0001);
       }
-      if((player&&!clearsRock(x,y))||contact(x,y,r,false,player)||x<1||x>width-1||y<1||y>height-1){
+      if((player&&!clearsStep(x,y))||contact(x,y,r,false,player)||x<1||x>width-1||y<1||y>height-1){
         // Resolve a diagonal into the longer free axis.  It gives the player
         // a predictable wall slide at bridge mouths and shop corners instead
         // of stopping them on an almost invisible contact.
         const tryAxis=(ax,ay)=>{
           const qx=max(1,min(width-1,actor.x+ax)),qy=max(1,min(height-1,actor.y+ay));
-          return (!player||clearsRock(qx,qy))&&!contact(qx,qy,r,false,player)&&{x:qx,y:qy};
+          return (!player||clearsStep(qx,qy))&&!contact(qx,qy,r,false,player)&&{x:qx,y:qy};
         };
         const first=abs(dx)>=abs(dy)?tryAxis(dx,0):tryAxis(0,dy);
         const second=first||(abs(dx)>=abs(dy)?tryAxis(0,dy):tryAxis(dx,0));
         if(!second)break;
         x=second.x;y=second.y;
+      }
+      if(player&&onTrunk(actor.x,actor.y)!==onTrunk(x,y)){
+        // Air is relative to the sampled floor. Keep world height across the
+        // edge so a jump clears the wood once and walking off starts a fall.
+        const drop=surface(layout,actor.x,actor.y)-surface(layout,x,y);
+        if(state.air||abs(drop)>ankle){
+          state.air=max(0,(state.air||0)+drop);
+          state.onRock=false;
+          if(!state.air)state.vertical=0;
+        }
       }
       if(player&&state.air&&!state.onBed){
         const top=supportHeight(x,y);

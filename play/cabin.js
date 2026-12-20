@@ -1,4 +1,6 @@
 import * as T from './vendor/three.module.min.js';
+import {batchRigid} from './batch.js';
+import {cabinStoryProps} from './cabin-props.js';
 import {floor,fixture,furnitureZone,board,box,metal,rod,oval,wood,contact,print} from './cabin-kit.js';
 import {bed} from './cabin-bed.js';
 import {laundry} from './cabin-laundry.js';
@@ -87,6 +89,8 @@ export function furnishCabin(scene,layout,ground){
   const cx=(x0+x1)/2,cy=(y0+y1)/2,g=new T.Group();
   g.name='Cabin_Furnishings';
   g.position.set(cx-96,ground(cx,cy)+.012,cy-64);
+  cabinStoryProps(g);
+  batchRigid(g);
   furnitureZone(g,'CabinBed',bed);
   furnitureZone(g,'CabinDesk',p=>{mapDesk(p);laundry(p)});
   furnitureZone(g,'CabinDining',dining);

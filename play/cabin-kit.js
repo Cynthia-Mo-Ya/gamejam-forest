@@ -121,6 +121,7 @@ export function lamp(g,x,y,z){
 
 // Bake only static furniture, one zone at a time for frustum culling. Keep
 // the printed UVs and the warm bounce near both lamps in the same buffers.
+// The poster and hinged fridge are assembled separately in cabin-props.js.
 export function furnitureZone(parent,name,build){
   const source=new T.Group(),batches=new Map();
   build(source);

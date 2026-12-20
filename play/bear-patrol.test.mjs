@@ -88,13 +88,11 @@ test('玩家挡住北桥桥心或巡逻点，岩背可绕行，东岸近处的�
   const {x,y,halfLength}=bridges.U;
   for(const phase of ['standing','open'])for(const position of [x,x+halfLength+5]){
     const {s,p}=patrol(position,y,phase),b=s.bears.find(o=>o.kind==='heavy');
-    // Isolate pathfinding from proximity aggro during the bridge crossing.
-    // Resume the normal alert rules at the grove below.
-    // When the tree is still standing, both bears pass the same player.
-    for(const bear of s.bears)bear.hitFlee=120;
+    // Let the patrol pass a player standing on the bridge without immunity.
     let tree;
     for(let i=0;i<120*20&&!tree;i++){
       p.tick(.05);
+      assert.ok(!s.bears.some(bear=>bear.chasing));
       assert.ok(!bearContact(b,s.x,s.y));
       if(b.x>215&&b.y<42)tree=s.trees.find(t=>distance(t,b)<8);
     }
@@ -102,7 +100,6 @@ test('玩家挡住北桥桥心或巡逻点，岩背可绕行，东岸近处的�
     assert.deepEqual([s.x,s.y],[position,y]);
     Object.assign(s,{x:tree.x+1.5,y:tree.y});
     const before={x:b.x,y:b.y};
-    b.hitFlee=0;
     assert.ok(p.nearby(tree)&&p.alarm(false,tree,{nearby:true}));
     assert.ok(b.chasing&&b.howl>0&&distance(b,before)===0);
     Object.assign(s,{x:map.nodes.T.x,y:map.nodes.T.y});

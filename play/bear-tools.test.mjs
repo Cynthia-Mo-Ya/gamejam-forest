@@ -49,7 +49,7 @@ test('追上弹开的熊，在三秒抗性期间用斧头打断扑击，只有�
   const sim=createSim({...layout,trees:[],bears:[{...layout.bears[0],x:171,y:72}]},undefined,()=>.5);
   const s=sim.state,b=s.bears[0];
   Object.assign(s,{x:144,y:72,yaw:0,axe:2,chase:true});
-  Object.assign(b,{x:146,y:72,yaw:Math.PI,chasing:true,provoked:true,cooldown:.45,
+  Object.assign(b,{x:146,y:72,yaw:Math.PI,chasing:true,cooldown:.45,
     windup:.65,windupTotal:.65,attack:'swipe'});
   let sawToolStun=false;
   const stages=[];
@@ -72,7 +72,7 @@ test('追上弹开的熊，在三秒抗性期间用斧头打断扑击，只有�
   assert.ok(b.hitFlee>0&&!b.chasing&&b.retreat);
 });
 
-test('房主拒绝无工具、挥空、背身或扛木时上报的工具眩晕',()=>{
+test('房主拒绝未到接触帧的空拳、挥空、背身或扛木时上报的工具眩晕',()=>{
   const {sim,b}=ready(2);
   const source={x:144,y:72,yaw:0,axe:2,swingTool:2,swing:.2};
   for(const invalid of [{axe:0,swingTool:0},{swing:0},{swingTool:7},{yaw:Math.PI},
@@ -87,19 +87,50 @@ test('房主拒绝无工具、挥空、背身或扛木时上报的工具眩晕',
 test('熊先撞开刚启动手锯的玩家，锯刃够不到时不计命中',()=>{
   const {sim,s,hits}=ready(3);
   for(let i=0;i<9;i++)sim.step(.05,{strike:i===0,holding:true,hit:null});
-  assert.ok(s.hp<3);
+  assert.ok(s.hp<100);
   assert.equal(hits.length,0);
 });
 
-test('一次持续按住的工具挥击只记一次，空手不造成熊受击',()=>{
+test('一次持续按住的工具挥击只记一次',()=>{
   const armed=ready(2);
   for(let i=0;i<7;i++)armed.sim.step(.05,{strike:i===0,holding:true,hit:null});
   assert.equal(armed.hits.length,1);
+});
 
-  const bare=ready(0);
-  for(let i=0;i<12;i++)bare.sim.step(.05,{strike:i===0,holding:true,hit:null});
-  assert.equal(bare.hits.length,0);
-  assert.equal(bare.b.heartStage,0);
+test('空手出拳到接触帧才惊动熊，四只熊都有受击动作和叫声，不眩晕、不裂心，连拳也能还手',()=>{
+  for(const bear of layout.bears){
+    const cues=[];
+    const sim=createSim({...layout,trees:[],bears:[{...bear,x:146.2,y:72}]},name=>cues.push(name));
+    const s=sim.state,b=s.bears[0],hp=s.hp;
+    Object.assign(s,{x:144,y:72,yaw:0});
+    Object.assign(b,{pause:4,yaw:Math.PI});
+    sim.step(.05,{strike:true,holding:true,bearIndex:0});
+    assert.ok(!s.chase&&!b.denimTime&&!cues.includes('bearHit'));
+    sim.step(.05,{holding:true});
+    assert.ok(b.chasing&&s.chase&&b.denimHit==='punch'&&b.denimTime>0,b.kind);
+    assert.equal(cues.filter(name=>name==='bearHit').length,1);
+    assert.deepEqual([b.stun,b.heartDamage,s.noise],[0,0,0]);
+    for(let i=0;i<30&&s.hp===hp;i++)sim.step(.05,{holding:true});
+    assert.ok(s.hp<hp&&b.heartDamage===0,b.kind);
+    assert.equal(s.roars,1);
+    for(let i=0;i<8;i++)sim.step(.05);
+    assert.equal(b.denimTime,0);
+  }
+});
+
+test('出拳后熊走远、隔着树干或背身挥空都不触发追击，也不会误砍树',()=>{
+  for(const miss of ['moved','blocked','turned']){
+    const {sim,s,b,hits}=ready(0,miss==='blocked'?[{x:144.95,y:72,kind:'pine'}]:[]);
+    Object.assign(s,{chase:false,thirdPerson:false,yaw:miss==='turned'?Math.PI:0});
+    Object.assign(b,{chasing:false,pause:2});
+    sim.step(.05,{strike:true,bearIndex:0,hit:null});
+    if(miss==='moved'){
+      assert.equal(s.stroke?.bear,b);
+      b.x+=3;
+    }
+    for(let i=0;i<8;i++)sim.step(.05);
+    assert.ok(!hits.length&&!s.chase&&!s.roars&&!s.trees[0]?.hits,miss);
+  }
 });
 
 test('树干遮挡或未朝向熊时，工具挥空而不造成眩晕',()=>{

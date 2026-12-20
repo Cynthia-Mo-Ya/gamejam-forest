@@ -60,22 +60,32 @@
       <svg class="hp-bar" viewBox="0 0 400 62" aria-hidden="true">
         <defs>
           <clipPath id="hp-shape"><path d="M5 55 Q19 34 60 8 L103 6 268 4 396 8 397 55 327 54 326 57 195 56 189 54Z"/></clipPath>
+          <path id="hp-ink" d="M0 2H391L309 56 391 11 334 54 400 15 342 55 400 28 357 55 400 36 371 56 400 49V60H0Z"/>
         </defs>
         <path fill="#100e12" d="M1 57L22 34 15 45 42 19 30 34 58 7 100 5 278 3 396 6 396 10 399 8 398 58 344 57 332 60 173 58 157 57 151 59 8 58Z"/>
         <g clip-path="url(#hp-shape)">
-          <path class="hp-fill" fill="currentColor" d="M-400 2H-9L-91 56 -9 11 -66 54 0 15 -58 55 0 28 -43 55 0 36 -29 56 0 49V60H-400Z"/>
+          <use class="hp-trail" href="#hp-ink" fill="#f36550"/>
+          <use class="hp-fill" href="#hp-ink" fill="currentColor"/>
         </g>
         <path d="M5 54L45 18 18 46 60 11M3 56L80 55 145 56 168 54 221 57 394 55M287 6L396 8 397 54" stroke="#100e12" stroke-width="3" fill="none"/>
         <svg class="hp-count" x="52" y="13" width="82" height="38"></svg>
       </svg>
       <svg class="hp-bean" viewBox="0 0 118 100" aria-hidden="true">
+        <defs>
+          <path id="hp-swelling" d="M46 9C51 -15 87 -12 84 18L80 29Q67 13 46 9Z"/>
+          <linearGradient id="hp-blush" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ff4040" stop-opacity=".26"/>
+            <stop offset=".55" stop-color="#ff4040" stop-opacity=".14"/>
+            <stop offset="1" stop-color="#ff4040" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
         <path fill="currentColor" d="M4 83L10 40Q14 5 44 6C70 5 87 35 88 60Q109 59 114 86Q92 100 4 83Z"/>
         <path d="M4 79Q34 89 54 87L114 84Q117 98 104 97L87 96 80 98 32 96 3 89Z M80 62Q89 51 102 63Q91 58 80 62" fill="#08070b"/>
         <path fill="white" d="M16 29Q24 14 25 23Q22 35 17 35Q14 34 16 29M30 29Q39 14 40 24Q35 40 30 36Z"/>
         <g class="hp-bump">
-          <path fill="#eb7177" stroke="#391b31" stroke-width="3" d="M49 11C58 -9 94 0 84 30L80 35Q69 18 49 11Z"/>
-          <path fill="none" stroke="#ffddbd" stroke-width="4" stroke-linecap="round" d="M61 8Q68 5 74 11"/>
-          <path fill="#76dfff" stroke="#fff" stroke-width="2.8" d="M18 37C16 43 8 49 13 53Q22 58 18 37ZM34 37C34 46 24 56 33 62Q46 65 34 37Z"/>
+          <use href="#hp-swelling" fill="currentColor"/>
+          <use href="#hp-swelling" fill="url(#hp-blush)"/>
+          <path fill="none" stroke="#fff" stroke-opacity=".68" stroke-width="4" stroke-linecap="round" d="M57 4Q62 0 68 2"/>
         </g>
       </svg>
     </div></div></header>
@@ -297,6 +307,20 @@
   </dialog>
 </div>
 <div class="rg-error" role="alert" hidden><p></p><button type="button" hidden>使用兼容设置重新开始</button></div>
+<template id="opening">
+  <dialog class="rg-opening" aria-label="一腚要发柴 · 开场动画">
+    <video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback
+      preload="none" src="./assets/cinematics/opening.mp4"></video>
+    <button type="button" class="rg-skip" aria-keyshortcuts="Space Enter" autofocus>
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <circle cx="18" cy="18" r="15"/>
+        <circle class="rg-skip-ring" cx="18" cy="18" r="15" pathLength="1" transform="rotate(-90 18 18)"/>
+        <path d="M11 12.5 18.5 18 11 23.5ZM19 12.5 26.5 18 19 23.5Z"/>
+      </svg>
+      长按可以跳过
+    </button>
+  </dialog>
+</template>
 <script type="module" id="game-entry">
 if (location.protocol === 'file:') {
   const cover = document.querySelector('.rg-load');

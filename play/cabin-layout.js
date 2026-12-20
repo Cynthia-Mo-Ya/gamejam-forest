@@ -16,6 +16,7 @@ export const fixtures={
   Kettle:[-4.18,4.86,.66,.51,1.672],
   Pump:[-2.43,5.10,.37,.41,1.62],
   Shelf:[-.12,5.31,1.29,.57,0],
+  Fridge:[1.30,4.57,1.23,1.30,0],
   Bookcase:[3.10,3.92,1.83,.59,0,turn],
   Chair:[4.57,3.18,1.45,1.34,.775,.56],
   SideTable:[5.29,2.05,.67,.67,0],
@@ -25,6 +26,6 @@ export const fixtures={
 const [x,z,w,,,yaw]=fixtures.Chair;
 fixtures.ChairBack=[x+.51*Math.sin(yaw),z+.51*Math.cos(yaw),w,.30,1.325,yaw];
 
-// Timber walls have a solid bay for the bookcase, between the
+// Timber walls have a solid bay for the fridge and bookcase, between the
 // windows above the sink and beside the reading chair.
 export const southWindows=[[-2.02,1.85,1.92],[4.99,1.46,1.77]];

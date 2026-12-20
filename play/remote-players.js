@@ -10,6 +10,7 @@ import {bindFace} from './portrait.js';
 import {normalizeFace} from './face-config.js';
 import {denimPose,repelSkill} from './denim-action.js';
 import {followCloud} from './denim-effects.js';
+import {playerHitEffect} from './hit-effects.js';
 
 const {PI,cos,sin}=Math;
 
@@ -67,6 +68,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     return {
       rig,root,tag,shadow,board,showBoard,head:root.getObjectByName('Head'),
       arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
+      hit:playerHitEffect(scene,root),
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -89,6 +91,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       });
     }
     v.cloud.dispose();
+    v.hit.dispose();
     v.root.traverse(o=>{
       if(o.isInstancedMesh)o.dispose();
       if(o.isSkinnedMesh)o.skeleton.dispose();
@@ -247,5 +250,9 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     return views.get(local?.passenger)?.truckMesh;
   }
 
-  return {update};
+  // Resolve billboards after this frame's camera and all rigs have settled.
+  function showHits(peers,enabled){
+    for(const [id,v] of views)v.hit.show(peers.get(id)?.current,camera,enabled&&v.root.visible);
+  }
+  return {update,showHits};
 }

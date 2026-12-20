@@ -93,3 +93,18 @@ test('豆豆随玩家步行，上车停步，工具挥动和臀击使用不同�
   pose(.1,0);
   assert.equal(vent.visible,false);
 });
+
+test('低血只影响血条头像，豆豆模型保持原有头部和肤色',async()=>{
+  const asset=await loadDoudou();
+  const head=asset.scene.getObjectByName('Head');
+  const original=head.children.map(child=>child.uuid);
+  const player=logger(asset);
+  player.color.setHex(0x26adbd);
+  for(const hp of [100,33,12,34]){
+    for(const thirdPerson of [true,false]){
+      player.animate(.2,{hp,thirdPerson},0);
+      assert.equal(player.color.getHex(),0x26adbd);
+      assert.deepEqual(head.children.map(child=>child.uuid),original);
+    }
+  }
+});

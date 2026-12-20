@@ -1,6 +1,7 @@
 import {effects} from './gpu/effects.js';
 import {surface as groundHeight} from './travel.js';
 import * as T from './vendor/three.module.min.js';
+import {furnishDen,nightstands} from './den-props.js';
 const {PI,sin,cos,abs,min,max,hypot}=Math,TAU=2*PI;
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 const clamp=t=>min(1,max(0,t));
@@ -52,6 +53,11 @@ function outline([x,z,w,d,yaw]){
 export function denObstacles(layout,add){
   const {x,y}=origin(layout);
   const base=groundHeight(layout,x,y)-.055;
+  for(const [u,v,w,d,h] of nightstands){
+    const side=add.polygon([[1,1],[-1,1],[-1,-1],[1,-1]].map(([a,b])=>[x+u+a*w/2,y+v+b*d/2]),'Den_Nightstand');
+    side.hop=h;
+    side.profile=(a,b)=>base+h-groundHeight(layout,a,b);
+  }
   for(const row of walls){
     const face=add.polygon(outline(row).map(([u,v])=>[x+u,y+v]),'Den_Cave');
     if(row[6]<2){
@@ -84,6 +90,10 @@ function surface(grain){
       vec3 glow=p-vec3(1.22,.37,-1.78);
       vec3 glow2=p-vec3(-1.57,.27,-1.34);
       float amber=1./(1.+5.*dot(glow,glow))+1./(1.+6.*dot(glow2,glow2));
+      vec3 light=p-vec3(2.316,1.19,-.48);
+      float lantern=1./(1.+2.5*dot(light,light));
+      vec3 wire=p-vec3(clamp(p.x,-2.25,2.25),2.06,-1.86+1.01*abs(p.x));
+      amber+=2.05*lantern+.93/(1.+4.5*dot(wire,wire));
       if(hollow.w>1.5){
         float wood=texture2D(denGrain,vec2(p.x*.27,p.y*2.8+.37*worn.r)).g;
         diffuseColor.rgb*=.55+.88*wood+.12*flake.b;
@@ -95,6 +105,8 @@ function surface(grain){
         diffuseColor.rgb*=mix(vec3(.91,.78,.7),vec3(1.05,1.,.97),smoothstep(.34,.73,worn.g));
       }else if(hollow.w>.1){
         diffuseColor.rgb*=.76+.48*flake.g+.24*(worn.r-.5);
+        vec2 edge=max(abs(p.xz)-vec2(1.34,1.5),vec2(0.));
+        diffuseColor.rgb*=.28+.72*smoothstep(0.,.48,length(edge));
       }
       if(hollow.w>-.5){
         vec3 pigment=diffuseColor.rgb;
@@ -337,4 +349,5 @@ export function den(scene,layout,names,ground,grain,mobile){
   const cave=new T.Mesh(g,surface(grain));
   cave.name='Hollow_Den';cave.position.set(cx-96,base,cz-64);
   cave.castShadow=cave.receiveShadow=true;scene.add(cave);
+  furnishDen(cave,land,grain);
 }

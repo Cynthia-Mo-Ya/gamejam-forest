@@ -104,7 +104,7 @@ test('还没出门就倒地也会结束教学，复活后保留按键操作',()=
   assert.ok(objective(s,false));
   caught(s.bears[0]);
   for(let i=0;i<20;i++)step(.1);
-  assert.equal(s.hp,3);
+  assert.equal(s.hp,100);
   assert.equal(s.defeat,null);
   for(let i=0;i<21;i++)step(.1,{forward:1});
   assert.equal(s.tryAttack,false);

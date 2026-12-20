@@ -12,6 +12,7 @@ import {loadFaceArt} from './face-art.js';
 import {faceAssets} from './face-assets.mjs';
 import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
 import {prepareFaceRoom} from './face-room.js';
+import {playOpening} from './opening.js';
 import {createLanNet} from './net.js';
 import {readPlaytest,switchMode,followEditor} from './editor/session.js';
 import {playtestLayout} from './editor/layout.js';
@@ -126,7 +127,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       c.aimPoint=center?.point;
       if(c.strike||c.holding){
         c.hit=c.aim?draw.aim(c.aim):center;
-        if(s.axe&&(c.aim||c.mouseLook)){
+        if(c.aim||c.mouseLook){
           const index=draw.bearAt(c.aim||reticle);
           if(index>=0){c.bearIndex=index;c.hit=null}
         }
@@ -212,7 +213,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     const detail=fullProgress?'9999 金币 · 全装备与招式已解锁 · 不影响普通开局':
       newGame?'零金币新局 · 保留你的捏脸偏好':
       lanUi?'选好模式，出发去林场':'先给豆豆选个表情和肤色';
-    hud.ready(enter,detail);
+    hud.ready(()=>playOpening(enter),detail);
     lanUi?.ready(net,enter);
   }
 }

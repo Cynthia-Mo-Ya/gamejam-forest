@@ -38,7 +38,7 @@ def bundle(editor: bool = False, lan: bool = False) -> str:
     return (WORK / 'package-stage/game.bundle.js').read_text(encoding='utf-8')
 
 
-def inline_html(script: str) -> bytes:
+def inline_html(script: str, *, opening: bool = True) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
     # Preserve the inline SVG clips and ink mask in the single-file build.
     for path in set(re.findall(r'href="\./(assets/hud/[\w-]+\.jpg)"', source)):
@@ -66,7 +66,19 @@ def inline_html(script: str) -> bytes:
     html = source.replace(tag, f'<!--\n{license_text}\n-->\n<script>\n{script}\n</script>')
     if re.search(r'https?://|\b(?:fetch|eval)\s*\(|\bXMLHttpRequest\b|<script\b[^>]*\bsrc=', html, re.I):
         raise RuntimeError('Offline page contains an external reference or unsupported API')
-    return html.encode('utf-8')
+    # Keep the film outside the JS bundle so parsing gameplay code doesn't
+    # allocate another copy of the original 1080p video.
+    if not opening:
+        html = re.sub(r'<template id="opening">.*?</template>', '', html, count=1, flags=re.S)
+    page = html.encode('utf-8')
+    if opening:
+        film = 'assets/cinematics/opening.mp4'
+        src = f'src="./{film}"'.encode()
+        if page.count(src) != 1:
+            raise RuntimeError('Expected one opening video in the entry page')
+        data = base64.b64encode((ROOT / film).read_bytes())
+        page = page.replace(src, b'src="data:video/mp4;base64,' + data + b'"')
+    return page
 
 
 def main() -> None:
@@ -74,32 +86,35 @@ def main() -> None:
     targets = parser.add_mutually_exclusive_group()
     targets.add_argument('--lan', action='store_true', help='Build the fast HTTP client for the LAN server')
     targets.add_argument('--editor', action='store_true', help='Build the separate development editor')
+    targets.add_argument('--playtest', action='store_true', help='Build a separate 30 MB playtest without the opening film')
     args = parser.parse_args()
     if args.lan:
         bundle(lan=True)
         return
-    page = inline_html(bundle(args.editor))
+    page = inline_html(bundle(args.editor), opening=not (args.editor or args.playtest))
     if args.editor:
         DIST.mkdir(parents=True, exist_ok=True)
         target = DIST / 'TimberValley-editor.html'
         target.write_bytes(page)
         print('EDITOR', target)
         return
-    offline = DIST / 'offline'
+    output = DIST / 'playtest' if args.playtest else DIST
+    offline = output / 'offline'
+    out_html, out_zip = output / OUT_HTML.name, output / OUT_ZIP.name
     offline.mkdir(parents=True, exist_ok=True)
     (offline / 'index.html').write_bytes(page)
-    OUT_HTML.write_bytes(page)
-    with zipfile.ZipFile(OUT_ZIP, 'w') as archive:
+    out_html.write_bytes(page)
+    with zipfile.ZipFile(out_zip, 'w') as archive:
         entry = zipfile.ZipInfo('index.html', date_time=(1980, 1, 1, 0, 0, 0))
         entry.create_system = 3
         entry.external_attr = 0o100644 << 16
         archive.writestr(entry, page, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
-    with zipfile.ZipFile(OUT_ZIP) as archive:
+    with zipfile.ZipFile(out_zip) as archive:
         if archive.namelist() != ['index.html'] or archive.read('index.html') != page:
             raise RuntimeError('ZIP did not round-trip the single offline page')
-    if max(len(page), OUT_ZIP.stat().st_size) > 30_000_000:
+    if args.playtest and max(len(page), out_zip.stat().st_size) > 30_000_000:
         raise RuntimeError('Playtest package exceeds 30 MB')
-    print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': OUT_ZIP.stat().st_size}))
+    print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': out_zip.stat().st_size}))
 
 
 if __name__ == '__main__':

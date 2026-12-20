@@ -2,8 +2,40 @@ import {createMixer} from './mixer.js';
 import {rooms,riverX,waterDepth,onBridge,distances,smooth} from './travel.js';
 
 const {min,max,sin,cos,abs,hypot,random}=Math;
+const musicGain=.10;
 const variation=(amount=.065)=>1+(random()*2-1)*amount;
 const panTo=(s,x,y)=>.8*((y-s.y)*cos(s.yaw)-(x-s.x)*sin(s.yaw))/max(1,hypot(x-s.x,y-s.y));
+
+// Short contact transient and a soft low thump under the bear's grunt.
+function bearThump(rate){
+  const samples=new Float32Array(Math.round(.15*rate));
+  let phase=0;
+  for(let i=0;i<samples.length;i++){
+    const t=i/rate;
+    phase+=2*Math.PI/rate*(104+362*Math.exp(-110*t));
+    const tap=(sin(8.1*phase)+sin(12.3*phase))*.17*Math.exp(-91*t);
+    const thud=(sin(phase)+.23*sin(2.1*phase))*.66*Math.exp(-25*t);
+    samples[i]=smooth(t/.001)*smooth((.15-t)/.04)*(tap+thud);
+  }
+  return samples;
+}
+
+// Soft, padded contact with a rounded attack and a short low-mid tail.
+function damageThud(rate){
+  const duration=.16;
+  const samples=new Float32Array(Math.round(duration*rate));
+  const turn=2*Math.PI/rate;
+  let seed=103,noise=0;
+  for(let i=0;i<samples.length;i++){
+    const t=i/rate,p=i*turn;
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    noise+=.27*(seed/2147483648-1-noise);
+    const tap=.95*noise*Math.exp(-43*t);
+    const thud=.58*sin(164*p)*Math.exp(-29*t)+.32*sin(279*p)*Math.exp(-43*t);
+    samples[i]=smooth(t/.006)*smooth((duration-t)/.055)*Math.tanh(tap+thud);
+  }
+  return samples;
+}
 
 // A single soft impact, a damped rubber spring and a rising ghost whistle.
 // Bake the three layers together so the whistle never retriggers the impact.
@@ -74,7 +106,7 @@ export function createAudio(layout,mix=createMixer()){
   }
   let elapsed=0,lastCrash=-1,lastDeny=-1;
   let gait=.96,side=1,wasWet=false,lastSpeed=0,braking=false;
-  let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,roarDuck=0;
+  let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,duckTime=0;
   let wind=null,pass=0,mapPaused=false;
   const bearSteps=new Map();
 
@@ -157,6 +189,15 @@ export function createAudio(layout,mix=createMixer()){
         }
         break;
       case 'jolt': play('rattle',.32,variation());break;
+      case 'hurt': {
+        const damage=value??30;
+        if(damage>0){
+          const force=min(1,damage/60);
+          duckTime=max(duckTime,.22);
+          play(damageThud,.54+.1*force,(1.1-.22*force)*variation(.035),0,0,'sfx','player:hurt');
+        }
+        break;
+      }
       case 'compress':
         play(rescueBoing,.68);break;
       case 'revive':
@@ -199,7 +240,11 @@ export function createAudio(layout,mix=createMixer()){
         const [event,gain,delay]=name==='alert'?['Roar',driving?.58:.72,0]:
           name==='windup'?['Warn',.34,0]:['Hit',.29,.05];
         const attenuation=name==='alert'?1/(1+.022*max(0,distance-4)):1/(1+.044*max(0,distance-4));
-        if(name==='alert')roarDuck=1.15;
+        if(name==='alert')duckTime=1.15;
+        if(name==='bearHit'&&value.melee){
+          const tool=value.melee==='tool';
+          play(bearThump,(tool?.75:.63)*attenuation,(tool?.81:1)*variation(.05),pan,0,'sfx','contact:'+id);
+        }
         play('bear'+event+'_'+kind,gain*attenuation,variation(.032),pan,delay,'sfx','guardian:'+id);
         break;
       }
@@ -322,11 +367,14 @@ export function createAudio(layout,mix=createMixer()){
       if(c.shutter)ui('tick',.17,1.42);
     }
     elapsed+=dt;
-    roarDuck=max(0,roarDuck-dt);
-    // The compressor catches peaks. This small bus dip makes the arrival roar
-    // intelligible without permanently muting engine or forest feedback.
-    mix.volume('ambience',menu?.28:roarDuck>.01?.48:s.mapOpen?.55:1);
-    mix.volume('vehicle',roarDuck>.01?.68:1);
+    duckTime=max(0,duckTime-dt);
+    // Briefly make room for a roar or a local hit, leaving the SFX bus intact.
+    mix.volume('ambience',menu?.28:duckTime>.01?.48:s.mapOpen?.55:1);
+    mix.volume('vehicle',duckTime>.01?.68:1);
+    // The roar may be aimed at a teammate. Only the local pursuit changes key.
+    const chase=!!s.chase&&!s.defeat&&!s.rideHome;
+    const backing=s.defeat?0:duckTime>.01?.42:menu||s.mapOpen?.6:chase?.875:1;
+    mix.music(chase,musicGain*backing);
     const dx=riverX(layout,s.y)-s.x;
     const room=buildings.some(h=>h.contains(s.x,s.y));
     const cave=abs(s.x-den.x)<4.6&&s.y<den.y+3.85&&s.y>den.y-4;

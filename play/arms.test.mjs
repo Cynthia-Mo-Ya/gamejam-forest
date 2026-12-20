@@ -29,6 +29,65 @@ async function fixture(){
   return {frame,body,pose,root};
 }
 
+test('熊击退时豆豆朝受力方向倾倒、双臂回摆和踉跄落地，骨骼姿势不累积',async()=>{
+  const {body,pose,root}=await fixture();
+  const point=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3()));
+  const yaw=Math.PI/2-root.rotation.y;
+  const recoil={yaw:yaw+Math.PI,left:.31,duration:.4,travel:.18,distance:1.55};
+  pose({yaw,thirdPerson:true},.2);
+  const rest=body.skeleton.bones.map(b=>b.matrixWorld.clone());
+  const head=point('Head'),foot=point('LeftFoot'),hip=point('Hips');
+  const sample=left=>pose({bearRecoil:{...recoil,left}},0);
+  sample(.31);
+  assert.ok(point('Head').z<head.z-.12);
+  assert.ok(point('LeftFoot').z>foot.z+.25&&point('LeftFoot').y>foot.y+.14);
+  assert.ok(point('RightFoot').y<point('LeftFoot').y-.08);
+  for(const side of ['Left','Right']){
+    assert.ok(point(side+'Hand').y>1);
+    assert.ok(Math.abs(body.skeleton.getBoneByName(side+'UpperArm').scale.y-1)<1e-6);
+  }
+  const peak=point('Head'),arms=point('LeftHand');
+  for(let i=0;i<60;i++)sample(.31);
+  assert.ok(point('Head').distanceTo(peak)<1e-5&&point('LeftHand').distanceTo(arms)<1e-5);
+  sample(.15);
+  assert.ok(point('Hips').y<hip.y-.06&&point('LeftHand').z<arms.z-.10);
+  assert.ok(Math.abs(new Box3().setFromObject(body,true).min.y-root.position.y)<.02);
+  pose({bearRecoil:{...recoil,yaw:yaw-Math.PI/2}},0);
+  assert.ok(point('Head').x>head.x+.12);
+  pose({bearRecoil:null},0);
+  for(const [i,b] of body.skeleton.bones.entries()){
+    assert.ok(b.matrixWorld.elements.every((v,k)=>Math.abs(v-rest[i].elements[k])<1e-5),b.name);
+  }
+});
+
+test('击退时托木手掌与板上双脚保持接触，重新出拳和第一人称握持仍由原手臂动画接管',async()=>{
+  const {frame,body,pose,root}=await fixture();
+  const point=name=>body.skeleton.getBoneByName(name).getWorldPosition(new Vector3());
+  const yaw=Math.PI/2-root.rotation.y;
+  const bearRecoil={yaw:yaw+Math.PI,left:.38,duration:.52,travel:.29,distance:2.85};
+  for(const skating of [false,true]){
+    pose({thirdPerson:true,yaw,skating,carrying:{radius:.22},bearRecoil:null},.15);
+    const palm=point('RightGrip'),left=point('LeftHand'),feet=['LeftFoot','RightFoot'].map(point);
+    pose({bearRecoil},0);
+    assert.ok(point('RightGrip').distanceTo(palm)<.001);
+    assert.ok(point('LeftHand').distanceTo(left)>.24);
+    if(skating)for(const [i,name] of ['LeftFoot','RightFoot'].entries()){
+      assert.ok(point(name).distanceTo(feet[i])<1e-5);
+    }
+  }
+  pose({skating:false,carrying:null,axe:5,bearRecoil:null},.15);
+  const arm=body.skeleton.getBoneByName('RightUpperArm'),length=arm.scale.y;
+  pose({bearRecoil},0);
+  assert.ok(arm.scale.y<=length+.01);
+  assert.ok(frame.getObjectByName('WristSocket').getWorldPosition(new Vector3()).distanceTo(point('RightHand'))<.001);
+  pose({axe:0,swing:.1,swingDuration:.2,punchSide:1,bearRecoil:{...bearRecoil,left:.12}},.02);
+  assert.ok(frame.children[0].visible);
+  pose({thirdPerson:false,swing:0},.1);
+  const head=point('Head'),wrist=point('RightHand');
+  pose({bearRecoil:null},0);
+  assert.ok(head.distanceTo(point('Head'))<1e-5&&wrist.distanceTo(point('RightHand'))<1e-5);
+});
+
 test('豆豆单一骨架，切换视角时手、脚和工具沿用同一帧的姿态',async()=>{
   const {frame,body,pose,root}=await fixture();
   const joints=body.skeleton.bones;
@@ -278,4 +337,18 @@ test('托木时腕关节按骨长活动，手掌能托住肩扛和从地毯上�
     assert.ok(Math.abs(upper.scale.y-1)<1e-6);
     assert.ok(Math.abs(fore.scale.y-1)<1e-6);
   }
+});
+
+test('抛木松手后右臂前送，收势后恢复原来的骨骼与握持姿态',async()=>{
+  const {body,pose,root}=await fixture();
+  const wrist=()=>root.worldToLocal(body.skeleton.getBoneByName('RightHand').getWorldPosition(new Vector3()));
+  pose({thirdPerson:true,axe:0},.1);
+  const rest=wrist();
+  pose({carrying:{radius:.21},throwAim:{charge:1}},0);
+  const grip=wrist();
+  pose({carrying:null,throwAim:null,throwTime:.26},0);
+  assert.ok(wrist().z>grip.z+.2);
+  assert.equal(body.skeleton.getBoneByName('RightUpperArm').scale.y,1);
+  pose({throwTime:0},0);
+  assert.ok(wrist().distanceTo(rest)<1e-5);
 });
