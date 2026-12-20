@@ -55,7 +55,7 @@ function dayLighting(lighting) {
       if (a[key].isColor) {
         (mixed[key] ??= new T.Color()).lerpColors(a[key], b[key], t);
       } else if (key === 'azimuth') {
-        // Cross north along the short arc from moonlight to dawn.
+        // Keep the sun and its shadows on the shorter arc between presets.
         mixed[key] = a[key] + ((b[key] - a[key] + 540) % 360 - 180) * t;
       } else {
         mixed[key] = typeof a[key] === 'number' ? T.MathUtils.lerp(a[key], b[key], t) : a[key];

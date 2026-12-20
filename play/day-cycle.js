@@ -2,7 +2,7 @@ import {daylight, presets} from './lighting-presets.js';
 
 // The game's original afternoon sun and fog differ from the editor's clear sky.
 const afternoon = {
-  name: '默认',
+  name: '默认白天',
   values: {
     ...daylight,
     sunColor: '#ffdda3',
@@ -22,8 +22,8 @@ const afternoon = {
     shadowStrength: 1,
   },
 };
-const [clear, morning, sunset, night] = presets;
-export const dayPhases = [morning, clear, afternoon, sunset, night];
+const [, , sunset, night] = presets;
+export const dayPhases = [afternoon, sunset, night];
 export const phaseSeconds = 4 * 60;
 export const fadeSeconds = 60;
 

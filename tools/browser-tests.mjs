@@ -106,14 +106,14 @@ async function desktop(browser,base,mode){
   await frames(page,30);
   await shot(game,mode+'-den');
   await page.evaluate(()=>Object.assign(testRun.state,{x:36,y:96,yaw:0,pitch:0,viewYaw:0}));
-  // Sample the actual sky at each phase and run through the night-to-dawn boundary.
-  for(const [i,label] of ['morning','clear','afternoon','sunset','night'].entries()){
+  // Sample all three presets and each transition, including night back to day.
+  for(const [i,label] of ['afternoon','sunset','night'].entries()){
     await page.evaluate(time=>{testRun.state.dayTime=time},i*phaseSeconds);
     await shot(game,mode+'-'+label);
+    await page.evaluate(time=>{testRun.state.dayTime=time},(i+1)*phaseSeconds-fadeSeconds/2);
+    await shot(game,mode+'-'+label+'-transition');
   }
   const cycle=dayPhases.length*phaseSeconds;
-  await page.evaluate(time=>{testRun.state.dayTime=time},cycle-fadeSeconds/2);
-  await shot(game,mode+'-dawn-transition');
   await page.evaluate(time=>{testRun.state.dayTime=time},cycle-.1);
   await page.waitForFunction(end=>testRun.state.dayTime>=end,cycle);
   await page.keyboard.press('h');
