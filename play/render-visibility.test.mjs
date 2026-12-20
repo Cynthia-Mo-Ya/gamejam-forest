@@ -151,8 +151,9 @@ for(const mobile of [false,true])test((mobile?'手机':'桌面')+'同色树合�
     const visible=scene.children.filter(o=>o.isInstancedMesh&&o.visible);
     assert.deepEqual(visible.map(o=>o.count),[count,count]);
     for(const o of visible){
-      assert.equal(o.name.endsWith('_far'),film);
-      const color=o.geometry.getAttribute('color');
+      assert.equal(o.name.endsWith('_far_painted'),film);
+      const color=o.geometry.getAttribute('treeDye');
+      assert.equal(color.getW(0),1);
       assert.equal(color.getY(0)>color.getX(0),o.name.includes('leaves'));
     }
     return visible;
@@ -162,8 +163,11 @@ for(const mobile of [false,true])test((mobile?'手机':'桌面')+'同色树合�
   assert.ok(trees.every(o=>!o.parent));
   const near=trees[0].userData.near;
   assert.ok(!near.visible);
-  assert.equal(near.children[0].geometry,wood.geometry);
-  assert.equal(near.children[1].geometry,leaves.geometry);
+  for(const [i,batch] of [wood,leaves].entries()){
+    const {position,color}=near.children[i].geometry.attributes;
+    assert.equal(position,batch.geometry.attributes.position);
+    assert.equal(color.getY(0)>color.getX(0),i===1);
+  }
   data[0].hits=1;
   check(1);
   assert.ok(near.visible&&!trees[1].parent);
@@ -174,7 +178,7 @@ for(const mobile of [false,true])test((mobile?'手机':'桌面')+'同色树合�
   assert.ok(!near.visible);
 });
 
-test('同树种不同配色分批，单独染色的树不影响其余树',()=>{
+test('同树种不同配色共享批次，单独染色的树不影响其余树',()=>{
   const scene=new T.Scene();
   const data=['#ff0000','#00ff00','#ff0000','#00ff00','#0000ff'].map((tint,i)=>({
     x:96+i,y:24,kind:'oak',scale:1,paint:{all:{tint,mix:100}}
@@ -183,12 +187,22 @@ test('同树种不同配色分批，单独染色的树不影响其余树',()=>{
   update({trees:data},null,0);
   prepareForest();
   const leaves=scene.children.filter(o=>o.isInstancedMesh&&o.visible&&o.name.includes('leaves'));
-  assert.deepEqual(leaves.map(o=>o.count),[2,2]);
-  assert.ok(leaves[0].geometry.attributes.color.getX(0)>0);
-  assert.equal(leaves[0].geometry.attributes.color.getY(0),0);
-  assert.ok(leaves[1].geometry.attributes.color.getY(0)>0);
-  assert.equal(leaves[1].geometry.attributes.color.getX(0),0);
-  assert.ok(trees[4].userData.near.visible);
+  assert.deepEqual(leaves.map(o=>o.count),[5]);
+  const {treeDye}=leaves[0].geometry.attributes;
+  for(const [i,tree] of data.entries()){
+    assert.deepEqual(new T.Color().fromBufferAttribute(treeDye,i),new T.Color(tree.paint.all.tint));
+    assert.equal(treeDye.getW(i),1);
+  }
+  assert.ok(trees.every(tree=>!tree.parent));
+  const version=treeDye.version;
+  prepareForest();
+  assert.equal(treeDye.version,version);
+  data[0].hits=1;
+  update({trees:data},null,1);
+  prepareForest();
+  assert.equal(leaves[0].count,4);
+  assert.equal(treeDye.getY(0),1);
+  assert.equal(treeDye.getZ(3),1);
 });
 
 test('小屋镜面共享顶点，只提交玻璃前方的方格，不改变主视野索引或阴影批次',()=>{

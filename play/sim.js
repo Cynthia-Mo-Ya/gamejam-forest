@@ -22,6 +22,7 @@ import {cabinMirror,facingMirror} from './cabin-mirror.js';
 import {rooms,smooth,waterDepth,surface as groundAt} from './travel.js';
 import {stepWaterShake} from './water-shake.js';
 import { freight } from "./routes.js";
+import {createForestReceiver} from './forest-sync.js';
 import {glove,snapTrees} from "./snap.js";
 import { createPursuit } from "./pursuit.js";
 import {startDefeat,stepDefeat,defeatTime,landTime,leaveRescue,bedside} from './defeat.js';
@@ -51,7 +52,24 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     const kind=tree.kind??({A:"birch",B:"pine",C:"maple"}[tree.grove]||"oak");
     return {...tree,kind,index,cut:false,hits:0,marks:[],fall:null,wood:timber[kind]||timber.oak};
   });
+  // Trunks stay in place for the lifetime of this layout. Keep the original
+  // order for ties and live references so felling and regrowth take effect
+  // immediately. The render pose can be between simulation ticks.
+  const treeCandidates=[],starterTrees=trees.filter(tree=>tree.grove==="A");
+  let centerX,centerY,extent=0;
+  function nearbyTrees(range=lockRange){
+    const {x,y}=this;
+    if(Math.abs(x-centerX)+range<=extent&&Math.abs(y-centerY)+range<=extent)return treeCandidates;
+    centerX=x;centerY=y;
+    extent=Math.max(lockRange,range)+4;
+    treeCandidates.length=0;
+    for(const tree of trees){
+      if(Math.abs(tree.x-x)<=extent&&Math.abs(tree.y-y)<=extent)treeCandidates.push(tree);
+    }
+    return treeCandidates;
+  }
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
+  let snapTargets=[];
   const state = {
     dayTime:0,
     rideHome:null, hasRiddenLift:false,
@@ -72,10 +90,13 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     // Match the jump arc. A repeated press in the air can't restart the flip.
     get flip(){return this.trick?clamp(.5-.5*this.vertical/this.jumpVelocity,0,1):0},
     roulette:newTable(),carrying:null,throwAim:null,throwTime:0,trees,bears,drops:[],chase:false,noise:0,chopNoiseActive:false,repelTime:0,wading:0,
-    soaked:false,shakeTime:0,
+    nearbyTrees,soaked:false,shakeTime:0,
     target: { x: nodes.E?.x ?? 42, y: nodes.E?.y ?? 82, label: "沿路去白桦林" },
     displayBeds:displayBeds(layout),
     get displayId(){return this.onBed?nearDisplay()?.id:undefined},
+    // The view can prepare cut geometry while the glove winds up. Only
+    // releaseSnap commits the selection or sends it to the host.
+    get pendingSnap(){return this.snapTime&&snapTargets.length?snapTargets:null},
     air:0, onRock:false, onBed:false, vertical:0, running:false, blocked:0,
     reaction:null,playerGuard:0,rescue:null,rescueTarget:null,rescueTargets:[],
     action:"", hint:"", toast:"", swing:0, swingId:0, swingDuration:0, swingTool:-1, previousPunch:0, swingTree:-1, toolTime:0, contactId:0,
@@ -94,7 +115,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   let lastTool=state.axe;
   let toastTime=0,attackCooldown=0,tapCooldown=0,queuedTap=null;
-  let snapTargets=[],heldBear=null;
+  let heldBear=null;
   let net=null,defeatId=0;
   function boardSpot(station,slot){
     if(!slot)return station?stationBoard:boardParking;
@@ -248,7 +269,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     }
   }
   const pursuit=createPursuit(state,bearBlocked,say,caught,roads.safe,cue,layout,walk);
-  const delivery=deliveryRun(state,roads,pursuit,cue);
+  const delivery=deliveryRun(state,roads,pursuit,cue,()=>net?.onForestBell?.());
   const petWork=createPetWork(state,applyHit,say,canStand,canStrikeTree);
   // A chassis samples both wheel contacts on the same surface that is rendered.
   // The change in road slope, not a speed zone, determines the vertical impact.
@@ -261,28 +282,35 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   const nearest = (items, range, filter = () => true) => {
     let result = null, best = range;
-    for (const item of items) if (filter(item) && d2(state, item) < best) { result = item; best = d2(state, item); }
+    for(const item of items){
+      if(Math.abs(item.x-state.x)>=best||Math.abs(item.y-state.y)>=best||!filter(item))continue;
+      const distance=d2(state,item);
+      if(distance<best){result=item;best=distance}
+    }
     return result;
   };
-  function aimAt(items,range,eligible){
+  function nearestTree(){
+    // Any trunk outside the cached square is at least this far away.
+    const candidates=state.nearbyTrees();
+    const radius=extent-Math.max(Math.abs(state.x-centerX),Math.abs(state.y-centerY));
+    return nearest(candidates,radius,canFell)||nearest(trees,999,canFell);
+  }
+  function focus(){
+    const active=trees[state.approach?.hit.index??state.stroke?.hit?.index??state.lockedTree];
+    if(canFell(active)&&near(state,active,lockRange))return active;
     const c=Math.cos(state.yaw),v=Math.sin(state.yaw);
     let best=Infinity,target=null;
-    for(const item of items){
-      if(!eligible(item))continue;
-      const distance=d2(item,state);
-      if(distance>range)continue;
-      const facing=((item.x-state.x)*c+(item.y-state.y)*v)/Math.max(distance,.01);
+    for(const item of state.nearbyTrees()){
+      const x=item.x-state.x,y=item.y-state.y;
+      if(Math.abs(x)>2.45||Math.abs(y)>2.45||!canFell(item))continue;
+      const distance=Math.hypot(x,y);
+      if(distance>2.45)continue;
+      const facing=(x*c+y*v)/Math.max(distance,.01);
       const score=distance+1.45*(1-facing);
       if(score<best){target=item;best=score}
     }
-    return {target,score:best};
+    return target;
   }
-  const focus = () => {
-    const active=trees[state.approach?.hit.index??state.stroke?.hit?.index??state.lockedTree];
-    if(canFell(active)&&near(state,active,lockRange))return {tree:active};
-    const tree=aimAt(trees,2.45,canFell);
-    return {tree:tree.target};
-  };
   function cancelStroke(){
     heldBear=null;
     state.approach=state.stroke=state.sawHold=null;
@@ -394,13 +422,12 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
   }
   function beginCut(hit,manual){
     if(state.carrying){cue("deny");say("先放下木材");return}
-    const target=focus();
-    let tree=hit===undefined?target.tree:hit&&trees[hit.index];
+    let tree=hit===undefined?focus():hit&&trees[hit.index];
     if(hit===undefined&&!tree){
       // Direction-only input has no camera ray. Extend its reach only
       // for a trunk crossing the player's line of sight.
       const c=Math.cos(state.yaw),v=Math.sin(state.yaw);
-      tree=nearest(trees,lockRange,t=>{
+      tree=nearest(state.nearbyTrees(),lockRange,t=>{
         const x=t.x-state.x,y=t.y-state.y;
         return canFell(t)&&x*c+y*v>0&&Math.abs(x*v-y*c)<t.wood.radius*(t.scale||1)+.12;
       });
@@ -855,7 +882,8 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     if (!logs.length) { cue("deny");say("没有木头可交货"); return; }
     const paid=logs.reduce((total, log) => total + logPrice(log), 0);
     cue("sale");state.alerted=false;state.noise=0;state.chopNoiseActive=false;noiseLimit=null;state.lastShop="";
-    state.coins+=paid;state.trips=(state.trips||0)+1;
+    state.coins+=paid;
+    if(!net?.isClient)state.trips=(state.trips||0)+1;
     state.tutorial=false;
     for(const log of logs)physics.removeLog(log);
     // Only timber counts toward the challenge, even when a log has won a multiplier.
@@ -875,6 +903,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     let best=null,score=Infinity;
     for(const log of [...state.drops,...state.cargo]){
       if(log.falling||log.inFlight||!log.axis||lockedStake(state.roulette,log))continue;
+      if(state.roulette.mine&&state.roulette.logs.includes(log)&&!state.roulette.mine.includes(log))continue;
       const {x,y,axis}=log,dx=state.x-x,dy=state.y-y;
       const u=clamp(dx*axis.x+dy*axis.z,-1.2,1.2);
       const p={x:x+u*axis.x,y:y+u*axis.z};
@@ -1081,7 +1110,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
       s.hint=(s.ride===3?"后座":"副驾")+" · "+(passengerStopped(s.passengerTruck)?"F 下车":"停稳后按 F 下车");
       return;
     }
-    const s=state, {tree}=focus(),nearby=atTruck(3.4);
+    const s=state,tree=focus(),nearby=atTruck(3.4);
     const loaded=!!(s.carrying||s.cargo.length),atMill=nodes.T&&near(s,nodes.T,6.2);
     const deliverable=s.carrying||s.cargo.length&&s.truck&&nodes.T&&near(s.truck,nodes.T,6.2);
     const drop=!s.carrying&&!s.driving&&reachableLog(),shop=shopAtPlayer();
@@ -1116,7 +1145,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     else if(loose&&!shop)go(loose,"靠近原木",2);
     else if(shop)go(nodes[shop],nodes[shop].name,5);
     else if(atMill&&suggestScissors())go(nodes.L,"工具铺",5);
-    else if(atMill&&needsScissors())go(nearest(trees,999,canFell)??nodes.H,"回林里砍树",1);
+    else if(atMill&&needsScissors())go(nearestTree()??nodes.H,"回林里砍树",1);
     else if(roads.safe(s)){
       const store=roads.stores(s);
       if(nodes.O&&(s.lastShop==="Z"||near(s,nodes.O,24)))go(nodes.O,"山顶双缆站",6);
@@ -1124,7 +1153,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     }else if(s.truck&&!s.driving&&s.x>east)go(s.truck,"返回停车处",3);
     else{
       const pinned=s.tutorial&&/^tree:/.test(s.target?.key??'')&&trees[Number(s.target.key.slice(5))];
-      const t=canFell(pinned)?pinned:tree||nearest(trees,999,b=>canFell(b)&&(s.x>42||b.grove==="A"))||nearest(trees,999,canFell);
+      const t=canFell(pinned)?pinned:tree||(s.x<=42&&nearest(starterTrees,999,canFell))||nearestTree();
       if(t)go(t,tree?tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp:s.axe?"砍一棵树":"空手捶倒一棵树",1,'tree:'+t.index);
       else go(nodes.H,"回木屋",6);
     }
@@ -1135,11 +1164,11 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     const intent=verb(s,s.offer);
     s.tradeAction=atMill&&deliverable?"交货":intent==="已装备"?"":intent;
     if(shop==="Z"){
-      const {logs,bet,round,near,settling}=s.roulette;
+      const {logs,mine,by,bet,round,near,settling}=s.roulette;
       s.tradeAction="";
       if(near&&!round?.rolling){
         if(drop&&logs.includes(drop))s.woodAction="取回";
-        if(!s.carrying&&!settling&&canStakeAll(logs,bet))s.tradeAction="转动";
+        if(!s.carrying&&!settling&&(!s.serverWorld||by===s.playerId)&&canStakeAll(mine??logs,bet))s.tradeAction="转动";
       }
     }
     s.atMirror=facingMirror(s,mirror);
@@ -1197,6 +1226,9 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
       const fall=state.defeat;
       const helper=fall.multiplayer&&!state.hp&&!fall.returning&&rescuerFor(net.playerId,fall.id);
       stepDefeat(state,dt,physics,cue,homeReset,controls.returnHome&&!helper);
+      // The owner's work was cancelled on defeat. Keep the waiting pet's
+      // position in the LAN pose throughout rescue and the wake-up sequence.
+      if(net?.isClient&&state.pet)petWork.tick(dt,{});
       const d=state.defeat;
       if(d?.multiplayer&&!state.hp&&d.elapsed>=landTime){
         if(net.isClient)net.tickClientBears?.(dt);
@@ -1322,7 +1354,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     const startSaw=sawTrigger(dt,controls,interrupt);
     const repeatBear=held&&heldBear&&!interrupt&&reachableBear(heldBear);
     const repeat=held&&state.heldTree>=0&&!task&&!interrupt&&!trees[state.heldTree]?.cut&&
-      (controls.hit===undefined?focus().tree?.index:controls.hit?.index)===state.heldTree;
+      (controls.hit===undefined?focus()?.index:controls.hit?.index)===state.heldTree;
     const saw=isSaw(state.axe);
     const press=!saw&&controls.strike&&(!held||state.heldTree<0);
     // Keep at most one early click, tied to the bark it was aimed at.
@@ -1331,7 +1363,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
       queuedTap.tree.cut||!near(state,queuedTap.tree,queuedTap.range)||
       (queuedTap.centered&&controls.lock!=null&&controls.lock!==queuedTap.tree.index)))queuedTap=null;
     if(press&&!task&&!interrupt&&!state.shop&&tapCooldown>1e-8&&tapCooldown<=.10+1e-8){
-      const tree=controls.hit===undefined?focus().tree:trees[controls.hit?.index];
+      const tree=controls.hit===undefined?focus():trees[controls.hit?.index];
       if(canFell(tree)&&tree.index===state.swingTree){
         queuedTap={tree,tool:state.axe,hit:controls.hit,centered:controls.lock===tree.index,
           range:controls.hit?workDistance(tree)+.04:2.45};
@@ -1457,7 +1489,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
     const preparing=state.snapTime>glove.duration-glove.contact;
     passBridge(layout,state,{x:beforeX,y:beforeY},say,cue);
     delivery.tick(dt,beforeX,beforeY,!net?.isClient);
-    const usingTable=!state.approach&&!preparing&&table.interact(controls);
+    const usingTable=!state.approach&&!preparing&&table.interact(controls,net);
     if(controls.snap&&state.axe===glove.level&&!state.shop&&!state.repelTime&&!state.dodge&&!state.snapTime)startSnap();
     else if(state.approach)advance(dt);
     else if(usingTable)state.stopCut=true;
@@ -1500,14 +1532,14 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
       if(before>glove.duration-glove.contact&&state.snapTime<=glove.duration-glove.contact)releaseSnap();
     }
     updateStroke(dt);
-    petWork.tick(dt,controls,focus().tree);
+    petWork.tick(dt,controls,controls.pet?focus():null);
     const scraped=physics.tick(dt);
     if(scraped){
       net?.onLogDrop?.(scraped);
       cue("drop");
       say("木头蹭掉了，回去捡起来吧");
     }
-    if(table.tick(dt))net?.onStakesSettled?.();
+    table.tick(dt);
     // Contact is at full extension, 200 ms after the spring starts. Turning, stepping
     // away or getting a new obstacle in between can still cancel a hit.
     if(state.repelSkill===1&&state.repelTime>.520001&&state.repelTime-dt<=.520001){
@@ -1641,5 +1673,6 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld) {
   updateTarget();
   return { layout,state, step, physics, setNet, setStartingBoard, setPassenger, syncPassenger, say, homeReset,caught,revive,receivePlayerHit,
     applyRemoteTreeHit, applyRemoteSnap, applyRemoteBearRepel, receiveLogHit, confirmLogHit, treeHealth, treeAlarm, pursuit,
+    receiveWheel:table.receive,receiveForest:createForestReceiver(state,cue),
     resetTimber(){petWork.reset();physics.reset();Object.assign(state.roulette,newTable());state.trick=null;state.skateSpeed=state.carve=0;cancelStroke();state.lockedTree=-1;state.aimPoint=null}, canWalk, ground: (x, y) => surface(x, y).height, surface };
 }

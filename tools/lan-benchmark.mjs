@@ -7,6 +7,7 @@ import {startLanServer} from '../server/lan-server.mjs';
 import {createLanNet} from '../play/net.js';
 import {createSim} from '../play/sim.js';
 import {defaults} from '../play/face-config.js';
+import {rideStep} from '../play/commute.js';
 import layout from '../design/layout.json' with {type:'json'};
 
 const count = Number(process.argv[2] ?? 8);
@@ -67,7 +68,11 @@ async function replay(poseDelta) {
     await until(() => players.every(({net}) => net.peers.size === count - 1 &&
       [...net.peers.values()].every(peer => peer.lastSeen !== null)));
 
-    for (const moving of [false, true]) {
+    for (const scene of ['静止', '跑动转向', '宠物跟随', '宠物伐木', '小浣熊绑带', '缆车返程', '滑板翻转']) {
+      const working = scene === '宠物伐木';
+      const driving = scene === '小浣熊绑带';
+      const riding = scene === '缆车返程', skating = scene === '滑板翻转';
+      const moving = scene === '跑动转向' || scene === '宠物跟随' || driving || skating;
       meter = {sent:0, received:0, up:0, down:0, full:0};
       const start = performance.now();
       for (let frame = 1; frame <= frames; frame++) {
@@ -75,7 +80,34 @@ async function replay(poseDelta) {
           if (moving) {
             state.x += .18;
             state.yaw = frame / 40;
-            state.running = true;
+          }
+          state.running = moving && !driving && !skating;
+          if (driving) {
+            Object.assign(state,{pet:'Raccoon', petWork:null, driving:true});
+            state.truck = {ride:5, x:state.x, y:state.y, yaw:state.yaw, speed:3.6,
+              strap:frame < frames ? Array.from({length:9}, (_, i) => ({
+                x:-.6, y:1 + Math.sin(i*Math.PI/8)*.5 + Math.floor(frame/5)*.01, z:(i-4)*.2
+              })) : null};
+          }
+          if (scene === '宠物跟随' || working) {
+            state.pet = 'Naiwa';
+            state.petPose = {x:state.x-1, y:state.y+.8, yaw:state.yaw, speed:moving ? 3.6 : 0};
+            state.petWork = working ? {id:state.pet, index:0, elapsed:frame/hz} : null;
+          }
+          if (riding) {
+            // Include both the changing spline clock and its removal at arrival.
+            if (frame === 1) {
+              state.driving = false;
+              state.truck.speed = 0;
+              state.rideHome = {elapsed:8,progress:0};
+            }
+            rideStep(state, 1 / hz, () => {});
+          }
+          if (skating) {
+            // The sim derives riderYaw and flip from the jump state.
+            const t = Math.max(0,(frame - 5) / hz), air = Math.max(0,t * (9.4 - 11*t));
+            Object.assign(state, {skating:true, skateSpeed:3.6, skateYaw:state.yaw, jumpVelocity:9.4,
+              air, vertical:air ? 9.4 - 22*t : 0, trick:air ? {id:'backflip'} : null});
           }
           net.tick(1 / hz);
         }
@@ -84,6 +116,12 @@ async function replay(poseDelta) {
         // every receiver. IDs and player order match across the two runs.
         for (const {net} of players) {
           for (const [id, peer] of net.peers) {
+            if (riding) assert.equal(!!peer.target.rideHome, frame < frames);
+            if (skating) {
+              const jumping = frame > 5 && frame <= 22;
+              assert.equal(peer.target.trick?.id, jumping ? 'backflip' : undefined);
+              assert.equal(peer.target.flip > 0 && peer.target.flip < 1, jumping);
+            }
             if (poseDelta) assert.deepEqual(peer.target, baseline[sample++], '姿态不一致 ' + id);
             else baseline.push(peer.target);
           }
@@ -94,7 +132,7 @@ async function replay(poseDelta) {
       assert.equal(meter.received, count * (count - 1) * frames);
       assert.equal(meter.full, count * (poseDelta ? 1 : frames));
       const rate = bytes => +(bytes / seconds / 1000).toFixed(2);
-      rows.push({场景:moving ? '跑动转向' : '静止', 姿态:poseDelta ? '增量' : '完整',
+      rows.push({场景:scene, 姿态:poseDelta ? '增量' : '完整',
         每端上行:rate(meter.up / count), 每端下行:rate(meter.down / count),
         服务总下行:rate(meter.down), 实测秒数:+((performance.now() - start) / 1000).toFixed(2)});
       meter = null;

@@ -72,6 +72,34 @@ test('四只宠物都有待机与工作动作，店内展位可见且播放动�
   const {scene:toolModels}=await loader.parseAsync(tools.buffer.slice(tools.byteOffset,tools.byteOffset+tools.byteLength),'');
   const update=dressShops(scene,layout,ground,pets,toolModels);
   const shop=scene.getObjectByName('Interior_pets');
+  const uploads=[],assets=new Set(skins.map(s=>s.material.map).filter(Boolean));
+  const pending=new Set(skins.map(s=>s.geometry));
+  const renderer={isWebGLRenderer:true,initTexture(map){uploads.push(map)}};
+  function approach(distance){
+    camera.position.copy(shop.userData.anchor);
+    camera.position.z-=distance;
+    update(camera,1/60,renderer);
+    const proxies=shop.children.filter(o=>o.isMesh&&Array.isArray(o.material)&&!o.material.length);
+    assert.ok(proxies.length<=1);
+    assert.ok(shop.children.filter(o=>o.name.startsWith('PetDisplay_')).every(o=>!o.visible));
+    if(proxies.length)assert.ok(pending.delete(proxies[0].geometry));
+    return proxies.length;
+  }
+  assert.equal(approach(100),0);
+  assert.equal(uploads.length,0);
+  assert.equal(assets.size,4);
+  for(const d of [67,59,51,43]){
+    const n=uploads.length;
+    assert.equal(approach(d),0);
+    assert.equal(approach(d),0);
+    assert.equal(uploads.length,n+1);
+  }
+  assert.deepEqual(new Set(uploads),assets);
+  while(pending.size)assert.equal(approach(30),1);
+  assert.equal(approach(30),0);
+  assert.equal(approach(100),0);
+  assert.equal(approach(30),0);
+  assert.equal(uploads.length,4);
   const {x,y}=room.door;
   camera.position.set(x-96,ground(x,y+.3)+1.6,y+.3-64);
   camera.lookAt(camera.position.clone().add(new T.Vector3(0,0,1)));

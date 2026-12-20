@@ -1,6 +1,6 @@
 import {MeshBasicNodeMaterial,BackSide} from '../vendor/three.webgpu.min.js';
 import {vec2,vec3,vec4,texture,uniform,densityFogFactor,sRGBTransferOETF,sRGBTransferEOTF,uv,varying,positionGeometry,positionLocal,normalViewGeometry,
-  min,max,abs,mix,atan,asin,sin,smoothstep,dot,output,diffuseColor,materialEmissive,
+  min,max,abs,mix,atan,asin,sin,smoothstep,dot,output,diffuseColor,materialEmissive,materialColor,attribute,
   positionWorld,cameraPosition,exp,select,screenUV,perspectiveDepthToViewZ} from '../vendor/three.tsl.min.js';
 import {live,node} from './materials.js';
 
@@ -91,6 +91,17 @@ export function showroom(base){
 export function leaves(base){
   const mat=node(base);
   mat.normalNode=normalViewGeometry;
+  return mat;
+}
+
+export function paintedTree(base){
+  const mat=node(base),tint=attribute('treeTint','vec4'),dye=attribute('treeDye','vec4');
+  const original=attribute('color','vec3').mul(tint.rgb);
+  const tone=dot(original,vec3(.2126,.7152,.0722)).div(tint.a);
+  const painted=dye.rgb.mul(tone.mul(.86).add(.14).clamp(.08,1.75));
+  // Apply the clamp before interpolation, as in the editor's baked colours.
+  mat.vertexColors=false;
+  mat.colorNode=materialColor.mul(vec4(varying(mix(original,painted,dye.a)),1));
   return mat;
 }
 

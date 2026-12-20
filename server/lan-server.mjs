@@ -34,10 +34,11 @@ export async function startLanServer({
   createWorld = createRoomWorld,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
-  // Windows can bind 0.0.0.0 alongside a loopback lobby on the same port.
-  // Route both launchers through their normal port reuse checks in that case.
-  if (process.platform === 'win32' && host === '0.0.0.0' && port && await existingLobby({port, tls})) {
-    throw Object.assign(new Error(`端口 ${port} 已有豆豆谷服务`), { code: 'EADDRINUSE', port });
+  // macOS and Windows can allow a wildcard listener alongside a loopback
+  // lobby on the same port. Keep local and LAN players in the same world.
+  if (tls && port && (host === '0.0.0.0' || host === '127.0.0.1')) {
+    const lobby = await existingLobby({port,tls});
+    if (lobby) throw Object.assign(new Error(`端口 ${port} 已有豆豆谷服务`), { code: 'EADDRINUSE', port, lobby });
   }
   const serve = staticFiles(rootDir,{clientDir,development,quiet});
   const rooms = new Map();
@@ -149,6 +150,7 @@ export async function startLanServer({
       client.room = room;
       client.poseDelta = msg.poseDelta === true;
       client.logBatch = msg.logBatch === true;
+      client.roomWheel = msg.roomWheel === true;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
       client.boardSlot = 0;
@@ -178,6 +180,7 @@ export async function startLanServer({
         freeBoards: true,
         poseDelta: client.poseDelta,
         logBatch: client.logBatch,
+        roomWheel: client.roomWheel,
         serverWorld: true,
         serverTime: performance.now(),
         playerId: client.id,
@@ -359,7 +362,7 @@ export async function startLanServer({
         break;
       }
       case 'coins_add': {
-        const {delta,baseValue} = room.world.sell(client, Array.isArray(msg.logIds) ? msg.logIds : []);
+        const {delta,baseValue,trips} = room.world.sell(client, Array.isArray(msg.logIds) ? msg.logIds : []);
         if (delta > 0) {
           room.coins += delta;
           if (baseValue > room.bestOrder) room.bestOrder = baseValue;
@@ -368,7 +371,7 @@ export async function startLanServer({
           type: 'team_coins',
           coins: room.coins,
           bestOrder: room.bestOrder,
-          delta,
+          trips, delta,
           byId: client.id,
           byName: client.name,
           reason: msg.reason || '交货',
@@ -544,7 +547,7 @@ export async function launchServer(options, startDev) {
     await (startDev ?? startLanServer)(options);
   } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
-    const lobby = await existingLobby(options);
+    const lobby = error.lobby ?? await existingLobby(options);
     if (!lobby) throw Error(`端口 ${options.port} 已被占用，请先停止该服务。`);
     if (lobby.development !== options.development) throw Error('当前服务的修改器设置不同，请在本局结束后停止旧服务再重新启动。');
     if (lobby.incremental !== !!startDev) throw Error('当前服务的增量构建设置不同，请先停止旧服务。');

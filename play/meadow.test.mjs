@@ -69,6 +69,50 @@ test('站定环视可复用退出的草块，镜面和门窗裁剪只恢复当�
   assert.equal(mesh.instanceMatrix.version,version);
 });
 
+test('手机横屏只预生成 109 块，跨格转身、倒车和镜面裁剪不漏掉可见草地',()=>{
+  const {frame,visible,scene,prepare}=meadowView(true);
+  assert.equal(frame(84,84),109*samplesPerPatch);
+  let total=0;
+  for(let i=1;i<15;i++){
+    const n=frame(84+i*.4,84+i*.4);
+    assert.ok(n<=2*samplesPerPatch);
+    total+=n;
+  }
+  assert.equal(total,17*samplesPerPatch);
+  assert.equal(frame(90,90),0);
+  assert.equal(frame(84,84),0);
+  // Force all neighbouring cells into the cache, including patches just
+  // outside this smaller disk. Check the distance of every cached centre.
+  const player={x:87,y:87};
+  frame(84,84,player);
+  for(const dx of [-1,0,1])for(const dy of [-1,0,1]){
+    if(!dx&&!dy)continue;
+    for(let i=0;i<17;i++){
+      player.x+=dx*.1;player.y+=dy*.1;
+      frame(dx>0?89.9:84,dy>0?89.9:84,player);
+    }
+  }
+  assert.equal(scene.children.length,157);
+  for(const x of [84,86.95,89.999])for(const y of [84,87,89.999]){
+    for(const density of [1,.7,.4]){
+      assert.equal(frame(x,y,player,density),0);
+      for(const m of scene.children){
+        const c=m.boundingSphere.center;
+        const d=(c.x+96-x)**2+(c.z+64-y)**2+Math.max(0,-c.y)**2;
+        assert.equal(m.visible,d<27**2,m.name);
+        if(!m.visible)continue;
+        const fade=Math.max(0,(d-14**2)/(27**2-14**2));
+        assert.equal(m.count,Math.ceil(Math.ceil(m.userData.blades*(1-.88*fade))*density));
+      }
+      const before=visible();
+      prepare(()=>false);
+      assert.deepEqual(visible(),[]);
+      prepare(null);
+      assert.deepEqual(visible(),before);
+    }
+  }
+});
+
 test('地图边缘、无草地块和瞬移后缓存有界，重建后的草色、矩阵和远近层级一致',()=>{
   for(const mobile of [false,true]){
     const {frame,visible,scene,prepare}=meadowView(mobile);
@@ -78,7 +122,7 @@ test('地图边缘、无草地块和瞬移后缓存有界，重建后的草色�
     const sphere=mesh.boundingSphere.clone();
     for(const [x,y] of [[90,81],[96,87],[1,1],[-1,175],[376,174],[299,83],[450,230]]){
       frame(x,y);
-      assert.ok(scene.children.length<=193);
+      assert.ok(scene.children.length<=(mobile?157:193));
       if(x>=299){
         prepare(()=>true);
         assert.deepEqual(visible(),[]);
@@ -91,6 +135,6 @@ test('地图边缘、无草地块和瞬移后缓存有界，重建后的草色�
     assert.deepEqual(rebuilt.instanceMatrix.array,matrices);
     assert.deepEqual(rebuilt.instanceColor.array,colors);
     assert.ok(rebuilt.boundingSphere.equals(sphere));
-    assert.ok(scene.children.length<=193);
+    assert.ok(scene.children.length<=(mobile?157:193));
   }
 });

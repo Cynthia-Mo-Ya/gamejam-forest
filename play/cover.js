@@ -7,9 +7,10 @@ const pages={
   party:[['create','新建房间'],['join','加入房间']]
 };
 
-export async function finishLoadingTrip(){
-  const load=document.querySelector('.rg-load');
+export async function finishLoadingTrip(cover){
+  cover.reveal();
   if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const load=document.querySelector('.rg-load');
   // Freeze the last visible pose, as soon as the first menu frame is ready.
   // Keep the sign disabled until the entire paper layer has faded away.
   load.classList.add('is-revealing');
@@ -25,9 +26,9 @@ export function bindCover({resume,begin,lanUi,save,sound}){
   const back=load.querySelector('.rg-back');
   const offline=load.querySelector('.rg-offline');
   const gear=load.querySelector('.rg-options');
-  const hits=[],lines=[],planks=[];
+  const hits=[],lines=[],planks=[],ink=[];
   let page='home',choices=pages.home,progress=0,selected=-1,moving=false,focus=-1;
-  let reveal=0;
+  let reveal=0,frames;
   const cues=[.34,.445],duration=.60;
   function show(next,keyboard=false){
     const closer=next!=='home';
@@ -38,7 +39,6 @@ export function bindCover({resume,begin,lanUi,save,sound}){
     if(next!==page)sound.play(closer?'board':'back',selected);
     page=next;
     choices=page==='solo'&&!save?.available?[pages.solo[1]]:pages[page];
-    if(closer)choices.forEach(([id],i)=>speechInk(lines[i],id,i));
     load.classList.toggle('is-closer',closer);
     sign.setAttribute('aria-label',next==='home'?'游戏主菜单':next==='solo'?'孤腚伐木':'群腚伐木');
     back.hidden=!closer;
@@ -57,8 +57,15 @@ export function bindCover({resume,begin,lanUi,save,sound}){
       button.dataset.action=id;
       button.setAttribute('aria-label',label);
       button.setAttribute('aria-description',closer?(i?'蓝豆豆':'红豆豆'):(i?'多人游戏':'单人游戏'));
-      if(closer)lines[i].style.scale=0;
+      if(closer){
+        if(ink[i]!==id){
+          speechInk(lines[i],id,i);
+          ink[i]=id;
+        }
+        lines[i].style.scale=0;
+      }
     });
+    frames?.request();
   }
   // Use the camera clock for the two pops. Reversing the camera with Escape
   // cancels the remaining cues, even if the tab was hidden mid-flight.
@@ -140,14 +147,24 @@ export function bindCover({resume,begin,lanUi,save,sound}){
   show('home');
   window.addEventListener('keydown',escape);
   window.addEventListener('storage',syncSlot);
-  function dispose(){
+  function suspend(){
+    frames?.stop();
+    frames=null;
     window.removeEventListener('keydown',escape);
     window.removeEventListener('storage',syncSlot);
     gear.removeEventListener('click',gearSound);
+  }
+  function dispose(){
+    suspend();
     for(const button of buttons)button.onclick=button.onpointerenter=null;
     for(const plank of planks)plank.remove();
+    // The HUD keeps the hidden load element for the entire game.
+    for(const line of lines){line.width=0;line.remove()}
+    for(const hit of hits)hit.remove();
     back.onclick=null;
     sound.dispose();
   }
-  return {buttons,planks,advance,hits,dispose,get selected(){return selected},get moving(){return moving}};
+  return {buttons,planks,advance,hits,dispose,suspend,
+    attach(loop){frames=loop},reveal(){frames?.start()},
+    get selected(){return selected},get moving(){return moving}};
 }

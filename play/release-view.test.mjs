@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {cutLog} from './timber.js';
+import {cutLog,scarredBark} from './timber.js';
+import {renderCover} from './world-loading.js';
 import {meshResources,releaseClone} from './release-view.js';
 import {createRemotePlayers} from './remote-players.js';
 import {createSim} from './sim.js';
@@ -13,6 +14,130 @@ function disposals(resource){
   resource.addEventListener('dispose',()=>count++);
   return ()=>count;
 }
+
+test('封面用零绘制代理预热砍痕、倒树、甩水和商店，退出时保留原材质与骨架',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const wood=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),4);
+  const leaves=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial({
+    transparent:false,side:T.DoubleSide,alphaTest:.36
+  }),4);
+  wood.name='Woodland_pine_wood';
+  leaves.name='Woodland_pine_leaves';
+  const shop=new T.Group(),g=new T.PlaneGeometry(),pet=new T.SkinnedMesh(g,new T.MeshStandardMaterial());
+  shop.name='Interior_pets';
+  pet.bind(new T.Skeleton(),new T.Matrix4());
+  const cards=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial(),3);
+  cards.setColorAt(0,new T.Color());
+  cards.geometry.deleteAttribute('normal');
+  shop.add(cards,pet);
+  const combat=['BearTelegraph','HitBurst'].map(name=>{
+    const mesh=new T.Mesh(g,new T.MeshBasicMaterial({transparent:true,side:T.DoubleSide}));
+    mesh.name=name;mesh.visible=false;
+    return mesh;
+  });
+  const river=new T.Mesh(g,new T.MeshLambertMaterial({transparent:true}));
+  river.name='River_Current';
+  scene.add(wood,leaves,shop,river,...combat);
+  const materials=[wood.material,leaves.material,pet.material,cards.material,river.material];
+  pet.skeleton.computeBoneTexture();
+  const owned=[...materials,g,cards.geometry,pet.skeleton.boneTexture].map(disposals);
+  const resources=[],variants=[];
+  const warmed=[];
+  let group,locationChecks=0,compiledShop=false;
+  const renderer={isWebGLRenderer:true,info:{programs:[{getUniforms(){locationChecks++}}]},compile(batch,eye,stage){
+    assert.equal(eye,camera);
+    assert.equal(stage,scene);
+    if(combat.includes(batch)){warmed.push(batch);return}
+    if(batch===shop){compiledShop=true;return}
+    group=batch;
+    const samples=batch.children;
+    for(const o of samples){
+      assert.equal(o.geometry.drawRange.count,0);
+      resources.push(disposals(o),disposals(o.geometry));
+      if(!materials.includes(o.material))variants.push(disposals(o.material));
+    }
+    assert.ok(samples.some(o=>o.material.customProgramCacheKey()==='split-bark'));
+    assert.ok(samples.some(o=>o.material===river.material&&o.isInstancedMesh&&o.count===0&&o.receiveShadow));
+    assert.ok(samples.some(o=>o.material===leaves.material&&!o.isInstancedMesh));
+    assert.ok(samples.some(o=>o.material.transparent&&o.material.side===T.DoubleSide));
+  }};
+  renderCover(renderer,scene,camera,()=>assert.equal(group.parent,scene));
+  assert.ok(compiledShop);
+  assert.deepEqual(warmed,combat);
+  assert.ok(combat.every(mesh=>!mesh.visible));
+  assert.equal(locationChecks,1);
+  assert.deepEqual(shop.children,[cards,pet]);
+  assert.deepEqual(scene.children,[wood,leaves,shop,river,...combat]);
+  assert.ok(resources.every(read=>read()===1));
+  assert.ok(owned.every(read=>!read()));
+  assert.equal(leaves.material.transparent,false);
+  assert.ok(variants.length&&variants.every(read=>!read()));
+  wood.material.dispose();leaves.material.dispose();
+  assert.ok(variants.every(read=>read()===1));
+});
+
+test('编译失败也会收回临时节点，原生 WebGPU 封面不走 WebGL 预热',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const renderer={isWebGLRenderer:true,compile(){throw Error('compile')}};
+  assert.throws(()=>renderCover(renderer,scene,camera,()=>assert.fail()),/compile/);
+  assert.equal(scene.children.length,0);
+  renderer.isWebGLRenderer=false;
+  assert.equal(renderCover(renderer,scene,camera,()=>17),17);
+});
+
+test('节点渲染器在首帧用零个实例预热木屑，保留已有木屑并在失败时恢复',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),renderer={isWebGPURenderer:true};
+  const chips=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),30);
+  chips.name='BarkChips';chips.visible=false;chips.frustumCulled=false;scene.add(chips);
+  const render=()=>{
+    assert.equal(chips.visible,true);
+    assert.equal(chips.count,0);
+    return 123;
+  };
+  assert.equal(renderCover(renderer,scene,camera,render),123);
+  assert.throws(()=>renderCover(renderer,scene,camera,()=>{render();throw Error('lost')}),/lost/);
+  assert.equal(chips.visible,false);
+  assert.equal(chips.count,30);
+  chips.visible=true;chips.count=14;
+  assert.equal(renderCover(renderer,scene,camera,()=>chips.count),14);
+  assert.equal(chips.visible,true);
+});
+
+test('砍痕节点在同一渲染器内复用，各树的伤口和预热资源相互独立',async t=>{
+  const {StandardNodeLibrary}=await import('./vendor/three.webgpu.min.js');
+  const {setLibrary}=await import('./gpu/materials.js');
+  const {useEffects}=await import('./gpu/effects.js');
+  const details=await import('./gpu/details.js');
+  setLibrary(new StandardNodeLibrary());
+  useEffects({notch:details.createNotch()});
+  t.after(()=>{useEffects(null);setLibrary(null)});
+  const wood=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),2);
+  wood.name='Woodland_pine_wood';
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  scene.add(wood);
+  let proxy;
+  renderCover({isWebGPURenderer:true},scene,camera,()=>{
+    proxy=scene.children.find(o=>o!==wood);
+    assert.equal(proxy.geometry,wood.geometry);
+    assert.equal(proxy.count,0);
+    assert.ok(proxy.castShadow&&proxy.receiveShadow&&!proxy.frustumCulled);
+  });
+  assert.deepEqual(scene.children,[wood]);
+  const a=scarredBark(wood.material),b=scarredBark(wood.material);
+  assert.ok(a.material.isNodeMaterial);
+  assert.equal(a.material.colorNode,proxy.material.colorNode);
+  assert.equal(a.material.emissiveNode,b.material.emissiveNode);
+  assert.equal(a.material.customProgramCacheKey(),b.material.customProgramCacheKey());
+  a.marks[0].w=.75;
+  assert.equal(a.material.userData.scars[0].w,.75);
+  assert.equal(b.material.userData.scars[0].w,0);
+  assert.equal(proxy.material.userData.scars[0].w,0);
+  useEffects({notch:details.createNotch()});
+  assert.notEqual(scarredBark(wood.material).material.colorNode,a.material.colorNode);
+  const counts=[proxy,proxy.material,wood.geometry,a.material,b.material].map(disposals);
+  wood.material.dispose();
+  assert.deepEqual(counts.map(read=>read()),[1,1,0,0,0]);
+});
 
 test('原木退场通知所有子节点，保留下一根和持有者共用的资源',()=>{
   const scene=new T.Scene(),template=cutLog('birch');

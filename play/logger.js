@@ -9,6 +9,7 @@ import {denimEffects} from './denim-effects.js';
 import {repelSkill,denimPose} from './denim-action.js';
 import {reactions} from './player-combat.js';
 import {waterShakeRig} from './water-shake-view.js';
+import {disableSkinCulling} from './copy-skin.js';
 
 // Rotate about a horizontal axis perpendicular to the shove, irrespective
 // of which way the avatar was looking. Keep the torso above the ground.
@@ -369,7 +370,7 @@ export function logger({scene:root,animations},camera){
   const body=root.getObjectByName('DoudouBody');
   const grip=root.getObjectByName('RightGrip');
   body.castShadow=body.receiveShadow=true;
-  body.frustumCulled=false;
+  disableSkinCulling(body);
   const mixer=new T.AnimationMixer(root);
   const clips=Object.fromEntries(animations.map(c=>[c.name,mixer.clipAction(c)]));
   const legs=mixer.clipAction(skateLegs(root));

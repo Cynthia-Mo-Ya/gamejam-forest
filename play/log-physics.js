@@ -5,7 +5,7 @@ import {cargoPhysics,woodMass} from './cargo.js';
 import {onRug,lockedStake} from './casino.js';
 import {deckHeight} from './fleet.js';
 import {Body,Box,Material,Cylinder,Heightfield,Quaternion,SAPBroadphase,Vec3,World} from './vendor/cannon-es.min.js';
-import {canFell,stumpTop} from './harvest.js';
+import {canFell,fellingPreview,stumpTop} from './harvest.js';
 import {occupied,regrowthDelay} from './regrowth.js';
 import {surface,waterLevel} from './travel.js';
 import {atRear,gates,gateAngle,gateStep,decks,scooterRails,truckPitch,truckBase} from './tailgate.js';
@@ -162,6 +162,12 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     truck.target={p,q};
     world.addBody(truck);
   }
+  // Build the compound parking displays without starting simulation. Read
+  // their pose and tailgate at activation, even if the player moved meanwhile.
+  function prepare(){
+    if(world)return;
+    for(const d of displays)d.body??=truckBody(d.stand.id);
+  }
   function init(){
     world=new PhysicsWorld({gravity:new Vec3(0,-9.81,0),allowSleep:true});
     world.solver.iterations=16;
@@ -170,7 +176,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     syncVehicle();
     for(const display of displays){
       const {x,y,base,yaw,id,tailgate}=display.stand;
-      const body=display.body=truckBody(id);
+      const body=display.body??=truckBody(id);
       body.position.set(x,base,y);
       body.quaternion.setFromAxisAngle(Y,-yaw);
       if(gates[id])pivotGate(body,tailgate,id);
@@ -183,21 +189,49 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   }
 
   // Only build terrain and obstacles in the neighbourhood of moving wood.
-  function tile(x,z){
-    const id=x+','+z;
-    if(tiles.has(id))return;
+  // During a wind-up these bodies stay outside the world. At impact recheck
+  // live obstacles and register them in the usual order (including in LAN).
+  const floors=new Map(),partsByItem=new Map(),cutShapes=new Map();
+  function shapesFor(tree){
+    const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32),height=stumpTop(tree);
+    return {radius,height,log:new Cylinder(radius,radius,2*half,14),
+      stump:new Cylinder(radius*1.13,radius*1.35,height,14)};
+  }
+  const previewTerrain=fellingPreview(tree=>{
+    cutShapes.set(tree,shapesFor(tree));
+    terrain({x:tree.x,z:tree.y},2,true);
+  },()=>{
+    floors.clear();partsByItem.clear();cutShapes.clear();
+  });
+  function floorBody(x,z){
     const data=Array.from({length:17},(_,i)=>Array.from({length:17},(_,j)=>ground(x+i,z+16-j)));
     const shape=new Heightfield(data,{elementSize:1});
-    const floor=new Body({shape,position:new Vec3(x,0,z+16),quaternion:new Quaternion().setFromAxisAngle(X,-PI/2)});
-    tiles.set(id,{x,z,floor});
-    world.addBody(floor);
+    return new Body({shape,position:new Vec3(x,0,z+16),quaternion:new Quaternion().setFromAxisAngle(X,-PI/2)});
+  }
+  function tile(x,z,preview=false){
+    const id=x+','+z;
+    if(tiles.has(id)||preview&&floors.has(id))return;
+    const floor=floors.get(id)??floorBody(x,z);
+    if(preview)floors.set(id,floor);
+    else{
+      floors.delete(id);
+      tiles.set(id,{x,z,floor});
+      world.addBody(floor);
+    }
     for(let a=x;a<x+16;a+=4)for(let b=z;b<z+16;b+=4){
-      for(const item of obstacles(a,b))addSolid(item);
+      for(const item of obstacles(a,b))addSolid(item,preview);
     }
   }
-  function addSolid(item){
+  function addSolid(item,preview=false){
     if(item.stand||solids.has(item)||item.tree?.cut||item.label==='NoParking'||
       item.label==='Standing_Cedar'&&deckReady)return;
+    const parts=partsByItem.get(item)??makeParts(item);
+    if(preview){partsByItem.set(item,parts);return}
+    partsByItem.delete(item);
+    for(const body of parts)world.addBody(body);
+    solids.set(item,parts);
+  }
+  function makeParts(item){
     // A timber dropped across a tabletop needs the full top surface, not
     // four narrow strips around the perimeter. These fixtures are axis-aligned.
     if((item.axisAligned||item.cylinder)&&Number.isFinite(item.hop)){
@@ -212,9 +246,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
         shape:new Box(new Vec3((x1-x0)/2,hop/2,(y1-y0)/2)),
         position:new Vec3(x,ground(x,y)+hop/2,y)
       });
-      world.addBody(body);
-      solids.set(item,[body]);
-      return;
+      return [body];
     }
     const parts=[];
     for(const line of item.edges||[item]){
@@ -225,12 +257,12 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       const shape=len?new Box(new Vec3(len/2+radius,height/2+.15,radius)):new Cylinder(radius,radius,height+.3,10);
       const body=new Body({shape,position:new Vec3(cx,ground(cx,cz)+height/2-.15,cz),
         quaternion:new Quaternion().setFromAxisAngle(Y,-Math.atan2(dy,dx))});
-      parts.push(body);world.addBody(body);
+      parts.push(body);
     }
-    solids.set(item,parts);
+    return parts;
   }
-  function terrain(p,reach=2){
-    for(const x of [p.x-reach,p.x+reach])for(const z of [p.z-reach,p.z+reach])tile(16*Math.floor(x/16),16*Math.floor(z/16));
+  function terrain(p,reach=2,preview=false){
+    for(const x of [p.x-reach,p.x+reach])for(const z of [p.z-reach,p.z+reach])tile(16*Math.floor(x/16),16*Math.floor(z/16),preview);
   }
   // Search outwards from the impact, leaving room to walk up to the log
   // and keeping both ends off steep banks. Reuse the same body and ID.
@@ -303,7 +335,8 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       for(const body of solids.get(item)||[])world.removeBody(body);
       solids.delete(item);
     }
-    const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32);
+    const shapes=cutShapes.get(tree)??shapesFor(tree);
+    const {radius,height}=shapes;
     const log={kind:tree.kind,basePrice:tree.wood.value,radius,falling:true};
     if(opts.netId)log.netId=opts.netId;
     const from=opts.from||s;
@@ -311,11 +344,10 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     const body=new Body({mass:woodMass(radius),linearDamping:.14,angularDamping:.55,
       sleepSpeedLimit:.14,sleepTimeLimit:.6});
     body.wood=log;
-    body.addShape(new Cylinder(radius,radius,2*half,14),new Vec3(),sideways);
+    body.addShape(shapes.log,new Vec3(),sideways);
     // The log starts above the cut. The stump stays put even after delivery.
-    const height=stumpTop(tree),soil=ground(tree.x,tree.y);
-    const stump=new Body({shape:new Cylinder(radius*1.13,radius*1.35,height,14),
-      position:new Vec3(tree.x,soil+height/2,tree.y)});
+    const soil=ground(tree.x,tree.y);
+    const stump=new Body({shape:shapes.stump,position:new Vec3(tree.x,soil+height/2,tree.y)});
     world.addBody(stump);
     stumps.set(tree,stump);
     body.position.set(tree.x,soil+height+half+.018,tree.y);
@@ -404,7 +436,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       body.quaternion.set(pose.rotation[0],pose.rotation[1],pose.rotation[2],pose.rotation[3]);
     }
     body.aabbNeedsUpdate=true;
-    entry.flight=null;entry.checked=false;
+    entry.flight=null;entry.checked=false;entry.rugTime=0;
     log.inFlight=!!pose.inFlight;
     log.falling=!!pose.falling;
     if(pose.multiplier!=null)log.multiplier=pose.multiplier;
@@ -570,9 +602,8 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     });
     entry.rugTime=supported?(entry.rugTime||0)+step:0;
   }
-  function settledStakes(){
-    return s.drops.filter(log=>bodies.get(log)?.rugTime>=.24);
-  }
+  const isSettledStake=log=>bodies.get(log)?.rugTime>=.24;
+  const settledStakes=()=>s.drops.filter(isSettledStake);
   // Lock only during a live spin, at the exact pose reached by the solver.
   function lockStake(log){
     const {body}=bodies.get(log);
@@ -697,6 +728,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   }
   function tick(dt){
     if(!deckReady&&s.treeBridge?.phase==='open'){
+      previewTerrain(null);
       deckReady=true;
       const m=layout.nodes.M;
       // A log carried to the river may already have cached the bare bed.
@@ -711,6 +743,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
         tile(x,z);
       }
     }
+    previewTerrain(s);
     growTrees(dt);
     if(world)syncVehicle();
     const id=s.truck?.ride??5;
@@ -862,6 +895,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     return scraped;
   }
   function reset(){
+    previewTerrain(null);
     world?.dispose?.();
     cargo.reset();
     stumps.clear();bodies.clear();tiles.clear();solids.clear();world=truck=player=grip=trace=null;accumulator=0;
@@ -871,7 +905,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     for(const tree of s.trees)Object.assign(tree,{cut:false,hits:0,marks:[],fall:null,regrowIn:0});
   }
   const strikeCargo=(bear,kind)=>cargo.strike(world,truck,bear,kind);
-  return {fell,tick,pick,release,previewThrow,launchLog,settledStakes,lockStake,resolveStake,moveGrip,reset,arriveHome,
+  return {prepare,fell,tick,pick,release,previewThrow,launchLog,settledStakes,isSettledStake,lockStake,resolveStake,moveGrip,reset,arriveHome,
     markTreeCut,regrowTree,spawnRemoteLog,setLogPose,removeLog,getLogBody,
     cargoLoad:cargo.cargoLoad,saleCargo:cargo.saleCargo,strikeCargo};
 }

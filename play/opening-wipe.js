@@ -72,7 +72,7 @@ export function woodWipe(dialog, next, quick) {
   }
 
   let start, revealing = false;
-  function frame(now) {
+  async function frame(now) {
     start ??= now;
     const duration = revealing ? (quick ? 205 : 390) : (quick ? 130 : 310);
     const t = Math.min(1, (now-start) / duration);
@@ -83,7 +83,7 @@ export function woodWipe(dialog, next, quick) {
     if (!revealing && t >= 1) {
       // showModal puts the next screen in the top layer. Move the opaque
       // canvas into it in the same paint, then give its renderer a frame.
-      next();
+      await next();
       (document.querySelector('.face-studio[open]') || document.body).append(canvas);
       revealing = true;
       start = undefined;

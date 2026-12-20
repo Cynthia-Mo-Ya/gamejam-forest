@@ -12,6 +12,8 @@ import {normalizeFace} from './face-config.js';
 import {denimPose,repelSkill} from './denim-action.js';
 import {followCloud} from './denim-effects.js';
 import {playerHitEffect} from './hit-effects.js';
+import {createPetView} from './stock-view.js';
+import {skateTrails} from './skate-trails.js';
 
 const {PI,cos,sin}=Math;
 
@@ -46,7 +48,7 @@ function makeNameTag(name,isHost){
   }};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof){
+export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion){
   const views=new Map();
   const shared=meshResources(vehicles[board.id],meshResources(playerAsset.scene));
   meshResources(scene.getObjectByName('River_Current'),shared);
@@ -77,6 +79,8 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       rig,root,tag,shadow,board,showBoard,head:root.getObjectByName('Head'),
       arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
       hit:playerHitEffect(scene,root),
+      partner:createPetView(scene,pets,feet),
+      trail:null,cableRide:null,
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -89,6 +93,9 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     releaseModel(v.board,shared);
     v.cloud.dispose();
     v.hit.dispose();
+    v.partner.dispose();
+    v.trail?.dispose();
+    v.cableRide?.dispose();
     v.arms.dispose();
     releaseModel(v.root,shared);
     v.paintFace?.dispose();
@@ -123,6 +130,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       }
 
       const st=peer.current;
+      v.partner.update(st,st.paused?0:dt,local);
       // 同步队友的表情与肤色
       if(v.paintFace&&faceArt&&v.lastFace!==st.face){
         v.lastFace=st.face;
@@ -152,6 +160,9 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       // 角色位置与姿态
       const z=g(st.x,st.y)+(st.air||0)+(st.skating?deckHeight:0);
       const dx=st.x-96,dz=st.y-64;
+      // Remote poses are snapshots without the local view preference. The
+      // trail renderer still needs the third-person rig while they flip.
+      st.thirdPerson=true;
       v.root.visible=true;
       v.root.position.set(dx,z-.05,dz);
       v.root.rotation.set(0,PI/2-(st.skating?(st.riderYaw??st.yaw):st.yaw),0,'YXZ');
@@ -163,7 +174,9 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.root.position.y+=.1*lunge;
       }
       const selectable=boardViewer?.starterBoard&&st.skateboard?.starter;
-      v.showBoard(st,v.root,dt,selectable?boardViewer:null);
+      const deck=v.showBoard(st,v.root,dt,selectable?boardViewer:null);
+      if(deck&&st.trick&&!reducedMotion.matches)v.trail??=skateTrails(scene,camera,reducedMotion);
+      v.trail?.(st,deck,st.paused?0:dt);
       const special=st.repelTime>0&&!st.flip&&repelSkill(st)>=2?denimPose(st):null;
       if(special)v.root.rotation.y=PI/2-special.yaw+PI;
       else if(st.repelTime>0&&!st.flip){
@@ -174,15 +187,29 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       poseImpact(v.root,st.reaction);
       const down=st.defeat&&!st.hp;
       if(st.rescue)poseRescue(v.root,st,g);
-      v.shadow.visible=!st.driving&&!st.passenger;
+      v.shadow.visible=!st.driving&&!st.passenger&&!st.rideHome;
       feet.place(v.shadow,st,v.root);
       if(down)poseDefeat(v.root,v.shadow,st,g);
-      st.thirdPerson=true;
       // Choose the passenger's leg pose from the driver's vehicle.
       st.passengerTruck=st.passenger
         ?(st.passenger===local?.playerId?local.truck:peers.get(st.passenger)?.current.truck)
         :null;
       st.carrying=st.carryingKind?{radius:st.carryingRadius}:null;
+
+      // Keep each remote cabin independent. Its state is a spline progress,
+      // so a late join does not need to replay a ten-second ride.
+      if(Number.isFinite(st.rideHome?.progress)){
+        v.cableRide??=cable?.createRide();
+        v.cableRide?.update(st,v.root,st.truck&&v.truckMesh);
+      }else if(v.cableRide){
+        // Keep the pair through a missing progress sample. Once the ride
+        // ends, remove its idle scene nodes and retain only the shared assets.
+        if(st.rideHome)v.cableRide.update(st,null,null);
+        else{
+          v.cableRide.dispose();
+          v.cableRide=null;
+        }
+      }
 
       // 扛木渲染
       if(st.carryingKind){
@@ -220,13 +247,16 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.tag.sprite.position.y+=down?.72:1.16;
         continue;
       }
-      v.tag.sprite.position.set(dx,z+2.28,dz);
+      if(st.rideHome){
+        v.tag.sprite.position.copy(v.root.position);
+        v.tag.sprite.position.y+=2.28;
+      }else v.tag.sprite.position.set(dx,z+2.28,dz);
     }
     // All chassis now have this frame's transform, even if the passenger
     // joined first. Use it for both seats instead of interpolating twice.
     for(const {id,current,lastSeen} of peers.values()){
       if(lastSeen===null)continue;
-      if(current.driving||current.passenger){
+      if((current.driving||current.passenger)&&!current.rideHome){
         const v=views.get(id),owner=current.passenger||id;
         const cart=owner===local?.playerId?localCart:views.get(owner)?.truckMesh;
         const shared=owner===local?.playerId||owner===local?.passenger;

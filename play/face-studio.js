@@ -15,10 +15,10 @@ export function createStudioView(renderer,assets,art){
   const layers=createHandheldArt(art);
   const bean=createBean(renderer,assets,art);
   const screen=createHandheld(renderer,assets,layers,bean.texture);
-  return {renderer,layers,bean,screen};
+  return {renderer,layers,bean,screen,destroy(){screen.destroy();bean.destroy()}};
 }
 
-export function createFaceStudio({view,backdrop,assets,initial,fromMirror,onPreview,onConfirm,onFinish}){
+export function createFaceStudio({view,primed,backdrop,assets,initial,fromMirror,onPreview,onConfirm,onLower,onFinish}){
   const {renderer,layers,bean,screen}=view;
   const canvas=renderer.domElement;
   const sound=handheldSound(assets.sounds);
@@ -404,19 +404,35 @@ export function createFaceStudio({view,backdrop,assets,initial,fromMirror,onPrev
   const observer=new ResizeObserver(resize);
   observer.observe(space);
   canvas.addEventListener('webglcontextrestored',resize);
-  function finish(){
+  let lowered=false,pending;
+  function lower(aborted=false){
+    lowered=true;
     observer.disconnect();
     canvas.removeEventListener('webglcontextrestored',resize);
-    sound.stop();screen.destroy();bean.destroy();
-    window.removeEventListener('keydown',keydown);
-    backdrop.width=backdrop.height=0;
-    root.close();root.remove();
-    // WebGPU keeps #view on the page and uses a separate handheld canvas.
+    space.hidden=true;
+    view.destroy();
+    // On WebGL the world and handheld share #view. Return it while the
+    // photograph still covers the screen, before showing the live HUD.
     if(canvas.id==='view')document.body.prepend(canvas);
-    onFinish();
+    if(!aborted)onLower();
+  }
+  function finish(aborted=false){
+    if(!lowered)lower(aborted);
+    sound.stop();
+    window.removeEventListener('keydown',keydown);
+    root.close();root.remove();
+    backdrop.width=backdrop.height=0;
+    if(!aborted)onFinish();
   }
   let last=0;
   function frame(now){
+    // The shared canvas also draws the room when the handheld is lowered.
+    // Keep the transition and the save handoff paused until it can draw.
+    if(canvas.id==='view'&&renderer.getContext().isContextLost()){
+      last=0;
+      pending=requestAnimationFrame(frame);
+      return;
+    }
     const dt=last?Math.max(0,(now-last)/1000):0;
     last=now;
     const previous=elapsed;
@@ -426,7 +442,16 @@ export function createFaceStudio({view,backdrop,assets,initial,fromMirror,onPrev
     if(previous<powerOn&&elapsed>=powerOn)play('boot');
     if(previous<bootEnd&&elapsed>=bootEnd)boot.hidden=true;
     if(notice>0&&(notice-=dt)<=0){state.notice='';dirty=true}
-    if(closing>0&&(closing-=dt)<=0){finish();return}
+    if(closing>0){
+      closing-=dt;
+      if(closing<=0){finish();return}
+      // The handheld has faded out at 78% of the .58 s focus animation.
+      if(onPreview&&closing<=.12){
+        if(!lowered)lower();
+        pending=requestAnimationFrame(frame);
+        return;
+      }
+    }
     for(const [id,anim] of tweens){
       anim.age+=dt;
       anim.update(Math.min(1,anim.age/anim.duration));
@@ -441,10 +466,16 @@ export function createFaceStudio({view,backdrop,assets,initial,fromMirror,onPrev
     if(dirty)layers.paint(state);
     screen.render(elapsed,dirty,zoom);
     dirty=modelDirty=false;
-    requestAnimationFrame(frame);
+    pending=requestAnimationFrame(frame);
   }
   resize();setTab('face',false);
+  // The first reflection already contains this face. Later edits and
+  // resizes invalidate it, but rotating the handheld model alone does not.
+  if(primed)dirty=modelDirty=false;
+  if(onPreview)reflected=JSON.stringify(initial);
   if(fromMirror){elapsed=bootEnd;boot.hidden=true;play('pick')}
   else replay();
   frame(performance.now());
+  // A lost primary device cannot accept a final mirror/world pass.
+  return ()=>{cancelAnimationFrame(pending);finish(true)};
 }

@@ -12,13 +12,22 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
   state.characterColor=paint(current,art);
   const assets={...studio,...faceAssets,caseImage:art.caseImage,coinImage:art.coinImage};
   const createView=()=>createStudioView(draw.studioRenderer(),assets,art);
-  let prepared;
-  function enter(resume,fromMirror=false){
-    const {backdrop,refresh,restore}=draw.openStudio(fromMirror);
-    const view=prepared??createView();
+  let prepared,abort,primed=false;
+  function invalidate(){primed=false}
+  function takePrepared(){
+    const view=prepared;
     prepared=null;
-    createFaceStudio({
-      view,backdrop,assets,fromMirror,initial:normalizeFace(current),
+    primed=false;
+    view?.renderer.domElement.removeEventListener('webglcontextlost',invalidate);
+    return view;
+  }
+  function enter(resume,fromMirror=false,room=draw.openStudio(fromMirror)){
+    const {backdrop,refresh,restore}=room;
+    if(refresh&&(room.width!==innerWidth||room.height!==innerHeight))refresh();
+    const ready=primed;
+    const view=takePrepared()??createView();
+    abort=createFaceStudio({
+      view,primed:ready,backdrop,assets,fromMirror,initial:normalizeFace(current),
       // Preview on the actual actor. Only confirmation changes the saved
       // appearance or the configuration broadcast to other players.
       onPreview:refresh&&((config)=>{paint(config,art);refresh()}),
@@ -28,7 +37,7 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
         state.characterColor=paint(current,art);
         return saveFace(current);
       },
-      onFinish(){restore();resume()}
+      onLower:restore,onFinish(){abort=null;resume()}
     });
   }
   // Cinematic expressions borrow the local face texture without changing preferences.
@@ -36,9 +45,22 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
   // Prime the actual WebGL materials without opening a dialog or starting
   // the handheld's clock, input listeners or sound.
   enter.prepare=()=>{
-    prepared=createView();
+    if(primed)return;
+    prepared??=createView();
+    // Before the dialog opens there is no resize listener to repaint a
+    // lost preview texture. On WebGPU and TSL this is a separate canvas.
+    if(prepared.renderer.getContext().isContextLost())return;
+    prepared.renderer.domElement.addEventListener('webglcontextlost',invalidate);
+    prepared.layers.paint({face:current});
     prepared.bean.render(current,0,0,0);
-    prepared.screen.render(0,false,0);
+    prepared.screen.render(0,true,0);
+    primed=true;
+  };
+  enter.discardPrepared=()=>takePrepared()?.destroy();
+  enter.abort=()=>{
+    enter.discardPrepared();
+    abort?.();
+    abort=null;
   };
   return enter;
 }

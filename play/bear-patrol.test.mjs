@@ -2,26 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPursuit} from './pursuit.js';
 import {bearContact} from './bear-body.js';
-import {collisionMap} from './collision.js';
+import {collisionMap,vehicleGap} from './collision.js';
+import {blocksBarrier} from './bear-tactics.js';
+import {gameLayout} from './game-layout.js';
 import {freight} from './routes.js';
 import {crossings,riverX} from './travel.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {gameLayout} from './game-layout.js';
 
-const map=await loadValleyLayout(),bridges=crossings(map);
+const map=await loadValleyLayout(),bridges=crossings(map),published=gameLayout(map);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function patrol(x=18,y=97,phase='standing',scene=map){
+function patrol(x=18,y=97,phase='standing',terrain=map){
   // Share the live bridge with collision and pursuit, as createSim does.
-  const treeBridge={phase},layout={...scene,treeBridge};
-  const s={x,y,yaw:0,treeBridge,trees:scene.trees,bears:scene.bears.map(b=>({...b})),drops:[],cargo:[],trips:0};
-  const {bearBlocked}=collisionMap(layout,s.trees,s),{safe}=freight(layout);
+  const treeBridge={phase},layout={...terrain,treeBridge};
+  const s={x,y,yaw:0,treeBridge,trees:terrain.trees,bears:terrain.bears.map(b=>({...b})),drops:[],cargo:[],trips:0};
+  const {bearBlocked}=collisionMap(layout,s.trees,s,terrain),{safe}=freight(layout);
   const p=createPursuit(s,bearBlocked,()=>{},()=>{},safe,undefined,layout);
   return {s,p,bearBlocked,safe};
 }
 
 test('发布地图上玩家站在草捆旁，松针和苔球从围栏外巡林，四熊都能绕过长栏杆返巢',()=>{
-  const scene=gameLayout(map),{s,p,bearBlocked,safe}=patrol(20,77,'standing',scene);
-  const [west,north,east,south]=scene.home_yard_minxy_maxxy;
+  const {s,p,bearBlocked,safe}=patrol(20,77,'standing',published);
+  const [west,north,east,south]=published.home_yard_minxy_maxxy;
   const inside=t=>t.x>=west&&t.x<=east&&t.y>=north&&t.y<=south;
   const unheard=new Set(s.trees.filter(t=>inside(t)&&!t.protected));
   assert.ok(unheard.size);
@@ -51,6 +52,76 @@ function inGrove(b,polygon){
   }
   return inside;
 }
+
+test('正式地图的松针和苔球能从木屋围栏与柴堆间绕到下一个巡逻点',()=>{
+  const {s,p,bearBlocked}=patrol(18,97,'standing',published);
+  const ranger=s.bears.find(b=>b.kind==='ranger'),brush=s.bears.find(b=>b.kind==='brush');
+  Object.assign(ranger,{x:17.82,y:80.44,legs:38});
+  Object.assign(brush,{x:10.56,y:106.37,legs:41});
+  for(let i=0;i<75*60&&(ranger.legs===38||brush.legs===41);i++){
+    p.tick(1/60);
+    for(const b of [ranger,brush]){
+      assert.ok(!bearBlocked(b.x,b.y)&&!bearContact(b,s.x,s.y));
+      assert.ok(Math.hypot(b.stepX-b.x,b.stepY-b.y)<=2.4/60+.00001);
+    }
+  }
+  assert.ok(ranger.legs>38&&brush.legs>41);
+});
+
+test('恢复巡逻时浪头一次绕过河岸护栏，苔球能从木屋边绕过玩家',()=>{
+  // A clean pass takes about 42 seconds. Cutting the corner sends the
+  // bear back along the same stretch of railing for another 35 seconds.
+  for(const [kind,x,y,legs] of [['river',273.36,133.58,16],['brush',16.69,95.3,41]]){
+    const terrain={...published,bears:published.bears.filter(b=>b.kind===kind)};
+    const {s,p,bearBlocked}=patrol(18,97,'standing',terrain),[b]=s.bears;
+    Object.assign(b,{x,y,legs});
+    for(let i=0;i<55*60&&b.legs===legs;i++){
+      p.tick(1/60);
+      assert.ok(!bearBlocked(b.x,b.y)&&!bearContact(b,s.x,s.y));
+      assert.ok(Math.hypot(b.stepX-b.x,b.stepY-b.y)<=2.4/60+.00001);
+    }
+    assert.equal(b.legs,legs+1,kind);
+  }
+});
+
+test('正式地图的浪头能绕出长护栏，遇到玩家、车或临时路障仍能安全到达巡逻点',()=>{
+  for(const obstacle of ['player','truck','barrier','parked','semi']){
+    const treeBridge={phase:'standing'},layout={...published,treeBridge};
+    const b={...layout.bears.find(b=>b.kind==='river')};
+    const s={x:18,y:97,yaw:0,treeBridge,trees:layout.trees,bears:[b],drops:[],cargo:[],trips:0};
+    const {bearBlocked,canDrive}=collisionMap(layout,s.trees,s,published),{safe}=freight(layout);
+    let probes=0;
+    const p=createPursuit(s,(...args)=>{probes++;return bearBlocked(...args)},()=>{},()=>{},safe,undefined,layout);
+    // Start inside the guardrail bend. The exit is behind the bear.
+    const goal={x:262.8152121667601,y:73.92261925374154},block={x:239.2,y:70.36};
+    Object.assign(b,{x:246.2,y:80.36,legs:19,patrolGoal:goal});
+    const parked=obstacle==='parked'||obstacle==='semi',hz=parked?20:60;
+    if(parked){
+      const truck=obstacle==='semi'?{x:goal.x-.45,y:goal.y-.45,ride:6,yaw:1.8653206380689396}:
+        {...goal,ride:4,yaw:0};
+      Object.assign(s,{...truck,driving:true,truck});
+      assert.ok(canDrive(truck.x,truck.y,truck.yaw)&&vehicleGap(goal,truck)<0);
+    }
+    for(let i=0;i<60*hz&&b.patrolGoal===goal;i++){
+      if(!parked&&i===4*hz){
+        if(obstacle==='player')Object.assign(s,block);
+        if(obstacle==='truck')Object.assign(s,{...block,driving:true,truck:{...block,yaw:0,ride:5}});
+        if(obstacle==='barrier')s.bearBarriers.push({...block,length:0,radius:1.3,yaw:0});
+      }
+      if(!parked&&i===7*hz){
+        Object.assign(s,{x:18,y:97,driving:false,truck:null});
+        if(obstacle==='barrier')s.bearBarriers.pop();
+      }
+      p.tick(1/hz);
+      if(i===5*hz-1)assert.ok(probes<100000,'不能每帧重新搜索整段护栏');
+      assert.ok(!bearBlocked(b.x,b.y)&&!blocksBarrier(s,b.x,b.y)&&!safe(b));
+      assert.ok(s.driving?vehicleGap(b,s.truck)>=0:!bearContact(b,s.x,s.y));
+      assert.ok(Math.hypot(b.stepX-b.x,b.stepY-b.y)<=2.4/hz+.00001);
+    }
+    assert.equal(b.legs,20,obstacle);
+    assert.ok(parked?vehicleGap(b,s.truck)<.65&&distance(b,goal)<4.5:distance(b,goal)<.65,obstacle);
+  }
+});
 
 for(const [phase,name,hz] of [['standing','巨树未倒',60],['open','倒树桥已通',20]]){
   test(name+'时两熊经十字路口巡入两片山脚林，四熊覆盖全林并返巢（'+hz+' Hz）',()=>{

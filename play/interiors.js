@@ -54,14 +54,14 @@ export const dressShops=staged(function*(scene,layout,ground,pets,toolModels,bod
     yield;
   }
   const key=new T.PointLight(0xffe7ca,0,14,2);scene.add(key);
-  function update(camera,dt=0){
+  function update(camera,dt=0,renderer){
     key.intensity=0;
     for(const {group,sign,tools,updatePets,intensity,range,light} of rooms){
       const d2=camera.position.distanceToSquared(group.userData.anchor);
       group.visible=d2<range*range;
       sign.visible=d2<96*96;
       if(tools)tools.visible=d2<24*24;
-      if(updatePets)updatePets(d2<24*24,dt);
+      if(updatePets)updatePets(d2,dt,renderer,range);
       if(d2<18*18){
         key.position.copy(light);
         key.intensity=intensity*T.MathUtils.smoothstep(18-Math.sqrt(d2),0,7);

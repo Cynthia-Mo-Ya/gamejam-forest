@@ -2,7 +2,7 @@
 // shore mask, level of the ford and the last three player wakes shared.
 import {vec2,vec3,vec4,texture,uv,attribute,vertexColor,positionGeometry,
   positionWorld,cameraPosition,normalViewGeometry,normalWorldGeometry,normalFlat,uniform,
-  max,step,abs,mix,sin,smoothstep,dot,output,reflect,exp,float} from '../vendor/three.tsl.min.js';
+  max,step,abs,mix,sin,smoothstep,dot,output,reflect,exp,float,Fn,If} from '../vendor/three.tsl.min.js';
 import {live,node} from './materials.js';
 
 const smoothBand=(lo,hi,x)=>smoothstep(lo,hi,x).oneMinus();
@@ -24,17 +24,24 @@ export function ground(base,water){
   const path=vertexColor().rgb.mul(light,small.mul(.39).add(rut).oneMinus())
     .add(vec3(.15,.1,.07).mul(smoothstep(.68,.74,b.b),smoothstep(.41,.64,a.g)));
 
-  const rect=uniform(shoreRect.value);
-  const pool=smoothstep(.47,1.45,y.add(a.r.sub(.5).mul(.34),b.g.sub(.5).mul(.18)));
-  const ao=texture(shore.value,p.add(vec2(96,64)).sub(vec2(rect.x,0)).div(rect.yz)).r;
-  const phase=vec2(.013,.028).mul(live(riverTime));
-  const u=texture(grain.value,p.mul(.195).add(phase)).g;
-  const v=texture(grain.value,p.mul(.137).sub(phase.yx).add(vec2(u.mul(.064),0))).g;
-  const focus=smoothBand(.018,.069,abs(u.add(v.mul(.8)).sub(.9)));
-  const soak=smoothstep(.35,.69,y);
-  const tint=mix(vec3(1),vec3(.147,.63,.8),pool).mul(v.sub(.5).mul(.31).add(.88));
-  mat.colorNode=path.mul(mix(vec3(1),tint,soak))
-    .add(vec3(.063,.092,.075).mul(focus,smoothstep(.64,.84,y))).mul(ao.mul(.6,soak).oneMinus());
+  // Match the GLSL dry path. All three water contributions are exactly
+  // neutral above the soak line. Keep their texture reads inside the branch.
+  const rect=uniform(shoreRect.value),phase=vec2(.013,.028).mul(live(riverTime));
+  mat.colorNode=Fn(()=>{
+    const color=path.toVar();
+    If(y.greaterThan(.35),()=>{
+      const pool=smoothstep(.47,1.45,y.add(a.r.sub(.5).mul(.34),b.g.sub(.5).mul(.18)));
+      const ao=texture(shore.value,p.add(vec2(96,64)).sub(vec2(rect.x,0)).div(rect.yz)).r;
+      const u=texture(grain.value,p.mul(.195).add(phase)).g;
+      const v=texture(grain.value,p.mul(.137).sub(phase.yx).add(vec2(u.mul(.064),0))).g;
+      const focus=smoothBand(.018,.069,abs(u.add(v.mul(.8)).sub(.9)));
+      const soak=smoothstep(.35,.69,y);
+      const tint=mix(vec3(1),vec3(.147,.63,.8),pool).mul(v.sub(.5).mul(.31).add(.88));
+      color.assign(color.mul(mix(vec3(1),tint,soak))
+        .add(vec3(.063,.092,.075).mul(focus,smoothstep(.64,.84,y))).mul(ao.mul(.6,soak).oneMinus()));
+    });
+    return color;
+  })();
   return mat;
 }
 

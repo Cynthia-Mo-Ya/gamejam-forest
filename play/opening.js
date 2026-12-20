@@ -4,17 +4,42 @@ import {woodWipe} from './opening-wipe.js';
 // Keep the face editor and gameplay clock stopped until the picture is covered.
 const holdMs = 900, duration = 46;
 
-export function playOpening(next, opening) {
+export function playOpening(next, preparation = [], graphics, opening) {
+  // The director owns the gameplay camera until the wipe covers the frame.
+  // Stage the cabin and handheld only after the director releases it.
+  let step = 0;
+  function ready(batched = false) {
+    if (graphics?.failed) return;
+    if (graphics?.restoring) return graphics.restoring.then(() => ready(batched));
+    while (step < preparation.length) {
+      preparation[step++]();
+      if (batched && step < preparation.length && !document.hidden) {
+        return new Promise(requestAnimationFrame).then(() => ready(true));
+      }
+    }
+    next();
+  }
   const template = document.querySelector('#opening');
-  if (!template || !opening) return next();
+  if (!template || !opening) return ready();
   if (document.querySelector('.rg-opening')) return;
   const dialog = template.content.firstElementChild.cloneNode(true);
   const media = dialog.querySelector('audio');
   let holding = null, holdTimer, finished = false;
   let stage, raf, time = 0, silent = false, lastFrame, lastProgress;
 
+  let waiting = false;
   function frame() {
     if (finished || document.hidden) return;
+    if (graphics?.failed) return finish();
+    if (graphics?.restoring) {
+      if (waiting) return;
+      waiting = true;
+      media.pause();
+      return graphics.restoring.then(() => {
+        waiting = false;
+        if (!finished && !document.hidden) play();
+      });
+    }
     const now = performance.now();
     if (silent) {
       time += (now - lastFrame) / 1000;
@@ -64,12 +89,19 @@ export function playOpening(next, opening) {
       woodWipe(dialog, handoff, reason === 'skip');
     } else handoff();
   }
-  function handoff() {
+  async function handoff() {
     media.removeAttribute('src');
     media.load();
-    dialog.close();
-    dialog.remove();
-    try { stage?.dispose() } finally { next() }
+    try {
+      stage?.dispose();
+      // A recovery dialog already covers the screen on context loss.
+      // Let it replace the film immediately and defer drawing until restored.
+      if (graphics?.restoring) ready();
+      else await ready(true);
+    } finally {
+      dialog.close();
+      dialog.remove();
+    }
   }
 
   // A short press, interrupted gesture or focus change never counts as a skip.
@@ -104,7 +136,7 @@ export function playOpening(next, opening) {
   function play() {
     lastFrame = lastProgress = performance.now();
     frame();
-    if (finished || silent || document.hidden) return;
+    if (finished || waiting || silent || document.hidden) return;
     media.play().catch(error => {
       if (finished || document.hidden || silent || error.name === 'AbortError') return;
       continueSilently();

@@ -336,6 +336,21 @@ async function opening(browser,base){
     const {page}=game;
     await page.emulateMedia({reducedMotion:quick?'reduce':'no-preference'});
     await page.locator('.rg-enter').click();
+    // Count real world passes instead of relying on CI frame times. The
+    // handheld has an orthographic camera and must not redraw the cabin.
+    await page.evaluate(()=>{
+      const renderer=testRender.renderer,render=renderer.render;
+      window.entryPasses=[];
+      renderer.render=function(scene,camera,...args){
+        if(camera.isPerspectiveCamera&&!camera.userData.mirror&&!scene.getObjectByName('ForestMenu')){
+          const film=document.querySelector('.rg-opening[open]');
+          if(film&&!film.classList.contains('is-leaving'))return;
+          entryPasses.push(film?'film':
+            document.querySelector('.fs-saved')?'lowering':'exposed');
+        }
+        return render.call(this,scene,camera,...args);
+      };
+    });
     await page.locator('.rg-sign [data-action=new]').click();
     const dialog=page.locator('.rg-opening[open]');
     await dialog.getByRole('button',{name:'长按跳过',exact:true}).waitFor();
@@ -356,6 +371,12 @@ async function opening(browser,base){
     await page.locator('.face-studio[open]').waitFor();
     await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
     assert.equal(await page.locator('dialog[open]').count(),1);
+    assert.deepEqual(await page.evaluate(()=>entryPasses),['film','film']);
+    await page.keyboard.press('Enter');
+    await page.locator('.fs-confirm').click();
+    await page.locator('.rg-welcome[open]').waitFor();
+    assert.deepEqual(await page.evaluate(()=>entryPasses),['film','film','lowering']);
+    assert.equal(await page.locator('body > #view').count(),1);
     await game.clean();
     await page.close();
   }
@@ -452,19 +473,48 @@ async function renderFrames(browser,base,mode){
 async function lifecycle(browser,base,mode){
   const {page,clean}=await openGame(browser,base+'/?test&renderer='+mode+'&physics=rapier',
     {viewport:{width:800,height:450}});
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await backend(page,mode==='webgpu'?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2','Rapier');
+  // The title scene temporarily owns the renderer and hides the actors.
+  // Measure reconnects after the opening has returned the real game view.
+  await enterGame(page);
   const result=await page.evaluate(()=>{
     const {draw,renderer}=testRender,s=testRun.state;
     const render=()=>draw(1/60,{reset:true},.25,1);
     // Only this diagnostic knows about the internal Three r187 render set.
     const records=renderer.isWebGPURenderer?renderer._objects._renderObjects:null;
     const memory=()=>[records?.size,renderer.info.memory.geometries,renderer.info.memory.textures];
-    const peers=s.remotePeers=new Map();
+    let world;
+    const original=renderer.render;
+    renderer.render=function(scene,camera,...args){
+      if(camera.isPerspectiveCamera&&!camera.userData.mirror)world=scene;
+      return original.call(this,scene,camera,...args);
+    };
+    try{render()}finally{renderer.render=original}
+    const partner=id=>{
+      const node=world.getObjectByName('Partner_'+id);
+      return node&&{x:node.position.x,z:node.position.z,visible:node.visible};
+    };
+    const previous=s.remotePeers,peers=s.remotePeers=new Map();
     Object.assign(s,{x:79,y:81,yaw:0,pitch:0,viewYaw:0,orbitTime:0});
-    const peer=(id,y)=>({id,name:'访客'+id,lastSeen:1,current:{...s,x:82,y,yaw:Math.PI,
-      axe:4,toolIdle:0,face:null,truck:{ride:4,x:84,y:y-1,yaw:0,speed:0}}});
+    // Real peers have a simulation target as well as an interpolated rig.
+    const peer=(id,y)=>{
+      const current={...s,remotePeers:null,x:82,y,yaw:Math.PI,axe:4,toolIdle:0,face:null,pet:'Woodpecker',
+        petPose:{x:80,y:y+.4,yaw:Math.PI/2,speed:1.6},
+        truck:{ride:4,x:84,y:y-1,yaw:0,speed:0}};
+      return {id,name:'访客'+id,lastSeen:performance.now(),current,target:{...current}};
+    };
     peers.set(1,peer(1,80));
+    // Load each shared mesh and coat once before measuring per-player rigs.
+    const species=['Maodie','Raccoon','Naiwa'];
+    const warm=peer(2,82);
+    peers.set(2,warm);
+    for(const pet of species){warm.current.pet=pet;render()}
+    peers.delete(2);
     render();render();
+    const firstPartner=partner('Woodpecker');
+    const owned=new Set(world.children);
+    const remoteEffect=name=>world.children.find(o=>o.name===name&&!owned.has(o));
     const rows=[];
     for(let i=0;i<20;i++){
       for(let j=0;j<21;j++)s.drops.push({x:81+(j%7)*.52,y:81+(Math.floor(j/7)-1)*.65,
@@ -476,34 +526,100 @@ async function lifecycle(browser,base,mode){
       const left=logRecords();
       const guest=peer(2,82);
       peers.set(2,guest);render();
-      guest.current.axe=6;guest.name='改名';render();
+      guest.current.axe=6;guest.current.shakeTime=.9;guest.name='改名';render();
       guest.current.carryingKind='pine';guest.current.truck.ride=5;render();
+      const pet=species[i%species.length];
+      guest.current.pet=pet;
+      guest.current.petPose={x:80.5,y:82.25,yaw:-Math.PI/2,speed:.7};
+      guest.current.petWork=i%2?{id:pet,index:0,elapsed:.62}:null;
+      render();
+      const livePartner=partner(pet);
       guest.current.carryingKind='birch';guest.current.truck.ride=4;render();
+      Object.assign(guest.current,{carryingKind:null,skating:true,skateSpeed:6,skateYaw:0,riderYaw:0,
+        trick:{id:'backflip'},air:.5,flip:.25});
+      render();
+      const trail=remoteEffect('Skate_Trail');
+      let painted=false;
+      trail.onAfterRender=()=>{painted=true};
+      guest.current.flip=.4;render();
+      Object.assign(guest.current,{skating:false,trick:null,air:0,flip:0,rideHome:{elapsed:5,progress:.5}});
+      render();
+      const ride=remoteEffect('Cable_Remote_Ride');
+      if(!ride?.getObjectByName('Cable_Remote_Carrier').visible)throw Error('Missing remote carrier');
+      // Cover both finishing a ride and disconnecting mid-flight.
+      if(i%2){
+        guest.current.rideHome=null;render();
+        if(ride.parent)throw Error('Carrier remained after arrival');
+      }
       peers.delete(2);render();render();
-      rows.push({live,left,memory:memory()});
+      if(!painted||trail.parent||ride.parent||remoteEffect('Skate_Sparks'))throw Error('Remote effect lifecycle');
+      rows.push({live,left,livePartner,leftPartner:partner(pet),memory:memory()});
     }
-    return rows;
+    s.remotePeers=previous;
+    render();
+    if(records){
+      // The zero-count proxy should keep the node graph alive across the
+      // cover handoff. Render two real hits with different local heights.
+      const warmCut=Array.from(records).find(r=>r.material.userData.scars&&r.object.count===0);
+      if(!warmCut||warmCut.object.parent)throw Error('Missing detached notch program');
+      const trees=s.trees.filter(t=>t.kind==='pine'&&!t.cut&&!t.hits&&t.wood.hp>1).slice(0,2);
+      for(const [i,tree] of trees.entries())testRun.applyRemoteTreeHit(tree.index,1,{x:0,y:1+i*.25,z:.2},s);
+      render();
+      const stems=trees.map(t=>world.children.find(o=>o.userData.treeIndex===t.index).userData.near.children[0]);
+      const painted=new Set();
+      for(const stem of stems){
+        stem.frustumCulled=false;
+        stem.onAfterRender=()=>painted.add(stem);
+      }
+      render();
+      if(painted.size!==2||stems.some(({material},i)=>material.colorNode!==warmCut.material.colorNode||
+        material.userData.scars[0].y!==1+i*.25))throw Error('Per-tree notch data');
+    }
+    return {firstPartner,rows,lastPartner:partner('Woodpecker')};
   });
-  for(const row of result){
+  assert.equal(result.lastPartner,undefined,'最后一名队友离开后宠物仍留在场景中');
+  assert.deepEqual(result.firstPartner,{x:-16,z:80.4-64,visible:true});
+  for(const row of result.rows){
     if(mode!=='webgl'){
       assert.ok(row.live>=63,'原木没有全部进入视野');
       assert.equal(row.left,0,'已退场的原木仍有渲染记录');
     }
-    assert.deepEqual(row.memory,result[0].memory,'重复进出后资源数量发生变化');
+    assert.deepEqual(row.livePartner,{x:-15.5,z:18.25,visible:true});
+    assert.equal(row.leftPartner,undefined,'队友离开后宠物仍留在场景中');
+    assert.deepEqual(row.memory,result.rows[0].memory,'重复进出后资源数量发生变化');
   }
   await clean();
   await page.close();
-  console.log('PASS',mode,'20 × 21 logs and 20 peer reconnects',result.at(-1));
+  console.log('PASS',mode,'20 × 21 logs, pets, trails, cable rides and 20 peer reconnects',result.rows.at(-1));
+}
+
+// Check the actual texture allocations on both WebGL backends. A driver
+// may report MAX_TEXTURE_SIZE=8192 but reject 2D arrays wider than 2048.
+function watchMorphTextures(){
+  const gl=WebGL2RenderingContext.prototype,allocate=gl.texStorage3D;
+  window.morphSizes=[];
+  gl.texStorage3D=function(target,levels,format,width,height,depth){
+    if(target===this.TEXTURE_2D_ARRAY&&format===this.RGBA32F){
+      window.morphSizes.push([width,height,depth]);
+    }
+    return allocate.apply(this,arguments);
+  };
 }
 
 async function desktop(browser,base,mode){
   const native=mode==='webgpu';
   const physics=mode==='webgl'?'cannon':'rapier';
-  const game=await openGame(browser,base+'/?test&renderer='+mode+'&physics='+physics);
+  const game=await openGame(browser,base+'/?test&renderer='+mode+'&physics='+physics,
+    {init:native?undefined:watchMorphTextures});
   const {page,clean}=game;
   await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2',physics==='cannon'?'Cannon':'Rapier');
   await enterGame(page);
   await page.waitForFunction(()=>testRun.state.atMirror);
+  if(!native){
+    const sizes=await page.evaluate(()=>window.morphSizes);
+    assert.ok(sizes.some(([,height,depth])=>height>1&&depth>1),'未测到多行角色变形纹理');
+    assert.ok(sizes.every(([width])=>width<=2048),'角色变形纹理超过移动端数组宽度');
+  }
   await page.locator('.rg-guide:visible').waitFor();
   assert.equal(await page.locator('.rg-guide strong').textContent(),'走出木屋');
   assert.match(await page.locator('.rg-hint:visible').innerText(),/换装/);
@@ -725,13 +841,44 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await b.screenshot({path:'.work/browser/qa-rescue-'+hostPhysics+'.png'});
   await a.waitForFunction(full=>testRun.state.hp===full&&!testRun.state.defeat,maxHp);
   await b.waitForFunction(()=>!testRun.state.rescue);
+  // Hold the owner's clock at the first contact. The guest should see
+  // the frog at the trunk, several metres from its owner, until recalled.
+  const tree=await a.evaluate(()=>{
+    const {state:s,step}=testRun;
+    const tree=s.trees.find(t=>t.grove==='A'&&t.kind==='birch'&&!t.protected);
+    Object.assign(s,{x:tree.x-1.5,y:tree.y,yaw:0,pet:'Naiwa'});
+    step(1/60,{pet:true,lock:tree.index});
+    for(let i=0;i<23;i++)step(1/60);
+    s.x-=4;
+    for(let i=0;i<10;i++)step(1/60);
+    step(1/60,{map:true});
+    return {index:tree.index,x:tree.x,y:tree.y};
+  });
+  await b.evaluate(({x,y})=>{
+    Object.assign(testRun.state,{x:x-1.8,y:y+4,yaw:-Math.PI/2,viewYaw:0,pitch:-.18});
+  },tree);
+  await b.waitForFunction(({index,x,y})=>{
+    const p=[...testRun.state.remotePeers.values()][0].current;
+    return p.paused&&p.pet==='Naiwa'&&p.petWork?.index===index&&p.petWork.elapsed===.567&&
+      Math.hypot(p.petPose.x-x,p.petPose.y-y)<1&&p.x<x-5&&testRun.state.trees[index].hits===40;
+  },tree);
+  await shot(guest,'lan-pet-'+hostPhysics);
+  await a.evaluate(()=>{
+    testRun.step(1/60,{map:true});
+    testRun.step(1/60,{pet:true});
+  });
+  await b.waitForFunction(()=>{
+    const p=[...testRun.state.remotePeers.values()][0].current;
+    return p.petPose&&!p.petWork&&Math.hypot(p.petPose.x-p.x,p.petPose.y-p.y)<1.4;
+  });
   await a.evaluate(()=>{
     const s=testRun.state;
-    Object.assign(s,{x:39.8,y:75.46,yaw:0,axe:5});
+    Object.assign(s,{x:39.8,y:75.46,yaw:0,axe:5,pet:''});
     testRun.step(1/60,{strike:true});
   });
   await a.waitForFunction(()=>testRun.state.drops.length===1);
   await b.waitForFunction(()=>testRun.state.drops.length===1&&!testRun.state.drops[0].falling);
+  assert.equal(await b.evaluate(()=>[...testRun.state.remotePeers.values()][0].current.petPose),null);
   const id=await a.evaluate(()=>testRun.state.drops[0].netId);
   assert.ok(id);
   assert.equal(await b.evaluate(()=>testRun.state.drops[0].netId),id);
@@ -780,7 +927,7 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   assert.ok(Number.isFinite(after.height)&&after.height>0);
   await guest.clean();
   await b.close();
-  console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, felling, picking, dropping and host migration');
+  console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, pets, felling, picking, dropping and host migration');
 }
 
 async function lanOpening(browser,base){
@@ -965,6 +1112,119 @@ async function fallback(browser,base){
   console.log('PASS no GPU adapter, default Rapier and joining a room without storage');
 }
 
+async function recovery(browser,base){
+  const {page,clean}=await openGame(browser,base+'/?test&renderer=webgl&physics=rapier');
+  // The driver reports stale handles as warnings, not page exceptions.
+  const warnings=[];
+  page.on('console',msg=>{
+    if(msg.type()==='warning'&&/WebGL: INVALID_/.test(msg.text()))warnings.push(msg.text());
+  });
+  const warning=page.locator('.rg-error');
+  for(const stage of ['cover','film','confirm','play']){
+    if(stage==='film'){
+      await page.locator('.rg-enter').click();
+      await page.locator('.rg-sign [data-action=new]').click();
+      await page.locator('.rg-opening[open]').waitFor();
+    }
+    if(stage==='confirm'){
+      await page.keyboard.press('Enter');
+      await page.locator('.fs-confirm').click();
+    }
+    await page.evaluate(()=>{
+      const gl=testRender.renderer.getContext();
+      window.loss=gl.getExtension('WEBGL_lose_context');
+      loss.loseContext();
+    });
+    await warning.waitFor();
+    assert.ok(await warning.locator('button').isHidden());
+    if(stage==='play'){
+      await page.keyboard.press('h');
+      await page.keyboard.press('Escape');
+      assert.ok(await warning.isVisible());
+      assert.equal(await page.locator('.rg-manual[open]').count(),0);
+    }
+    if(stage==='film'){
+      // An ended clip must not hand off to an unavailable drawing buffer.
+      await page.locator('.rg-opening audio').dispatchEvent('ended',{bubbles:false});
+      await page.locator('.rg-opening').waitFor({state:'detached'});
+      assert.equal(await page.locator('.face-studio[open],.rg-hud.is-live').count(),0);
+    }
+    if(stage==='confirm'){
+      // Hold the context past the normal 580 ms transition.
+      await page.waitForTimeout(700);
+      assert.ok(await page.locator('.face-studio[open]').count());
+      assert.equal(await page.locator('.rg-hud.is-live').count(),0);
+    }
+    await page.evaluate(()=>loss.restoreContext());
+    await warning.waitFor({state:'hidden'});
+    if(stage==='film')await page.locator('.face-studio[open]').waitFor();
+    if(stage==='confirm')await finishEntry(page,true);
+    await page.waitForFunction(()=>testRender.renderer.info.render.calls>0);
+    await frames(page,16);
+    assert.deepEqual(warnings,[],stage);
+    assert.equal(await page.evaluate(()=>testRender.renderer.getContext().getError()),0,stage);
+    await clean();
+  }
+  await page.close();
+  console.log('PASS WebGL context restoration on the cover, at film handoff, on confirmation and during play');
+}
+
+async function studioRecovery(browser,base){
+  const {page,errors,clean}=await openGame(browser,base+'/?test&renderer=webgl2');
+  await backend(page,'WebGL 2 · TSL','Rapier');
+  // The detached preview was warmed by the loading screen. Losing it here
+  // must invalidate the texture even though the main canvas stays healthy.
+  await page.evaluate(()=>{
+    const r=testRender.draw.studioRenderer(),canvas=r.domElement;
+    window.studioLoss=r.getContext().getExtension('WEBGL_lose_context');
+    canvas.addEventListener('webglcontextlost',()=>window.previewLost=true,{once:true});
+    canvas.addEventListener('webglcontextrestored',()=>window.previewRestored=true,{once:true});
+    studioLoss.loseContext();
+  });
+  await page.waitForFunction(()=>window.previewLost);
+  await page.evaluate(()=>studioLoss.restoreContext());
+  await page.waitForFunction(()=>window.previewRestored);
+  await page.evaluate(()=>{
+    const r=testRender.draw.studioRenderer(),render=r.render;
+    window.studioDraws=0;
+    r.render=function(...args){
+      const result=render.apply(this,args),target=this.getRenderTarget();
+      studioDraws++;
+      if(studioDraws===1&&target){
+        const pixel=new Uint8Array(4);
+        this.readRenderTargetPixels(target,target.width>>1,target.height>>1,1,1,pixel);
+        window.previewAlpha=pixel[3];
+      }
+      return result;
+    };
+  });
+  await page.locator('.rg-enter').click();
+  await page.locator('.rg-sign [data-action=new]').click();
+  await skipOpening(page);
+  await page.locator('.face-studio[open]').waitFor();
+  assert.ok(await page.evaluate(()=>window.previewAlpha>0),'The first handheld frame must include the restored bean');
+  await clean();
+  // Losing the primary TSL device during editing is terminal. Do not
+  // confirm a face or keep rendering the still-healthy secondary canvas.
+  await page.evaluate(()=>testRender.renderer.domElement.getContext('webgl2')
+    .getExtension('WEBGL_lose_context').loseContext());
+  const retry=page.locator('.rg-error[open] button');
+  await retry.waitFor();
+  await page.locator('.face-studio').waitFor({state:'detached'});
+  const draws=await page.evaluate(()=>studioDraws);
+  await frames(page,6);
+  assert.equal(await page.evaluate(()=>studioDraws),draws);
+  assert.equal(await page.locator('.rg-hud.is-live').count(),0);
+  assert.equal(errors.length,1);
+  assert.match(errors.shift(),/Device Lost/i);
+  await Promise.all([page.waitForURL(url=>url.searchParams.get('renderer')==='webgl'),retry.click()]);
+  await page.locator('.rg-enter:enabled').waitFor();
+  await backend(page,'WebGL 2','Cannon');
+  await clean();
+  await page.close();
+  console.log('PASS detached preview restoration, interrupted studio and compatibility restart');
+}
+
 async function defaults(browser,base){
   const game=await openGame(browser,base+'/?test');
   const {page,clean}=game;
@@ -981,7 +1241,13 @@ async function defaults(browser,base){
   await page.reload();
   await page.waitForSelector('.rg-enter:enabled');
   await backend(page,'WebGPU','Cannon');
+  await page.locator('.rg-enter').click();
+  await page.locator('.rg-sign [data-action=new]').click();
+  await page.locator('.rg-opening[open]').waitFor();
   await page.evaluate(()=>window.dispatchEvent(new Event('error')));
+  await page.locator('.rg-opening audio').dispatchEvent('ended',{bubbles:false});
+  await page.locator('.rg-opening').waitFor({state:'detached'});
+  assert.equal(await page.locator('.face-studio[open],.rg-hud.is-live').count(),0);
   await page.locator('.rg-error button').click();
   await page.waitForSelector('.rg-enter:enabled');
   await backend(page,'WebGL 2','Cannon');
@@ -1157,7 +1423,10 @@ async function mobile(browser,base){
   await page.waitForFunction(()=>testRun.state.mapOpen);
   await page.locator('.rg-map-toggle').tap();
   await page.waitForFunction(()=>!testRun.state.mapOpen);
-  await frames(page,50);
+  // Reading the map suspends the jump. At high refresh rates 50 frames
+  // can pass before landing, while the mirror hint is still hidden.
+  await page.waitForFunction(()=>!testRun.state.air&&testRun.state.atMirror);
+  await page.locator('.rg-hint:visible').waitFor();
   await shot(game,'touch');
   const viewport=page.viewportSize();
   await page.setViewportSize({width:480,height:270});
@@ -1260,6 +1529,8 @@ await withGame(async (browser,base)=>{
     if(gpu)await lifecycle(browser,base,'webgpu');
   }
   if(selected('fallback'))await fallback(browser,base);
+  if(selected('recovery'))await recovery(browser,base);
+  if(selected('studio'))await studioRecovery(browser,base);
   if(selected('touch'))await mobile(browser,base);
   if(selected('upgrades'))for(const touch of [false,true])await upgrades(browser,base,touch);
   if(selected('editor'))await editor(browser,base,gpu);

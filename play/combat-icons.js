@@ -82,7 +82,7 @@ export function heartOverlays(root){
       const p=b.heartScreen;
       let el=views.get(b);
       if(!visible||!p||!b.heartTime||!b.heartStage){
-        if(el)el.hidden=true;
+        if(el&&!el.hidden)el.hidden=true;
         continue;
       }
       if(!el){
@@ -90,7 +90,7 @@ export function heartOverlays(root){
         el.setAttribute('role','img');
         root.append(el);views.set(b,el);
       }
-      el.hidden=false;
+      if(el.hidden)el.hidden=false;
       if(el.dataset.stage!==String(b.heartStage)){
         el.dataset.stage=String(b.heartStage);
         el.setAttribute('aria-label',b.name+['','的心出现裂口','的心裂纹加深','的心碎开，正在逃跑'][b.heartStage]);

@@ -28,9 +28,10 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   const blocked=(x,y,ignoreTrees)=>terrainBlocked(x,y,ignoreTrees,true)||blocksBarrier(s,x,y);
   let quiet=null,lastLoad=null;
   const wheelMarks=[];
+  const patrolRoutes=new WeakMap();
   function settle(b) {
+    patrolRoutes.delete(b);
     tactics.cancel(b);
-    progress.delete(b);
     Object.assign(b,{
       visible:true, chasing:false, targetId:null, cargoChase:false, walking:false, patrolGoal:null, pause:0, legs:0,
       stun:0, windup:0, lost:0, cooldown:0, retreat:0, safeFlee:0, hit:0, howl:0, distract:0,
@@ -203,6 +204,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     else if(!b.path.length||b.repath<=0) {
       b.path=detour(b,goal);b.repath=.72;
     }
+    const failed=!free&&!b.path.length;
     const next=b.path[0]||goal;
     b.yaw=heading(b,next);
     const x=b.x,y=b.y;
@@ -217,12 +219,38 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       b.repath=0;
     }
     if(distance(b,next)<.15)b.path.shift();
+    return failed;
   }
-  // A logger can stand on a patrol stop or a recorded return waypoint.
-  // Accept a close pass there and give them room when crossing their lane.
+  // A player or vehicle can occupy a patrol stop or return waypoint.
+  // Stay near the stop itself, even on a semi with a long trailer.
   function reached(b,goal,tolerance){
-    return distance(b,goal)<tolerance||
-      !s.driving&&distance(s,goal)<2.4&&distance(b,s)<3;
+    const gap=distance(b,goal);
+    if(gap<tolerance)return true;
+    if(!s.driving)return distance(s,goal)<2.4&&distance(b,s)<3;
+    return gap<4.5&&!vehicleClear(goal)&&vehicleGap(b,s.truck)<tolerance;
+  }
+  const patrolOccupied=(b,p)=>s.driving?!vehicleClear(p):distance(s,p)<faceDistance(b);
+  function followDetour(b,route,speed,dt){
+    if(route.search){
+      const result=route.search.next();
+      if(!result.done)return;
+      route.search=null;
+      route.path=result.value;
+      if(!route.path.length){b.pause=.72;patrolRoutes.delete(b);return}
+    }
+    const next=route.path.at(-1);
+    if(patrolOccupied(b,next)){patrolRoutes.delete(b);return}
+    b.yaw=heading(b,next);
+    b.walking=true;
+    // Reach the tested corner before turning. A shortcut of just a few
+    // centimetres can catch a railing and send the bear back to the start.
+    const gap=distance(b,next),step=speed*dt;
+    // A vehicle, barrier or player may have moved since planning.
+    if(!slide(b,b.yaw,Math.min(step,gap)))patrolRoutes.delete(b);
+    else if(gap<=step){
+      route.path.pop();
+      if(!route.path.length)patrolRoutes.delete(b);
+    }
   }
   function patrolStep(b,goal,speed,dt){
     const d=distance(b,s);
@@ -237,29 +265,36 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       }
     }
     b.walking=true;
-    moveTo(b,goal,speed,dt,clear(b,goal));
+    return moveTo(b,goal,speed,dt,clear(b,goal));
   }
-  // Measure progress toward each turn, since following a long fence can
-  // take the bear farther from the final stop for several seconds.
-  const progress=new WeakMap();
   function circuitStep(b,goal,dt){
-    let leg=progress.get(b);
-    if(leg?.goal!==goal){
-      leg={goal,turns:[],best:Infinity,stalled:0};
-      progress.set(b,leg);
+    let route=patrolRoutes.get(b);
+    if(route?.goal!==goal){
+      route={goal,best:Infinity,stalled:0,misses:0};
+      patrolRoutes.set(b,route);
     }
-    if(leg.turns.length&&distance(b,leg.turns[0])<.35){
-      leg.turns.shift();leg.best=Infinity;
+    // A planned path may lead away from the goal for several seconds.
+    // Each step is checked by slide, so only time stalls in local steering.
+    if(route.search||route.path){
+      if(!clear(b,goal)||distance(b,s)<5)return followDetour(b,route,2.4,dt);
+      route.search=route.path=null;
+      route.best=Infinity;
+      route.misses=0;
     }
-    const gap=distance(b,leg.turns[0]||goal);
-    if(gap<leg.best-.4){leg.best=gap;leg.stalled=0}
-    else if((leg.stalled+=dt)>2.5){
-      const clearance=Math.min(2.1,distance(b,s));
-      leg.turns=patrolBypass(b,goal,(x,y)=>blocked(x,y)||safe({x,y})||
-        (s.driving?!vehicleClear({x,y}):Math.hypot(s.x-x,s.y-y)<clearance));
-      leg.best=Infinity;leg.stalled=0;b.path=[];
+    const gap=distance(b,goal);
+    if(gap<route.best-.4){route.best=gap;route.stalled=0}
+    else route.stalled+=dt;
+    // Empty local searches are costly. Reversing direction every tick can
+    // also strand a bear even when each individual step succeeds.
+    if(route.misses>=4||route.stalled>2.5){
+      b.path=[];
+      route.search=patrolBypass(b,goal,{
+        width:layout.width,clear,reached,
+        blocked:p=>safe(p)||blocked(p.x,p.y)||patrolOccupied(b,p)
+      });
+      return followDetour(b,route,2.4,dt);
     }
-    patrolStep(b,leg.turns[0]||goal,2.4,dt);
+    route.misses=patrolStep(b,goal,2.4,dt)?route.misses+1:0;
   }
   // A return trail follows the same turns and bridge openings that the
   // bear actually used. Discard turns once there is a clear route home.
@@ -291,6 +326,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
       }
       const goal=b.patrolGoal;
       if(!reached(b,goal,.65))return circuitStep(b,goal,dt);
+      patrolRoutes.delete(b);
       b.patrolGoal=null;
       if(goal===b.home)b.retreat=true;
       else if(++b.legs%4===0&&!goal.transit)b.pause=1.5;
@@ -350,7 +386,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     if(b.hitFlee>0||b.gasFlee>0)return false;
     // Losing a target mid-stun (e.g. a teammate disconnects) doesn't
     // make the next hit a fresh encounter or cancel the current recovery.
-    if(b.stun>0){b.retreat=false;b.safeFlee=0}
+    if(b.stun>0){patrolRoutes.delete(b);b.retreat=false;b.safeFlee=0}
     else settle(b);
     const howl=(options.nearby||hauling)?.22:howlSeconds;
     Object.assign(b,{chasing:true,targetId:partner?partner.targetId:options.targetId??null,
@@ -402,6 +438,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     return reserves.length>0&&dispatch(reserves[0],source,hauling,options);
   }
   function interrupt(b){
+    patrolRoutes.delete(b);
     tactics.cancel(b);
     Object.assign(b,{windup:0,rush:0,howl:0,rise:0,sprint:0,walking:false,lost:0,path:[],attack:''});
   }

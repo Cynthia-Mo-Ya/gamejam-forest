@@ -11,25 +11,32 @@ const defaults={U:[198,30,14,22],M:[188,72,5.6,22]};
 // Static map previews show the completed route. Every simulation owns its
 // own tree, shared by the river, vehicles, ground sampler and render loop.
 export const passable=(layout,id)=>id!=='M'||!layout?.treeBridge||layout.treeBridge.phase==='open';
-export function crossings(layout=defaults){
-  if(!spans.has(layout)){
-    const result={};
-    for(const [key,[x,y,w,l]] of Object.entries(defaults)){
-      const node=layout.nodes?.[key];
-      const [width=w,length=l]=layout.crossings_width_length_name?.[key]??[];
-      result[key]={x:node?.x??x,y:node?.y??y,halfWidth:width/2,halfLength:length/2};
-    }
-    spans.set(layout,result);
+// Terrain construction and log heightfields query both decks at every
+// sample. Cache only the footprints, never the tree bridge's live phase.
+function bridgeTable(layout=defaults){
+  const cached=spans.get(layout);
+  if(cached)return cached;
+  const byId={};
+  for(const [key,[x,y,w,l]] of Object.entries(defaults)){
+    const node=layout.nodes?.[key];
+    const [width=w,length=l]=layout.crossings_width_length_name?.[key]??[];
+    byId[key]={x:node?.x??x,y:node?.y??y,halfWidth:width/2,halfLength:length/2};
   }
-  return spans.get(layout);
+  const table={byId,entries:Object.entries(byId)};
+  spans.set(layout,table);
+  return table;
 }
+export const crossings=layout=>bridgeTable(layout).byId;
 
 export function riverX(layout,y){
   const banks=layout.river_axis;
   if(!banks)return (layout.nodes?.U?.x??defaults.U[0])-3;
   for(let i=1;i<banks.length;i++){
-    const [x0,y0]=banks[i-1],[x1,y1]=banks[i];
-    if(y<=y1)return x0+(x1-x0)*(y-y0)/(y1-y0);
+    const end=banks[i];
+    if(y<=end[1]){
+      const start=banks[i-1];
+      return start[0]+(end[0]-start[0])*(y-start[1])/(end[1]-start[1]);
+    }
   }
   return banks.at(-1)[0];
 }
@@ -42,8 +49,11 @@ export function riverBed(d,y,layout){
 // The north stone bridge alone has edge beams under the parapets.
 // Keep the full river width until the fallen trunk comes to rest.
 export function deckAt(layout,x,y){
-  return Object.entries(crossings(layout)).find(([id,span])=>
-    passable(layout,id)&&Math.abs(y-span.y)<=span.halfWidth+(id==='U'?.56:0)&&Math.abs(x-span.x)<=span.halfLength);
+  for(const entry of bridgeTable(layout).entries){
+    const [id,span]=entry;
+    if(Math.abs(x-span.x)<=span.halfLength&&Math.abs(y-span.y)<=span.halfWidth+(id==='U'?.56:0)&&
+      passable(layout,id))return entry;
+  }
 }
 export function onBridge(x,y,layout){
   return !!deckAt(layout,x,y);
@@ -52,7 +62,7 @@ export function onBridge(x,y,layout){
 // Ease the wheels from the soil onto each deck over the approach slab.
 // Share the blend with the vehicle's tyre offset to avoid a second step.
 export function bridgeApproach(layout,x,y){
-  for(const [id,span] of Object.entries(crossings(layout))){
+  for(const [id,span] of bridgeTable(layout).entries){
     if(!passable(layout,id)||Math.abs(y-span.y)>span.halfWidth)continue;
     // Spread the stone approach over the first five metres. A shorter
     // rise can bounce a scooter's load clear of its rack at midspan.
@@ -123,20 +133,32 @@ export function surface(layout,x,y) {
   // elevation starts from zero at 218. Skipping the first two metres of
   // its blend creates a vertical ledge on the north bridge exit.
   if(x>=218)return elevation(x,y)+mountainFloor;
-  let h=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047);
-  h+=3.95*exp(-(((x-32)/23)**2+((y-25)/17)**2))+2.2*exp(-(((x-69)/36)**2+((y-15)/12)**2));
-  h*=.18+.82*smooth((hypot(x-84,y-70)-9)/10);
-  let z=h*active(x,1,124,19)*active(y,0,82,12)*smooth((d-8)/7)
-    +active(y,111,176,14)*active(x,0,166,19)*(1.65+.85*sin(x*.09+y*.13)+.46*cos(x*.16-y*.08));
+  // These two banks have disjoint falloffs. Skip noise outside each
+  // footprint, including the level strip along the home road.
+  let z=0;
+  if(y>0&&y<82&&x>1&&x<124){
+    let h=1.28+.76*sin(x*.102+y*.085)+.5*cos(y*.178-x*.047);
+    h+=3.95*exp(-(((x-32)/23)**2+((y-25)/17)**2))+2.2*exp(-(((x-69)/36)**2+((y-15)/12)**2));
+    h*=.18+.82*smooth((hypot(x-84,y-70)-9)/10);
+    z=h*active(x,1,124,19)*active(y,0,82,12)*smooth((d-8)/7);
+  }else if(y>111&&y<176&&x>0&&x<166){
+    z=active(y,111,176,14)*active(x,0,166,19)*(1.65+.85*sin(x*.09+y*.13)+.46*cos(x*.16-y*.08));
+  }
   // Ease the northern grass bank down to the level planks and wheel tracks.
   const home=layout.cable?.to;
   if(home&&y<82&&Math.abs(x-home[0])<9&&Math.abs(y-home[1])<9)
     z*=smooth((Math.max(Math.abs(x-home[0])-terminal.halfWidth,Math.abs(y-home[1])-terminal.halfDepth)-.35)/2);
-  const dy=y-(x<65?100:x<77?100-(x-65)/6:x<90?98+(x-77)*3/13:101);
-  const hill=3.1*exp(-(((x-76)/6.4)**2))+.16*exp(-(((x-83)/4)**2))*sin((x-76)*2.1);
-  const slope=active(x,54,96,9)*hill*(.27+.73*smooth((3.9-dy)/7.8))+active(x,110,118,4)*1.02*smooth((.6-dy)/3.6);
-  const hills=active(x,122,170,16)*(1.2+.93*sin(.14*x+.026*y)+.24*cos(.14*x-.05*y));
-  return z+slope*active(dy,-12,13,7)+hills+.055;
+  if(x>54&&x<118){
+    const dy=y-(x<65?100:x<77?100-(x-65)/6:x<90?98+(x-77)*3/13:101);
+    if(dy> -12&&dy<13){
+      const hill=3.1*exp(-(((x-76)/6.4)**2))+.16*exp(-(((x-83)/4)**2))*sin((x-76)*2.1);
+      const slope=active(x,54,96,9)*hill*(.27+.73*smooth((3.9-dy)/7.8))+active(x,110,118,4)*1.02*smooth((.6-dy)/3.6);
+      z+=slope*active(dy,-12,13,7);
+    }
+  }else if(x>122&&x<170){
+    z+=active(x,122,170,16)*(1.2+.93*sin(.14*x+.026*y)+.24*cos(.14*x-.05*y));
+  }
+  return z+.055;
 }
 
 // Share the same road edges between ground materials and footsteps.

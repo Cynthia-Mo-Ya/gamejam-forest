@@ -28,6 +28,7 @@ function hitBurst(scene,unit,color){
   const material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
     toneMapped:false,side:T.DoubleSide,forceSinglePass:true});
   const burst=new T.Mesh(geometry,material);
+  burst.name='HitBurst';
   burst.frustumCulled=false;
   burst.visible=false;
   scene.add(burst);

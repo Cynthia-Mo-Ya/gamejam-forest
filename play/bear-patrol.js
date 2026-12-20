@@ -101,42 +101,41 @@ export function patrolRounds(layout,blocked,safe,hearing){
   };
 }
 
-// Local steering can keep picking the same dead end. Only when a patrol
-// stalls, look far enough to backtrack around a whole fence. Keep the turns
-// so the bear doesn't immediately steer back towards the blocked shortcut.
-export function patrolBypass(start,goal,blocked){
-  function open(a,b){
-    const n=Math.ceil(distance(a,b)/.5);
-    for(let i=1;i<=n;i++){
-      const t=i/n;
-      if(blocked(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;
+// Long guardrails and yard fences can require moving away from the stop.
+// The local search then returns an empty path every tick. Only for a
+// stalled patrol, try a wider metre grid, nearest-to-goal cells first.
+// Spread the work across ticks and bound it even for sealed-off stops.
+export function* patrolBypass(start,goal,field,firstStep=1){
+  const {width,blocked,clear,reached}=field;
+  const stride=(width??512)+2;
+  const buckets=[[{x:start.x,y:start.y,key:0}]],seen=new Set([0]);
+  let next=0;
+  for(let n=0;n<4096&&next<buckets.length;n++){
+    if(n&&n%128===0)yield;
+    const here=buckets[next].pop(),step=n?1:firstStep;
+    if(reached(here,goal,2)&&clear(here,goal)){
+      const path=[];
+      for(let p=here;p.prev;p=p.prev)path.push({x:p.x,y:p.y});
+      return path;
     }
-    return true;
-  }
-  if(blocked(goal.x,goal.y))return [];
-  const queue=[{x:start.x,y:start.y,prev:null}],seen=new Set([0]);
-  // Use a finer grid for small gaps beside the player. Bound the work
-  // even when an editor change completely encloses a listening spot.
-  const step=distance(start,goal)<12?1:2;
-  const dirs=[[step,0],[-step,0],[0,step],[0,-step]];
-  for(let i=0;i<queue.length&&i<4800;i++){
-    const p=queue[i];
-    if(distance(p,goal)<3&&open(p,goal)){
-      const turns=[];
-      let end=goal;
-      for(let q=p;q.prev;q=q.prev){
-        if(!open(q.prev,end)){turns.push({x:q.x,y:q.y});end=q}
-      }
-      return turns.reverse();
-    }
-    for(const [dx,dy] of dirs){
-      const x=p.x+dx,y=p.y+dy,key=Math.round(x-start.x)+512*Math.round(y-start.y);
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+      const key=here.key+dx+stride*dy;
       if(seen.has(key))continue;
-      const next={x,y,prev:p};
-      if(!open(p,next))continue;
+      const x=here.x+dx*step,y=here.y+dy*step,p={x,y,key,prev:here};
+      if(blocked(p)){
+        seen.add(key);
+        continue;
+      }
+      if(!clear(here,p))continue;
       seen.add(key);
-      queue.push(next);
+      const cost=Math.floor(distance(p,goal));
+      (buckets[cost]??=[]).push(p);
+      next=Math.min(next,cost);
     }
+    while(next<buckets.length&&!buckets[next]?.length)next++;
+    // The woodpile and a fence post leave less than a metre to turn.
+    // Retry only an isolated start, keeping the rest of the grid intact.
+    if(!n&&next===buckets.length&&firstStep===1)return yield* patrolBypass(start,goal,field,.75);
   }
   return [];
 }

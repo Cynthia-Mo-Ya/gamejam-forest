@@ -5,6 +5,8 @@ import stones from '../design/river-stones.json' with {type:'json'};
 import {extractStones} from '../tools/river-stones.mjs';
 import {gameLayout} from './game-layout.js';
 import {createSim} from './sim.js';
+import {collisionMap} from './collision.js';
+import {crossings} from './travel.js';
 
 test('河石碰撞数据与发布模型一致',async()=>{
   assert.ok(stones.length>0);
@@ -29,4 +31,25 @@ test('服务器、电脑和触屏端共用岩面与河石碰撞，不共享动�
       assert.equal(client.canWalk(x,y),server.canWalk(x,y));
     }
   }
+});
+
+test('移到树桥下的河石按各房间当前桥面计算落脚高度',()=>{
+  const {x,y}=crossings(base).M;
+  const edits={'river-rock-000':{p:[x-96,-stones[0].rx,y-64],s:[1,1,1],r:[0,0,0]}};
+  const terrain=gameLayout(base,{edits,deleted:[],copies:[],paint:{}});
+  function room(){
+    const treeBridge={phase:'standing'};
+    const field=collisionMap({...terrain,treeBridge},[],{treeBridge},terrain);
+    return {treeBridge,landing:()=>field.supportHeight(x,y)};
+  }
+  const first=room(),second=room();
+  const aboveBed=first.landing();
+  assert.ok(aboveBed>1.4,'桥倒下前应能落在河床上方的石头上');
+  first.treeBridge.phase='open';
+  assert.equal(first.landing(),0,'桥面下的石头不应抬高桥面');
+  assert.equal(second.landing(),aboveBed);
+  second.treeBridge.phase='falling';
+  assert.equal(second.landing(),aboveBed);
+  second.treeBridge.phase='open';
+  assert.equal(second.landing(),0);
 });

@@ -22,16 +22,22 @@ const groups = {
   fences: ['Roadside_Fences'],
   rack: ['Roadside_Yard', 'Roadside_RackLogs'],
 };
-// Tint copies independently. In particular, a differently coloured copy
-// must not recolour the shared source geometry or its siblings.
+// Bake each palette once per prop, never into the source. Clone the meshes
+// so visibility (notably loose straw) and instance matrices stay independent.
 export function placeProps(scene, layout, source, meshes) {
   scene.remove(...meshes);
+  const palettes = new Map();
   return propInstances(layout, source).map(({id, matrix, paint: colors}) => {
     const object = new T.Group();
     object.name = id;
     object.applyMatrix4(matrix);
-    for (const mesh of meshes) object.add(mesh.clone());
-    if (colors) paint({id, category:'道具', object}, colors);
+    const key = colors && JSON.stringify(colors);
+    const painted = palettes.get(key);
+    for (const mesh of painted ?? meshes) object.add(mesh.clone());
+    if (colors && !painted) {
+      paint({id, category:'道具', object}, colors);
+      palettes.set(key, object.children);
+    }
     scene.add(object);
     return object;
   });

@@ -48,6 +48,7 @@ function waterDrops(root,glutes){
   mesh.frustumCulled=mesh.visible=false;
   root.add(mesh);
   const drops=pattern.map(()=>({origin:new T.Vector3(),launch:new T.Vector3()}));
+  const sources=glutes.map(()=>new T.Vector3());
   const drop=new T.Object3D(),velocity=new T.Vector3(),last=new T.Vector3(),drift=new T.Vector3();
   let previous=-1;
   return t=>{
@@ -57,12 +58,20 @@ function waterDrops(root,glutes){
     if(t<0)return;
     if(previous>=0&&t>previous)drift.subVectors(root.position,last).multiplyScalar(.72/(t-previous)).clampLength(0,6);
     else drift.setScalar(0);
+    // All drops born on one side during this frame share a world pose.
+    // Querying the bone for every drop would update its entire parent chain.
+    let sampled=0;
     for(let i=0;i<pattern.length;i++){
       const p=pattern[i],age=t-p.at;
       if(age<0||age>=p.life)continue;
       const {origin,launch}=drops[i];
       if(previous<p.at){
-        glutes[p.side].getWorldPosition(origin);
+        const bit=1<<p.side;
+        if(!(sampled&bit)){
+          glutes[p.side].getWorldPosition(sources[p.side]);
+          sampled|=bit;
+        }
+        origin.copy(sources[p.side]);
         launch.copy(p.velocity).applyQuaternion(root.quaternion);
         origin.addScaledVector(launch,.045);
         launch.add(drift);
@@ -80,7 +89,13 @@ function waterDrops(root,glutes){
       drop.updateMatrix();
       mesh.setMatrixAt(mesh.count++,drop.matrix);
     }
-    if(mesh.count){mesh.instanceMatrix.needsUpdate=true;mesh.visible=true}
+    if(mesh.count){
+      const transforms=mesh.instanceMatrix;
+      transforms.clearUpdateRanges();
+      transforms.addUpdateRange(0,mesh.count*transforms.itemSize);
+      transforms.needsUpdate=true;
+      mesh.visible=true;
+    }
     previous=t;last.copy(root.position);
   };
 }

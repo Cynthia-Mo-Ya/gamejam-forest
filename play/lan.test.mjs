@@ -6,6 +6,7 @@ import { startLanServer } from '../server/lan-server.mjs';
 import { createSim } from './sim.js';
 import { createLanNet } from './net.js';
 import { playerSpacing } from './collision.js';
+import {blocksBarrier} from './bear-tactics.js';
 import { rescueImpact, rescueDuration } from './rescue.js';
 
 const layout = JSON.parse(await fs.readFile(new URL('../design/layout.json', import.meta.url), 'utf8'));
@@ -746,6 +747,54 @@ test('动作起止立即发送，连拳、滑板花式、持续锯切与倒地�
   });
   assert.equal(peer.current.stroke, null);
   assert.equal(peer.current.swing, 0);
+});
+
+test('房间推移路障后原地更新碰撞，晚加入能看到同一条脚印且按时消退',async t=>{
+  const world=await testRoom(t,{...layout,bears:[]});
+  const join=await roomFixture(t,{world}),a=await join();
+  const wood=world.state.bearBarriers[0],local=a.state.bearBarriers[0];
+  const x=wood.x,y=wood.y-4;
+  world.publish();
+  assert.equal(blocksBarrier(a.state,x,y),false);
+  Object.assign(wood,{y,progress:.7,active:true});
+  world.state.bearTracks.push({id:1,x,y,yaw:1,life:.4,kind:'heavy'});
+  const change=world.publish();
+  assert.equal(change.forest.barriers.length,1);
+  await waitFor(()=>a.state.bearTracks.length===1);
+  assert.equal(a.state.bearBarriers[0],local);
+  assert.equal(blocksBarrier(a.state,x,y),true);
+  const b=await join();
+  await waitFor(()=>b.state.bearTracks.length===1);
+  assert.equal(blocksBarrier(b.state,x,y),true);
+  assert.deepEqual(a.state.bearTracks,b.state.bearTracks);
+  assert.equal(world.publish().forest,undefined);
+  for(const p of [a,b]){
+    p.net.tick(.5);
+    assert.deepEqual(p.state.bearTracks,[]);
+  }
+});
+
+test('拖动路障时断线，本地保留避让和退场时间，重连仍以房间为准',async t=>{
+  const world=await testRoom(t,{...layout,bears:[]});
+  const join=await roomFixture(t,{world}),a=await join(),b=await join();
+  const wood=world.state.bearBarriers[0], [local,rock]=b.state.bearBarriers;
+  const {x,y}=b.state;
+  Object.assign(wood,{y:wood.y-4.06,progress:.7,active:true,owner:'River1'});
+  world.publish();
+  await waitFor(()=>local.owner===wood.owner&&a.state.bearBarriers[0].owner===wood.owner);
+  b.net.disconnect();
+  assert.deepEqual([local.owner,local.progress,local.ttl],[null,.7,9]);
+  assert.equal(rock.ttl,0,'没有被拖动的路障不延长停留');
+  Object.assign(b.state,{x:local.x,y:local.y});
+  for(let i=0;i<200;i++)b.pursuit.tick(.05);
+  assert.equal(local.progress,.7,'玩家在路障旁时不能拉回');
+  Object.assign(b.state,{x,y});
+  for(let i=0;i<40;i++)b.pursuit.tick(.05);
+  assert.equal(local.active,false);
+  assert.equal(a.state.bearBarriers[0].owner,wood.owner);
+  await b.net.connect({room:'FOREST',name:'重连',wsUrl:world.wsUrl});
+  await waitFor(()=>local.owner===wood.owner);
+  assert.deepEqual([local.progress,local.active,local.ttl],[.7,true,0]);
 });
 
 test('静止原木省略增量，移动、倍率、移除和定期全量校正仍可同步', async t => {

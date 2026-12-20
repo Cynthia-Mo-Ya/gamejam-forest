@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {mergeGeometries,mergeGroups} from './vendor/BufferGeometryUtils.js';
 import {plankInk} from './cover-ink.js';
 
 const {sin,cos,PI}=Math;
@@ -37,7 +38,8 @@ function plank(group,row,edge){
   geo.addGroup(0,caps.count/2,1);
   geo.addGroup(caps.count/2,caps.count/2,0);
   geo.addGroup(sides.start,sides.count,1);
-  add(group,geo,[ink,edge],0,0,.11);
+  // Re-index the back and bevel together without touching the face UVs.
+  add(group,mergeGroups(geo),[ink,edge],0,0,.11);
   return ink;
 }
 
@@ -63,7 +65,12 @@ function timber(parent,x,y,z,length,radius,horizontal,seed,bark,cut){
     if(i<(sections+1)*(steps+1))uv.setX(i,uv.getX(i)+seed*.19+.007*sin(7*t+seed+3*a));
   }
   geo.computeVertexNormals();
-  const log=add(parent,geo,[bark,cut,cut],x,y,z);
+  // CylinderGeometry writes both cut ends consecutively.
+  const [wall,top,bottom]=geo.groups;
+  geo.clearGroups();
+  geo.addGroup(wall.start,wall.count,0);
+  geo.addGroup(top.start,top.count+bottom.count,1);
+  const log=add(parent,geo,[bark,cut],x,y,z);
   if(horizontal){log.rotation.z=-PI/2;log.scale.z=.72}
   return log;
 }
@@ -102,7 +109,7 @@ function wood(end){
   map.wrapS=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;
   return new T.MeshStandardMaterial({map,roughness:.91});
 }
-function binding(parent,x,side,hemp){
+function binding(strands,x,side){
   // Twist three strands around the same two coils, with a crossed return
   // behind the pole. The outer ridges cast their own shadows.
   for(let strand=0;strand<3;strand++){
@@ -112,17 +119,19 @@ function binding(parent,x,side,hemp){
       const r=.221+.026*cos(twist);
       points.push(new T.Vector3(x+r*sin(a),1.065+.192*t+.029*side*sin(a)+.026*sin(twist),r*cos(a)));
     }
-    add(parent,new T.TubeGeometry(new T.CatmullRomCurve3(points),240,.031,6),hemp);
+    strands.push(new T.TubeGeometry(new T.CatmullRomCurve3(points),240,.031,6));
   }
 }
 export function coverSign(parent){
   const bark=wood(false),cut=wood(true);
   const hemp=new T.MeshStandardMaterial({color:0xe7ac58,roughness:.98});
+  const strands=[];
   for(const side of [-1,1]){
     const x=side*1.30;
     timber(parent,x,1.33,0,2.94,.18,false,side,bark,cut);
-    binding(parent,x,side,hemp);
+    binding(strands,x,side);
   }
+  add(parent,mergeGeometries(strands),hemp);
   timber(parent,1.78,2.8,0,.94,.053,true,3,bark,cut).scale.z=1;
   const faces=[];
   const height=.752,top=2.8;

@@ -32,6 +32,15 @@ async function fixture(){
   return {frame,body,pose,root};
 }
 
+test('角色和三套裤子首次排序可直接读中心点，摆动和换装不受静态包围球裁剪',async()=>{
+  const {body,root}=await fixture();
+  for(const mesh of [body,...[2,3,4].map(id=>root.getObjectByName('Denim_Level_'+id))]){
+    assert.equal(mesh.frustumCulled,false);
+    assert.ok(mesh.boundingSphere?.equals(body.geometry.boundingSphere));
+    assert.notEqual(mesh.boundingSphere,body.geometry.boundingSphere);
+  }
+});
+
 test('甩水时豆豆俯身翘臀、左右摆动，双脚不滑，飞出的水珠不跟随转身',async()=>{
   const {root,pose,body}=await fixture();
   const scene=new Scene();
@@ -49,6 +58,7 @@ test('甩水时豆豆俯身翘臀、左右摆动，双脚不滑，飞出的水�
   const left=seat(),spray=root.getObjectByName('WaterShake');
   assert.ok(point('Head').z>head.z+.1&&left.y>rest.y+.04&&left.z<rest.z);
   assert.ok(spray.visible&&spray.count>0);
+  assert.deepEqual(spray.instanceMatrix.updateRanges,[{start:0,count:spray.count*16}]);
   assert.equal(spray.material,scene.getObjectByName('River_Current').material);
   assert.ok(spray.material.transparent&&!spray.material.depthWrite);
   const released=spray.instanceMatrix.array.slice(0,16);
@@ -56,6 +66,7 @@ test('甩水时豆豆俯身翘臀、左右摆动，双脚不滑，飞出的水�
   sample(.23);
   assert.deepEqual(spray.instanceMatrix.array.slice(0,16),released);
   sample(.37);
+  assert.deepEqual(spray.instanceMatrix.updateRanges,[{start:0,count:spray.count*16}]);
   assert.ok(left.x>.12&&seat().x<-.12);
   for(const [i,name] of ['LeftFoot','RightFoot'].entries())assert.ok(point(name).distanceTo(feet[i])<1e-5);
   for(let frame=23;frame<75;frame++)sample(frame/60);

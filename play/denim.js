@@ -1,6 +1,7 @@
 import {effects} from './gpu/effects.js';
 import {repelSkill,actionJeans,denimPose} from './denim-action.js';
 import * as T from './vendor/three.module.min.js';
+import {disableSkinCulling} from './copy-skin.js';
 
 // Coordinates in Doudou's bind pose (metres). The same surface and original
 // four skin weights per vertex are used for the wearer and the shop samples.
@@ -207,7 +208,7 @@ export function denimRig(root){
     mesh.geometry.morphTargetsRelative=true;
     mesh.geometry.morphAttributes.position=body.geometry.morphAttributes.position.map(delta=>delta.clone());
     mesh.updateMorphTargets();
-    mesh.frustumCulled=false;
+    disableSkinCulling(mesh,body.boundingSphere);
     mesh.visible=false;mesh.receiveShadow=true;
     body.parent.add(mesh);
     return mesh;

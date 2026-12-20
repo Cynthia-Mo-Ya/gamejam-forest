@@ -2,7 +2,7 @@ import {MeshBasicNodeMaterial,DoubleSide,AdditiveBlending} from '../vendor/three
 import {vec2,vec3,vec4,attribute,positionGeometry,uv,texture,frontFacing,uniform,
   cos,sRGBTransferEOTF,modelViewMatrix,cameraProjectionMatrix,viewportSize,
   materialColor,normalView,positionViewDirection,output,diffuseColor,vertexColor,
-  min,max,abs,mix,sin,dot,select,smoothstep,uniformArray,Fn,Loop,If,Break} from '../vendor/three.tsl.min.js';
+  min,max,abs,mix,sin,dot,select,smoothstep,reference,Fn,Loop,If,Break} from '../vendor/three.tsl.min.js';
 import {node,live} from './materials.js';
 
 // One view-facing quad per lamp, matching the WebGL den's additive glow.
@@ -74,9 +74,10 @@ export function paper(base,grain,pointer,pin,width,height){
   return mat;
 }
 
-export function notch(base,marks){
-  const mat=node(base),scars=uniformArray(marks,'vec4');
-  mat.vertexColors=false;
+function cutNodes(){
+  // In a shadow pass the renderer substitutes its depth material. The
+  // marks still live on the trunk's own material in both passes.
+  const scars=reference('material.userData.scars','vec4');
   const cut=Fn(()=>{
     const value=vec4(materialColor.rgb.mul(vertexColor().rgb),0).toVar();
     Loop(12,({i})=>{
@@ -95,9 +96,19 @@ export function notch(base,marks){
     });
     return value;
   })();
-  mat.colorNode=cut.rgb;
-  mat.emissiveNode=cut.rgb.mul(cut.a);
-  return mat;
+  return {colorNode:cut.rgb,emissiveNode:cut.rgb.mul(cut.a)};
+}
+
+// A reference node remembers its last mesh. Share the graph only within
+// this renderer, resolving the twelve marks separately for each trunk.
+export function createNotch(){
+  let cuts;
+  return (base,marks)=>{
+    const mat=node(base);
+    mat.vertexColors=false;
+    mat.userData.scars=marks;
+    return Object.assign(mat,cuts??=cutNodes());
+  };
 }
 
 // Keep fabric coordinates in the rest pose. The shader clips at the same

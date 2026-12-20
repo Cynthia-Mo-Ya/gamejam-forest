@@ -1,11 +1,16 @@
 import {hasTimber} from './delivery.js';
 import {playerSpacing} from './collision.js';
 import {rescueDuration} from './rescue.js';
+import {showCompanion} from './pet-catalog.mjs';
 
 export function packSelfState(s, speed, suspended) {
   // Never serialize the live stroke: its target can reference a tree, bear
   // or peer (including that peer's entire playback buffer).
   const stroke = s.stroke;
+  // The pet can be working well behind its owner. Send its actual transform,
+  // never the follow path, contact counters or a second source of damage.
+  const pet = showCompanion(s) && s.petPose;
+  const job = pet && s.petWork;
 
   return {
     x: +(s.x.toFixed(3)),
@@ -32,7 +37,13 @@ export function packSelfState(s, speed, suspended) {
     reaction: s.reaction,
     bearRecoil: s.bearRecoil,
     playerGuard: s.playerGuard > 0,
-    rideHome: !!s.rideHome,
+    // The carriage follows a spline that is private to the renderer. Send
+    // its clock rather than a world position so a late guest enters on the
+    // same section of rope as the rider.
+    rideHome: s.rideHome ? {
+      elapsed:+((s.rideHome.elapsed ?? 0).toFixed(3)),
+      progress:+((s.rideHome.progress ?? 0).toFixed(5)),
+    } : null,
     mapOpen: !!s.mapOpen,
     riderYaw: +((s.riderYaw ?? s.yaw).toFixed(3)),
     skating: !!s.skating,
@@ -42,6 +53,11 @@ export function packSelfState(s, speed, suspended) {
     loaded: !!s.driving && hasTimber(s),
     running: !!s.running,
     axe: s.axe, pet: s.pet, deliveryChase: s.deliveryChase, deliveryPace: s.deliveryPace,
+    petPose: pet ? {
+      x: +pet.x.toFixed(3), y: +pet.y.toFixed(3),
+      yaw: +pet.yaw.toFixed(3), speed: +pet.speed.toFixed(2),
+    } : null,
+    petWork: job ? {id: job.id, index: job.index, elapsed: +job.elapsed.toFixed(3)} : null,
     jeans: s.jeans,
     swing: +((s.swing || 0).toFixed(3)),
     swingTool: s.swingTool ?? -1,
@@ -61,6 +77,9 @@ export function packSelfState(s, speed, suspended) {
     throwTime: s.throwTime,
     carryingRadius: s.carrying ? +(s.carrying.radius.toFixed(3)) : 0.21,
     face: s.characterFace || null,
+    // Truck-local millimetres. A settled strap stays unchanged when the
+    // vehicle moves, so let the delta channel omit it independently.
+    strap: s.truck?.strap?.flatMap(p => [Math.round(p.x*1000), Math.round(p.y*1000), Math.round(p.z*1000)]) ?? null,
     truck: s.truck ? {
       ride: s.truck.ride,
       x: +(s.truck.x.toFixed(3)),
@@ -106,7 +125,8 @@ export function actionKey(s) {
   return [s.swingId, !!s.swing, !!s.stroke?.landed, !!s.stroke?.ending,
     !!s.dodge, s.repelSkill, !!s.repelTime, !!s.gasLeft, !!s.shakeTime, s.reaction?.kind, !!s.bearRecoil,
     s.trick?.id, !!s.air, !!s.defeat, s.hp, s.skating, s.driving, !!s.rideHome,
-    s.passenger, s.rescue?.targetId, s.rescue?.defeatId, s.carrying?.kind, s.running, s.axe].join('|');
+    s.passenger, s.rescue?.targetId, s.rescue?.defeatId, s.carrying?.kind, s.running, s.axe,
+    s.pet, showCompanion(s) && !!s.petPose, s.petWork?.index, !!s.truck?.strap].join('|');
 }
 
 export function queuePose(peer, at, state) {
@@ -116,7 +136,7 @@ export function queuePose(peer, at, state) {
   // A respawn or a long absence must never interpolate across the map.
   if (last && (at - last.at > 350 || Math.hypot(state.x-last.state.x, state.y-last.state.y) > 4 ||
       !!last.state.defeat !== !!state.defeat || last.state.defeat?.id !== state.defeat?.id ||
-      last.state.passenger !== state.passenger)) frames.length = 0;
+      last.state.passenger !== state.passenger || !!last.state.rideHome !== !!state.rideHome)) frames.length = 0;
   if (frames.at(-1)?.at === at) frames.pop();
   frames.push({ at, state });
   if (frames.length > 16) frames.shift();
@@ -125,6 +145,25 @@ export function queuePose(peer, at, state) {
 
 const mix = (a, b, t) => a + (b - a) * t;
 const angle = (a, b, t) => a + Math.atan2(Math.sin(b-a), Math.cos(b-a)) * t;
+const validStrap = points => Array.isArray(points) && points.length === 27 && points.every(Number.isFinite);
+
+// Delta poses share immutable wire coordinates even while the truck moves.
+// Cache only their decoded shape. Local physics edits its own points in place.
+const settledStraps = new WeakMap();
+function sampleStrap(a, b, t) {
+  const cached = settledStraps.get(a);
+  if (!cached && !validStrap(a)) return;
+  const blend = a !== b && validStrap(b);
+  if (cached && !blend) return cached;
+  const coord = i => (blend ? mix(a[i], b[i], t) : a[i]) / 1000;
+  const points = Array.from({length:9}, (_, i) => ({x:coord(i*3), y:coord(i*3+1), z:coord(i*3+2)}));
+  if (!blend) {
+    for (const point of points) Object.freeze(point);
+    settledStraps.set(a, Object.freeze(points));
+  }
+  return points;
+}
+
 const linear = ['x','y','air','vertical','pitch','skateSpeed','carve','clampReach','springReach','toolIdle','speed'];
 const angles = ['yaw','riderYaw','skateYaw'];
 const timers = ['swing','previousPunch','snapTime','toolTime','dodge','repelTime','gasLeft','throwTime','shakeTime'];
@@ -139,6 +178,7 @@ export function samplePose(frames, time) {
   const dt = age / 1000;
   const t = to ? age / (to.at - from.at) : 0;
   const pose = { ...a };
+  const sameTruck = a.truck && b?.truck && a.truck.ride === b.truck.ride;
   if (b) {
     for (const key of linear) {
       if (Number.isFinite(a[key]) && Number.isFinite(b[key])) pose[key] = mix(a[key], b[key], t);
@@ -147,7 +187,12 @@ export function samplePose(frames, time) {
       if (Number.isFinite(a[key]) && Number.isFinite(b[key])) pose[key] = angle(a[key], b[key], t);
     }
     if (a.trick && a.trick.id === b.trick?.id) pose.flip = mix(a.flip, b.flip, t);
-    if (a.truck && a.truck.ride === b.truck?.ride) {
+    if (a.rideHome !== b.rideHome && Number.isFinite(a.rideHome?.progress) && Number.isFinite(b.rideHome?.progress)) {
+      pose.rideHome = {...a.rideHome,
+        elapsed:mix(a.rideHome.elapsed,b.rideHome.elapsed,t),
+        progress:mix(a.rideHome.progress,b.rideHome.progress,t)};
+    }
+    if (sameTruck) {
       const truck = pose.truck = { ...a.truck };
       for (const key of ['x','y','speed','bend','lean','tailgate']) {
         truck[key] = mix(a.truck[key] ?? 0, b.truck[key] ?? 0, t);
@@ -156,6 +201,26 @@ export function samplePose(frames, time) {
     }
   } else if (age > 100) {
     pose.speed = 0;
+  }
+  const strap = a.truck && a.strap && sampleStrap(a.strap, sameTruck && b.strap, t);
+  if (strap) {
+    if (pose.truck === a.truck) pose.truck = {...a.truck};
+    pose.truck.strap = strap;
+  }
+  if (a.petPose) {
+    const p = a.petPose, next = a.pet === b?.pet && b?.petPose;
+    // A stuck pet may respawn beside a stationary owner. Do not sweep
+    // through obstacles or blend two different animals across a swap.
+    if (next && Math.hypot(next.x-p.x, next.y-p.y) <= 4) {
+      if (p !== next) pose.petPose = {x:mix(p.x,next.x,t), y:mix(p.y,next.y,t),
+        yaw:angle(p.yaw,next.yaw,t), speed:mix(p.speed,next.speed,t)};
+      const job = a.petWork, end = b.petWork;
+      if (job && end && job.id === end.id && job.index === end.index && end.elapsed > job.elapsed) {
+        pose.petWork = {...job, elapsed:mix(job.elapsed,end.elapsed,t)};
+      }
+    } else if (!b && age > 100 && p.speed) {
+      pose.petPose = {...p, speed:0};
+    }
   }
 
   // Between samples (or during a brief stall) animate from the captured

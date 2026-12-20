@@ -1,4 +1,4 @@
-import {warmOutdoorMaterials,compileView} from './world-loading.js';
+import {renderCover,compileView} from './world-loading.js';
 import {backgroundJob,yieldForLoading} from './loading-steps.js';
 import {openForestMenu} from './cover-scene.js';
 import {gpuTimer} from './performance.js';
@@ -23,8 +23,8 @@ import {denimPose,repelSkill} from './denim-action.js';
 import {logger,poseImpact,poseDefeat,poseRescue} from './logger.js';
 import {wakeTiming} from './defeat.js';
 import {rescueApex,rescueImpact} from './rescue.js';
-import {stumpHeight} from './harvest.js';
-import {cutLog,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
+import {fellingPreview,stumpHeight} from './harvest.js';
+import {cutLog,prepareCut,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
 import {roadside} from './roadside.js';
 export {surface} from './travel.js';
 import {smooth,surface} from './travel.js';
@@ -36,8 +36,7 @@ import {createArms,viewLean,seatRider} from './arms.js';
 import {groundGuide} from './ground-guide.js';
 import {throwGuide} from './throw-guide.js';
 import {dressShops} from './interiors.js';
-import {companion} from './stock-view.js';
-import {petSize} from './pet-catalog.mjs';
+import {createPetView} from './stock-view.js';
 import {spinSeconds} from './casino.js';
 import {wagerView} from './wager-view.js';
 import {shopCamera} from './shop-camera.js';
@@ -60,7 +59,11 @@ const {cos,sin,PI,hypot}=Math;
 export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt,poster){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
-  const timer=gpuTimer(renderer);
+  let timer=gpuTimer(renderer);
+  // A restored WebGL context needs a fresh timer extension and query.
+  if(renderer.isWebGLRenderer)canvas.addEventListener('webglcontextrestored',()=>{
+    timer=gpuTimer(renderer);
+  });
   if(renderer.isWebGPURenderer)camera.coordinateSystem=renderer.coordinateSystem;
   const mobile=matchMedia('(pointer:coarse)').matches;
   // Only transfer terrain inputs. The rest of the layout includes DOM
@@ -73,18 +76,21 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   let quality=levels.high;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   let filmWidth=0;
+  const bufferSize=new T.Vector2();
   const resize=()=>{
     if(filmWidth){
-      renderer.setPixelRatio(1);
-      renderer.setSize(filmWidth,filmWidth*9/16,false);
+      renderer.setDrawingBufferSize(filmWidth,filmWidth*9/16,1);
       camera.aspect=16/9;
       camera.updateProjectionMatrix();
       return;
     }
     const w=innerWidth,h=innerHeight;
     const pixels=quality.pixels;
-    renderer.setPixelRatio(Math.min(mobile?1.45:2,devicePixelRatio,Math.sqrt(pixels/(w*h))));
-    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    const ratio=Math.min(mobile?1.45:2,devicePixelRatio,Math.sqrt(pixels/(w*h)));
+    renderer.getSize(bufferSize);
+    if(bufferSize.x!==w||bufferSize.y!==h||renderer.getPixelRatio()!==ratio)
+      renderer.setDrawingBufferSize(w,h,ratio);
+    camera.aspect=w/h;camera.updateProjectionMatrix();
     // Rotation clears the canvas. Repaint the frozen view behind the menu
     // without advancing the simulation or the character animations.
     if(draw.paused)renderer.render(scene,camera);
@@ -123,9 +129,15 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const cloud=followCloud(scene,people);
   const cab=driverView(camera);
   const logs=new Map();
-  function log(kind='pine'){
+  function logModel(kind='pine'){
     if(!logs.has(kind))logs.set(kind,cutLog(kind));
-    return logs.get(kind).clone();
+    return logs.get(kind);
+  }
+  const log=kind=>logModel(kind).clone();
+  function prepareLog(kind){
+    if(logs.has(kind))return;
+    const end=logModel(kind).getObjectByName('EndGrain');
+    renderer.initTexture(end.material.map);
   }
   const timberViews=new Map();
   const live=new Set();
@@ -152,8 +164,12 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     arrows.push(x,y,0, 0,y-.4,0, x,y-.19,0, 0,y-.4,0, 0,y-.59,0, x,y-.19,0);
   }
   lane.setAttribute('position',new T.Float32BufferAttribute(arrows,3));
+  // The hook ring and bow arrows alternate on the same mesh. Match the ring's
+  // normal attribute so both use the same precompiled WebGL program.
+  lane.computeVertexNormals();
   const telegraphs=units.map(()=>{
     const m=new T.Mesh(cargoRing,new T.MeshBasicMaterial({color:0xffb32e,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
+    m.name='BearTelegraph';
     m.rotation.x=-PI/2;scene.add(m);return m;
   });
   await yieldForLoading();
@@ -169,7 +185,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   await yieldForLoading();
   const updateRoadside=roadside(scene,layout,names,g);
   await yieldForLoading();
-  const {trees,update,prepareForest}=await plantForest.batched(scene,layout,names,g);
+  const {trees,update,prepareForest,cutSource,clearCutPreview}=await plantForest.batched(scene,layout,names,g);
   // Cull against the mirror's small, off-axis frustum as well as the main
   // view. TSL enters the scene again with an orthographic shadow camera.
   // Keep the outer view's caster and visibility lists for that nested pass.
@@ -193,10 +209,8 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const showBoard=riderBoard(scene,vehicles,g,contact,roof);
   const trails=skateTrails(scene,camera,reducedMotion);
   const feet=footShadows(names.Terrain_Valley,layout,g,contact);
-  const petShadow=feet.create(.55,.42);
-  petShadow.name='PartnerContact';
-  scene.add(petShadow);
-  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof);
+  const partner=createPetView(scene,pets,feet,canWalk);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion);
   const shadows=[feet.create(.62)];
   scene.add(shadows[0]);
   for (let i=1;i<units.length+2;i++){
@@ -204,9 +218,17 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     m.rotation.x=-PI/2;m.scale.set(1.25,.9,1);scene.add(m);shadows.push(m);
   }
   const followFrame=cameraFollow(),zoomFrame=cameraZoom(camera),frameWake=wakeCamera();
-  let cart,partner,oldRide,oldPet,phase=0,rescueFocus=0;
+  let cart,oldRide,phase=0,rescueFocus=0;
 
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
+  const pendingCuts=new Map();
+  const previewCut=fellingPreview(tree=>{
+    prepareLog(tree.kind);
+    pendingCuts.set(tree,prepareCut(tree,cutSource(tree.index,true)));
+  },()=>{
+    pendingCuts.clear();
+    clearCutPreview();
+  });
   const aim=new T.Vector3(),out=new T.Vector3();
   const motion=motionHistory(s,g);
   let firstRender=true;
@@ -231,16 +253,6 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       const [length,width]=({1:[.55,.17],3:[1.17,.36],4:[1.85,.93],5:[2.75,1.2],6:[4.6,1.62]})[oldRide];
       shadows[1].scale.set(length,width,1);
       scene.add(cart);
-    }
-    if(oldPet!==s.pet){
-      oldPet=s.pet;
-      if(partner)releaseClone(partner);
-      partner=s.pet?companion(s.pet,pets,canWalk):null;
-      if(partner){
-        petShadow.userData.radius=.42*petSize(s.pet);
-        petShadow.userData.onSoil=false;
-        scene.add(partner);
-      }
     }
     const worldDt=s.mapPaused?0:dt;
     const falling=s.defeat&&!s.hp;
@@ -312,7 +324,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       if(tree.cut){
         o.visible=false;
         if(!stumps[i]){
-          stumps[i]=stumpFrom(tree,o.userData.near);
+          stumps[i]=stumpFrom(tree,o.userData.near,pendingCuts.get(tree));
           scene.add(stumps[i]);
         }
       }else if(stumps[i]){
@@ -322,7 +334,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       }
       if(tree.fall){
         if(!crowns[i]){
-          crowns[i]=fallingCrown(o.userData.near,stumpHeight(tree));
+          crowns[i]=fallingCrown(o.userData.near,stumpHeight(tree),pendingCuts.get(tree));
           scene.add(crowns[i].group);
         }
         crowns[i].update(tree.fall);
@@ -331,6 +343,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       }
       if(!tree.cut&&s.swing&&s.swingTree===i&&(!s.stroke||s.stroke.landed))o.rotation.z=sin(s.swing*24)*.019;
     });
+    previewCut(s);
     chips.update(worldDt);
     traces.update();
     units.forEach((o,i)=>{
@@ -562,14 +575,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       camera.position.y-=.12*sin(impact*PI*8)*(1-impact/.25)**2;
     }
     const airborne=!!s.rideHome;
-    petShadow.visible=!!partner&&!airborne&&!s.shop&&!s.driving&&!s.passenger;
-    if(partner){
-      if(petShadow.visible){
-        const pose=partner.userData.tick(worldDt,s,feet.height);
-        feet.place(petShadow,pose,partner,partner.position.y);
-      }else if(partner.visible)partner.userData.reset();
-      partner.visible=petShadow.visible;
-    }
+    partner.update(s,worldDt);
     if(airborne){
       if(cart)cart.visible=true;
       people.visible=true;
@@ -577,7 +583,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     }else shadows[1].visible=!!cart;
     cable(s,people,cart,camera);
     const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);
-    const shot=director&&{scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,partner};
+    const shot=director&&{scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,partner:partner.model};
     if(shot)director.camera(shot);
     if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
@@ -587,7 +593,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     updateBuildings(camera);
     // Drop the indoor batches and their shadows beyond the detailed cabin shell.
     furnishings.visible=camera.position.distanceToSquared(furnishings.position)<64**2;
-    updateInteriors(camera,dt);
+    updateInteriors(camera,dt,renderer);
     updateRoadside(camera,reducedMotion.matches?0:t);
     arms(dt,rider,speed,bob,t,camera.aspect,paper,rider.carrying&&timberViews.get(rider.carrying));
     // Soft light returned by the dressing mirror. Use the same fill as
@@ -646,6 +652,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     resize();
   };
   draw.engine='Three.js r'+T.REVISION;
+  draw.prepareLog=prepareLog;
   draw.motion=motion;
   draw.setQuality=level=>{nextQuality=levels[level]};
   const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);
@@ -666,8 +673,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   function renderView(time){
     if(firstRender){
       firstRender=false;
-      const cleanup=warmOutdoorMaterials(renderer,scene,camera);
-      try{light.render(camera,time)}finally{cleanup?.()}
+      renderCover(renderer,scene,camera,()=>light.render(camera,time));
     }else light.render(camera,time);
   }
   async function prepareView(){
@@ -685,16 +691,21 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     if(mirror)return render({...s,...mirrorEntrance(mirror)},0,{reset:true,prepare:firstRender},0);
   };
   draw.openCover=async cover=>{
-    const sleeping=[people,...units,...telegraphs,...shadows,petShadow,cart,partner].filter(o=>o?.visible);
+    const sleeping=[people,...units,...telegraphs,...shadows,partner.shadow,cart,partner.model].filter(o=>o?.visible);
     for(const actor of sleeping)actor.visible=false;
+    window.removeEventListener('resize',resize);
     menu=await openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,
       mobile,reducedMotion,quality:()=>nextQuality});
     return ()=>{
       menu.dispose();
       for(const actor of sleeping)actor.visible=true;
       menu=null;
+      // The cover can change quality while gameplay is suspended. Restore
+      // the chosen buffer and shadow size directly on the handoff.
+      quality=nextQuality;
       light.setQuality(quality);
       resize();
+      window.addEventListener('resize',resize);
     };
   };
   draw.previewScene=live=>{
@@ -715,9 +726,6 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   draw.openStudio=fromMirror=>{
     window.removeEventListener('resize',resize);
     const opening=!fromMirror&&!!mirror;
-    // Establish the real gameplay pose and the indoor shadow map once.
-    // Subsequent edits repaint the reflection without advancing the sim.
-    if(opening)draw(0,{reset:true},0);
     const view=camera.clone(false);
     const backdrop=document.createElement('canvas');
     const ctx=backdrop.getContext('2d',{alpha:false});
@@ -730,13 +738,15 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       light.render(view);
       ctx.drawImage(canvas,0,0,w,h);
     }
-    if(!opening)refresh();
-    return {backdrop,refresh:opening?refresh:null,restore(){
+    // The first pass established the indoor shadow map. Capture its lit
+    // reflection now, before the handheld takes over the drawing buffer.
+    refresh();
+    return {backdrop,refresh:opening?refresh:null,width:innerWidth,height:innerHeight,restore(){
       resize();
       window.addEventListener('resize',resize);
-      // Paint the same view before the browser can present the resized canvas.
-      reflect(camera);
-      renderer.render(scene,camera);
+      // A single world draw supplies the mirror, shadows and playable view.
+      draw(0,{},0);
+      if(opening)draw.paused=true;
     }};
   };
   return draw;

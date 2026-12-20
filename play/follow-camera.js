@@ -130,7 +130,7 @@ export function cameraFollow(){
     const dx=position.x-x,dz=position.z-z,len=Math.hypot(dx,dz);
     if(len<.05)return;
     let limit=1;
-    for(const tree of s.trees){
+    for(const tree of s.nearbyTrees?.(len+1.6)??s.trees){
       if(tree.cut)continue;
       const ax=tree.x-s.x,az=tree.y-s.y;
       if(Math.abs(ax)>len+1.6||Math.abs(az)>len+1.6)continue;

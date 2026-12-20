@@ -1,5 +1,13 @@
 import * as T from './vendor/three.module.min.js';
 
+// A pose can extend outside its bind-pose bounds. For rigs with culling off
+// and no mesh picking, WebGL only needs the centre for depth sorting. A
+// missing sphere would skin every vertex on the CPU on the first draw.
+export function disableSkinCulling(mesh,bounds=mesh.geometry.boundingSphere){
+  mesh.frustumCulled=false;
+  if(!mesh.boundingSphere&&bounds)mesh.boundingSphere=bounds.clone();
+}
+
 // Object3D.clone copies the mesh but normally leaves it bound to the source
 // skeleton. Reconnect every joint to the new root, sharing just immutable data.
 export function copySkin(root) {
@@ -16,8 +24,7 @@ export function copySkin(root) {
     mesh.bind(skeleton,source.bindMatrix);
     // Garments borrow this skeleton. Only the original copy owns it.
     mesh.addEventListener('dispose',()=>skeleton.dispose());
-    // The current pose can extend above the bind-pose bounds.
-    mesh.frustumCulled=false;
+    disableSkinCulling(mesh);
   }
   return copy;
 }

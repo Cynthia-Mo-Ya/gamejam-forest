@@ -84,7 +84,7 @@ function geometry(pos,uv,color,idx,normals){
   return geo;
 }
 
-function top(group,kind,outline,level,seed,stump=true){
+function topGeometry(outline,level,seed,stump=true){
   const pos=[],uv=[],color=[],index=[],rand=noise(seed);
   const count=outline.length, angle=rand()*tau;
   const point=([x,z],scale,offset,value)=>{
@@ -117,7 +117,7 @@ function top(group,kind,outline,level,seed,stump=true){
       index.push(j,j+1,j+2,j+1,j+3,j+2,j,j+2,j+3);
     }
   }
-  return mesh(group,'EndGrain',geometry(pos,uv,color,index),crosscut(kind));
+  return geometry(pos,uv,color,index);
 }
 
 // Clip the original trunk at each end of the free log. Keep the bark UVs
@@ -179,28 +179,47 @@ function clippedStem(g,height,outline=null){
   return result;
 }
 
-export function stumpFrom(tree,near){
-  const group=new T.Group(),outline=[],stem=near.children[0];
+function stumpGeometry(tree,geometry,scaleY){
+  const outline=[],height=stumpHeight(tree)/scaleY;
+  const root=clippedStem(geometry,height,outline);
+  const rim=outline.sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]))
+    .filter(([x,z],i,a)=>!i||Math.hypot(x-a[i-1][0],z-a[i-1][1])>.003);
+  return {root,top:topGeometry(rim,height,tree.index+7)};
+}
+
+// Only cut CPU buffers during wind-up. A cancelled swing never registers a
+// mesh with the renderer. Choose materials at impact, after removing scars.
+export function prepareCut(tree,{geometry,scaleY}){
+  const cut=stumpGeometry(tree,geometry,scaleY);
+  cut.crown=clippedStem(geometry,(stumpHeight(tree)+2.36)/scaleY);
+  // Otherwise culling computes all three spheres on the impact frame.
+  cut.root.computeBoundingSphere();
+  cut.top.computeBoundingSphere();
+  cut.crown.computeBoundingSphere();
+  return cut;
+}
+
+export function stumpFrom(tree,near,prepared){
+  const group=new T.Group(),stem=near.children[0];
   group.name='Stump_'+tree.index;
   group.scale.copy(near.scale);group.quaternion.copy(near.quaternion);
   group.position.copy(near.parent.position);
-  const height=stumpHeight(tree)/near.scale.y;
-  mesh(group,'RootBark',clippedStem(stem.geometry,height,outline),stem.material);
-  const rim=outline.sort((a,b)=>Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0]))
-    .filter(([x,z],i,a)=>!i||Math.hypot(x-a[i-1][0],z-a[i-1][1])>.003);
-  top(group,tree.kind,rim,height,tree.index+7);
+  const {root,top}=prepared??stumpGeometry(tree,stem.geometry,near.scale.y);
+  mesh(group,'RootBark',root,stem.material);
+  mesh(group,'EndGrain',top,crosscut(tree.kind));
   return group;
 }
 
-export function fallingCrown(near,base=0){
+export function fallingCrown(near,base=0,prepared){
   const group=new T.Group(),upper=new T.Group();
   group.add(upper);upper.scale.copy(near.scale);upper.quaternion.copy(near.quaternion);
   upper.position.y=-base;
   const [stem,leaves]=near.children;
-  const crownStem=clippedStem(stem.geometry,(base+2.36)/near.scale.y);
+  const crownStem=prepared?.crown??clippedStem(stem.geometry,(base+2.36)/near.scale.y);
   const wood=mesh(upper,'UpperStem',crownStem,stem.material.clone());
   const crown=leaves.clone();
-  crown.material=leaves.material.clone();crown.material.onBeforeCompile=leaves.material.onBeforeCompile;
+  crown.material=leaves.material.clone();
+  if(!crown.material.isNodeMaterial)crown.material.onBeforeCompile=leaves.material.onBeforeCompile;
   upper.add(crown);
   const align=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-PI/2);
   return {
@@ -246,15 +265,15 @@ export function cutLog(kind='pine') {
   }
   mesh(body,'LogBark',geometry(pos,uv,color,idx),
     new T.MeshLambertMaterial({map:barkTexture(kind==='birch'),vertexColors:true}));
-  const end=top(body,kind,outline,1.2,813,false);
+  const end=mesh(body,'EndGrain',topGeometry(outline,1.2,813,false),crosscut(kind));
   const other=end.clone();other.scale.y=-1;body.add(other);
   return log;
 }
 
 // Every scar has a centre on the actual mesh in trunk-local coordinates.
 // Nearby hits widen one wedge. A cut on the back cannot show through the front.
-export function notch(near){
-  const trunk=near.children[0],bark=trunk.material,m=bark.clone();
+export function scarredBark(bark){
+  const m=bark.clone();
   const marks=Array.from({length:12},()=>new T.Vector4(0,0,0,0));
   m.onBeforeCompile=shader=>{
     shader.uniforms.scars={value:marks};
@@ -281,7 +300,13 @@ export function notch(near){
       `);
   };
   m.customProgramCacheKey=()=> 'split-bark';
-  trunk.material=effects?effects.notch(m,marks):m;
+  return {material:effects?effects.notch(m,marks):m,marks};
+}
+
+export function notch(near){
+  const trunk=near.children[0],bark=trunk.material;
+  const {material,marks}=scarredBark(bark);
+  trunk.material=material;
   return {
     update(tree){
       marks.forEach((v,i)=>{

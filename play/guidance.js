@@ -111,21 +111,21 @@ export function guidance(root,touch,caption){
           markers.push(next);
         }
         const marker=markers[count++],range=marker.querySelector('span');
-        marker.hidden=false;
+        if(marker.hidden)marker.hidden=false;
         marker.style.left=p.x+'px';
         marker.style.top=p.y+'px';
         marker.style.setProperty('--bearing',p.angle+'rad');
-        marker.dataset.edge=p.edge;
+        if(marker.dataset.edge!==p.edge)marker.dataset.edge=p.edge;
         const text='救援 '+Math.round(Math.hypot(dx,dy))+' 米';
         if(range.textContent!==text)range.textContent=text;
       }
     }
-    for(let i=count;i<markers.length;i++)markers[i].hidden=true;
+    for(let i=count;i<markers.length;i++)if(!markers[i].hidden)markers[i].hidden=true;
   }
   let current='';
   return (s,yaw)=>{
     const step=objective(s,touch);
-    popup.hidden=!step;
+    if(popup.hidden===!!step)popup.hidden=!step;
     if(step){
       const [stage,heading,action]=step;
       if(current!==heading){

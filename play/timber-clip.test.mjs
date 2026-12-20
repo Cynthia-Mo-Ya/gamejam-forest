@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {stumpHeight} from './harvest.js';
-import {stumpFrom,fallingCrown} from './timber.js';
+import {prepareCut,stumpFrom,fallingCrown} from './timber.js';
 
 // The first two triangles share an edge crossing y=1. The branch at
 // vertex 4 touches the plane but must not enlarge the exposed trunk.
@@ -37,6 +37,27 @@ function checkBark(source,bark,corners,indices){
   }
 }
 
+test('蓄力裁切与直接命中产生相同的树桩、切面和树冠，使用命中时的树皮',()=>{
+  const near=stem(),tree={kind:'birch',index:13},base=stumpHeight(tree);
+  const prepared=prepareCut(tree,{geometry:near.children[0].geometry,scaleY:near.scale.y});
+  const bark=near.children[0].material=new T.MeshLambertMaterial();
+  const stump=stumpFrom(tree,near,prepared),direct=stumpFrom(tree,near);
+  const crown=fallingCrown(near,base,prepared),other=fallingCrown(near,base);
+  assert.equal(stump.children[0].geometry,prepared.root);
+  assert.equal(stump.getObjectByName('EndGrain').geometry,prepared.top);
+  assert.equal(stump.children[0].material,bark);
+  assert.equal(crown.group.getObjectByName('UpperStem').geometry,prepared.crown);
+  for(const name of ['RootBark','EndGrain','UpperStem']){
+    const a=(stump.getObjectByName(name)??crown.group.getObjectByName(name)).geometry;
+    const b=(direct.getObjectByName(name)??other.group.getObjectByName(name)).geometry;
+    b.computeBoundingSphere();
+    assert.deepEqual(a.boundingSphere,b.boundingSphere);
+    assert.deepEqual(a.index.array,b.index.array);
+    for(const key of Object.keys(b.attributes))assert.deepEqual(a.attributes[key].array,b.attributes[key].array);
+  }
+  crown.dispose();other.dispose();
+});
+
 test('树桩裁切保留四边形绕序、切面上的顶点和树皮属性，年轮只取主干轮廓',()=>{
   const near=stem(),tree={kind:'oak',index:0};
   near.scale.y=stumpHeight(tree);
@@ -60,4 +81,17 @@ test('树冠反向裁切时沿用原法线、颜色与 UV 插值，完全在切�
   const empty=fallingCrown(near,10);
   checkBark(source,empty.group.getObjectByName('UpperStem').geometry,[],[]);
   empty.dispose();
+});
+
+test('倒树保留传统叶片着色钩子，节点材质不引入额外程序变体',async()=>{
+  const {MeshLambertNodeMaterial}=await import('./vendor/three.webgpu.min.js');
+  const near=stem(),leaves=near.children[1];
+  leaves.material.onBeforeCompile=()=>{};
+  const gl=fallingCrown(near);
+  assert.equal(gl.group.children[0].children[1].material.onBeforeCompile,leaves.material.onBeforeCompile);
+  gl.dispose();
+  leaves.material=new MeshLambertNodeMaterial();
+  const node=fallingCrown(near);
+  assert.equal(Object.hasOwn(node.group.children[0].children[1].material,'onBeforeCompile'),false);
+  node.dispose();
 });

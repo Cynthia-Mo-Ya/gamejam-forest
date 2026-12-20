@@ -9,27 +9,34 @@ export const chasingPlayer=(b,s)=>b.chasing&&(!b.targetId||b.targetId===s.player
 // Measure progress along the outgoing lane, not camera yaw or throttle.
 // A short turn to load the truck should not summon a patrol. Once committed,
 // slowing for a corner or briefly steering around a tree keeps the same bear.
-export function deliveryRun(s,roads,pursuit,cue){
-  let progress=0,backtrack=0,retry=0;
+export function deliveryRun(s,roads,pursuit,cue,onBell=()=>{}){
+  let progress=0,backtrack=0,retry=0,bellRequested=false;
   function clear(){
     s.deliveryChase=false;
     s.deliveryPace=progress=backtrack=retry=0;
   }
   function reset(){
     clear();
-    s.bellTime=0;
+    bellRequested=false;
+    if(!s.serverWorld||s.bellTime==null)s.bellTime=0;
   }
   reset();
   function tick(dt,x,y,canDispatch=true){
-    s.bellTime=Math.max(0,s.bellTime-dt);
+    if(!s.serverWorld)s.bellTime=Math.max(0,s.bellTime-dt);
     if(roads.safe(s)){
-      if(!s.bellTime&&(s.deliveryChase||s.bears.some(b=>chasingPlayer(b,s)))){
-        s.bellTime=2.8;
-        cue('millBell');
+      // Request once on entry, even if the last chasing pose is still
+      // visible while waiting for the room's confirmation.
+      if(!bellRequested&&!s.bellTime&&(s.deliveryChase||s.bears.some(b=>chasingPlayer(b,s)))){
+        if(s.serverWorld){bellRequested=true;onBell()}
+        else{
+          s.bellTime=2.8;
+          cue('millBell');
+        }
       }
       clear();
       return;
     }
+    bellRequested=false;
     if(!hasTimber(s)||!s.driving&&s.onBed){
       clear();
       return;
