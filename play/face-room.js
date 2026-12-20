@@ -8,6 +8,7 @@ import {bindFace} from './portrait.js';
 export function prepareFaceRoom(studio,art,actor,state,draw){
   let current=loadFace();
   const paint=bindFace(actor.getObjectByName('DoudouBody'),document.createElement('canvas'));
+  state.characterFace=normalizeFace(current);
   state.characterColor=paint(current,art);
   return (resume,fromMirror=false)=>{
     const {renderer,backdrop,restore}=draw.openStudio(fromMirror);
@@ -16,6 +17,7 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
       assets:{...studio,...faceAssets,caseImage:art.caseImage},
       onConfirm(config){
         current=normalizeFace(config);
+        state.characterFace=current;
         state.characterColor=paint(current,art);
         return saveFace(current);
       },

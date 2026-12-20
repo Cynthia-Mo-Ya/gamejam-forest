@@ -39,15 +39,25 @@ function packBear(b) {
     chasing: !!b.chasing,
     walking: !!b.walking,
     legs: +((b.legs ?? 0).toFixed(3)),
+    gait: +((b.gait ?? 0).toFixed(4)),
+    stride: +((b.stride ?? 0).toFixed(3)),
     windup: +((b.windup ?? 0).toFixed(3)),
+    windupTotal: +((b.windupTotal ?? 0.75).toFixed(3)),
     rise: +((b.rise ?? 0).toFixed(3)),
+    rush: +((b.rush ?? 0).toFixed(3)),
+    followThrough: +((b.followThrough ?? 0).toFixed(3)),
+    ram: +((b.ram ?? 0).toFixed(3)),
     attack: b.attack || '',
     rage: !!b.rage,
     stun: +((b.stun ?? 0).toFixed(3)),
     hit: +((b.hit ?? 0).toFixed(3)),
     howl: +((b.howl ?? 0).toFixed(3)),
+    howlDuration: +((b.howlDuration ?? 0).toFixed(3)),
     launchHeight: +((b.launchHeight ?? 0).toFixed(3)),
     sprint: +((b.sprint ?? 0).toFixed(3)),
+    tool: b.tool || '',
+    toolAction: b.toolAction || '',
+    toolProgress: +((b.toolProgress ?? 0).toFixed(3)),
   };
 }
 
@@ -125,6 +135,7 @@ export function createLanNet(sim, onChange = () => {}) {
       axe: 0, jeans: 1, swing: 0, swingTool: -1, snapTime: 0,
       repelTime: 0, repelYaw: 0, dodge: 0, dodgeYaw: 0,
       carryingKind: null, carryingRadius: 0.21,
+      face: null,
       truck: null, skateboard: null, speed: 0,
     };
     const st = info.state ? { ...base, ...info.state } : base;
@@ -161,6 +172,7 @@ export function createLanNet(sim, onChange = () => {}) {
       dodgeYaw: +((s.dodgeYaw || 0).toFixed(3)),
       carryingKind: s.carrying ? s.carrying.kind : null,
       carryingRadius: s.carrying ? +(s.carrying.radius.toFixed(3)) : 0.21,
+      face: s.characterFace || null,
       truck: s.truck ? {
         ride: s.truck.ride,
         x: +(s.truck.x.toFixed(3)),
@@ -281,7 +293,7 @@ export function createLanNet(sim, onChange = () => {}) {
         isHost = !!msg.isHost;
         myName = msg.name;
         myColor = msg.color;
-        s.characterColor = myColor;
+        if (!s.characterFace) s.characterColor = myColor;
         if (typeof msg.coins === 'number') s.coins = msg.coins;
         if (typeof msg.bestOrder === 'number') s.bestOrder = Math.max(s.bestOrder, msg.bestOrder);
         peers.clear();
@@ -559,22 +571,43 @@ export function createLanNet(sim, onChange = () => {}) {
         const b = s.bears[i];
         const target = bearTargets[i];
         if (target) {
+          const prevX = b.x, prevY = b.y;
           b.x = lerp(b.x, target.x, alpha);
           b.y = lerp(b.y, target.y, alpha);
           b.yaw = lerpAngle(b.yaw || 0, target.yaw, alpha);
+          const moved = Math.hypot(b.x - prevX, b.y - prevY);
           b.visible = target.visible;
           b.chasing = target.chasing;
-          b.walking = target.walking;
+          b.walking = target.walking || moved > dt * 0.25;
           b.legs = target.legs;
+          const stride = target.stride > 0 ? target.stride : 2.3;
+          b.stride = stride;
+          if (typeof target.gait === 'number') {
+            if (typeof b.gait !== 'number' || Math.abs(target.gait - b.gait) > 2) {
+              b.gait = target.gait;
+            } else {
+              // 结合本地平滑位移与房主步态相位，避免 15Hz 间隔导致卡顿或平移
+              const stepped = b.gait + (b.walking ? moved / stride : 0);
+              b.gait = lerp(stepped, target.gait, Math.min(1, dt * 8));
+            }
+          }
           b.windup = target.windup;
+          b.windupTotal = target.windupTotal || 0.75;
           b.rise = target.rise;
+          b.rush = target.rush || 0;
+          b.followThrough = target.followThrough || 0;
+          b.ram = target.ram || 0;
           b.attack = target.attack;
           b.rage = target.rage;
           b.stun = target.stun;
           b.hit = target.hit;
           b.howl = target.howl;
+          b.howlDuration = target.howlDuration || 0;
           b.launchHeight = lerp(b.launchHeight || 0, target.launchHeight || 0, alpha);
           b.sprint = target.sprint;
+          b.tool = target.tool || '';
+          b.toolAction = target.toolAction || '';
+          b.toolProgress = target.toolProgress || 0;
         }
         if (b.visible && b.chasing) {
           const dist = Math.hypot(b.x - s.x, b.y - s.y);
@@ -686,6 +719,7 @@ export function createLanNet(sim, onChange = () => {}) {
       c.dodgeYaw = t.dodgeYaw;
       c.carryingKind = t.carryingKind;
       c.carryingRadius = t.carryingRadius;
+      c.face = t.face || null;
       if (t.truck) {
         if (!c.truck || c.truck.ride !== t.truck.ride) {
           c.truck = { ...t.truck };

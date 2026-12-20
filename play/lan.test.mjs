@@ -46,14 +46,15 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
     assert.equal(roomsData.rooms[0].code, 'LAN99');
     assert.equal(roomsData.rooms[0].count, 2);
 
-    // 2. 验证玩家位置实时同步
+    // 2. 验证玩家位置与表情配置实时同步
     simA.state.x = 40;
     simA.state.y = 85;
+    simA.state.characterFace = { version: 1, mouth: 7, eyes: 8, nose: 3, skin: 9, face: [0, 0, 1], upper: [0, 0, 1], lower: [0, 0, 1], nose_transform: [0, 0, 1] };
     netA.tick(0.06);
     await waitFor(() => {
       netB.tick(0.06);
       const peer = netB.peers.get(infoA.playerId);
-      return peer && Math.hypot(peer.target.x - 40, peer.target.y - 85) < 0.05;
+      return peer && Math.hypot(peer.target.x - 40, peer.target.y - 85) < 0.05 && peer.current.face?.eyes === 8 && peer.current.face?.skin === 9;
     });
 
     // 3. 验证树木砍伐与倒伏共享：成员 B 砍伐白桦树，房主 A 权威倒树并同步给 B
@@ -88,16 +89,21 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
     assert.equal(simB.state.trees[idx].cut, true);
     assert.ok(simB.state.drops.length >= 1, '成员端应同步生成倒伏原木');
 
-    // 4. 验证护林熊位置同步（房主移动熊 -> 成员端跟随）
+    // 4. 验证护林熊位置与步态动画字段同步（房主移动熊 -> 成员端跟随且 gait/stride 生效）
     simA.state.bears[0].visible = true;
     simA.state.bears[0].chasing = true;
+    simA.state.bears[0].walking = true;
+    simA.state.bears[0].gait = 3.4;
+    simA.state.bears[0].stride = 2.6;
     simA.state.bears[0].x = 55.5;
     simA.state.bears[0].y = 77.2;
     await waitFor(() => {
       netA.tick(0.07);
       netB.tick(0.07);
       simB.step(0.05, {});
-      return Math.hypot(simB.state.bears[0].x - 55.5, simB.state.bears[0].y - 77.2) < 1.5;
+      return Math.hypot(simB.state.bears[0].x - 55.5, simB.state.bears[0].y - 77.2) < 1.5
+        && simB.state.bears[0].stride > 2
+        && simB.state.bears[0].gait > 2;
     });
 
     // 5. 验证团队共享金币池（交货累加 + 消费同步扣减）

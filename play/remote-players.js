@@ -5,6 +5,8 @@ import {vehicleModel} from './vehicle-models.js';
 import {deckHeight} from './fleet.js';
 import {truckBase,truckPitch} from './tailgate.js';
 import {carryTarget} from './carry.js';
+import {bindFace} from './portrait.js';
+import {normalizeFace} from './face-config.js';
 
 const {PI,cos,sin}=Math;
 
@@ -50,14 +52,16 @@ function makeNameTag(name,colorHex,isHost){
   return {sprite,tex,mat};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact){
+export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt){
   const views=new Map();
 
   function createView(peer){
     const root=copySkin(playerAsset.scene);
     const body=root.getObjectByName('DoudouBody');
-    if(body?.material)body.material=body.material.clone();
+    if(body&&baseBodyMaterial)body.material=baseBodyMaterial.clone();
+    else if(body?.material)body.material=body.material.clone();
     const rig=logger({scene:root,animations:playerAsset.animations});
+    const paintFace=body&&faceArt?bindFace(body,document.createElement('canvas')):null;
     rig.color.setHex(peer.color??0x58c4ff);
     scene.add(root);
 
@@ -77,7 +81,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     scene.add(board);
 
     return {
-      rig,root,tag,shadow,board,
+      rig,root,tag,shadow,board,paintFace,lastFaceKey:'',
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -121,6 +125,15 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       }
 
       const st=peer.current;
+      // 同步队友的表情与肤色
+      if(v.paintFace&&faceArt){
+        const face=normalizeFace(st.face);
+        const key=JSON.stringify(face);
+        if(key!==v.lastFaceKey){
+          v.lastFaceKey=key;
+          v.paintFace(face,faceArt);
+        }
+      }
       // 载具渲染
       if(st.truck){
         if(v.truckRide!==st.truck.ride){

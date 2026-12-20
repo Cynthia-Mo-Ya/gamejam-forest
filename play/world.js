@@ -34,9 +34,10 @@ import {deckHeight,showroom} from './fleet.js';
 import {vehicleModel,displayFleet,riderBoard} from './vehicle-models.js';
 import {skateTrails} from './skate-trails.js';
 import {createRemotePlayers} from './remote-players.js';
+import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
-export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels){
+export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   const mobile=matchMedia('(pointer:coarse)').matches;
@@ -66,6 +67,10 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const wheel=updateInteriors.wheel;
   let lastRound=null,lastTime=0;
   const frameShop=shopCamera(layout,g);
+  // Capture an unpatched copy of Doudou before logger() and prepareFaceRoom()
+  // attach local denim/face shader patches and accessory meshes.
+  const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
+  const baseBodyMaterial=playerAsset.scene.getObjectByName('DoudouBody')?.material?.clone();
   const player=logger(playerAsset),people=player.root;
   const showPaper=createPaper(camera,layout,layout.paperArt);
   const cab=driverView(camera);
@@ -116,7 +121,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const displays=Object.values(s.displayBeds);
   const showBoard=riderBoard(scene,vehicles,g,contact);
   const trails=skateTrails(scene,camera,reducedMotion);
-  const remotePlayers=createRemotePlayers(scene,layout,g,playerAsset,vehicles,log,contact);
+  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt);
   for (let i=0;i<units.length+2;i++){
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(i===0?.65:1.25,i===0?.45:.9,1);scene.add(m);shadows.push(m);

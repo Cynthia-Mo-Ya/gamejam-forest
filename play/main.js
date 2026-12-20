@@ -26,7 +26,7 @@ async function start(){
     lanUi?.update(info);
   });
   lanUi=createLanUi(net,{onEnter:()=>enterBtn.click()});
-  const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools);
+  const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools,art);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;
   const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
   let last,paused=false;
