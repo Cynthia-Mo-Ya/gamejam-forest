@@ -1,24 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {dayPhases, dayPhase, phaseSeconds, fadeSeconds, randomDayTime} from './day-cycle.js';
+import {dayPhases, dayPhase, phaseSeconds, fadeSeconds} from './day-cycle.js';
 import {sceneEffects} from './editor/runtime.js';
 
-test('默认白天、落日和月夜开局等概率，每段四分钟，十二分钟一轮', () => {
+test('从默认白天开始，依次经过落日和月夜，每段四分钟，十二分钟一轮', () => {
   assert.deepEqual(dayPhases.map(p => p.name), ['默认白天','落日','月夜']);
   assert.equal(phaseSeconds, 240);
   assert.equal(fadeSeconds, 60);
-  const starts = [0,0,0], duration = [0,0,0];
-  for (let i = 0; i < 3000; i++) {
-    const start = randomDayTime(() => i / 3000);
-    assert.equal(start % phaseSeconds, 0);
-    starts[dayPhase(start)]++;
-  }
+  assert.deepEqual([0, 240, 480, 720].map(dayPhase), [0, 1, 2, 0]);
+  const duration = [0,0,0];
   for (let second = 0; second < 720; second++) {
     duration[Math.floor(dayPhase(second))]++;
     assert.equal(dayPhase(second + 720), dayPhase(second));
   }
-  assert.deepEqual(starts, [1000,1000,1000]);
   assert.deepEqual(duration, [240,240,240]);
 });
 

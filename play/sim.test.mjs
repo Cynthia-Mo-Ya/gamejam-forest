@@ -11,6 +11,15 @@ const layout = {
   bears: [{id:"Ranger1",x:32,y:95,kind:"ranger"}],
 };
 
+test("普通新局和全通关试玩都从白天起点开始计时", () => {
+  for (const fullProgress of [false, true]) {
+    const sim = createSim({...layout, fullProgress});
+    assert.equal(sim.state.dayTime, 0);
+    sim.step(.1);
+    assert.equal(sim.state.dayTime, .1);
+  }
+});
+
 test("开局只拥有空手，空手左右交替捶 50 下后白桦倒地并只惊动一只熊", () => {
   const sim = createSim({...layout,bears:[{...layout.bears[0],x:64}]},undefined,()=>.8);
   assert.equal(sim.state.axe,0);

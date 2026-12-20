@@ -27,11 +27,6 @@ export const dayPhases = [afternoon, sunset, night];
 export const phaseSeconds = 4 * 60;
 export const fadeSeconds = 60;
 
-// Choose only the starting phase so every phase gets one full turn per day.
-export function randomDayTime(random = Math.random) {
-  return Math.floor(random() * dayPhases.length) * phaseSeconds;
-}
-
 // The integer part selects a preset. The fraction blends towards the next one.
 export function dayPhase(seconds) {
   seconds = Math.max(0, seconds) % (phaseSeconds * dayPhases.length);

@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 import { canBeHit, playerImpact } from '../play/player-combat.js';
 import { canRescue, rescueDuration, rescueWindow } from '../play/rescue.js';
 import { canBoardPassenger, passengerStopped } from '../play/passenger.js';
-import { randomDayTime } from '../play/day-cycle.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
@@ -285,7 +284,7 @@ export async function startLanServer({
           hostId: client.id,
           // One monotonic origin keeps every client in the same part of the
           // day, including late joins and host migration.
-          dayOrigin: performance.now() - randomDayTime() * 1000,
+          dayOrigin: performance.now(),
           players: new Map(),
           coins: 0,
           bestOrder: 0,

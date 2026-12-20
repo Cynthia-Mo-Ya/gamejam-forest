@@ -159,9 +159,11 @@ async function roomFixture(t, bears = [], serverWorld = true) {
   };
 }
 
-test('房间日夜时钟由服务器统一推进，晚加入、移交和暂停都不断档', async t => {
+test('新房间从白天起点开始，晚加入、移交和暂停都不断档', async t => {
   const join = await roomFixture(t);
+  const beforeCreate = performance.now();
   const host = await join();
+  assert.ok(host.state.dayTime >= 0 && host.state.dayTime <= (performance.now() - beforeCreate) / 1000);
   const guest = await join();
   assert.equal(host.net.setLighting, undefined);
   assert.equal(guest.net.setLighting, undefined);
@@ -171,6 +173,7 @@ test('房间日夜时钟由服务器统一推进，晚加入、移交和暂停�
     return guest.state.dayTime > start + .05;
   });
   const late = await join();
+  assert.ok(late.state.dayTime > start + .04);
   host.net.tick(0);
   guest.net.tick(0);
   assert.ok(Math.abs(host.state.dayTime - guest.state.dayTime) < .1);
