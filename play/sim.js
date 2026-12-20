@@ -111,8 +111,20 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     Object.assign(state.skateboard,spot);
   }
+  function placeAtHome(){
+    // The door faces east. Spread simultaneous arrivals across the open rug.
+    const slot=state.playerSlot;
+    if(slot){
+      const x=home.x+1.1*(Math.floor(slot/4)%5),y=home.y-1.1*(slot%4);
+      if(canStand(x,y))Object.assign(state,{x,y});
+    }
+    separatePlayers();
+  }
   function setNet(hooks){
     net=hooks;
+    state.remotePeers=net?.peers??null;
+    state.playerSlot=net?.boardSlot??0;
+    if(net&&near(state,home,.01)&&!state.driving&&!state.skating)placeAtHome();
     if(net&&!state.skating)parkBoard();
   }
 
@@ -154,6 +166,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     clearActivity();
     physics.release();
     Object.assign(state,home,{hp:3,dodgeReady:0,denimReady:0});
+    placeAtHome();
     views.walk=!!state.skateboard;views.drive=true;views.shop=false;state.thirdPerson=views.walk;
     say(why);
     updateTarget();
@@ -161,7 +174,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   const houses=rooms(layout);
   const roads=freight(layout);
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
-  const {obstacles,walk,drive,supportHeight,bedHeight,canDrive,canStand,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
+  const {obstacles,walk,drive,separatePlayers,supportHeight,bedHeight,canDrive,canStand,canStrikeTree,stepAccess,truckAccess,nearTruck:atTruck,obstructed,bearBlocked}=collisionMap(layout,trees,state);
   const physics=logPhysics(layout,state,obstacles,cue);
   const table=createTable(layout,state,physics,say,cue,random);
   const displays=Object.values(state.displayBeds);
@@ -441,8 +454,9 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     cue('impact',action==='melee'?3:6);
     return true;
   }
-  function checkRams(moved,dt){
-    if(!net?.peers?.size||!dt||moved<5.8*dt||state.reaction){
+  // Test incoming speed before the solid body stops the board or truck.
+  function checkRams(speed){
+    if(!net?.peers?.size||speed<6||state.reaction){
       ramming.clear();return;
     }
     for(const peer of net.peers.values()){
@@ -973,6 +987,12 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     parkBoard(!state.truck);
     Object.assign(state,passengerStop,{thirdPerson:views.walk,lastShop:"",shock:0,
       ramLost:false,crossed:"",braced:false});
+    if(net?.boardSlot!=null){
+      const spot=boardSpot(true,net.boardSlot);
+      const x=state.x+.69*(spot.x-state.x),y=state.y+.69*(spot.y-state.y);
+      if(canStand(x,y))Object.assign(state,{x,y});
+      separatePlayers();
+    }
     physics.arriveHome();
     toastTime=0;
     updateTarget();
@@ -989,6 +1009,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     s.skateSpeed=loading?target:mag?Math.min(target,s.skateSpeed+skateboard.launch*dt):Math.max(0,s.skateSpeed-28*dt);
     const x=s.x,y=s.y;
     if(s.skateSpeed||s.air)walk(s,s.skateSpeed*dt,s.skateYaw);
+    checkRams(dt?s.skateSpeed:0);
     if(dt>0)s.skateSpeed=Math.min(s.skateSpeed,Math.hypot(s.x-x,s.y-y)/dt);
   }
   const step = (dt, controls = {}) => {
@@ -1126,6 +1147,8 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
         state.viewYaw=Math.atan2(Math.sin(offset),Math.cos(offset));
       }
       state.yaw=state.truck.yaw;
+      state.x = truck.x; state.y = truck.y;
+      checkRams(dt?truck.speed:0);
       const speed=Math.abs(state.truck.speed);
       if(hitWall){cue("impact",speed);state.truck.speed*=.12}
       if((hitWall&&speed>3||jolt>22&&speed>4.5)&&state.cargo.length&&!(state.shock>0)){
@@ -1134,7 +1157,6 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
         say("车身颠簸，松油门稳住木头");
       }
       state.shock=Math.max(0,(state.shock||0)-dt);
-      state.x = state.truck.x; state.y = state.truck.y;
     } else {
       const right = Number(controls.right) || 0;
       const mag = Math.hypot(forward, right);
@@ -1169,14 +1191,20 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       }
       state.running=!!controls.run&&mag>.1;
       if(state.running)learned.add("run");
+      separatePlayers();
       if(state.reaction)moveReaction(state,dt,walk);
-      else if(state.dodge>0)walk(state,Math.min(dt,state.dodge)*(state.carrying?9:14),state.dodgeYaw);
+      else if(state.dodge>0){
+        const speed=state.carrying?9:14;
+        walk(state,Math.min(dt,state.dodge)*speed,state.dodgeYaw);
+        checkRams(dt?speed:0);
+      }
       else if(state.skating)skate(dt,forward,right,mag,motionYaw);
       else if(mag||vz){
         const stride=(state.carrying?3.8:5)*(state.running?1.6:1);
-        const amount=Math.min(1,mag)*stride*(1-.38*waterDepth(layout,state.x,state.y))*dt;
-        walk(state,amount,motionYaw);
-      }
+        const speed=Math.min(1,mag)*stride*(1-.38*waterDepth(layout,state.x,state.y));
+        walk(state,speed*dt,motionYaw);
+        checkRams(dt?speed:0);
+      }else ramming.clear();
       if(state.onBed){
         const floor=bedHeight(state.x,state.y);
         if(floor)state.air=floor;
@@ -1203,7 +1231,6 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
           state.trialTime=6;
       }
     }
-    checkRams(Math.hypot(state.x-beforeX,state.y-beforeY),dt);
     state.blocked=Math.abs(forward)+Math.abs(controls.right||0)>.4&&
       Math.hypot(state.x-beforeX,state.y-beforeY)<dt*.45?state.blocked+dt:0;
     const preparing=state.snapTime>glove.duration-glove.contact;

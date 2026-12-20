@@ -21,10 +21,7 @@ async function start(){
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio.enable);
   const enterBtn=document.querySelector('.rg-enter');
   let lanUi;
-  const net=createLanNet(sim,info=>{
-    s.remotePeers=info.connected?net.peers:null;
-    lanUi?.update(info);
-  });
+  const net=createLanNet(sim,info=>lanUi?.update(info));
   lanUi=createLanUi(net,{onEnter:()=>enterBtn.click()});
   const draw=makeWorld(canvas,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
   if(location.hostname==='127.0.0.1'&&location.search==='?test')window.testRun=sim;

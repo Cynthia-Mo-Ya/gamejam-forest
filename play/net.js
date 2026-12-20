@@ -1,4 +1,5 @@
 // 局域网实时联机同步客户端（房主权威 + 本地预测 + 团队共享金币）
+import {peerBody,playerSpacing} from './collision.js';
 
 const STATE_INTERVAL = 0.05;   // 20 Hz 玩家状态同步
 const WORLD_INTERVAL = 0.066;  // 15 Hz 房主世界（原木 + 护林熊）同步
@@ -389,7 +390,9 @@ export function createLanNet(sim, onChange = () => {}) {
       case 'player_state': {
         const peer = peers.get(msg.id);
         if (!peer || !msg.state) return;
+        const previous = peer.lastSeen == null ? null : peer.target;
         peer.target = { ...peer.target, ...msg.state };
+        peer.body = peerBody(s,previous,peer.target);
         peer.lastSeen = performance.now();
         break;
       }
@@ -756,12 +759,16 @@ export function createLanNet(sim, onChange = () => {}) {
     for (const peer of peers.values()) {
       const c = peer.current, t = peer.target;
       const prevX = c.x, prevY = c.y;
-      c.x = lerp(c.x, t.x, alpha);
-      c.y = lerp(c.y, t.y, alpha);
+      // Don't animate a respawn through the crowd, or leave an avatar
+      // trailing inside the local body when two players move together.
+      const body = peer.body ?? t;
+      const snap = Math.hypot(c.x-t.x,c.y-t.y)>4 || Math.hypot(c.x-s.x,c.y-s.y)<playerSpacing+.15;
+      c.x = lerp(c.x, body.x, snap ? 1 : alpha);
+      c.y = lerp(c.y, body.y, snap ? 1 : alpha);
       c.yaw = lerpAngle(c.yaw, t.yaw, alpha);
       c.riderYaw = lerpAngle(c.riderYaw, t.riderYaw ?? t.yaw, alpha);
       c.pitch = lerp(c.pitch, t.pitch || 0, alpha);
-      c.air = lerp(c.air, t.air || 0, alpha);
+      c.air = lerp(c.air, t.air || 0, snap ? 1 : alpha);
       c.vertical = t.vertical ?? 0;
       c.reaction = t.reaction;
       c.rideHome = t.rideHome;

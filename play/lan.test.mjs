@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { startLanServer } from '../server/lan-server.mjs';
 import { createSim } from './sim.js';
 import { createLanNet } from './net.js';
+import { playerSpacing } from './collision.js';
 
 const layout = JSON.parse(await fs.readFile(new URL('../design/layout.json', import.meta.url), 'utf8'));
 
@@ -160,8 +161,10 @@ async function roomFixture(t, bears = []) {
 test('联机成员耗尽体力后先在原地倒下，再回家恢复操作', async t => {
   const join = await roomFixture(t, layout.bears);
   const host = await join();
-  const client = await join({ x: 55.5, y: 77.2, hp: 1, thirdPerson: false });
+  const client = await join();
   const s = client.state;
+  const spawn = [s.x, s.y];
+  Object.assign(s, { x: 55.5, y: 77.2, hp: 1, thirdPerson: false });
   Object.assign(host.state.bears[0], {
     visible: true, chasing: true, x: 56, y: 77.2, hit: .2
   });
@@ -176,7 +179,8 @@ test('联机成员耗尽体力后先在原地倒下，再回家恢复操作', as
   for (let i = 0; i < 10; i++) client.step(.05, { forward: 1 });
   assert.equal(s.x, x);
   for (let i = 0; i < 24; i++) client.step(.05);
-  assert.deepEqual([s.hp, s.defeat, s.x, s.y], [3, null, 18, 97]);
+  assert.deepEqual([s.hp, s.defeat, s.x, s.y], [3, null, ...spawn]);
+  assert.ok(Math.hypot(s.x - host.state.x, s.y - host.state.y) >= playerSpacing);
 });
 
 test('联机滑板：同时加入、回家和缆车返程不叠板，换房主后新玩家可复用空位', async t => {
@@ -190,6 +194,7 @@ test('联机滑板：同时加入、回家和缆车返程不叠板，换房主�
       const board = player.state.skateboard;
       assert.ok(player.canWalk(board.x, board.y));
       for (const other of party.slice(0, i)) {
+        assert.ok(Math.hypot(player.state.x - other.state.x, player.state.y - other.state.y) >= playerSpacing);
         const p = other.state.skateboard;
         assert.ok(Math.hypot(p.x - board.x, p.y - board.y) > 1.15);
       }
@@ -215,6 +220,30 @@ test('联机滑板：同时加入、回家和缆车返程不叠板，换房主�
   party[0] = await join();
   assert.deepEqual(party[0].state.skateboard, starts[0]);
   checkParking();
+});
+
+test('联机迎面行走时两端停在身体边缘，队友离开后立即让路', async t => {
+  const join = await roomFixture(t);
+  const a = await join({ x: 35, y: 96, yaw: 0 });
+  const b = await join({ x: 37.4, y: 96, yaw: Math.PI });
+  await waitFor(() => a.net.peers.get(b.playerId)?.target.x === 37.4);
+  for (let i = 0; i < 7; i++) {
+    for (const player of [a, b]) {
+      player.step(.05, { forward: 1 });
+      player.net.tick(.05);
+    }
+    await waitFor(() => [a, b].every((player, index) => {
+      const other = index ? a : b;
+      return Math.abs(player.net.peers.get(other.playerId).target.x - other.state.x) < .001;
+    }));
+  }
+  assert.ok(Math.abs(b.state.x - a.state.x - playerSpacing) < .002);
+  assert.deepEqual([a.state.hp, b.state.hp], [3, 3]);
+  const blocked = b.state.x;
+  b.net.disconnect();
+  await waitFor(() => !a.net.peers.size);
+  for (let i = 0; i < 5; i++) a.step(.05, { forward: 1 });
+  assert.ok(a.state.x > blocked);
 });
 
 test('房主空手击退，成员持斧击倒，双方同步受击、恢复控制且不扣血', async t => {

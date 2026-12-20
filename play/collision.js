@@ -13,9 +13,27 @@ import {townObstacles} from './town-collision.js';
 import {denObstacles} from './den.js';
 import {blocksBarrier} from './bear-tactics.js';
 import {bearContact,torsoRadius} from './bear-body.js';
+import {deckHeight} from './fleet.js';
 
 const {abs,cos,sin,min,max,sqrt,ceil,hypot,floor}=Math;
 const step=.17,foot=.34,soleRadius=.15,ankle=.08,toeClearance=.10;
+export const playerSpacing=2*torsoRadius;
+// A drive stops at the last free substep, just short of actual contact.
+export const bumperReach=torsoRadius+step;
+// Share penetration correction when both clients move into the same space
+// between updates. Pushing each back by the full overlap causes oscillation.
+// Project onto the previous side so opposing dodges cannot swap places.
+export function peerBody(self,previous,next){
+  if(!previous||self.driving||next.driving||previous.driving||next.rideHome||previous.rideHome||
+      abs(self.air-next.air)>=1.52||hypot(next.x-previous.x,next.y-previous.y)>2.5)return next;
+  const dx=previous.x-self.x,dy=previous.y-self.y,d=hypot(dx,dy);
+  const x=next.x-self.x,y=next.y-self.y;
+  if(d<.001||hypot(x,y)>=playerSpacing)return next;
+  const gap=(dx*x+dy*y)/d;
+  if(gap>=d)return next;
+  const correction=(playerSpacing-gap)/2;
+  return {...next,x:next.x+dx/d*correction,y:next.y+dy/d*correction};
+}
 // Finite heights are both side clearances and landing surfaces. Individual
 // fixtures can supply their own height or profile when the top isn't level.
 const hopHeights={
@@ -210,9 +228,9 @@ export function collisionMap(layout,standing,state){
   const car=segment(0,0,0,0,0,'Truck'),trailer=segment(0,0,0,0,0,'Trailer');
   const panel=segment(0,0,0,0,0,'Tailgate');
 
-  function placeSpine(line,yaw,lo,hi,r){
+  function placeSpine(line,yaw,lo,hi,r,truck=state.truck){
     const c=cos(yaw),v=sin(yaw);
-    line.ax=state.truck.x+c*lo;line.ay=state.truck.y+v*lo;
+    line.ax=truck.x+c*lo;line.ay=truck.y+v*lo;
     line.dx=(hi-lo)*c;line.dy=(hi-lo)*v;line.inv=1/(hi-lo)**2;line.r=r;
   }
   function parkedSpines(){
@@ -308,7 +326,40 @@ export function collisionMap(layout,standing,state){
     return true;
   }
 
-  function contact(x,y,r,driver,player,query){
+  // Resolve movement against the latest packet, never the trailing visual
+  // interpolation. A peer isn't part of the scenery used for attack rays.
+  const peerSpine=segment(0,0,0,0,0,'Player');
+  function playerContacts(result,x,y,r=torsoRadius,driver=false){
+    if(!state.remotePeers?.size)return;
+    const now=performance.now();
+    for(const peer of state.remotePeers.values()){
+      const p=peer.body??peer.target;
+      if(peer.lastSeen==null||now-peer.lastSeen>1000||p.rideHome)continue;
+      const dx=x-p.x,dy=y-p.y;
+      if(p.driving){
+        const truck=p.truck;
+        if(abs(dx)>10||abs(dy)>10||!Number.isInteger(truck?.ride)||!vehicles[truck.ride])continue;
+        const [width,lo,hi]=vehicles[truck.ride];
+        placeSpine(peerSpine,truck.yaw,truck.ride===semi?0:lo,hi,width,truck);
+        lineContact(result,x,y,r,peerSpine);
+        if(truck.ride===semi){
+          placeSpine(peerSpine,truck.yaw-(truck.bend||0),lo,0,width,truck);
+          lineContact(result,x,y,r,peerSpine);
+        }
+        continue;
+      }
+      if(driver||abs(dx)>=playerSpacing||abs(dy)>=playerSpacing)continue;
+      const distance=hypot(dx,dy),depth=playerSpacing-distance;
+      if(depth<=result.depth)continue;
+      const feet=surface(layout,x,y)+(state.air||0)+(state.skating?deckHeight:0);
+      const other=surface(layout,p.x,p.y)+(p.air||0)+(p.skating?deckHeight:0);
+      if(abs(feet-other)>=1.52)continue;
+      result.depth=depth;result.label='Player';
+      result.nx=distance?dx/distance:state.playerSlot<peer.boardSlot?-1:1;
+      result.ny=distance?dy/distance:0;
+    }
+  }
+  function contact(x,y,r,driver,player,query,ignorePeers=false){
     hit.depth=0;hit.label='';
     if((driver||player&&(query?.height??state.air??0)<.62)&&blocksBarrier(state,x,y,r)){
       // A stopped driver may back out. Walkers can also jump the timber.
@@ -379,6 +430,9 @@ export function collisionMap(layout,standing,state){
         const touch=bearContact(bear,x,y,r===foot?torsoRadius:r);
         if(touch&&touch.depth>hit.depth)Object.assign(hit,touch,{label:'Bear'});
       }
+    }
+    if(!ignorePeers&&(driver||player&&(!query||query.onFoot))){
+      playerContacts(hit,x,y,driver?r:torsoRadius,driver);
     }
     return hit.depth>1e-5?hit:null;
   }
@@ -452,7 +506,9 @@ export function collisionMap(layout,standing,state){
   function safeLanding(x,y){
     const wasAir=state.air;
     state.air=0;
-    const blocked=x<1||y<1||x>width-1||y>height-1||terrainHeight(x,y)>ankle||!!contact(x,y,foot,false,true);
+    // A new peer packet can overlap our feet. Resolve that along the contact
+    // normal rather than teleporting to a previous safe terrain position.
+    const blocked=x<1||y<1||x>width-1||y>height-1||terrainHeight(x,y)>ankle||!!contact(x,y,foot,false,true,null,true);
     state.air=wasAir;
     return !blocked;
   }
@@ -487,6 +543,12 @@ export function collisionMap(layout,standing,state){
     const side=(log.y-f.y)*f.c-(log.x-f.x)*f.v;
     if(abs(side)>gate.width+log.radius)return 0;
     return max(0,advance-max(0,back-tip-max(.04,ahead)-.10));
+  }
+  function separatePlayers(){
+    if(!state.remotePeers?.size||state.driving||state.rideHome)return;
+    hit.depth=0;
+    playerContacts(hit,state.x,state.y);
+    if(hit.depth>1e-5)walk(state,0,0);
   }
   function walk(actor,amount,yaw){
     const player=actor===state,r=player?foot:.49;
@@ -550,6 +612,12 @@ export function collisionMap(layout,standing,state){
   }
   function canDrive(x,y,yaw,bend=state.truck?.bend||0){
     if(!state.truck)return false;
+    if(state.remotePeers?.size)for(const peer of state.remotePeers.values()){
+      const p=peer.target;
+      if(peer.lastSeen==null||performance.now()-peer.lastSeen>1000||p.rideHome||p.driving)continue;
+      const next=vehicleGap(p,state.truck,x,y,yaw,bend);
+      if(next+bearRadius<torsoRadius&&next<=vehicleGap(p,state.truck))return false;
+    }
     for(const bear of state.bears){
       if(bear.visible===false)continue;
       const next=vehicleGap(bear,state.truck,x,y,yaw,bend);
@@ -606,5 +674,5 @@ export function collisionMap(layout,standing,state){
     return true;
   }
   const obstacles=(x,y)=>cells.get(floor(x/4)+floor(y/4)*128)??[];
-  return {obstacles,walk,drive,rockHeight:terrainHeight,supportHeight,bedHeight,canStand,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
+  return {obstacles,walk,drive,separatePlayers,rockHeight:terrainHeight,supportHeight,bedHeight,canStand,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }

@@ -1,4 +1,4 @@
-import {bearRadius,vehicleGap} from './collision.js';
+import {bearRadius,bumperReach,playerSpacing,vehicleGap} from './collision.js';
 import {repelRange} from './jeans.js';
 import {gasCloud,touchesGas,repelSkill} from './denim-action.js';
 
@@ -19,8 +19,8 @@ function ramHeading(a,b,d,margin){
     if(!Number.isInteger(truck?.ride)||!Number.isFinite(truck.yaw)||
        !Number.isFinite(truck.speed)||truck.speed<6||!Number.isFinite(truck.bend??0))return;
     // vehicleGap includes the bear's radius. Substitute a player's shoulder.
-    if(vehicleGap(b,truck,a.x,a.y)+bearRadius<=.4+margin)return truck.yaw;
-  }else if(d<=(a.skating?1:.82)+margin){
+    if(vehicleGap(b,truck,a.x,a.y)+bearRadius<=bumperReach+margin)return truck.yaw;
+  }else if(d<=(a.skating?1:playerSpacing+.01)+margin){
     if(a.dodge>0)return a.dodgeYaw;
     if(a.skating)return a.skateSpeed>=6?a.skateYaw:undefined;
     if(a.running)return a.yaw;
