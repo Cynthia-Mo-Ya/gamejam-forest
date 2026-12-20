@@ -80,7 +80,12 @@ test('姿态增量保留旧采样，跟踪原地修改和显式清空，晚加�
   await until(() => !b.net.peers.has(a.id));
   const next = await a.net.connect(join());
   await until(() => b.net.peers.get(next.playerId)?.lastSeen != null);
-  assert.deepEqual(b.net.peers.get(next.playerId).target, peer.target);
+  // A reconnect can reuse the parking spot, but never the old free deck's id.
+  assert.equal(peer.target.skateboard.starter,a.id);
+  assert.notEqual(next.playerId,a.id);
+  assert.deepEqual(b.net.peers.get(next.playerId).target, {
+    ...peer.target, skateboard:{...peer.target.skateboard,starter:next.playerId}
+  });
 });
 
 test('新旧接收端同房，空采样保留时间戳，动作立即发送并定期补发全姿态', async t => {

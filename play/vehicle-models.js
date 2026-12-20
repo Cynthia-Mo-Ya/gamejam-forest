@@ -170,7 +170,7 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
   model.visible=shadow.visible=marker.visible=false;
   scene.add(model,shadow,marker);
   let phase=0;
-  return (s,person,dt,allowMarker=true)=>{
+  return (s,person,dt,viewer=s)=>{
     const mounted=!!s.skating;
     const onboard=!!s.rideHome;
     shadow.visible=!onboard&&!mounted&&!!s.skateboard;
@@ -197,8 +197,8 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
       shadow.position.y+=.012;
       shadow.quaternion.copy(model.quaternion);
       shadow.rotateX(-PI/2);
-      const distance=Math.hypot(s.x-x,s.y-y);
-      if(allowMarker&&!s.mapOpen&&distance>2.6&&distance<22){
+      const distance=viewer?Math.hypot(viewer.x-x,viewer.y-y):0;
+      if(viewer&&!viewer.mapOpen&&distance>2.6&&distance<22){
         phase+=dt*3;
         marker.visible=true;
         marker.position.copy(model.position);

@@ -484,6 +484,85 @@ test('联机滑板：同时加入、回家和缆车返程不叠板，换房主�
   checkParking();
 });
 
+test('联机开局可交叉选远处的空闲滑板，骑过再下板不能转给另一位玩家', async t => {
+  const join=await roomFixture(t),party=[];
+  for(let i=0;i<4;i++)party.push(await join());
+  await waitFor(()=>party.every(p=>p.net.peers.size===party.length-1));
+  const starts=party.map(p=>({...p.state.skateboard}));
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const stepNets=()=>party.forEach(p=>p.net.tick(.03));
+  const approach=(player,board,dx=.566,dy=.566)=>{
+    Object.assign(player.state,{x:board.x+dx,y:board.y+dy,yaw:Math.atan2(-dy,-dx),viewYaw:0});
+    player.step(.05);
+    assert.equal(player.state.skating,false);
+    assert.equal(player.state.boardAction,'上板');
+  };
+  const request=player=>{
+    player.step(.05,{board:true});
+    assert.ok(player.state.seatPending>0,'上板请求应等待服务器裁定');
+  };
+  const claimed=(player,board)=>player.state.seatPending===false&&player.state.skating&&distance(player.state,board)<.05;
+  const a=party[0],d=party[3];
+  assert.ok(distance(starts[0],starts[3])>2.4,'目标板不在本人上板范围内');
+
+  // 同时选中彼此开局板后，两位都上原本不属于自己的板。
+  approach(a,starts[3]);
+  approach(d,starts[0]);
+  request(a);request(d);
+  await waitFor(()=>{stepNets();return claimed(a,starts[3])&&claimed(d,starts[0]);});
+  assert.equal(a.state.boardAction,'下板');
+  assert.equal(d.state.boardAction,'下板');
+
+  // 晚加入者的视图读到两位骑手实际选中的板位。
+  const late=await join();
+  await waitFor(()=>{
+    late.net.tick(.03);
+    return [a,d].every(p=>late.net.peers.get(p.playerId));
+  });
+  for(const [player,board] of [[a,starts[3]],[d,starts[0]]]){
+    const peer=late.net.peers.get(player.playerId).target;
+    assert.ok(peer.skating);
+    assert.ok(distance(peer,board)<.08);
+  }
+
+  // 已骑过的板下板后是私人坐骑，另一位玩家无法把它当作开局板重新选择。
+  a.step(.05,{board:true});d.step(.05,{board:true});
+  assert.ok(!a.state.skating&&!d.state.skating);
+  Object.assign(d.state,{x:a.state.skateboard.x+.566,y:a.state.skateboard.y+.566,yaw:-2.36,viewYaw:0});
+  d.step(.05);
+  assert.equal(d.state.boardAction,'');
+  d.step(.05,{board:true});
+  assert.ok(!d.state.skating&&!d.state.seatPending);
+});
+
+test('联机开局滑板争用只让最近同一块的一个请求成功', async t => {
+  const join=await roomFixture(t),party=[];
+  for(let i=0;i<4;i++)party.push(await join());
+  await waitFor(()=>party.every(p=>p.net.peers.size===party.length-1));
+  const starts=party.map(p=>({...p.state.skateboard}));
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const stepNets=()=>party.forEach(p=>p.net.tick(.03));
+  const same=starts[1],left=party[0],right=party[3];
+  for(const [player,dx,dy] of [[left,.566,.566],[right,-.566,-.566]]){
+    Object.assign(player.state,{x:same.x+dx,y:same.y+dy,yaw:Math.atan2(-dy,-dx),viewYaw:0});
+    player.step(.05);
+    assert.equal(player.state.boardAction,'上板');
+    assert.ok(distance(player.state,same)<distance(player.state,player===left?starts[0]:starts[3]));
+  }
+  assert.ok(distance(left.state,right.state)>playerSpacing);
+  left.step(.05,{board:true});right.step(.05,{board:true});
+  assert.ok(left.state.seatPending>0&&right.state.seatPending>0);
+  await waitFor(()=>{
+    stepNets();
+    return left.state.seatPending===false&&right.state.seatPending===false&&
+      Number(left.state.skating)+Number(right.state.skating)===1;
+  });
+  const winner=left.state.skating?left:right,loser=winner===left?right:left;
+  assert.ok(distance(winner.state,same)<.05);
+  assert.equal(loser.state.skating,false);
+  assert.equal(loser.state.boardAction,'上板');
+});
+
 test('联机迎面行走时两端停在身体边缘，队友离开后立即让路', async t => {
   const join = await roomFixture(t);
   const a = await join({ x: 35, y: 96, yaw: 0 });

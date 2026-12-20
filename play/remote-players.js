@@ -96,7 +96,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     if(v.carryMesh)releaseClone(v.carryMesh);
   }
 
-  function update(peers,dt,local,localCart,photo=false){
+  function update(peers,dt,local,localCart,photo=false,boardViewer=null){
     if(!peers){
       for(const [id,v] of views){disposeView(v);views.delete(id)}
       return;
@@ -162,7 +162,8 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
         v.root.rotation.x+=.34*cos(st.dodgeYaw-st.yaw)*lunge;
         v.root.position.y+=.1*lunge;
       }
-      v.showBoard(st,v.root,dt,false);
+      const selectable=boardViewer?.starterBoard&&st.skateboard?.starter;
+      v.showBoard(st,v.root,dt,selectable?boardViewer:null);
       const special=st.repelTime>0&&!st.flip&&repelSkill(st)>=2?denimPose(st):null;
       if(special)v.root.rotation.y=PI/2-special.yaw+PI;
       else if(st.repelTime>0&&!st.flip){
