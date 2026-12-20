@@ -31,11 +31,12 @@ export function engineControls(options,canvas){
   const rapier=document.querySelector('#use-rapier');
   const status=document.querySelector('#engine-status');
   const current='本局使用 '+canvas.dataset.renderer+' 和 '+canvas.dataset.physics+'。';
-  const fallback=(options.renderer==='webgpu'&&canvas.dataset.renderer!=='WebGPU')||
-    (options.physics==='rapier'&&canvas.dataset.physics!=='Rapier');
+  const reasons=[];
+  if(canvas.dataset.rendererReason)reasons.push(canvas.dataset.rendererReason);
+  if(options.physics==='rapier'&&canvas.dataset.physics!=='Rapier')reasons.push('Rapier WASM 不可用。');
   gpu.checked=options.renderer==='webgpu';
   rapier.checked=options.physics==='rapier';
-  status.textContent=current+(fallback?'当前环境不支持所选引擎，已回退。':'修改将在下次打开时生效。');
+  status.textContent=current+(reasons.length?'已回退。'+reasons.join(''):'修改将在下次打开时生效。');
   function save(name,value){
     // Save only the control the player touched. A one-off benchmark URL
     // should never change the other preference.

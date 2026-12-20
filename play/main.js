@@ -1,12 +1,13 @@
 import {engineOptions,engineControls,initPhysics} from './engines.js';
 import {initRenderer} from './renderer.js';
 import {gameClock,tickSeconds} from './game-clock.js';
+import {frameQueue} from './frame-queue.js';
 import {loadAssets} from './assets.js';
 import {makeWorld} from './world.js';
 import {riverStones} from './riverbed.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
-import {needsIntro,rememberIntro} from './guidance.js';
+import {needsIntro} from './guidance.js';
 import {createAudio} from './audio.js';
 import {loadFaceArt} from './face-art.js';
 import {faceAssets} from './face-assets.mjs';
@@ -17,7 +18,7 @@ import {playOpening} from './opening.js';
 import {soloSave} from './solo-save.js';
 import {createLanNet} from './net.js';
 import {readPlaytest,switchMode,followEditor} from './editor/session.js';
-import {playtestLayout} from './editor/layout.js';
+import {gameLayout} from './game-layout.js';
 import {setupDisplay} from './quality.js';
 const params=new URLSearchParams(location.search);
 export async function launch({development, editor, profile}, snapshot, lanUi){
@@ -43,8 +44,8 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   layout.fullProgress=fullProgress;
   layout.tutorial=needsIntro(profile,draft);
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
-  const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
-  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,!!draft);
+  const sim=createSim(gameLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
+  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art);
   const openEditor=()=>switchMode('#scene-editor');
   if(development && !draft){
     const edit=document.createElement('button');
@@ -53,36 +54,22 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     document.querySelector('#guide-advanced').append(edit);
   }
   const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
-  const lighting=document.querySelector('.rg-settings select');
   const menuStatus=document.querySelector('.rg-manual header small');
-  let appliedLighting='base';
   const net=lanUi?createLanNet(sim,info=>{
     lanUi.update(info);
     menuStatus.textContent=info.connected?'联机中':'已暂停';
-    lighting.disabled=info.connected&&!info.isHost;
-    if(!info.connected||info.lighting===appliedLighting)return;
-    appliedLighting=info.lighting;
-    lighting.value=String(appliedLighting);
-    draw.selectLighting(appliedLighting);
-  }):{connected:false};
-  lighting.onchange=()=>{
-    const value=lighting.value==='base'?'base':Number(lighting.value);
-    if(net.connected){
-      // Only the room's reply changes the scene, including on the host.
-      if(!net.setLighting(value))lighting.value=String(appliedLighting);
-      return;
-    }
-    draw.selectLighting(value);
-  };
-  followEditor(draft,live=>{
-    lighting.value='-1';
-    draw.selectLighting(-1,live);
-  });
-  const display=setupDisplay(draw,net);
+  },audio.peerTreeHit):{connected:false};
+  // The dev server marks LAN clients too. Editor access alone is local-only.
+  const devServer=typeof __DEV_EDITOR__==='undefined'&&document.documentElement.hasAttribute('data-dev-tools');
+  const devTools=devServer&&!draft
+    ? (await import('./dev-tools.js')).installDevTools(sim,net,hud) : null;
+  followEditor(draft,live=>draw.previewScene(live));
+  const display=setupDisplay(draw,net,canvas,devServer);
   engineControls(options,canvas);
 
   if(location.hostname==='127.0.0.1'&&params.has('test')){
     window.testRun=sim;
+    window.testRender={draw,renderer};
     window.testMetrics=()=>({calls:draw.calls,triangles:draw.triangles,gpu:draw.gpuMs});
     window.frameProbe?.track(animate);
   }
@@ -90,8 +77,11 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   const reticle={x:0,y:0};
   let last,paused=false,controls={},resetView=false,zoomDelta=0;
   const clock=gameClock(tick);
+  const queue=frameQueue(renderer);
+  let drawDt=0;
   function resetClock(){
     last=performance.now();
+    drawDt=0;
     zoomDelta=0;
     resetView=false;
     clock.reset();
@@ -149,8 +139,9 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   function animate(now){
     let dt=Math.max(0,Math.min(.1,(now-last)/1000));
     last=now;
-    if(hud.paused!==paused){
-      paused=hud.paused;
+    const suspended=hud.paused||!!devTools?.open;
+    if(suspended!==paused){
+      paused=suspended;
       draw.paused=paused;
       audio.manual(paused,hud.resetPending);
       resetClock();
@@ -167,15 +158,24 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
         enterStudio(resume,true);
         return;
       }
+      // Input, simulation and LAN stay live under GPU pressure. Retain
+      // elapsed animation time, reset and wheel input until the next draw.
+      drawDt=Math.min(.1,drawDt+dt);
+      if(!resetView&&!controls.photo&&queue?.busy(now)){
+        requestAnimationFrame(animate);
+        return false;
+      }
       const simMs=draw.monitor?performance.now()-before:0;
       controls.reset=resetView;
       controls.zoom=zoomDelta;
-      draw(dt,controls,now/1000,clock.alpha);
+      draw(drawDt,controls,now/1000,clock.alpha);
+      queue?.submitted(now);
+      drawDt=0;
       zoomDelta=0;
       resetView=false;
       hud.update(s,draw.heading,dt);
       display.frame(now,simMs,draw.monitor?performance.now()-before:0);
-    }else if(net.connected)net.tick(dt);
+    }else if(net.connected)net.tick(dt,true);
     requestAnimationFrame(animate);
   }
   hud.update(s);
@@ -197,7 +197,6 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       hud.update(s,draw.heading);
       if(s.tutorial)draw(0,{},0);
       hud.start(s,net.connected);
-      if(s.tutorial)rememberIntro();
       if(solo)save?.start();
       const back=document.querySelector('.rg-return-title');
       back.hidden=false;

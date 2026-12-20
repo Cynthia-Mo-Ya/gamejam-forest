@@ -33,7 +33,7 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
 
   try {
     // 1. 房主 A 创建房间，成员 B 加入房间
-    const infoA = await netA.connect({ mode: 'create', room: 'LAN99', name: '房主甲', wsUrl });
+    const infoA = await netA.connect({ mode: 'create', serverWorld: false, room: 'LAN99', name: '房主甲', wsUrl });
     assert.equal(infoA.isHost, true);
     assert.equal(infoA.room, 'LAN99');
 
@@ -142,8 +142,8 @@ test('局域网联机：双客户端共享林场、原木、护林熊、团队�
   }
 });
 
-async function roomFixture(t, bears = []) {
-  const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true });
+async function roomFixture(t, bears = [], serverWorld = true, development = false) {
+  const srv = await startLanServer({ port: 0, host: '127.0.0.1', quiet: true, development });
   const clients = [];
   t.after(async () => {
     for (const net of clients) net.disconnect();
@@ -154,16 +154,15 @@ async function roomFixture(t, bears = []) {
     Object.assign(sim.state, pose);
     const net = createLanNet(sim);
     clients.push(net);
-    const { playerId } = await net.connect({ mode: clients.length === 1 ? 'create' : 'join', room: 'FOREST', name: '豆豆' + clients.length, wsUrl: `ws://127.0.0.1:${srv.port}/ws` });
+    const { playerId } = await net.connect({ serverWorld, mode: clients.length === 1 ? 'create' : 'join', room: 'FOREST', name: '豆豆' + clients.length, wsUrl: `ws://127.0.0.1:${srv.port}/ws` });
     return { ...sim, net, playerId };
   };
 }
 
 test('两人同时用最后 240 金升灯笼裤，只有扣款成功的人学会第四招', async t => {
-  const join=await roomFixture(t),players=[await join(),await join()];
-  const host=players[0];
-  Object.assign(host.state,{...layout.nodes.T,carrying:{kind:'pine',basePrice:240}});
-  host.step(.02,{trade:true});
+  const join=await roomFixture(t,[],true,true),players=[await join(),await join()];
+  // Seed the shared balance on the server. A synthetic client-only log has no sale ID.
+  players[0].net.devChange('coins',240);
   await waitFor(()=>players.every(p=>p.state.coins===240));
   for(const {state:s,step} of players){
     const rack=s.offers.find(o=>o.key==='I4');
@@ -185,29 +184,35 @@ test('两人同时用最后 240 金升灯笼裤，只有扣款成功的人学会
   assert.equal(loser.state.repelSkill,0);
 });
 
-test('房间光照由房主切换，晚加入和房主交接都保留当前天气', async t => {
+test('新房间从白天起点开始，晚加入、移交和暂停都不断档', async t => {
   const join = await roomFixture(t);
-  const {net:host} = await join();
-  const {net:guest} = await join();
-  assert.equal(guest.getInfo().lighting, 'base');
-  assert.equal(guest.setLighting(1), false);
-  assert.equal(host.setLighting(-1), false);
-  assert.equal(host.setLighting(3), true);
-  await waitFor(() => [host,guest].every(n => n.getInfo().lighting === 3));
-  const {net:late} = await join();
-  assert.equal(late.getInfo().lighting, 3);
-  host.disconnect();
-  await waitFor(() => guest.isHost);
-  assert.equal(guest.getInfo().lighting, 3);
-  assert.equal(host.setLighting(1), false);
-  assert.equal(late.setLighting(1), false);
-  for (const preset of [0, 1, 2, 'base']) {
-    assert.equal(guest.setLighting(preset), true);
-    await waitFor(() => [guest,late].every(n => n.getInfo().lighting === preset));
-  }
+  const beforeCreate = performance.now();
+  const host = await join();
+  assert.ok(host.state.dayTime >= 0 && host.state.dayTime <= (performance.now() - beforeCreate) / 1000);
+  const guest = await join();
+  assert.equal(host.net.setLighting, undefined);
+  assert.equal(guest.net.setLighting, undefined);
+  const start = guest.state.dayTime;
+  await waitFor(() => {
+    guest.net.tick(0, true);
+    return guest.state.dayTime > start + .05;
+  });
+  const late = await join();
+  assert.ok(late.state.dayTime > start + .04);
+  host.net.tick(0);
+  guest.net.tick(0);
+  assert.ok(Math.abs(host.state.dayTime - guest.state.dayTime) < .1);
+  assert.ok(Math.abs(host.state.dayTime - late.state.dayTime) < .1);
+  const beforeMigration = guest.state.dayTime;
+  host.net.disconnect();
+  await waitFor(() => guest.net.isHost);
+  guest.net.tick(0);
+  late.net.tick(0);
+  assert.ok(guest.state.dayTime > beforeMigration);
+  assert.ok(Math.abs(guest.state.dayTime - late.state.dayTime) < .1);
 });
 
-test('服务器拒绝非房主直接改光照和房主发送的非法预设', async t => {
+test('服务器忽略旧的房主天气指令', async t => {
   const srv = await startLanServer({port:0, host:'127.0.0.1', quiet:true});
   const sockets = [];
   t.after(async () => { for (const socket of sockets) socket.close(); await srv.close(); });
@@ -224,7 +229,7 @@ test('服务器拒绝非房主直接改光照和房主发送的非法预设', as
   const host = await connect('create');
   const guest = await connect('join');
   guest.send({type:'lighting_change', lighting:2, isHost:true});
-  for (const lighting of [-1, 99, null, '1', 1.5]) host.send({type:'lighting_change', lighting});
+  for (const lighting of [3, 'base', 0]) host.send({type:'lighting_change', lighting});
   // Wait for both sockets to process their preceding messages, without a fixed delay.
   for (const {send,messages} of [host,guest]) {
     send({type:'clock',sent:1});
@@ -232,11 +237,15 @@ test('服务器拒绝非房主直接改光照和房主发送的非法预设', as
     assert.ok(!messages.some(m => m.type === 'lighting_change'));
   }
   const late = await connect('join');
-  assert.equal(late.messages[0].lighting, 'base');
+  assert.ok(Number.isFinite(late.messages[0].dayOrigin));
+  for (const {messages} of [host, guest, late]) {
+    assert.equal(messages[0].dayOrigin, host.messages[0].dayOrigin);
+    assert.ok(!('lighting' in messages[0]));
+  }
 });
 
 test('联机不选提前回家时保留 60 秒救援，超时回床上，队友也能看到起床', async t => {
-  const join = await roomFixture(t, layout.bears);
+  const join = await roomFixture(t, layout.bears, false);
   const host = await join();
   const received = [];
   const client = await join({}, (name, damage) => {
@@ -393,6 +402,29 @@ test('联机救援限制距离和载具，过期的救援无效，断线后能�
   for(let i=0;i<23;i++)a.step(.1);
   assert.deepEqual([a.state.hp,a.state.defeat,a.state.air],[100,null,0]);
   assert.ok(a.state.y>92.8&&a.state.y<94);
+});
+
+test('多人倒地时标出所有待救队友，交互仍选近处，已有人施救的目标不再标出', async t => {
+  const join=await roomFixture(t);
+  const far=await join({x:43,y:94}),near=await join({x:35,y:94});
+  const observer=await join({x:34,y:95}),helper=await join({x:34,y:93});
+  for(const victim of [far,near]){
+    victim.caught({x:victim.state.x+1,y:94});
+    for(let i=0;i<12;i++)victim.step(.1);
+    victim.net.tick(.06);
+  }
+  await waitFor(()=>[observer,helper].every(p=>[far,near].every(v=>
+    p.net.peers.get(v.playerId)?.target.defeat?.elapsed>1)));
+  observer.step(.05);
+  const s=observer.state;
+  assert.deepEqual(new Set(s.rescueTargets.map(t=>t.id)),new Set([near.playerId,far.playerId]));
+  assert.equal(s.rescueTarget.id,near.playerId);
+  assert.ok(s.rescueTarget.ready);
+  helper.step(.05,{trade:true});
+  await waitFor(()=>observer.net.peers.get(helper.playerId)?.target.rescue);
+  observer.step(.05);
+  assert.deepEqual(s.rescueTargets.map(t=>t.id),[far.playerId]);
+  assert.equal(s.rescueTarget.id,far.playerId);
 });
 
 test('两人同时救援时只保留一个动作，后加入的队友能看到倒地和救起', async t => {
@@ -686,7 +718,7 @@ test('动作起止立即发送，连拳、滑板花式、持续锯切与倒地�
 });
 
 test('静止原木省略增量，移动、倍率、移除和定期全量校正仍可同步', async t => {
-  const join = await roomFixture(t);
+  const join = await roomFixture(t, [], false);
   const a = await join({characterFace:{eyes:3}});
   const b = await join();
   await waitFor(()=>a.net.peers.size===1);
@@ -743,7 +775,7 @@ test('旧客户端加入时房主使用完整原木列表，离开后自动恢�
   const client=createLanNet(createSim({...layout,bears:[]}));
   let legacy;
   t.after(async()=>{legacy?.close();client.disconnect();host.disconnect();await srv.close()});
-  await host.connect({wsUrl,mode:'create',room:'FOREST',name:'房主'});
+  await host.connect({wsUrl,mode:'create',serverWorld:false,room:'FOREST',name:'房主'});
   await client.connect({wsUrl,room:'FOREST',name:'队友'});
   await waitFor(()=>host.peers.size===1);
   sim.physics.spawnRemoteLog({netId:'old',x:38,y:87,height:1,kinematic:true});

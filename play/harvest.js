@@ -6,6 +6,7 @@ export const noiseByTool=[1,.85,1,.70,1.25,1.10,1.10,1];
 // Time in seconds, blade contact as a fraction of the stroke, and
 // working distance from the bark in metres. Ids follow the tool assets.
 export const lockRange=5.5;
+export const canFell=tree=>!!tree&&!tree.cut&&!tree.protected;
 export const strokes={
   2:{duration:.44,contact:.43,reach:.86},
   3:{saw:true,duration:.42,contact:.39,reach:.87},
@@ -62,4 +63,14 @@ export function nextHit(s,tree,petDamage){
   const noise=tree.wood.noise*3*damage/tree.wood.hp*quiet*factor;
   return {hits:tree.hits+damage,remaining:power?Math.ceil(left/power):0,
     level:Math.min(1,s.noise+noise),noise};
+}
+
+// Merge one confirmed contact into the bark, including simultaneous strikes.
+export function addMark(tree,mark,damage){
+  if(!mark)return;
+  const {x,y,z}=mark;
+  const previous=tree.marks.findIndex(p=>Math.hypot(p.x-x,p.y-y,p.z-z)<.055);
+  const prior=previous<0?0:tree.marks.splice(previous,1)[0].damage;
+  tree.marks.push({x,y,z,damage:damage+prior});
+  if(tree.marks.length>12)tree.marks.shift();
 }

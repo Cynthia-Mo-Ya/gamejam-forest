@@ -27,7 +27,7 @@ async function room(t,trees=[]){
     Object.assign(sim.state,{x,y,yaw:0});
     const net=createLanNet(sim);
     clients.push(net);
-    const {playerId}=await net.connect({room:'PATROL',name:'豆豆'+clients.length,
+    const {playerId}=await net.connect({serverWorld:false,room:'PATROL',name:'豆豆'+clients.length,
       mode:clients.length===1?'create':'join',wsUrl:'ws://127.0.0.1:'+server.port+'/ws'});
     return {...sim,net,playerId,bear:sim.state.bears[0],initialHp:sim.state.hp};
   };

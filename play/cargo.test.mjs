@@ -106,7 +106,11 @@ test('只有车身或木段链条承托且落稳后才可结算，飞过、落�
   assert.equal(p.saleCargo().length,0);
   tick(2);
   assert.deepEqual(p.saleCargo(),[falling]);
-  s.cargo=[];tick(.15);
+  // Losing track of a load is not a sale. The same body settles back into
+  // the cargo list until the delivery explicitly removes it.
+  s.cargo=[];tick(.3);
+  assert.deepEqual(p.saleCargo(),[falling]);
+  p.removeLog(falling);tick(.15);
   assert.equal(p.saleCargo().length,0);assert.ok(!p.pick(falling));
   assert.ok(s.drops.includes(ground));
 });

@@ -36,18 +36,21 @@ export function adaptiveQuality(){
 }
 
 /**
- * @param {{monitor:boolean,backend:string,gpuMs?:number,calls:number,setQuality:(level:Quality)=>void}} draw
+ * @param {{monitor:boolean,engine:string,gpuMs?:number,calls:number,setQuality:(level:Quality)=>void}} draw
  * @param {{connected:boolean,traffic?:{enabled:boolean,sent:number,received:number}}} net
+ * @param {HTMLCanvasElement} canvas
+ * @param {boolean} devServer
  */
-export function setupDisplay(draw,net){
+export function setupDisplay(draw,net,canvas,devServer){
   const panel=/** @type {HTMLElement} */(document.querySelector('.rg-settings'));
   const overlay=/** @type {HTMLElement} */(document.querySelector('.rg-performance'));
   const toggle=/** @type {HTMLInputElement} */(panel.querySelector('#show-performance'));
   const options=/** @type {NodeListOf<HTMLInputElement>} */(panel.querySelectorAll('input[name=quality]'));
-  let saved;
-  try{saved=JSON.parse(localStorage.getItem(storageKey)??'null')}catch{}
+  /** @type {{mode?:Quality|"auto",monitor?:boolean,devMonitor?:boolean}} */
+  let saved={};
+  try{saved=JSON.parse(localStorage.getItem(storageKey)??'null')??{}}catch{}
   /** @type {Quality|'auto'} */
-  let mode=levels.includes(saved?.mode)?saved.mode:'auto';
+  let mode=levels.find(level=>level===saved.mode)??'auto';
   const auto=adaptiveQuality();
   const samples=frameWindow();
   /** @type {number|null} */
@@ -65,7 +68,9 @@ export function setupDisplay(draw,net){
     if(net.traffic)net.traffic.enabled=draw.monitor;
     reset();
   }
-  toggle.checked=saved?.monitor===true;
+  // Ordinary and development servers can share the same origin and storage.
+  const monitorKey=devServer?'devMonitor':'monitor';
+  toggle.checked=typeof saved[monitorKey]==='boolean'?saved[monitorKey]:devServer;
   for(const input of options)input.checked=input.value===mode;
   apply();
   panel.addEventListener('change',event=>{
@@ -74,7 +79,7 @@ export function setupDisplay(draw,net){
     if(input.name==='quality')mode=levels.find(level=>level===input.value)??'auto';
     else if(input!==toggle)return;
     apply();
-    try{localStorage.setItem(storageKey,JSON.stringify({mode,monitor:draw.monitor}))}catch{}
+    try{localStorage.setItem(storageKey,JSON.stringify({...saved,mode,[monitorKey]:draw.monitor}))}catch{}
   });
   /** @param {number} now @param {number} simMs @param {number} cpuMs */
   function frame(now,simMs,cpuMs){
@@ -103,7 +108,8 @@ export function setupDisplay(draw,net){
       const gpu=draw.gpuMs&&draw.gpuMs>0?' · GPU '+draw.gpuMs.toFixed(1):'';
       overlay.textContent=Math.round(fps)+' FPS · P95 '+p95.toFixed(1)+' ms · '+labels[current()]+
         '\nCPU '+cpu.toFixed(1)+' · 模拟 '+sim.toFixed(1)+gpu+' ms'+
-        '\n'+draw.backend+' · '+draw.calls+' 次绘制'+
+        '\nAPI '+canvas.dataset.renderer+' · '+draw.engine+
+        '\n物理 '+canvas.dataset.physics+' · '+canvas.width+'×'+canvas.height+' · '+draw.calls+' 次绘制'+
         (net.connected?'\n'+network:'');
       samples.reset();
       overlay.hidden=false;

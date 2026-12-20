@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bearing,objective,needsIntro,rememberIntro} from './guidance.js';
+import {bearing,objective,needsIntro} from './guidance.js';
 import {cameraFollow,cameraZoom,clearSlope,fallCamera,wakeCamera} from './follow-camera.js';
 import {wakeTiming} from './defeat.js';
 import {Vector3} from './vendor/three.module.min.js';
+import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
 import {surface} from './travel.js';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
@@ -35,18 +36,23 @@ test('自动地面虚线目标不因靠近其他树或镜头转向跳动',()=>{
   assert.equal(s.target.x,x);
 });
 
-test('普通与重玩入口共用一次教学，全进度和场景试玩跳过',()=>{
-  const data=new Map(),scope={localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}};
-  assert.ok(needsIntro('',null,scope));
-  assert.ok(needsIntro('#new-game',null,scope));
-  assert.ok(!needsIntro('#full-progress',null,scope));
-  assert.ok(!needsIntro('',{},scope));
-  rememberIntro(scope);
-  assert.ok(!needsIntro('',null,scope));
-  assert.ok(!needsIntro('#new-game',null,scope));
-  const blocked={get localStorage(){throw new Error('disabled')}};
-  assert.ok(needsIntro('',null,blocked));
-  rememberIntro(blocked);
+test('普通和重玩入口每局都可从镜前开始教学，跳过只影响当前局',()=>{
+  for(const profile of ['','#new-game']){
+    const {state:s,step}=createSim({...layout,tutorial:needsIntro(profile,null)});
+    Object.assign(s,mirrorEntrance(cabinMirror(layout)));
+    step(0);
+    assert.ok(s.atMirror&&s.tradeAction==='换装');
+    assert.deepEqual(objective(s,false),[1,'走出木屋','移动鼠标转身，按 W 沿虚线出门']);
+    assert.match(objective(s,true)[2],/右侧滑动转身/);
+    s.tutorial=false;
+    assert.equal(objective(s,false),undefined);
+    assert.ok(needsIntro(profile,null));
+  }
+});
+
+test('全进度和场景试玩跳过教学',()=>{
+  assert.ok(!needsIntro('#full-progress',null));
+  assert.ok(!needsIntro('',{}));
   for(const options of [{fullProgress:true},{tutorial:false}]){
     const {state:s,step}=createSim({...layout,...options});
     for(let i=0;i<21;i++)step(.1,{forward:1});

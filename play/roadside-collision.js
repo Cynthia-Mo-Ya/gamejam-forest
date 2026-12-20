@@ -1,3 +1,5 @@
+import {propInstances} from './editor/props.js';
+import {Matrix3,Vector3} from './vendor/three.module.min.js';
 import {surface} from './travel.js';
 
 // The remaining markers authored in scene/src/land.py are in the west.
@@ -7,6 +9,12 @@ export const slopeSigns=[[61,95],[89,96],[114,96]];
 export const roadFlags=[[31.6,89.8]];
 export const baleCenters=[67,69.35,71.7];
 export const baleRise=(ground,x)=>(ground(x,93)-ground(x,91))*.5;
+// Convert a source point from simulation coordinates through the same
+// Three.js transform as the displayed copy, then return to map space.
+function placed(matrix,x,h,y){
+  const p=new Vector3(x-96,h,y-64).applyMatrix4(matrix);
+  return {x:p.x+96,h:p.y,y:p.z+64};
+}
 export const rackAnchor=layout=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
 
 export function bendReflectors(layout,place){
@@ -68,24 +76,45 @@ export function roadsideObstacles(layout,add){
       seen.add(key);add.circle(a,b,.187,'Home_FencePost');
     }
   }
-  // Match the receding 4/3/2 courses of timber.js's firewood pile.
-  for(let row=0;row<3;row++)
-    add.box(28,104+.55*1.5,4,(3-row)*.55+2*.268,0,'Home_Firewood').hop=.513+.49*row;
   const ground=(x,y)=>surface(layout,x,y);
-  const claw=add.circle(46,42,1.13,'Claw_Stump'),cut=ground(46,42)+1.87;
-  claw.topRadius=.89;
-  claw.hop=1.87;
-  claw.profile=(x,y)=>cut-ground(x,y);
-  for(const x of baleCenters){
-    const roll=add.box(x,92,2.14,2,0,'Hay_Bales');
-    const center=ground(x,92)+.93,rise=baleRise(ground,x);
-    roll.cylinder={center,rise,radius:1.07};
-    roll.hop=2;
-    // The lower, nearly vertical sides still block walking. Follow the
-    // rounded crown and its pitch independently of the slope underneath.
+  // Match the receding 4/3/2 courses of timber.js's firewood pile.
+  for(const {matrix} of propInstances(layout,'firewood')){
+    const axis=new Vector3().setFromMatrixColumn(matrix,0);
+    const yaw=Math.atan2(axis.z,axis.x),width=4*Math.hypot(axis.x,axis.z);
+    const depth=new Vector3().setFromMatrixColumn(matrix,2).length();
+    for(let row=0;row<3;row++){
+      const {x,y,h}=placed(matrix,28,.568+.49*row,104+.55*1.5);
+      const top=h+2*Math.abs(axis.y)-ground(x,y);
+      if(top<=0)continue;
+      const pile=add.box(x,y,width,((3-row)*.55+2*.268)*depth,yaw,'Home_Firewood');
+      pile.hop=top;
+    }
+  }
+  for(const {matrix} of propInstances(layout,'stump')){
+    const {x,y,h}=placed(matrix,46,ground(46,42)+1.87,42);
+    const scale=Math.max(new Vector3().setFromMatrixColumn(matrix,0).length(),
+      new Vector3().setFromMatrixColumn(matrix,2).length());
+    if(h<=ground(x,y))continue;
+    const claw=add.circle(x,y,1.13*scale,'Claw_Stump');
+    claw.topRadius=.89*scale;
+    claw.hop=h-ground(x,y);
+    claw.profile=(u,v)=>h-ground(u,v);
+  }
+  for(const {matrix} of propInstances(layout,'hay'))for(const base of baleCenters){
+    const {x,y,h:center}=placed(matrix,base,ground(base,92)+.93,92);
+    const axis=new Vector3(0,baleRise(ground,base),1).applyMatrix3(new Matrix3().setFromMatrix4(matrix));
+    const length=Math.hypot(axis.x,axis.z);
+    const yaw=Math.atan2(-axis.x,axis.z),c=Math.cos(yaw),s=Math.sin(yaw);
+    const rise=axis.y/Math.max(.01,length);
+    const top=center+1.07-ground(x,y);
+    if(top+Math.abs(axis.y)<=0)continue;
+    const roll=add.box(x,y,2.14,2*length,yaw,'Hay_Bales');
+    roll.cylinder={center,rise,radius:1.07,yaw,length};
+    roll.hop=top;
     roll.profile=(u,v)=>{
-      const dx=Math.min(.96,Math.abs(u-x));
-      return center+rise*(v-92)+Math.sqrt(1.07**2-dx*dx)-ground(u,v);
+      const dx=Math.min(.96,Math.abs((u-x)*c+(v-y)*s));
+      const dz=(v-y)*c-(u-x)*s;
+      return center+rise*dz+Math.sqrt(1.07**2-dx*dx)-ground(u,v);
     };
   }
 

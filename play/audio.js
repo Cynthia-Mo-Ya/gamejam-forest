@@ -5,7 +5,12 @@ import {rooms,riverX,waterDepth,onBridge,distances,smooth} from './travel.js';
 const {min,max,sin,cos,abs,hypot,random}=Math;
 const musicGain=.10;
 const variation=(amount=.065)=>1+(random()*2-1)*amount;
-const panTo=(s,x,y)=>.8*((y-s.y)*cos(s.yaw)-(x-s.x)*sin(s.yaw))/max(1,hypot(x-s.x,y-s.y));
+const panTo=(s,x,y,yaw=s.yaw)=>.8*((y-s.y)*cos(yaw)-(x-s.x)*sin(yaw))/max(1,hypot(x-s.x,y-s.y));
+function spatial(listener,source,range){
+  const d=hypot(source.x-listener.x,source.y-listener.y);
+  if(!(d<range))return;
+  return {gain:.72*(1-smooth((d-2)/(range-2))),pan:panTo(listener,source.x,source.y,listener.yaw+(listener.viewYaw||0))};
+}
 
 // Short contact transient and a soft low thump under the bear's grunt.
 function bearThump(rate){
@@ -85,7 +90,7 @@ export function createAudio(layout,mix=createMixer()){
   let paused=false,lastHover=-Infinity;
   function manual(open,reset){
     paused=open;
-    if(open)mix.clear(true);
+    if(open){mix.clear(true);peerMotion=new WeakMap()}
     if(reset)return; // The home transition has its own confirmation.
     ui('tick',.16,open?.72:1.12);
     ui('note',.13,open?1.5:.75,.055);
@@ -109,12 +114,44 @@ export function createAudio(layout,mix=createMixer()){
   let gait=.96,side=1,wasWet=false,lastSpeed=0,braking=false;
   let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,duckTime=0;
   let wind=null,pass=0,mapPaused=false;
-  const bearSteps=new Map();
+  const bearSteps=new Map(),snaps=new WeakMap();
+  let peerMotion=new WeakMap();
 
-  function windup(tool){
-    play('swipe',tool===2?.34:.185,variation(),.18);
+  function windup(tool,emit=play){
+    emit('swipe',tool===2?.34:.185,variation(),.18);
     const accent=tool===1?'snip':tool===5?'servo':null;
-    if(accent)play(accent,tool===1?.21:.36,variation(.035),.17,tool===1?.051:0);
+    if(accent)emit(accent,tool===1?.21:.36,variation(.035),.17,tool===1?.051:0);
+  }
+  function chop({tool,last,kind},emit){
+    if(tool<2)windup(tool,emit);
+    const pitch=kind==='birch'?1.12:kind==='pine'?.96:.85;
+    if(tool===6){emit(pick('wood'),.96,.68*variation(),.08);emit('servo',.25,1.18,.16,.055)}
+    else if(tool===0)emit(pick('wood'),.82,pitch*.83*variation(),.04,.105);
+    else emit(pick('chop'),.77,pitch*variation(),.04,tool===1?.105:0);
+    if(last){
+      emit('fell',.51,1,-.19,.33);
+      emit('rustle',.164,.86,.31,.792);
+    }
+  }
+
+  // A confirmed hit is an event. Sampling a swing on every frame would
+  // repeat blows, play misses and lose the pet's separate contacts.
+  function peerTreeHit(s,tree,peer,pet){
+    if(paused||s.mapPaused||!peer)return;
+    const at=spatial(s,tree,30);
+    if(!at)return;
+    const {gain,pan}=at,p=peer.target;
+    if(!pet&&p.snapTime>0&&tree.cut){
+      // A single snap can produce many tree_state messages.
+      if(snaps.get(peer)===p.swingId)return;
+      snaps.set(peer,p.swingId);
+      play('snap',.85*gain,1,pan);
+      play('fell',.56*gain,.96,pan,.1);
+      play('rustle',.22*gain,.86,pan,.45);
+      return;
+    }
+    chop({tool:pet?0:p.axe,last:tree.cut,kind:tree.kind},
+      (clip,level,rate,offset,delay=0)=>play(clip,level*gain,rate,pan,delay));
   }
   function cue(name,value){
     if(paused)return;
@@ -137,20 +174,7 @@ export function createAudio(layout,mix=createMixer()){
         }
         break;
       case 'toolWindup': windup(value);break;
-      case 'chop': {
-        const {tool,last,kind}=value;
-        if(tool<2)windup(tool);
-        const pitch=kind==='birch'?1.12:kind==='pine'?.96:.85;
-        if(tool===6){play(pick('wood'),.96,.68*variation(),.08);play('servo',.25,1.18,.16,.055)}
-        else if(tool===0)play(pick('wood'),.82,pitch*.83*variation(),.04,.105);
-        else play(pick('chop'),.77,pitch*variation(),.04,tool===1?.105:0);
-        if(last){
-          // The timber starts tipping now. Only a manual lift plays the pickup cue.
-          play('fell',.51,1,-.19,.33);
-          play('rustle',.164,.86,.31,.792);
-        }
-        break;
-      }
+      case 'chop': chop(value,play);break;
       case 'swipe': play('swipe',.23,variation(),.2);break;
       case 'pickup': play('lift',.51,variation(),.12);break;
       case 'pop': {
@@ -359,10 +383,69 @@ export function createAudio(layout,mix=createMixer()){
     }
   }
 
+  function floorAt(s,depth,room,cave,dx){
+    return depth?'wet':room||onBridge(s.x,s.y,layout)?'wood':
+      s.onRock||cave||abs(dx)<8.9?'stone':s.x>layout.nodes.T.x-12||lane(s.x,s.y)[0]<.1?'dirt':'grass';
+  }
+
+  // Follow the same interpolated poses as the visible players. Leaving a
+  // loop untouched lets the mixer's normal end-of-frame fade stop it.
+  function nearbyPlayers(s){
+    const now=performance.now();
+    for(const peer of s.remotePeers.values()){
+      const p=peer.current,at=spatial(s,p,24);
+      if(!at||peer.lastSeen==null||now-peer.lastSeen>450||p.paused||p.rideHome||p.defeat||
+          p.passenger||s.passenger===peer.id){
+        peerMotion.delete(peer);
+        continue;
+      }
+      const {gain,pan}=at;
+      const last=peerMotion.get(peer);
+      const old=last&&now-last.time<450?last.pose:null;
+      const dist=old?hypot(p.x-old.x,p.y-old.y):0;
+      const state={pose:p,time:now,gait:old?last.gait:0};
+      peerMotion.set(peer,state);
+      const sustain=(clip,level,rate,bus='vehicle')=>loop(clip,level*gain,rate,pan,bus,peer.id+':'+clip);
+      const hit=(clip,level,rate=1)=>play(clip,level*gain,rate,pan);
+      const grounded=!p.air||p.onBed||p.onRock;
+      if(p.stroke?.saw&&!p.stroke.ending){
+        const hand=p.stroke.tool===3;
+        sustain(hand?'saw':'chainsaw',p.stroke.landed?.34:.21,hand?1:p.axe===7?1.16:.92,'sfx');
+      }
+      if(p.skating){
+        const roll=min(1,abs(p.skateSpeed)/9);
+        if(grounded&&roll>0)sustain('roll',roll*(waterDepth(layout,p.x,p.y)?.05:.14),.69+.62*roll);
+      }else if(p.driving&&p.truck){
+        const {ride,speed}=p.truck;
+        const ratio=min(1,abs(speed)/([0,6,8,10,9,13,15][ride]||10));
+        if(ride>=5)sustain(ride===6?'diesel':'engine',.045+.035*ratio,.91+1.21*ratio);
+        else if(ride===3)sustain('electric',.067*ratio,.68+1.42*ratio);
+        else sustain('chain',.059*ratio,.47+1.22*ratio);
+        sustain('wheels',.039*min(1,abs(speed)/6),.52+.9*ratio);
+      }
+      // A snapshot, teleport or return from a suspended tab isn't an action.
+      if(!old||dist>4)continue;
+      if(p.skating!==old.skating)hit(p.skating?'skateLand2':'skatePop',.17);
+      if(p.skating&&old.skating){
+        if(p.trick&&!old.trick)hit('skatePop',.29,trickSounds[p.trick.id]?.pop);
+        if(!p.trick&&old.trick&&grounded)hit(pick('skateLand',3),.41,trickSounds[old.trick.id]?.land);
+      }
+      if(!!p.carryingKind!==!!old.carryingKind)hit(p.carryingKind?'lift':'drop',.48,variation());
+      if(!grounded||p.skating||p.driving||p.reaction||p.dodge||!dist)continue;
+      state.gait+=dist*.67;
+      if(state.gait>=1){
+        state.gait%=1;
+        const depth=waterDepth(layout,p.x,p.y),room=buildings.some(h=>h.contains(p.x,p.y));
+        const cave=abs(p.x-den.x)<4.6&&abs(p.y-den.y)<4;
+        hit(pick(floorAt(p,depth,room,cave,riverX(layout,p.y)-p.x)),.18,variation(.084));
+      }
+    }
+  }
+
   function update(s,c,dt,dist){
     if(paused)return;
     // Fade stationary world audio once, keeping page turns audible.
-    if(s.mapPaused&&!mapPaused)mix.clear();
+    if(s.mapPaused&&!mapPaused){mix.clear();peerMotion=new WeakMap()}
     mapPaused=s.mapPaused;
     // One immediate press before the paper itself starts moving. The rustle
     // and fold still follow the animation, including when it's reversed.
@@ -419,8 +502,7 @@ export function createAudio(layout,mix=createMixer()){
       gait+=dist*(depth?.78:.67);
       if(gait>=1){
         gait%=1;side*=-1;
-        const floor=depth?'wet':room||onBridge(s.x,s.y,layout)?'wood':
-          s.onRock||cave||abs(dx)<8.9?'stone':s.x>layout.nodes.T.x-12||lane(s.x,s.y)[0]<.1?'dirt':'grass';
+        const floor=floorAt(s,depth,room,cave,dx);
         const level=depth?.193+.075*depth:floor==='grass'?.185:floor==='dirt'?.209:.251;
         play(pick(floor),level*variation(.083),variation(.084)*(1-depth*.135),side*(depth?.245:.105));
         if(s.carrying&&side>0)play('rustle',.106,variation(),.21,.104);
@@ -437,8 +519,9 @@ export function createAudio(layout,mix=createMixer()){
       const d=hypot(s.x-b.x,s.y-b.y),range=b.chasing?17:10;
       if(d<range)play(pick('dirt'),(b.chasing?.38:.22)*(1-d/range),b.kind==='heavy'?.51:.59,panTo(s,b.x,b.y));
     }
+    if(s.remotePeers?.size)nearbyPlayers(s);
     mix.finish(cave);
   }
-  return {cue,update,manual,page,hover,enable,cover:()=>createCoverAudio(mix),
+  return {cue,peerTreeHit,update,manual,page,hover,enable,cover:()=>createCoverAudio(mix),
     start(){mix.start();cue('enter')},pause:mix.pause};
 }

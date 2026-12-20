@@ -85,7 +85,7 @@ export function canPlay(scene, sources, notify) {
   const copies = new Map(scene.copies.map((item) => [item.id, item.source]));
   for (const id of [...Object.keys(scene.edits), ...scene.deleted, ...copies.values()]) {
     const source = copies.get(id) || id;
-    if (!/^(tree-|rock-|river-rock-)/.test(source)) fixed.add(source);
+    if (!/^(tree-|rock-|river-rock-)/.test(source) && !['hay', 'firewood', 'stump'].includes(source)) fixed.add(source);
   }
   for (const id of Object.keys(scene.paint)) {
     const source = copies.get(id) || id;
@@ -110,10 +110,10 @@ export function canPlay(scene, sources, notify) {
     poses.some(
       ([id, t]) =>
         /^(tree-|river-rock-)/.test(copies.get(id) || id) &&
-        (t.r[0] || t.r[2] || Math.max(...t.s) - Math.min(...t.s) > 0.001),
+        (t.r[0] || t.r[2] || ((copies.get(id) || id).startsWith('river-rock-') && Math.max(...t.s) - Math.min(...t.s) > 0.001)),
     )
   ) {
-    notes.push('树木和河石按直立、等比缩放处理。');
+    notes.push('树木和河石保持直立，河石按等比缩放处理。');
   }
   if (notes.length && !confirm(notes.join('\n\n') + '\n\n继续试玩？')) return;
 

@@ -25,7 +25,7 @@ const server=createServer(async (request,res)=>{
     if(pathname==='/play/world.js'){
       // Expose the game's scene to the dolly on this loopback server only.
       const hook='    const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);';
-      const lens='    renderer.render(scene,camera);';
+      const lens='    reflect(camera,quality.mirrorFrames,time);';
       let src=content.toString();
       if(!src.includes(hook)||!src.includes(lens))throw Error('Missing camera hook');
       content=src.replace(hook,hook+'\n    window.frameCamera({scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,partner});')

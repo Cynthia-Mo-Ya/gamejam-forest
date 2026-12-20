@@ -1,4 +1,4 @@
-import {isSaw,lockRange} from './harvest.js';
+import {canFell,isSaw,lockRange} from './harvest.js';
 import {workers,petScale,petSize,petRadius} from './pet-catalog.mjs';
 import {trunkFrame} from './trunk-frame.js';
 import {createPetFollow} from './pet-follow.js';
@@ -77,7 +77,7 @@ export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=
   }
   reset();
   function begin(tree,pet,solo){
-    if(!tree||tree.cut||distance(s,tree)>lockRange)return false;
+    if(!canFell(tree)||distance(s,tree)>lockRange)return false;
     track(0);
     const pose=spot(s,tree,pet,canStand,s.petPose);
     if(!pose)return false;
@@ -138,7 +138,7 @@ export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=
     }
     if(controls.pet){
       if(pet.id!=='Naiwa'&&pet.id!=='Raccoon')return say('砍树时，'+pet.name+' 会自动帮忙',1.5);
-      if(!target||target.cut||distance(s,target)>lockRange)return say('靠近要砍的树，对准树干',1.3);
+      if(!canFell(target)||distance(s,target)>lockRange)return say('靠近要砍的树，对准树干',1.3);
       if(pet.id==='Raccoon'&&target.hits<target.wood.hp/2)return say('先砍到一半，小浣熊再收尾',1.3);
       if(!canStrikeTree(target)||!begin(target,pet,true))return say('树边有阻挡，换个角度指挥',1.3);
       say(pet.name+' 正在砍'+target.wood.name,1.3);
@@ -148,7 +148,7 @@ export function createPetWork(s,applyHit,say,canStand=()=>true,canStrikeTree=()=
     const job=s.petWork;
     if(!job)return;
     const tree=s.trees[job.index];
-    if(!tree||tree.cut||distance(s,tree)>workRadius||!job.solo&&!assisting(job,tree,held,controls,dt)){
+    if(!canFell(tree)||distance(s,tree)>workRadius||!job.solo&&!assisting(job,tree,held,controls,dt)){
       s.petWork=null;
       return;
     }

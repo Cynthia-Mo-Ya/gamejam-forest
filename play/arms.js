@@ -220,7 +220,7 @@ export function createArms(player,toolModels){
     target.add(start).lerp(joint.hand.getWorldPosition(restWrist),1-weight);
     joint.solve(target,null,false);
   }
-  return function update(dt,s,speed,bob,time,aspect,paper){
+  function update(dt,s,speed,bob,time,aspect,paper){
     if(body.userData.cabFill)body.userData.cabFill.value=0;
     root.scale.setScalar(1);
     left.restore();right.restore();
@@ -358,5 +358,7 @@ export function createArms(player,toolModels){
       }else root.localToWorld(target);
       right.solve(target,fingers,false);
     }
-  };
+  }
+  update.dispose=pose.dispose;
+  return update;
 }

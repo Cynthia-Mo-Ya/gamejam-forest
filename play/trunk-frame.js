@@ -6,6 +6,6 @@ export function seeded(value) {
 export function trunkFrame(tree,index=tree.index){
   const random=seeded((tree.seedIndex??index)*991+(tree.seedX??tree.x)*17);
   const angle=random()*Math.PI*2+(tree.turn??0),scale=tree.scale||1;
-  const height=scale*(.94+random()*.17);
+  const height=(tree.heightScale??scale)*(.94+random()*.17);
   return {angle,scale,height,random};
 }

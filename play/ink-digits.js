@@ -1,5 +1,6 @@
-// Hand-drawn digits and percentage strokes from the supplied TimberValley HUD.
+// The balance and inline prices share the same hand-drawn currency mark.
 const glyphs = {
+  '◎': 'M16.5 12C15 7.1 5.1 9.2 3.5 14.1C2.2 18.3 7.6 19.7 15.1 19.4M12 19.5C5.6 19 2 22.5 3.6 26.5C5.2 30.4 12.4 29.9 15.3 27M12.3 3Q12.5 18 11.3 35.4',
   0: 'M12 3Q2 -1 3 13L4 35Q19 41 18 28L17 5 10 3',
   1: 'M4 8L12 2 11 36M4 36L18 35',
   2: 'M2 7Q16 -4 17 8L16 15 3 35 18 34',
@@ -22,4 +23,13 @@ export function drawDigits(count, label) {
     path.setAttribute('transform', 'translate(' + 24 * i + ' 0) rotate(' + (i % 2 ? 2 : -2) + ' 10 19)');
     count.append(path);
   }
+}
+
+export function coinSign() {
+  const svg = document.createElementNS(document.querySelector('.rg-coin-count').namespaceURI, 'svg');
+  svg.setAttribute('class', 'rg-coin-sign');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', '豆豆币');
+  drawDigits(svg, '◎');
+  return svg;
 }

@@ -140,7 +140,9 @@ function apply(sim,data){
 export function soloSave(sim,scope=globalThis){
   const {layout,state:s}=sim;
   const map=['valley',layout.width,layout.height,s.trees.length].join(':');
-  const solo=()=>!layout.fullProgress&&!layout.sceneDraft&&!s.remotePeers&&s.playerId==null;
+  // Published maps also carry sceneDraft. Only editor previews are private.
+  const preview=layout.playtest??!!layout.sceneDraft;
+  const solo=()=>!layout.fullProgress&&!preview&&!s.remotePeers&&s.playerId==null;
   let started=false,restored=false,last;
   function read(){
     if(started||restored||!solo())return;

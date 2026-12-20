@@ -540,7 +540,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   function hurt(b){
     const heavy=b.attack==='heavy';
     finish(b);
-    if(s.invulnerable)return;
+    if(s.invulnerable||s.devInvincible)return;
     s.invulnerable=1.5;
     takeBearHit(s,b);
     if(!s.hp){onDefeat(b);return}

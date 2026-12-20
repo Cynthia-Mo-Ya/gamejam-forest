@@ -1,5 +1,6 @@
 import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
+import {releaseModel} from './release-view.js';
 import {denimDye} from './denim.js';
 import {repelSkill,actionJeans,denimPose,gasCloud,ease,gasLife,spinEnd,spinStart,duration,squeeze} from './denim-action.js';
 
@@ -256,11 +257,7 @@ export function followCloud(scene,root){
         centre.z+axial*dz+side*dx);
     });
   }
-  update.dispose=()=>{
-    cloud.removeFromParent();
-    const mesh=cloud.children[0];
-    mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();
-  };
+  update.dispose=()=>releaseModel(cloud);
   return update;
 }
 

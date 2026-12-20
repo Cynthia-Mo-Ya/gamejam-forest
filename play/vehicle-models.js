@@ -56,7 +56,10 @@ const cube=new T.BoxGeometry();
 const steel=new T.MeshLambertMaterial({color:0x355761});
 const timber=new T.MeshLambertMaterial({color:0xba7641});
 const yellow=new T.MeshLambertMaterial({color:0xffb342});
+const trikes=new WeakMap();
 function carrier(vehicles,id){
+  // Widen and batch the rack once. Only the pivots move per vehicle.
+  if(id===4&&trikes.has(vehicles[id]))return trikes.get(vehicles[id]).clone();
   const cart=vehicles[id].clone(true);
   if(id===3)return cart.add(scooterCarrier());
   if(id!==4)return cart;
@@ -91,7 +94,8 @@ function carrier(vehicles,id){
     }
   }
   batchRigid(rack);cart.add(rack);
-  return cart;
+  trikes.set(vehicles[id],cart);
+  return cart.clone();
 }
 
 // Visible webbing follows the spring's live truck-space endpoints.

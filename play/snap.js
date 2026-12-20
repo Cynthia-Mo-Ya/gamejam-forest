@@ -12,7 +12,7 @@ export function snapPose(remaining){
 }
 
 export function snapTrees(trees,center,random=Math.random){
-  const nearby=trees.filter(tree=>!tree.cut&&Math.hypot(tree.x-center.x,tree.y-center.y)<=glove.radius);
+  const nearby=trees.filter(tree=>!tree.cut&&!tree.protected&&Math.hypot(tree.x-center.x,tree.y-center.y)<=glove.radius);
   const count=Math.ceil(nearby.length/2);
   for(let index=0;index<count;index++){
     const chosen=index+Math.floor(random()*(nearby.length-index));

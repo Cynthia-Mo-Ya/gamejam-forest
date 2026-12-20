@@ -50,7 +50,7 @@ export async function openGame(browser,url,{mobile=false,quality='high',init,dpr
     });
     observer.observe(document,{subtree:true,attributes:true,attributeFilter:['class']});
   },quality);
-  if(init)await page.addInitScript(init);
+  if(init)for(const script of [init].flat())await page.addInitScript(script);
   const clean=async()=>{
     assert.deepEqual(errors,[]);
     assert.equal(await page.locator('.rg-error').isVisible(),false);

@@ -9,7 +9,7 @@ const run=promisify(execFile);
 
 const sources=[
   'package-lock.json','tools/pack-scene.mjs','tools/{pets,bears}/pack.mjs',
-  'play/{vehicle-assets,face-assets,pet-catalog,valley-model}.mjs',
+  'play/{vehicle-assets,face-assets,pet-catalog,valley-model,scene-format}.mjs',
   'play/vendor/{GLTFLoader,BufferGeometryUtils,SkeletonUtils,three.core.min,three.module.min}.js',
   'scene/valley.glb','assets/{pets,vehicles,tools,characters}/*.glb','assets/bears/ranger.glb',
   'DoudouFace/assets/doudou.glb','DoudouFace/{ui,model}/*.gdshader*'

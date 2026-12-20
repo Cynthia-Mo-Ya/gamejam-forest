@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {cutLog} from './timber.js';
 import {roadFlag} from './road-flag.js';
-import {rackAnchor,bendReflectors,roadFlags,slopeSigns,baleCenters,baleRise} from './roadside-collision.js';
+import {placeProps} from './editor/runtime.js';
+import {baleCenters,baleRise,rackAnchor,bendReflectors,roadFlags,slopeSigns} from './roadside-collision.js';
 
 const {sin,cos,PI,abs}=Math, tau=2*PI;
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -392,20 +393,24 @@ export function roadside(scene,layout,names,ground){
     if(/^(Home_Fences|Hay_Bales|Claw_Stump|Road_SlopeSigns|Cargo_Rack_log|Cargo_Yard_)/.test(name))mesh.visible=false;
   const make=name=>batch(scene,name,material);
   const hay=make('Bales'),loose=make('Straw');
-  rolls(hay,loose,ground);hay.finish();
-  const stalks=loose.finish(false);
+  rolls(hay,loose,ground);
+  const bales=hay.finish(),straw=loose.finish(false);
+  const piles=placeProps(scene,layout,'hay',[bales,straw]).map(pile=>({
+    stalks:pile.children[1],center:pile.localToWorld(new T.Vector3(-26.65,0,28))
+  }));
   const home=make('Fences');fences(home);home.finish();
   const signs=make('Markers');
   markers(signs,ground);
   const flags=roadFlags.map(([x,y])=>roadFlag(scene,signs,x,y,ground(x,y)-.055));
   signs.finish();
   bendMarkers(make,layout,ground);
-  const stump=make('Claw');claw(stump,ground);stump.finish();
+  const stump=make('Claw');claw(stump,ground);
+  placeProps(scene,layout,'stump',[stump.finish()]);
   const rack=make('Yard'),{x,y}=rackAnchor(layout),h=ground(x,y)-.055;
   yard(rack,scene,x,y,h);rack.finish().position.y=h;
   return (camera,time=0)=>{
     const p=camera.position;
-    stalks.visible=(p.x+26.65)**2+(p.z-28)**2<28*28;
+    for(const {stalks,center} of piles)stalks.visible=(p.x-center.x)**2+(p.z-center.z)**2<28*28;
     for(const update of flags)update(camera,time);
   };
 }

@@ -26,6 +26,7 @@ import { firewood, cutLog } from '../timber.js';
 import { weighStation } from '../mill.js';
 import { showroom, rides, board } from '../fleet.js';
 import { vehicleModel } from '../vehicle-models.js';
+import { propPivots } from './props.js';
 import { rackAnchor } from '../roadside-collision.js';
 import { guardian } from '../bears.js';
 import { fallenTree } from '../fallen-tree.js';
@@ -160,7 +161,7 @@ function editorWorld({ scene: scene, camera: camera, renderer: renderer, assets:
     ),
     group = (D, Z, O, Q, j) => {
       let re = new Group();
-      if (((re.name = D), j)) re.position.fromArray(j);
+      if (((re.name = D), j ??= propPivots[D])) re.position.fromArray(j);
       else {
         let se = new Box3();
         for (let V of Q) V && (V.updateWorldMatrix(true, true), se.expandByObject(V));

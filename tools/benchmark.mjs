@@ -1,16 +1,19 @@
-// npm run bench -- --renderer webgpu --frames 180 --label native
+// npm run bench -- --renderer webgpu --scenes forest,pan,travel --label native
 import assert from 'node:assert/strict';
 import {parseArgs} from 'node:util';
 import {writeFile} from 'node:fs/promises';
 import {openGame,enterGame,withGame} from './browser-game.mjs';
-import {installFrameProbe,probeRefresh} from './frame-probe.mjs';
+import {installFrameProbe,probeRefresh,frameStats} from './frame-probe.mjs';
+import {mountainRoad} from '../play/mountain.js';
 const {values:args}=parseArgs({options:{
-  root:{type:'string',default:'.'},frames:{type:'string',default:'120'},
+  root:{type:'string',default:'.'},frames:{type:'string',default:'1200'},
   label:{type:'string',default:'current'},renderer:{type:'string',default:'webgl'},
   physics:{type:'string'},dpr:{type:'string',default:'1'},
-  uncapped:{type:'boolean'},resolution:{type:'string'},rounds:{type:'string',default:'1'},
-  dev:{type:'boolean'},haul:{type:'boolean'},mobile:{type:'boolean'},quality:{type:'string',default:'high'}
+  uncapped:{type:'boolean'},capped:{type:'boolean'},resolution:{type:'string'},rounds:{type:'string',default:'1'},
+  scenes:{type:'string'},dev:{type:'boolean'},haul:{type:'boolean'},mobile:{type:'boolean'},quality:{type:'string',default:'high'}
 }});
+if(args.capped&&args.uncapped)throw Error('Choose either --capped or --uncapped');
+args.uncapped=!args.capped;
 const frames=Number(args.frames),rounds=Number(args.rounds);
 const [width,height]=args.resolution?.split('x').map(Number)??[];
 if(args.resolution&&(!/^\d+x\d+$/.test(args.resolution)||width<320||height<200||width>7680||height>4320)){
@@ -19,6 +22,13 @@ if(args.resolution&&(!/^\d+x\d+$/.test(args.resolution)||width<320||height<200||
 if(!Number.isInteger(rounds)||rounds<1||!['webgpu','webgl','webgl2','both'].includes(args.renderer)||args.physics&&!['cannon','rapier'].includes(args.physics)
   ||!['1','1.5','2','3'].includes(args.dpr)||!['low','medium','high','auto'].includes(args.quality)
   ||!Number.isInteger(frames)||frames<20||!/^[a-z0-9_-]+$/i.test(args.label))throw Error('Invalid arguments');
+const views=[
+  ['cabin',18,97,-.219],['forest',79,81,-.45],['bridge',198,30,1.75],
+  ['town',281,80,-.26],['pan',114,74,0],['travel',45,85,0],['mountain',220,72,0]
+];
+const selected=args.scenes?.split(',');
+if(selected&&(args.haul||selected.some(name=>!views.some(v=>v[0]===name))))throw Error('Invalid scenes');
+const scenarios=args.haul?[['haul',39,85,0]]:selected?views.filter(([name])=>selected.includes(name)):views.slice(0,5);
 const output='.work/browser/'+args.label;
 const results=[];
 function run(renderer,round){
@@ -26,7 +36,7 @@ function run(renderer,round){
   const prefix=output+(single?'':'-'+renderer+'-'+round);
   return withGame(async (browser,origin)=>{
     const probe=args.uncapped?await probeRefresh(browser):undefined;
-    if(probe<=75)console.warn('Chrome may still be refresh-limited at',probe,'Hz');
+    if(args.uncapped)assert.ok(probe>75,'Chrome may still be refresh-limited at '+probe+' Hz');
     const url=origin+'/?test&renderer='+renderer
       +(args.physics?'&physics='+args.physics:'');
     const {page,clean}=await openGame(browser,url,{mobile:args.mobile,quality:args.quality,dpr:+args.dpr,
@@ -47,60 +57,87 @@ function run(renderer,round){
     if(args.physics)assert.equal(info.physics.toLowerCase(),args.physics);
     await enterGame(page);
     if(args.haul)await page.evaluate(async()=>{
-      const {preloadLayer}=await import('/play/test-cargo.mjs');
+      const {preloadSemi}=await import('/play/test-cargo.mjs');
       const sim=window.testRun,s=sim.state;
       Object.assign(s,{x:39,y:85,yaw:0,driving:true,truck:{ride:6,x:39,y:85,yaw:0,speed:0,tailgate:0}});
-      const layer=(offsets,height)=>preloadLayer(sim,sim.layout,[-.15,-3.21,-6.29].flatMap(x=>
-        offsets.map(z=>({x,z,radius:.275,height}))));
-      layer([-.843,-.281,.281,.843],.05);
-      layer([-.562,0,.562],.59);
+      preloadSemi(sim);
     });
     const results=[];
-    for(const [name,x,y,yaw] of args.haul?[['haul',39,85,0]]:[
-      ['cabin',18,97,-.219],['forest',79,81,-.45],['bridge',198,30,1.75],
-      ['town',281,80,-.26],['pan',114,74,0]
-    ]){
-      const stats=await page.evaluate(async ({x,y,yaw,pan,frames,uncapped})=>{
+    for(const [name,x,y,yaw] of scenarios){
+      const stats=await page.evaluate(async ({x,y,yaw,pan,travel,road,frames,uncapped})=>{
         const {state:s}=window.testRun;
         Object.assign(s,{x,y,yaw,pitch:0,viewYaw:0,orbitTime:0,thirdPerson:true});
-        const next=()=>new Promise(requestAnimationFrame);
+        // Use distance, so short segments around hairpins don't slow the replay.
+        let length=0;
+        const route=road?.slice(1).map(([u,v],i)=>{
+          const [x,y]=road[i],dx=u-x,dy=v-y,start=length;
+          const span=Math.hypot(dx,dy);
+          length+=span;
+          return {x,y,dx,dy,start,span,yaw:Math.atan2(dy,dx)};
+        });
+        const next=frameProbe.next;
         // Let the camera settle and pipelines compile before measuring.
         for(let i=0;i<48;i++){
           if(pan)s.yaw=yaw+i*Math.PI/24;
           await next();
         }
-        const times=[],cpu=[],calls=[],triangles=[],gpu=[];
-        let minCargo=s.cargo.length;
+        const trace=[],cpu=[],calls=[],triangles=[],gpu=[];
+        let minCargo=s.cargo.length,viewChanged=false;
         const median=values=>values.length?+values.sort((a,b)=>a-b)[values.length>>1].toFixed(2):undefined;
         await next();
-        if(uncapped)await frameProbe.drain();
-        const first=frameProbe.serial,begin=performance.now();
-        let last=begin;
+        // The first RAF after a drain can include compositor wake-up.
+        // Start the interval trace at the end of an actual game frame.
+        if(uncapped){await frameProbe.drain();await next()}
+        const first=frameProbe.serial,skips=frameProbe.skipped,begin=performance.now();
+        let last=begin,previousSkips=skips;
         for(let i=0;i<frames;i++){
           if(pan)s.yaw=yaw+i*Math.PI*2/frames;
+          // Traverse 70 m of the home road and come back. Match camera
+          // positions by frame, independent of throughput or steering.
+          let expectedX=travel?x+35*(1-Math.cos(i*2*Math.PI/frames)):x,expectedY=y;
+          if(travel)s.x=expectedX;
+          if(route){
+            const at=length*.5*(1-Math.cos(i*2*Math.PI/frames));
+            const leg=route.find(l=>l.start+l.span>=at)??route.at(-1);
+            const t=(at-leg.start)/leg.span;
+            s.x=expectedX=leg.x+t*leg.dx;
+            s.y=expectedY=leg.y+t*leg.dy;
+            s.yaw=leg.yaw;
+          }
           await next();
           const now=performance.now();
           const m=window.testMetrics?.();
           minCargo=Math.min(minCargo,s.cargo.length);
+          // A long run can trigger pursuit, a camera change or even a
+          // respawn. Flag it without changing the game's simulation.
+          if(s.chase||s.defeat||Math.abs(s.x-expectedX)>.1||Math.abs(s.y-expectedY)>.1)viewChanged=true;
           if(window.lastCpu!=null)cpu.push(window.lastCpu);
           if(m?.calls){calls.push(m.calls);triangles.push(m.triangles)}
           if(m?.gpu>0)gpu.push(m.gpu);
-          times.push(now-last);
+          trace.push({gap:now-last,cpu:window.lastCpu,skips:frameProbe.skipped-previousSkips});
+          previousSkips=frameProbe.skipped;
           last=now;
         }
         const drawn=frameProbe.serial-first;
         if(drawn!==frames)throw Error('Game callbacks '+drawn+', expected '+frames);
         if(uncapped)await frameProbe.drain();
         const end=performance.now();
-        times.sort((a,b)=>a-b);
-        const percentile=p=>+times[Math.ceil(frames*p)-1].toFixed(2);
-        return {fps:+(1000*drawn/(end-begin)).toFixed(1),frames:drawn,drainMs:+(end-last).toFixed(2),p50:percentile(.5),
-          p95:percentile(.95),p99:percentile(.99),over33:times.filter(n=>n>33.5).length,
-          cpu:median(cpu),gpu:median(gpu),calls:median(calls),triangles:median(triangles),cargo:s.cargo.length,minCargo,
+        // Cached passes are intermittent. The median alone hides their
+        // contribution to total work across the run.
+        const mean=values=>values.length?Math.round(values.reduce((sum,x)=>sum+x,0)/values.length):undefined;
+        return {fps:+(1000*drawn/(end-begin)).toFixed(1),frames:drawn,drainMs:+(end-last).toFixed(2),trace,
+          cpu:median(cpu),gpu:median(gpu),calls:median(calls),triangles:median(triangles),
+          meanCalls:mean(calls),meanTriangles:mean(triangles),skipped:frameProbe.skipped-skips,
+          cargo:s.cargo.length,minCargo,viewChanged,
           hud:document.querySelector('.rg-performance').innerText};
-      },{x,y,yaw,frames,pan:name==='pan',uncapped:args.uncapped});
-      console.log(name,stats.fps,'FPS · P95',stats.p95,'ms ·',stats.triangles??'?', 'triangles');
+      },{x,y,yaw,frames,pan:name==='pan',travel:name==='travel',
+        road:name==='mountain'?mountainRoad:null,uncapped:args.uncapped});
+      Object.assign(stats,frameStats(stats.trace));
+      console.log(name,stats.fps,'FPS · 1% low',stats.low1,'FPS · P95',stats.p95,'ms · P99',stats.p99,
+        'ms · max',stats.maxGap,'ms · >16.67 ms',stats.over16,'('+stats.over16Skipped+' with skips) · >33.5 ms',stats.over33,'· >50 ms',stats.over50,'·',
+        stats.meanTriangles??'?', 'triangles/frame ·',stats.skipped,'skipped');
       if(args.haul)assert.equal(stats.minCargo,21);
+      else if(stats.viewChanged)console.warn(name,'camera changed during measurement. Avoid comparing this sample as a fixed view.');
       results.push({name,...stats});
       await clean();
       await page.screenshot({path:prefix+'-'+name+'.png'});
@@ -119,12 +156,17 @@ if(results.length>1){
   const summary=[];
   for(const renderer of engines){
     for(const {name} of results[0].results){
-      const rows=results.filter(r=>r.args.renderer===renderer).map(r=>r.results.find(s=>s.name===name));
+      const rows=results.filter(r=>r.args.renderer===renderer).map(r=>r.results.find(s=>s.name===name))
+        .filter(row=>args.haul||!row.viewChanged);
+      if(!rows.length)continue;
       function median(key){
         const values=rows.map(row=>row[key]).sort((a,b)=>a-b);
         return (values[(values.length-1)>>1]+values[values.length>>1])/2;
       }
-      summary.push({renderer,name,fps:median('fps'),p95:median('p95'),cpu:median('cpu'),
+      const total=key=>rows.reduce((n,r)=>n+r[key],0);
+      summary.push({renderer,name,runs:rows.length,fps:median('fps'),low1:median('low1'),p95:median('p95'),p99:median('p99'),
+        maxGap:Math.max(...rows.map(r=>r.maxGap)),over16:total('over16'),over16Skipped:total('over16Skipped'),
+        over33:total('over33'),over50:total('over50'),cpu:median('cpu'),
         min:Math.min(...rows.map(r=>r.fps)),max:Math.max(...rows.map(r=>r.fps))});
     }
   }

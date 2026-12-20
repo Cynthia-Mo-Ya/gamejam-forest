@@ -8,8 +8,10 @@
   "scripts": {
     "prestart": "node --test play/hud.test.mjs",
     "start": "node server/lan-server.mjs",
+    "https": "npm start -- --https",
     "predev": "node --test play/hud.test.mjs",
     "dev": "node tools/dev.mjs",
+    "dev:https": "npm run dev -- --https",
     "predev:raw": "node --test play/hud.test.mjs",
     "dev:raw": "node server/lan-server.mjs --raw",
     "build": "python3 tools/package.py",
@@ -22,7 +24,10 @@
     "bench": "node tools/benchmark.mjs",
     "test:cannon": "node --test play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs",
     "check": "npm run vendor -- --check && npm run typecheck && npm test && npm run test:cannon",
-    "bench:gpu": "node tools/benchmark.mjs --renderer both --physics rapier --uncapped --resolution 1920x1080 --frames 520 --rounds 3 --label engines",
+    "bench:gpu": "node tools/benchmark.mjs --renderer both --physics rapier --uncapped --resolution 1920x1080 --scenes cabin,forest,bridge,town,pan,travel --frames 1200 --rounds 3 --label engines",
+    "bench:harvest": "node tools/harvest-benchmark.mjs",
+    "bench:lan": "node tools/lan-benchmark.mjs",
+    "bench:logs": "node --import ./tools/physics-probe/game.mjs tools/log-benchmark.mjs",
     "bench:physics": "node tools/physics-probe/compare.mjs"
   },
   "devDependencies": {

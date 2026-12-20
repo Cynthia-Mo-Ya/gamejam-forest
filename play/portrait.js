@@ -57,12 +57,14 @@ export function bindFace(body,canvas){
     expression=next;
     refresh();
   };
-  return (config,art)=>{
+  function paint(config,art){
     face=config;
     artwork=art;
     // Mutate the existing Color: the first-person mittens share it by reference.
     material.color.set(skinColor(config));
     refresh();
     return material.color.getHex();
-  };
+  }
+  paint.dispose=()=>ink.dispose();
+  return paint;
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
+import {gameLayout} from './game-layout.js';
 import {soloSave} from './solo-save.js';
 import {preload} from './test-cargo.mjs';
 import {loadValleyLayout} from './test-layout.mjs';
@@ -16,6 +17,19 @@ function browser(){
   scope.setInterval=(save,ms)=>{scope.tick=save;scope.delay=ms};
   return scope;
 }
+
+test('正式发布的编辑器地图可存档，私人试玩不读写该存档',()=>{
+  const scope=browser(),published=gameLayout(layout);
+  const sim=createSim(published);
+  sim.state.coins=123;
+  assert.ok(soloSave(sim,scope).start());
+  const preview=soloSave(createSim(gameLayout(layout,published.sceneDraft)),scope);
+  assert.equal(preview.available,false);
+  assert.equal(preview.start(),false);
+  const resumed=createSim(gameLayout(layout));
+  assert.ok(soloSave(resumed,scope).restore());
+  assert.equal(resumed.state.coins,123);
+});
 
 test('继续单人时原位恢复装备、行程、视角、桥和树桩，沿用最新捏脸',()=>{
   const scope=browser(),sim=createSim(layout),s=sim.state;

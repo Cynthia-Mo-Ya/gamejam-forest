@@ -5,6 +5,8 @@ import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
 import {openGame,enterGame,skipOpening,withGame} from './browser-game.mjs';
 import {maxHp} from '../play/health.js';
+import {dayPhases, phaseSeconds, fadeSeconds} from '../play/day-cycle.js';
+import {Body} from '../play/vendor/cannon-es.min.js';
 
 const file=pathToFileURL('.work/dist/TimberValley.html').href;
 const only=process.argv.slice(2);
@@ -75,6 +77,8 @@ async function mapBadge(page,open){
 async function checkDisplay(page){
   const panel=page.locator('#guide-display');
   await panel.waitFor();
+  assert.equal(await page.locator('.rg-settings select,.rg-lighting-note').count(),0);
+  assert.doesNotMatch(await page.locator('.rg-settings').innerText(),/光照|晴空|天气|仅房主/);
   assert.ok(await panel.evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1),
     'Display preferences overflow at '+JSON.stringify(page.viewportSize()));
 }
@@ -326,6 +330,53 @@ async function continueSolo(browser,base){
   console.log('PASS opening on resume and fresh start, old slot preserved until handoff');
 }
 
+async function lifecycle(browser,base,mode){
+  const {page,clean}=await openGame(browser,base+'/?test&renderer='+mode+'&physics=rapier',
+    {viewport:{width:800,height:450}});
+  await backend(page,mode==='webgpu'?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2','Rapier');
+  const result=await page.evaluate(()=>{
+    const {draw,renderer}=testRender,s=testRun.state;
+    const render=()=>draw(1/60,{reset:true},.25,1);
+    // Only this diagnostic knows about the internal Three r187 render set.
+    const records=renderer.isWebGPURenderer?renderer._objects._renderObjects:null;
+    const memory=()=>[records?.size,renderer.info.memory.geometries,renderer.info.memory.textures];
+    const peers=s.remotePeers=new Map();
+    Object.assign(s,{x:79,y:81,yaw:0,pitch:0,viewYaw:0,orbitTime:0});
+    const peer=(id,y)=>({id,name:'访客'+id,lastSeen:1,current:{...s,x:82,y,yaw:Math.PI,
+      axe:4,toolIdle:0,face:null,truck:{ride:4,x:84,y:y-1,yaw:0,speed:0}}});
+    peers.set(1,peer(1,80));
+    render();render();
+    const rows=[];
+    for(let i=0;i<20;i++){
+      for(let j=0;j<21;j++)s.drops.push({x:81+(j%7)*.52,y:81+(Math.floor(j/7)-1)*.65,
+        kind:'birch',radius:.275,rotation:[0,0,0,1],height:testRun.ground(81,81)+.5});
+      render();
+      const logRecords=()=>records&&Array.from(records).filter(r=>['LogBark','EndGrain'].includes(r.object.name)).length;
+      const live=logRecords();
+      s.drops.length=0;render();
+      const left=logRecords();
+      const guest=peer(2,82);
+      peers.set(2,guest);render();
+      guest.current.axe=6;guest.name='改名';render();
+      guest.current.carryingKind='pine';guest.current.truck.ride=5;render();
+      guest.current.carryingKind='birch';guest.current.truck.ride=4;render();
+      peers.delete(2);render();render();
+      rows.push({live,left,memory:memory()});
+    }
+    return rows;
+  });
+  for(const row of result){
+    if(mode!=='webgl'){
+      assert.ok(row.live>=63,'原木没有全部进入视野');
+      assert.equal(row.left,0,'已退场的原木仍有渲染记录');
+    }
+    assert.deepEqual(row.memory,result[0].memory,'重复进出后资源数量发生变化');
+  }
+  await clean();
+  await page.close();
+  console.log('PASS',mode,'20 × 21 logs and 20 peer reconnects',result.at(-1));
+}
+
 async function desktop(browser,base,mode){
   const native=mode==='webgpu';
   const physics=mode==='webgl'?'cannon':'rapier';
@@ -334,11 +385,20 @@ async function desktop(browser,base,mode){
   await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2',physics==='cannon'?'Cannon':'Rapier');
   await enterGame(page);
   await page.waitForFunction(()=>testRun.state.atMirror);
+  await page.locator('.rg-guide:visible').waitFor();
+  assert.equal(await page.locator('.rg-guide strong').textContent(),'走出木屋');
+  assert.match(await page.locator('.rg-hint:visible').innerText(),/换装/);
   await page.keyboard.down('s');
   await page.waitForFunction(()=>testRun.state.y>93);
   await page.keyboard.up('s');
+  await page.keyboard.press('e');
+  await page.locator('.rg-toast.show').waitFor();
   await shot(game,mode+'-guide');
   const badge=await mapBadge(page,false);
+  const guide=await page.locator('.rg-guide').boundingBox();
+  const toast=await page.locator('.rg-toast').boundingBox();
+  assert.match(await page.locator('.rg-toast').textContent(),/在收木场圆台交货/);
+  assert.ok(toast.y>=guide.y+guide.height&&toast.y+toast.height<page.viewportSize().height/2);
   await page.keyboard.press('m');
   await page.waitForFunction(()=>testRun.state.mapOpen);
   assert.deepEqual(await mapBadge(page,true),badge);
@@ -350,8 +410,10 @@ async function desktop(browser,base,mode){
   await page.keyboard.press('h');
   await checkSettings(page,true);
   await page.locator('#tab-display').click();
+  const pausedAt=await page.evaluate(()=>testRun.state.dayTime);
   await shot(game,mode+'-display');
   await checkDisplay(page);
+  assert.equal(await page.evaluate(()=>testRun.state.dayTime),pausedAt);
   await page.locator('[name=quality][value=low]').check();
   await page.keyboard.press('Escape');
   await page.locator('.rg-manual[open]').waitFor({state:'detached'});
@@ -401,13 +463,17 @@ async function desktop(browser,base,mode){
   await frames(page,30);
   await shot(game,mode+'-den');
   await page.evaluate(()=>Object.assign(testRun.state,{x:36,y:96,yaw:0,pitch:0,viewYaw:0}));
+  // Sample all three presets and each transition, including night back to day.
+  for(const [i,label] of ['afternoon','sunset','night'].entries()){
+    await page.evaluate(time=>{testRun.state.dayTime=time},i*phaseSeconds);
+    await shot(game,mode+'-'+label);
+    await page.evaluate(time=>{testRun.state.dayTime=time},(i+1)*phaseSeconds-fadeSeconds/2);
+    await shot(game,mode+'-'+label+'-transition');
+  }
+  const cycle=dayPhases.length*phaseSeconds;
+  await page.evaluate(time=>{testRun.state.dayTime=time},cycle-.1);
+  await page.waitForFunction(end=>testRun.state.dayTime>=end,cycle);
   await page.keyboard.press('h');
-  const light=page.locator('.rg-settings select');
-  await light.selectOption({label:'月夜'});
-  await page.keyboard.press('h');
-  await shot(game,mode+'-night');
-  await page.keyboard.press('h');
-  await light.selectOption({label:'晴空'});
   await page.locator('.rg-photo').click();
   await page.locator('.rg-hud.is-photo').waitFor();
   await frames(page);
@@ -433,6 +499,39 @@ async function editor(browser,base,gpu){
   await page.locator('#play-scene').waitFor();
   await page.locator('#loading').waitFor({state:'hidden'});
   await shot(game,'scene-editor');
+  // A disposable profile must never rotate the developer's real backup files.
+  const files=[];
+  await page.route('**/api/scene-backup',route=>{
+    files.push(route.request().postDataJSON());
+    return route.fulfill({status:204});
+  });
+  const waitLamps=n=>page.waitForFunction(n=>
+    JSON.parse(localStorage.getItem('doudou-valley-editor:1:/')).lamps.length===n,n);
+  await page.locator('#newlight').click();
+  await page.locator('[data-cmd="add:point"]').click();
+  await waitLamps(1);
+  const resetSaved=page.waitForRequest(req=>req.url().endsWith('/api/scene-backup')&&req.postDataJSON().lamps.length===0);
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=reset]').click();
+  await page.locator('#modal .primary').click();
+  await waitLamps(0);
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=backups]').click();
+  await page.locator('#backup-list').waitFor();
+  await resetSaved;
+  assert.deepEqual(files.map(f=>f.lamps.length),[1,0]);
+  await page.reload();
+  await page.locator('#play-scene').waitFor();
+  await page.locator('#loading').waitFor({state:'hidden'});
+  await page.locator('#save').click();
+  await page.locator('[data-cmd=backups]').click();
+  await page.locator('#backup-list').waitFor();
+  assert.equal(await page.locator('#backup-list').evaluate(select=>select.selectedIndex),1);
+  assert.match(await page.locator('#backup-info').textContent(),/灯光 1/);
+  await page.locator('#modal .primary').click();
+  await waitLamps(1);
+  await page.keyboard.press('Control+z');
+  await waitLamps(0);
   await page.locator('#play-scene').click();
   await page.locator('.rg-hud.is-live').waitFor();
   await backend(page,gpu?'WebGPU':'WebGL 2','Rapier');
@@ -458,21 +557,35 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   const guest=await join(guestPhysics,'小木');
   const a=host.page,b=guest.page;
   for(const page of [a,b])await page.waitForFunction(()=>testRun.state.remotePeers?.size===1);
-  const lighting='.rg-settings select';
-  assert.ok(await a.locator(lighting).isEnabled());
-  assert.ok(await b.locator(lighting).isDisabled());
+  for(const page of [a,b]){
+    const mark=await page.locator('.rg-coin-count path').first().getAttribute('d');
+    assert.ok(mark);
+    assert.equal(await page.locator('.rg-lan-total b .rg-coin-sign path').getAttribute('d'),mark);
+  }
+  const readTime=page=>page.evaluate(()=>testRun.state.dayTime);
+  for(const page of [a,b])assert.equal(await page.locator('.rg-settings select').count(),0);
   await a.keyboard.press('h');
   await a.locator('#tab-display').click();
-  await a.locator(lighting).selectOption('3');
-  await b.waitForFunction(selector=>document.querySelector(selector).value==='3',lighting);
+  await checkDisplay(a);
+  const before=await readTime(a);
+  await b.waitForFunction(t=>testRun.state.dayTime>t+.3,before);
+  const [hostTime,guestTime]=await Promise.all([readTime(a),readTime(b)]);
+  assert.ok(hostTime>before && Math.abs(hostTime-guestTime)<.25,JSON.stringify({before,hostTime,guestTime}));
   await a.keyboard.press('h');
   await a.evaluate(()=>Object.assign(testRun.state,{x:35,y:94,hp:2}));
-  await b.evaluate(()=>Object.assign(testRun.state,{x:34,y:95.5,axe:2}));
+  await b.evaluate(()=>Object.assign(testRun.state,{x:44,y:91,yaw:Math.PI,viewYaw:0,pitch:-.09,thirdPerson:true,axe:2}));
   await b.waitForFunction(()=>[...testRun.state.remotePeers.values()][0].target.hp===2);
   await a.evaluate(()=>testRun.caught({x:36,y:94}));
+  const badge=b.locator('.rg-bearing[data-edge=head]:visible');
+  await badge.waitFor();
+  const far=await badge.boundingBox();
+  await b.evaluate(()=>Object.assign(testRun.state,{x:36.5,y:93.5,pitch:-.18}));
   await b.waitForFunction(()=>testRun.state.rescueTarget?.ready);
+  const near=await badge.boundingBox();
+  assert.deepEqual([near.width,near.height],[far.width,far.height]);
   await b.keyboard.press('e');
   await b.waitForFunction(()=>testRun.state.rescue?.elapsed>1.42);
+  assert.equal(await b.locator('.rg-bearing:visible').count(),0);
   await b.screenshot({path:'.work/browser/qa-rescue-'+hostPhysics+'.png'});
   await a.waitForFunction(full=>testRun.state.hp===full&&!testRun.state.defeat,maxHp);
   await b.waitForFunction(()=>!testRun.state.rescue);
@@ -508,13 +621,21 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-badge .rg-lan-star:not([hidden])'));
   await host.clean();
   await a.close();
-  assert.ok(await b.locator(lighting).isEnabled());
-  assert.equal(await b.locator(lighting).inputValue(),'3');
+  assert.ok(await readTime(b)>guestTime);
   await frames(b,60);
-  assert.equal(await b.evaluate(()=>{
+  // The server still simulates loose logs,
+  // so the new host must keep the same kinematic replica on the ground.
+  const after=await b.evaluate(()=>{
     const {state,physics}=testRun,log=state.drops[0];
-    return log&&physics.getLogBody(log).type===1&&Number.isFinite(log.height)&&log.height>0;
-  }),true);
+    return {serverWorld:state.serverWorld,count:state.drops.length,id:log?.netId,
+      type:log&&physics.getLogBody(log)?.type,carried:!!log?.carrierId,height:log?.height};
+  });
+  assert.equal(after.serverWorld,true);
+  assert.equal(after.count,1);
+  assert.equal(after.id,id);
+  assert.equal(after.type,Body.KINEMATIC);
+  assert.equal(after.carried,false);
+  assert.ok(Number.isFinite(after.height)&&after.height>0);
   await guest.clean();
   await b.close();
   console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, felling, picking, dropping and host migration');
@@ -522,7 +643,10 @@ async function lan(browser,base,hostPhysics,guestPhysics){
 
 async function offline(browser,gpu){
   const query=gpu?'#full-progress':'?renderer=webgl&physics=cannon#new-game';
-  const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{window.DecompressionStream=undefined}});
+  const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{
+    window.DecompressionStream=undefined;
+    localStorage.setItem('doudou:first-trip:v1','seen');
+  }});
   const page=game.page;
   await backend(page,gpu?'WebGPU':'WebGL 2',gpu?'Rapier':'Cannon');
   assert.equal(await page.locator('.rg-lan').count(),0);
@@ -536,6 +660,10 @@ async function offline(browser,gpu){
   await page.locator('.rg-back').click();
   await enterGame(page);
   await page.waitForSelector('.rg-performance:visible');
+  assert.equal(await page.locator('.rg-guide').isVisible(),!gpu);
+  const balance=gpu?'9999':'0';
+  assert.equal(await page.locator('.rg-coin').getAttribute('aria-label'),balance+' 豆豆币');
+  assert.equal(await page.locator('.rg-coin-count path').count(),balance.length+1);
   await shot(game,gpu?'offline-gpu':'offline-cpu');
   assert.equal(await page.evaluate(()=>'testRun' in window),false);
   await page.close();
@@ -544,16 +672,23 @@ async function offline(browser,gpu){
 
 async function fallback(browser,base){
   const game=await openGame(browser,base+'/?test&renderer=webgpu&physics=rapier',{init:()=>{
+    // A saved preference from the ordinary server must not disable the dev HUD.
+    localStorage.setItem('tv_display_v1',JSON.stringify({mode:'high',monitor:false}));
     Object.defineProperty(navigator,'gpu',{value:undefined});
     Object.defineProperty(window,'WebAssembly',{value:undefined});
   }});
   const {page,clean}=game;
   await backend(page,'WebGL 2','Cannon');
   await enterGame(page);
+  const meter=page.locator('.rg-performance');
+  await meter.waitFor();
+  assert.match(await meter.innerText(),/API WebGL 2 · Three\.js r\d+\n物理 Cannon · \d+×\d+/);
   await page.keyboard.press('h');
   await page.locator('#tab-advanced').click();
   assert.ok(await page.locator('.rg-editor').isHidden());
-  assert.match(await page.locator('#engine-status').innerText(),/回退/);
+  assert.match(await page.locator('#engine-status').innerText(),/回退。浏览器未提供 WebGPU 接口。Rapier WASM 不可用/);
+  await page.locator('#show-performance').uncheck();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv_display_v1')).devMonitor),false);
   await page.locator('#use-rapier').uncheck();
   await page.locator('#use-webgpu').uncheck();
   assert.equal(new URL(page.url()).search,'?test=');
@@ -568,9 +703,11 @@ async function fallback(browser,base){
     Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Blocked','SecurityError')}});
   }});
   await backend(unsupported.page,'WebGL 2','Rapier');
+  assert.ok(await unsupported.page.locator('#show-performance').isChecked());
   await enterGame(unsupported.page,{name:'游客',create:'NOSTORAGE'});
   await unsupported.page.keyboard.press('h');
   await unsupported.page.locator('#tab-advanced').click();
+  assert.match(await unsupported.page.locator('#engine-status').innerText(),/未获得可用的 WebGPU 设备/);
   await unsupported.page.locator('#use-webgpu').uncheck();
   assert.match(await unsupported.page.locator('#engine-status').innerText(),/阻止/);
   await unsupported.clean();
@@ -687,6 +824,16 @@ async function mobile(browser,base){
   await page.waitForFunction(()=>!testRun.state.mapOpen);
   await frames(page,50);
   await shot(game,'touch');
+  const viewport=page.viewportSize();
+  await page.setViewportSize({width:480,height:270});
+  await page.evaluate(()=>testRun.state.coins=36954);
+  await page.locator('.rg-coin[data-amount="36954"]').waitFor();
+  const coin=await page.locator('.rg-coin').boundingBox();
+  const guide=await page.locator('.rg-guide:visible').boundingBox();
+  assert.ok(coin.x+coin.width<guide.x,'Currency overlaps the first-trip guide');
+  assert.equal(await page.locator('.rg-coin-count path').count(),6);
+  await page.evaluate(()=>testRun.state.coins=0);
+  await page.setViewportSize(viewport);
   await page.locator('.rg-quick-toggle').tap();
   await checkSettings(page,true);
   assert.ok(await page.locator('[name=perspective][value=first]').isChecked());
@@ -719,6 +866,11 @@ await withGame(async (browser,base)=>{
     await desktop(browser,base,mode);
   }
   if(selected('defaults')&&gpu)await defaults(browser,base);
+  if(selected('lifecycle')){
+    await lifecycle(browser,base,'webgl');
+    await lifecycle(browser,base,'webgl2');
+    if(gpu)await lifecycle(browser,base,'webgpu');
+  }
   if(selected('fallback'))await fallback(browser,base);
   if(selected('touch'))await mobile(browser,base);
   if(selected('upgrades'))for(const touch of [false,true])await upgrades(browser,base,touch);

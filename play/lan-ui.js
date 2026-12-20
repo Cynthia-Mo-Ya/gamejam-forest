@@ -1,4 +1,5 @@
 import { keycap } from './combat-icons.js';
+import { coinSign } from './ink-digits.js';
 import { roomInk } from './cover-ink.js';
 import { rescueWindow } from './rescue.js';
 
@@ -94,6 +95,18 @@ function roomDialog(creating) {
   return panel;
 }
 
+// Only replace loopback hosts, or upgrade the same LAN IP when the server
+// advertises a matching certificate. Preserve an HTTPS reverse proxy's origin.
+export function invitationBase(page, {lanUrls = [], httpsUrls = []}) {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(page.hostname);
+  if (!local && page.protocol === 'https:') return page.origin;
+  const secure = httpsUrls.find(url => url.startsWith('https://') &&
+    (local || new URL(url).hostname === page.hostname));
+  if (secure) return secure;
+  if (local) return lanUrls.find(url => url.startsWith(page.protocol + '//')) || page.origin;
+  return page.origin;
+}
+
 // The lobby exists only on the cover. The room drawer stays available in-game.
 export function createLanUi() {
   let net, resume, update, onEnter;
@@ -176,9 +189,14 @@ export function createLanUi() {
         const data = await res.json();
         if (request !== controller || pending) return;
         connected = true;
-        if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) base = data.lanUrls[0] || location.origin;
-        if (creating) shareBox.textContent = '同一局域网的朋友可访问 ' + base;
-        else renderRooms(data.rooms);
+        base = invitationBase(location, data);
+        if (!creating) renderRooms(data.rooms);
+        else if (!window.isSecureContext && base.startsWith('https://')) {
+          const link = document.createElement('a');
+          link.href = base + '/' + location.search;
+          link.textContent = '用 HTTPS 打开 ' + base;
+          shareBox.replaceChildren('已信任房主证书后可', link);
+        } else shareBox.textContent = '同一局域网的朋友可访问 ' + base;
       } catch {
         if (request !== controller || pending) return;
         connected = false;
@@ -408,7 +426,7 @@ function createRoomDrawer(hud, top, net, shareUrl) {
     badge.title = `房间 ${info.room} · ${info.players.length} 人${info.isHost ? ' · 房主' : ''}`;
     badge.setAttribute('aria-label', badge.title);
     title.textContent = '房间 ' + info.room;
-    drawer.querySelector('.rg-lan-total b').textContent = info.coins;
+    drawer.querySelector('.rg-lan-total b').replaceChildren(coinSign(),String(info.coins));
     roster.replaceChildren();
     for (const player of info.players) {
       const li = document.createElement('li');

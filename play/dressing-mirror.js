@@ -65,13 +65,25 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
   // WebGPU updates shadows per light, WebGL per renderer. The reflection
   // and main camera can reuse the same sun map.
   let sunShadow;
-  let skip=0;
-  return (camera,interval=1)=>{
-    if(camera.position.distanceToSquared(center)>15*15){skip=0;return}
+  const previousEye=new T.Vector3();
+  let skip=0,last=-Infinity;
+  return (camera,interval=1,time)=>{
+    const distance=camera.position.distanceToSquared(center);
+    if(distance>15*15){skip=0;last=-Infinity;return}
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem);
-    if(!frustum.intersectsBox(bounds)||!aimReflection(reflected,camera.position,center)){skip=0;return}
-    if(interval>1&&skip>0){skip--;return}
+    if(!frustum.intersectsBox(bounds)||!aimReflection(reflected,camera.position,center)){
+      skip=0;last=-Infinity;return;
+    }
+    // The off-axis view depends on eye position, not gaze direction.
+    // Keep a small, distant reflection alive at ~30 Hz while stationary.
+    // Up close, when moving and in the face studio preserve live parallax.
+    if(time!==undefined){
+      if(interval>1&&skip>0){skip--;return}
+      if(distance>25&&time>=last&&time-last<.032&&previousEye.distanceToSquared(camera.position)<.0004)return;
+    }
+    last=time??-Infinity;
+    previousEye.copy(camera.position);
     skip=interval-1;
     sunShadow??=renderer.isWebGPURenderer?scene.children.find(o=>o.isDirectionalLight&&o.castShadow)?.shadow:renderer.shadowMap;
     const previous=renderer.getRenderTarget(),shadows=sunShadow?.autoUpdate;

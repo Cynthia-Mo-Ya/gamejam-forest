@@ -1,13 +1,15 @@
 import {openForestMenu} from './cover-scene.js';
 import {gpuTimer} from './performance.js';
+import {releaseClone} from './release-view.js';
 import {motionHistory} from './motion.js';
-import {sceneEffects} from './editor/runtime.js';
+import {sceneEffects,placeProps} from './editor/runtime.js';
 import {healthColor} from './health.js';
 import {cameraFollow,cameraZoom,fallCamera,wakeCamera,clearSlope} from './follow-camera.js';
 import {qualityLevels} from './quality.js';
 import {leanRoom} from './bear-body.js';
 import {createCable} from './cable.js';
 import {furnishCabin} from './cabin.js';
+import {cabinVisibility} from './cabin-visibility.js';
 import {cabinMirror,frameMirror} from './cabin-mirror.js';
 import {dressingMirror} from './dressing-mirror.js';
 import {createPaper} from './paper.js';
@@ -51,6 +53,40 @@ import {createRemotePlayers} from './remote-players.js';
 import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
+
+// The first time an outdoor material casts a shadow, WebGL has to link a
+// second program. A synchronous uniform lookup can then wait for the whole
+// GPU backlog. Exercise both passes on the cover, with no visible triangles.
+function warmOutdoorMaterials(renderer,scene,camera){
+  if(!renderer.isWebGLRenderer)return;
+  const sources=[
+    scene.getObjectByName('Event_FallenTree_StandingCrown'),
+    scene.getObjectByName('Cable_Deck')?.children.find(o=>o.isMesh),
+    scene.children.find(o=>o.name.startsWith('RollingStone_'))
+  ];
+  const group=new T.Group(),geometry=new T.PlaneGeometry();
+  geometry.setDrawRange(0,0);
+  for(const source of sources){
+    if(!source)continue;
+    const mesh=new T.Mesh(geometry,source.material);
+    mesh.frustumCulled=false;
+    mesh.castShadow=source.castShadow;
+    mesh.receiveShadow=source.receiveShadow;
+    // Opaque casters share a depth material. Re-evaluate its map and side
+    // for each warm-up mesh instead of inheriting the preceding caster.
+    mesh.onBeforeShadow=(_renderer,_object,_eye,_sun,_geo,depth)=>{depth.needsUpdate=true};
+    group.add(mesh);
+  }
+  // Set up the scene lights before the first shadow pass. compile() alone
+  // doesn't initialize the shadow variants or their uniform locations.
+  renderer.compile(group,camera,scene);
+  scene.add(group);
+  return ()=>{
+    scene.remove(group);
+    geometry.dispose();
+  };
+}
+
 export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
@@ -80,6 +116,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const reflect=dressingMirror(scene,layout,g,renderer,mobile);
   const mirror=cabinMirror(layout);
   const cabin=layout.buildings_minxy_maxxy.cabin;
+  const cabinView=cabinVisibility(cabin);
   const [,north,east,south]=cabin;
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
   const cable=createCable(scene,layout,g);
@@ -117,7 +154,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     scene.add(obj);return obj;
   });
   const impacts=units.map(unit=>bearImpact(scene,unit));
-  const ring=new T.RingGeometry(.91,1,48);
+  const cargoRing=new T.RingGeometry(.91,1,48);
   const lane=new T.BufferGeometry();
   const arrows=[];
   for(const y of [-1.85,-2.62])for(const side of [-1,1]){
@@ -126,11 +163,12 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   }
   lane.setAttribute('position',new T.Float32BufferAttribute(arrows,3));
   const telegraphs=units.map(()=>{
-    const m=new T.Mesh(ring,new T.MeshBasicMaterial({color:0xff5430,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
+    const m=new T.Mesh(cargoRing,new T.MeshBasicMaterial({color:0xffb32e,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
     m.rotation.x=-PI/2;scene.add(m);return m;
   });
   const light=sunlitValley(scene,layout,names,g,renderer,grain);
   firewood(scene,names.Home_Firewood,log());
+  if(layout.sceneDraft)placeProps(scene,layout,'firewood',scene.children.filter(o=>o.name==='SplitFirewood'));
   const updateBuildings=dressBuildings(scene,layout,names);
   const station=weighStation(layout);scene.add(station);
   const ringBell=millBell(scene,layout);
@@ -143,10 +181,11 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   scene.onBeforeRender=(_renderer,_scene,eye)=>{
     if(!eye.isPerspectiveCamera)return;
     const reflection=eye.userData.mirror===true;
-    prepareForest(eye,reflection);
-    light.prepareView(eye,reflection);
+    const openings=cabinView(eye);
+    prepareForest(eye,reflection,openings);
+    light.prepareView(eye,reflection,openings);
   };
-  const effects=sceneEffects(scene,renderer,layout.sceneDraft);
+  const effects=sceneEffects(scene,renderer,layout.sceneDraft,layout.playtest);
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
   gradient.addColorStop(0,'white');gradient.addColorStop(.4,'#ffffffcc');gradient.addColorStop(1,'#ffffff00');
@@ -174,9 +213,11 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
   const aim=new T.Vector3(),out=new T.Vector3();
   const motion=motionHistory(s);
+  let firstRender=true;
   function draw(dt,controls,t,alpha=1){
     const s=motion.frame(alpha);
-    if(nextQuality!==quality){
+    const qualityChanged=nextQuality!==quality;
+    if(qualityChanged){
       quality=nextQuality;
       light.setQuality(quality);
       resize();
@@ -186,7 +227,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     player.color.set(healthColor(s));
     if(s.truck&&oldRide!==s.truck.ride){
       oldRide=s.truck.ride;
-      if(cart)scene.remove(cart);
+      if(cart)releaseClone(cart);
       cart=vehicleModel(vehicles,oldRide);
       const [length,width]=({1:[.55,.17],3:[1.17,.36],4:[1.85,.93],5:[2.75,1.2],6:[4.6,1.62]})[oldRide];
       shadows[1].scale.set(length,width,1);
@@ -194,7 +235,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     if(oldPet!==s.pet){
       oldPet=s.pet;
-      if(partner)scene.remove(partner);
+      if(partner)releaseClone(partner);
       partner=s.pet?companion(s.pet,pets,canWalk):null;
       if(partner){
         petShadow.userData.radius=.42*petSize(s.pet);
@@ -208,7 +249,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
     let hit=0;
-    guide(s,dt,photo||!!layout.sceneDraft||!!s.throwAim);
+    guide(s,dt,photo||layout.playtest||!!s.throwAim);
     shadows[1].visible=!!truck;
     if(truck){
       cart.position.set(truck.x-96,truckBase(layout,truck),truck.y-64);
@@ -239,7 +280,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     }
     lastRound=round;
     for(const [d,o] of timberViews)if(!live.has(d)){
-      o.removeFromParent();timberViews.delete(d);
+      releaseClone(o);timberViews.delete(d);
     }
     for(const d of live){
       if(!d.rotation)continue;
@@ -276,7 +317,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
           scene.add(stumps[i]);
         }
       }else if(stumps[i]){
-        stumps[i].removeFromParent();
+        releaseClone(stumps[i]);
         for(const part of stumps[i].children)part.geometry.dispose();
         stumps[i]=null;
       }
@@ -296,16 +337,16 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     units.forEach((o,i)=>{
       const b=motion.sample(s.bears[i]),warning=telegraphs[i];
       o.visible=shadows[i+2].visible=b.visible;
-      warning.visible=!photo&&o.visible&&!falling&&(b.windup>0||b.rise>0);
+      const bow=b.attack==='bow',hook=b.attack==='cargo'&&!b.rage;
+      warning.visible=!photo&&o.visible&&!falling&&!b.rise&&b.windup>0&&(bow||hook);
       if(!o.visible)return;
       spawn(o,b.x,b.y,-.005+(b.launchHeight||0));spawn(shadows[i+2],b.x,b.y,.07);
       if(warning.visible){
-        const bow=b.attack==='bow'&&b.windup>0;
-        warning.geometry=bow?lane:ring;
+        warning.geometry=bow?lane:cargoRing;
         warning.rotation.z=bow?PI/2-b.yaw:0;
         spawn(warning,b.x,b.y,.13);
-        warning.scale.setScalar(bow?1:(b.attack==='heavy'?4.3:3.18)-.5*(b.rise||b.windup));
-        warning.material.color.setHex(b.rise||b.rage?0xff2916:b.attack==='cargo'?0xffb32e:0xff643a);
+        warning.scale.setScalar(bow?1:3.18-.5*b.windup);
+        warning.material.color.setHex(hook?0xffb32e:b.rage?0xff2916:0xff643a);
       }
       o.rotation.y=PI/2-b.yaw;
       const obstacle=b.drag&&b.plan?.obstacle;
@@ -536,7 +577,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);
     if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
-    effects.update();
+    effects.update(s.dayTime);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
     ringBell(s.bellTime,station.visible);
     updateBuildings(camera);
@@ -565,8 +606,13 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       renderer.info.reset();
       timer?.start();
     }
-    reflect(camera,quality.mirrorFrames);
-    renderer.render(scene,camera);
+    const time=photo||controls.reset||qualityChanged?undefined:t;
+    reflect(camera,quality.mirrorFrames,time);
+    if(firstRender){
+      firstRender=false;
+      const cleanup=warmOutdoorMaterials(renderer,scene,camera);
+      try{light.render(camera,time)}finally{cleanup?.()}
+    }else light.render(camera,time);
     if(draw.monitor){
       timer?.end();
       draw.gpuMs=timer?.ms;
@@ -574,6 +620,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       draw.triangles=renderer.info.render.triangles;
       renderer.info.autoReset=true;
     }
+    if(s.rescueTarget)remotePlayers.projectRescues(s.rescueTargets);
     for(const [i,b] of s.bears.entries()){
       b.heartScreen=null;
       if(!b.visible||!b.heartTime)continue;
@@ -584,7 +631,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
   }
   // Resizing clears the canvas. Apply a menu change on the next rendered frame.
   let nextQuality=quality;
-  draw.backend=canvas.dataset.renderer+' · '+canvas.dataset.physics;
+  draw.engine='Three.js r'+T.REVISION;
   draw.motion=motion;
   draw.setQuality=level=>{nextQuality=levels[level]};
   const pickRay=new T.Raycaster(),bodyBall=new T.Sphere(new T.Vector3(),.87);
@@ -606,7 +653,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     // Gameplay actors have not been spawned yet. Keep the unposed rigs off camera.
     const sleeping=[people,...units,...telegraphs,...shadows,petShadow].filter(o=>o.visible);
     for(const actor of sleeping)actor.visible=false;
-    menu=openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,effects,cover,
+    menu=openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,
       mobile,reducedMotion,quality:()=>nextQuality});
     return ()=>{
       menu.dispose();
@@ -616,11 +663,10 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       resize();
     };
   };
-  draw.selectLighting=(index,live)=>{
-    menu?.resetLighting();
-    effects.select(index,live);
-    if(menu)menu.refresh();
-    else renderer.render(scene,camera);
+  draw.previewScene=live=>{
+    effects.preview(live);
+    reflect(camera);
+    light.render(camera);
   };
   draw.aim=createTreeAim(camera,trees,s);
   let handheld;
@@ -639,7 +685,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       if(backdrop.width!==w||backdrop.height!==h){backdrop.width=w;backdrop.height=h}
       frameMirror(view,camera,innerWidth,innerHeight);
       reflect(view);
-      renderer.render(scene,view);
+      light.render(view);
       ctx.drawImage(canvas,0,0,w,h);
     }
     if(!opening)refresh();

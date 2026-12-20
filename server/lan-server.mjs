@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 import http from 'node:http';
+import https from 'node:https';
+import {getLanAddresses, serverOptions} from './lan-tls.mjs';
+import {createRoomWorld} from './room-world.mjs';
 import {staticFiles} from './static-files.mjs';
+import {saveSceneBackup} from './scene-backups.mjs';
 import path from 'node:path';
-import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { canBeHit, playerImpact } from '../play/player-combat.js';
 import { canRescue, rescueDuration, rescueWindow } from '../play/rescue.js';
 import { canBoardPassenger, passengerStopped } from '../play/passenger.js';
-import { isRoomLighting } from '../play/lighting-presets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
@@ -26,20 +28,6 @@ const PALETTE = [
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_PAYLOAD = 2 * 1024 * 1024;
-
-function getLanAddresses() {
-  const nets = os.networkInterfaces();
-  const result = [];
-  for (const list of Object.values(nets)) {
-    if (!list) continue;
-    for (const info of list) {
-      if (info.family === 'IPv4' && !info.internal) {
-        result.push(info.address);
-      }
-    }
-  }
-  return result;
-}
 
 function encodeWsFrame(opcode, payloadBuf) {
   const len = payloadBuf.length;
@@ -203,11 +191,12 @@ class WsClient {
   }
 }
 
-export function startLanServer({
+export async function startLanServer({
   port = 8173, host = '0.0.0.0', rootDir = DEFAULT_ROOT, quiet = false, development = false, serveBuild,
+  tls, httpsPort = 8443,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
-  const serve = staticFiles(rootDir,{clientDir,development});
+  const serve = staticFiles(rootDir,{clientDir,development,quiet});
   const rooms = new Map();
   const clients = new Set();
   let nextClientId = 1;
@@ -226,12 +215,13 @@ export function startLanServer({
     return PALETTE[room.colorCursor++ % PALETTE.length];
   }
 
-  function broadcast(room, msg, excludeId = null) {
-    // Server frames are unmasked and identical for every recipient.
-    let frame;
+  function broadcast(room, msg, excludeId = null, posePatch) {
+    // Encode once per format, even in rooms with older clients.
+    let frame, patchFrame;
     for (const peer of room.players.values()) {
       if (peer.id === excludeId) continue;
-      frame = peer.send(msg, frame);
+      if (posePatch && peer.poseDelta) patchFrame = peer.send(posePatch, patchFrame);
+      else frame = peer.send(msg, frame);
     }
   }
 
@@ -252,8 +242,10 @@ export function startLanServer({
     if (client.driver) setPassenger(client, null);
     if (client.rider) setPassenger(client.rider, null);
     room.players.delete(client.id);
+    room.world?.leave(client);
     client.room = null;
     if (room.players.size === 0) {
+      room.world?.dispose();
       rooms.delete(room.code.toUpperCase());
       return;
     }
@@ -292,21 +284,29 @@ export function startLanServer({
         room = {
           code,
           hostId: client.id,
-          lighting: 'base',
+          // One monotonic origin keeps every client in the same part of the
+          // day, including late joins and host migration.
+          dayOrigin: performance.now(),
           players: new Map(),
           coins: 0,
           bestOrder: 0,
           colorCursor: 0,
           createdAt: Date.now(),
         };
+        if (msg.serverWorld === true) {
+          room.world = createRoomWorld(room.players, packet => broadcast(room, packet));
+        }
         rooms.set(key, room);
       } else if (!legacy && msg.mode !== 'join') {
         return fail('请刷新页面后重新进入多人游戏。');
       } else if (!room) {
         return fail('房间已关闭，请重新选择。');
       }
+      if (room.world && !msg.serverWorld) return fail('请刷新游戏页面后加入服务器房间。');
       client.room = room;
       client.deltaSync = msg.deltaSync === true;
+      client.poseDelta = msg.poseDelta === true;
+      client.logBatch = !!room.world && msg.logBatch === true;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
       client.boardSlot = 0;
@@ -335,13 +335,16 @@ export function startLanServer({
       client.send({
         type: 'welcome',
         deltaSync: true,
+        poseDelta: client.poseDelta,
+        logBatch: client.logBatch,
+        serverWorld: !!room.world,
         serverTime: performance.now(),
         playerId: client.id,
         boardSlot: client.boardSlot,
         room: room.code,
         hostId: room.hostId,
         isHost: client.id === room.hostId,
-        lighting: room.lighting,
+        dayOrigin: room.dayOrigin,
         color: client.color,
         name: client.name,
         coins: room.coins,
@@ -361,7 +364,8 @@ export function startLanServer({
         },
       }, client.id);
 
-      if (client.id !== room.hostId) {
+      if (room.world) room.world.snapshot(client);
+      else if (client.id !== room.hostId) {
         const hostClient = room.players.get(room.hostId);
         hostClient?.send({ type: 'sync_request', targetId: client.id });
       }
@@ -370,15 +374,21 @@ export function startLanServer({
 
     const room = client.room;
     if (!room) return;
-    const isHost = room.hostId === client.id;
+    if (room.world && room.world.handle(client, msg)) return;
+    const isHost = !room.world && room.hostId === client.id;
     const hostClient = room.players.get(room.hostId);
 
     switch (msg.type) {
-      case 'lighting_change': {
-        if (!isHost || !isRoomLighting(msg.lighting) || msg.lighting === room.lighting) return;
-        room.lighting = msg.lighting;
-        // Echo the accepted setting to the host as well as the other players.
-        broadcast(room, { type: 'lighting_change', lighting: room.lighting });
+      case 'dev_change': {
+        if (!development || !room.world) return;
+        if (msg.action === 'coins' && Number.isInteger(msg.value) && msg.value >= 0 && msg.value <= 999999) {
+          room.coins = msg.value;
+          broadcast(room, { type: 'team_coins', coins: room.coins, byName: client.name, dev: true });
+        } else if (msg.action === 'tree') {
+          room.world.setHealth(msg.index, msg.value);
+        } else if (msg.action === 'cooldown') {
+          client.snapReady = 0;
+        }
         break;
       }
       case 'clock': {
@@ -406,14 +416,23 @@ export function startLanServer({
         client.send({ type: 'passenger_denied' });
         break;
       }
+      case 'state_delta':
       case 'state': {
-        const payload = msg.state || {};
+        const delta = msg.type === 'state_delta';
+        const fields = msg.state;
+        if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return;
+        // The first full pose defines all fields, including nullable ones.
+        // Restore the whole pose before applying any gameplay checks.
+        if (delta && (!client.poseDelta || !client.lastState ||
+            Object.keys(fields).some(key => !Object.hasOwn(client.lastState, key)))) return;
+        // Older clients also merge face changes. Don't resend a cached face
+        // with every expanded pose. The welcome snapshot uses client.face.
+        const payload = delta ? { ...client.lastState, face:undefined, ...fields } : fields;
         // Preserve the capture interval across bursts, but bound clock errors
         // and keep the stream ordered even during a clock correction.
         const now = performance.now();
         const at = Number.isFinite(msg.at) ? Math.min(now, Math.max(now - 200, msg.at)) : now;
         client.sampleAt = Math.max(client.sampleAt, at);
-        if (typeof payload !== 'object' || Array.isArray(payload)) return;
         // Movement and reading the map are allowed after boarding. A seat
         // belongs to one vehicle and cannot follow its owner onto another.
         if (client.rider && (!payload.driving || payload.truck?.ride !== client.lastState.truck.ride ||
@@ -421,6 +440,8 @@ export function startLanServer({
         if (client.driver && (payload.driving || payload.skating || payload.rideHome || payload.defeat ||
             payload.rescue || payload.hp === 0 || payload.carryingKind || payload.reaction)) setPassenger(client, null);
         payload.passenger = client.driver?.id ?? null;
+        // Seat changes are broadcast separately. A patch cannot override them.
+        if (delta && fields.passenger !== undefined) fields.passenger = payload.passenger;
         if (payload.defeat?.id !== client.lastState?.defeat?.id) {
           client.fellAt = Date.now();
           client.rescuer = null;
@@ -436,7 +457,9 @@ export function startLanServer({
         if (payload.face !== undefined) client.face = payload.face;
         client.lastState = payload;
         client.lastUpdate = Date.now();
-        broadcast(room, { type: 'player_state', id: client.id, at: client.sampleAt, state: payload }, client.id);
+        const sample = { type: 'player_state', id: client.id, at: client.sampleAt, state: payload };
+        broadcast(room, sample, client.id, delta ?
+          { type: 'player_state_delta', id: client.id, at: client.sampleAt, state: fields } : undefined);
         break;
       }
       case 'player_rescue': {
@@ -581,13 +604,15 @@ export function startLanServer({
         break;
       }
       case 'coins_add': {
-        const delta = Math.max(0, Math.floor(Number(msg.delta) || 0));
-        const baseValue = Math.max(0, Math.floor(Number(msg.baseValue) || 0));
+        const {delta,baseValue} = room.world
+          ? room.world.sell(client, Array.isArray(msg.logIds) ? msg.logIds : [])
+          : {delta: Math.max(0, Math.floor(Number(msg.delta) || 0)),
+             baseValue: Math.max(0, Math.floor(Number(msg.baseValue) || 0))};
         if (delta > 0) {
           room.coins += delta;
           if (baseValue > room.bestOrder) room.bestOrder = baseValue;
         }
-        if (Array.isArray(msg.logIds) && msg.logIds.length && !isHost) {
+        if (!room.world && Array.isArray(msg.logIds) && msg.logIds.length && !isHost) {
           hostClient?.send({ type: 'log_sold', logIds: msg.logIds, by: client.id });
         } else if (Array.isArray(msg.logIds) && msg.logIds.length && isHost) {
           broadcast(room, { type: 'log_sold', logIds: msg.logIds, by: client.id }, client.id);
@@ -639,20 +664,24 @@ export function startLanServer({
     }
   }
 
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  // Both transports use the same rooms, clients and authoritative simulation.
+  async function handleRequest(req, res) {
+    const url = URL.parse(req.url || '/', 'http://localhost');
+    if (!url) return res.writeHead(400).end('Bad Request');
     // Old bookmarks should open the same lobby, including room invitations.
     if (url.pathname === '/TimberValley.html') {
       return res.writeHead(302, { Location: '/' + url.search }).end();
     }
+    if (url.pathname === '/api/scene-backup') return saveSceneBackup(req, res, rootDir);
     if (url.pathname === '/api/health') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ ok: true }));
       return;
     }
     if (url.pathname === '/api/rooms') {
-      const actualPort = server.address()?.port ?? port;
-      const lanUrls = getLanAddresses().map(ip => `http://${ip}:${actualPort}`);
+      const ips = getLanAddresses();
+      const httpsUrls = secureUrls(ips);
+      const lanUrls = req.socket.encrypted ? httpsUrls : ips.map(ip => `http://${ip}:${req.socket.localPort}`);
       const list = [...rooms.values()].map(r => {
         const hostPlayer = r.players.get(r.hostId);
         return {
@@ -664,17 +693,17 @@ export function startLanServer({
         };
       });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ rooms: list, lanUrls }));
+      res.end(JSON.stringify({ rooms: list, lanUrls, httpsUrls, httpsPort: httpsServer?.address()?.port }));
       return;
     }
 
     if (serveBuild && await serveBuild(req, res, url.pathname)) return;
     await serve(req, res, url.pathname);
-  });
+  }
 
-  server.on('upgrade', (req, socket) => {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    if (url.pathname !== '/ws' || req.headers.upgrade?.toLowerCase() !== 'websocket') {
+  function handleUpgrade(req, socket) {
+    const url = URL.parse(req.url || '/', 'http://localhost');
+    if (url?.pathname !== '/ws' || req.headers.upgrade?.toLowerCase() !== 'websocket') {
       socket.destroy();
       return;
     }
@@ -706,7 +735,44 @@ export function startLanServer({
     });
     socket.on('close', cleanup);
     socket.on('error', cleanup);
-  });
+  }
+
+  const server = http.createServer(handleRequest);
+  const httpsServer = tls && https.createServer({key:tls.key, cert:tls.cert}, handleRequest);
+  const certificate = tls && new crypto.X509Certificate(tls.cert);
+  const secureUrls = ips => {
+    const bound = httpsServer?.address();
+    if (!bound) return [];
+    return ips.filter(ip => certificate.checkIP(ip)).map(ip => `https://${ip}:${bound.port}`);
+  };
+  function listen(listener, number) {
+    listener.on('upgrade', handleUpgrade);
+    return new Promise((resolve, reject) => {
+      listener.once('error', reject);
+      listener.listen(number, host, () => {
+        listener.off('error', reject);
+        resolve();
+      });
+    });
+  }
+  function stop(listener) {
+    return new Promise(resolve => listener.close(resolve));
+  }
+  await listen(server, port);
+  if (httpsServer) {
+    try {
+      await listen(httpsServer, httpsPort);
+    } catch (error) {
+      await stop(server);
+      throw error;
+    }
+  }
+
+  const worldTimer = setInterval(() => {
+    const now = performance.now();
+    for (const room of rooms.values()) room.world?.advance(now);
+  }, 1000 / 60);
+  worldTimer.unref();
 
   const heartbeat = setInterval(() => {
     for (const client of [...clients]) {
@@ -722,51 +788,67 @@ export function startLanServer({
   }, 15000);
   heartbeat.unref?.();
 
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => {
-      const actualPort = server.address().port;
-      const lanIps = getLanAddresses();
-      if (!quiet) printLobby(actualPort, lanIps);
-      resolve({
-        server,
-        port: actualPort,
-        lanIps,
-        close: () => new Promise(done => {
-          clearInterval(heartbeat);
-          for (const c of clients) c.close(1001);
-          server.close(() => done());
-        }),
-      });
-    });
-  });
+  const actualPort = server.address().port;
+  const lanIps = getLanAddresses();
+  if (!quiet) {
+    printLobby(actualPort, lanIps, secureUrls(lanIps), tls);
+    if (!clientDir) console.log('[联机资源] '+(serveBuild?'开发增量构建':'源码和原始模型'));
+  }
+  return {
+    server, port:actualPort, lanIps, httpsServer, httpsPort:httpsServer?.address().port,
+    async close() {
+      clearInterval(worldTimer);
+      clearInterval(heartbeat);
+      for (const c of clients) c.close(1001);
+      await Promise.all([stop(server), httpsServer && stop(httpsServer)]);
+    },
+  };
 }
 
-function printLobby(port, lanIps, running = false) {
+function printLobby(port, lanIps, httpsUrls, tls, running = false) {
   console.log(running ? '\n🌲 豆豆谷已在运行，可直接使用现有首页。' : '\n🌲 豆豆谷 · 游戏服务已启动');
+  for (const url of httpsUrls) console.log(`   局域网 WebGPU（HTTPS + WSS）：${url}/`);
+  if (tls?.caFile) {
+    console.log(`   每台设备需先信任房主的公开根证书：${tls.caFile}`);
+    console.log(`   SHA-256：${tls.fingerprint}`);
+    console.log('   仅通过可信渠道分享这份 .cer，切勿分享私钥或整个目录。');
+  }
+  if (tls && !httpsUrls.length) console.log('   证书未覆盖当前局域网 IPv4 地址，请使用证书对应的域名或检查网络。');
   console.log(`   本机首页：http://127.0.0.1:${port}/`);
-  for (const ip of lanIps) console.log(`   局域网首页：http://${ip}:${port}/`);
+  for (const ip of lanIps) console.log(`   局域网兼容入口（WebGL 2）：http://${ip}:${port}/`);
+  if (!tls && !httpsUrls.length) console.log('   如需局域网 WebGPU，请停止服务后运行 npm run https。');
   if (!lanIps.length) console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
   console.log('   打开首页，选择「孤腚伐木」单人游玩，或「群腚伐木」联机。\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+async function main() {
   const args = process.argv.slice(2);
-  const port = Number(args.find(arg=>arg !== '--raw') || process.env.PORT || 8173);
-  startLanServer({ port, clientDir: args.includes('--raw') ? null : undefined }).catch(async err => {
-    if (err.code === 'EADDRINUSE') {
+  const options = serverOptions(args);
+  const {port, tls, httpsPort} = options;
+  try {
+    await startLanServer({ ...options, development: args.includes('--raw'), clientDir: args.includes('--raw') ? null : undefined });
+  } catch (err) {
+    if (err.code === 'EADDRINUSE' && err.port === port) {
       // Reuse an active lobby instead of splitting players across two servers.
       try {
         const response = await fetch(`http://127.0.0.1:${port}/api/rooms`, {
           signal: AbortSignal.timeout(1500), redirect: 'error',
         });
         const data = await response.json();
-        if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls)) {
-          return printLobby(port, getLanAddresses(), true);
+        if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls) &&
+            (!tls || data.httpsPort === httpsPort)) {
+          return printLobby(port, getLanAddresses(), data.httpsUrls || [], undefined, true);
         }
       } catch {}
     }
+    throw err;
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(err => {
     console.error('启动游戏服务失败:', err.message);
+    if (err.code === 'EADDRINUSE') console.error('请先停止占用该端口的服务，或通过 PORT 和 HTTPS_PORT 分别指定端口。');
     process.exit(1);
   });
 }

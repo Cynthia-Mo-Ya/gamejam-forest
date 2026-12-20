@@ -5,6 +5,7 @@ import {resolve,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareScene} from './scene-cache.mjs';
 import {startLanServer} from '../server/lan-server.mjs';
+import {serverOptions} from '../server/lan-tls.mjs';
 import {staticFiles} from '../server/static-files.mjs';
 
 export async function startDevServer(options={}){
@@ -43,7 +44,7 @@ export async function startDevServer(options={}){
   }
   try{
     await rebuild();
-    const server=await startLanServer({...options,clientDir:null,serveBuild});
+    const server=await startLanServer({development:true,...options,clientDir:null,serveBuild});
     return {...server,close:async()=>{await server.close();await bundle.dispose()}};
   }catch(error){
     await bundle.dispose();
@@ -51,5 +52,5 @@ export async function startDevServer(options={}){
   }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  await startDevServer({port:Number(process.argv[2]||process.env.PORT||8173)});
+  await startDevServer(serverOptions());
 }

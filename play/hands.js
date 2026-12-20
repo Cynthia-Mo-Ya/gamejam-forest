@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {tool} from './props.js';
+import {tool,toolMaterials} from './tools.js';
+import {meshResources,releaseModel} from './release-view.js';
 import {sideCut} from './side-cut.js';
 import {strokes} from './harvest.js';
 import {glove,snapPose} from './snap.js';
@@ -179,7 +180,7 @@ export function createHandPoses(parent,characterColor,toolModels,size=.27){
     const hands={item,left:item.getObjectByName('LeftHand')||free,right:item.getObjectByName('RightHand'),cuff:item.getObjectByName('WristSocket')};
     cache.set(level,hands);return hands;
   }
-  return function update(state,swing,bob,time,visible){
+  function update(state,swing,bob,time,visible){
     root.visible=visible;
     // A switch to bare hands can happen with both arms already lowered.
     // Keep the mount in sync even when the body supplies the visible hands.
@@ -274,7 +275,16 @@ export function createHandPoses(parent,characterColor,toolModels,size=.27){
       mount.position.y+=.036*flick;
     }
     return hands;
+  }
+  update.dispose=()=>{
+    // Only one tool is mounted. Include the unequipped ones in the same
+    // pass so their shared skin material gets disposed exactly once.
+    for(const {item} of cache.values())if(!item.parent)mount.add(item);
+    const shared=new Set([openHand,pinch,grip,...toolMaterials]);
+    releaseModel(root,meshResources(toolModels,shared));
+    cache.clear();
   };
+  return update;
 }
 
 const poses=[

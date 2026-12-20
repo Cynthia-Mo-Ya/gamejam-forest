@@ -5,6 +5,35 @@ import {aimReflection} from './dressing-mirror.js';
 import {groundVisibility} from './terrain-visibility.js';
 import {rockVisibility} from './rock-visibility.js';
 import {plantForest} from './forest.js';
+import {cabinVisibility} from './cabin-visibility.js';
+
+test('木屋内视野保留前门和所有窗洞的远景，走进门槛解除剔除',()=>{
+  const clip=cabinVisibility([13,89,27,101]);
+  const point=(x,y,z)=>new T.Vector3(x-96,y,z-64);
+  const box=new T.Box3(),size=new T.Vector3(.05,.05,.05);
+  for(const cs of [T.WebGLCoordinateSystem,T.WebGPUCoordinateSystem]){
+    const camera=new T.PerspectiveCamera(75,1.8,.04,620);
+    camera.coordinateSystem=cs;
+    camera.updateProjectionMatrix();
+    camera.position.copy(point(20,1.6,95));
+    function through(x,y,z){
+      const p=point(x,y,z);
+      camera.lookAt(p);camera.updateMatrixWorld();
+      const visible=clip(camera);
+      assert.ok(visible(box.setFromCenterAndSize(camera.position,size)));
+      return visible(box.setFromCenterAndSize(p.lerp(camera.position,-2),size));
+    }
+    for(const slot of [[27,1,95],[27,1.7,91.75],[27,1.7,98.25],[15.8,2.1,89],
+      [19.2,2.1,89],[17.98,1.92,101],[24.99,1.77,101]])assert.ok(through(...slot));
+    for(const wall of [[13,2,95],[27,1.7,97],[27,3.2,95],[19.2,.8,89],[23,2,89],[20,2,101]]){
+      assert.equal(through(...wall),false);
+    }
+    camera.position.copy(point(26.9,1.6,95));
+    assert.equal(clip(camera),null);
+    camera.position.copy(point(28,1.6,95));
+    assert.equal(clip(camera),null);
+  }
+});
 
 test('地形在横移、掉头和瞬移后仍覆盖全部可见方格，静止时不重复上传',()=>{
   const w=151,h=101;
@@ -140,5 +169,71 @@ test('小屋镜面共享顶点，只提交玻璃前方的方格，不改变主�
     assert.deepEqual(geo.drawRange,range);
     assert.deepEqual(geo.index.array,buffer);
     assert.deepEqual(geo.index.updateRanges,[]);
+  }
+});
+
+test('远树保留树干、树冠、姿态和颜色，镜面不影响主视图的切换区间',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1.8,.04,620);
+  const data=['pine','maple','birch','oak'].map((kind,i)=>({x:96+i*2,y:64,kind,scale:1}));
+  const {prepareForest,update}=plantForest(scene,{trees:data},{},()=>0);
+  update({trees:data},camera,1);
+  function frame(z,reflection=false){
+    camera.position.z=z;
+    prepareForest(camera,reflection);
+    return scene.children.filter(o=>o.isInstancedMesh&&o.visible);
+  }
+  const near=frame(85);
+  const far=frame(105);
+  assert.equal(near.length,8);
+  assert.equal(far.length,8);
+  for(const mesh of near){
+    const simple=far.find(o=>o.name===mesh.name+'_far');
+    assert.ok(simple.geometry.index.count<mesh.geometry.index.count/2);
+    assert.deepEqual(simple.instanceMatrix.array,mesh.instanceMatrix.array);
+    assert.deepEqual(simple.instanceColor?.array,mesh.instanceColor?.array);
+  }
+  assert.deepEqual(frame(4,true),near);
+  assert.deepEqual(frame(90),far);
+  assert.deepEqual(frame(86),near);
+  assert.deepEqual(frame(90),near);
+  camera.zoom=2;camera.updateProjectionMatrix();
+  assert.deepEqual(frame(120),near);
+  camera.zoom=1;camera.updateProjectionMatrix();
+  data[0].hits=1;
+  update({trees:data},camera,2);
+  assert.equal(frame(105).length,6);
+  data[0].hits=0;
+  update({trees:data},camera,2);
+  assert.equal(frame(105).length,8);
+});
+
+test('小阴影贴图使用简化的投影，主视图、镜面与切回高清的树形不变',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1.8,.04,620);
+  const sun=new T.DirectionalLight();
+  sun.castShadow=true;
+  scene.add(sun,sun.target);
+  sun.position.set(0,25,10);
+  camera.position.set(0,2,12);
+  const {prepareForest}=plantForest(scene,{trees:[{x:96,y:64,kind:'pine',scale:1}]},{},()=>0);
+  const leaves=scene.getObjectByName('Woodland_pine_leaves');
+  const shadow=scene.getObjectByName(leaves.name+'_shadow');
+  const full=leaves.geometry;
+  for(const size of [4096,2048,1024,4096]){
+    sun.shadow.mapSize.set(size,size);
+    prepareForest(camera);
+    assert.ok(shadow.visible&&shadow.castShadow);
+    assert.equal(shadow.count,0);
+    shadow.onBeforeShadow();
+    assert.equal(shadow.count,1);
+    shadow.onAfterShadow();
+    assert.equal(shadow.count,0);
+    assert.equal(leaves.geometry,full);
+    assert.equal(shadow.geometry,size===4096?full:scene.getObjectByName(leaves.name+'_far').geometry);
+    prepareForest(camera,true);
+    assert.ok(!shadow.visible&&leaves.visible);
+    sun.shadow.autoUpdate=false;
+    prepareForest(camera);
+    assert.ok(!shadow.visible&&leaves.visible);
+    sun.shadow.autoUpdate=true;
   }
 });

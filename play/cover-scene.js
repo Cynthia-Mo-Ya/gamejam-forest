@@ -76,7 +76,7 @@ function resources(group){
   return items;
 }
 
-export function openForestMenu({renderer,scene,layout,player,feet,update,light,effects,mobile,reducedMotion,quality,cover}){
+export function openForestMenu({renderer,scene,layout,player,feet,update,light,mobile,reducedMotion,quality,cover}){
   const camera=new T.PerspectiveCamera(55,1,.08,97);
   if(renderer.isWebGPURenderer)camera.coordinateSystem=renderer.coordinateSystem;
   const lens=coverLens(renderer,camera);
@@ -269,7 +269,6 @@ export function openForestMenu({renderer,scene,layout,player,feet,update,light,e
     update(null,camera,time);
     light(camera,focus,time);
     if(menuLighting)sun.position.copy(sun.target.position).add(key);
-    effects.update();
     if(lens&&menuLighting&&level.grass>.4)lens.render(scene,lerp(distance,closeDistance,zoom),key);
     else renderer.render(scene,camera);
   }
