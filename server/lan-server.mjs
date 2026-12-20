@@ -718,7 +718,7 @@ export function startLanServer({
       const actualPort = server.address().port;
       const lanIps = getLanAddresses();
       if (!quiet) {
-        console.log('\n🌲 响木谷 · 局域网实时联机服务已启动');
+        console.log('\n🌲 豆豆谷 · 游戏服务已启动');
         console.log(`   本机访问：  http://127.0.0.1:${actualPort}`);
         if (lanIps.length) {
           for (const ip of lanIps) {
@@ -727,7 +727,7 @@ export function startLanServer({
         } else {
           console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
         }
-        console.log('   同一 Wi-Fi / 局域网内的电脑或手机打开上方地址即可同房联机！\n');
+        console.log('   选择「单人游戏」开始游玩，或让同一局域网的朋友打开局域网地址，选择「多人游戏」。\n');
       }
       resolve({
         server,

@@ -122,7 +122,7 @@ if (process.argv.includes('--lan')) {
     'tools/bundle.mjs','tools/build-lan.mjs','tools/bears/pack.mjs','tools/pets/pack.mjs','play/valley-model.mjs'
   ]);
 } else await esbuild.build({
-  entryPoints:['play/main.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
+  entryPoints:['play/boot.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
   format:'iife', platform:'browser', target:['chrome119','safari13.1'], charset:'utf8',
   define:{__DEV_EDITOR__:String(process.argv.includes('--editor')),
     __PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},

@@ -55,6 +55,8 @@ def bundle(editor: bool = False, lan: bool = False) -> str:
 
 def inline_html(script: str) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
+    # Only the source index redirects a double click to the standalone game.
+    source = re.sub(r'<script id="file-entry">.*?</script>\n', '', source, count=1, flags=re.S)
     # Preserve the inline SVG clips and ink mask in the single-file build.
     for path in set(re.findall(r'href="\./(assets/hud/[\w-]+\.jpg)"', source)):
         data = base64.b64encode((ROOT / path).read_bytes()).decode('ascii')

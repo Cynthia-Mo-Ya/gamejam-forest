@@ -1,19 +1,44 @@
-// HTTP only. The lobby can browse rooms while the 3D client downloads.
 import {createLanUi} from './lan-ui.js';
 import {installHudInk} from './hud-ink.js';
+import {launchMode} from './launch.js';
+import {switchMode} from './editor/session.js';
 
-const load=document.querySelector('.rg-load');
-const enter=load.querySelector('.rg-enter');
-const message=load.querySelector('.rg-loadcopy');
-let lobby;
-if(location.hash!=='#scene-editor' && location.hash!=='#scene-play'){
-  installHudInk(document.documentElement);
-  enter.querySelector('span').textContent='单人游戏';
-  message.textContent='正在准备林场，可以先选房间';
-  lobby=createLanUi({onEnter:()=>enter.click()});
+const message = document.querySelector('.rg-loadcopy');
+let mode;
+
+async function boot() {
+  const snapshot = JSON.parse(document.querySelector('#snapshot').textContent);
+  const editorBuild = typeof __DEV_EDITOR__ === 'undefined' ? undefined : __DEV_EDITOR__;
+  mode = launchMode(location, document.documentElement.hasAttribute('data-development'), editorBuild, snapshot);
+  if (!mode.editor) installHudInk(document.documentElement);
+  let lanUi;
+  // Keep the room browser and its HTTP requests out of the standalone bundle.
+  if (typeof __DEV_EDITOR__ === 'undefined' && mode.multiplayer) {
+    message.textContent = '正在准备林场，可以先选房间';
+    lanUi = createLanUi();
+  }
+  const {launch} = await import('./main.js');
+  await launch(mode, snapshot, lanUi);
 }
-import('./main.js').then(game=>game.launch(lobby)).catch(error=>{
+
+boot().catch(error => {
   console.error(error);
   document.querySelector('.rg-lan[open]')?.close();
-  message.textContent='游戏载入失败，请检查网络后刷新页面';
+  const loading = document.querySelector('#loading');
+  if (loading) {
+    loading.textContent = '编辑器载入失败，请重新打开或检查 WebGL 支持。';
+    return;
+  }
+  const warning = document.querySelector('.rg-error');
+  warning.hidden = false;
+  const text = warning.querySelector('p');
+  if (mode?.playtest && mode.development) {
+    text.textContent = '试玩载入失败，请检查场景坐标和参数。';
+    const back = document.createElement('button');
+    back.textContent = '返回编辑器';
+    back.onclick = () => switchMode('#scene-editor');
+    warning.append(back);
+  } else {
+    text.textContent = '林场载入失败，请重新打开，或换用支持三维图形的浏览器。';
+  }
 });

@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#fff2d1">
 <title>豆豆谷</title>
+<script id="file-entry">
+if (location.protocol === 'file:') location.replace('./TimberValley.html' + location.search + location.hash);
+</script>
 <link rel="icon" href="data:,">
 <style>body{margin:0;overflow:hidden;background:#fff2d1}body>#view{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}</style>
 <link rel="stylesheet" href="./play/hud.css">
@@ -17,7 +20,7 @@
   <div class="rg-load"><div class="rg-mark"><svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor" aria-hidden="true"><path d="M24 2 12 19h6L8 30h7L5 40h16v6h6v-6h16L33 30h7L30 19h6Z"/></svg></div><p class="rg-kicker">森林伐木派对</p><h1>豆豆谷</h1><p class="rg-loadcopy">正在载入林场</p><div class="rg-loadline"><i></i></div>
     <button class="rg-enter" type="button" disabled>
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2c0-8 16-8 16 0v2Z"/></svg>
-      <span>准备中</span>
+      <span>单人游戏</span>
     </button>
     <button class="rg-multi" type="button" aria-haspopup="dialog" hidden>
       <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2c0-8 14-8 14 0v2ZM16 3.5c4.9.5 4.9 6.5 0 7M18 14q4 1 4 5v2h-3"/></svg>

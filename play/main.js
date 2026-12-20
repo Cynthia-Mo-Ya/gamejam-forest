@@ -14,23 +14,13 @@ import {readPlaytest,switchMode,followEditor} from './editor/session.js';
 import {playtestLayout} from './editor/layout.js';
 import {setupDisplay} from './quality.js';
 const canvas=document.querySelector('#view');
-// Source builds expose the editor on loopback or a development host only.
-const packaged=typeof __DEV_EDITOR__!=='undefined';
-const development=packaged ? __DEV_EDITOR__ :
-  ['localhost','127.0.0.1','[::1]'].includes(location.hostname) || document.documentElement.hasAttribute('data-development');
-async function start(lanUi){
-  // Desktop shortcuts select an in-memory profile only.  Nothing is written
-  // here, so a replay starts fresh while the face room can retain its own
-  // saved preference.
-  const offline=location.protocol==='file:';
-  const snapshot=JSON.parse(document.querySelector('#snapshot').textContent);
-  if(development && !snapshot?.play && (location.hash==='#scene-editor'||(snapshot&&!location.hash))){
-    const source=offline?'<!doctype html>\n'+document.documentElement.outerHTML:'';
+export async function launch({development, editor, profile}, snapshot, lanUi){
+  if(editor){
+    const source=location.protocol==='file:'?'<!doctype html>\n'+document.documentElement.outerHTML:'';
     const [{openEditor},assets]=await Promise.all([import('./editor/editor.js'),loadAssets()]);
     return openEditor(assets,snapshot,source);
   }
   const draft=snapshot?.play ? snapshot.data : (development ? readPlaytest() : null);
-  const profile=offline?location.hash:'';
   const fullProgress=profile==='#full-progress';
   const newGame=profile==='#new-game';
   if(fullProgress)document.title='豆豆谷 · 全通关 100%';
@@ -44,7 +34,7 @@ async function start(lanUi){
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args)),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,!!draft);
-  const net=draft?{connected:false}:createLanNet(sim,info=>lanUi?.update(info));
+  const net=lanUi?createLanNet(sim,info=>lanUi.update(info)):{connected:false};
   const openEditor=()=>switchMode('#scene-editor');
   if(development && !draft){
     const edit=document.createElement('button');
@@ -116,7 +106,7 @@ async function start(lanUi){
   const cover=()=>draw(0,{},0,'cover');
   window.addEventListener('resize',cover);
   cover();hud.update(s);
-  hud.ready(()=>{
+  const enter=()=>{
     window.removeEventListener('resize',cover);
     const mirror=cabinMirror(sim.layout);
     if(mirror){
@@ -132,7 +122,7 @@ async function start(lanUi){
       last=performance.now();
       requestAnimationFrame(animate);
     });
-  });
+  };
   if(draft){
     if(development && !snapshot?.play){
       const back=document.createElement('button');
@@ -145,12 +135,12 @@ async function start(lanUi){
     audio.start();
     last=performance.now();
     requestAnimationFrame(animate);
-  }else lanUi?.ready(net);
-  if(packaged)document.querySelector('.rg-loadcopy').textContent='先给豆豆选个表情和肤色';
-  if(layout.fullProgress){
-    document.querySelector('.rg-loadcopy').textContent='9999 金币 · 全装备与招式已解锁 · 不影响普通开局';
-  }else if(newGame){
-    document.querySelector('.rg-loadcopy').textContent='零金币新局 · 保留你的捏脸偏好';
+  }else{
+    const detail=fullProgress?'9999 金币 · 全装备与招式已解锁 · 不影响普通开局':
+      newGame?'零金币新局 · 保留你的捏脸偏好':
+      lanUi?'选好模式，出发去林场':'先给豆豆选个表情和肤色';
+    hud.ready(enter,detail);
+    lanUi?.ready(net,enter);
   }
 }
 const warning=document.querySelector('.rg-error');
@@ -164,21 +154,3 @@ canvas.addEventListener('webglcontextlost',event=>{
   warn('画面恢复中，请稍候。');
 });
 canvas.addEventListener('webglcontextrestored',()=>{warning.hidden=true;window.dispatchEvent(new Event('resize'))});
-export function launch(lanUi){
-  return start(lanUi).catch(reportError);
-}
-if(packaged)launch();
-
-function reportError(error){
-  document.querySelector('.rg-lan[open]')?.close();
-  console.error(error);
-  if(document.querySelector('#loading')){
-    document.querySelector('#loading').textContent='编辑器载入失败，请重新打开或检查 WebGL 支持。';
-  }else if(development && (location.hash==='#scene-play'||document.querySelector('#snapshot')?.textContent!=='null')){
-    warn('试玩载入失败，请检查场景坐标和参数。');
-    const back=document.createElement('button');
-    back.textContent='返回编辑器';
-    back.onclick=()=>switchMode('#scene-editor');
-    warning.append(back);
-  }else warn('林场载入失败，请重新打开，或换用支持三维图形的浏览器。');
-}

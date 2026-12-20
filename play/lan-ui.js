@@ -2,8 +2,8 @@ import { keycap } from './combat-icons.js';
 import { rescueWindow } from './rescue.js';
 
 // The lobby exists only on the cover. The room drawer stays available in-game.
-export function createLanUi({ onEnter }) {
-  let net, resume, update;
+export function createLanUi() {
+  let net, resume, update, onEnter;
   const gameReady = new Promise(resolve => { resume = resolve; });
   const hud = document.querySelector('.rg-hud');
   const load = hud.querySelector('.rg-load');
@@ -194,7 +194,8 @@ export function createLanUi({ onEnter }) {
 
   multi.hidden = false;
   return {
-    ready(connection) {
+    ready(connection, enter) {
+      onEnter = enter;
       net = connection;
       update = createRoomDrawer(hud, top, net, shareUrl);
       resume();

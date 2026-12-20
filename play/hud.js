@@ -2,7 +2,6 @@ import {updateHealth} from './health.js';
 import {drawDigits} from './ink-digits.js';
 import {presets} from './editor/light.js';
 import {setupManual} from './manual.js';
-import {installHudInk} from './hud-ink.js';
 import {landTime} from './defeat.js';
 import {rescueWindow} from './rescue.js';
 import {createTeamHud} from './team-hud.js';
@@ -26,7 +25,6 @@ function touchTransport(text){
 export function createHud(canvas, audio, faceArt, draft=false) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
-  installHudInk(document.documentElement);
   const touch = matchMedia("(pointer:coarse)").matches;
   const load = root.querySelector(".rg-load");
   const ride=root.querySelector(".rg-ride");
@@ -395,10 +393,9 @@ export function createHud(canvas, audio, faceArt, draft=false) {
 
   window.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=mouseStart=lookAt=null});
   return {
-    ready(openStudio) {
+    ready(openStudio, detail) {
       refs.enter.disabled = false;
-      refs.enter.querySelector("span").textContent = "单人游戏";
-      refs.loadcopy.textContent = "选好模式，出发去林场";
+      refs.loadcopy.textContent = detail;
       load.classList.add("ready");
       refs.enter.addEventListener("click",openStudio,{once:true});
     },

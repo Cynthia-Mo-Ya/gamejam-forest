@@ -1,0 +1,8 @@
+{
+  "name": "timber-valley",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/lan-server.mjs"
+  }
+}
