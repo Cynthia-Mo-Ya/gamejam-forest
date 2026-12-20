@@ -6,17 +6,42 @@ import {collisionMap} from './collision.js';
 import {freight} from './routes.js';
 import {crossings,riverX} from './travel.js';
 import {loadValleyLayout} from './test-layout.mjs';
+import {gameLayout} from './game-layout.js';
 
 const map=await loadValleyLayout(),bridges=crossings(map);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function patrol(x=18,y=97,phase='standing'){
+function patrol(x=18,y=97,phase='standing',scene=map){
   // Share the live bridge with collision and pursuit, as createSim does.
-  const treeBridge={phase},layout={...map,treeBridge};
-  const s={x,y,yaw:0,treeBridge,trees:map.trees,bears:map.bears.map(b=>({...b})),drops:[],cargo:[],trips:0};
+  const treeBridge={phase},layout={...scene,treeBridge};
+  const s={x,y,yaw:0,treeBridge,trees:scene.trees,bears:scene.bears.map(b=>({...b})),drops:[],cargo:[],trips:0};
   const {bearBlocked}=collisionMap(layout,s.trees,s),{safe}=freight(layout);
   const p=createPursuit(s,bearBlocked,()=>{},()=>{},safe,undefined,layout);
   return {s,p,bearBlocked,safe};
 }
+
+test('发布地图上玩家站在草捆旁，松针和苔球从围栏外巡林，四熊都能绕过长栏杆返巢',()=>{
+  const scene=gameLayout(map),{s,p,bearBlocked,safe}=patrol(20,77,'standing',scene);
+  const [west,north,east,south]=scene.home_yard_minxy_maxxy;
+  const inside=t=>t.x>=west&&t.x<=east&&t.y>=north&&t.y<=south;
+  const unheard=new Set(s.trees.filter(t=>inside(t)&&!t.protected));
+  assert.ok(unheard.size);
+  const returned=new Set();
+  for(let i=1;i<=850*60&&returned.size<s.bears.length;i++){
+    p.tick(1/60);
+    for(const t of unheard)if(p.nearby(t))unheard.delete(t);
+    for(const b of s.bears){
+      assert.ok(!bearBlocked(b.x,b.y)&&!safe(b));
+      if(b.kind==='ranger'||b.kind==='brush'){
+        assert.ok(Math.hypot(b.x-b.stepX,b.y-b.stepY)<=2.4/60+.00001);
+        assert.ok(!inside(b),b.name+'不穿院子抄近路');
+        if(b.patrolGoal)assert.ok(!inside(b.patrolGoal));
+      }
+      if(b.retreat&&distance(b,b.home)<.7)returned.add(b.kind);
+    }
+  }
+  assert.equal(unheard.size,0);
+  assert.equal(returned.size,4);
+});
 
 function inGrove(b,polygon){
   let inside=false;

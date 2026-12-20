@@ -4,15 +4,22 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 
 // Visit a stand of trees once, close enough to hear work on any of them.
 // Keep stops in clear ground instead of aiming at the centre of a trunk.
-function groveStops(trees,blocked,safe,hearing,start,exit){
+function groveStops(trees,blocked,safe,hearing,start,exit,inYard){
+  function listeningSpot(tree){
+    // A tree inside the cabin fence can be heard from outside. A clear
+    // spot next to its trunk may be on the wrong side of a long rail.
+    const reach=inYard(tree)?hearing-1:2;
+    for(let r=2;r<=reach;r++)for(let i=0;i<12;i++){
+      const angle=i*Math.PI/6;
+      const p={x:tree.x+r*Math.cos(angle),y:tree.y+r*Math.sin(angle)};
+      if(!inYard(p)&&!blocked(p.x,p.y)&&!safe(p))return p;
+    }
+  }
   const stops=[];
   for(const tree of trees){
     if(stops.some(p=>distance(p,tree)<hearing-1))continue;
-    for(let i=0;i<12;i++){
-      const angle=i*Math.PI/6;
-      const p={x:tree.x+2*Math.cos(angle),y:tree.y+2*Math.sin(angle)};
-      if(!blocked(p.x,p.y)&&!safe(p)){stops.push(p);break}
-    }
+    const stop=listeningSpot(tree);
+    if(stop)stops.push(stop);
   }
   const path=[];
   while(stops.length){
@@ -45,16 +52,18 @@ function road(layout,key){
 export function patrolRounds(layout,blocked,safe,hearing){
   if(!layout.forest?.foothills?.length||!layout.trees?.length)return {};
   const nodes=layout.nodes,spans=crossings(layout);
+  const [west,northEdge,east,southEdge]=layout.home_yard_minxy_maxxy??[];
+  const inYard=p=>p.x>=west&&p.x<=east&&p.y>=northEdge&&p.y<=southEdge;
   const loadingArea=(nodes.B.x+nodes.N.x)/2;
   const groups={ranger:[],brush:[],heavy:[],river:[],north:[],south:[]};
   for(const t of layout.trees){
-    if(safe(t))continue;
+    if(t.protected||safe(t))continue;
     const north=t.y<nodes.M.y;
     if(t.x>riverX(layout,t.y))groups[north?'north':'south'].push(t);
     else if(t.x>loadingArea)groups[north?'heavy':'river'].push(t);
     else groups[t.y<nodes.W.y?'ranger':'brush'].push(t);
   }
-  const woods=(key,from,exit)=>groveStops(groups[key],blocked,safe,hearing,from,exit);
+  const woods=(key,from,exit)=>groveStops(groups[key],blocked,safe,hearing,from,exit,inYard);
   const {B,N,F,Q,X,J,C,A,K,W}=nodes, junction=nodes[0]??X;
   const {U,M}=spans;
   const end=(span,side)=>({x:span.x+side*(span.halfLength+5),y:span.y,transit:true});
@@ -90,4 +99,44 @@ export function patrolRounds(layout,blocked,safe,hearing){
       yield X;yield* westSouth;yield J;
     }
   };
+}
+
+// Local steering can keep picking the same dead end. Only when a patrol
+// stalls, look far enough to backtrack around a whole fence. Keep the turns
+// so the bear doesn't immediately steer back towards the blocked shortcut.
+export function patrolBypass(start,goal,blocked){
+  function open(a,b){
+    const n=Math.ceil(distance(a,b)/.5);
+    for(let i=1;i<=n;i++){
+      const t=i/n;
+      if(blocked(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t))return false;
+    }
+    return true;
+  }
+  if(blocked(goal.x,goal.y))return [];
+  const queue=[{x:start.x,y:start.y,prev:null}],seen=new Set([0]);
+  // Use a finer grid for small gaps beside the player. Bound the work
+  // even when an editor change completely encloses a listening spot.
+  const step=distance(start,goal)<12?1:2;
+  const dirs=[[step,0],[-step,0],[0,step],[0,-step]];
+  for(let i=0;i<queue.length&&i<4800;i++){
+    const p=queue[i];
+    if(distance(p,goal)<3&&open(p,goal)){
+      const turns=[];
+      let end=goal;
+      for(let q=p;q.prev;q=q.prev){
+        if(!open(q.prev,end)){turns.push({x:q.x,y:q.y});end=q}
+      }
+      return turns.reverse();
+    }
+    for(const [dx,dy] of dirs){
+      const x=p.x+dx,y=p.y+dy,key=Math.round(x-start.x)+512*Math.round(y-start.y);
+      if(seen.has(key))continue;
+      const next={x,y,prev:p};
+      if(!open(p,next))continue;
+      seen.add(key);
+      queue.push(next);
+    }
+  }
+  return [];
 }

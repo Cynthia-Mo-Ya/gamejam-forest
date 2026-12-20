@@ -2,7 +2,7 @@ import {vehicleGap,bearRadius} from './collision.js';
 import {takeBearHit} from './health.js';
 import {bearTactics,blocksBarrier,rearPoint} from './bear-tactics.js';
 import {advanceGait} from './bear-gait.js';
-import {patrolRounds} from './bear-patrol.js';
+import {patrolRounds,patrolBypass} from './bear-patrol.js';
 import {bearContact,bearTravel,faceDistance,torsoRadius} from './bear-body.js';
 import {gates} from './tailgate.js';
 import {crossings,riverX,surface} from './travel.js';
@@ -30,6 +30,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   const wheelMarks=[];
   function settle(b) {
     tactics.cancel(b);
+    progress.delete(b);
     Object.assign(b,{
       visible:true, chasing:false, targetId:null, cargoChase:false, walking:false, patrolGoal:null, pause:0, legs:0,
       stun:0, windup:0, lost:0, cooldown:0, retreat:0, safeFlee:0, hit:0, howl:0, distract:0,
@@ -238,6 +239,28 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
     b.walking=true;
     moveTo(b,goal,speed,dt,clear(b,goal));
   }
+  // Measure progress toward each turn, since following a long fence can
+  // take the bear farther from the final stop for several seconds.
+  const progress=new WeakMap();
+  function circuitStep(b,goal,dt){
+    let leg=progress.get(b);
+    if(leg?.goal!==goal){
+      leg={goal,turns:[],best:Infinity,stalled:0};
+      progress.set(b,leg);
+    }
+    if(leg.turns.length&&distance(b,leg.turns[0])<.35){
+      leg.turns.shift();leg.best=Infinity;
+    }
+    const gap=distance(b,leg.turns[0]||goal);
+    if(gap<leg.best-.4){leg.best=gap;leg.stalled=0}
+    else if((leg.stalled+=dt)>2.5){
+      const clearance=Math.min(2.1,distance(b,s));
+      leg.turns=patrolBypass(b,goal,(x,y)=>blocked(x,y)||safe({x,y})||
+        (s.driving?!vehicleClear({x,y}):Math.hypot(s.x-x,s.y-y)<clearance));
+      leg.best=Infinity;leg.stalled=0;b.path=[];
+    }
+    patrolStep(b,leg.turns[0]||goal,2.4,dt);
+  }
   // A return trail follows the same turns and bridge openings that the
   // bear actually used. Discard turns once there is a clear route home.
   function patrol(b,dt) {
@@ -267,7 +290,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
         b.patrolGoal=route.next().value??b.home;
       }
       const goal=b.patrolGoal;
-      if(!reached(b,goal,.65))return patrolStep(b,goal,2.4,dt);
+      if(!reached(b,goal,.65))return circuitStep(b,goal,dt);
       b.patrolGoal=null;
       if(goal===b.home)b.retreat=true;
       else if(++b.legs%4===0&&!goal.transit)b.pause=1.5;
