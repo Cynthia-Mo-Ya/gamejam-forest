@@ -19,6 +19,7 @@ export const isSaw=level=>!!strokes[level]?.saw;
 export const sawHoldTime=.16,sawReleaseTime=.15;
 // Shared by the tree mesh, fixed stump and free rigid body.
 export const stumpHeight=tree=>.36+.045*Math.sin((tree.index??0)*13);
+export const stumpTop=tree=>stumpHeight(tree)+(tree.rootOffset??0);
 export const timber={
   birch:{name:"白桦",value:10,noise:.36,hp:50,radius:.235},
   oak:{name:"橡树",value:16,noise:.44,hp:100,radius:.272},

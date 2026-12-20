@@ -3,7 +3,7 @@ import {effects} from './gpu/effects.js';
 import {paint} from './editor/paint.js';
 import {broadCrown} from './broadleaf.js';
 import {treeMaterials} from './needles.js';
-import {seeded,trunkFrame} from './trunk-frame.js';
+import {seeded,trunkFrame,rootDepth} from './trunk-frame.js';
 
 const specs = {
   pine:  {height:9.65, radius:.36, bark:'#985730', leaves:['#477f3e','#5e923c','#729d39','#428347']},
@@ -53,7 +53,7 @@ function trunk(kind,distant=false) {
   const spec=specs[kind], h=spec.height, r=spec.radius, wood=new T.Color(spec.bark);
   const mesh=new Surface(), rand=seeded(371);
   const top=kind==='pine' ? h*.916:h*.84;
-  const base=[radial(0,0,-.41),r*1.62,.24], waist=[radial(0,0,.76),r,.91];
+  const base=[radial(0,0,-rootDepth),r*1.62,.24], waist=[radial(0,0,.76),r,.91];
   const stem=[radial(0,.05,3.1),r*.81,.89], tip=[radial(0,0,top),.031,.41];
   limb(mesh,[base,[radial(0,0,.14),r*1.29,.57],waist,stem,[radial(2,.1,top*.61),r*.57,.65],tip],wood,distant?7:13);
   const stemIndexCount=mesh.indices.length;
@@ -210,7 +210,7 @@ export function plantForest(scene,layout,names,ground) {
   const trees=layout.trees.map((tree,index)=>{
     const suffix=String(index).padStart(3,'0');
     const {kind,x,y,grove}=tree,{angle,scale,height,random:rand}=trunkFrame(tree,index);
-    const origin=new T.Vector3(x-96,ground(x,y),y-64);
+    const origin=new T.Vector3(x-96,ground(x,y)+(tree.rootOffset??0),y-64);
     const rotation=new T.Quaternion().setFromAxisAngle(up,angle);
     const size=new T.Vector3(scale,height,tree.depthScale??scale);
     const tint=grove ? new T.Color(1,1,1) : new T.Color(.88+rand()*.27,1,.82+rand()*.31).multiplyScalar(.81+rand()*.41);

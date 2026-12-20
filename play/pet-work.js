@@ -28,7 +28,7 @@ function mark(tree,job,[,side,height]){
   const depth=sqrt(Math.max(0,tree.wood.radius**2-lateral**2));
   return {
     x:sin(a)*lateral-cos(a)*depth,
-    y:height*size/vertical,
+    y:(height*size-(tree.rootOffset??0))/vertical,
     z:-cos(a)*lateral-sin(a)*depth
   };
 }

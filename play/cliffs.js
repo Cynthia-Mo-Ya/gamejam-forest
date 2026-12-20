@@ -1,3 +1,4 @@
+import {foothillRise,caveWest,caveEast} from './north-cave.js';
 import {effects} from './gpu/effects.js';
 import {sceneInstances} from './editor/layout.js';
 import {elevation} from './mountain.js';
@@ -190,15 +191,22 @@ function foothills(terrain) {
   const {position:p,color,normal}=attributes;
   const {width,height,widthSegments:w,heightSegments:h}=parameters;
   const row=w+1, edge=[];
-  for(let i=0;i<w;i++)edge.push(i);
+  // The phone terrain has metre-wide cells here. Subdivide just the
+  // flat north seam so the cave slope matches the shared physics mesh.
+  for(let i=0;i<w;i++){
+    edge.push(i);
+    const x=p.getX(i)+96;
+    if(x>=caveWest && x<caveEast && p.getX(i+1)-p.getX(i)>.5)edge.push(i+.5);
+  }
   for(let j=0;j<h;j++)edge.push(j*row+w);
   for(let i=w;i>0;i--)edge.push(h*row+i);
   for(let j=h;j>0;j--)edge.push(j*row);
   const vertices=[],colors=[],indices=[],c=new T.Color(),soil=new T.Color('#9c5c3c');
-  for(const [i,k] of edge.entries()) {
-    const x=p.getX(k),y=p.getY(k),z=p.getZ(k);
+  for(const [i,sample] of edge.entries()) {
+    const k=Math.floor(sample);
+    const x=p.getX(k)+(sample-k),y=p.getY(k),z=p.getZ(k);
     const dx=2*(x-p.getX(0))/width-1,dz=2*(z-p.getZ(0))/height-1;
-    const rise=1+.31*Math.sin(.61*x+.53*z)+.17*Math.cos(.86*z-.32*x);
+    const rise=foothillRise(x,z);
     vertices.push(x,y,z, x+dx*4,y+.82*rise,z+dz*4, x+dx*22,y+7*rise,z+dz*22);
     c.fromBufferAttribute(color,k).toArray(colors,9*i);
     c.lerp(soil,.72).multiplyScalar(.78).toArray(colors,9*i+3);
@@ -211,7 +219,7 @@ function foothills(terrain) {
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geo.setAttribute('trail',new T.BufferAttribute(new Float32Array(6*edge.length).fill(5),2));
   geo.setIndex(indices);geo.computeVertexNormals();
-  edge.forEach((k,i)=>geo.attributes.normal.copyAt(3*i,normal,k));
+  edge.forEach((k,i)=>geo.attributes.normal.copyAt(3*i,normal,Math.floor(k)));
   const mesh=new T.Mesh(geo,terrain.material);
   mesh.name='Canyon_Foothills';
   mesh.receiveShadow=true;
