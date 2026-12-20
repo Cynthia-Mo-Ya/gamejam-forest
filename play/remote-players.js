@@ -85,7 +85,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     scene.add(board);
 
     return {
-      rig,root,tag,shadow,board,cloud:followCloud(scene),paintFace,lastFaceKey:'',
+      rig,root,tag,shadow,board,cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
       truckMesh:null,truckRide:0,
       carryMesh:null,carryKind:null,
       lastName:peer.name,lastHost:peer.isHost,lastColor:peer.color,
@@ -204,8 +204,6 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
       }
 
       v.rig.animate(dt,st,st.speed||0);
-      // Identical state fields drive the same low white gas cloud as the
-      // local world view, anchored to the replicated player's feet.
       v.cloud(st,dx,z,dz);
 
       // 扛木渲染

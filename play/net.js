@@ -493,7 +493,8 @@ export function createLanNet(sim, onChange = () => {}) {
         const source={...peer,
           x:msg.fromX??peer?.x??0,
           y:msg.fromY??peer?.y??0,
-          gasLeft:msg.gasLeft??peer?.gasLeft??0};
+          gasLeft:msg.gasLeft??peer?.gasLeft??0,
+          repelYaw:msg.repelYaw??peer?.repelYaw};
         sim.applyRemoteBearRepel(msg.bearIndex,msg.mode,source);
         break;
       }
@@ -577,7 +578,8 @@ export function createLanNet(sim, onChange = () => {}) {
       });
     },
     onBearRepel(bearIndex, mode) {
-      send({ type: 'bear_repel', bearIndex, mode, fromX: s.x, fromY: s.y,gasLeft:s.gasLeft||0 });
+      send({ type: 'bear_repel', bearIndex, mode, fromX: s.x, fromY: s.y,
+        gasLeft:s.gasLeft||0,repelYaw:s.repelYaw });
     },
     tickClientBears(dt) {
       clientHitCooldown = Math.max(0, clientHitCooldown - dt);

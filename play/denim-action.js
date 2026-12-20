@@ -21,7 +21,22 @@ export function crosses(start,end,yaw,d){
   return Math.abs(turn(yaw-(a+b)/2))<=(b-a)/2+Math.asin(Math.min(.92,1.04/d));
 }
 export function cloudRadius(left){
-  return repelRange[4]*ease(gasLife-left,.18,.74)*ease(left,0,.48);
+  const t=gasLife-left;
+  if(left<=0||t<=.16)return 0;
+  // The first pulse stays tight. It takes another two seconds to diffuse.
+  return .72*ease(t,.16,.53)+(repelRange[4]-.72)*ease(t,.5,2.4);
+}
+export function gasCloud(s){
+  const t=gasLife-s.gasLeft,radius=cloudRadius(s.gasLeft);
+  const yaw=s.repelYaw??(s.yaw||0)+Math.PI;
+  // Follow the wielder without swivelling an already emitted puff on turns.
+  const offset=(.4+1.68*ease(t,.16,.54))*(1-ease(t,.91,2.4));
+  const dx=Math.cos(yaw)*offset,dy=Math.sin(yaw)*offset;
+  return {x:(s.x??0)+dx,y:(s.y??0)+dy,dx,dy,radius};
+}
+export function touchesGas(cloud,b,slack=0){
+  // Allow the bear's nose to reach the puff before its centre does.
+  return cloud.radius>0&&Math.hypot(cloud.x-b.x,cloud.y-b.y)<=cloud.radius+.4+slack;
 }
 // Older peers only send the worn outfit with their animation timer.
 export function repelSkill(s){

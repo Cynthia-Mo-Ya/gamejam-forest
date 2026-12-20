@@ -74,7 +74,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
   const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
   const baseBodyMaterial=playerAsset.scene.getObjectByName('DoudouBody')?.material?.clone();
   const player=logger(playerAsset),people=player.root;
-  const cloud=followCloud(scene);
+  const cloud=followCloud(scene,people);
   const showPaper=createPaper(camera,layout,layout.paperArt);
   const cab=driverView(camera);
   const logs=new Map();
@@ -298,7 +298,6 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
       people.rotation.y=PI/2-rider.repelYaw+PI;
       people.position.y+=.22*sin(PI*(1-rider.repelTime/.72));
     }
-    cloud(rider,dx,z,dz);
     spawn(shadows[0],rider.x,rider.y,s.onBed||s.onRock?s.air+.01:inside&&inside!==cabin?.017:-.042);shadows[0].visible=!s.driving;
     shadows[0].rotation.set(-PI/2,-(rider.riderYaw??rider.yaw),0,'YXZ');
     const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
@@ -418,6 +417,7 @@ export function makeWorld(canvas,layout,model,s,vehicles,bearAsset,playerAsset,p
     prepareForest(camera);
     const paper=showPaper(s.mapOpen,dt,t,camera.aspect);
     arms(dt,rider,speed,bob,t,camera.aspect,s.mapOpen&&!far&&!s.driving?paper:null);
+    cloud(rider,dx,z,dz);
     showWagers(s,camera);
     // Keep the actual valley behind the handheld without a second avatar.
     if(studio)people.visible=shadows[0].visible=false;

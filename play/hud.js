@@ -4,7 +4,7 @@ import {guidance} from './guidance.js';
 import {equipped,yellowLine,redLine,isSaw} from './harvest.js';
 import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
-import {repelMode} from './jeans.js';
+import {repelMode,moves} from './jeans.js';
 import {glove} from './snap.js';
 import {board,rides} from './fleet.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -52,7 +52,7 @@ export function createHud(canvas, onSound) {
   const refs = {
     enter: load.querySelector("button"), loadcopy: load.querySelector(".rg-loadcopy"),
     coin: top.querySelector(".rg-coin"), heart: top.querySelector(".rg-heart"),
-    locate: top.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"),
+    locate: top.querySelector(".rg-locate"), toast: center.querySelector(".rg-toast"), moveLearn:center.querySelector(".rg-move-learn"),
     hint: center.querySelector(".rg-hint"),
     gear: carry.querySelectorAll(".rg-gear b"), stick: controls.querySelector(".rg-move"), stickCap: controls.querySelector(".rg-move i"), look: controls.querySelector(".rg-look"), alertText: alert.querySelector(".rg-alert-text"), alertFill: alert.querySelector("u"),
   };
@@ -86,9 +86,9 @@ export function createHud(canvas, onSound) {
     if(node.dataset.caption===text)return;
     node.dataset.caption=text;
     node.replaceChildren();
-    for(const token of text.split(/(Shift|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|夹晕|甩飞|放白烟)))/)){
+    for(const token of text.split(/(Shift|Esc|空格|左键|右键|[A-Z]|[1-4](?= (?:攻击|施放)))/)){
       if(!token)continue;
-      if(!touch&&/^(Shift|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
+      if(!touch&&/^(Shift|Esc|空格|左键|右键|[A-Z]|[1-4])$/.test(token)){
         const key=document.createElement("kbd");key.textContent=token;node.append(key);
       }else node.append(document.createTextNode(token));
     }
@@ -96,7 +96,7 @@ export function createHud(canvas, onSound) {
   const lessons=[
     ["砍一棵树",touch?"推左摇杆移动，右侧拖动环视。按住「出拳」或连点加速。噪声进黄区就可能引来熊。附近的熊也能听见轻响。":"W A S D 移动，Shift 加速，移动鼠标环视，Esc 释放鼠标。按住左键砍树，连点更快。噪声进黄区就可能引来熊。附近的熊也能听见轻响。"],
     ["扛起原木",touch?"等木头落地，靠近点「抬起」，再点「放下」松手。连用工具打中同一只熊三下就能赶走它。":"靠近落地的原木按右键扛起，再按右键放下。按 X 闪避。用工具打中同一只熊三下就能赶走它。"],
-    ["滑板与装车",touch?"点「光柱」找滑板，扛木也能上板，木头碰到障碍会掉落。靠近车尾，跳进车斗点「放下」装车，再点「上车」。朝小镇送木会引来熊，放下木头，点右侧的「顶开」反击。换裤子可以换招。":"按 T 找滑板，F 上下板或上下车。空格跳进车斗，右键放下木头。朝小镇送木会引来熊，空手按 1 攻击。买裤子解锁 2 夹晕、3 甩飞、4 放白烟。"],
+    ["滑板与装车",touch?"点「光柱」找滑板，扛木也能上板，木头碰到障碍会掉落。靠近车尾，跳进车斗点「放下」装车，再点「上车」。朝小镇送木会引来熊，扛木时也能闪避。":"按 T 找滑板，F 上下板或上下车。空格跳进车斗，右键放下木头。朝小镇送木会引来熊，扛木时也能闪避。"],
     ["交货与返程",touch?"点「光柱」找收木场，到红顶棚前点「交货」。收木场的驱熊钟会让熊掉头。第一次走中路时，大树会倒成木桥。攒够 30 金去工具铺买剪刀，在山顶双缆站点「缆车」回家。":"按 T 找收木场，到红顶棚前按 E 交货。收木场的驱熊钟会让熊掉头。第一次走中路时，大树会倒成木桥。攒够 30 金去工具铺按 E 买剪刀，在山顶双缆站停稳按 E 乘缆车。"]
   ];
   for(const [title,desc] of lessons){
@@ -104,13 +104,38 @@ export function createHud(canvas, onSound) {
     head.textContent=title;caption(body,desc);row.append(head,body);manual.querySelector("ol").append(row);
   }
   const steps=[...manual.querySelectorAll("li")];
+  const moveGuide=manual.querySelector(".rg-butt-guide");
+  moveGuide.querySelector("p").textContent=touch?
+    "放下木头，点右侧招式按钮。换上不同的裤子就能换招。":
+    "放下木头，按 1 攻击。买过对应的裤子就能按 2、3、4 出招，无需换装。";
+  const effects=["","弹开最近的熊","转身夹住近处的熊","转一圈甩开周围的熊","喷出随身扩散的白烟"];
+  const moveCards=moves.map((move,id)=>{
+    if(!move)return null;
+    const card=document.createElement("article"),button=document.createElement(touch?"span":"kbd");
+    const name=document.createElement("b"),effect=document.createElement("p"),status=document.createElement("small");
+    button.textContent=touch?move.touch:id;
+    name.textContent=move.name;effect.textContent=effects[id];
+    card.className="rg-move-card";card.dataset.move=id;
+    card.append(button,name,effect,status);
+    moveGuide.querySelector(".rg-move-list").append(card);
+    return {card,status};
+  });
+  let ownedMoves=[];
+  function showMoves(){
+    for(let id=1;id<moves.length;id++){
+      const {card,status}=moveCards[id],move=moves[id];
+      const learned=id===1||ownedMoves.includes(id);
+      card.classList.toggle("is-learned",learned);
+      status.textContent=id===1?move.garment:learned?(touch?"已学会 · "+move.garment:"已学会"):"购买"+move.garment;
+    }
+  }
   caption(manual.querySelector(".rg-shortcuts"),touch?"点「视角」切换视角，戴手套点「响指」，点「派工」或「召回」指挥宠物。":"V 视角　M 地图　N 声音　R 手套响指　P 宠物派工或召回");
   caption(help,touch?"菜单":"H 菜单");
   let reading=false;
   help.onclick=()=>{
     if(!live||reading||!ride.hidden)return;
     if(manual.open){resume();return}
-    releaseMouse();stopInput();manual.showModal();
+    releaseMouse();stopInput();showMoves();manual.showModal();
   };
   function resume(){manual.close()}
   manual.querySelector(".rg-resume").onclick=resume;
@@ -425,8 +450,18 @@ export function createHud(canvas, onSound) {
       actions.pet.hidden=state.driving||!!state.shop||!state.petWork&&
         (state.pet!=="Naiwa"&&state.pet!=="Raccoon"||!state.canCut);
       actions.pet.firstElementChild.textContent=state.petWork?"召回":"派工";
-      const touchAttack=["","顶开","夹晕","甩飞","熏跑"][repelMode(state.jeans)];
+      const touchAttack=moves[repelMode(state.jeans)]?.touch??"顶开";
       actions.attack.firstElementChild.textContent=touchAttack;
+      ownedMoves=state.owned?.I??[];
+      const learnedMove=moves[state.learnedMove];
+      refs.moveLearn.hidden=!learnedMove;
+      if(learnedMove&&refs.moveLearn.dataset.move!==String(state.learnedMove)){
+        refs.moveLearn.dataset.move=String(state.learnedMove);
+        const title=document.createElement("b"),detail=document.createElement("span");
+        title.textContent=state.toast;
+        caption(detail,touch?"点「"+learnedMove.touch+"」施放":"按 "+state.learnedMove+" 施放 · 无需换装");
+        refs.moveLearn.replaceChildren(title,detail);
+      }else if(!learnedMove)refs.moveLearn.dataset.move="";
       const stage=state.target?.stage||1;
       refs.locate.classList.toggle("active",!!state.beacon);
       caption(refs.locate.querySelector("span"),touch?"光柱":"T 光柱");
@@ -482,9 +517,16 @@ export function createHud(canvas, onSound) {
         refs.alertFill.style.width=clamp(1-danger/42,.12,1)*100+"%";
         refs.alertText.textContent=threat;
       }
-      if(!state.toast)refs.toast.dataset.value="";
-      if (state.toast && state.toast !== refs.toast.dataset.value) { refs.toast.dataset.value = state.toast; refs.toast.textContent = touch?touchTransport(state.toast):state.toast; toastUntil = performance.now() + 2200; }
-      refs.toast.classList.toggle("show", !!state.toast&&performance.now() < toastUntil); root.classList.toggle("is-chase", Boolean(state.chase)); root.classList.toggle("is-swing", (state.swing || 0) > 0);
+      const toast=learnedMove?"":state.toast;
+      if(!toast)refs.toast.dataset.value="";
+      if(toast&&toast!==refs.toast.dataset.value){
+        refs.toast.dataset.value=toast;
+        refs.toast.textContent=touch?touchTransport(toast):toast;
+        toastUntil=performance.now()+2200;
+      }
+      refs.toast.classList.toggle("show",!!toast&&performance.now()<toastUntil);
+      root.classList.toggle("is-chase",Boolean(state.chase));
+      root.classList.toggle("is-swing",(state.swing||0)>0);
     },
   };
 }

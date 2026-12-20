@@ -63,6 +63,34 @@ test('第三人称在店里转镜头时，选择和购买都跟随镜头对准�
   assert.deepEqual([s.jeans,s.coins],[3,0]);
 });
 
+test('每条裤子首次购买教一次新招，缺钱、卸下和重新穿上都不重复教学',()=>{
+  const sim=createSim(layout),{state:s,step}=sim;
+  const trade=()=>step(.02,{trade:true});
+  for(const item of s.offers.filter(o=>o.shop==='I')){
+    face(sim,item);
+    s.coins=item.price-1;
+    trade();
+    assert.equal(s.learnedMove,0);
+    assert.match(s.toast,/还差/);
+    s.coins++;
+    trade();
+    assert.equal(s.learnedMove,item.id);
+    assert.equal(s.toast,'学会了「'+({2:'铁钳夹晕',3:'旋转甩飞',4:'白烟驱熊'})[item.id]+'」');
+    if(item.id===2){
+      for(let i=0;i<30;i++)step(.1);
+      assert.equal(s.learnedMove,2);
+      for(let i=0;i<4;i++)step(.1);
+      assert.equal(s.learnedMove,0);
+      assert.equal(s.toast,'');
+    }
+    trade();
+    assert.equal(s.learnedMove,0);
+    trade();
+    assert.equal(s.learnedMove,0);
+    assert.doesNotMatch(s.toast,/学会/);
+  }
+});
+
 test('原皮自带后弹，三条裤子可直接选购，卸下和再穿不扣钱也不刷新招式',()=>{
   const sim=createSim(layout),{state:s,step}=sim;
   const pants=s.offers.filter(o=>o.shop==='I');

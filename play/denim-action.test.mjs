@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
-import {denimPose,turn,cloudRadius,crosses,spinStart,spinEnd} from './denim-action.js';
+import {denimPose,turn,cloudRadius,gasCloud,gasLife,touchesGas,crosses,spinStart,spinEnd} from './denim-action.js';
 
 const layout=await loadValleyLayout();
 function encounter(jeans){
@@ -101,6 +101,20 @@ test('旋转一周跨越正负半圈边界，低帧率不漏判，扫过后不�
   assert.equal(b.launchHeight,0);
 });
 
+test('白烟先喷向目标，扩散前不会碰到侧面或背后的熊，房主同步检查方向',()=>{
+  const {sim,s,step,b}=encounter(4);
+  step(.1,{attack:4});
+  for(let i=0;i<4;i++)step(.1);
+  const puff=gasCloud(s);
+  assert.ok(b.gasFlee&&puff.radius<.8&&puff.x>s.x+2);
+  assert.equal(touchesGas(puff,{x:s.x,y:s.y+2}),false);
+  assert.equal(touchesGas(puff,{x:s.x-2,y:s.y}),false);
+  const other=s.bears[1];
+  Object.assign(other,{visible:true,x:s.x-2,y:s.y,gasFlee:0,resist:0});
+  assert.equal(sim.applyRemoteBearRepel(1,4,s),false);
+  assert.equal(sim.applyRemoteBearRepel(1,4,{...s,repelYaw:Math.PI}),true);
+});
+
 test('白烟跟着豆豆移动，后来进入的熊也会跑开，散尽时不再生效',()=>{
   const {step,s,b}=encounter(4);
   step(.1,{attack:true});
@@ -108,8 +122,11 @@ test('白烟跟着豆豆移动，后来进入的熊也会跑开，散尽时不�
   assert.equal(denimPose(s).reach,0);
   for(let i=0;i<7;i++)step(.1);
   assert.ok(b.gasFlee&&!b.chasing&&!b.stun&&b.x>148&&b.walking);
-  assert.equal(cloudRadius(s.gasLeft),6);
+  const initial=cloudRadius(s.gasLeft);
+  assert.ok(initial>.7&&initial<1.2);
+  assert.equal(cloudRadius(gasLife-2.4),6);
   for(let i=0;i<7;i++)step(.1,{forward:1});
+  assert.ok(cloudRadius(s.gasLeft)>initial&&cloudRadius(s.gasLeft)<4);
   const other=s.bears[1];
   Object.assign(other,{x:s.x+4,y:72,visible:true,chasing:false,pause:2,retreat:false});
   assert.ok(other.x-144>6);

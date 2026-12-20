@@ -4,7 +4,7 @@ import {logPhysics} from './log-physics.js';
 import {createPetWork} from './pet-work.js';
 import {stock,lookAtStock,verb,transact} from './market.js';
 import {jeans,repelMode,repelRange} from './jeans.js';
-import {duration,squeeze,spinStart,crosses,cloudRadius,gasLife} from './denim-action.js';
+import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from './denim-action.js';
 import {passBridge,nearLift,liftPrompt,boardLift,rideStep,stepTreeBridge} from './commute.js';
 import {deliveryRun} from './delivery.js';
 import {cableStops,terminal} from './cable-plan.js';
@@ -49,7 +49,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
     thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 0, pet: "", shop: "", driving: false,
-    treeBridge:layout.treeBridge,repelPrompt:false,repelSkill:0,trialTime:0,gasLeft:0,
+    treeBridge:layout.treeBridge,repelPrompt:false,repelSkill:0,trialTime:0,gasLeft:0,learnedMove:0,
     truck:layout.loanTruck?{ride:5,...loanParking,speed:0,tailgate:0}:null, cargo: [],
     // The same vehicle stays at its last stop when the rider steps off.
     skateboard:layout.loanTruck?null:{...boardParking},skating:false,
@@ -83,7 +83,11 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
   let net=null;
   const setNet=hooks=>{net=hooks};
 
-  const say = (text, seconds = 2.2) => { state.toast = text; toastTime = seconds; };
+  const say = (text, seconds = 2.2) => {
+    state.learnedMove=0;
+    state.toast=text;
+    toastTime=seconds;
+  };
   const learned=new Set();
   let noiseLimit=null;
   const views={walk:!!state.skateboard,drive:true,shop:false};
@@ -537,8 +541,8 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     }
     if(state.gasLeft>0){
       state.gasLeft=Math.max(0,state.gasLeft-dt);
-      const radius=cloudRadius(state.gasLeft);
-      for(const b of bears)if(inRange(b,radius)&&contact(b,4))say('熊被熏跑了！',1);
+      const cloud=gasCloud(state);
+      for(const b of bears)if(touchesGas(cloud,b)&&inRange(b,repelRange[4])&&contact(b,4))say('熊被熏跑了！',1);
     }
   }
   const scissors=state.offers.find(item=>item.key==='L1');
@@ -1159,7 +1163,9 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
       state.stroke=state.swingPoint=null;
     }
     if(state.lockedTree>=0&&trees[state.lockedTree]?.cut)state.lockedTree=-1;
-    toastTime-=dt;if(toastTime<=0)state.toast="";
+    toastTime-=dt;
+    if(toastTime<=0)state.toast="";
+    if(!state.toast)state.learnedMove=0;
     const promptMode=controls.touch?repelMode(state.jeans):1;
     state.repelPrompt=!state.driving&&!state.carrying&&!state.denimReady&&!state.repelTime&&
       !state.trick&&!state.dodge&&state.snapTime<=glove.duration-glove.contact&&
@@ -1210,6 +1216,7 @@ export function createSim(layout,cue=()=>{},random=Math.random) {
     const bear=bears[bearIndex];
     if(!bear?.visible||!source||!Number.isInteger(mode)||mode<1||mode>4||
       !near(source,bear,repelRange[mode]+.45)||obstructed(source,bear)||bear.hitFlee||bear.gasFlee)return false;
+    if(mode===4&&Number.isFinite(source.repelYaw)&&!touchesGas(gasCloud(source),bear,.45))return false;
     return impactBear(bear,mode,source);
   }
   updateTarget();

@@ -5,6 +5,7 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {denimDye,denimRig,denimSample} from './denim.js';
 import {followCloud} from './denim-effects.js';
+import {gasLife,duration} from './denim-action.js';
 import {logger} from './logger.js';
 
 async function realDoudou(){const f=readFileSync(new URL('../assets/characters/doudou.glb',import.meta.url));return new GLTFLoader().parseAsync(f.buffer.slice(f.byteOffset,f.byteOffset+f.byteLength),'');}
@@ -96,6 +97,43 @@ test('角色渲染按 repelSkill 选招，不把裤装误当动作或白烟',asy
   assert.equal(mesh.visible,false,'第一招不能误放白烟');
   cloud({...state,repelSkill:4},0,0,0);
   assert.equal(mesh.visible,true);
+  cloud.dispose();
+});
+
+test('白烟从弯腰后的裤缝喷出，只有一簇，散开后随人平移且不随转身甩动',async()=>{
+  const player=logger(await realDoudou()),scene=new T.Scene();
+  scene.add(player.root);
+  const cloud=followCloud(scene,player.root),group=scene.getObjectByName('DenimCloud');
+  const vent=player.root.getObjectByName('Denim_TornSeam');
+  const state={x:144,y:72,jeans:4,repelSkill:4,repelYaw:0,yaw:Math.PI,
+    impacts:0,axe:0,swing:0};
+  function frame(t){
+    state.repelTime=Math.max(0,duration[4]-t);
+    state.gasLeft=gasLife-t;
+    player.root.position.set(state.x-96,0,state.y-64);
+    player.root.rotation.y=Math.PI/2-state.yaw;
+    player.animate(.05,state,0);
+    cloud(state,state.x-96,0,state.y-64);
+    const mesh=group.children[0],m=new T.Matrix4();
+    return Array.from({length:mesh.count},(_,i)=>{
+      mesh.getMatrixAt(i,m);
+      return new T.Vector3().setFromMatrixPosition(m).add(group.position);
+    });
+  }
+  frame(.1);
+  assert.ok(!group.visible);
+  const start=frame(.21),anchor=vent.getWorldPosition(new T.Vector3());
+  assert.ok(group.visible&&start.every(p=>p.distanceTo(anchor)<.2));
+  assert.equal(group.children.length,1);
+  const puff=frame(.53);
+  assert.ok(puff.every(p=>p.x>48&&p.y>.2));
+  const wide=frame(1.65);
+  assert.ok(wide.some(p=>Math.abs(p.z-8)>2));
+  state.x+=3;state.yaw=0;
+  const moved=frame(1.65);
+  assert.ok(moved.every((p,i)=>Math.abs(p.x-wide[i].x-3)<.001&&p.z===wide[i].z));
+  frame(gasLife);
+  assert.ok(!group.visible);
   cloud.dispose();
 });
 
