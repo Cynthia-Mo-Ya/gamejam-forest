@@ -1,4 +1,5 @@
 import {orbit,face,stopTurning} from './orbit.js';
+import {randomDayTime} from './day-cycle.js';
 import {maxHp,stepRecovery} from './health.js';
 import {timber,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,redLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from './harvest.js';
 import {logPhysics} from './log-physics.js';
@@ -51,6 +52,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
   });
   const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
   const state = {
+    dayTime:randomDayTime(),
     rideHome:null, ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
     x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: maxHp, defeat:null,
     lockedTree:-1,aimPoint:null,swingPoint:null,approach:null,autoMoving:false,stroke:null,sawHold:null,toolIdle:0,
@@ -1233,6 +1235,7 @@ export function createSim(layout,cue=()=>{},random=Math.random,PhysicsWorld) {
     state.openMirror=false;
     state.throwAim=null;
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, .12);
+    if(!net)state.dayTime+=dt;
     state.throwTime=Math.max(0,state.throwTime-dt);
     if(state.defeat){
       stepDefeat(state,dt,physics,cue,homeReset);

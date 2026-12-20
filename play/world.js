@@ -544,7 +544,7 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
       light(camera,{x:35,y:96,yaw:-.84});
     }else if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
-    effects.update();
+    effects.update(s.dayTime);
     station.visible=camera.position.distanceToSquared(station.position)<155**2;
     ringBell(s.bellTime,station.visible);
     updateBuildings(camera);
@@ -610,8 +610,8 @@ export function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset
     });
     return chosen;
   };
-  draw.selectLighting=(index,live)=>{
-    effects.select(index,live);
+  draw.previewScene=live=>{
+    effects.preview(live);
     reflect(camera);
     light.render(camera);
   };

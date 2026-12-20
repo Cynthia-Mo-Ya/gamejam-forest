@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { canBeHit, playerImpact } from '../play/player-combat.js';
 import { canRescue, rescueDuration, rescueWindow } from '../play/rescue.js';
 import { canBoardPassenger, passengerStopped } from '../play/passenger.js';
-import { isRoomLighting } from '../play/lighting-presets.js';
+import { randomDayTime } from '../play/day-cycle.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
@@ -295,7 +295,9 @@ export function startLanServer({
         room = {
           code,
           hostId: client.id,
-          lighting: 'base',
+          // One monotonic origin keeps every client in the same part of the
+          // day, including late joins and host migration.
+          dayOrigin: performance.now() - randomDayTime() * 1000,
           players: new Map(),
           coins: 0,
           bestOrder: 0,
@@ -349,7 +351,7 @@ export function startLanServer({
         room: room.code,
         hostId: room.hostId,
         isHost: client.id === room.hostId,
-        lighting: room.lighting,
+        dayOrigin: room.dayOrigin,
         color: client.color,
         name: client.name,
         coins: room.coins,
@@ -384,13 +386,6 @@ export function startLanServer({
     const hostClient = room.players.get(room.hostId);
 
     switch (msg.type) {
-      case 'lighting_change': {
-        if (room.hostId !== client.id || !isRoomLighting(msg.lighting) || msg.lighting === room.lighting) return;
-        room.lighting = msg.lighting;
-        // Echo the accepted setting to the host as well as the other players.
-        broadcast(room, { type: 'lighting_change', lighting: room.lighting });
-        break;
-      }
       case 'dev_change': {
         if (!development || !room.world) return;
         if (msg.action === 'coins' && Number.isInteger(msg.value) && msg.value >= 0 && msg.value <= 999999) {

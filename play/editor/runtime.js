@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import { paint } from './paint.js';
-import { sceneLighting, presets } from './light.js';
+import { sceneLighting } from './light.js';
+import { dayPhase, dayPhases } from '../day-cycle.js';
 
 // Match the editor's grouping without reparenting live rooms, interactive
 // props or camera-dependent models. Their transforms belong to the game.
@@ -34,30 +35,39 @@ function applyPaint(scene, colors) {
     paint({ id, category: '建筑', object }, parts);
   }
 }
-export function sceneEffects(scene, renderer, draft) {
-  // The original game uses a south-west sun, with no altitude falloff.
-  const original = {
-    sunColor: '#ffdda3',
-    sunIntensity: 3.94,
-    azimuth: 232.03,
-    elevation: 43.29,
-    skyColor: '#468fce',
-    horizonColor: '#ffeecf',
-    cloudOpacity: 1,
-    ambientColor: '#d1e5ff',
-    groundColor: '#ffb968',
-    ambientIntensity: 1.03,
-    rimIntensity: 0.29,
-    fogColor: '#f9e0c4',
-    fogDensity: 0.0075,
-    fogFalloff: 0,
-    shadowStrength: 1,
+// Precompute linear colours. Only the transition needs to change the uniforms.
+const skies = dayPhases.map(({values}) => Object.fromEntries(
+  Object.entries(values).map(([key, value]) => [key, key.endsWith('Color') ? new T.Color(value) : value])
+));
+
+function dayLighting(lighting) {
+  let previous;
+  const mixed = {};
+  return seconds => {
+    const phase = dayPhase(seconds);
+    // The valley moves the sun's target with the player even under a steady sky.
+    if (phase === previous) return lighting.update();
+    previous = phase;
+    const index = Math.floor(phase), t = phase - index;
+    const a = skies[index], b = skies[(index + 1) % skies.length];
+    if (!t) return lighting.apply(a);
+    for (const key in a) {
+      if (a[key].isColor) {
+        (mixed[key] ??= new T.Color()).lerpColors(a[key], b[key], t);
+      } else if (key === 'azimuth') {
+        // Cross north along the short arc from moonlight to dawn.
+        mixed[key] = a[key] + ((b[key] - a[key] + 540) % 360 - 180) * t;
+      } else {
+        mixed[key] = typeof a[key] === 'number' ? T.MathUtils.lerp(a[key], b[key], t) : a[key];
+      }
+    }
+    lighting.apply(mixed);
   };
-  let lighting;
-  function apply(env) {
-    lighting ??= sceneLighting(scene, renderer);
-    lighting.apply(env);
-  }
+}
+
+export function sceneEffects(scene, renderer, draft) {
+  const lighting = sceneLighting(scene, renderer);
+  if (!draft) return { update: dayLighting(lighting) };
   const lights = new T.Group();
   function updateLamps(lamps) {
     lights.traverse((object) => {
@@ -85,25 +95,19 @@ export function sceneEffects(scene, renderer, draft) {
       lights.add(group);
     }
   }
-  if (draft) {
-    applyPaint(scene, draft.paint);
-    scene.add(lights);
-    updateLamps(draft.lamps);
-    apply(draft.env);
-  }
+  applyPaint(scene, draft.paint);
+  scene.add(lights);
+  updateLamps(draft.lamps);
+  lighting.apply(draft.env);
   return {
-    update() {
-      lighting?.update();
-    },
-    select(index, live) {
-      if (live) {
-        draft.env = live.env;
-        if (JSON.stringify(draft.lamps) !== JSON.stringify(live.lamps)) {
-          draft.lamps = live.lamps;
-          updateLamps(live.lamps);
-        }
+    update: lighting.update,
+    preview(live) {
+      draft.env = live.env;
+      if (JSON.stringify(draft.lamps) !== JSON.stringify(live.lamps)) {
+        draft.lamps = live.lamps;
+        updateLamps(live.lamps);
       }
-      apply(index === 'base' ? original : index < 0 ? draft.env : presets[index].values);
+      lighting.apply(draft.env);
     },
   };
 }

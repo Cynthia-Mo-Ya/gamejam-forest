@@ -916,19 +916,14 @@
 .rg-manual:not(:has(#tab-display[aria-selected=true])) .rg-settings{display:none}
 .rg-settings{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 3px 12px;flex-wrap:wrap;border-bottom:1px dashed var(--pencil);font-size:14px;color:var(--muted)}
 .rg-settings label{display:flex;gap:6px;align-items:center}
-.rg-settings :is(button,select){font:inherit;font-weight:650;background:transparent;color:var(--accent);border:0;padding:5px 10px;cursor:pointer}
-.rg-settings select{color-scheme:dark}
-.rg-settings select:disabled{cursor:default;opacity:1;color:inherit;appearance:none;padding-inline:2px}
-.rg-settings select:enabled+.rg-lighting-note{display:none}
-.rg-lighting-note{font-size:.85em}
-.rg-settings option{background:#292720;color:#fff9eb}
-.rg-settings :is(button,select:enabled):hover{text-decoration:underline;text-underline-offset:4px}
+.rg-settings button{font:inherit;font-weight:650;background:transparent;color:var(--accent);border:0;padding:5px 10px;cursor:pointer}
+.rg-settings button:hover{text-decoration:underline;text-underline-offset:4px}
 .rg-settings input{accent-color:var(--accent);width:clamp(64px,11vw,130px);margin:0}
 .rg-settings output{min-width:3.3em;font-variant-numeric:tabular-nums}
 .rg-back-edit{margin-left:auto;flex:none}
 @media(max-width:820px),(max-height:540px){
  .rg-settings{font-size:12px;gap:3px;padding:3px 0 6px}
- .rg-settings :is(button,select){padding:3px 6px}
+ .rg-settings button{padding:3px 6px}
  .rg-hud .rg-stats .rg-heart{width:155px}
 }
 @media(max-width:665px){

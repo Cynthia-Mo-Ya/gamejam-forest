@@ -1,7 +1,6 @@
 import {updateHealth} from './health.js';
 import {chasingPlayer} from './delivery.js';
 import {drawDigits} from './ink-digits.js';
-import {presets} from './editor/light.js';
 import {setupManual} from './manual.js';
 import {landTime} from './defeat.js';
 import {rescueWindow} from './rescue.js';
@@ -70,7 +69,7 @@ export function bindWoodControl(canvas,button,playing,pulse){
   };
 }
 
-export function createHud(canvas, audio, faceArt, draft=false) {
+export function createHud(canvas, audio, faceArt) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
   const touch = matchMedia("(pointer:coarse)").matches;
@@ -185,10 +184,7 @@ export function createHud(canvas, audio, faceArt, draft=false) {
   mapToggle.onclick=()=>pulse("map");
   let enabled = true;
   const settings=manual.querySelector('.rg-settings');
-  const level=settings.querySelector('select'),sensitivity=settings.querySelector('input');
-  if(draft)level.add(new Option('编辑场景','-1'));
-  else level.add(new Option('默认','base'));
-  presets.forEach(({name},i)=>level.add(new Option(name,i)));
+  const sensitivity=settings.querySelector('input');
   const menuSound=settings.querySelector('.rg-menu-sound');
   const menuCamera=settings.querySelector('.rg-menu-camera');
   menuSound.onclick=()=>toggleSound();

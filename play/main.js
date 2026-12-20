@@ -44,7 +44,7 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
   layout.tutorial=needsIntro(profile,draft);
   layout.stones=riverStones(model.getObjectByName("River_Water"),layout);
   const sim=createSim(playtestLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
-  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,!!draft);
+  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art);
   const openEditor=()=>switchMode('#scene-editor');
   if(development && !draft){
     const edit=document.createElement('button');
@@ -56,31 +56,10 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
     document.querySelector('.rg-load').append(edit);
   }
   const draw=makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art);
-  const lighting=document.querySelector('.rg-settings select');
-  let appliedLighting='base';
-  const net=lanUi?createLanNet(sim,info=>{
-    lanUi.update(info);
-    lighting.disabled=info.connected&&!info.isHost;
-    if(!info.connected||info.lighting===appliedLighting)return;
-    appliedLighting=info.lighting;
-    lighting.value=String(appliedLighting);
-    draw.selectLighting(appliedLighting);
-  },audio.peerTreeHit):{connected:false};
+  const net=lanUi?createLanNet(sim,info=>lanUi.update(info),audio.peerTreeHit):{connected:false};
   const devTools=typeof __DEV_EDITOR__==='undefined'&&document.documentElement.hasAttribute('data-dev-tools')&&!draft
     ? (await import('./dev-tools.js')).installDevTools(sim,net,hud) : null;
-  lighting.onchange=()=>{
-    const value=lighting.value==='base'?'base':Number(lighting.value);
-    if(net.connected){
-      // Only the room's reply changes the scene, including on the host.
-      if(!net.setLighting(value))lighting.value=String(appliedLighting);
-      return;
-    }
-    draw.selectLighting(value);
-  };
-  followEditor(draft,live=>{
-    lighting.value='-1';
-    draw.selectLighting(-1,live);
-  });
+  followEditor(draft,live=>draw.previewScene(live));
   const display=setupDisplay(draw,net);
   engineControls(options,canvas);
 
