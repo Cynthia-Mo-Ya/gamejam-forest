@@ -182,40 +182,42 @@ async function menu(browser,base){
   // One continuous trip, already moving before the game bundle runs.
   const loading=await browser.newPage({javaScriptEnabled:false});
   await loading.goto(base);
-  const scene=loading.locator('.rg-loader svg');
+  const scene=loading.locator('.rg-loader');
   assert.equal(await scene.count(),1);
   for(const part of ['bean','saw','log','stall','coin']){
     assert.equal(await scene.locator('.ld-'+part).count(),1,'Expected one '+part);
   }
-  // SVG paint order keeps the far shoulder behind the bean throughout the trip.
+  // Layer order keeps the far shoulder behind the bean throughout the trip.
   assert.deepEqual(await scene.locator('.ld-bean > :is(.ld-far,.ld-body,.ld-hand)')
     .evaluateAll(parts=>parts.map(part=>part.getAttribute('class'))),['ld-far','ld-body','ld-hand']);
-  assert.ok(await scene.evaluate(svg=>{
+  assert.ok(await scene.evaluate(root=>{
     const shapes='path,rect,circle,ellipse,polygon,polyline,line,use';
     const figures=document.getElementById('paper-bean').ownerSVGElement;
-    return [svg,figures].every(root=>Array.from(root.querySelectorAll(shapes))
+    return [root,figures].every(root=>Array.from(root.querySelectorAll(shapes))
       .every(shape=>getComputedStyle(shape).stroke==='none'));
   }),'Loader art should use solid silhouettes');
-  assert.ok(await scene.evaluate(svg=>{
-    const periods=selector=>svg.querySelector(selector).getAnimations({subtree:true})
+  assert.ok(await scene.evaluate(root=>{
+    const periods=selector=>root.querySelector(selector).getAnimations({subtree:true})
       .map(animation=>animation.effect.getTiming().duration);
     const coin=periods('.ld-coin');
     return periods('.ld-log').some(ms=>ms>0&&coin.includes(ms));
   }),'The falling log and payment should share one animation cycle');
-  assert.ok(await scene.evaluate(svg=>{
-    const point=(part,x=0,y=0)=>new DOMPoint(x,y).matrixTransform(svg.querySelector('.ld-'+part).getCTM());
-    const animations=svg.getAnimations({subtree:true});
-    const duration=svg.querySelector('.ld-log').getAnimations()[0].effect.getTiming().duration;
+  assert.ok(await scene.evaluate(root=>{
+    const point=(part,x=0,y=0)=>new DOMPoint(x,y).matrixTransform(root.querySelector('.ld-'+part+' > svg').getScreenCTM());
+    const animations=root.getAnimations({subtree:true});
+    // Animating SVG descendants stalls in WebKit during scene construction.
+    if(!animations.every(({effect})=>effect.target instanceof HTMLElement))return false;
+    const duration=root.querySelector('.ld-log').getAnimations()[0].effect.getTiming().duration;
     for(const animation of animations)animation.pause();
     return [.48,.55,.62,.66].every(beat=>{
       for(const animation of animations)animation.currentTime=duration*beat;
-      const hip=point('bean'),eyes=point('eyes'),back=point('log'),end=point('log',0,-90);
+      const hip=root.querySelector('.ld-bean').getBoundingClientRect(),eyes=point('eyes',7,-61),back=point('log'),end=point('log',0,-90);
       const near=point('hand',46),far=point('far',46);
       return back.x<hip.x&&back.y<end.y&&eyes.y<end.y&&end.y<hip.y&&
         eyes.x<far.x&&far.x<near.x&&far.y<end.y&&end.y<near.y;
     });
   }),'The far hand should reach forward less than the near hand during the shoulder carry');
-  for(const [width,height] of [[1280,720],[568,320],[390,844]]){
+  for(const [width,height] of [[1280,720],[844,390],[932,430]]){
     await loading.setViewportSize({width,height});
     assert.equal(await loading.locator('.rg-title').isVisible(),false);
     assert.ok(await scene.evaluate(el=>{
@@ -226,9 +228,12 @@ async function menu(browser,base){
   }
   await loading.emulateMedia({reducedMotion:'reduce'});
   await loading.waitForFunction(()=>!document.querySelector('.rg-loader').getAnimations({subtree:true}).length);
-  assert.ok(await scene.evaluate(svg=>{
-    const bounds=name=>svg.querySelector('.ld-'+name).getBoundingClientRect();
-    const bean=bounds('body'),saw=bounds('saw'),trunk=bounds('log');
+  assert.ok(await scene.evaluate(root=>{
+    const bounds=name=>{
+      const layer=root.querySelector('.ld-'+name);
+      return (name==='left'||name==='right'?layer.querySelector('.ld-knee use'):layer.querySelector('use,path')).getBoundingClientRect();
+    };
+    const bean=bounds('body'),saw=root.querySelector('.ld-saw path:nth-child(3)').getBoundingClientRect(),trunk=bounds('log');
     const legs=(bounds('left').bottom-bean.bottom)/bean.height;
     return legs>.52&&legs<.61&&Math.abs(bounds('left').bottom-bounds('right').bottom)<1&&
       saw.left>bean.right&&saw.right>trunk.left&&saw.right<trunk.right&&
@@ -834,6 +839,46 @@ async function upgrades(browser,base,mobile){
   console.log('PASS',tag,'denim upgrades, free swap and all four move controls');
 }
 
+// Use the browser's real pointer capture, including touch cancellation and
+// the extra lostpointercapture after a finger leaves the scene.
+async function touchGestures(page){
+  const session=await page.context().newCDPSession(page);
+  const send=(type,...touchPoints)=>session.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const box=await page.locator('.rg-stick').boundingBox();
+  const stick={id:1,x:box.x+box.width/2,y:box.y+box.height/2};
+  const a={id:2,x:340,y:170},b={id:3,x:480,y:170};
+  await page.evaluate(()=>{
+    const step=testRun.step;
+    window.gesture={zoom:0,turn:0,strikes:0,restore:()=>testRun.step=step};
+    testRun.step=(dt,c)=>{
+      gesture.zoom+=c.zoom||0;
+      gesture.turn+=Math.abs(c.look||0);
+      if(c.strike)gesture.strikes++;
+      gesture.forward=c.forward;
+      return step(dt,c);
+    };
+  });
+  try{
+    await send('touchStart',stick);
+    await send('touchStart',stick,a,b);
+    await send('touchMove',stick,{...a,x:290},{...b,x:530});
+    await page.waitForFunction(()=>gesture.zoom<-.3);
+    assert.ok(await page.evaluate(()=>!gesture.turn&&!gesture.forward));
+    await send('touchEnd');
+    await frames(page,3);
+    assert.equal(await page.evaluate(()=>gesture.strikes),0);
+    await send('touchStart',stick,a);
+    await send('touchMove',{...stick,y:stick.y-35},{...a,x:375});
+    await page.waitForFunction(()=>gesture.forward>.9&&gesture.turn>.1);
+    await send('touchCancel');
+    await page.waitForFunction(()=>!gesture.forward);
+    assert.equal(await page.evaluate(()=>gesture.strikes),0);
+  }finally{
+    await session.detach();
+    await page.evaluate(()=>gesture.restore());
+  }
+}
+
 async function mobile(browser,base){
   const game=await openGame(browser,base+'/?test&physics=rapier',{mobile:true,quality:'auto',dpr:2});
   const {page}=game;
@@ -871,8 +916,29 @@ async function mobile(browser,base){
   const guide=await page.locator('.rg-guide:visible').boundingBox();
   assert.ok(coin.x+coin.width<guide.x,'Currency overlaps the first-trip guide');
   assert.equal(await page.locator('.rg-coin-count path').count(),6);
+  // iPhone landscape viewport sizes, with simulated cutouts and home bar.
+  const session=await page.context().newCDPSession(page);
+  for(const [width,height,side] of [[667,375,0],[812,375,44],[844,390,47],[852,393,59],[932,430,59]]){
+    const bottom=side?21:0;
+    await page.setViewportSize({width,height});
+    await session.send('Emulation.setSafeAreaInsetsOverride',{insets:{left:side,right:side,bottom,top:0}});
+    const bounds=selector=>page.locator(selector).boundingBox();
+    const [coin,guide,health,stick,hint,actions,map,gear]=await Promise.all([
+      '.rg-coin','.rg-guide','.rg-heart','.rg-stick','.rg-hint','.rg-actions','.rg-map-toggle','.rg-quick-toggle'
+    ].map(bounds));
+    assert.ok(coin.x+coin.width<guide.x&&guide.x+guide.width<health.x,'Guide overlaps stats at '+width);
+    assert.ok(hint.x>stick.x+stick.width&&hint.x+hint.width<actions.x,'Hint overlaps controls at '+width);
+    assert.ok(map.x>=side&&gear.x+gear.width<=width-side);
+    assert.ok(map.y+map.height<=height-bottom&&actions.y+actions.height<=height-bottom);
+    const row=await page.locator('.rg-actions :is([data-action=jump],[data-action=dodge],[data-action=strike])')
+      .evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+    assert.ok(row.every(r=>r.width>=44&&r.height>=44&&Math.abs(r.y-gear.y)<1),'Main actions moved at '+width);
+  }
+  await session.send('Emulation.setSafeAreaInsetsOverride',{insets:{}});
+  await session.detach();
   await page.evaluate(()=>testRun.state.coins=0);
   await page.setViewportSize(viewport);
+  await touchGestures(page);
   await page.locator('.rg-quick-toggle').tap();
   await checkSettings(page,true);
   assert.ok(await page.locator('[name=perspective][value=first]').isChecked());

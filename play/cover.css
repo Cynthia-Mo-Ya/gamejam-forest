@@ -96,28 +96,35 @@
 .rg-load.is-file-hint .rg-loader{margin-bottom:2dvh;width:min(86vw,48dvh)}
 .rg-loading-note a{display:block;color:#965128;padding-top:10px}
 
-/* 420 × 340, centred on the same baseline as the 1440 × 1080 drawing.
-   Keep a single clock, including while the game scripts are downloading. */
-.rg-loader{width:min(96vw,clamp(238px,38.889dvh,560px))}
-.rg-loader svg{display:block;width:100%;overflow:visible}
-.rg-loader svg [class^=ld-]{
+/* The browser can composite HTML transforms while WebKit's main thread
+   builds the valley. Each independent SVG stays static. All layers share a
+   100-unit square, so a 1% translation is one unit of the 420 × 340 scene. */
+.rg-loader{position:relative;aspect-ratio:420/340;width:min(96vw,clamp(238px,38.889dvh,560px))}
+.loader-origin{
+  position:absolute;left:50%;top:calc(100% * 330 / 340);
+  width:calc(100% * 100 / 420);aspect-ratio:1
+}
+.loader-origin :where(div,svg){
+  position:absolute;inset:0;width:100%;height:100%;overflow:visible;transform-origin:0 0
+}
+.loader-origin :where(div){
   animation-duration:4.2s;animation-timing-function:ease-in-out;animation-iteration-count:infinite
 }
-.ld-bean{animation-name:ldTravel}
+.ld-bean{animation-name:ldTravel;fill:#c38bdb;transform:translate(-91%,-55%)}
 .ld-body{animation-name:ldLean}
-.ld-eyes{animation-name:ldBlink}
-.ld-left{animation-name:ldLeft}
-.ld-right{animation-name:ldRight}
-.ld-knee{animation-name:ldKnee;transform-origin:2px 27px}
-.ld-hand{animation-name:ldReach}
+.ld-eyes{animation-name:ldBlink;transform-origin:7% -61%}
+.ld-left{animation-name:ldLeft;transform:translateX(-11%) skewX(-7deg)}
+.ld-right{animation-name:ldRight;transform:translateX(11%) skewX(12deg)}
+.ld-knee{animation-name:ldKnee;transform-origin:2% 27%}
+.ld-hand{animation-name:ldReach;transform:translate(12%,-33%) rotate(-18deg)}
 .ld-far{animation-name:ldSupport}
-.ld-saw{animation-name:ldSaw}
+.ld-saw{animation-name:ldSaw;transform:translateX(46%) rotate(18deg)}
 .ld-chips{animation-name:ldChips}
-.ld-stump{animation-name:ldStump}
-.ld-cut{animation-name:ldCut;transform-origin:0 -111px}
-.ld-log{animation-name:ldTimber}
-.ld-end{animation-name:ldCut;transform-origin:0 -90px}
-.ld-crown{animation-name:ldPine;transform-origin:0 -94px}
+.ld-stump{animation-name:ldStump;transform:translateX(61%)}
+.ld-cut{animation-name:ldCut;transform-origin:0 -111%}
+.ld-log{animation-name:ldTimber;transform:translate(61%,-111%)}
+.ld-end{animation-name:ldCut;transform-origin:0 -90%}
+.ld-crown{animation-name:ldPine;transform-origin:0 -94%}
 .ld-stride{animation-name:ldStride}
 .ld-trail{animation-name:ldTrail}
 .ld-stall{animation-name:ldMarket}
@@ -125,13 +132,13 @@
 .ld-spark{animation-name:ldSpark}
 
 @keyframes ldTravel{
-  0%,24%,98%,100%{transform:translate(-91px,-55px)}
-  28%{transform:translate(-80px,-62px)}
-  34%,43%,67%{transform:translate(-64px,-55px)}
-  37%{transform:translate(-64px,-38px)}
-  70%{transform:translate(-61px,-60px)}
-  74%,90%{transform:translate(-48px,-55px)}
-  94%{transform:translate(-68px,-72px)}
+  0%,24%,98%,100%{transform:translate(-91%,-55%)}
+  28%{transform:translate(-80%,-62%)}
+  34%,43%,67%{transform:translate(-64%,-55%)}
+  37%{transform:translate(-64%,-38%)}
+  70%{transform:translate(-61%,-60%)}
+  74%,90%{transform:translate(-48%,-55%)}
+  94%{transform:translate(-68%,-72%)}
 }
 @keyframes ldLean{
   0%,24%,32%,75%,90%,100%{transform:rotate(0) scaleY(1)}
@@ -152,24 +159,24 @@
   13.5%,37%,69.5%,91%{transform:scaleY(.06)}
 }
 /* The shins fold back at the knees as the hips drop to pick up the log.
-   During each passing step the planted leg absorbs the stride's 3px rise. */
+   During each passing step the planted leg absorbs the stride's 3-unit rise. */
 @keyframes ldLeft{
-  0%,24%,34%,43%,47%,57%,67%,74%,90%,98%,100%{transform:translateX(-11px) skewX(-7deg)}
-  28%,70%{transform:translateX(-11px) skewX(-20deg) scaleY(.93)}
-  37%{transform:translateX(-7px) skewX(23deg) scaleY(.69)}
-  49.5%,59.5%{transform:translateX(-8px) skewX(33deg) scaleY(.8)}
-  52%,62%{transform:translateX(-5px) skewX(26deg)}
-  54.5%,64.5%{transform:translateX(-8px) skewX(10deg) scaleY(1.055)}
-  94%{transform:translateX(-11px) skewX(-25deg) scaleY(.83)}
+  0%,24%,34%,43%,47%,57%,67%,74%,90%,98%,100%{transform:translateX(-11%) skewX(-7deg)}
+  28%,70%{transform:translateX(-11%) skewX(-20deg) scaleY(.93)}
+  37%{transform:translateX(-7%) skewX(23deg) scaleY(.69)}
+  49.5%,59.5%{transform:translateX(-8%) skewX(33deg) scaleY(.8)}
+  52%,62%{transform:translateX(-5%) skewX(26deg)}
+  54.5%,64.5%{transform:translateX(-8%) skewX(10deg) scaleY(1.055)}
+  94%{transform:translateX(-11%) skewX(-25deg) scaleY(.83)}
 }
 @keyframes ldRight{
-  0%,24%,34%,43%,47%,57%,67%,74%,90%,98%,100%{transform:translateX(11px) skewX(12deg)}
-  28%,70%{transform:translateX(11px) skewX(24deg) scaleY(.95)}
-  37%{transform:translateX(11px) skewX(44deg) scaleY(.69)}
-  49.5%,59.5%{transform:translateX(8px) skewX(0) scaleY(1.055)}
-  52%,62%{transform:translateX(5px) skewX(-22deg)}
-  54.5%,64.5%{transform:translateX(8px) skewX(18deg) scaleY(.8)}
-  94%{transform:translateX(11px) skewX(33deg) scaleY(.83)}
+  0%,24%,34%,43%,47%,57%,67%,74%,90%,98%,100%{transform:translateX(11%) skewX(12deg)}
+  28%,70%{transform:translateX(11%) skewX(24deg) scaleY(.95)}
+  37%{transform:translateX(11%) skewX(44deg) scaleY(.69)}
+  49.5%,59.5%{transform:translateX(8%) skewX(0) scaleY(1.055)}
+  52%,62%{transform:translateX(5%) skewX(-22deg)}
+  54.5%,64.5%{transform:translateX(8%) skewX(18deg) scaleY(.8)}
+  94%{transform:translateX(11%) skewX(33deg) scaleY(.83)}
 }
 .ld-left .ld-knee{--swing-left:-47deg}
 .ld-right .ld-knee{--swing-right:-47deg}
@@ -183,74 +190,74 @@
 /* Three short strokes. The saw sits in the moving hand, then retracts
    as the same arm reaches for the freshly cut end. */
 @keyframes ldReach{
-  0%,98%,100%{transform:translate(12px,-33px) rotate(-18deg)}
-  3.5%,10.5%,17.5%{transform:translate(1px,-32px) rotate(-18deg)}
-  7%,14%,21%{transform:translate(20px,-34px) rotate(-18deg)}
-  24%{transform:translate(3px,-32px) rotate(-16deg)}
-  29%{transform:translate(14px,-33px) rotate(15deg)}
-  37%{transform:translate(12px,-18px) rotate(28deg) scaleX(1.38)}
-  41%{transform:translate(12px,-25px) rotate(-3deg) scaleX(1.31);animation-timing-function:linear}
-  44%{transform:translate(9px,-30px) rotate(-20deg) scaleX(1.29)}
-  47%,67%{transform:translate(9px,-24px) rotate(-8deg) scaleX(1.21)}
-  70%{transform:translate(16px,-30px) rotate(-9deg) scaleX(1.3);animation-timing-function:linear}
-  72%{transform:translate(17px,-30px) rotate(-17deg) scaleX(1.5)}
-  76%{transform:translate(9px,-33px) rotate(16deg) scaleX(1.13)}
-  84%,90%{transform:translate(8px,-33px) rotate(-28.5deg) scaleX(1.18)}
-  94%{transform:translate(12px,-35px) rotate(18deg)}
+  0%,98%,100%{transform:translate(12%,-33%) rotate(-18deg)}
+  3.5%,10.5%,17.5%{transform:translate(1%,-32%) rotate(-18deg)}
+  7%,14%,21%{transform:translate(20%,-34%) rotate(-18deg)}
+  24%{transform:translate(3%,-32%) rotate(-16deg)}
+  29%{transform:translate(14%,-33%) rotate(15deg)}
+  37%{transform:translate(12%,-18%) rotate(28deg) scaleX(1.38)}
+  41%{transform:translate(12%,-25%) rotate(-3deg) scaleX(1.31);animation-timing-function:linear}
+  44%{transform:translate(9%,-30%) rotate(-20deg) scaleX(1.29)}
+  47%,67%{transform:translate(9%,-24%) rotate(-8deg) scaleX(1.21)}
+  70%{transform:translate(16%,-30%) rotate(-9deg) scaleX(1.3);animation-timing-function:linear}
+  72%{transform:translate(17%,-30%) rotate(-17deg) scaleX(1.5)}
+  76%{transform:translate(9%,-33%) rotate(16deg) scaleX(1.13)}
+  84%,90%{transform:translate(8%,-33%) rotate(-28.5deg) scaleX(1.18)}
+  94%{transform:translate(12%,-35%) rotate(18deg)}
 }
 /* The darker hand reaches around the far shoulder to the same end of
    the log. The body hides its upper arm, leaving the raised wrist in view. */
 @keyframes ldSupport{
-  0%,33%,76%,100%{transform:translate(15px,-33px) rotate(0) scale(0,-1)}
-  37%{transform:translate(16px,-29px) rotate(25deg) scale(1.12,-1)}
-  41%{transform:translate(12px,-35px) rotate(-16deg) scale(1.1,-1);animation-timing-function:linear}
-  44%{transform:translate(10px,-39px) rotate(-29deg) scale(1.12,-1)}
-  47%,67%{transform:translate(10px,-33px) rotate(-19deg) scale(1.05,-1)}
-  70%{transform:translate(14px,-39px) rotate(-20deg) scale(1.14,-1);animation-timing-function:linear}
-  72%{transform:translate(16px,-38px) rotate(-26deg) scale(1.3,-1)}
+  0%,33%,76%,100%{transform:translate(15%,-33%) rotate(0) scale(0,-1)}
+  37%{transform:translate(16%,-29%) rotate(25deg) scale(1.12,-1)}
+  41%{transform:translate(12%,-35%) rotate(-16deg) scale(1.1,-1);animation-timing-function:linear}
+  44%{transform:translate(10%,-39%) rotate(-29deg) scale(1.12,-1)}
+  47%,67%{transform:translate(10%,-33%) rotate(-19deg) scale(1.05,-1)}
+  70%{transform:translate(14%,-39%) rotate(-20deg) scale(1.14,-1);animation-timing-function:linear}
+  72%{transform:translate(16%,-38%) rotate(-26deg) scale(1.3,-1)}
 }
 @keyframes ldSaw{
-  0%,24%,100%{transform:scale(1)}
-  28%,95%{transform:scale(0)}
+  0%,24%,100%{transform:translateX(46%) rotate(18deg) scale(1)}
+  28%,95%{transform:translateX(46%) rotate(18deg) scale(0)}
 }
 @keyframes ldChips{
-  0%,5%,12%,19%,100%{transform:translate(52px,-101px) scale(0)}
-  7%,14%,21%{transform:translate(33px,-94px) scale(.8)}
-  11%,18%,26%{transform:translate(9px,-61px) scale(0)}
+  0%,5%,12%,19%,100%{transform:translate(52%,-101%) scale(0)}
+  7%,14%,21%{transform:translate(33%,-94%) scale(.8)}
+  11%,18%,26%{transform:translate(9%,-61%) scale(0)}
 }
 
 /* The trunk rolls behind the head and settles diagonally on the shoulder.
    It shares the bean's stride so the cut end stays between the palms. */
 @keyframes ldStump{
-  0%,23%,99%,100%{transform:translate(61px,0) scale(1)}
-  26%{transform:translate(53px,0) scale(1)}
-  30%{transform:translate(8px,0) scale(1);animation-timing-function:linear}
-  33%{transform:translate(-45px,0) scale(1);animation-timing-function:ease-out}
-  38%,47%{transform:translate(-139px,0) scale(1)}
-  54%{transform:translate(-198px,0) scale(0)}
-  91%{transform:translate(61px,0) scale(0)}
-  97%{transform:translate(61px,0) scale(1.03)}
+  0%,23%,99%,100%{transform:translate(61%,0) scale(1)}
+  26%{transform:translate(53%,0) scale(1)}
+  30%{transform:translate(8%,0) scale(1);animation-timing-function:linear}
+  33%{transform:translate(-45%,0) scale(1);animation-timing-function:ease-out}
+  38%,47%{transform:translate(-139%,0) scale(1)}
+  54%{transform:translate(-198%,0) scale(0)}
+  91%{transform:translate(61%,0) scale(0)}
+  97%{transform:translate(61%,0) scale(1.03)}
 }
 @keyframes ldCut{
   0%,23%,83%,100%{transform:scaleY(0)}
   28%,77%{transform:scaleY(1)}
 }
 @keyframes ldTimber{
-  0%,5%,12%,19%,100%{transform:translate(61px,-111px) rotate(0)}
-  7%,14%{transform:translate(61px,-111px) rotate(1deg)}
-  22%{transform:translate(61px,-111px) rotate(-3deg)}
-  26%{transform:translate(57px,-108px) rotate(24deg)}
-  30%{transform:translate(32px,-80px) rotate(62deg);animation-timing-function:ease-in}
-  33%,36%,37%{transform:translate(-4px,-25px) rotate(90deg)}
-  34.5%{transform:translate(-4px,-32px) rotate(86deg)}
-  41%{transform:translate(-27px,-93px) rotate(95deg) scale(1,1.02);animation-timing-function:linear}
-  44%{transform:translate(-98px,-144px) rotate(104deg) scale(.96,1.32)}
-  47%,67%{transform:translate(-126px,-144px) rotate(111deg) scale(.94,1.56)}
-  70%{transform:translate(-88px,-136px) rotate(101deg) scale(.96,1.27);animation-timing-function:ease-in}
-  74%,77%{transform:translate(37px,-95px) rotate(90deg)}
-  81%{transform:translate(86px,-75px) rotate(90deg) scale(0)}
-  91%{transform:translate(61px,0) rotate(0) scale(0)}
-  97%{transform:translate(61px,-113px) rotate(0) scale(1.03)}
+  0%,5%,12%,19%,100%{transform:translate(61%,-111%) rotate(0)}
+  7%,14%{transform:translate(61%,-111%) rotate(1deg)}
+  22%{transform:translate(61%,-111%) rotate(-3deg)}
+  26%{transform:translate(57%,-108%) rotate(24deg)}
+  30%{transform:translate(32%,-80%) rotate(62deg);animation-timing-function:ease-in}
+  33%,36%,37%{transform:translate(-4%,-25%) rotate(90deg)}
+  34.5%{transform:translate(-4%,-32%) rotate(86deg)}
+  41%{transform:translate(-27%,-93%) rotate(95deg) scale(1,1.02);animation-timing-function:linear}
+  44%{transform:translate(-98%,-144%) rotate(104deg) scale(.96,1.32)}
+  47%,67%{transform:translate(-126%,-144%) rotate(111deg) scale(.94,1.56)}
+  70%{transform:translate(-88%,-136%) rotate(101deg) scale(.96,1.27);animation-timing-function:ease-in}
+  74%,77%{transform:translate(37%,-95%) rotate(90deg)}
+  81%{transform:translate(86%,-75%) rotate(90deg) scale(0)}
+  91%{transform:translate(61%,0) rotate(0) scale(0)}
+  97%{transform:translate(61%,-113%) rotate(0) scale(1.03)}
 }
 @keyframes ldPine{
   0%,26%,100%{transform:scale(1)}
@@ -259,39 +266,42 @@
   90%{transform:scale(1)}
 }
 @keyframes ldStride{
-  0%,47%,74%,100%{transform:translate(0)}
-  49.5%{transform:translate(3px,-3px)}
-  52%{transform:translate(6px,0)}
-  54.5%{transform:translate(9px,-3px)}
-  57%{transform:translate(12px,0)}
-  59.5%{transform:translate(15px,-3px)}
-  62%{transform:translate(18px,0)}
-  64.5%{transform:translate(21px,-3px)}
-  67%{transform:translate(24px,0)}
+  0%,74%,100%{transform:translate(0)}
+  47%{transform:translate(0);animation-timing-function:linear}
+  49.5%{transform:translate(3%,-3%);animation-timing-function:linear}
+  52%{transform:translate(6%,0);animation-timing-function:linear}
+  54.5%{transform:translate(9%,-3%);animation-timing-function:linear}
+  57%{transform:translate(12%,0);animation-timing-function:linear}
+  59.5%{transform:translate(15%,-3%);animation-timing-function:linear}
+  62%{transform:translate(18%,0);animation-timing-function:linear}
+  64.5%{transform:translate(21%,-3%);animation-timing-function:linear}
+  67%{transform:translate(24%,0)}
 }
 @keyframes ldTrail{
-  0%,45%,100%{transform:translate(160px,0) scale(0)}
-  51%{transform:translate(94px,0) scale(1)}
-  70%{transform:translate(-135px,0) scale(1)}
-  76%{transform:translate(-175px,0) scale(0)}
+  0%,45%,100%{transform:translate(160%,0) scale(0)}
+  51%{transform:translate(94%,0) scale(1)}
+  70%{transform:translate(-135%,0) scale(1)}
+  76%{transform:translate(-175%,0) scale(0)}
 }
 @keyframes ldMarket{
-  0%,53%,100%{transform:translate(199px,0) scale(0)}
-  67%{transform:translate(117px,0) scale(1)}
-  74%,90%{transform:translate(83px,0) scale(1)}
-  95%{transform:translate(172px,0) scale(0)}
+  0%,53%,100%{transform:translate(199%,0) scale(0)}
+  67%{transform:translate(117%,0) scale(1)}
+  74%,90%{transform:translate(83%,0) scale(1)}
+  95%{transform:translate(172%,0) scale(0)}
 }
 @keyframes ldCoin{
-  0%,77%,100%{transform:translate(84px,-98px) scale(0)}
-  80.5%{transform:translate(56px,-188px) scale(.88,1);animation-timing-function:ease-in}
-  84%,90%{transform:translate(9px,-140px) scale(1)}
-  94%{transform:translate(-51px,-113px) scale(0)}
+  0%,77%,100%{transform:translate(84%,-98%) scale(0)}
+  80.5%{transform:translate(56%,-188%) scale(.88,1);animation-timing-function:ease-in}
+  84%,90%{transform:translate(9%,-140%) scale(1)}
+  94%{transform:translate(-51%,-113%) scale(0)}
 }
 @keyframes ldSpark{
-  0%,84%,100%{transform:translate(9px,-140px) scale(0)}
-  87%{transform:translate(9px,-140px) scale(1)}
-  91%{transform:translate(1px,-144px) scale(0)}
+  0%,84%,100%{transform:translate(9%,-140%) scale(0)}
+  87%{transform:translate(9%,-140%) scale(1)}
+  91%{transform:translate(1%,-144%) scale(0)}
 }
+/* Static sawing pose for reduced motion. */
+.ld-stall,.ld-trail,.ld-cut,.ld-end,.ld-coin,.ld-far,.ld-chips,.ld-spark{transform:scale(0)}
 .rg-sign button[hidden]{display:none}
 .rg-lan h2 canvas,.rg-offline h2 canvas{display:block;width:4.25em;height:auto;margin:auto}
 

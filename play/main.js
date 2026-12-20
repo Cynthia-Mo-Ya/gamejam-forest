@@ -3,7 +3,7 @@ import {initRenderer} from './renderer.js';
 import {gameClock,tickSeconds} from './game-clock.js';
 import {frameQueue} from './frame-queue.js';
 import {loadAssets} from './assets.js';
-import {makeWorld} from './world.js';
+import {makeWorld,yieldForLoading} from './world.js';
 import {riverStones} from './riverbed.js';
 import {createSim} from './sim.js';
 import {createHud} from './hud.js';
@@ -240,11 +240,16 @@ export async function launch({development, editor, profile}, snapshot, lanUi){
       });
     }
     const cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
-    // Submit the cabin separately from the forest. Let the GPU drain its
-    // first uploads under the loading paper, before starting the menu loop.
+    // Keep the loading paper opaque while the three first renders upload
+    // their textures and shaders. Give the browser a turn between batches.
+    await yieldForLoading();
     draw.prepareCabin();
-    if(!save?.available)enterStudio.prepare();
+    if(!save?.available){
+      await yieldForLoading();
+      enterStudio.prepare();
+    }
     if(renderer.backend?.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
+    await yieldForLoading();
     const closeCover=draw.openCover(cover);
     await finishLoadingTrip();
     lanUi?.ready(net,()=>enter({solo:false,showStudio:true}));

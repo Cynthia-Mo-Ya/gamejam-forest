@@ -6,48 +6,21 @@
 .rg-actions b{font-size:15px}
 .rg-look{width:68vw;height:100vh}
 .rg-controls{user-select:none}
-@media(pointer:coarse){
-
-.rg-actions{right:22px;bottom:34px}.rg-stick{bottom:28px}.rg-hint{bottom:4px;max-width:64vw;font-size:11px}
-
-.rg-toast{font-size:13px}
-.rg-top{inset:12px 14px auto}.rg-stats{gap:3px}.rg-stats span{padding:5px 7px;font-size:12px}
-}
-/* Controls and sightline remain clear on phones with display cutouts. */
+/* Place controls inside the safe area once. The reticle and title screen
+   still use the full viewport so they line up with the camera. */
 .rg-hud{inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 .rg-center,.rg-load{position:fixed;inset:0}
-.rg-hint{bottom:max(10px,env(safe-area-inset-bottom,0px))}
-.rg-actions small{font-size:13px;font-weight:700}
-.rg-actions button{padding:0;min-width:44px;min-height:44px}
 .rg-look{height:100%}
-@media(pointer:coarse){
-  .rg-actions{align-items:center;gap:12px}
-  .rg-stick{width:min(27vh,116px);height:min(27vh,116px)}
-  .rg-toast{max-width:48vw;font-size:12px}
-  .rg-look{width:75vw}
-  .rg-hint{max-width:45vw}
-}
-@media(max-height:345px){
-  .rg-actions,.rg-stick{bottom:16px}
-  .rg-hint{bottom:3px}
-}
-@media(pointer:coarse){.rg-actions{right:16px;bottom:26px;display:grid;grid-template-columns:repeat(3,50px);gap:7px}.rg-actions button,.rg-actions button:first-child{width:50px;height:50px}.rg-actions b{font-size:15px}.rg-actions small{font-size:8px}.rg-hint{max-width:46vw}}
-@media(pointer:coarse) and (max-height:420px){.rg-actions{bottom:14px;grid-template-columns:repeat(3,46px);gap:5px}.rg-actions button,.rg-actions button:first-child{width:46px;height:46px}.rg-actions small{font-size:7px}}
-
-.rg-hud.is-chase .rg-toast{top:25%;padding:6px 12px}
-
 .rg-actions button[hidden]{display:none}
 .rg-actions .rg-strike{font-weight:800}
+.rg-hud.is-chase .rg-toast{top:25%;padding:6px 12px}
 @media(pointer:coarse){
-  .rg-actions{grid-template-columns:repeat(3,50px);direction:rtl}
-  .rg-actions button{direction:ltr}
-  .rg-actions small{font-size:12px}
+  .rg-top{inset:12px 14px auto}
+  .rg-stats{gap:3px}
+  .rg-toast{max-width:48vw}
+  .rg-look{width:75vw}
+  .rg-controls{-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 }
-@media(pointer:coarse) and (max-height:345px){
-  .rg-actions{grid-template-columns:repeat(3,44px);bottom:12px}
-  .rg-actions button,.rg-actions button:first-child{width:44px;height:44px}
-}
-
 
 .rg-top{z-index:2}
 .rg-stats{margin-left:auto}
@@ -73,9 +46,6 @@
 .is-skating .rg-stick.running:after{content:"加速"}
 .rg-cross{pointer-events:none;position:relative}
 .driving .rg-cross{visibility:hidden}
-@media(pointer:coarse){
-  .rg-actions{align-content:end}
-}
 /* Keep the control name in the DOM while drawing letters with the Q pen. */
 .rg-hud kbd{
   display:inline-flex;align-items:center;justify-content:center;position:relative;
@@ -155,16 +125,47 @@
   background:#fff4d5;color:#562911;font:800 16px/24px system-ui;border:2px solid #321a10
 }
 .rg-map-toggle[aria-pressed=true]:after{content:"×";font:bold 23px/23px system-ui}
-@media(pointer:coarse){
-  .rg-stick{z-index:1;left:calc(72px + env(safe-area-inset-left,0px))}
-}
 @media(pointer:coarse),(max-width:650px),(max-height:480px){
-  .rg-quick{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px))}
-  .rg-map-toggle{left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .rg-quick{right:12px;bottom:12px}
+  .rg-map-toggle{left:12px;bottom:12px}
   .rg-map-toggle,.rg-quick-toggle{width:46px;height:46px}
 }
-@media(pointer:coarse){
-  .rg-actions{right:calc(68px + env(safe-area-inset-right,0px))}
+@media(pointer:coarse) and (orientation:landscape){
+  html{overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  .rg-hud{
+    --stick-size:clamp(84px,27dvh,116px);
+    --action-size:clamp(48px,13dvh,54px);
+    --action-gap:7px;
+    --actions-width:calc(4 * var(--action-size) + 3 * var(--action-gap));
+    --left-clear:calc(74px + var(--stick-size));
+    --right-clear:calc(18px + var(--actions-width))
+  }
+  .rg-stick{z-index:1;left:68px;bottom:clamp(16px,6dvh,30px);width:var(--stick-size);height:var(--stick-size)}
+  .rg-stick i{width:42%;height:42%}
+  .rg-stick:before{width:60%;height:60%}
+  .rg-map-toggle:not([aria-pressed=true]):after{display:none}
+  .rg-quick .rg-quick-toggle{
+    width:var(--action-size);height:var(--action-size);padding:7px;
+    background:var(--ink-round) center/100% 100% no-repeat;filter:var(--paper-shadow)
+  }
+  /* Fill from the bottom right. Leave the gear slot empty and let drags
+     through gaps reach the scene. Extra actions wrap above the main row. */
+  .rg-actions{
+    right:12px;bottom:12px;display:flex;direction:rtl;flex-wrap:wrap-reverse;
+    width:var(--actions-width);gap:var(--action-gap);pointer-events:none
+  }
+  .rg-actions:before{content:"";width:var(--action-size);order:-4}
+  .rg-actions button,.rg-actions button:first-child{
+    direction:ltr;pointer-events:auto;flex:none;padding:0;
+    width:var(--action-size);height:var(--action-size)
+  }
+  .rg-actions .rg-strike,.rg-strike[hidden]~[data-action=wood]{order:-3}
+  .rg-actions [data-action=jump]{order:-2}
+  .rg-actions [data-action=dodge]{order:-1}
+  .rg-skills{display:contents}
+  .rg-skills button small{color:#235b49}
+  .rg-actions>button{order:1}
+  .rg-actions :is([data-action=snap],[data-action=pet]){order:2}
 }
 @media(pointer:coarse){
  /* Keep the original touch target and centre while the second thumb opens the map. */
@@ -177,7 +178,6 @@
 @media(pointer:coarse),(max-width:810px){
  .rg-hint{max-width:42vw;bottom:3%;font-size:13px;padding:6px 10px}
  .rg-stats span{padding:5px;font-size:11px}
- .rg-actions{gap:6px}
 }
 
 /* One graduated strip. The white hatched part grows from the foot as
@@ -289,23 +289,10 @@
   .at-wheel .rg-hint{max-width:43vw;font-size:12px}
 }
 
-@media(pointer:coarse){
-  .rg-actions button[data-action=pet],.rg-actions button[data-action=snap]{grid-row:2}
-  .rg-skills{display:contents}
-  /* Keep the starter move in its original slot. Once a second move is
-     learned, give the whole set a row above the contextual actions. */
-  .rg-skills:not([data-level="1"]){
-    position:absolute;bottom:calc(100% + 6px);right:0;direction:ltr;
-    display:flex;gap:inherit
-  }
-  .rg-skills[data-level="4"]{right:-56px}
-  .rg-skills button small{color:#235b49}
-}
 @media(pointer:coarse) and (max-width:559px) and (orientation:portrait){
   /* Keep both thumbs above the map/settings row, with room for a hint between the icons. */
   .rg-stick{left:14px;bottom:68px;width:min(27vw,112px);height:min(27vw,112px)}
   .rg-actions{right:12px;bottom:68px}
-  .rg-skills[data-level="4"]{right:0}
   .rg-hud .rg-hint{max-width:calc(100% - 124px);bottom:10px}
 }
 
@@ -861,7 +848,7 @@
   .rg-lan .rg-lan-close{width:39px;height:39px;right:12px}
 }
 @media(max-height:490px) and (min-width:511px){
-  .rg-lan .rg-lan-close{top:9px;right:12px;width:37px;height:37px}
+  .rg-lan .rg-lan-close{top:9px;right:12px}
   .rg-lan h2{font-size:29px}
   .rg-lan[data-mode=create][open]{padding:25px 43px 20px 20px;gap:6px 18px;grid-template-columns:41% 1fr}
   .rg-lan-camp{max-height:43dvh}
@@ -1051,15 +1038,15 @@
   .rg-team-out strong{width:26px}
 }
 @media(pointer:coarse){
-  .rg-team{--pager:44px;--reserve:calc(107px + min(27vh,116px))}
+  .rg-team{--pager:44px;--reserve:calc(107px + var(--stick-size))}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:425px){
-  .rg-team{--face:28px;--gap:2px;--reserve:calc(100px + min(27vh,116px))}
+  .rg-team{--face:28px;--gap:2px;--reserve:calc(100px + var(--stick-size))}
 }
-@media(max-width:725px){
+@media(max-width:725px) and (pointer:fine){
   .rg-hud:has(.rg-guide:not([hidden])) .rg-performance{top:auto;bottom:5px;left:50%;transform:translateX(-50%)}
 }
-@media(max-width:559px){
+@media(max-width:559px) and (pointer:fine){
   .rg-hud:has(.rg-guide:not([hidden])) .rg-top:has(.rg-lan-badge:not([hidden])){--guide-gap:82px}
 }
 .rg-hud.is-falling .rg-top>.rg-team{
@@ -1082,6 +1069,12 @@
   /* Once the guide leaves, keep the lower action prompt unobstructed. */
   .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-guide[hidden]~.rg-performance{
     top:calc(env(safe-area-inset-top,0px) + 5px);bottom:auto
+  }
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:480px){
+  .rg-performance{font-size:10px;line-height:1.3;top:74px}
+  .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-guide:not([hidden])~.rg-performance{
+    top:56px;bottom:auto;left:auto;right:12px;transform:none
   }
 }
 .rg-error:not([hidden]){position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;padding:24px;color:#402718;background:#fff2d1f5;text-align:center}

@@ -127,6 +127,35 @@
   .rg-badge{display:none}
   .rg-center .rg-toast:not(.is-hit-note){max-width:70vw}
 }
+@media(pointer:coarse) and (orientation:landscape){
+  /* The centre layer is viewport-fixed. Reserve the same thumb space as
+     the inset HUD without shifting the crosshair. */
+  .rg-center{
+    --start:calc(env(safe-area-inset-left) + var(--left-clear));
+    --end:calc(env(safe-area-inset-right) + var(--right-clear))
+  }
+  .rg-hud .rg-center :is(.rg-hint,.rg-toast.is-hit-note){
+    left:var(--start);right:var(--end);margin-inline:auto;width:max-content;
+    max-width:min(46vw,100% - var(--start) - var(--end));
+    bottom:calc(env(safe-area-inset-bottom) + 12px);text-wrap:balance
+  }
+  .rg-offer{
+    left:var(--left-clear);right:var(--right-clear);margin-inline:auto;transform:none;
+    max-width:min(46%,100% - var(--left-clear) - var(--right-clear))
+  }
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:480px){
+  .rg-hud{--guide-space:74px}
+  .rg-guide{top:7px;min-width:0;gap:8px;padding:8px 14px}
+  .rg-badge{width:36px}
+  .rg-step{display:grid;grid-template-columns:auto auto;align-items:center;gap:1px 8px}
+  .rg-step strong{font-size:17px;grid-area:1/1}
+  .rg-step small{margin-left:auto;letter-spacing:0}
+  .rg-step i{display:none}
+  .rg-step p{grid-column:1/-1;margin:0;font-size:13px}
+  .rg-hud .rg-center .rg-hint:not(.is-trick){padding:7px 9px;font-size:13px}
+  .rg-offer{padding:7px 9px;font-size:12px}
+}
 
 /* Each settled log has a value tied to its own projected position. */
 .rg-wagers{position:fixed;inset:0;overflow:hidden;pointer-events:none}

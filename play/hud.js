@@ -14,17 +14,36 @@ import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
 import {moveLevel,moves} from './jeans.js';
 import {glove} from './snap.js';
+import {throwDelay} from './log-throw.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+
+// Ignore thumb jitter at rest. Clamp the distance, not each axis separately,
+// so a long diagonal drag keeps its heading outside the stick.
+export function stickVector(dx,dy,radius){
+  const length=Math.hypot(dx,dy),dead=radius*.16;
+  if(length<=dead)return {x:0,y:0};
+  const scale=Math.min(1,(length-dead)/(radius-dead))/length;
+  return {x:dx*scale,y:dy*scale};
+}
 
 function touchTransport(text){
   return text.replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
+    .replace("对准后座按空格跳上去","对准后座点「跳跃」")
+    .replace("A 或 D 侧转","左右推摇杆转向")
     .replace(/长按右键抛木/g,"长按「放下」抛木")
     .replace(/(?:按)?右键 ?(?:重新)?(抬起|放下|取回)/g,"点「$1」");
 }
 
+// Avoid rebuilding the touch labels on every frame while a finger is down.
+function showAction(button,visible,label,disabled=false){
+  if(button.hidden===!!visible)button.hidden=!visible;
+  if(button.disabled!==disabled)button.disabled=disabled;
+  if(visible&&label&&button.firstElementChild.textContent!==label)button.firstElementChild.textContent=label;
+}
+
 // A pickup consumes the entire press. Only a new press with a log already
 // on the shoulder can start aiming, even if the two events span many frames.
-export function bindWoodControl(canvas,button,playing,pulse){
+export function bindWoodControl(canvas,button,playing,pulse,aim){
   const win=canvas.ownerDocument.defaultView;
   let log=null,press=null,blocked=false;
   const elapsed=()=>(win.performance.now()-press.start)/1000;
@@ -49,7 +68,16 @@ export function bindWoodControl(canvas,button,playing,pulse){
   button.addEventListener("pointerdown",event=>{
     event.preventDefault();
     begin(event.pointerId);
-    if(press?.id===event.pointerId)button.setPointerCapture?.(event.pointerId);
+    if(press?.id===event.pointerId){
+      button.setPointerCapture?.(event.pointerId);
+      if(event.pointerType==='touch')press.point=event;
+    }
+  });
+  button.addEventListener("pointermove",event=>{
+    if(press?.id!==event.pointerId||!press.point)return;
+    const prior=press.point;
+    press.point=event;
+    if(elapsed()>=throwDelay)aim?.(event.clientX-prior.clientX,event.clientY-prior.clientY);
   });
   win.addEventListener("pointerup",event=>end(event.pointerId));
   win.addEventListener("pointercancel",event=>{
@@ -223,7 +251,7 @@ export function createHud(canvas, audio, faceArt) {
     ()=>{if(manual.open)resume();loseFocus()},
     ()=>{stopInput();captureMouse()});
   let live = false, toastUntil = 0, stickId = null, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
-  let stick = { x: 0, y: 0 };
+  let stick = { x: 0, y: 0 },pinch=null;
 
   mapToggle.onclick=()=>pulse("map");
   let enabled = true;
@@ -280,17 +308,16 @@ export function createHud(canvas, audio, faceArt) {
   const resetStick = () => { stick = { x: 0, y: 0 }; refs.stickCap.style.transform = "translate(-50%, -50%)"; };
   const setStick = event => {
     const box = refs.stick.getBoundingClientRect();
-    const dx = clamp(event.clientX - box.left - box.width / 2, -box.width * .28, box.width * .28);
-    const dy = clamp(event.clientY - box.top - box.height / 2, -box.height * .28, box.height * .28);
-    stick = { x: dx / (box.width * .28), y: -dy / (box.height * .28) };
-    refs.stickCap.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const radius=box.width*.28;
+    stick=stickVector(event.clientX-box.left-box.width/2,box.top+box.height/2-event.clientY,radius);
+    refs.stickCap.style.transform = `translate(calc(-50% + ${stick.x*radius}px), calc(-50% - ${stick.y*radius}px))`;
   };
 
   function stopInput(keepMovement=false){
     mouseHeld=false;
     wood.cancel();
     if(!keepMovement){held.clear();stickId=null;resetStick()}
-    lookId=toolPointer=mouseStart=lookAt=null;
+    lookId=toolPointer=mouseStart=lookAt=pinch=null;
     result.look=result.pitch=result.turn=result.zoom=0;
     result.aim=result.bet=null;
     pending={cancel:true};
@@ -354,7 +381,12 @@ export function createHud(canvas, audio, faceArt) {
   });
   window.addEventListener("keyup", event => held.delete(event.code));
   const playing=()=>live&&!photo.active&&!welcome.open&&!defeated&&!reading&&!manual.open;
-  const wood=bindWoodControl(canvas,actions.wood,playing,pulse);
+  function dragView(dx,dy,finger=true){
+    const turn=dx*(finger?.008:.006);
+    if(walkingMap)result.turn+=turn;
+    else{result.look+=turn;result.pitch-=dy*.004}
+  }
+  const wood=bindWoodControl(canvas,actions.wood,playing,pulse,dragView);
   window.addEventListener("wheel",event=>{
     if(!playing()||rescuing||!ride.hidden||event.metaKey||event.ctrlKey||!event.deltaY)return;
     event.preventDefault();
@@ -383,7 +415,7 @@ export function createHud(canvas, audio, faceArt) {
     wood.cancel();
     mouseHeld=false;
     result.look=result.pitch=0;
-    mouseStart=lookAt=lookId=null;
+    mouseStart=lookAt=lookId=pinch=null;
   };
   const screenPoint=(x,y)=>{
     const box=canvas.getBoundingClientRect();
@@ -404,26 +436,45 @@ export function createHud(canvas, audio, faceArt) {
   // Touch gestures distinguish a tap on the trunk from a look drag.
   function beginLook(event){
     if(!playing()&&!(walkingMap&&event.currentTarget===refs.look))return;
-    if(event.button!==0||lookId!=null||mouse&&event.pointerType==="mouse")return;
+    if(event.button!==0||mouse&&event.pointerType==="mouse")return;
+    // Only touches on the scene participate. A joystick or action finger
+    // can stay down without turning a one-finger pan into a pinch.
+    if(lookId!=null){
+      if(reading||pinch||!mouseStart.touch||event.pointerType!=="touch")return;
+      pinch={id:event.pointerId,x:event.clientX,y:event.clientY};
+      event.currentTarget.setPointerCapture?.(pinch.id);
+      mouseMoved=true;
+      if(toolPointer===lookId){toolPointer=null;pulse('released')}
+      return;
+    }
     lookId=event.pointerId;
     lookAt=mouseStart={x:event.clientX,y:event.clientY,time:performance.now(),touch:event.pointerType==='touch'};
     mouseMoved=false;
     event.currentTarget.setPointerCapture?.(lookId);
   }
   function moveLook(event){
+    if(pinch){
+      if(event.pointerId!==lookId&&event.pointerId!==pinch.id)return;
+      const point=event.pointerId===lookId?lookAt:pinch;
+      const distance=()=>Math.max(40,Math.hypot(lookAt.x-pinch.x,lookAt.y-pinch.y));
+      const before=distance();
+      point.x=event.clientX;point.y=event.clientY;
+      result.zoom+=Math.log(before/distance());
+      return;
+    }
     if(event.pointerId!==lookId||!mouseStart)return;
     if(!mouseMoved&&Math.hypot(event.clientX-mouseStart.x,event.clientY-mouseStart.y)<5)return;
     mouseMoved=true;
     if(toolPointer===lookId){toolPointer=null;pulse('released')}
-    const dx=(event.clientX-lookAt.x)*(mouseStart.touch?.008:.006);
-    if(walkingMap)result.turn+=dx;
-    else{
-      result.look+=dx;
-      result.pitch-=(event.clientY-lookAt.y)*.004;
-    }
+    dragView(event.clientX-lookAt.x,event.clientY-lookAt.y,mouseStart.touch);
     lookAt={x:event.clientX,y:event.clientY};
   }
   function endLook(event){
+    if(pinch&&(event.pointerId===pinch.id||event.pointerId===lookId)){
+      if(event.pointerId===lookId){lookId=pinch.id;lookAt=pinch}
+      pinch=null;
+      return;
+    }
     if(event.pointerId!==lookId||!mouseStart)return;
     if(!reading&&event.type==='pointerup'&&!mouseMoved&&toolPointer!==lookId){
       result.aim=screenPoint(event.clientX,event.clientY);
@@ -454,7 +505,6 @@ export function createHud(canvas, audio, faceArt) {
     }
     pulse(button.dataset.action,button.dataset.move?Number(button.dataset.move):true); }));
 
-  window.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=mouseStart=lookAt=null});
   return {
     ready(detail) {
       const options=load.querySelector('.rg-options');
@@ -540,7 +590,7 @@ export function createHud(canvas, audio, faceArt) {
       if(ride.hidden===!!state.rideHome){
         ride.hidden=!state.rideHome;
         root.classList.toggle("is-riding",!ride.hidden);
-        held.clear();toolPointer=lookId=stickId=null;resetStick();
+        stopInput();
       }
       hearts(state.bears,live&&!state.defeat&&!state.rideHome&&!state.mapOpen&&!state.shop);
       if(state.rideHome)return;
@@ -607,7 +657,7 @@ export function createHud(canvas, audio, faceArt) {
         b.setAttribute('aria-pressed',String(b.dataset.bet===table.bet));
       }
       root.classList.toggle('at-wheel',!!table?.near);
-      const dodgeTime=(Math.ceil(state.dodgeReady*10)/10).toFixed(1);
+      const dodgeTime=state.dodgeReady>0?(Math.ceil(state.dodgeReady*10)/10).toFixed(1)+"秒":"闪避";
       const snapping=state.axe===glove.level,seconds=Math.ceil(state.snapCooldown||0);
       holdSaw=isSaw(state.axe)&&!seated&&!state.carrying;
       const teaching=live&&guide(state,heading);
@@ -623,35 +673,28 @@ export function createHud(canvas, audio, faceArt) {
       const moving=seated||state.skating;
       for(const name of ["board","wood","trade"]){
         const label=name==="wood"&&state.throwAim?"抛出":state[name+"Action"];
-        actions[name].hidden=!label;
-        if(label)actions[name].firstElementChild.textContent=label;
+        showAction(actions[name],!!label,label);
       }
-      actions.cable.hidden=!state.cableAction;
-      actions.jump.hidden=seated;
-      actions.dodge.hidden=seated;
-      actions.dodge.disabled=state.dodgeReady>0;
-      actions.dodge.firstElementChild.textContent=state.dodgeReady?dodgeTime+"秒":"闪避";
-      actions.strike.hidden=!!state.loading||seated||!!state.carrying;
+      showAction(actions.cable,!!state.cableAction);
+      showAction(actions.jump,!seated);
+      showAction(actions.dodge,!seated,dodgeTime,state.dodgeReady>0);
+      showAction(actions.strike,!state.loading&&!seated&&!state.carrying,snapping?"出拳":holdSaw?"按住锯":tool.action);
       const level=moveLevel(state);
       if(unlocked!==level){
         unlocked=level;
-        skills.dataset.level=level;
         for(let i=0;i<attacks.length;i++)attacks[i].hidden=i>=level;
       }
-      skills.hidden=seated;
+      if(skills.hidden!==seated)skills.hidden=seated;
       const cooling=state.denimReady>0;
       if(attacks[0].disabled!==cooling)for(const button of attacks)button.disabled=cooling;
       refs.stick.classList.toggle("running",state.running);
       root.classList.toggle("driving",seated);
       refs.stick.hidden=!!state.passenger;
       root.classList.toggle("is-skating",state.skating);
-      actions.strike.firstElementChild.textContent=snapping?"出拳":holdSaw?"按住锯":tool.action;
-      actions.snap.hidden=!snapping||seated||!!state.carrying||!!state.shop;
-      actions.snap.disabled=seconds>0||!!state.repelTime;
-      actions.snap.firstElementChild.textContent=seconds?seconds+"秒":"响指";
-      actions.pet.hidden=seated||!!state.shop||!state.petWork&&
-        (state.pet!=="Naiwa"&&state.pet!=="Raccoon"||!state.canCut);
-      actions.pet.firstElementChild.textContent=state.petWork?"召回":"派工";
+      showAction(actions.snap,snapping&&!seated&&!state.carrying&&!state.shop,
+        seconds?seconds+"秒":"响指",seconds>0||!!state.repelTime);
+      const canDispatch=(state.pet==="Naiwa"||state.pet==="Raccoon")&&state.canCut;
+      showAction(actions.pet,!seated&&!state.shop&&(state.petWork||canDispatch),state.petWork?"召回":"派工");
       const learnedMove=moves[state.learnedMove];
       refs.moveLearn.hidden=!learnedMove;
       if(learnedMove&&refs.moveLearn.dataset.move!==String(state.learnedMove)){
@@ -689,7 +732,7 @@ export function createHud(canvas, audio, faceArt) {
       if(trick)hint=trick;
       if(aim){
         const target=aim.target?.player?"当心队友":aim.target?.bear?"瞄准护林熊":aim.charge>=1?"已蓄满":"蓄力中";
-        hint=target+(touch?" · 松手抛木":" · 松开右键抛木");
+        hint=target+(touch?" · 拖动瞄准，松手抛木":" · 松开右键抛木");
       }else if(teaching&&state.carrying&&!state.chase&&!trick)hint=touch?"点「放下」 · 长按抛木":"右键放下 · 长按抛木";
       else if(rescuing)hint='正在进行心肺复苏';
       else if(state.rescueTarget?.ready)hint=touch?'点「救援」坐下做心肺复苏':'按 E 坐下做心肺复苏';

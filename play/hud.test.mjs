@@ -1,7 +1,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {noiseReadout} from './hud.js';
+import {noiseReadout,stickVector} from './hud.js';
+
+test('摇杆中心防抖，轻推可以慢走，越过外圈仍保留手指方向',()=>{
+  for(const radius of [24,32]){
+    assert.deepEqual(stickVector(0,0,radius),{x:0,y:0});
+    assert.deepEqual(stickVector(-2,2,radius),{x:0,y:0});
+    const walk=stickVector(0,radius/2,radius);
+    assert.ok(walk.y>0&&walk.y<.5);
+    const run=stickVector(-60,80,radius);
+    assert.ok(Math.abs(run.x+.6)<1e-8&&Math.abs(run.y-.8)<1e-8);
+    assert.equal(stickVector(0,radius,radius).y,1);
+  }
+});
 
 test('有限手套一拳打满噪音时从零升到峰值，帧率不影响进度',()=>{
   const halfway=[];

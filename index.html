@@ -204,9 +204,9 @@
       <!-- The standing timber, the carried log and the sale use one shape.
            The unanimated pose is also the reduced-motion illustration. -->
       <div class="rg-loader" aria-hidden="true">
-        <svg viewBox="0 0 420 340">
-          <g transform="translate(210 330)">
-            <g class="ld-stall" transform="translate(90 0) scale(0)">
+        <div class="loader-origin">
+          <div class="ld-stall">
+            <svg viewBox="0 0 100 100">
               <use href="#paper-grass" x="68"/>
               <path fill="#875433" d="M-54-207H-47L-45-3H-56ZM46-207H55L57-4H45Z"/>
               <path fill="#658771" d="M-59-63L61-65L59 0L-58-1Z"/>
@@ -217,69 +217,67 @@
                 <path fill="#fff5d9" d="M-30-185L-10-185L-14-140Q-14-119-43-132L-43-146ZM10-184H31L43-147V-135Q27-119 15-134Z"/>
                 <path fill="#875433" d="M-47-186L49-186Q55-182 49-179L-50-180Q-54-185-47-186Z"/>
               </g>
-            </g>
-            <g class="ld-stump" transform="translate(61 0)">
+            </svg>
+          </div>
+          <div class="ld-stump">
+            <svg viewBox="0 0 100 100">
               <use href="#paper-grass" x="-54" y="-1"/>
               <use href="#paper-grass" transform="translate(45 -1) scale(.86 1.25)"/>
               <path fill="#5c310c" d="M-24-112H25L29-1L-24-1Z"/>
               <path fill="#b58059" d="M-19-61Q-18-64-16-61L-17-28Q-19-25-19-29ZM-11-74Q-9-77-8-74L-9-1H-12Z"/>
-              <ellipse class="ld-cut" cy="-111" rx="25" ry="5" fill="#cf9065" transform="scale(0)"/>
-            </g>
-            <g class="ld-trail" transform="scale(0)">
-              <use href="#paper-grass"/><use href="#paper-grass" transform="translate(25) scale(.58)"/>
-            </g>
-            <g class="ld-stride">
-              <g class="ld-log" transform="translate(61 -111)">
-                <use href="#paper-bark"/>
-                <ellipse class="ld-end" cy="-90" rx="24" ry="7" fill="#d89768" transform="scale(0)"/>
-                <g class="ld-crown">
-                  <use href="#paper-pine"/>
-                </g>
-              </g>
-              <g class="ld-coin" transform="scale(0)">
-                <use href="#paper-money"/>
-              </g>
-              <g class="ld-bean" transform="translate(-91 -55)" fill="#c38bdb">
-                <g class="ld-far" fill="#9b64bc" transform="scale(0)">
-                  <use href="#paper-arm"/>
-                </g>
-                <g class="ld-left" transform="translate(-11) skewX(-7)">
-                  <use href="#paper-thigh"/>
-                  <use class="ld-knee" href="#paper-shin"/>
-                </g>
-                <g class="ld-right" transform="translate(11) skewX(12)">
-                  <use href="#paper-thigh"/>
-                  <use class="ld-knee" href="#paper-shin"/>
-                </g>
-                <g class="ld-body">
-                  <use href="#paper-body"/>
-                  <g transform="translate(7 -61)">
-                    <use class="ld-eyes" href="#paper-eyes" y="61"/>
-                  </g>
-                </g>
-                <g class="ld-hand" transform="translate(12 -33) rotate(-18)">
-                  <g transform="translate(46) rotate(18)">
-                    <g class="ld-saw">
-                      <path fill="#8c8686" d="M-12-17L22-24L24-5L-10 2Z"/>
-                      <path fill="#fbe8c8" d="M38-33Q97-39 106-29Q122-10 98 3L94 0L88 5L82 2L77 6L69 2L42 4Z"/>
-                      <path fill="#c9c8c6" d="M41-30Q80-34 98-30Q115-24 108-7L103-2L98-4L93 1L88-2L82 2L76-2L71 1L64-2L43-2Z"/>
-                      <path fill="#fbe8c8" d="M60-29H62L52 0H49ZM71-28H73L62 0H59ZM87-25Q100-25 104-17Z"/>
-                      <path fill="#c7c8ca" d="M23-42L36-43L39 10L27 11Z"/>
-                    </g>
-                  </g>
-                  <use href="#paper-arm"/>
-                </g>
-              </g>
-            </g>
-            <g class="ld-chips" fill="#b58059" transform="scale(0)">
+            </svg>
+            <div class="ld-cut"><svg viewBox="0 0 100 100"><ellipse cy="-111" rx="25" ry="5" fill="#cf9065"/></svg></div>
+          </div>
+          <div class="ld-trail">
+            <svg viewBox="0 0 100 100"><use href="#paper-grass"/><use href="#paper-grass" transform="translate(25) scale(.58)"/></svg>
+          </div>
+          <div class="ld-stride">
+            <div class="ld-log">
+              <svg viewBox="0 0 100 100"><use href="#paper-bark"/></svg>
+              <div class="ld-end"><svg viewBox="0 0 100 100"><ellipse cy="-90" rx="24" ry="7" fill="#d89768"/></svg></div>
+              <div class="ld-crown"><svg viewBox="0 0 100 100"><use href="#paper-pine"/></svg></div>
+            </div>
+            <div class="ld-coin"><svg viewBox="0 0 100 100"><use href="#paper-money"/></svg></div>
+            <div class="ld-bean">
+              <div class="ld-far"><svg viewBox="0 0 100 100" fill="#9b64bc"><use href="#paper-arm"/></svg></div>
+              <div class="ld-left">
+                <svg viewBox="0 0 100 100"><use href="#paper-thigh"/></svg>
+                <div class="ld-knee"><svg viewBox="0 0 100 100"><use href="#paper-shin"/></svg></div>
+              </div>
+              <div class="ld-right">
+                <svg viewBox="0 0 100 100"><use href="#paper-thigh"/></svg>
+                <div class="ld-knee"><svg viewBox="0 0 100 100"><use href="#paper-shin"/></svg></div>
+              </div>
+              <div class="ld-body">
+                <svg viewBox="0 0 100 100"><use href="#paper-body"/></svg>
+                <div class="ld-eyes"><svg viewBox="0 0 100 100"><use href="#paper-eyes" x="7"/></svg></div>
+              </div>
+              <div class="ld-hand">
+                <div class="ld-saw">
+                  <svg viewBox="0 0 100 100">
+                    <path fill="#8c8686" d="M-12-17L22-24L24-5L-10 2Z"/>
+                    <path fill="#fbe8c8" d="M38-33Q97-39 106-29Q122-10 98 3L94 0L88 5L82 2L77 6L69 2L42 4Z"/>
+                    <path fill="#c9c8c6" d="M41-30Q80-34 98-30Q115-24 108-7L103-2L98-4L93 1L88-2L82 2L76-2L71 1L64-2L43-2Z"/>
+                    <path fill="#fbe8c8" d="M60-29H62L52 0H49ZM71-28H73L62 0H59ZM87-25Q100-25 104-17Z"/>
+                    <path fill="#c7c8ca" d="M23-42L36-43L39 10L27 11Z"/>
+                  </svg>
+                </div>
+                <svg viewBox="0 0 100 100"><use href="#paper-arm"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="ld-chips">
+            <svg viewBox="0 0 100 100" fill="#b58059">
               <path d="M0 2L-8-6L-4-9L3-2ZM11 9L9-1H14L15 7ZM-4 12L-17 9L-16 14Z"/>
-            </g>
-            <g class="ld-spark" fill="#e7a043" transform="scale(0)">
+            </svg>
+          </div>
+          <div class="ld-spark">
+            <svg viewBox="0 0 100 100" fill="#e7a043">
               <use href="#paper-star" x="-22" y="-22"/>
               <use href="#paper-star" transform="translate(25 -10) scale(.63)"/>
-            </g>
-          </g>
-        </svg>
+            </svg>
+          </div>
+        </div>
       </div>
       <p class="rg-loadcopy">正在载入林场</p>
     </div>

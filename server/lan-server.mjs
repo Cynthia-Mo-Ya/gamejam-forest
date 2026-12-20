@@ -693,7 +693,7 @@ export async function startLanServer({
         };
       });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ rooms: list, lanUrls, httpsUrls, httpsPort: httpsServer?.address()?.port }));
+      res.end(JSON.stringify({ rooms: list, lanUrls, httpsUrls, httpsPort: httpsServer?.address()?.port, development, incremental: !!serveBuild }));
       return;
     }
 
@@ -791,7 +791,7 @@ export async function startLanServer({
   const actualPort = server.address().port;
   const lanIps = getLanAddresses();
   if (!quiet) {
-    printLobby(actualPort, lanIps, secureUrls(lanIps), tls);
+    printLobby(actualPort, lanIps, secureUrls(lanIps), tls, development);
     if (!clientDir) console.log('[联机资源] '+(serveBuild?'开发增量构建':'源码和原始模型'));
   }
   return {
@@ -805,8 +805,9 @@ export async function startLanServer({
   };
 }
 
-function printLobby(port, lanIps, httpsUrls, tls, running = false) {
+export function printLobby(port, lanIps, httpsUrls, tls, development, running = false) {
   console.log(running ? '\n🌲 豆豆谷已在运行，可直接使用现有首页。' : '\n🌲 豆豆谷 · 游戏服务已启动');
+  if (development) console.log('   开发修改器已对所有玩家开放，进入林场按 F2 或点齿轮 → 修改器。仅在可信局域网使用。');
   for (const url of httpsUrls) console.log(`   局域网 WebGPU（HTTPS + WSS）：${url}/`);
   if (tls?.caFile) {
     console.log(`   每台设备需先信任房主的公开根证书：${tls.caFile}`);
@@ -816,30 +817,41 @@ function printLobby(port, lanIps, httpsUrls, tls, running = false) {
   if (tls && !httpsUrls.length) console.log('   证书未覆盖当前局域网 IPv4 地址，请使用证书对应的域名或检查网络。');
   console.log(`   本机首页：http://127.0.0.1:${port}/`);
   for (const ip of lanIps) console.log(`   局域网兼容入口（WebGL 2）：http://${ip}:${port}/`);
-  if (!tls && !httpsUrls.length) console.log('   如需局域网 WebGPU，请停止服务后运行 npm run https。');
+  if (!tls && !httpsUrls.length) console.log('   如需局域网 WebGPU，请停止服务后运行 '+(development ? 'npm run dev' : 'npm start -- --https')+'。');
   if (!lanIps.length) console.log('   未检测到局域网 IPv4 地址，请检查网络连接');
   console.log('   打开首页，选择「孤腚伐木」单人游玩，或「群腚伐木」联机。\n');
+}
+
+export async function existingLobby(port) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/rooms`, {
+      signal: AbortSignal.timeout(1500), redirect: 'error',
+    });
+    const data = await response.json();
+    if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls)) return data;
+  } catch {}
 }
 
 async function main() {
   const args = process.argv.slice(2);
   const options = serverOptions(args);
   const {port, tls, httpsPort} = options;
+  const raw = args.includes('--raw');
+  const development = raw || args.includes('--dev-tools');
   try {
-    await startLanServer({ ...options, development: args.includes('--raw'), clientDir: args.includes('--raw') ? null : undefined });
+    await startLanServer({ ...options, development, clientDir: raw ? null : undefined });
   } catch (err) {
     if (err.code === 'EADDRINUSE' && err.port === port) {
       // Reuse an active lobby instead of splitting players across two servers.
-      try {
-        const response = await fetch(`http://127.0.0.1:${port}/api/rooms`, {
-          signal: AbortSignal.timeout(1500), redirect: 'error',
-        });
-        const data = await response.json();
-        if (response.ok && Array.isArray(data.rooms) && Array.isArray(data.lanUrls) &&
-            (!tls || data.httpsPort === httpsPort)) {
-          return printLobby(port, getLanAddresses(), data.httpsUrls || [], undefined, true);
+      const data = await existingLobby(port);
+      if (data && (!tls || data.httpsPort === httpsPort)) {
+        if (!!data.development !== development) {
+          console.error('当前服务的修改器'+(data.development ? '已开启' : '未开启')+'，与本次启动选项不同。请在本局结束后停止旧服务再重新启动。');
+          process.exitCode = 1;
+          return;
         }
-      } catch {}
+        return printLobby(port, getLanAddresses(), data.httpsUrls || [], undefined, development, true);
+      }
     }
     throw err;
   }

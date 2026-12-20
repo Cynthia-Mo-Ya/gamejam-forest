@@ -90,7 +90,7 @@ function warmOutdoorMaterials(renderer,scene,camera){
 
 // Break up the CPU work so the loading illustration can paint between
 // batches. Unlike an animation frame, a task can also run in a hidden tab.
-const yieldForLoading=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
+export const yieldForLoading=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
 
 export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
@@ -130,6 +130,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const guide=groundGuide(scene,layout,canWalk,g,reducedMotion);
   const showThrow=throwGuide(scene);
   const updateInteriors=dressShops(scene,layout,g,pets,toolModels,playerAsset.scene.getObjectByName('DoudouBody'));
+  await yieldForLoading();
   const wheel=updateInteriors.wheel;
   let lastRound=null,lastTime=0;
   const frameShop=shopCamera(layout,g);
@@ -183,6 +184,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const ringBell=millBell(scene,layout);
   const updateTreeBridge=fallenTree(scene,layout);
   const updateRoadside=roadside(scene,layout,names,g);
+  await yieldForLoading();
   const {trees,update,prepareForest}=plantForest(scene,layout,names,g);
   // Cull against the mirror's small, off-axis frustum as well as the main
   // view. TSL enters the scene again with an orthographic shadow camera.
