@@ -1,0 +1,126 @@
+diff --git a/tools/bundle.mjs b/tools/bundle.mjs
+index d16c5e3..1230083 100644
+--- a/tools/bundle.mjs
++++ b/tools/bundle.mjs
+@@ -5,12 +5,16 @@ import esbuild from 'esbuild';
+ import {faceAssets} from '../play/face-assets.mjs';
+ import {prepareScene,sceneInputs} from './scene-cache.mjs';
+
++const space=process.argv.includes('--douyin');
++// esbuild cannot lower destructuring, which the embedded JS runtime parses
++// natively. Lower newer syntax in both the startup worker and the main IIFE.
++const syntax={target:['chrome119',space?'safari13.4':'safari15'],supported:space?{destructuring:true}:undefined};
+ const stage='.work/package-stage';
+ await prepareScene(stage);
+ const worker=await esbuild.build({
+   entryPoints:['play/startup-worker.js'],bundle:true,write:false,metafile:true,
+   outdir:stage,entryNames:'[name]-[hash]',format:'iife',
+-  minify:true,legalComments:'none',target:['chrome119','safari15'],
++  minify:true,legalComments:'none',...syntax,
+   plugins:[{name:'worker-math',setup(build){
+     build.onResolve({filter:/three\.module\.min\.js$/},()=>({path:resolve('node_modules/three/src/Three.js')}));
+   }}]
+@@ -23,14 +27,18 @@ if(process.argv.includes('--lan')){
+ async function buildOffline(editor){
+   writeFileSync(`${stage}/rapier.bin`,gzipSync(readFileSync('play/vendor/rapier.wasm'),{level:9}));
+   const {metafile}=await esbuild.build({
+-    metafile:true,entryPoints:['play/boot.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
+-    format:'iife', platform:'browser', target:['chrome119','safari15'], charset:'utf8',
+-    define:{__DEV_TOOLS__:'false',__DEV_EDITOR__:String(editor),
++    metafile:true,entryPoints:[space?'tools/douyin/entry.js':'play/boot.js'],
++    outfile:`${stage}/${space?'douyin':'game'}.bundle.js`, inject:space?['tools/douyin/has-own.js']:[], bundle:true,
++    format:'iife', platform:'browser', ...syntax, charset:'utf8',
++    define:{__DOUYIN__:String(space),__DEV_TOOLS__:'false',__DEV_EDITOR__:String(editor),
+       __STARTUP_WORKER__:JSON.stringify(worker.outputFiles[0].text),
+       __LIVE_OPENING__:String(!editor&&!process.argv.includes('--playtest')),
+       __PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
+     minify:true, legalComments:'none', loader:{'.bin':'binary','.ttf':'binary'},
+     plugins:[{name:'offline-assets', setup(build) {
++      // The injected compatibility import would otherwise leave a module
++      // initializer in the output even with all photo controls compiled out.
++      if(space)build.onResolve({filter:/^\.\/photo\.js$/},()=>({path:resolve('play/photo.js'),sideEffects:false}));
+       // Never open a URL from a file:// game. The WASM image is inflated
+       // lazily, only when this backend is selected.
+       build.onLoad({filter:/[/\\]rapier-bytes\.js$/},()=>({
+@@ -67,6 +75,11 @@ async function buildOffline(editor){
+   });
+   const excluded=['multiplayer','net','lan-ui','team-hud','remote-players','player-sync',
+     'pose-wire','world-wire','dev-tools'].map(name=>'play/'+name+'.js');
++  if(space){
++    excluded.push('play/editor/session.js','play/photo.js');
++    const sharp=(await import('sharp')).default;
++    await sharp('tools/douyin/douyin.jpg').resize(300,300).png().toFile(stage+'/icon.png');
++  }
+   if(!editor)excluded.push('play/editor/editor.js');
+   if(editor||process.argv.includes('--playtest'))excluded.push('tools/cg/live.js');
+   for(const name of excluded){
+diff --git a/tools/package.py b/tools/package.py
+index 286afac..f3b9ff9 100644
+--- a/tools/package.py
++++ b/tools/package.py
+@@ -18,7 +18,7 @@ OUT_HTML = DIST / 'TimberValley.html'
+ OUT_ZIP = DIST / 'TimberValley.zip'
+
+
+-def bundle(editor: bool = False, lan: bool = False, playtest: bool = False) -> str:
++def bundle(editor: bool = False, lan: bool = False, playtest: bool = False, douyin: bool = False) -> str:
+     node = shutil.which('node')
+     if not node:
+         raise RuntimeError('Node.js 22.18+ is required to build the offline page')
+@@ -30,6 +30,8 @@ def bundle(editor: bool = False, lan: bool = False, playtest: bool = False) -> s
+     command = [node, 'tools/bundle.mjs']
+     if editor:
+         command.append('--editor')
++    if douyin:
++        command.append('--douyin')
+     if playtest:
+         command.append('--playtest')
+     if lan:
+@@ -37,7 +39,8 @@ def bundle(editor: bool = False, lan: bool = False, playtest: bool = False) -> s
+     subprocess.run(command, cwd=ROOT, check=True)
+     if lan:
+         return ''
+-    return (WORK / 'package-stage/game.bundle.js').read_text(encoding='utf-8')
++    name = 'douyin' if douyin else 'game'
++    return (WORK / f'package-stage/{name}.bundle.js').read_text(encoding='utf-8')
+
+
+ def inline_html(script: str, *, opening: bool = True) -> bytes:
+@@ -92,11 +95,12 @@ def main() -> None:
+     targets.add_argument('--lan', action='store_true', help='Build the fast HTTP client for the LAN server')
+     targets.add_argument('--editor', action='store_true', help='Build the separate development editor')
+     targets.add_argument('--playtest', action='store_true', help='Build a separate 30 MB playtest without the opening film')
++    targets.add_argument('--douyin', action='store_true', help='Build the landscape Interactive Space edition')
+     args = parser.parse_args()
+     if args.lan:
+         bundle(lan=True)
+         return
+-    page = inline_html(bundle(args.editor, playtest=args.playtest), opening=not (args.editor or args.playtest))
++    page = inline_html(bundle(args.editor, playtest=args.playtest, douyin=args.douyin), opening=not (args.editor or args.playtest))
+     if args.editor:
+         DIST.mkdir(parents=True, exist_ok=True)
+         target = DIST / 'TimberValley-editor.html'
+@@ -104,6 +108,12 @@ def main() -> None:
+         print('EDITOR', target)
+         return
+     output = DIST / 'playtest' if args.playtest else DIST
++    if args.douyin:
++        from douyin.package_space import prepare_page
++        output = DIST / 'douyin'
++        page = prepare_page(page)
++        output.mkdir(parents=True, exist_ok=True)
++        shutil.copyfile(WORK / 'package-stage/icon.png', output / 'icon.png')
+     offline = output / 'offline'
+     out_html, out_zip = output / OUT_HTML.name, output / OUT_ZIP.name
+     offline.mkdir(parents=True, exist_ok=True)
+@@ -117,6 +127,10 @@ def main() -> None:
+     with zipfile.ZipFile(out_zip) as archive:
+         if archive.namelist() != ['index.html'] or archive.read('index.html') != page:
+             raise RuntimeError('ZIP did not round-trip the single offline page')
++    if args.douyin and max(len(page), out_zip.stat().st_size) > 50_000_000:
++        raise RuntimeError('Interactive Space package exceeds 50 MB')
++    if args.douyin:
++        print('INTERACTIVE SPACE', out_zip)
+     if args.playtest and max(len(page), out_zip.stat().st_size) > 30_000_000:
+         raise RuntimeError('Playtest package exceeds 30 MB')
+     print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': out_zip.stat().st_size}))

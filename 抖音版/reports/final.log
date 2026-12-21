@@ -1,0 +1,63 @@
+npm notice run test:browser
+npm notice run node tools/browser-tests.mjs douyin
+Chrome 159.0.8154.110
+PASS Interactive Space desktop, help, resume, restart
+PASS Interactive Space landscape touch, legacy interfaces, blocked storage
+npm notice run validate:douyin
+npm notice run node tools/douyin/validate.mjs
+正在处理: ./.work/dist/douyin/reports/scan-zW9bXH/offline
+
+📁 扫描目录...
+✅ 扫描完成
+   目录: ./.work/dist/douyin/reports/scan-zW9bXH/offline
+   文件数量: 1
+
+🔍 执行校验...
+✅ 必需文件检测: 通过
+✅ 文件大小检测: 通过
+✅ 动态代码检测: 通过
+✅ 网络请求检测: 通过
+✅ 页面跳转检测: 通过
+✅ 外部链接检测: 通过
+✅ 内联事件检测: 通过
+✅ XSS攻击检测: 通过
+✅ 不支持API检测: 通过
+✅ 废弃API检测: 通过
+✅ 浏览器兼容性检测: 通过
+
+[32m[1m✅ 所有校验通过[0m
+
+📄 报告已生成: ./.work/dist/douyin/reports/scan-zW9bXH/offline/directory.json
+
+⏱️  运行时间: 18265ms
+   校验耗时: 18262ms
+✨ 完成
+正在处理: ./.work/dist/douyin/TimberValley.zip
+
+📦 解压文件...
+✅ 解压成功
+   输出目录: ./.work/dist/douyin/reports/scan-zW9bXH/unpacked
+   文件数量: 1
+   解压耗时: 114ms
+
+🔍 执行校验...
+✅ 必需文件检测: 通过
+✅ 文件大小检测: 通过
+✅ 动态代码检测: 通过
+✅ 网络请求检测: 通过
+✅ 页面跳转检测: 通过
+✅ 外部链接检测: 通过
+✅ 内联事件检测: 通过
+✅ XSS攻击检测: 通过
+✅ 不支持API检测: 通过
+✅ 废弃API检测: 通过
+✅ 浏览器兼容性检测: 通过
+
+[32m[1m✅ 所有校验通过[0m
+
+📄 报告已生成: ./.work/dist/douyin/reports/scan-zW9bXH/unpacked/zip.json
+
+⏱️  运行时间: 16883ms
+   解压耗时: 114ms
+   校验耗时: 16767ms
+✨ 完成

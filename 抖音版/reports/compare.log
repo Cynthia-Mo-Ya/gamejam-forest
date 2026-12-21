@@ -1,0 +1,60 @@
+npm notice run test:ios
+npm notice run node tools/ios-test/run.mjs --modes offline,douyin --rounds 2
+./.work/ios/ValleyScreenCheck.app: replacing existing signature
+iOS 27.2 iPhone-17 57178923-B71F-4ABF-93AF-4C368131A0F1
+offline-1 {"name":"start","size":"(0.0, 0.0, 874.0, 402.0)"}
+offline-1 {"at":54607,"first":695,"frames":2916,"gaps":[[43204,497],[213,482],[54172,395],[19165,389],[42826,378],[18763,266],[695,262],[957,255],[48049,185],[53987,185],[47804,182],[48283,159]],"gpuJobs":{},"last":54567,"low1":5.8,"maxMs":497,"name":"loading","over50":33}
+offline-1 {"at":54631,"canvas":[1267,582],"dpr":3,"height":402,"name":"menu","physics":"Rapier","renderer":"WebGL 2","safe":[62,0,812,382],"width":874}
+offline-1 {"at":56783,"canvas":[768,432],"dpr":3,"height":402,"name":"opening","physics":"Rapier","renderer":"WebGL 2","width":874}
+offline-1 {"at":58047,"audio":1.2541986133385656,"first":56321,"firstMotion":119,"firstShot":22,"frames":39,"last":57655,"low1":10.3,"maxMs":97,"name":"studio","over50":1,"stalls":[[0,0.02,97]]}
+offline-1 {"at":59780,"canvas":[1267,582],"dpr":3,"height":402,"name":"pass","physics":"Rapier","renderer":"WebGL 2","spawn":{"first":58794,"frames":54,"last":59765,"low1":9.4,"maxMs":106,"over50":1},"width":874}
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6A0FA5D3-867C-4424-805B-B3264F081847 (screenID: 1, name: LCD)
+Wrote screenshot to: ./.work/ios/offline-1.png
+douyin-1 {"name":"start","size":"(0.0, 0.0, 874.0, 402.0)"}
+douyin-1 {"at":3367,"first":494,"frames":77,"gaps":[[119,375],[494,220],[2078,188],[2470,178],[3055,158],[917,132],[1281,131],[2667,110],[714,109],[1982,96],[1578,90],[2385,85]],"gpuJobs":{},"last":3352,"low1":4.5,"maxMs":220,"name":"loading","over50":14}
+douyin-1 {"at":3369,"canvas":[1267,582],"dpr":3,"height":402,"name":"menu","physics":"Rapier","renderer":"WebGL 2","safe":[62,0,812,382],"width":874}
+douyin-1 {"at":4785,"canvas":[768,432],"dpr":3,"height":402,"name":"opening","physics":"Rapier","renderer":"WebGL 2","width":874}
+douyin-1 {"at":5997,"audio":1.2918389413355555,"first":4319,"firstMotion":114,"firstShot":14,"frames":40,"last":5686,"low1":10,"maxMs":100,"name":"studio","over50":2,"stalls":[[0,0.05,100]]}
+douyin-1 {"at":7671,"canvas":[1267,582],"dpr":3,"height":402,"name":"pass","physics":"Rapier","renderer":"WebGL 2","spawn":{"first":6642,"frames":58,"last":7653,"low1":11.5,"maxMs":87,"over50":1},"width":874}
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6A0FA5D3-867C-4424-805B-B3264F081847 (screenID: 1, name: LCD)
+Wrote screenshot to: ./.work/ios/douyin-1.png
+offline-2 {"name":"start","size":"(0.0, 0.0, 874.0, 402.0)"}
+offline-2 {"at":4130,"first":151,"frames":96,"gaps":[[3568,496],[3290,278],[2243,274],[1839,226],[897,158],[16,135],[1256,99],[508,90],[274,81],[194,80],[2815,76],[1765,74]],"gpuJobs":{},"last":4064,"low1":2,"maxMs":496,"name":"loading","over50":17}
+offline-2 {"at":4130,"canvas":[1267,582],"dpr":3,"height":402,"name":"menu","physics":"Rapier","renderer":"WebGL 2","safe":[62,0,812,382],"width":874}
+offline-2 {"at":6208,"canvas":[768,432],"dpr":3,"height":402,"name":"opening","physics":"Rapier","renderer":"WebGL 2","width":874}
+offline-2 {"at":7565,"audio":1.2979731870071987,"first":5723,"firstMotion":232,"firstShot":14,"frames":33,"last":7109,"low1":4.6,"maxMs":218,"name":"studio","over50":4,"stalls":[[0,0.15,218],[0.46,0.61,150]]}
+offline-2 {"at":9201,"canvas":[1267,582],"dpr":3,"height":402,"name":"pass","physics":"Rapier","renderer":"WebGL 2","spawn":{"first":8146,"frames":59,"last":9192,"low1":13,"maxMs":77,"over50":1},"width":874}
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6A0FA5D3-867C-4424-805B-B3264F081847 (screenID: 1, name: LCD)
+Wrote screenshot to: ./.work/ios/offline-2.png
+douyin-2 {"name":"start","size":"(0.0, 0.0, 874.0, 402.0)"}
+douyin-2 {"at":4790,"first":132,"frames":120,"gaps":[[3075,379],[1967,312],[3454,291],[4442,235],[132,186],[1033,181],[1406,113],[20,112],[4032,102],[323,98],[608,91],[1519,74]],"gpuJobs":{},"last":4731,"low1":2.9,"maxMs":379,"name":"loading","over50":18}
+douyin-2 {"at":4815,"canvas":[1267,582],"dpr":3,"height":402,"name":"menu","physics":"Rapier","renderer":"WebGL 2","safe":[62,0,812,382],"width":874}
+douyin-2 {"at":6358,"canvas":[768,432],"dpr":3,"height":402,"name":"opening","physics":"Rapier","renderer":"WebGL 2","width":874}
+douyin-2 {"at":8184,"audio":1.3183405746621124,"first":5896,"firstMotion":119,"firstShot":30,"frames":38,"last":7276,"low1":8.7,"maxMs":115,"name":"studio","over50":3,"stalls":[[0.37,0.48,115],[0,0.05,89]]}
+douyin-2 {"at":9774,"canvas":[1267,582],"dpr":3,"height":402,"name":"pass","physics":"Rapier","renderer":"WebGL 2","spawn":{"first":8679,"frames":42,"last":9703,"low1":7.4,"maxMs":135,"over50":2},"width":874}
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 6A0FA5D3-867C-4424-805B-B3264F081847 (screenID: 1, name: LCD)
+Wrote screenshot to: ./.work/ios/douyin-2.png
+npm notice run bench:startup
+npm notice run node tools/startup-benchmark.mjs --mobile --modes offline --rounds 2 --offline .work/douyin-qa/before.html --label douyin-before
+Game entry inline
+offline 1 first WebGPU Rapier paint 68 ready 2594 longest 551 blocking 507 max RAF 553 ms
+Game entry inline
+offline 1 reload WebGPU Rapier paint 60 ready 1727 longest 0 blocking 0 max RAF 68 ms
+Game entry inline
+offline 2 first WebGPU Rapier paint 44 ready 2010 longest 0 blocking 0 max RAF 73 ms
+Game entry inline
+offline 2 reload WebGPU Rapier paint 48 ready 1779 longest 0 blocking 0 max RAF 70 ms
+npm notice run bench:startup
+npm notice run node tools/startup-benchmark.mjs --mobile --modes offline --rounds 2 --offline .work/dist/douyin/TimberValley.html --label douyin-now
+Game entry inline
+offline 1 first WebGPU Rapier paint 92 ready 2724 longest 134 blocking 128 max RAF 138 ms
+Game entry inline
+offline 1 reload WebGPU Rapier paint 64 ready 1861 longest 0 blocking 0 max RAF 76 ms
+Game entry inline
+offline 2 first WebGPU Rapier paint 52 ready 1999 longest 71 blocking 21 max RAF 79 ms
+Game entry inline
+offline 2 reload WebGPU Rapier paint 64 ready 1844 longest 0 blocking 0 max RAF 64 ms

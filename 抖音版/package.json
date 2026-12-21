@@ -1,0 +1,13 @@
+{
+  "name": "timber-valley-douyin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python3 run.py build",
+    "validate": "node validate.mjs",
+    "test:browser": "node browser.mjs",
+    "test:ios": "python3 run.py ios",
+    "bench:startup": "python3 run.py startup",
+    "test:release": "npm run build && npm run validate && npm run test:browser"
+  }
+}

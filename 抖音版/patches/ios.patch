@@ -1,0 +1,79 @@
+diff --git a/tools/ios-test/Probe.swift b/tools/ios-test/Probe.swift
+index 201673e..1c689eb 100644
+--- a/tools/ios-test/Probe.swift
++++ b/tools/ios-test/Probe.swift
+@@ -72,8 +72,8 @@ final class Probe: UIViewController, WKScriptMessageHandler, WKNavigationDelegat
+         guard !started, view.window != nil, view.bounds.width > view.bounds.height else { return }
+         started = true
+         record(["name": "start", "size": String(describing: view.bounds)])
+-        if mode == "offline" {
+-            let file = Bundle.main.url(forResource: "TimberValley", withExtension: "html")!
++        if mode == "offline" || mode == "douyin" {
++            let file = Bundle.main.url(forResource: mode == "douyin" ? "Douyin" : "TimberValley", withExtension: "html")!
+             web.loadFileURL(file, allowingReadAccessTo: file)
+         } else {
+             web.load(URLRequest(url: URL(string: CommandLine.arguments[2])!))
+diff --git a/tools/ios-test/probe.js b/tools/ios-test/probe.js
+index 23fbfe8..d9a9fb9 100644
+--- a/tools/ios-test/probe.js
++++ b/tools/ios-test/probe.js
+@@ -113,8 +113,9 @@ async function check(mode,url,playback,profile){
+     report('menu',{...info(),safe:[safe.left,safe.top,safe.right,safe.bottom]});
+     check(innerWidth>innerHeight&&matchMedia('(pointer:coarse)').matches,'Expected landscape touch');
+     check(!!get('.rg-dev-open')===(mode==='dev'),'Developer tool mismatch');
+-    check(get('#show-performance').checked===(mode==='dev'),'Frame panel mismatch');
+-    check(!!get('.rg-lan-badge')===(mode!=='offline'),'Lobby mismatch');
++    if(mode==='douyin')check(!get('#show-performance,.rg-fullscreen,[data-action=party]'),'Unexpected controls');
++    else check(get('#show-performance').checked===(mode==='dev'),'Frame panel mismatch');
++    check(!!get('.rg-lan-badge')===(mode!=='offline'&&mode!=='douyin'),'Lobby mismatch');
+     check(view.dataset.physics==='Rapier','Unexpected fallback '+view.dataset.physics);
+     function inside(selector){
+       const el=get(selector),rect=el.getBoundingClientRect();
+@@ -126,7 +127,7 @@ async function check(mode,url,playback,profile){
+       return el;
+     }
+     const fullscreen=get('.rg-fullscreen');
+-    if(!fullscreen.hidden){
++    if(mode!=='douyin'&&!fullscreen.hidden){
+       inside('.rg-fullscreen').click();
+       // WKWebView does not grant activation to synthetic clicks.
+       const gate=await until('.rg-rotate[open]');
+@@ -169,7 +170,7 @@ async function check(mode,url,playback,profile){
+     const error=get('.rg-error[open]');
+     check(!error,error?.textContent);
+     check(samples.spawn.length>1,'Spawn did not render');
+-    if(mode==='offline'){
++    if(mode==='offline'||mode==='douyin'){
+       check(!performance.getEntriesByType('resource').some(r=>/^(https?|wss?):/.test(r.name)),'External request');
+     }
+     if(profile==='trace')report('driver',{timeline,gpuJobs});
+diff --git a/tools/ios-test/run.mjs b/tools/ios-test/run.mjs
+index 32e0283..508922c 100644
+--- a/tools/ios-test/run.mjs
++++ b/tools/ios-test/run.mjs
+@@ -18,7 +18,7 @@ const {values}=parseArgs({options:{
+ const modes=values.modes.split(',');
+ const rounds=Number(values.rounds);
+ assert.ok(Number.isSafeInteger(rounds)&&rounds>0,'Expected a positive round count');
+-assert.ok(modes.every(m=>['dev','player','offline'].includes(m)));
++assert.ok(modes.every(m=>['dev','player','offline','douyin'].includes(m)));
+ assert.equal(new Set(modes).size,modes.length,'Choose each edition only once');
+ const out=resolve('.work/ios'),app=out+'/ValleyScreenCheck.app',bundle='org.local.valley.screenqa';
+ const run=(tool,...args)=>execFileSync(tool,args,{encoding:'utf8',timeout:240000}).trim();
+@@ -45,6 +45,7 @@ assert.ok(runtime,'Install an iOS 17 or later simulator runtime in Xcode');
+ mkdirSync(app,{recursive:true});
+ for(const file of ['Info.plist','probe.js'])copyFileSync('tools/ios-test/'+file,app+'/'+file);
+ if(modes.includes('offline'))copyFileSync('.work/dist/TimberValley.html',app+'/TimberValley.html');
++if(modes.includes('douyin'))copyFileSync('Douyin.html',app+'/Douyin.html');
+ const sdk=run('xcrun','--sdk','iphonesimulator','--show-sdk-path');
+ run('xcrun','--sdk','iphonesimulator','swiftc','-sdk',sdk,'-target',
+   (process.arch==='arm64'?'arm64':'x86_64')+'-apple-ios17.0-simulator','-parse-as-library',
+@@ -63,7 +64,7 @@ try{
+   for(let round=1;round<=rounds;round++)for(const mode of modes){
+     const label=rounds===1?mode:mode+'-'+round;
+     const options={host:'127.0.0.1',port:0,quiet:true};
+-    const server=mode==='offline'?null:await (mode==='dev'?startDevServer:startGameServer)(options);
++    const server=['offline','douyin'].includes(mode)?null:await (mode==='dev'?startDevServer:startGameServer)(options);
+     let stop;
+     try{
+       const url=server?'http://127.0.0.1:'+server.port+'/':'file:';

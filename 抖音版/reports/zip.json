@@ -1,0 +1,95 @@
+{
+  "timestamp": "2026-12-21T03:24:52.568Z",
+  "inputPath": "./.work/dist/douyin/TimberValley.zip",
+  "outputDir": "./.work/dist/douyin/reports/scan-zW9bXH/unpacked",
+  "filesCount": 1,
+  "timing": {
+    "total": 16883,
+    "extract": 114,
+    "validation": 16767
+  },
+  "rules": [
+    {
+      "name": "必需文件检测",
+      "level": "BLOCK",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "文件大小检测",
+      "level": "BLOCK",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "动态代码检测",
+      "level": "WARN",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "网络请求检测",
+      "level": "BLOCK",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "页面跳转检测",
+      "level": "BLOCK",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "外部链接检测",
+      "level": "BLOCK",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "内联事件检测",
+      "level": "WARN",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "XSS攻击检测",
+      "level": "WARN",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "不支持API检测",
+      "level": "WARN",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "废弃API检测",
+      "level": "WARN",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "浏览器兼容性检测",
+      "level": "BLOCK",
+      "valid": true,
+      "errors": [],
+      "warnings": []
+    }
+  ],
+  "summary": {
+    "passed": true,
+    "hasBlockErrors": false,
+    "hasWarnings": false
+  }
+}

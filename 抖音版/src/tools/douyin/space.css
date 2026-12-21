@@ -1,0 +1,30 @@
+.rg-help .rg-line{rotate:1.8deg}
+.rg-manual .rg-restart{margin-left:auto;padding:0 12px}
+.rg-question{
+  width:min(380px,84vw);box-sizing:border-box;border:none;background:var(--ink-room) center/100% 100% no-repeat;
+  color:#412717;font:17px DoudouKuaile,sans-serif;padding:26px;text-align:center;pointer-events:auto;
+}
+.rg-question h2{margin:0;font-size:25px}
+.rg-question p{margin:12px 0 19px;line-height:1.5}
+.rg-question button{
+  cursor:pointer;min-height:46px;min-width:96px;border:none;color:inherit;
+  font:inherit;background:var(--ink-tab) center/100% 100% no-repeat;margin:0 4px;
+}
+.rg-question .rg-accept{background-image:var(--ink-depart)}
+.rg-question::backdrop{background:#1f2019aa}
+@supports not (height:100dvh){
+  .rg-manual{--edge:14px;max-height:96vh}
+  .rg-title{width:min(88vw,72vh);top:4vh}
+  .rg-load .rg-options,.rg-load .rg-back{width:48px;height:48px;bottom:10px}
+  .rg-load .rg-back{top:10px}
+}
+html.legacy-dialog dialog:not([open]){display:none!important}
+html.legacy-dialog dialog[open]{position:fixed;inset:0;margin:auto;z-index:1001;visibility:visible}
+html.legacy-dialog .rg-question[open],html.legacy-dialog .rg-error[open]{
+  z-index:1003;height:fit-content;box-shadow:0 0 0 200vmax #1f2019aa
+}
+.rg-modal-shade{position:fixed;inset:0;z-index:1000;pointer-events:auto;visibility:visible}
+.rg-question-shade{z-index:1002}
+html.legacy-dialog .rg-manual:not(.is-options)[open]{background:#18201ce8}
+html.legacy-dialog dialog[open]{top:0;bottom:0;left:0;right:0}
+html.legacy-dialog .rg-modal-shade{top:0;bottom:0;left:0;right:0}

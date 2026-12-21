@@ -1,0 +1,75 @@
+import './compat.js';
+import {showDialog} from '../../play/dialog.js';
+import {startSession} from '../../play/session.js';
+import {installHudInk} from '../../play/hud-ink.js';
+import {engineOptions} from '../../play/engines.js';
+import {launch} from '../../play/main.js';
+import {yieldForLoading} from '../../play/loading-steps.js';
+import {loadAssets} from '../offline-assets.mjs';
+
+const warning=document.querySelector('.rg-error');
+const retry=warning.querySelector('button');
+const question=document.querySelector('.rg-question');
+const [cancel,accept]=question.querySelectorAll('button');
+const originalHud=document.querySelector('.rg-hud').cloneNode(true);
+const originalView=document.querySelector('#view').cloneNode(false);
+const defaults=engineOptions(new URLSearchParams(),null);
+let release,starting=false,engines=defaults;
+installHudInk(document.documentElement);
+question.onkeydown=event=>event.stopPropagation();
+cancel.onclick=()=>question.close();
+function ask(title,copy,label,proceed){
+  question.querySelector('h2').textContent=title;
+  question.querySelector('p').textContent=copy;
+  accept.textContent=label;
+  accept.onclick=()=>{
+    question.close();
+    proceed();
+  };
+  question.addEventListener('close',()=>{accept.onclick=null},{once:true});
+  showDialog(question);
+}
+function confirmNew(begin){
+  ask('重新开始？','将覆盖当前存档，保留角色造型。','重新开始',begin);
+}
+function bindMenu(back,slot){
+  back.onclick=()=>{
+    if(slot.flush())start();
+    else ask('还没保存成功','现在返回会丢失未保存的进度。','仍然返回',()=>start());
+  };
+  document.querySelector('.rg-restart').onclick=()=>confirmNew(()=>start(true));
+}
+
+warning.oncancel=event=>event.preventDefault();
+warning.onkeydown=event=>event.stopPropagation();
+retry.onclick=()=>{
+  engines={renderer:'webgl',physics:'cannon'};
+  start();
+};
+async function start(restart=false){
+  if(starting)return;
+  starting=true;
+  try{
+    if(release){
+      release();
+      for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+      warning.hidden=true;
+      document.querySelectorAll('.rg-wagers,.rg-opening,.face-studio,.rg-wood-wipe,#view').forEach(node=>node.remove());
+      document.body.prepend(originalView.cloneNode(false));
+      document.querySelector('.rg-hud').replaceWith(originalHud.cloneNode(true));
+    }
+    release=startSession();
+    await yieldForLoading();
+    await launch({profile:'',devServer:false,canEdit:false},{
+      embeddedPlayer:{bindMenu,confirmNew,engines,restart},
+      loadAssets,paperUrl:__PAPER_URL__,opening:()=>import('../cg/live.js')
+    });
+  }catch(error){
+    console.error(error);
+    warning.hidden=false;
+    retry.hidden=false;
+    warning.querySelector('p').textContent='林场载入失败，请尝试兼容设置。若仍无法打开，请换用支持三维图形的设备。';
+    if(!warning.open)showDialog(warning);
+  }finally{starting=false}
+}
+start();
