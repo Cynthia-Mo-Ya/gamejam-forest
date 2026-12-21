@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {poseVersion,decodePose} from '../play/pose-wire.js';
 import {worldVersion,decodeBatch} from '../play/world-wire.js';
+import {requestTruck,returnTruck,leaveTruck} from './room-trucks.mjs';
 import {broadcast,flushMovement} from './room-broadcast.mjs';
 import {acceptWebSocket} from './websocket.mjs';
 import http from 'node:http';
@@ -92,6 +93,7 @@ export async function startLanServer({
     const room = client.room;
     if (!room) return;
     if (client.driver) setPassenger(client, null);
+    leaveTruck(client);
     if (client.rider) setPassenger(client.rider, null);
     room.players.delete(client.id);
     room.world.leave(client);
@@ -165,6 +167,8 @@ export async function startLanServer({
       client.logBatch = msg.logBatch === true;
       client.compactWorld = msg.worldVersion === worldVersion;
       client.roomWheel = msg.roomWheel === true;
+      client.truckSlot = msg.sharedTrucks && client.logBatch ? client.id : undefined;
+      client.truckRevision = client.truckPending = 0;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
       client.boardSlot = 0;
@@ -182,6 +186,7 @@ export async function startLanServer({
       const member = p => ({
         id: p.id,
         boardSlot: p.boardSlot,
+        truckSlot: p.truckSlot,
         name: p.name,
         color: p.color,
         isHost: p.id === room.hostId,
@@ -196,6 +201,7 @@ export async function startLanServer({
       client.send({
         type: 'welcome',
         freeBoards: true,
+        sharedTrucks: !!client.truckSlot,
         poseDelta: client.poseDelta,
         poseVersion: client.compactPose ? poseVersion : undefined,
         logBatch: client.logBatch,
@@ -247,6 +253,12 @@ export async function startLanServer({
         client.send({ type: 'clock', sent: msg.sent, serverTime: performance.now() });
         break;
       }
+      case 'truck_request':
+        if (!requestTruck(client, msg)) client.send({ type: 'truck_denied' });
+        break;
+      case 'truck_ack':
+        if (client.truckPending === msg.revision) client.truckPending = 0;
+        break;
       case 'board_request': {
         const rider = client.lastState;
         const owner = [...room.players.values()].find(p =>
@@ -295,6 +307,9 @@ export async function startLanServer({
       }
       case 'state_delta':
       case 'state': {
+        // Ignore in-flight pre-exchange poses until the ordered ack and new full baseline.
+        if (client.truckPending) return;
+        const wasDriving = client.lastState?.driving || client.lastState?.rideHome;
         const delta = msg.type === 'state_delta';
         const fields = msg.state;
         if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return;
@@ -316,7 +331,7 @@ export async function startLanServer({
         const now = performance.now();
         const at = Number.isFinite(msg.at) ? Math.min(now, Math.max(now - 200, msg.at)) : now;
         client.sampleAt = Math.max(client.sampleAt, at);
-        // The seat stays with the parked vehicle when its owner steps out.
+        // The seat stays with the parked vehicle when its driver steps out.
         if (client.rider && (payload.truck?.ride !== client.lastState.truck.ride ||
             payload.hp === 0 || payload.rideHome || payload.defeat)) setPassenger(client.rider, null);
         if (client.driver && (payload.driving || payload.skating || payload.rideHome || payload.defeat ||
@@ -342,6 +357,7 @@ export async function startLanServer({
         const sample = { type: 'player_state', id: client.id, at: client.sampleAt, state: payload };
         broadcast(room, sample, client.id, delta ?
           { type: 'player_state_delta', id: client.id, at: client.sampleAt, state: fields } : undefined);
+        if (wasDriving && !payload.driving && !payload.rideHome) returnTruck(client);
         break;
       }
       case 'player_rescue': {

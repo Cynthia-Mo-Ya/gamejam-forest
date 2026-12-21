@@ -145,6 +145,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       playAt: -Infinity,
       id: info.id,
       boardSlot: info.boardSlot,
+      truckSlot: info.truckSlot,
       name: info.name || '伐木工',
       color: info.color ?? 0x58c4ff,
       isHost: !!info.isHost,
@@ -282,6 +283,57 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     if (msg.forest) sim.receiveForest(msg.forest,snapshot);
   }
 
+  function changeTrucks(msg) {
+    let revision = msg.revision;
+    for (const {id, slot, truck, cargo, revision: next} of msg.changes || []) {
+      if (id === playerId) {
+        hooks.truckSlot = slot;
+        revision = next;
+        for (const log of s.cargo) attached.delete(log);
+        const load = cargo.map(pose => {
+          let log = logsById.get(pose.netId);
+          if (!log) {
+            log = physics.spawnRemoteLog(pose);
+            logsById.set(pose.netId, log);
+          }
+          attached.set(log, {until:performance.now()+2000});
+          return {log, pose};
+        });
+        physics.changeTruck(truck, load);
+      } else {
+        const peer = peers.get(id);
+        if (!peer) continue;
+        peer.truckSlot = slot;
+        const driving = id === msg.driverId;
+        const patch = {truck, driving, loaded:driving && cargo.length > 0, strap:null};
+        if (driving) Object.assign(patch, {x:truck.x, y:truck.y, yaw:truck.yaw});
+        peer.target = {...peer.target, ...patch};
+        Object.assign(peer.current, patch);
+        peer.body = peer.target;
+        peer.frames.length = 0;
+      }
+    }
+    for (const {id, driverId} of msg.seats || []) {
+      if (id === playerId) {
+        s.passenger = driverId;
+        sim.syncPassenger();
+      } else {
+        const peer = peers.get(id);
+        if (!peer) continue;
+        peer.target = {...peer.target, passenger:driverId};
+        peer.current.passenger = driverId;
+        peer.body = peer.target;
+        peer.frames.length = 0;
+      }
+    }
+    if (msg.driverId === playerId) sim.confirmDriver();
+    if (revision) {
+      send({type:'truck_ack', revision});
+      poseFullIn = 0;
+      sendPose();
+    }
+  }
+
   function handleServerMessage(msg, initialWorld) {
     switch (msg.type) {
       case 'clock':
@@ -326,6 +378,8 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         for (const p of msg.players || []) {
           if (p.id !== playerId) registerPeer(p);
         }
+        hooks.sharedTrucks = msg.sharedTrucks === true;
+        hooks.truckSlot = playerId;
         hooks.boardSlot = msg.boardSlot;
         hooks.freeBoards = msg.freeBoards === true;
         sim.setNet(hooks);
@@ -395,6 +449,17 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         peer.lastSeen = now;
         break;
       }
+      case 'truck_slot':
+        if (msg.id === playerId) hooks.truckSlot = msg.slot;
+        else if (peers.has(msg.id)) peers.get(msg.id).truckSlot = msg.slot;
+        break;
+      case 'truck_change':
+        changeTrucks(msg);
+        break;
+      case 'truck_denied':
+        s.seatPending = false;
+        sim.say('车辆已被开走或不在附近', 1.5);
+        break;
       case 'board_choice': {
         for (const { id, board } of msg.boards) {
           if (id === playerId) {
@@ -571,7 +636,16 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     peers,
     get playerId() { return playerId; },
     isClient: true,
-    sendState: sendPose,
+    sendState() {
+      // The stop pose can immediately return a borrowed load to its owner.
+      if (attached.size && !s.driving) syncAttachments(performance.now(), false);
+      sendPose();
+    },
+    requestTruck(peer) {
+      sendPose();
+      if (attached.size) syncAttachments(performance.now(), false);
+      send({type:'truck_request', slot:peer?.truckSlot ?? hooks.truckSlot, ride:(peer?.target ?? s).truck.ride});
+    },
     requestBoard(starter) {
       sendPose();
       send({ type: 'board_request', starter });
@@ -679,7 +753,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
       let welcome;
 
       socket.addEventListener('open', () => {
-        if (socket === ws) send({ type: 'join', mode, room, name, poseDelta, logBatch, roomWheel:true, eagerPose:true,
+        if (socket === ws) send({ type: 'join', mode, room, name, poseDelta, logBatch, roomWheel:true, eagerPose:true, sharedTrucks:true,
           poseBatch:compact && poseDelta,
           poseVersion:compact && poseDelta ? poseVersion : undefined,
           worldVersion:compact ? worldVersion : undefined });

@@ -7,6 +7,7 @@ export const noiseByTool=[1,.85,1,.70,1.25,1.10,1.10,1];
 // working distance from the bark in metres. Ids follow the tool assets.
 export const lockRange=5.5;
 export const canFell=tree=>!!tree&&!tree.cut&&!tree.protected;
+export const treeDurability=tree=>tree.wood.name+" · 耐久 "+(tree.wood.hp-tree.hits)+"/"+tree.wood.hp;
 export const strokes={
   2:{duration:.44,contact:.43,reach:.86},
   3:{saw:true,duration:.42,contact:.39,reach:.87},
@@ -68,7 +69,7 @@ export function nextHit(s,tree,petDamage){
   const quiet=s.pet==='cat'?.52:sameTree?.75:1;
   const factor=petDamage==null?noiseByTool[s.axe]:1;
   const noise=tree.wood.noise*3*damage/tree.wood.hp*quiet*factor;
-  return {hits:tree.hits+damage,remaining:power?Math.ceil(left/power):0,
+  return {treeIndex:tree.index,hits:tree.hits+damage,remaining:power?Math.ceil(left/power):0,
     level:Math.min(1,s.noise+noise),noise};
 }
 

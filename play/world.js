@@ -365,7 +365,8 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     // Keep the chosen horizon even while the avatar turns or flips.
     const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';
-    if(cart)cart.visible=!!truck&&(!s.driving||third);
+    const localSeat=s.driving||s.passenger&&s.passenger===s.playerId;
+    if(cart)cart.visible=!!truck&&(!localSeat||third);
     const z=g(s.x,s.y)+(s.air||0),dx=s.x-96,dz=s.y-64;
     const aboveRoof=roof.panelAt(s.x,s.y,z);
     const inside=!aboveRoof&&roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
@@ -375,7 +376,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
         logFactory:log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion});
     }
     const guestCart=remotePlayers?.update(s.remotePeers,worldDt,s,cart,photo,boardViewer);
-    const mounted=s.passenger?guestCart:s.driving?cart:null;
+    const mounted=localSeat?cart:s.passenger?guestCart:null;
     const roadPitch=mounted?.rotation.z??0;
     const freeView=!s.defeat&&!s.rescue&&!s.rideHome;
     const waking=s.defeat?.wake!=null;
@@ -578,11 +579,11 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     const airborne=!!s.rideHome;
     partner.update(s,worldDt);
     if(airborne){
-      if(cart)cart.visible=true;
+      if(cart)cart.visible=!!truck;
       people.visible=true;
       shadows[0].visible=shadows[1].visible=false;
-    }else shadows[1].visible=!!cart;
-    cable(s,people,cart,camera);
+    }
+    cable(s,people,truck?cart:null,camera);
     const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);
     const shot=director&&{scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,
       partner:partner.model,singleLog:showTimber.single,borrowLight:updateInteriors.borrowLight};

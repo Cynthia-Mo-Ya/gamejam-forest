@@ -71,6 +71,11 @@
   .rg-move-learn b{font-size:14px}
 }
 .rg-hint{display:block;bottom:6%;max-width:50vw;white-space:pre-wrap}
+.rg-hint.is-tree{font-variant-numeric:tabular-nums}
+.rg-hint.is-tree::after{
+  content:"";display:block;margin:3px 3px 1px;height:5px;border:1px solid #654524;border-radius:4px;
+  background:linear-gradient(to right,#28704c var(--durability),#dfbf86 var(--durability))
+}
 .rg-hint.is-trick{
   padding:.4em .95em .45em 1.32em;
   font-size:clamp(17px,3.5vh,24px);font-weight:900;line-height:1.1;letter-spacing:.05em;
@@ -1093,7 +1098,11 @@
   .rg-team{--face:28px;--gap:2px;--reserve:calc(100px + var(--stick-size))}
 }
 @media(max-width:725px) and (pointer:fine){
-  .rg-hud:has(.rg-guide:not([hidden])) .rg-performance{top:auto;bottom:5px;left:50%;transform:translateX(-50%)}
+  .rg-hud:has(.rg-guide:not([hidden])) .rg-performance{
+    top:auto;bottom:5px;left:50%;transform:translateX(-50%);
+    font-size:10px;line-height:1.25;padding:3px 7px
+  }
+  .rg-center:has(~.rg-performance:not([hidden])) .rg-hint.is-tree{bottom:68px}
 }
 @media(max-width:559px) and (pointer:fine){
   .rg-hud:has(.rg-guide:not([hidden])) .rg-top:has(.rg-lan-badge:not([hidden])){--guide-gap:82px}
@@ -1119,6 +1128,9 @@
   .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-guide[hidden]~.rg-performance{
     top:calc(env(safe-area-inset-top,0px) + 5px);bottom:auto
   }
+}
+@media(max-width:940px) and (pointer:fine),(max-width:940px) and (min-height:481px){
+  .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-center:has(~.rg-performance:not([hidden])) .rg-hint.is-tree{bottom:80px}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:480px){
   .rg-performance{font-size:10px;line-height:1.3;top:74px}

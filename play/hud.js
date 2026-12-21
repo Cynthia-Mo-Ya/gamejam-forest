@@ -9,7 +9,7 @@ import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from './guidance.js';
 import {setupPhoto} from './photo.js';
-import {equipped,isSaw,yellowLine,redLine} from './harvest.js';
+import {equipped,isSaw,treeDurability,yellowLine,redLine} from './harvest.js';
 import {bets} from './casino.js';
 import {priceLabel,prerequisite} from './market.js';
 import {moveLevel,moves} from './jeans.js';
@@ -670,14 +670,22 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
         else if(state.rescueTarget.near&&state.carrying)hint=touch?'放下原木后点「救援」':'右键放下原木，再按 E 救援';
         else if(!moving&&!state.carrying)hint=touch?'靠近倒地队友，点「救援」':'靠近倒地队友，按 E 救援';
       }
+      const urgent=state.repelPrompt||state.windup||state.chase&&state.carrying&&state.danger<6;
+      // The dotted route stays pinned even when the player cuts a different tree.
+      const tree=teaching&&!urgent&&!learnedMove&&!state.skating&&state.prediction
+        ?state.trees[state.prediction.treeIndex]:null;
+      // Nearby logs can advance the lesson while this tree is still being cut.
+      const showDurability=!!tree&&(deliveryStep===1||tree.hits>0);
+      if(showDurability)hint=treeDurability(tree);
+      refs.hint.classList.toggle("is-tree",showDurability);
       refs.hint.classList.toggle("is-trick",!!trick);
       if(refs.hint.dataset.caption!==hint){
         caption(refs.hint,hint);
-        if(hint&&!trick&&!aim)refs.hint.animate([{opacity:0,translate:"0 5px"},{opacity:1,translate:"0 0"}],{duration:190});
+        if(showDurability)refs.hint.style.setProperty("--durability",(1-tree.hits/tree.wood.hp)*100+"%");
+        else if(hint&&!trick&&!aim)refs.hint.animate([{opacity:0,translate:"0 5px"},{opacity:1,translate:"0 0"}],{duration:190});
       }
       // Keep the bear's head clear. The impact text takes the lower hint
       // slot, but an incoming attack always gets that space first.
-      const urgent=state.repelPrompt||state.windup||state.chase&&state.carrying&&state.danger<6;
       const toast=learnedMove||rescuing||urgent||aim?"":state.toast;
       if(!toast&&refs.toast.dataset.value)refs.toast.dataset.value="";
       if(toast&&toast!==refs.toast.dataset.value){
@@ -689,7 +697,8 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
       const note=!!toast&&performance.now()<toastUntil;
       const impact=note&&refs.toast.classList.contains('is-hit-note');
       refs.toast.classList.toggle("show",note&&!(impact&&state.windup));
-      setHidden(refs.hint,teaching&&!urgent&&!state.carrying&&!state.atMirror||!!item||!hint||impact&&!state.windup);
+      const hideForGuide=teaching&&!showDurability&&!urgent&&!state.carrying&&!state.atMirror;
+      setHidden(refs.hint,hideForGuide||!!item||!hint||impact&&!state.windup);
       refs.hint.classList.toggle("urgent",!!(state.chase&&(state.carrying||state.windup)));
       root.classList.toggle("is-chase", Boolean(state.chase));
       root.classList.toggle("is-swing", (state.swing || 0) > 0);

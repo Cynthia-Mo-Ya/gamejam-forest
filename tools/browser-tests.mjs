@@ -662,6 +662,36 @@ function watchMorphTextures(){
   };
 }
 
+async function checkFirstTree(page,touch){
+  const index=await page.evaluate(()=>{
+    const s=testRun.state,tree=s.trees.find(t=>t.x===40.77&&t.kind==='birch');
+    Object.assign(s,{x:tree.x-2.4,y:tree.y,yaw:0,pitch:-.16,viewYaw:0,orbitTime:0,jeans:0});
+    return tree.index;
+  });
+  const meter=page.locator('.rg-hint.is-tree:visible');
+  await meter.filter({hasText:'白桦 · 耐久 50/50'}).waitFor();
+  if(touch)await page.evaluate(lock=>{testRun.step(1/60,{strike:true,lock})},index);
+  else await page.evaluate(i=>{testRun.applyRemoteTreeHit(i,1,{x:0,y:1,z:.25},testRun.state)},index);
+  await meter.filter({hasText:'白桦 · 耐久 49/50'}).waitFor();
+  assert.equal(await meter.evaluate(el=>getComputedStyle(el,'::after').getPropertyValue('--durability')),'98%');
+  const guide=page.locator('.rg-guide:visible');
+  assert.match(await guide.innerText(),/砍倒第一棵树/);
+  const top=await guide.boundingBox(),bottom=await meter.boundingBox();
+  assert.ok(top.y+top.height<bottom.y&&bottom.y+bottom.height<=page.viewportSize().height);
+  if(touch){
+    const stick=await page.locator('.rg-stick').boundingBox(),actions=await page.locator('.rg-actions').boundingBox();
+    assert.ok(stick.x+stick.width<bottom.x&&bottom.x+bottom.width<actions.x);
+  }else{
+    const viewport=page.viewportSize();
+    await page.setViewportSize({width:640,height:360});
+    const stats=page.locator('.rg-performance:visible');
+    await stats.waitFor();
+    const bar=await meter.boundingBox();
+    assert.ok(bar.y+bar.height<(await stats.boundingBox()).y,'性能面板遮挡树木耐久');
+    await page.setViewportSize(viewport);
+  }
+}
+
 async function desktop(browser,base,mode){
   const native=mode==='webgpu';
   const physics=mode==='webgl'?'cannon':'rapier';
@@ -749,11 +779,7 @@ async function desktop(browser,base,mode){
   await page.waitForFunction(()=>testRun.state.gasLeft>0);
   await shot(game,mode+'-smoke');
   await page.waitForFunction(()=>!testRun.state.gasLeft);
-  await page.evaluate(()=>{
-    const s=testRun.state,tree=s.trees.find(t=>t.x===40.77&&t.kind==='birch');
-    Object.assign(s,{x:tree.x-2.4,y:tree.y,yaw:0,pitch:-.16,viewYaw:0,orbitTime:0,jeans:0});
-    testRun.applyRemoteTreeHit(tree.index,1,{x:0,y:1,z:.25},s);
-  });
+  await checkFirstTree(page,false);
   await shot(game,mode+'-notch');
   const inks=new Set(),fills=new Set();
   for(const noise of [.60,.92,.59]){
@@ -775,6 +801,7 @@ async function desktop(browser,base,mode){
   });
   await page.waitForFunction(()=>testRun.state.drops.some(l=>!l.falling));
   await shot(game,mode+'-felled');
+  assert.ok(await page.locator('.rg-hint.is-tree').isHidden());
   await page.evaluate(()=>{
     testRun.resetTimber();
     Object.assign(testRun.state,{x:70,y:24,yaw:-Math.PI/2,viewYaw:0,pitch:0});
@@ -867,6 +894,36 @@ async function editor(browser,base,gpu){
   await game.clean();
   await page.close();
   console.log('PASS scene editor, local playtest and return');
+}
+
+// The guest has no vehicle unlocked. Exercise the actual boarding input,
+// then check both clients agree on the position when the driver steps off.
+async function shareTruck(a,b,touch){
+  const board=()=>touch?b.locator('[data-action=board]').tap():b.keyboard.press('f');
+  await a.evaluate(()=>{testRun.state.truck={ride:5,x:80,y:70,yaw:0,speed:0,tailgate:0}});
+  await b.evaluate(()=>{Object.assign(testRun.state,{x:80,y:72,yaw:0})});
+  await b.waitForFunction(()=>testRun.state.boardAction==='上车');
+  await board();
+  await b.waitForFunction(()=>testRun.state.driving&&testRun.state.ride===5);
+  await a.waitForFunction(()=>!testRun.state.truck&&[...testRun.state.remotePeers.values()][0].current.driving);
+  await b.keyboard.down('w');
+  await b.waitForFunction(()=>testRun.state.x>81);
+  await b.keyboard.up('w');
+  await b.waitForFunction(()=>testRun.state.truck.speed===0);
+  if(!touch){
+    await a.evaluate(x=>{Object.assign(testRun.state,{x,y:68})},await b.evaluate(()=>testRun.state.x));
+    await a.waitForFunction(()=>testRun.state.boardAction==='搭车');
+    await a.keyboard.press('f');
+    await a.waitForFunction(()=>!!testRun.state.passenger);
+  }
+  await board();
+  await b.waitForFunction(()=>!testRun.state.driving&&!testRun.state.truck);
+  await a.waitForFunction(()=>testRun.state.truck?.x>81&&![...testRun.state.remotePeers.values()][0].current.truck);
+  if(!touch){
+    await a.waitForFunction(()=>testRun.state.passengerTruck===testRun.state.truck);
+    await a.keyboard.press('f');
+    await a.waitForFunction(()=>!testRun.state.passenger);
+  }
 }
 
 async function lan(browser,base,hostPhysics,guestPhysics){
@@ -975,6 +1032,7 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await handleWood();
   await a.waitForFunction(()=>testRun.state.drops[0]?.height>0&&!testRun.state.drops[0].carrierId);
   await shot(guest,'lan-'+hostPhysics);
+  await shareTruck(a,b,false);
   await returnToTitle(a);
   assert.equal(await a.evaluate(()=>localStorage.getItem('timber-valley.solo.v1')),null);
   await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-badge .rg-lan-star:not([hidden])'));
@@ -997,7 +1055,7 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   assert.ok(Number.isFinite(after.height)&&after.height>0);
   await guest.clean();
   await b.close();
-  console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, pets, felling, picking, dropping and host migration');
+  console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, pets, felling, picking, dropping, shared driving and host migration');
 }
 
 async function lanOpening(browser,base){
@@ -1038,6 +1096,7 @@ async function lanOpening(browser,base){
   await soundtrack.evaluate(audio=>{audio.currentTime=44.5});
   await finishEntry(b);
   await b.locator('body > #view').waitFor();
+  await shareTruck(a,b,true);
   for(const game of [host,guest]){
     await game.page.waitForFunction(()=>testRun.state.serverWorld&&testRun.state.remotePeers.size===1);
     assert.equal(await game.page.evaluate(()=>localStorage.getItem('timber-valley.solo.v1')),null);
@@ -1046,7 +1105,7 @@ async function lanOpening(browser,base){
   assert.ok(requests.length>=2&&requests.every(path=>path==='/assets/cinematics/opening.m4a'));
   await b.close();
   await a.close();
-  console.log('PASS LAN live opening, independent skip, soundtrack and isolated tree state');
+  console.log('PASS LAN live opening, independent skip, soundtrack, isolated tree state and touch boarding');
 }
 
 async function liveOpening(browser){
@@ -1591,6 +1650,8 @@ async function mobile(browser,base){
   await page.waitForFunction(()=>testRun.state.thirdPerson);
   await frames(page,12);
   assert.ok(await page.evaluate(()=>{const v=document.querySelector('#view');return v.width*v.height<602000}));
+  await checkFirstTree(page,true);
+  await shot(game,'touch-first-tree');
   await page.evaluate(()=>{
     const {physics,state:s,ground}=testRun;
     Object.assign(s,{x:35,y:96,jeans:4});

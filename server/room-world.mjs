@@ -228,6 +228,17 @@ export function createRoomWorld(players,broadcast,sim=createSim(published),rando
     const truck=position(p.truck)?p.truck:null;
     return distance(p,msg)<=7||(truck&&distance(truck,msg)<=11);
   }
+  function swapCargo(a,b){
+    const cargo={[a.id]:[],[b.id]:[]};
+    for(const log of logs.values()){
+      if(log.load!=='cargo')continue;
+      const next=log.ownerId===a.id?b:log.ownerId===b.id?a:null;
+      if(!next)continue;
+      log.ownerId=next.id;
+      cargo[next.id].push({...packLog(log),loose:log.loose});
+    }
+    return cargo;
+  }
   function leave(client){
     wheel.leave(client.id);
     for(const log of logs.values()){
@@ -332,5 +343,5 @@ export function createRoomWorld(players,broadcast,sim=createSim(published),rando
     }
     return true;
   }
-  return {advance,publish,snapshot,handle,leave,sell,setHealth,dispose:()=>physics.reset()};
+  return {advance,publish,snapshot,handle,swapCargo,leave,sell,setHealth,dispose:()=>physics.reset()};
 }

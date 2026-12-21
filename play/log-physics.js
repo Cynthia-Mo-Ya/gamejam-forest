@@ -454,6 +454,29 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     if(pose.carrierId!==undefined)log.carrierId=pose.carrierId;
     sync(log,body);
   }
+  // A handoff can replace a truck with another of the very same model.
+  // Rebuild the chassis at rest, without sweeping between the two parking spots.
+  function changeTruck(next,load){
+    for(const log of s.cargo){
+      cargo.detach(log);
+      setLogPose(log,{},true);
+      s.drops.push(log);
+    }
+    s.cargo.length=0;
+    cargo.reset();
+    if(truck){world.removeBody(truck);truck=null}
+    s.truck=next;
+    if(world)syncVehicle();
+    for(const {log,pose} of load){
+      if(log===s.carrying)release();
+      const index=s.drops.indexOf(log);
+      if(index>=0)s.drops.splice(index,1);
+      setLogPose(log,pose,false);
+      getLogBody(log).allowSleep=false;
+      log.loose=pose.loose;
+      s.cargo.push(log);
+    }
+  }
   function removeLog(log){
     const entry=bodies.get(log);
     if(entry&&world){
@@ -917,6 +940,6 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   }
   const strikeCargo=(bear,kind)=>cargo.strike(world,truck,bear,kind);
   return {prepare,fell,tick,pick,release,previewThrow,launchLog,settledStakes,isSettledStake,lockStake,resolveStake,moveGrip,reset,arriveHome,
-    markTreeCut,regrowTree,spawnRemoteLog,setLogPose,removeLog,getLogBody,
+    markTreeCut,regrowTree,spawnRemoteLog,setLogPose,changeTruck,removeLog,getLogBody,
     cargoLoad:cargo.cargoLoad,saleCargo:cargo.saleCargo,strikeCargo};
 }

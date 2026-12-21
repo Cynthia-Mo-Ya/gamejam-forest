@@ -863,3 +863,146 @@ test('即便创建者请求房主模拟，也无法覆盖世界或凭空增加�
   assert.equal(tick.logs.length,0);
   assert.equal(tick.bears.length,layout.bears.length);
 });
+
+const parkedTruck = (ride, x = 80) => ({ride, x, y:70, yaw:0, speed:0, tailgate:0});
+async function enterTruck(player) {
+  player.step(.05);
+  assert.equal(player.state.boardAction, '上车');
+  player.step(.05, {board:true});
+  await waitFor(() => !player.state.seatPending);
+  assert.ok(player.state.driving, player.state.toast);
+}
+
+test('无车队友能接手四种停放载具，晚加入只看到一辆车，下车后原车主能再开', async t => {
+  const join = await roomFixture(t);
+  const owner = await join({x:68, y:70});
+  const guest = await join({x:80, y:72});
+  for (const ride of [3,4,5,6]) {
+    owner.state.truck = parkedTruck(ride);
+    owner.net.tick(.06);
+    await waitFor(() => guest.net.peers.get(owner.playerId)?.target.truck?.ride === ride);
+    Object.assign(guest.state, {x:ride === 6 ? 74 : 80, y:72});
+    await enterTruck(guest);
+    assert.equal(guest.state.ride, ride);
+    assert.deepEqual(guest.state.owned.V, []);
+    await waitFor(() => !owner.state.truck);
+    for (let i=0;i<12;i++) guest.step(.05,{forward:1});
+    assert.ok(guest.state.x > 80.5);
+    guest.net.tick(.06);
+    await waitFor(() => owner.net.peers.get(guest.playerId)?.target.truck?.x > 80.5);
+    const late = await join();
+    const views = [...late.net.peers.values()].map(p => p.target);
+    assert.equal(views.filter(p => p.truck).length, 1);
+    assert.equal(views.find(p => p.driving).truck.ride, ride);
+    late.net.disconnect();
+    for (let i=0;i<24;i++) guest.step(.05);
+    const stop = guest.state.x;
+    guest.step(.05,{board:true});
+    assert.ok(!guest.state.driving);
+    await waitFor(() => owner.state.truck && !guest.state.truck);
+    assert.ok(Math.abs(owner.state.truck.x-stop)<.001);
+  }
+  Object.assign(owner.state,{x:owner.state.truck.x,y:68});
+  await enterTruck(owner);
+  assert.equal(owner.state.ride,6);
+});
+
+test('车主与队友同时上车只接受一人，另一人无法抢走驾驶位', async t => {
+  const join = await roomFixture(t);
+  const a = await join({x:80,y:68,truck:parkedTruck(4)});
+  const b = await join({x:80,y:72});
+  await waitFor(()=>b.net.peers.get(a.playerId)?.target.truck);
+  for (const p of [b,a]) {
+    p.step(.05,{board:true});
+    assert.ok(p.state.seatPending);
+  }
+  await waitFor(()=>!a.state.seatPending&&!b.state.seatPending);
+  assert.equal([a,b].filter(p=>p.state.driving).length,1);
+  const [driver,other]=a.state.driving?[a,b]:[b,a];
+  await waitFor(()=>other.net.peers.get(driver.playerId)?.target.driving);
+  other.step(.05,{board:true});
+  assert.ok(!other.state.driving&&!other.state.seatPending);
+  assert.equal(other.state.truck,null);
+});
+
+test('两人能同时交换驾驶，先下车不打断对方，停车后各自的车辆位置都保留',async t=>{
+  const join=await roomFixture(t);
+  const a=await join({x:90,y:72,truck:parkedTruck(5)});
+  const b=await join({x:80,y:72,truck:parkedTruck(3,90)});
+  await waitFor(()=>a.net.peers.get(b.playerId)?.target.truck&&b.net.peers.get(a.playerId)?.target.truck);
+  await Promise.all([enterTruck(a),enterTruck(b)]);
+  assert.deepEqual([a.state.ride,b.state.ride],[3,5]);
+  a.step(.05,{board:true});
+  await waitFor(()=>!b.net.peers.get(a.playerId).target.driving);
+  assert.equal(b.state.ride,5);
+  b.step(.05,{board:true});
+  await waitFor(()=>a.state.truck?.ride===5&&b.state.truck?.ride===3);
+  assert.deepEqual([a.state.truck.x,b.state.truck.x],[80,90]);
+});
+
+test('换司机后副驾跟车，借车人断线后原车主能在最后停车处接手',async t=>{
+  const join=await roomFixture(t);
+  const a=await join({x:80,y:68,truck:parkedTruck(5)});
+  const b=await join({x:80,y:72});
+  const c=await join({x:82,y:69});
+  await enterTruck(a);
+  await waitFor(()=>b.net.peers.get(a.playerId).target.driving);
+  b.step(.05,{board:true});
+  await waitFor(()=>b.state.passenger===a.playerId);
+  a.step(.05,{board:true});
+  await waitFor(()=>!c.net.peers.get(a.playerId).target.driving);
+  await enterTruck(c);
+  await waitFor(()=>b.state.passenger===c.playerId);
+  for(let i=0;i<12;i++)c.step(.05,{forward:1});
+  c.net.tick(.06);
+  await waitFor(()=>{b.net.tick(.06);return b.state.x>80.5});
+  c.net.disconnect();
+  await waitFor(()=>a.state.truck?.x>80.5&&b.state.passenger===a.playerId);
+  assert.equal(a.state.truck.speed,0);
+  assert.equal(b.state.passengerTruck.ride,5);
+});
+
+test('换司机时车上原木移交给新司机，仍能随车运动，交还时不重复生成',async t=>{
+  const world=await testRoom(t,{...layout,trees:[],bears:[]});
+  const load=world.physics.spawnRemoteLog({netId:'wood',kind:'birch',radius:.23,x:79.4,y:70,
+    height:world.ground(80,70)+1.06,kinematic:true});
+  const join=await roomFixture(t,{world});
+  const a=await join({x:70,y:70,truck:parkedTruck(5)});
+  Object.assign(load,{ownerId:a.playerId,load:'cargo'});
+  const b=await join({x:80,y:72});
+  await enterTruck(b);
+  assert.equal(load.ownerId,b.playerId);
+  assert.equal(b.state.cargo[0].netId,'wood');
+  assert.equal(b.state.drops.length,0);
+  for(let i=0;i<15;i++)b.step(.05,{forward:1});
+  for(let i=0;i<24;i++)b.step(.05);
+  assert.equal(b.physics.saleCargo().length,1);
+  b.net.tick(.06);
+  await waitFor(()=>load.x>80);
+  b.step(.05,{board:true});
+  await waitFor(()=>a.state.cargo.length===1&&!b.state.cargo.length);
+  assert.equal(load.ownerId,a.playerId);
+  assert.equal(a.state.cargo[0].netId,'wood');
+  assert.equal(a.state.drops.length,0);
+  assert.equal(b.state.drops.length,1);
+  assert.equal(world.sell(b.playerId,['wood']).delta,0);
+  assert.ok(world.sell(a.playerId,['wood']).delta>0);
+});
+
+test('车主搭自己的车，借车人下车后车主可以留在副驾或下车接手',async t=>{
+  const join=await roomFixture(t);
+  const owner=await join({x:80,y:68,truck:parkedTruck(5)});
+  const driver=await join({x:80,y:72});
+  await enterTruck(driver);
+  await waitFor(()=>owner.net.peers.get(driver.playerId).target.driving);
+  owner.step(.05,{board:true});
+  await waitFor(()=>owner.state.passenger===driver.playerId);
+  driver.step(.05,{board:true});
+  await waitFor(()=>owner.state.truck&&owner.state.passenger===owner.playerId);
+  owner.step(.05);
+  assert.equal(owner.state.passengerTruck,owner.state.truck);
+  assert.equal(owner.state.boardAction,'下车');
+  owner.step(.05,{board:true});
+  await waitFor(()=>!owner.state.passenger);
+  await enterTruck(owner);
+});

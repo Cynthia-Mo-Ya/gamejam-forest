@@ -70,6 +70,19 @@ export function vehicleGap(bear,truck,x=truck.x,y=truck.y,yaw=truck.yaw,bend=tru
 const probeRadius=max(...vehicles.slice(1).map(v=>v[0]));
 const semi=6;
 
+// Boarding and exiting use the nearest section of the articulated semi.
+// Share the projection with the room so a player beside the rear can drive.
+export function truckAccessPoint(truck,x,y){
+  if(truck.ride!==semi)return truck;
+  const [,lo,hi]=vehicles[semi],dx=x-truck.x,dy=y-truck.y;
+  const c=cos(truck.yaw),v=sin(truck.yaw),angle=truck.yaw-(truck.bend||0);
+  const u=cos(angle),w=sin(angle);
+  const front=min(hi,max(0,dx*c+dy*v)),rear=max(lo,min(0,dx*u+dy*w));
+  const cx=truck.x+front*c,cy=truck.y+front*v;
+  const tx=truck.x+rear*u,ty=truck.y+rear*w;
+  return (cx-x)**2+(cy-y)**2<(tx-x)**2+(ty-y)**2?{x:cx,y:cy}:{x:tx,y:ty};
+}
+
 function segment(ax,ay,bx,by,r,label){
   const dx=bx-ax,dy=by-ay;
   return {ax,ay,dx,dy,inv:1/(dx*dx+dy*dy||1),r,label};
@@ -546,22 +559,15 @@ export function collisionMap(layout,standing,state,terrain=layout){
     }
     return true;
   }
-  function accessPoint(x,y){
-    if(state.truck.ride!==semi)return state.truck;
-    parkedSpines();
-    const a=along(x,y,car),b=along(x,y,trailer);
-    const cx=car.ax+a*car.dx,cy=car.ay+a*car.dy;
-    const tx=trailer.ax+b*trailer.dx,ty=trailer.ay+b*trailer.dy;
-    return (cx-x)**2+(cy-y)**2<(tx-x)**2+(ty-y)**2?{x:cx,y:cy}:{x:tx,y:ty};
-  }
   const stepAccess=(x,y)=>canStand(x,y)&&clearPath(state,{x,y},foot,{onFoot:true});
-  const truckAccess=(x,y)=>!!state.truck&&clearPath(accessPoint(x,y),{x,y},foot);
-  function nearTruck(r){
-    if(!state.truck)return false;
-    const p=accessPoint(state.x,state.y);
-    const extra=state.truck.tailgate>0?.5:0;
-    return hypot(p.x-state.x,p.y-state.y)<=r+extra&&clearPath(p,state,foot);
+  const truckAccess=(x,y)=>!!state.truck&&clearPath(truckAccessPoint(state.truck,x,y),{x,y},foot);
+  function boardingDistance(truck,r){
+    if(!truck)return Infinity;
+    const p=truckAccessPoint(truck,state.x,state.y);
+    const distance=hypot(p.x-state.x,p.y-state.y);
+    return distance<=r+(truck.tailgate>0?.5:0)&&clearPath(p,state,foot)?distance:Infinity;
   }
+  const nearTruck=r=>boardingDistance(state.truck,r)<Infinity;
   // A standing player can reach over the low cut surface.
   function obstructed(a,b){
     // The showroom footprint isn't a wall between a player and a log
@@ -770,5 +776,5 @@ export function collisionMap(layout,standing,state,terrain=layout){
     }
     return roof.ceiling(x,y,ground+air)-ground-1.48;
   }
-  return {obstacles,walk,drive,separatePlayers,roofCeiling,rockHeight:terrainHeight,supportHeight,bedHeight,canStand,clearForLog,canStrikeTree,canDrive,stepAccess,truckAccess,nearTruck,obstructed,bearBlocked,recoverPlayer};
+  return {obstacles,walk,drive,separatePlayers,roofCeiling,rockHeight:terrainHeight,supportHeight,bedHeight,canStand,clearForLog,canStrikeTree,canDrive,stepAccess,truckAccess,boardingDistance,nearTruck,obstructed,bearBlocked,recoverPlayer};
 }
