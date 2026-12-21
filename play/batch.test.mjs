@@ -26,3 +26,43 @@ test('木材图集只在指定时合批，保留各板的 UV、独立招牌和�
   assert.equal(timber.material.map,map);
   assert.deepEqual([...timber.geometry.attributes.uv.array],source);
 });
+
+test('合批在局部坐标内变换顶点与法线，混用索引和非索引几何时不修改源数据',()=>{
+  const root=new T.Group(),reference=[],source=new T.BoxGeometry();
+  const saved=source.attributes.position.array.slice();
+  for(const geometry of [source,source.toNonIndexed(),source]){
+    const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({color:0x573510+reference.length}));
+    mesh.position.set(2,-1,reference.length);
+    mesh.rotation.set(.24,.63,.91);
+    mesh.scale.set(.3,2,4);
+    mesh.updateMatrix();
+    root.add(mesh);
+    reference.push({g:geometry.clone().applyMatrix4(mesh.matrix),color:mesh.material.color});
+  }
+  batchRigid(root);
+  assert.equal(root.children.length,1);
+  const {attributes,index}=root.children[0].geometry;
+  assert.equal(attributes.uv,undefined);
+  let offset=0,cursor=0;
+  for(const {g,color} of reference){
+    const n=g.attributes.position.count;
+    for(const name of ['position','normal']){
+      assert.deepEqual(attributes[name].array.subarray(offset*3,(offset+n)*3),g.attributes[name].array);
+    }
+    for(let i=0;i<n;i++)assert.deepEqual(attributes.color.array.subarray((offset+i)*3,(offset+i+1)*3),
+      new Float32Array(color.toArray()));
+    for(let i=0;i<(g.index?.count??n);i++)assert.equal(index.getX(cursor++),offset+(g.index?.getX(i)??i));
+    offset+=n;
+  }
+  assert.equal(cursor,index.count);
+  assert.deepEqual(source.attributes.position.array,saved);
+});
+
+test('大批次超过 16 位索引容量时不截断最后一个顶点',()=>{
+  const root=new T.Group(),plane=new T.PlaneGeometry(1,1,255,254);
+  root.add(new T.Mesh(plane),new T.Mesh(plane));
+  batchRigid(root);
+  const {index,attributes}=root.children[0].geometry;
+  assert.ok(index.array instanceof Uint32Array);
+  assert.ok(index.array.subarray(-6).includes(attributes.position.count-1));
+});

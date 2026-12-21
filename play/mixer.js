@@ -1,9 +1,13 @@
-import {clips,sampleRate} from './sound-bank.js';
 import {createScore} from './music.js';
 
 // One context per page, created on the first playable user gesture. Decode
 // only the samples that are actually heard. PCM has no codec loop padding.
 export function createMixer(){
+  let clips,sampleRate;
+  const ready=import('./sound-bank.js').then(bank=>{
+    clips=bank.clips;
+    sampleRate=bank.sampleRate;
+  });
   const buffers=new Map(),loops=new Map(),shots=new Set(),notes=new Set(),bus={};
   let ctx,master,echo,frame=0,enabled=true,blocked=false,started=false;
   function sample(name){
@@ -84,7 +88,7 @@ export function createMixer(){
     else wake();
     if(ctx)master.gain.setTargetAtTime(enabled?.88:0,ctx.currentTime,.009);
   }
-  function active(){return ctx&&enabled&&!blocked&&!document.hidden}
+  function active(){return clips&&ctx&&enabled&&!blocked&&!document.hidden}
   function voice(name,volume,rate,pan,group,loop,at){
     const source=ctx.createBufferSource(),g=gain(bus[group],volume);
     source.buffer=sample(name);source.loop=loop;
@@ -151,5 +155,5 @@ export function createMixer(){
   function volume(group,value){
     if(bus[group])bus[group].gain.setTargetAtTime(value,ctx.currentTime,.077);
   }
-  return {start,setEnabled,play,loop,music,finish,pause,clear,volume};
+  return {ready,start,setEnabled,play,loop,music,finish,pause,clear,volume};
 }

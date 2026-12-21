@@ -50,3 +50,21 @@ test('复用阴影时即便绘制异常也恢复光源更新',()=>{
   assert.throws(()=>render(camera,1.002),/draw/);
   assert.ok(sun.shadow.autoUpdate);
 });
+
+test('刚刚绘制过镜子才复用世界矩阵，主视角仍然更新阴影，绘制失败也能还原',()=>{
+  const sun=new T.DirectionalLight(),camera=new T.PerspectiveCamera(),scene=new T.Scene();
+  sun.shadow.map={};
+  const seen=[];
+  const render=sunlitView({render(){
+    seen.push([scene.matrixWorldAutoUpdate,sun.shadow.autoUpdate]);
+    if(seen.length===2)throw Error('draw');
+  }},scene,sun);
+  render(camera,1,true);
+  assert.equal(scene.matrixWorldAutoUpdate,true);
+  assert.throws(()=>render(camera,1.005,true),/draw/);
+  render(camera,1.02);
+  assert.deepEqual(seen,[[false,true],[false,false],[true,true]]);
+  scene.matrixWorldAutoUpdate=false;
+  render(camera,2,true);
+  assert.equal(scene.matrixWorldAutoUpdate,false);
+});

@@ -12,8 +12,8 @@ export function footShadows(terrain,layout,ground,map){
   const rooms=Object.values(layout.buildings_minxy_maxxy);
   function create(opacity,radius=.54){
     const geometry=new T.PlaneGeometry(2,2,segments,segments);
-    geometry.attributes.position.setUsage(T.DynamicDrawUsage);
-    geometry.attributes.uv.setUsage(T.DynamicDrawUsage);
+    geometry.attributes.position.setUsage(T.StreamDrawUsage);
+    geometry.attributes.uv.setUsage(T.StreamDrawUsage);
     const material=new T.MeshBasicMaterial({map,color:0x221308,transparent:true,opacity,depthWrite:false});
     // The patch extends past the disc. Don't stretch the outermost texels.
     if(!effects)material.onBeforeCompile=shader=>{

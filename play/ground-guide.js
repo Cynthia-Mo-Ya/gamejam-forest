@@ -11,8 +11,8 @@ export function groundGuide(scene,layout,canWalk,ground,reducedMotion){
   const geometry=new T.BufferGeometry(),indices=[];
   const position=new T.BufferAttribute(new Float32Array((steps+1)*6),3);
   const uv=new T.BufferAttribute(new Float32Array((steps+1)*4),2);
-  geometry.setAttribute('position',position.setUsage(T.DynamicDrawUsage));
-  geometry.setAttribute('uv',uv.setUsage(T.DynamicDrawUsage));
+  geometry.setAttribute('position',position.setUsage(T.StreamDrawUsage));
+  geometry.setAttribute('uv',uv.setUsage(T.StreamDrawUsage));
   for(let i=0;i<steps*2;i+=2)indices.push(i,i+1,i+2,i+1,i+3,i+2);
   geometry.setIndex(indices);
   const uniforms={offset:{value:0},end:{value:0}};

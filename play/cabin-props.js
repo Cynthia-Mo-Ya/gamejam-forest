@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {group,mesh,box,contact,printedMap,floor} from './cabin-kit.js';
 import {woodAtlas} from './carpentry.js';
-import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {beveledBox} from './beveled-box.js';
 import {recruitPosterPixels,posterWidth,posterHeight} from './recruit-poster.js';
 
 const {PI,sin,cos}=Math;
@@ -48,14 +48,16 @@ function* poster(parent,image){
 // Sample the cabin's existing planks along the length of each rail. The
 // cabinet and the hinged door each keep a single draw call for all wood.
 function joinery(parent){
-  const xyz=[],normal=[],uv=[],colors=[];
+  const xyz=[],normal=[],uv=[],colors=[],indices=[];
   const geometry=new T.BufferGeometry();
   const map=typeof document==='undefined'?null:woodAtlas();
   mesh(parent,geometry,new T.MeshStandardMaterial({map,vertexColors:true,roughness:.82}),0,0,0);
   let n=0;
   function board(color,x,y,z,w,h,d,r=.014){
-    const g=new RoundedBoxGeometry(w,h,d,1,r);
+    const g=beveledBox(w,h,d,r);
     const a=g.attributes,c=new T.Color(color);
+    const base=xyz.length/3;
+    for(const index of g.index.array)indices.push(base+index);
     const row=(n++%4)*128;
     for(let i=0;i<a.position.count;i++){
       const nx=a.normal.getX(i),ny=a.normal.getY(i),nz=a.normal.getZ(i);
@@ -70,6 +72,7 @@ function joinery(parent){
     }
   }
   function finish(){
+    geometry.setIndex(indices);
     for(const [name,list,size] of [['position',xyz,3],['normal',normal,3],['uv',uv,2],['color',colors,3]]){
       geometry.setAttribute(name,new T.Float32BufferAttribute(list,size));
     }
@@ -172,7 +175,7 @@ function overdueBill(door){
   oval(door,enamel(0xe9955a),.461,.145,.239,.007);
 }
 
-function fridge(parent){
+function* fridge(parent){
   const g=group(parent,'CabinFridge',1.3,0,4.68);
   g.rotation.y=PI;
   const door=group(g,'CabinFridgeDoor',-.604,1.067,.552);
@@ -213,6 +216,7 @@ function fridge(parent){
   box(g,aged,0,.351,.502,.22,.055,.017);
   box(g,brass,0,.347,.517,.154,.015,.049);
   finish();
+  yield;
   supper(g);
 
   // A pair of inset panels with raised beading, held by two strap hinges.
@@ -244,6 +248,7 @@ function fridge(parent){
     rod(door,brass,[.206,y+.117,-.155],[1.002,y+.117,-.155],.011);
   }
   front.finish();
+  yield;
   for(const y of [-.561,.562]){
     rod(g,iron,[-.604,1.067+y-.105,.552],[-.604,1.067+y+.105,.552],.031);
     for(const side of [-1,1])oval(g,brass,-.604,1.067+y+.095*side,.552,.034);
@@ -267,5 +272,5 @@ function fridge(parent){
 
 export function* cabinStoryProps(g,image){
   yield* poster(g,image);
-  fridge(g);
+  yield* fridge(g);
 }

@@ -15,27 +15,45 @@ export function batchRigid(parent, articulated = new Set(), atlas = null) {
   }
   for(const parts of sets.values()){
     if(parts.length<2)continue;
-    const vertices=[],normals=[],colors=[],indices=[],uv=[];
+    // Size the final GPU buffers once. Cloning each source geometry and
+    // collecting boxed JS numbers doubled peak memory during cabin loading.
+    let count=0,indexCount=0;
+    for(const {geometry:g} of parts){
+      count+=g.attributes.position.count;
+      indexCount+=g.index?.count??g.attributes.position.count;
+    }
+    const vertices=new Float32Array(count*3),normals=new Float32Array(count*3);
+    const colors=new Float32Array(count*3),uv=parts[0].material.map?new Float32Array(count*2):null;
+    // WebGL reserves 0xffff for primitive restart.
+    const indices=count>65535?new Uint32Array(indexCount):new Uint16Array(indexCount);
+    const scratch=new T.Vector3(),normalMatrix=new T.Matrix3();
+    let base=0,cursor=0;
     for(const part of parts){
       part.updateMatrix();
-      const geo=part.geometry.clone().applyMatrix4(part.matrix);
-      const {position,normal}=geo.attributes,base=vertices.length/3;
+      normalMatrix.getNormalMatrix(part.matrix);
+      const {attributes,index}=part.geometry,{position,normal}=attributes;
       const c=part.material.color;
       for(let i=0;i<position.count;i++){
-        vertices.push(position.getX(i),position.getY(i),position.getZ(i));
-        normals.push(normal.getX(i),normal.getY(i),normal.getZ(i));
-        colors.push(c.r,c.g,c.b);
-        if(part.material.map)uv.push(geo.attributes.uv.getX(i),geo.attributes.uv.getY(i));
+        const offset=(base+i)*3;
+        scratch.fromBufferAttribute(position,i).applyMatrix4(part.matrix).toArray(vertices,offset);
+        scratch.fromBufferAttribute(normal,i).applyNormalMatrix(normalMatrix).toArray(normals,offset);
+        c.toArray(colors,offset);
+        if(uv){
+          uv[(base+i)*2]=attributes.uv.getX(i);
+          uv[(base+i)*2+1]=attributes.uv.getY(i);
+        }
       }
-      for(let i=0;i<(geo.index?.count??position.count);i++)indices.push(base+(geo.index?geo.index.getX(i):i));
+      if(index)for(let i=0;i<index.count;i++)indices[cursor++]=base+index.getX(i);
+      else for(let i=0;i<position.count;i++)indices[cursor++]=base+i;
+      base+=position.count;
       parent.remove(part);
     }
     const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
-    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    if(uv.length)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-    geo.setIndex(indices);
+    geo.setAttribute('position',new T.BufferAttribute(vertices,3));
+    geo.setAttribute('normal',new T.BufferAttribute(normals,3));
+    geo.setAttribute('color',new T.BufferAttribute(colors,3));
+    if(uv)geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+    geo.setIndex(new T.BufferAttribute(indices,1));
     const mat=parts[0].material.clone();
     mat.vertexColors=true;mat.color.setScalar(1);
     const batch=new T.Mesh(geo,mat);

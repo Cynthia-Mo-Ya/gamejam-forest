@@ -1,10 +1,10 @@
+import {touchScreen} from './viewport.js';
 import {updateHealth,criticalHealth} from './health.js';
 import {chasingPlayer} from './delivery.js';
 import {coinSign,drawDigits} from './ink-digits.js';
 import {setupManual} from './manual.js';
 import {landTime} from './defeat.js';
 import {rescueWindow} from './rescue.js';
-import {createTeamHud} from './team-hud.js';
 import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from './guidance.js';
@@ -43,10 +43,10 @@ export function noiseReadout(){
   };
 }
 
-export function createHud(canvas, audio, faceArt) {
+export function createHud(canvas, audio, faceArt, createTeamHud) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
-  const touch = matchMedia("(pointer:coarse)").matches;
+  const touch = touchScreen();
   const rotate=document.querySelector(".rg-rotate");
   const load = root.querySelector(".rg-load");
   const ride=root.querySelector(".rg-ride");
@@ -54,7 +54,7 @@ export function createHud(canvas, audio, faceArt) {
   const mapToggle=root.querySelector(".rg-map-toggle");
   const quick=root.querySelector(".rg-quick");
   const toggle=quick.querySelector(".rg-quick-toggle");
-  const team=createTeamHud(root,faceArt,audio.page);
+  let team;
   const wait=document.createElement('div');
   wait.className='rg-rescue-wait';
   wait.hidden=true;
@@ -256,7 +256,7 @@ export function createHud(canvas, audio, faceArt) {
     if(event.code==='Space'&&(quick.contains(event.target)||mapToggle.contains(event.target)))return;
     // A page turn is one press, including while downed. If the last page
     // disappears before keyup, key repeat must not start walking backwards.
-    if(event.code==="ArrowDown"&&!manual.open&&!reading&&ride.hidden){
+    if(team&&event.code==="ArrowDown"&&!manual.open&&!reading&&ride.hidden){
       if(team.canPage||event.repeat&&!held.has(event.code)){
         event.preventDefault();
         if(!event.repeat)team.nextPage();
@@ -432,6 +432,7 @@ export function createHud(canvas, audio, faceArt) {
       load.classList.add("ready");
     },
     start(initial,online) {
+      if(online&&!team)team=createTeamHud(root,faceArt,audio.page);
       live = true;
       root.classList.remove("is-loading");
       root.classList.add("is-live");
@@ -499,7 +500,7 @@ export function createHud(canvas, audio, faceArt) {
       wood.update(state);
       readNoise(state,dt);
       photo.afterFrame(state);
-      team(state);
+      team?.(state);
       const seated=!!(state.driving||state.passenger);
       if(rescuing!==!!state.rescue){
         rescuing=!!state.rescue;

@@ -70,7 +70,7 @@ def inline_html(script: str, *, opening: bool = True) -> bytes:
     # Keep the bundled typeface's copyright and full license with the page.
     ofl = (ROOT / 'DoudouFace/assets/OFL.txt').read_text(encoding='utf-8')
     license_text += '\n' + ofl.replace('https://', '')
-    html = source.replace(tag, f'<!--\n{license_text}\n-->\n<script>\n{script}\n</script>')
+    html = source.replace(tag, f'<!--\n{license_text}\n-->\n<script type="module">\n{script}\n</script>')
     if re.search(r'https?://|\b(?:fetch|eval)\s*\(|\bXMLHttpRequest\b|<script\b[^>]*\bsrc=', html, re.I):
         raise RuntimeError('Offline page contains an external reference or unsupported API')
     # The standalone player draws the 3D shots and only needs the soundtrack.

@@ -24,7 +24,13 @@ function meadowView(mobile=false){
   function visible(){
     return scene.children.filter(m=>m.visible).map(m=>[m.name,m.count,m.geometry.index.count]).sort();
   }
-  return {scene,frame,visible,prepare:sway.prepareView};
+  function prefetch(x,y,limit){
+    samples=0;
+    const ready=sway.prefetch(x,y,limit);
+    assert.ok(samples<=limit*samplesPerPatch);
+    return ready;
+  }
+  return {scene,frame,visible,prepare:sway.prepareView,prefetch,finish:sway.finishPrefetch};
 }
 
 test('沿途分帧预生成草地，横移、斜行和高速过格不集中重采样',()=>{
@@ -136,5 +142,43 @@ test('地图边缘、无草地块和瞬移后缓存有界，重建后的草色�
     assert.deepEqual(rebuilt.instanceColor.array,colors);
     assert.ok(rebuilt.boundingSphere.equals(sphere));
     assert.ok(scene.children.length<=(mobile?157:193));
+  }
+});
+
+test('跨镜头预取分摊采样量，不动当前画面，抵达后不重算，跳过后释放额外实例',()=>{
+  for(const mobile of [false,true]){
+    const {frame,visible,scene,prefetch,finish,prepare}=meadowView(mobile);
+    const to=meadowView(mobile),maxPatches=mobile?157:193;
+    frame(84,81);
+    const original=visible();
+    for(let i=0;i<60;i++){
+      const ready=prefetch(186,120,3);
+      assert.deepEqual(visible(),original);
+      if(ready)break;
+    }
+    assert.ok(prefetch(186,120,3));
+    prepare(()=>true);
+    assert.deepEqual(visible(),original);
+    assert.equal(frame(186,120),0);
+    to.frame(186,120);
+    assert.deepEqual(visible(),to.visible());
+    for(const m of scene.children.filter(m=>m.visible)){
+      const direct=to.scene.getObjectByName(m.name);
+      assert.ok(m.boundingSphere.equals(direct.boundingSphere));
+      assert.deepEqual(m.instanceMatrix.array.slice(0,16*m.count),direct.instanceMatrix.array.slice(0,16*m.count));
+      assert.deepEqual(m.instanceColor.array.slice(0,3*m.count),direct.instanceColor.array.slice(0,3*m.count));
+    }
+    for(let i=0;i<20;i++){
+      prefetch(i%2?24:260,70,5);
+      frame(186+i*.42,120);
+      assert.ok(scene.children.length<=2*maxPatches);
+    }
+    const disposals=[];
+    for(const m of scene.children)m.addEventListener('dispose',()=>disposals.push(m));
+    finish();
+    frame(84,81);
+    assert.deepEqual(visible(),original);
+    assert.ok(scene.children.length<=maxPatches);
+    assert.ok(disposals.length>0&&disposals.every(m=>!m.parent));
   }
 });

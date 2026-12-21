@@ -1,0 +1,130 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter,once} from 'node:events';
+import {createServer} from 'node:http';
+import {acceptWebSocket} from './websocket.mjs';
+import {broadcast,flushMovement} from './room-broadcast.mjs';
+import {decodePose} from '../play/pose-wire.js';
+
+function receiver(id,{blocked=true,delta=true,compact=true}={}){
+  const socket=new EventEmitter(),frames=[],packets=[];
+  socket.writableNeedDrain=blocked;
+  return {id,socket,frames,packets,compactPose:compact&&delta,poseDelta:delta,
+    send(packet,frame=Buffer.from(JSON.stringify(packet))){
+      const copy=JSON.parse(frame);
+      packets.push(Array.isArray(copy)?decodePose(copy,true):copy);
+      frames.push(frame);
+      return frame;
+    }
+  };
+}
+function write(room,id,at,state){
+  const sample={type:'player_state',id,at,state:{hp:5,...state}};
+  const patch={type:'player_state_delta',id,at,state};
+  broadcast(room,sample,id,patch);
+}
+
+test('真实 WebSocket 写队列解除积压后按顺序接收世界帧、七名队友最终坐标和下一个动作',
+  {timeout:10000},async t=>{
+    const server=createServer();
+    let peer,client;
+    t.after(()=>{
+      peer?.socket.destroy();
+      client?.close();
+      server.close();
+    });
+    server.on('upgrade',(req,socket)=>{
+      peer=Object.assign(acceptWebSocket(req,socket),{id:'slow',poseDelta:true,compactPose:true});
+    });
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    client=new WebSocket('ws://127.0.0.1:'+server.address().port+'/ws');
+    await once(client,'open');
+    const socket=peer.socket,room={players:new Set([peer])};
+    const packets=[];
+    const received=new Promise(resolve=>{
+      client.onmessage=e=>{
+        const raw=JSON.parse(e.data);
+        const msg=Array.isArray(raw)?decodePose(raw,true):raw;
+        packets.push(msg);
+        if(msg.state?.swingId)resolve();
+      };
+    });
+    // Cork a real TCP socket to trigger backpressure independently of
+    // the operating system's loopback buffer and scheduling.
+    socket.cork();
+    const world={type:'world_delta',payload:'x'.repeat(socket.writableHighWaterMark)};
+    broadcast(room,world);
+    assert.ok(socket.writableNeedDrain);
+    for(let n=0;n<30;n++)for(let i=0;i<7;i++){
+      write(room,'p'+i,50*n,n%2?{x:n+i}:{y:n});
+    }
+    assert.equal(peer.pendingMoves.size,7);
+    const drained=once(socket,'drain');
+    socket.uncork();
+    await drained;
+    assert.equal(peer.pendingMoves,null);
+    write(room,'p0',1500,{swingId:9});
+    await received;
+    assert.equal(packets.length,9);
+    assert.deepEqual(packets[0],world);
+    for(let i=0;i<7;i++)assert.deepEqual(packets[i+1],{
+      type:'player_state_delta',id:'p'+i,at:1450,state:{x:29+i,y:28}
+    });
+    assert.equal(packets.at(-1).state.swingId,9);
+  });
+
+test('慢端七路移动积压只保留每人一包，空补丁不丢坐标，释放时显式清空宠物位置',()=>{
+  const slow=receiver('slow'),legacy=receiver('legacy',{compact:false});
+  const fast=receiver('fast',{blocked:false}),second=receiver('second',{blocked:false});
+  const room={players:new Set([slow,legacy,fast,second])};
+  for(let n=0;n<30;n++)for(let i=0;i<7;i++){
+    const state=n===0?{x:0,y:i,petPose:{x:i,y:20,yaw:1,speed:0}}:
+      n===28?{petPose:null}:n===29?{}:{x:n+i};
+    write(room,'p'+i,50*n,state);
+  }
+  assert.equal(fast.packets.length,210);
+  for(const [i,frame] of fast.frames.entries())assert.equal(frame,second.frames[i]);
+  assert.equal(fast.packets[0].state.petPose.y,20);
+  assert.equal(fast.socket.listenerCount('drain'),0);
+  for(const peer of [slow,legacy]){
+    assert.equal(peer.pendingMoves.size,7);
+    assert.equal(peer.packets.length,0);
+    assert.equal(peer.socket.listenerCount('drain'),1);
+    peer.socket.writableNeedDrain=false;
+    peer.socket.emit('drain');
+    assert.equal(peer.packets.length,7);
+    for(const [i,packet] of peer.packets.entries()){
+      assert.deepEqual(packet,{type:'player_state_delta',id:'p'+i,at:1450,state:{x:27+i,y:i,petPose:null}});
+    }
+    assert.equal(peer.pendingMoves,null);
+    assert.equal(peer.socket.listenerCount('drain'),0);
+  }
+});
+
+test('房间事件、出招、离场和全量帧前先排出积压位移，独立的世界更新始终送达',()=>{
+  const peer=receiver('slow'),full=receiver('full',{delta:false});
+  const room={players:new Set([peer,full])};
+  const move=at=>write(room,'a',at,{x:at});
+  move(0);move(1);
+  const world={type:'world_delta',logs:[{netId:'wood',x:4}]};
+  broadcast(room,world);
+  assert.deepEqual(peer.packets,[world]);
+  assert.deepEqual(full.packets.map(m=>m.type),['player_state','player_state','world_delta']);
+  write(room,'a',2,{swingId:3});
+  assert.deepEqual(peer.packets.slice(1).map(m=>m.state),[{x:1},{swingId:3}]);
+  move(3);
+  broadcast(room,{type:'player_state',id:'a',at:4,state:{x:4}});
+  move(5);
+  broadcast(room,{type:'passenger_change',driverId:'c',id:'a'});
+  move(6);
+  flushMovement(peer);
+  move(7);
+  broadcast(room,{type:'player_leave',playerId:'a'});
+  assert.deepEqual(peer.packets.slice(3).map(m=>m.at??m.type),[3,4,5,'passenger_change',6,7,'player_leave']);
+  assert.equal(peer.socket.listenerCount('drain'),1);
+  peer.socket.emit('drain');
+  assert.equal(peer.packets.at(-1).type,'player_leave');
+  assert.equal(peer.socket.listenerCount('drain'),0);
+  assert.equal(full.socket.listenerCount('drain'),0);
+});

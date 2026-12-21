@@ -92,6 +92,24 @@ export function installFrameProbe(){
   };
 }
 
+// Optional diagnostic, separate from timing runs. Count the source bytes
+// actually sent to WebGPU, including partial writes. ArrayBuffer units are
+// bytes, whereas TypedArray offsets and lengths are in elements.
+export function installUploadProbe(){
+  if(!window.GPUQueue)return;
+  const original=GPUQueue.prototype.writeBuffer;
+  const stats={bytes:0,writes:0,large:0};
+  GPUQueue.prototype.writeBuffer=function(buffer,offset,data,start=0,length){
+    const unit=data.BYTES_PER_ELEMENT??1;
+    const bytes=length===undefined?data.byteLength-start*unit:length*unit;
+    stats.bytes+=bytes;
+    stats.writes++;
+    if(bytes>=1024*1024)stats.large++;
+    return original.call(this,buffer,offset,data,start,length);
+  };
+  window.uploadProbe=stats;
+}
+
 // One interval per submitted game frame, including any intervening RAF
 // callbacks that advanced the simulation but skipped drawing. Keep the trace
 // chronological so a long gap can be matched to its CPU and skip counts.

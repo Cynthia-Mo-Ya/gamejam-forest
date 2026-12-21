@@ -1,3 +1,4 @@
+import {touchScreen} from './viewport.js';
 import {staged} from './loading-steps.js';
 import * as T from './vendor/three.module.min.js';
 import {treePaint,treeGeometry,paintedBatches} from './editor/tree-paint.js';
@@ -158,6 +159,9 @@ function treePart(scene,name,geometry,simple,material,capacity,shade) {
     const mesh=new T.InstancedMesh(geo,material,capacity);
     mesh.name=name+suffix; mesh.frustumCulled=false; mesh.receiveShadow=true;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    // setColorAt would otherwise add the attribute on the first distant
+    // tree, changing the shader *after* the tree batch was precompiled.
+    if(name.endsWith('_leaves'))mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(capacity*3),3);
     scene.add(mesh);
     return mesh;
   }
@@ -217,7 +221,7 @@ export const plantForest=staged(function*(scene,layout,names,ground) {
   }
   scene.updateMatrixWorld(true);
   const sun=scene.children.find(o=>o.isDirectionalLight && o.castShadow);
-  const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
+  const mobile=touchScreen();
   const materials=treeMaterials(), assets=new Map(), batches=[],views=[];
   const entries=[];
   const trees=[],capacities=new Map();

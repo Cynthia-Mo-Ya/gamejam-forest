@@ -203,3 +203,56 @@ test('缆车用进度同步，晚加入进入正确索段，到站不和站台�
   assert.equal(arrived.rideHome,null);
   assert.equal(arrived.x,39);
 });
+
+test('稳定房间沿用原有缓冲，单次渲染延迟不拖慢后来位置', () => {
+  const peer={frames:[],playAt:-Infinity},self={x:0,y:0};
+  for(let time=0;time<=2200;time+=50){
+    const target=peer.target={x:20+time/500,y:0};
+    queuePose(peer,time,target,time+(time===350?45:5));
+    const pose=renderPeer(peer,self,time,.05);
+    if(time>=150)close(pose.x,20+(time-75)/500);
+    close(peer.playAt,time-75);
+  }
+});
+
+test('延迟和抖动持续出现时缓冲有上限，碰撞体保持最新，恢复后追上房间时钟', () => {
+  const self={x:0,y:0},peer={frames:[],playAt:-Infinity};
+  let next=0,previous=-Infinity,holds=0,peak=0;
+  const delay=[33,88,64,48,54,73,81,92,36,45];
+  for(let now=0;now<=10000;now+=10){
+    while(next+(next<5000?delay[next/50%delay.length]:3)<=now){
+      peer.target={x:25+next/500,y:0};
+      assert.ok(queuePose(peer,next,peer.target,now));
+      next+=50;
+    }
+    if(!peer.frames.length)continue;
+    const pose=renderPeer(peer,self,now,.01);
+    assert.ok(pose.x>=previous);
+    assert.ok(pose.x<=peer.target.x);
+    if(now>1500&&now<5000&&pose.x===previous)holds++;
+    peak=Math.max(peak,now-peer.playAt);
+    previous=pose.x;
+    close(peer.target.x,25+(next-50)/500);
+  }
+  assert.ok(peak>100&&peak<=175);
+  assert.ok(holds<10);
+  close(peer.playAt,9925);
+});
+
+test('持续高延迟仍会对齐近身接触，传送或落座清除旧样本', () => {
+  const peer={frames:[],playAt:-Infinity};
+  for(let i=0;i<16;i++){
+    peer.target={x:5-i*.28,y:0};
+    queuePose(peer,i*50,peer.target,i*50+170);
+  }
+  const near=renderPeer(peer,{x:0,y:0},925,.01);
+  close(near.x,peer.target.x);
+  assert.ok(peer.playback.delay<=175);
+  const current=peer.playAt;
+  renderPeer(peer,{x:0,y:0},current-10,.01);
+  assert.ok(peer.playAt>=current);
+  queuePose(peer,960,peer.target={x:57,y:6},980);
+  assert.equal(peer.frames.length,1);
+  assert.equal(peer.playback,null);
+  close(renderPeer(peer,{x:0,y:0},1000,.05).x,57);
+});

@@ -58,6 +58,23 @@ test('蓄力裁切与直接命中产生相同的树桩、切面和树冠，使�
   crown.dispose();other.dispose();
 });
 
+test('倒树淡出后停止提交，剧情跳回时恢复树冠和透明度',()=>{
+  const near=stem(),log={x:94,y:62,height:.24,axis:{x:1,y:0,z:0},rotation:[0,0,0,1]};
+  near.children[1].material.alphaTest=.4;
+  const crown=fallingCrown(near),leaves=crown.group.children[0].children[1];
+  crown.update({log,fade:.75});
+  // Smoothstep at .75 leaves 5/32 of the original opacity.
+  assert.equal(leaves.material.alphaTest,.0625);
+  crown.update({log,fade:1});
+  assert.equal(crown.group.visible,false);
+  assert.equal(leaves.material.alphaTest,.0625);
+  crown.update({log,fade:.5});
+  assert.equal(crown.group.visible,true);
+  assert.equal(leaves.material.opacity,.5);
+  assert.equal(leaves.material.alphaTest,.2);
+  crown.dispose();
+});
+
 test('树桩裁切保留四边形绕序、切面上的顶点和树皮属性，年轮只取主干轮廓',()=>{
   const near=stem(),tree={kind:'oak',index:0};
   near.scale.y=stumpHeight(tree);

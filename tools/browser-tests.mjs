@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
+import {checkCabinImage} from './cabin-image.mjs';
 import {openGame,enterGame,skipOpening,joinRoom,finishEntry,withGame} from './browser-game.mjs';
 import {maxHp} from '../play/health.js';
 import {dayPhases, phaseSeconds, fadeSeconds} from '../play/day-cycle.js';
@@ -18,7 +19,9 @@ const frames=(page,n=12)=>page.evaluate(async n=>{
 async function shot(game,label){
   await frames(game.page);
   await game.clean();
-  await game.page.screenshot({path:'.work/browser/qa-'+label+'.png'});
+  const path='.work/browser/qa-'+label+'.png';
+  await game.page.screenshot({path});
+  return path;
 }
 
 async function backend(page,renderer,physics){
@@ -335,7 +338,20 @@ async function opening(browser,base){
     const game=await openGame(browser,base+'/?test&renderer=webgl');
     const {page}=game;
     await page.emulateMedia({reducedMotion:quick?'reduce':'no-preference'});
+    // The bank loads alongside the 3D world. The first real gesture must
+    // schedule all three samples even with the board transition disabled.
+    await page.evaluate(()=>{
+      const proto=AudioBufferSourceNode.prototype,start=proto.start;
+      window.boardSounds=[];
+      proto.start=function(...args){
+        if(this.buffer?.length)boardSounds.push(this.buffer.sampleRate);
+        return start.apply(this,args);
+      };
+      window.endSoundProbe=()=>{proto.start=start;return boardSounds};
+    });
     await page.locator('.rg-enter').click();
+    const sounds=await page.evaluate(()=>endSoundProbe());
+    assert.ok(sounds.length>=3&&sounds.every(rate=>rate===24000),'Incomplete first board sound');
     // Count real world passes instead of relying on CI frame times. The
     // handheld has an orthographic camera and must not redraw the cabin.
     await page.evaluate(()=>{
@@ -674,10 +690,24 @@ async function desktop(browser,base,mode){
   const toast=await page.locator('.rg-toast').boundingBox();
   assert.match(await page.locator('.rg-toast').textContent(),/在收木场圆台交货/);
   assert.ok(toast.y>=guide.y+guide.height&&toast.y+toast.height<page.viewportSize().height/2);
+  await page.evaluate(()=>{
+    const proto=CanvasRenderingContext2D.prototype,draw=proto.drawImage;
+    const paper=document.querySelector('.rg-map-paper');
+    window.paperSized=false;
+    proto.drawImage=function(image,...args){
+      if(image===paper){
+        window.paperSized=paper.naturalWidth>0&&this.canvas.width===paper.naturalWidth&&
+          this.canvas.height===paper.naturalHeight;
+        proto.drawImage=draw;
+      }
+      return draw.call(this,image,...args);
+    };
+  });
   await page.keyboard.press('m');
   await page.waitForFunction(()=>testRun.state.mapOpen);
   assert.deepEqual(await mapBadge(page,true),badge);
   await frames(page,64);
+  assert.ok(await page.evaluate(()=>paperSized),'First map missed its full-size artwork');
   await shot(game,mode+'-map');
   await page.keyboard.press('m');
   await page.waitForFunction(()=>!testRun.state.mapOpen);
@@ -700,7 +730,7 @@ async function desktop(browser,base,mode){
   await page.evaluate(()=>Object.assign(testRun.state,{x:22,y:91.5,pitch:0,yaw:-Math.PI/2,viewYaw:0}));
   await page.waitForFunction(()=>testRun.state.atMirror);
   await frames(page,30);
-  await shot(game,mode+'-mirror');
+  await checkCabinImage(await shot(game,mode+'-mirror'));
   await page.keyboard.press('e');
   await page.locator('.face-studio[open] .fs-leave').waitFor();
   await shot(game,mode+'-studio');
@@ -1026,9 +1056,21 @@ async function liveOpening(browser){
   const audio=film.locator('audio');
   const slot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('timber-valley.solo.v1')));
   async function start(action){
+    await page.evaluate(()=>{
+      const proto=HTMLMediaElement.prototype,load=proto.load;
+      proto.load=function(){
+        if(this.closest('.rg-opening')){
+          window.preparedAudio=this;
+          proto.load=load;
+        }
+        return load.apply(this,arguments);
+      };
+    });
     await page.locator('.rg-enter:enabled').click();
+    assert.equal(await page.evaluate(()=>window.preparedAudio?.preload==='auto'&&!window.preparedAudio.isConnected),true);
     await page.locator('.rg-sign [data-action='+action+']').click();
     await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
+    assert.equal(await audio.evaluate(a=>a===window.preparedAudio),true);
     assert.equal(await film.locator('video').count(),0);
     assert.equal(await audio.evaluate(a=>a.duration),46);
   }
@@ -1103,7 +1145,7 @@ async function offline(browser,gpu){
   const balance=gpu?'9999':'0';
   assert.equal(await page.locator('.rg-coin').getAttribute('aria-label'),balance+' 豆豆币');
   assert.equal(await page.locator('.rg-coin-count path').count(),balance.length+1);
-  await shot(game,gpu?'offline-gpu':'offline-cpu');
+  await checkCabinImage(await shot(game,gpu?'offline-gpu':'offline-cpu'));
   assert.equal(await page.evaluate(()=>'testRun' in window),false);
   await page.close();
   console.log('PASS offline',gpu?'full progress · WebGPU · Rapier':'fresh start · fallback decompressor');
@@ -1488,7 +1530,7 @@ async function mobile(browser,base){
   // can pass before landing, while the mirror hint is still hidden.
   await page.waitForFunction(()=>!testRun.state.air&&testRun.state.atMirror);
   await page.locator('.rg-hint:visible').waitFor();
-  await shot(game,'touch');
+  await checkCabinImage(await shot(game,'touch'));
   const viewport=page.viewportSize();
   await page.setViewportSize({width:480,height:270});
   await page.evaluate(()=>testRun.state.coins=36954);
@@ -1497,10 +1539,13 @@ async function mobile(browser,base){
   const guide=await page.locator('.rg-guide:visible').boundingBox();
   assert.ok(coin.x+coin.width<guide.x,'Currency overlaps the first-trip guide');
   assert.equal(await page.locator('.rg-coin-count path').count(),6);
-  // iPhone landscape viewport sizes, with simulated cutouts and home bar.
+  // Landscape phones and tablet. Include visible browser bars, then the
+  // expanded viewport, with the same cutout and home indicator.
   const session=await page.context().newCDPSession(page);
-  for(const [width,height,side] of [[667,375,0],[812,375,44],[844,390,47],[852,393,59],[932,430,59]]){
-    const bottom=side?21:0;
+  for(const [width,height,side,bottom=side?21:0] of [
+    [667,290,0],[667,375,0],[812,288,44],[812,375,44],[844,307,47],[844,390,47],
+    [852,393,59],[874,402,62,20],[932,337,59],[932,430,59],[1024,768,0,20]
+  ]){
     await page.setViewportSize({width,height});
     await session.send('Emulation.setSafeAreaInsetsOverride',{insets:{left:side,right:side,bottom,top:0}});
     const bounds=selector=>page.locator(selector).boundingBox();

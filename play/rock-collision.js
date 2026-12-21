@@ -2,6 +2,7 @@ import {caveNorth,caveWest,caveEast} from './north-cave.js';
 import * as T from './vendor/three.module.min.js';
 import {cliffs} from './cliffs.js';
 import {riverRockFaces} from './riverbed.js';
+import {buildInBatches,buildNow} from './loading-steps.js';
 import {surface,waterLevel} from './travel.js';
 
 // Clip each sandstone block to body height above the local terrain. The
@@ -119,21 +120,27 @@ function rockSurfaces(width,height,north){
 // Only static faces and contours belong to the shared map. A saved ground
 // callback would retain the first room and reuse its live bridge height.
 const contours=new WeakMap();
+export async function prepareRockObstacles(layout){
+  if(!contours.has(layout))contours.set(layout,await buildInBatches(projectRocks(layout)));
+}
+
 export function rockObstacles(layout,add,ground) {
-  if(!contours.has(layout))contours.set(layout,projectRocks(layout));
+  if(!contours.has(layout))contours.set(layout,buildNow(projectRocks(layout)));
   const {polygons,rockHeight}=contours.get(layout);
   for(const hull of polygons) add.polygon(hull,'rock');
   return (x,y)=>rockHeight(x,y,ground);
 }
 
-function projectRocks(layout) {
+function* projectRocks(layout) {
   const ground=(x,y)=>surface(layout,x,y);
   const rocks=new T.Group(), transform=new T.Matrix4(), polygons=[];
   if(layout.edges)cliffs(rocks,null,false,layout);
+  yield;
   const {width=192,height=128}=layout;
   const north=layout.sceneDraft?caveNorth:0;
   const surfaces=rockSurfaces(width,height,north);
   riverRockFaces(layout,(_,positions,index)=>surfaces.add(positions,index));
+  yield;
   const bounds=new T.Box3();
   const stamp=hull=>{
     if(hull.length<3 || hull.every(p=>p[0]<0) || hull.every(p=>p[1]<north)
@@ -154,6 +161,7 @@ function projectRocks(layout) {
     const world=new Float64Array(position.count*3);
     const vertices=Array.from({length:position.count},()=>new T.Vector3());
     for(let i=0;i<wall.count;i++) {
+      if(i%16===0)yield;
       wall.getMatrixAt(i,transform);
       transform.elements[12]+=96; transform.elements[14]+=64;
       bounds.copy(geometry.boundingBox).applyMatrix4(transform);

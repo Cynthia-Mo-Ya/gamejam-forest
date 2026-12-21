@@ -1,13 +1,13 @@
 // Each action gets a fresh browser. "mark" leaves the tree standing,
 // "chop" fells one birch and "snap" fells twelve trees together.
 import assert from 'node:assert/strict';
-import {writeFile} from 'node:fs/promises';
+import {benchmarkBuilds,checkPlayerBuild,saveBenchmark} from './benchmark-report.mjs';
 import {parseArgs} from 'node:util';
 import {benchmarkEntry,enterGame,openGame,withGame} from './browser-game.mjs';
 import {installFrameProbe,probeRefresh,frameStats} from './frame-probe.mjs';
 
 const {values:args}=parseArgs({options:{
-  root:{type:'string',default:'.'},label:{type:'string',default:'harvest'},
+  root:{type:'string',default:'.'},label:{type:'string',default:'harvest'},reference:{type:'string'},
   renderer:{type:'string',default:'webgpu'},physics:{type:'string',default:'rapier'},
   rounds:{type:'string',default:'3'},frames:{type:'string',default:'1000'},
   actions:{type:'string',default:'chop,snap'},capped:{type:'boolean'},mobile:{type:'boolean'}
@@ -84,9 +84,10 @@ async function harvest({action,frameCount}){
     fps:+(1000*frames.length/(end-start)).toFixed(1),drainMs:+(end-last).toFixed(2),frames};
 }
 
-const results=[];
+const builds=benchmarkBuilds(args);
+const cuts=new Map();
 for(let round=1;round<=rounds;round++){
-  for(const action of actions){
+  for(const action of actions)for(const {root,label,results} of builds){
     await withGame(async(browser,origin)=>{
       const refreshProbe=args.capped?undefined:await probeRefresh(browser);
       if(!args.capped)assert.ok(refreshProbe>75,'Chrome may still be refresh-limited');
@@ -94,6 +95,7 @@ for(let round=1;round<=rounds;round++){
         {mobile:args.mobile,dpr:args.mobile?2:1,viewport:args.mobile?undefined:{width:1920,height:1080},
           init:[installFrameProbe,installSelection]});
       const entry=await benchmarkEntry(page);
+      if(args.reference)checkPlayerBuild(entry);
       const view=page.locator('#view');
       assert.equal(await view.getAttribute('data-renderer'),args.renderer==='webgpu'?'WebGPU':'WebGL 2');
       assert.equal((await view.getAttribute('data-physics')).toLowerCase(),args.physics);
@@ -103,12 +105,13 @@ for(let round=1;round<=rounds;round++){
       Object.assign(row,frameStats(row.frames));
       assert.equal(row.cut.length,action==='snap'?12:action==='chop'?1:0);
       if(action==='chop')assert.deepEqual(row.cut,[249]);
-      const previous=results.find(r=>r.action===action);
-      if(previous)assert.deepEqual(row.cut,previous.cut);
+      if(cuts.has(action))assert.deepEqual(row.cut,cuts.get(action));
+      else cuts.set(action,row.cut);
       results.push({round,entry,refreshProbe,chrome:browser.version(),...row});
       const {frames,cut,...summary}=row;
-      console.log(round,summary);
-      await writeFile('.work/browser/'+args.label+'.json',JSON.stringify({args,results},null,2)+'\n');
-    },args.root,false,{uncapped:!args.capped});
+      console.log(label,round,summary);
+      await saveBenchmark(label,{args:{...args,root,label},results});
+    },root,false,{uncapped:!args.capped});
   }
+  builds.reverse();
 }

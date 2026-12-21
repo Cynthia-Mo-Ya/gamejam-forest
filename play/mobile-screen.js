@@ -1,14 +1,23 @@
-// Fullscreen needs a user gesture. Request it on the document so the HUD,
-// the lobby and the movie stay with the canvas. Rotation is best effort.
+import {touchScreen} from './viewport.js';
+
+// Request the document so the HUD, lobby and film stay with the canvas.
+// Use the capability flag belonging to the actual method. Some versions
+// of WebKit expose a disabled standard method alongside the legacy one.
+function fullscreenRequest(root,doc){
+  if(typeof root.requestFullscreen==='function'&&doc.fullscreenEnabled!==false)
+    return ()=>root.requestFullscreen({navigationUI:'hide'});
+  if(typeof root.webkitRequestFullscreen==='function'&&doc.webkitFullscreenEnabled!==false)
+    return ()=>root.webkitRequestFullscreen();
+}
+
 export function mobileScreen(win=window){
-  if(!win.matchMedia('(pointer: coarse)').matches)return;
+  if(!touchScreen(win))return;
   const doc=win.document,root=doc.documentElement;
   const upright=win.matchMedia('(orientation: portrait)');
   const standalone=win.matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
   const full=()=>!!(doc.fullscreenElement||doc.webkitFullscreenElement||
     standalone.matches||win.navigator.standalone);
-  const request=root.requestFullscreen??root.webkitRequestFullscreen;
-  const supported=typeof request==='function'&&(doc.fullscreenEnabled??doc.webkitFullscreenEnabled)!==false;
+  const request=fullscreenRequest(root,doc);
   const gate=doc.querySelector('.rg-rotate');
   const note=gate.querySelector('p'),title=gate.querySelector('h2'),action=gate.querySelector('button');
   const cover=doc.querySelector('.rg-fullscreen'),setting=doc.querySelector('.rg-fullscreen-option');
@@ -16,25 +25,52 @@ export function mobileScreen(win=window){
   const rotate='请关闭手机的方向锁定，再把手机横过来。';
   const apple=/iPhone|iPad|iPod/.test(win.navigator.userAgent)||
     (win.navigator.platform==='MacIntel'&&win.navigator.maxTouchPoints>1);
-  const help=apple?
-    '在 Safari 点「分享」→「添加到主屏幕」。如有「作为网页 App 打开」，请开启。点「添加」，再从主屏幕打开豆豆谷。':
+  const local=win.location.protocol==='file:';
+  const help=local?'当前打开的是本地 HTML 文件。请横屏游玩，全屏取决于打开文件的应用。':
+    apple?'在 Safari 点「分享」→「添加到主屏幕」。如有「作为网页 App 打开」，请开启。点「添加」，再从主屏幕打开豆豆谷。':
     '可在浏览器菜单里找「全屏」，也可以直接横屏游玩。';
-  let failed=false,showHelp=false,pending;
+  let failed=false,showHelp=false,pending,lock,wasFull=false;
 
+  function unlock(){
+    lock=null;
+    try{win.screen.orientation?.unlock?.()}catch{}
+  }
+  async function landscape(){
+    const orientation=win.screen.orientation;
+    if(!orientation?.lock)return;
+    const attempt=lock={};
+    try{
+      await orientation.lock('landscape');
+      if(lock===attempt&&!full())unlock();
+    }catch{
+      // An orientation denial must not undo a successful fullscreen request.
+      if(lock===attempt)lock=null;
+    }
+  }
   function update(){
     const vertical=upright.matches,active=full();
-    if(active)win.clearTimeout(pending);
+    if(active&&pending){
+      win.clearTimeout(pending.timer);
+      pending=null;
+    }
+    // An installed web app can start in fullscreen. A slow WebKit switch
+    // can also complete after the guide has already been shown.
+    if(active!==wasFull){
+      wasFull=active;
+      if(active)landscape();
+      else if(lock)unlock();
+    }
     cover.hidden=setting.hidden=active;
-    cover.querySelector('span').textContent=button.textContent=supported?'进入全屏':'全屏指南';
+    cover.querySelector('span').textContent=button.textContent=request?'进入全屏':'全屏指南';
     if(active||vertical)showHelp=false;
     if(!vertical&&!showHelp){
       if(gate.open)gate.close();
       return;
     }
-    title.textContent=vertical?'请把手机横过来':failed?'未能进入全屏':apple?'从主屏幕全屏游玩':'如何全屏游玩';
-    action.hidden=vertical&&(active||!supported||failed);
+    title.textContent=vertical?'请把手机横过来':failed?'未能进入全屏':apple&&!local?'从主屏幕全屏游玩':'如何全屏游玩';
+    action.hidden=vertical&&(active||!request||failed);
     action.textContent=vertical?'进入全屏':'继续横屏游玩';
-    note.textContent=vertical?(active||failed||!supported?rotate:
+    note.textContent=vertical?(active||failed||!request?rotate:
       '豆豆谷只支持横屏。点「进入全屏」可尝试自动旋转。'):help;
     if(!gate.open){
       gate.showModal();
@@ -42,28 +78,31 @@ export function mobileScreen(win=window){
     }
   }
 
-  function denied(){
-    win.clearTimeout(pending);
-    if(full())return;
+  function denied(attempt){
+    if(!attempt||pending!==attempt)return;
+    if(full())return update();
+    win.clearTimeout(attempt.timer);
+    pending=null;
     failed=showHelp=true;
     update();
   }
   async function enter(){
+    if(pending||full())return;
     failed=false;
-    if(supported){
-      // Older WebKit requests return void and may fail without a rejection.
-      win.clearTimeout(pending);
-      pending=win.setTimeout(denied,1500);
-      try{
-        await request.call(root);
-        try{await win.screen.orientation?.lock?.('landscape')}catch{}
-      }catch{
-        denied();
-      }
-      return;
+    if(!request){
+      showHelp=true;
+      return update();
     }
-    showHelp=true;
-    update();
+    // A legacy WebKit call can return void. Wait for the actual change
+    // event before locking, and ignore a late rejection after a retry.
+    const attempt=pending={};
+    attempt.timer=win.setTimeout(()=>denied(attempt),1500);
+    try{
+      await request();
+      if(pending===attempt)update();
+    }catch{
+      denied(attempt);
+    }
   }
   cover.onclick=button.onclick=enter;
   action.onclick=()=>{
@@ -77,9 +116,8 @@ export function mobileScreen(win=window){
   };
   upright.addEventListener('change',update);
   standalone.addEventListener('change',update);
-  doc.addEventListener('fullscreenchange',update);
-  doc.addEventListener('webkitfullscreenchange',update);
-  doc.addEventListener('webkitfullscreenerror',denied);
+  for(const name of ['fullscreenchange','webkitfullscreenchange'])doc.addEventListener(name,update);
+  for(const name of ['fullscreenerror','webkitfullscreenerror'])doc.addEventListener(name,()=>denied(pending));
   win.addEventListener('pageshow',update);
   update();
 }

@@ -20,7 +20,7 @@ try{
       define:{'process.env.LOG_SHAPE':'"hull"','process.env.SOLVER_ITERS':engine==='tuned'?'1':'4',
         'process.env.PGS_ITERS':engine==='tuned'?'16':'1'},
       plugins:rapier?[{name:'test-solver',setup(api){
-        api.onResolve({filter:/cannon-es\.min\.js$/},args=>{
+        api.onResolve({filter:/cannon-fallback\.js$/},args=>{
           if(args.importer.endsWith('log-physics.js'))return {path:join(import.meta.dirname,'rapier-world.mjs')};
         });
       }}]:[]

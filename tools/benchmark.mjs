@@ -2,17 +2,20 @@
 import assert from 'node:assert/strict';
 import {parseArgs} from 'node:util';
 import {writeFile} from 'node:fs/promises';
+import {benchmarkBuilds,checkPlayerBuild} from './benchmark-report.mjs';
 import {benchmarkEntry,openGame,enterGame,withGame} from './browser-game.mjs';
-import {installFrameProbe,probeRefresh,frameStats} from './frame-probe.mjs';
+import {installFrameProbe,installUploadProbe,probeRefresh,frameStats} from './frame-probe.mjs';
+import {cabinMirror,mirrorEntrance} from '../play/cabin-mirror.js';
 import {mountainRoad} from '../play/mountain.js';
 const {values:args}=parseArgs({options:{
-  root:{type:'string',default:'.'},frames:{type:'string',default:'1200'},
+  root:{type:'string',default:'.'},reference:{type:'string'},frames:{type:'string',default:'1200'},
   label:{type:'string',default:'current'},renderer:{type:'string',default:'webgl'},
-  physics:{type:'string'},dpr:{type:'string',default:'1'},
+  physics:{type:'string'},dpr:{type:'string',default:'1'},uploads:{type:'boolean'},
   uncapped:{type:'boolean'},capped:{type:'boolean'},resolution:{type:'string'},rounds:{type:'string',default:'1'},
   scenes:{type:'string'},dev:{type:'boolean'},haul:{type:'boolean'},mobile:{type:'boolean'},quality:{type:'string',default:'high'}
 }});
 if(args.capped&&args.uncapped)throw Error('Choose either --capped or --uncapped');
+if(args.uploads&&args.renderer!=='webgpu')throw Error('Use --renderer webgpu to count buffer uploads');
 args.uncapped=!args.capped;
 const frames=Number(args.frames),rounds=Number(args.rounds);
 const [width,height]=args.resolution?.split('x').map(Number)??[];
@@ -24,23 +27,22 @@ if(!Number.isInteger(rounds)||rounds<1||!['webgpu','webgl','webgl2','both'].incl
   ||!Number.isInteger(frames)||frames<20||!/^[a-z0-9_-]+$/i.test(args.label))throw Error('Invalid arguments');
 const views=[
   ['cabin',18,97,-.219],['forest',79,81,-.45],['bridge',198,30,1.75],
-  ['town',281,80,-.26],['pan',114,74,0],['travel',45,85,0],['mountain',220,72,0]
+  ['town',281,80,-.26],['pan',114,74,0],['travel',45,85,0],['mountain',220,72,0],['spawn']
 ];
 const selected=args.scenes?.split(',');
 if(selected&&(args.haul||selected.some(name=>!views.some(v=>v[0]===name))))throw Error('Invalid scenes');
+if(selected?.includes('spawn')&&selected.length!==1)throw Error('Measure the first turn in a fresh browser with --scenes spawn');
 const scenarios=args.haul?[['haul',39,85,0]]:selected?views.filter(([name])=>selected.includes(name)):views.slice(0,5);
-const output='.work/browser/'+args.label;
-const results=[];
-function run(renderer,round){
+function run(renderer,round,{root,label}){
   const single=rounds===1&&args.renderer!=='both';
-  const prefix=output+(single?'':'-'+renderer+'-'+round);
+  const prefix='.work/browser/'+label+(single?'':'-'+renderer+'-'+round);
   return withGame(async (browser,origin)=>{
     const probe=args.uncapped?await probeRefresh(browser):undefined;
     if(args.uncapped)assert.ok(probe>75,'Chrome may still be refresh-limited at '+probe+' Hz');
     const url=origin+'/?test&renderer='+renderer
       +(args.physics?'&physics='+args.physics:'');
     const {page,clean}=await openGame(browser,url,{mobile:args.mobile,quality:args.quality,dpr:+args.dpr,
-      viewport:width?{width,height}:undefined,init:installFrameProbe
+      viewport:width?{width,height}:undefined,init:args.uploads?[installFrameProbe,installUploadProbe]:installFrameProbe
     });
     const info=await page.evaluate(async()=>{
       const gl=document.createElement('canvas').getContext('webgl2');
@@ -52,13 +54,14 @@ function run(renderer,round){
         webgpu:!!adapter,gpu:adapter?.info?.vendor,backend:document.querySelector('#view').dataset.renderer};
     });
     info.entry=await benchmarkEntry(page);
+    if(args.reference)checkPlayerBuild(info.entry);
     info.refreshProbe=probe;
     assert.equal(info.backend??'WebGL 2',({webgpu:'WebGPU',webgl:'WebGL 2',webgl2:'WebGL 2 · TSL'})[renderer]);
     if(args.physics)assert.equal(info.physics.toLowerCase(),args.physics);
     await enterGame(page);
     // The title screen supersamples the canvas independently of gameplay.
     Object.assign(info,await page.locator('#view').evaluate(view=>({width:view.width,height:view.height})));
-    console.log('Round',round,info);
+    console.log(label,'round',round,info);
     if(args.haul)await page.evaluate(async()=>{
       const {preloadSemi}=await import('/play/test-cargo.mjs');
       const sim=window.testRun,s=sim.state;
@@ -67,7 +70,11 @@ function run(renderer,round){
     });
     const results=[];
     for(const [name,x,y,yaw] of scenarios){
-      const stats=await page.evaluate(async ({x,y,yaw,pan,travel,road,frames,uncapped})=>{
+      const spawn=name==='spawn'?await page.evaluate(()=>({
+        door:testRun.layout.nodes.H,room:testRun.layout.buildings_minxy_maxxy.cabin
+      })):null;
+      const start=spawn?mirrorEntrance(cabinMirror({buildings_minxy_maxxy:{cabin:spawn.room}})):{x,y,yaw};
+      const stats=await page.evaluate(async ({x,y,yaw,pan,travel,road,door,frames,uncapped})=>{
         const {state:s}=window.testRun;
         Object.assign(s,{x,y,yaw,pitch:0,viewYaw:0,orbitTime:0,thirdPerson:true});
         // Use distance, so short segments around hairpins don't slow the replay.
@@ -80,7 +87,7 @@ function run(renderer,round){
         });
         const next=frameProbe.next;
         // Let the camera settle and pipelines compile before measuring.
-        for(let i=0;i<48;i++){
+        for(let i=0;!door&&i<48;i++){
           if(pan)s.yaw=yaw+i*Math.PI/24;
           await next();
         }
@@ -91,6 +98,8 @@ function run(renderer,round){
         // The first RAF after a drain can include compositor wake-up.
         // Start the interval trace at the end of an actual game frame.
         if(uncapped){await frameProbe.drain();await next()}
+        const uploads=window.uploadProbe;
+        if(uploads)uploads.bytes=uploads.writes=uploads.large=0;
         const first=frameProbe.serial,skips=frameProbe.skipped,begin=performance.now();
         let last=begin,previousSkips=skips;
         for(let i=0;i<frames;i++){
@@ -98,6 +107,18 @@ function run(renderer,round){
           // Traverse 70 m of the home road and come back. Match camera
           // positions by frame, independent of throughput or steering.
           let expectedX=travel?x+35*(1-Math.cos(i*2*Math.PI/frames)):x,expectedY=y;
+          if(door){
+            // The first player-facing view is the mirror. Look all around,
+            // walk to the centre line, turn east, then cross the threshold.
+            const f=i/(frames-1);
+            const ease=(from,to)=>{
+              const p=Math.min(1,Math.max(0,(f-from)/(to-from)));
+              return p*p*(3-2*p);
+            };
+            s.yaw=yaw+Math.PI*(3*ease(.06,.54)-.5*ease(.61,.73));
+            s.y=expectedY=y+(door.y-y)*ease(.54,.69);
+            s.x=expectedX=x+(door.x+8-x)*ease(.69,1);
+          }
           if(travel)s.x=expectedX;
           if(route){
             const at=length*.5*(1-Math.cos(i*2*Math.PI/frames));
@@ -132,10 +153,12 @@ function run(renderer,round){
           cpu:median(cpu),gpu:median(gpu),calls:median(calls),triangles:median(triangles),
           meanCalls:mean(calls),meanTriangles:mean(triangles),skipped:frameProbe.skipped-skips,
           cargo:s.cargo.length,minCargo,viewChanged,
+          uploads:uploads&&{...uploads,bytesPerFrame:Math.round(uploads.bytes/drawn)},
           hud:document.querySelector('.rg-performance').innerText};
-      },{x,y,yaw,frames,pan:name==='pan',travel:name==='travel',
+      },{...start,door:spawn?.door,frames,pan:name==='pan',travel:name==='travel',
         road:name==='mountain'?mountainRoad:null,uncapped:args.uncapped});
       Object.assign(stats,frameStats(stats.trace));
+      if(args.uploads)console.log('GPUQueue.writeBuffer',stats.uploads);
       console.log(name,stats.fps,'FPS · 1% low',stats.low1,'FPS · P95',stats.p95,'ms · P99',stats.p99,
         'ms · max',stats.maxGap,'ms · >16.67 ms',stats.over16,'('+stats.over16Skipped+' with skips) · >33.5 ms',stats.over33,'· >50 ms',stats.over50,'·',
         stats.meanTriangles??'?', 'triangles/frame ·',stats.skipped,'skipped');
@@ -145,17 +168,24 @@ function run(renderer,round){
       await clean();
       await page.screenshot({path:prefix+'-'+name+'.png'});
     }
-    const record={args:{...args,renderer},chrome:browser.version(),info,results};
+    const record={args:{...args,root,label,renderer},chrome:browser.version(),info,results};
     await writeFile(prefix+'.json',JSON.stringify(record,null,2)+'\n');
     return record;
-  },args.root,args.dev,{uncapped:args.uncapped});
+  },root,args.dev,{uncapped:args.uncapped});
 }
 const engines=args.renderer==='both'?['webgl','webgpu']:[args.renderer];
+const builds=benchmarkBuilds(args);
 for(let round=1;round<=rounds;round++){
-  for(const renderer of engines)results.push(await run(renderer,round));
+  // Keep comparisons adjacent on the same backend, with independent
+  // browsers. Alternate which build goes first as host load changes.
+  for(const renderer of engines){
+    for(const build of builds)build.results.push(await run(renderer,round,build));
+  }
+  builds.reverse();
   engines.reverse();
 }
-if(results.length>1){
+for(const {root,label,results} of builds){
+  if(results.length===1)continue;
   const summary=[];
   for(const renderer of engines){
     for(const {name} of results[0].results){
@@ -173,6 +203,7 @@ if(results.length>1){
         min:Math.min(...rows.map(r=>r.fps)),max:Math.max(...rows.map(r=>r.fps))});
     }
   }
+  console.log(label);
   console.table(summary);
-  await writeFile(output+'.json',JSON.stringify({args,summary,results},null,2)+'\n');
+  await writeFile('.work/browser/'+label+'.json',JSON.stringify({args:{...args,root,label},summary,results},null,2)+'\n');
 }

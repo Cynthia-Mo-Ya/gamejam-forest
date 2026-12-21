@@ -396,6 +396,7 @@ export function roadside(scene,layout,names,ground){
   rolls(hay,loose,ground);
   const bales=hay.finish(),straw=loose.finish(false);
   const piles=placeProps(scene,layout,'hay',[bales,straw]).map(pile=>({
+    pile,box:new T.Box3().setFromObject(pile),
     stalks:pile.children[1],center:pile.localToWorld(new T.Vector3(-26.65,0,28))
   }));
   const home=make('Fences');fences(home);home.finish();
@@ -408,9 +409,18 @@ export function roadside(scene,layout,names,ground){
   placeProps(scene,layout,'stump',[stump.finish()]);
   const rack=make('Yard'),{x,y}=rackAnchor(layout),h=ground(x,y)-.055;
   yard(rack,scene,x,y,h);rack.finish().position.y=h;
-  return (camera,time=0)=>{
+  const update=(camera,time=0)=>{
     const p=camera.position;
     for(const {stalks,center} of piles)stalks.visible=(p.x-center.x)**2+(p.z-center.z)**2<28*28;
     for(const update of flags)update(camera,time);
   };
+  const sun=scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
+  update.prepareView=(reflection,openings)=>{
+    const cast=!reflection&&sun&&(sun.shadow.autoUpdate||sun.shadow.needsUpdate);
+    const shade=cast?sun.shadow.getFrustum():null;
+    for(const {pile,box} of piles){
+      pile.visible=!openings||openings(box)||!!shade?.intersectsBox(box);
+    }
+  };
+  return update;
 }

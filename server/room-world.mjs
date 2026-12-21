@@ -35,6 +35,12 @@ function collectCargo(out,logs,driver){
   }
 }
 
+// One WASM module per process, one simulation and disposable world per room.
+export function publishedRooms(PhysicsWorld){
+  return (players,broadcast)=>createRoomWorld(players,broadcast,
+    createSim(published,noop,Math.random,PhysicsWorld));
+}
+
 // One fixed-step simulation per room. Never run a player's input, shop,
 // tutorial or pause loop here. Only the public world advances on this clock.
 export function createRoomWorld(players,broadcast,sim=createSim(published),random=Math.random){

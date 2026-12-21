@@ -108,7 +108,7 @@ function screen(c,mode,confirm){
   rect(c,214,934,172,10,10,'#785340');
 }
 
-export function phone(scene){
+export function phone(scene,compact=false){
   const g=new T.Group();scene.add(g);
   const cover=box(g,0xf19439,0,0,0,.59,.934,.098,.047);
   box(g,0x231c20,0,0,.034,.565,.914,.068,.032);
@@ -116,24 +116,28 @@ export function phone(scene){
   const display=piece(g,new T.PlaneGeometry(.536,.872),screenMat,0,0,.069);display.castShadow=false;
   // The phone shows one page at a time. Keep the canvas and texture bound
   // across shots, redrawing only when the page or button state changes.
+  // The mobile film is at most 432 px high. A 970 px page still exceeds
+  // twice that height and avoids uploading 9.3 MB on every button change.
+  const scale=compact?1:2;
   let page=-1;
   function prepare(mode=0,pressed=false){
     const next=2*mode+Number(pressed);
-    if(next===page)return;
+    if(next===page)return screenMat.map;
     if(!screenMat.map){
       const canvas=document.createElement('canvas');
-      canvas.width=1200;canvas.height=1940;
+      canvas.width=600*scale;canvas.height=970*scale;
       const map=new T.CanvasTexture(canvas);
       map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
       screenMat.map=map;
     }
     const c=screenMat.map.image.getContext('2d');
-    c.save();c.scale(2,2);
+    c.save();c.scale(scale,scale);
     if(page!==-1)c.clearRect(0,0,600,970);
     screen(c,mode,pressed);
     c.restore();
     if(page!==-1)screenMat.map.needsUpdate=true;
     page=next;
+    return screenMat.map;
   }
   const ears=new T.Group();g.add(ears);
   for(let i=0;i<2;i++){

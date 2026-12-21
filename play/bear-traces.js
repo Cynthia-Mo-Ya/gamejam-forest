@@ -22,8 +22,10 @@ export function bearTraces(scene,s,g,log,grain,contact){
   const shapes=[[0,-.074,.148,.122],[-.169,.055,.047,.068],[-.063,.144,.049,.072],[.063,.144,.049,.072],[.169,.055,.047,.068]]
     .map(([x,y,a,b])=>{const p=new T.Shape();p.absellipse(x,y,a,b,0,Math.PI*2);return p});
   const material=new T.MeshBasicMaterial({color:0x563017,opacity:.69,transparent:true,depthWrite:false,side:T.DoubleSide});
+  material.forceSinglePass=true; // flat shapes have no overlapping front and back faces
   const marks=new T.InstancedMesh(new T.ShapeGeometry(shapes,5),material,96);
-  marks.frustumCulled=false;scene.add(marks);
+  marks.name='BearTracks';
+  marks.frustumCulled=marks.visible=false;scene.add(marks);
   const stamp=new T.Object3D();
   function update(){
     for(const {w,mesh,shade,place} of debris){
@@ -43,15 +45,18 @@ export function bearTraces(scene,s,g,log,grain,contact){
       }
     }
     marks.count=0;
-    for(const f of s.bearTracks.slice(-96)){
+    const tracks=s.bearTracks;
+    for(let i=Math.max(0,tracks.length-96);i<tracks.length;i++){
+      const f=tracks[i];
       const {x,y,yaw,life}=f;
-      if(Math.hypot(s.x-x,s.y-y)>50)continue;
+      if((s.x-x)**2+(s.y-y)**2>50**2)continue;
       stamp.position.set(x-96,g(x,y)+.044,y-64);
       stamp.rotation.set(-Math.PI/2,0,-yaw-Math.PI/2);
       stamp.scale.setScalar(Math.min(life,1)*(f.kind==='heavy'?1.42:1.16));
       stamp.updateMatrix();marks.setMatrixAt(marks.count++,stamp.matrix);
     }
-    marks.instanceMatrix.needsUpdate=true;
+    marks.visible=marks.count>0;
+    if(marks.visible)marks.instanceMatrix.needsUpdate=true;
   }
   return {update,tooth};
 }

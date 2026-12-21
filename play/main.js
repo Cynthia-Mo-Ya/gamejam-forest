@@ -2,7 +2,6 @@ import {engineOptions,engineControls,initPhysics} from './engines.js';
 import {initRenderer,watchRenderer} from './renderer.js';
 import {gameClock,tickSeconds} from './game-clock.js';
 import {frameQueue} from './frame-queue.js';
-import {loadAssets} from './assets.js';
 import {makeWorld} from './world.js';
 import {backgroundJob,yieldForLoading} from './loading-steps.js';
 import {createSim} from './sim.js';
@@ -14,20 +13,15 @@ import {faceAssets} from './face-assets.mjs';
 import {cabinMirror,mirrorEntrance} from './cabin-mirror.js';
 import {prepareFaceRoom} from './face-room.js';
 import {bindCover,finishLoadingTrip} from './cover.js';
-import {playOpening} from './opening.js';
+import {playOpening,preloadOpening} from './opening.js';
 import {soloSave} from './solo-save.js';
-import {createLanNet} from './net.js';
-import {readPlaytest,switchMode,followEditor} from './editor/session.js';
+import {switchMode,followEditor} from './editor/session.js';
 import {gameLayout} from './game-layout.js';
+import {prepareRockObstacles} from './rock-collision.js';
 import {setupDisplay} from './quality.js';
 const params=new URLSearchParams(location.search);
-export async function launch({canEdit, devServer, editor, profile}, snapshot, lanUi){
-  if(editor){
-    const source=location.protocol==='file:'?'<!doctype html>\n'+document.documentElement.outerHTML:'';
-    const [{openEditor},assets]=await Promise.all([import('./editor/editor.js'),loadAssets()]);
-    return openEditor(assets,snapshot,source);
-  }
-  const draft=snapshot?.play ? snapshot.data : (canEdit ? readPlaytest() : null);
+export async function launch({canEdit,devServer,profile},
+  {draft,embedded,loadAssets,lobby,paperUrl,installDevTools,opening:loadOpening}){
   const fullProgress=profile==='#full-progress';
   const newGame=profile==='#new-game';
   if(fullProgress)document.title='豆豆谷 · 全通关 100%';
@@ -65,20 +59,23 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
       window.dispatchEvent(new Event('resize'));
     }
   });
-  const [{layout,model,vehicles,bear,doudou,pets,tools,studio},art,graphics,PhysicsWorld]=await Promise.all([
-    loadAssets(),loadFaceArt(faceAssets),
-    initRenderer(document.querySelector('#view'),options.renderer).then(watch),initPhysics(options.physics),paper.decode()
+  async function loadValley(){
+    const assets=await loadAssets();
+    const terrain=gameLayout({...assets.layout,paperArt:paper,fullProgress,tutorial:needsIntro(profile,draft)},draft);
+    await prepareRockObstacles(terrain);
+    return {assets,terrain};
+  }
+  const [{terrain,assets},art,graphics,PhysicsWorld]=await Promise.all([
+    loadValley(),loadFaceArt(faceAssets),
+    initRenderer(document.querySelector('#view'),options.renderer).then(watch),initPhysics(options.physics)
   ]);
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed)return;
   const {renderer}=graphics;
   const canvas=renderer.domElement;
   canvas.dataset.physics=PhysicsWorld?'Rapier':'Cannon';
-  layout.paperArt=paper;
-  layout.fullProgress=fullProgress;
-  layout.tutorial=needsIntro(profile,draft);
-  const sim=createSim(gameLayout(layout,draft),(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
-  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art);
+  const sim=createSim(terrain,(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
+  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,lobby?.createTeamHud);
   const openEditor=()=>switchMode('#scene-editor');
   if(canEdit && !draft){
     const edit=document.createElement('button');
@@ -86,14 +83,20 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     edit.onclick=openEditor;
     document.querySelector('#guide-advanced').append(edit);
   }
-  const draw=await makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,audio.cue,sim.canWalk,art,poster);
-  const menuStatus=document.querySelector('.rg-manual header small');
-  const net=lanUi?createLanNet(sim,info=>{
-    lanUi.update(info);
-    menuStatus.textContent=info.connected?'联机中':'已暂停';
-  },audio.peerTreeHit):{connected:false};
-  const devTools=devServer&&!draft
-    ? (await import('./dev-tools.js')).installDevTools(sim,net,hud) : null;
+  // Keep the map and the shared sample bank off the scene's download
+  // path. Settle both while building the world, but surface failures
+  // before enabling the first button or entering a direct playtest.
+  paper.src=paperUrl;
+  const media=Promise.allSettled([audio.ready,paper.decode()]);
+  async function waitForMedia(){
+    for(const result of await media)if(result.status==='rejected')throw result.reason;
+  }
+  const draw=await makeWorld(renderer,sim,assets,{
+    cue:audio.cue,faceArt:art,poster,createRemotePlayers:lobby?.createRemotePlayers,
+  });
+  const lanUi=lobby?.ui;
+  const net=lobby?.connect(sim,audio.peerTreeHit)??{connected:false};
+  const devTools=installDevTools?.(sim,net,hud);
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed)return;
   followEditor(draft,live=>draw.previewScene(live));
@@ -106,7 +109,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     window.testMetrics=()=>({calls:draw.calls,triangles:draw.triangles,gpu:draw.gpuMs});
     window.frameProbe?.track(animate);
   }
-  const enterStudio=prepareFaceRoom(studio,art,doudou.scene,s,draw);
+  const enterStudio=prepareFaceRoom(assets.studio,art,assets.doudou.scene,s,draw);
   const reticle={x:0,y:0};
   let last,paused=false,controls={},resetView=false,zoomDelta=0;
   const clock=gameClock(tick);
@@ -214,12 +217,13 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     if(kinds.length)idle(prepareNext);
   });
   if(draft){
-    if(canEdit && !snapshot?.play){
+    if(canEdit && !embedded){
       const back=document.createElement('button');
       back.type='button';back.textContent='返回编辑器';back.className='rg-home rg-back-edit';
       back.onclick=openEditor;
       document.querySelector('.rg-manual footer').append(back);
     }
+    await waitForMedia();
     hud.start();
     audio.start();
     resetClock();
@@ -256,17 +260,7 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     function newSolo(){
       enter({slot:save,showStudio:!save?.available});
     }
-    // Source, development, LAN and single-file clients share one director.
-    // Strip it from editor and playtest exports at build time.
-    let opening;
-    if(typeof __LIVE_OPENING__==='undefined'||__LIVE_OPENING__){
-      try{
-        const {prepareOpening}=await import('../tools/cg/live.js');
-        opening=await prepareOpening(draw,sim.layout,art,enterStudio.previewFace);
-      }catch(error){
-        console.warn('开场资源载入失败，跳过动画',error);
-      }
-    }
+    let opening,preparedFilm;
     function enter({slot,showStudio}){
       if(graphics.failed)return;
       // The live opening needs the gameplay scene and drawing buffer.
@@ -300,9 +294,12 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
           sim.step(0);
         }
         enterStudio(()=>begin(slot),false,room);
-      },preparation,graphics,opening);
+      },preparation,graphics,opening,preparedFilm);
+      preparedFilm=opening=undefined;
     }
-    cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover()});
+    cover=bindCover({resume:continueSolo,begin:newSolo,lanUi,save,sound:audio.cover(),
+      preload(){if(opening)preparedFilm=preloadOpening()}
+    });
     // Keep the loading paper opaque while the three first renders upload
     // their textures and shaders. Give the browser a turn between batches.
     async function nextBatch(){
@@ -312,15 +309,27 @@ export async function launch({canEdit, devServer, editor, profile}, snapshot, la
     }
     if(!await nextBatch())return;
     await draw.prepareCabin();
+    // Compile the first camera marks with gameplay lighting, before the
+    // menu temporarily adds its own key light to the same scene.
+    if(loadOpening){
+      try{
+        const {prepareOpening}=await loadOpening();
+        opening=await prepareOpening(draw,sim.layout,art,enterStudio.previewFace);
+      }catch(error){
+        console.warn('开场资源载入失败，跳过动画',error);
+      }
+    }
     if(!save?.available){
       if(!await nextBatch())return;
-      enterStudio.prepare();
+      await enterStudio.preload();
     }
     if(renderer.backend?.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
     if(!await nextBatch())return;
     const closeCover=await draw.openCover(cover);
+    await waitForMedia();
     if(graphics.restoring)await graphics.restoring;
     if(graphics.failed){cover.suspend();return}
+    opening?.warm();
     await finishLoadingTrip(cover);
     if(graphics.failed)return;
     lanUi?.ready(net,()=>enter({showStudio:true}));

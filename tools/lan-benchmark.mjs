@@ -3,7 +3,10 @@
 // isolate the player channel from rendering, physics and random bear movement.
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
-import {startLanServer} from '../server/lan-server.mjs';
+import {saveBenchmark} from './benchmark-report.mjs';
+import {startGameServer} from '../server/lan-server.mjs';
+import {encodeWorld,decodeWorld} from '../play/world-wire.js';
+import {decodePose} from '../play/pose-wire.js';
 import {createLanNet} from '../play/net.js';
 import {createSim} from '../play/sim.js';
 import {defaults} from '../play/face-config.js';
@@ -23,15 +26,31 @@ class MeteredSocket extends Socket {
     super(url);
     this.addEventListener('message', e => {
       if (!meter) return;
-      const {type} = JSON.parse(e.data);
+      const length=Buffer.byteLength(e.data);
+      meter.totalDown+=length;
+      const data = JSON.parse(e.data);
+      if(data.type==='world_delta'||data.type==='world_tick'){
+        meter.world+=length;
+        meter.worldSamples++;
+        if(data.wire)meter.worldEncoded++;
+        else{
+          const compressed=JSON.stringify(encodeWorld(data));
+          assert.deepEqual(decodeWorld(JSON.parse(compressed)),data);
+          meter.sameWorld+=Buffer.byteLength(compressed);
+        }
+        return;
+      }
+      const {type} = Array.isArray(data) ? decodePose(data, true) : data;
       if (type !== 'player_state' && type !== 'player_state_delta') return;
       meter.received++;
-      meter.down += Buffer.byteLength(e.data);
+      meter.down += length;
     });
   }
   send(raw) {
     if (meter) {
-      const {type} = JSON.parse(raw);
+      meter.totalUp+=Buffer.byteLength(raw);
+      const data = JSON.parse(raw);
+      const {type} = Array.isArray(data) ? decodePose(data, false) : data;
       if (type === 'state' || type === 'state_delta') {
         meter.sent++;
         meter.up += Buffer.byteLength(raw);
@@ -50,8 +69,8 @@ async function until(check) {
   }
 }
 
-async function replay(poseDelta) {
-  const server = await startLanServer({host:'127.0.0.1', port:0, quiet:true});
+async function replay(poseDelta, compact = false) {
+  const server = await startGameServer({host:'127.0.0.1', port:0, quiet:true});
   const wsUrl = `ws://127.0.0.1:${server.port}/ws`;
   const players = [], rows = [];
   let sample = 0;
@@ -63,7 +82,7 @@ async function replay(poseDelta) {
       Object.assign(state, {x:40 + i, y:85, yaw:0, toolIdle:3, characterFace:defaults(),
         jumpVelocity:0, bearRecoil:null, deliveryChase:false, deliveryPace:0});
       players.push({net, state});
-      await net.connect({wsUrl, room:'压测', mode:i ? 'join' : 'create', name:'玩家' + i, poseDelta});
+      await net.connect({wsUrl, room:'压测', mode:i ? 'join' : 'create', name:'玩家' + i, poseDelta, compact});
     }
     await until(() => players.every(({net}) => net.peers.size === count - 1 &&
       [...net.peers.values()].every(peer => peer.lastSeen !== null)));
@@ -73,7 +92,8 @@ async function replay(poseDelta) {
       const driving = scene === '小浣熊绑带';
       const riding = scene === '缆车返程', skating = scene === '滑板翻转';
       const moving = scene === '跑动转向' || scene === '宠物跟随' || driving || skating;
-      meter = {sent:0, received:0, up:0, down:0, full:0};
+      meter = {sent:0, received:0, up:0, down:0, full:0, totalUp:0, totalDown:0,
+        world:0, worldSamples:0, worldEncoded:0, sameWorld:0};
       const start = performance.now();
       for (let frame = 1; frame <= frames; frame++) {
         for (const {net, state} of players) {
@@ -131,10 +151,15 @@ async function replay(poseDelta) {
       assert.equal(meter.sent, count * frames);
       assert.equal(meter.received, count * (count - 1) * frames);
       assert.equal(meter.full, count * (poseDelta ? 1 : frames));
+      assert.ok(meter.worldSamples>0);
+      assert.equal(meter.worldEncoded,compact?meter.worldSamples:0);
+      if(!compact)assert.ok(meter.sameWorld<meter.world);
       const rate = bytes => +(bytes / seconds / 1000).toFixed(2);
-      rows.push({场景:scene, 姿态:poseDelta ? '增量' : '完整',
+      rows.push({场景:scene, 姿态:compact ? '紧凑增量' : poseDelta ? '增量' : '完整',
         每端上行:rate(meter.up / count), 每端下行:rate(meter.down / count),
-        服务总下行:rate(meter.down), 实测秒数:+((performance.now() - start) / 1000).toFixed(2)});
+        服务总下行:rate(meter.down), 世界下行:rate(meter.world/count),
+        同包压缩后:rate((compact?meter.world:meter.sameWorld)/count),
+        每端总上行:rate(meter.totalUp/count),每端总下行:rate(meter.totalDown/count),实测秒数:+((performance.now() - start) / 1000).toFixed(2)});
       meter = null;
     }
     if (poseDelta) assert.equal(sample, baseline.length);
@@ -148,13 +173,15 @@ async function replay(poseDelta) {
 
 try {
   globalThis.WebSocket = MeteredSocket;
-  const full = await replay(false), delta = await replay(true);
-  console.log(`本机 ${count} 人，每场 ${frames} 次采样，按 ${hz} Hz 折算 kB/s。仅统计姿态 JSON 的 UTF-8 字节，排除入房、世界同步、时钟和协议头。`);
-  console.table(full.flatMap((row, i) => [row, delta[i]]));
+  const full = await replay(false), delta = await replay(true), compact = await replay(true, true);
+  console.log(`本机 ${count} 人，每场 ${frames} 次采样，按 ${hz} Hz 折算 kB/s。按 JSON 的 UTF-8 字节统计，排除入房与协议头。前三个流量列仅含姿态，世界和总量列按每端统计。`);
+  console.table(full.flatMap((row, i) => [row, delta[i], compact[i]]));
   for (const [i, row] of full.entries()) {
     assert.ok(delta[i].每端上行 < row.每端上行 && delta[i].服务总下行 < row.服务总下行);
+    assert.ok(compact[i].每端上行 < delta[i].每端上行 && compact[i].服务总下行 < delta[i].服务总下行);
   }
-  console.log(`已核对 ${baseline.length} 次接收姿态，完整包与增量一致。`);
+  console.log(`已核对 ${baseline.length} 次接收姿态，完整包、增量和紧凑增量一致。已逐包核对原格式世界数据的编码往返。`);
+  await saveBenchmark('lan',{count,hz,frames,checked:baseline.length,full,delta,compact});
 } finally {
   globalThis.WebSocket = Socket;
 }

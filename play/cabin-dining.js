@@ -92,6 +92,8 @@ function brickStack(parent){
     [-.061,.026,-.16],[-.013,.057,-.79],[.031,.024,.34],[.014,-.022,-.177]].entries()){
     const brick=box(g,[0xb54a28,0xe67942,0x9d3c22,0xd8582d][i%4],x,y+.048,z,.312,.096,.173,.013);
     brick.rotation.y=angle;
+    // A chipped brick needs flat normals on each newly broken facet.
+    brick.geometry=brick.geometry.toNonIndexed();
     const p=brick.geometry.attributes.position;
     for(let k=0;k<p.count;k++){
       if(p.getX(k)>.13&&p.getY(k)>.032&&p.getZ(k)<-.052)

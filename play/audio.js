@@ -535,6 +535,6 @@ export function createAudio(layout,mix=createMixer()){
     if(s.remotePeers?.size)nearbyPlayers(s);
     mix.finish(cave);
   }
-  return {cue,peerTreeHit,update,manual,page,hover,enable,cover:()=>createCoverAudio(mix),
+  return {ready:mix.ready,cue,peerTreeHit,update,manual,page,hover,enable,cover:()=>createCoverAudio(mix),
     start(){mix.start();cue('enter')},pause:mix.pause};
 }

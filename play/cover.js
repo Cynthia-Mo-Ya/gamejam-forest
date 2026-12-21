@@ -19,7 +19,7 @@ export async function finishLoadingTrip(cover){
   load.classList.remove('is-revealing');
 }
 
-export function bindCover({resume,begin,lanUi,save,sound}){
+export function bindCover({resume,begin,lanUi,save,sound,preload}){
   const load=document.querySelector('.rg-load');
   const sign=load.querySelector('.rg-sign');
   const buttons=[...sign.querySelectorAll('button')];
@@ -37,6 +37,11 @@ export function bindCover({resume,begin,lanUi,save,sound}){
     if(closer)selected=next==='solo'?0:1;
     focus=keyboard?(closer?0:selected):-1;
     if(next!==page)sound.play(closer?'board':'back',selected);
+    // Use the board transition or room handshake to load the soundtrack.
+    if(preload&&closer&&(next==='solo'||lanUi)){
+      preload();
+      preload=undefined;
+    }
     page=next;
     choices=page==='solo'&&!save?.available?[pages.solo[1]]:pages[page];
     load.classList.toggle('is-closer',closer);

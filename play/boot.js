@@ -1,8 +1,8 @@
-import {createLanUi} from './lan-ui.js';
+import {yieldForLoading} from './loading-steps.js';
 import {installHudInk} from './hud-ink.js';
 import {mobileScreen} from './mobile-screen.js';
 import {launchMode} from './launch.js';
-import {switchMode} from './editor/session.js';
+import {readPlaytest,switchMode} from './editor/session.js';
 
 let mode;
 
@@ -26,25 +26,42 @@ async function boot() {
     localEditor:root.hasAttribute('data-development'),
     devServer:root.hasAttribute('data-dev-tools'),
   });
-  if (!mode.editor) {
-    if (mode.canEdit && !mode.playtest) {
-      const edit = document.querySelector('.rg-map-editor');
-      edit.onclick = () => switchMode('#scene-editor');
-      edit.hidden = false;
-    }
-    mobileScreen();
-    installHudInk(document.documentElement);
-    // Preload the map the player unfolds in the forest.
-    document.querySelector('.rg-map-paper').src =
-      typeof __PAPER_URL__ === 'undefined' ? './assets/paper-map.png' : __PAPER_URL__;
+  // This is the only edition boundary. The file build can discard whole
+  // import graphs without substitute implementations of the online APIs.
+  const assets = import('./assets.js');
+  if ((typeof __DEV_EDITOR__ === 'undefined' || __DEV_EDITOR__) && mode.editor) {
+    const source = location.protocol === 'file:' ? '<!doctype html>\n' + document.documentElement.outerHTML : '';
+    const [{openEditor}, scene] = await Promise.all([
+      import('./editor/editor.js'), assets.then(m => m.loadAssets()),
+    ]);
+    return openEditor(scene, snapshot, source);
   }
-  let lanUi;
-  // Keep the room browser and its HTTP requests out of the standalone bundle.
-  if (typeof __DEV_EDITOR__ === 'undefined' && mode.multiplayer) {
-    lanUi = createLanUi();
+
+  if (mode.canEdit && !mode.playtest) {
+    const edit = document.querySelector('.rg-map-editor');
+    edit.onclick = () => switchMode('#scene-editor');
+    edit.hidden = false;
   }
-  const {launch} = await import('./main.js');
-  await launch(mode, snapshot, lanUi);
+  mobileScreen();
+  installHudInk(root);
+  const paperUrl =
+    typeof __PAPER_URL__ === 'undefined' ? './assets/paper-map.png' : __PAPER_URL__;
+
+  const draft = snapshot?.play ? snapshot.data : (mode.canEdit ? readPlaytest() : null);
+  const [{launch}, {loadAssets}, lobby, tools] = await Promise.all([
+    import('./main.js'), assets,
+    typeof __DEV_EDITOR__ === 'undefined' && mode.multiplayer
+      ? import('./multiplayer.js').then(m => m.openLobby()) : null,
+    (typeof __DEV_TOOLS__ === 'undefined' || __DEV_TOOLS__) && mode.devServer && !draft
+      ? import('./dev-tools.js') : null,
+  ]);
+  const opening = typeof __LIVE_OPENING__ === 'undefined' || __LIVE_OPENING__
+    ? () => import('../tools/cg/live.js') : null;
+  // Inline modules share the parsing task with the embedded assets.
+  // Give the paper animation a paint before starting the renderer.
+  if(location.protocol==='file:')await yieldForLoading();
+  await launch(mode, {draft, embedded:snapshot?.play, loadAssets, lobby, paperUrl,
+    installDevTools:tools?.installDevTools, opening});
 }
 
 boot().catch(error => {

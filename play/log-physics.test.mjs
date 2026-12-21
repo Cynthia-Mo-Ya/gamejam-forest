@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
+import {AABB,Heightfield,Vec3} from './vendor/cannon-es.min.js';
 import {isSaw,stumpHeight,timber} from './harvest.js';
 import {surface} from './travel.js';
 
@@ -207,4 +208,23 @@ test('在车边松手不会自动装车，跳进车斗后可调整位置，装�
   assert.ok(Math.abs(log.y-s.truck.y)>.07);
   step(0,{wood:true});
   assert.equal(s.carrying,log);assert.equal(s.cargo.length,0);
+});
+
+test('地面查询覆盖接缝两边，已访问的远处地块不会进入抛木候选',t=>{
+  const {physics,ground}=createSim({...layout,bears:[],trees:[]});
+  t.after(()=>physics.reset());
+  const add=x=>physics.spawnRemoteLog({x,y:72,height:ground(x,72)+.23,radius:.23});
+  const world=physics.getLogBody(add(88)).world;
+  for(const x of [104,152,184,200,264])physics.removeLog(add(x));
+  function tiles(x){
+    const valid=[],h=ground(x,72);
+    world.nearby(new AABB({lowerBound:new Vec3(x,h-.02,72),upperBound:new Vec3(x,h+.02,72)}),valid);
+    return valid.filter(body=>body.shapes[0] instanceof Heightfield).map(b=>b.position.x).sort((a,b)=>a-b);
+  }
+  for(let i=0;i<2;i++){
+    assert.deepEqual(tiles(88),[80]);
+    assert.deepEqual(tiles(96),[80,96]);
+    assert.deepEqual(tiles(104),[96]);
+    physics.tick(1/60);
+  }
 });

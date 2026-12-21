@@ -1,5 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {copySkin} from './copy-skin.js';
+import {denimGeometry} from './denim-geometry.js';
+import {copyWearer} from './denim.js';
 import {meshResources,releaseClone,releaseModel} from './release-view.js';
 import {logger,poseImpact,poseDefeat,poseRescue} from './logger.js';
 import {createArms,seatRider} from './arms.js';
@@ -48,10 +50,12 @@ function makeNameTag(name,isHost){
   }};
 }
 
-export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFactory,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion){
+export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,logFactory,
+  contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion}){
   const views=new Map();
   const shared=meshResources(vehicles[board.id],meshResources(playerAsset.scene));
   meshResources(scene.getObjectByName('River_Current'),shared);
+  for(const part of Object.values(denimGeometry()).flat())shared.add(part);
 
   function createView(peer){
     const root=copySkin(playerAsset.scene);
@@ -59,11 +63,13 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     if(body&&baseBodyMaterial)body.material=baseBodyMaterial.clone();
     else if(body?.material)body.material=body.material.clone();
     // Each player's cut-out mask changes when that player swaps jeans.
-    body.geometry=body.geometry.clone();
+    body.geometry=copyWearer(body.geometry);
     const rig=logger({scene:root,animations:playerAsset.animations},camera);
+    // Register the scene fog before adding the face shader, in the same
+    // order as the host. WebGL can then reuse the host's compiled program.
+    scene.add(root);
     const paintFace=body&&faceArt?bindFace(body,document.createElement('canvas')):null;
     rig.color.setHex(peer.color??0x58c4ff);
-    scene.add(root);
 
     const tag=makeNameTag(peer.name,peer.isHost);
     scene.add(tag.sprite);
@@ -111,10 +117,18 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     for(const [id,v] of views){
       if(!peers.has(id)){disposeView(v);views.delete(id)}
     }
+    // Joining a busy room can otherwise build and upload every skinned rig
+    // in one frame. Consume the live peer list over at most three frames,
+    // never queuing stale poses. Keep photos, seats and rescues immediate.
+    let remaining=Math.max(2,Math.ceil(peers.size/3));
     for(const [id,peer] of peers){
       if(peer.lastSeen===null)continue;
       let v=views.get(id);
       if(!v){
+        const st=peer.current;
+        if(remaining<=0&&!photo&&!st.driving&&!st.passenger&&!st.rescue&&!st.defeat&&
+           id!==local?.passenger&&id!==local?.rescue?.targetId)continue;
+        remaining--;
         v=createView(peer);
         views.set(id,v);
       }
@@ -255,7 +269,7 @@ export function createRemotePlayers(scene,layout,g,playerAsset,vehicles,logFacto
     // All chassis now have this frame's transform, even if the passenger
     // joined first. Use it for both seats instead of interpolating twice.
     for(const {id,current,lastSeen} of peers.values()){
-      if(lastSeen===null)continue;
+      if(lastSeen===null||!views.has(id))continue;
       if((current.driving||current.passenger)&&!current.rideHome){
         const v=views.get(id),owner=current.passenger||id;
         const cart=owner===local?.playerId?localCart:views.get(owner)?.truckMesh;

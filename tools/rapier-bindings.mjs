@@ -1,7 +1,7 @@
 // Use the same raw WASM and wasm-bindgen glue for local HTTP, file://,
 // and Node replays. Only the source of the bytes changes.
 import * as glue from '@dimforge/rapier3d/rapier_wasm3d_bg.js';
-export {World,ColliderDesc,RigidBodyDesc,RigidBodyType,CoefficientCombineRule,version}
+export {World,ColliderDesc,RigidBodyDesc,RigidBodyType,CoefficientCombineRule,VectorOps,RotationOps,version}
   from '@dimforge/rapier3d/exports.js';
 
 let pending;

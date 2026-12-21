@@ -1,5 +1,22 @@
-// Unlike requestAnimationFrame, a task can also run in a hidden tab.
-export const yieldForLoading=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
+// A chain of scheduler continuations can outrun rendering for many frames.
+// Give paint a turn after a frame's worth of work, then resume in a new
+// task. Keep short jobs cheap and allow loading to finish in a hidden tab.
+const yieldTask=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
+let lastPaint=0;
+export async function yieldForLoading(){
+  if(typeof requestAnimationFrame==='function'&&!document.hidden&&performance.now()-lastPaint>=12){
+    await new Promise(resolve=>{
+      const raf=requestAnimationFrame(()=>{
+        clearTimeout(timer);
+        resolve();
+      });
+      // The page may be hidden or suspended after scheduling the frame.
+      const timer=setTimeout(()=>{cancelAnimationFrame(raf);resolve()},80);
+    });
+    lastPaint=performance.now();
+  }
+  await yieldTask();
+}
 
 export async function buildInBatches(steps){
   let start=performance.now();

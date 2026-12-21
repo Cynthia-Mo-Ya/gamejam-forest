@@ -175,8 +175,8 @@ test('队友更名、换工具和退房释放私有资源一次，同款工具�
   const context={clearRect(){},strokeText(){},fillText(){}};
   globalThis.document={createElement:()=>({getContext:()=>context})};
   t.after(()=>{delete globalThis.document});
-  const remote=createRemotePlayers(scene,{},()=>0,player,{1:board.scene,4:trike.scene},null,
-    contact,null,face,tools.scene,camera,feet);
+  const remote=createRemotePlayers({scene,layout:{},ground:()=>0,playerAsset:player,
+    vehicles:{1:board.scene,4:trike.scene},contact,faceArt:face,toolModels:tools.scene,camera,feet});
   const peer=id=>({id,name:'访客'+id,lastSeen:1,current:{...sim.state,x:96,y:64,face:null,
     axe:4,toolIdle:0,truck:{ride:4,x:99,y:64,speed:0,yaw:0}}});
   const peers=new Map([[1,peer(1)]]);
@@ -193,6 +193,12 @@ test('队友更名、换工具和退房释放私有资源一次，同款工具�
   const added=scene.children.filter(root=>!kept.includes(root));
   const avatar=added.find(root=>root.getObjectByName('DoudouBody'));
   const body=avatar.getObjectByName('DoudouBody');
+  for(const name of ['SweepBaton','LeftClamp','Piping','BiasSeam']){
+    const first=kept.map(root=>root.getObjectByName(name)).find(Boolean);
+    const second=avatar.getObjectByName(name);
+    assert.equal(second.geometry,first.geometry);
+    assert.notEqual(second.material,first.material);
+  }
   const spray=avatar.getObjectByName('WaterShake');
   assert.equal(spray.material,river.material);
   const tag=added.find(root=>root.isSprite);

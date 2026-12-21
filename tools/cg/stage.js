@@ -13,12 +13,13 @@ const title=new Image();title.src='./assets/cover/title.jpg';await title.decode(
 const view=document.querySelector('canvas');
 let seed=27271;
 Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-const [{layout,model,vehicles,bear,doudou,pets,tools},art]=await Promise.all([loadAssets(),loadFaceArt(faceAssets)]);
+const [assets,art]=await Promise.all([loadAssets(),loadFaceArt(faceAssets)]);
+const {layout,doudou}=assets;
 const paper=new Image();paper.src='./assets/paper-map.png';await paper.decode();layout.paperArt=paper;
 layout.stones=riverStones;
 const sim=createSim(layout),s=sim.state;
 const renderer=await initRenderer(view,'webgl');
-const draw=await makeWorld(renderer,sim.layout,model,s,vehicles,bear,doudou,pets,tools,()=>{},sim.canWalk,art);
+const draw=await makeWorld(renderer,sim,assets);
 const paint=bindFace(doudou.scene.getObjectByName('DoudouBody'),document.createElement('canvas'));
 const face=actorFace(s,art,paint);
 const final=document.createElement('canvas'),ctx=final.getContext('2d',{alpha:false});

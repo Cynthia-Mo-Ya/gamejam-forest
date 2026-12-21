@@ -152,7 +152,7 @@ export function understory(scene,layout,sample,mobile){
   // the gravel tail when a cluster enters or leaves the padded camera view.
   if(patches.length){
     const index=geometry.index,offset=patches[0].start;
-    index.setUsage(T.DynamicDrawUsage);
+    index.setUsage(T.StreamDrawUsage);
     for(const patch of patches)patch.source=index.array.slice(patch.start,patch.end);
     const frustum=new T.Frustum(),view=new T.Matrix4();
     o.onBeforeRender=(_renderer,_scene,camera)=>{

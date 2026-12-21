@@ -54,34 +54,39 @@ void main() {
   gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,1.-exp(-depth*depth));
 }
 #endif`;
-function patchHeightFog(o, e) {
-  let t = new WeakSet();
-  function r(a) {
-    if (!a?.fog || a.isShaderMaterial || t.has(a.onBeforeCompile)) return;
-    let i = a.onBeforeCompile,
-      n = a.customProgramCacheKey();
-    ((a.customProgramCacheKey = () => n + '|valley-height-fog'),
-      (a.onBeforeCompile = function (p, l) {
-        (i.call(this, p, l),
-          !(
-            !p.vertexShader.includes('#include <fog_vertex>') ||
-            !p.fragmentShader.includes('#include <fog_fragment>')
-          ) &&
-            ((p.uniforms.valleyFog = e),
-            (p.vertexShader =
-              `varying vec3 valleyRay;
-` + p.vertexShader.replace('#include <fog_vertex>', 'valleyRay=mvPosition.xyz*mat3(viewMatrix);')),
-            (p.fragmentShader =
-              `varying vec3 valleyRay;uniform vec2 valleyFog;
-` + p.fragmentShader.replace('#include <fog_fragment>', fogFragment))));
-      }),
-      t.add(a.onBeforeCompile),
-      (a.needsUpdate = true));
+function patchHeightFog(scene, fog) {
+  const patched = new WeakSet();
+  function patch(material) {
+    if (!material?.fog || material.isShaderMaterial || patched.has(material.onBeforeCompile)) return;
+    const original = material.onBeforeCompile, key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => key + '|valley-height-fog';
+    material.onBeforeCompile = function (shader, renderer) {
+      original.call(this, shader, renderer);
+      if (!shader.vertexShader.includes('#include <fog_vertex>') ||
+          !shader.fragmentShader.includes('#include <fog_fragment>')) return;
+      // The valley uses an exponential height integral. Replace the stock
+      // depth varying on both sides so mobile linkers don't allocate it.
+      shader.uniforms.valleyFog = fog;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <fog_pars_vertex>', 'varying vec3 valleyRay;')
+        .replace('#include <fog_vertex>', 'valleyRay=mvPosition.xyz*mat3(viewMatrix);');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <fog_pars_fragment>', `
+          varying vec3 valleyRay;
+          uniform vec2 valleyFog;
+          uniform vec3 fogColor;
+          uniform float fogDensity;`)
+        .replace('#include <fog_fragment>', fogFragment);
+    };
+    patched.add(material.onBeforeCompile);
+    material.needsUpdate = true;
   }
-  function s(a) {
-    Array.isArray(a.material) ? a.material.forEach(r) : r(a.material);
+  function visit({material}) {
+    if (Array.isArray(material)) material.forEach(patch);
+    else patch(material);
   }
-  (o.traverse(s), o.addEventListener('childadded', ({ child: a }) => a.traverse(s)));
+  scene.traverse(visit);
+  scene.addEventListener('childadded', ({child}) => child.traverse(visit));
 }
 function patchWater(o, e) {
   let t = o.getObjectByName('River_Current')?.material;

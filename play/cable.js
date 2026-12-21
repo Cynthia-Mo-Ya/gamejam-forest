@@ -1,5 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {beveledBox} from './beveled-box.js';
+import {staged} from './loading-steps.js';
 import {batchRigid} from './batch.js';
 import {buildTerminal} from './cable-station.js';
 import {cablePoint,cableStops,cableTowers,terminal,towerFoot} from './cable-plan.js';
@@ -65,7 +67,7 @@ function gondola(parent,name,large){
   root.name=name;
   parent.add(root);
   const floorY=.13-terminal.ropeHeight,w=large?5.6:2.1,d=large?3.35:1.72;
-  const floor=add(root,new RoundedBoxGeometry(w,.2,d,1,.07),M.dark,0,floorY,0);
+  const floor=add(root,beveledBox(w,.2,d,.07),M.dark,0,floorY,0);
   floor.name=name+'_Platform';
   box(root,M.steel,0,-.095,0,.73,.145,.22);
   for(const s of [-1,1]){
@@ -129,14 +131,18 @@ function pose(unit,curve,t){
   unit.root.rotation.set(0,Math.atan2(-d.z,d.x),0);
 }
 
-export function createCable(scene,layout,ground){
+export const createCable=staged(function*(scene,layout,ground){
   const root=new T.Group();
   root.name='Cableway';
   scene.add(root);
   const [top,home]=cableStops(layout);
-  const mountain=buildTerminal(root,top,ground,true),valley=buildTerminal(root,home,ground,false);
+  const mountain=buildTerminal(root,top,ground,true);
+  yield;
+  const valley=buildTerminal(root,home,ground,false);
+  yield;
   const point=q=>cablePoint(q,top,home);
   const high=cableTowers(layout).map((site,i)=>tower(root,site,ground,i+1));
+  yield;
   const anchors=[W(top.x,top.y,mountain.ground+terminal.ropeHeight),...high,
     W(home.x,home.y,valley.ground+terminal.ropeHeight)];
   const curve=side=>new HaulRope(anchors.map(p=>p.clone().add(new T.Vector3(0,0,side))));
@@ -230,4 +236,4 @@ export function createCable(scene,layout,ground){
     return {update,dispose,root:view};
   }
   return Object.assign(update,{cablePoint:point,root,curve:passengerCurve,passengerCurve,carrierCurve,createRide});
-}
+});

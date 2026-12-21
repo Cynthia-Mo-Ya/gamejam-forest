@@ -62,6 +62,20 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
   const reflected=new T.PerspectiveCamera(),frustum=new T.Frustum(),matrix=new T.Matrix4();
   reflected.userData.mirror=true;
   reflected.coordinateSystem=renderer.coordinateSystem;
+  // Three r187 keys WebGL light state and draw lists by scene identity.
+  // Share the live graph (including the day/night fog and visibility hook)
+  // while isolating the reflected light list from the next sun pass.
+  const view=renderer.isWebGLRenderer?Object.create(scene):scene;
+  // The menu lens and the mirror both render to linear textures. Match
+  // the menu's three directional slots only in the reflected view so the
+  // driver can reuse its lit programs without changing the room lighting.
+  if(renderer.isWebGLRenderer){
+    const spare=new T.DirectionalLight(0xffffff,0);
+    spare.layers.set(1);
+    reflected.layers.enable(1);
+    reflected.add(spare);
+    scene.add(reflected);
+  }
   const clear=new T.Color();
   // WebGPU updates shadows per light, WebGL per renderer. The reflection
   // and main camera can reuse the same sun map.
@@ -97,10 +111,11 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
       // that request for the main view, which has the full caster list.
       if(sunShadow)sunShadow.autoUpdate=sunShadow.needsUpdate=false;
       frame.visible=false;
-      if(prepare)return compileView(renderer,scene,reflected,target);
+      if(prepare)return compileView(renderer,view,reflected,target);
       renderer.setRenderTarget(target);
       renderer.setClearColor(0xc4e6f1,1);
-      renderer.render(scene,reflected);
+      renderer.render(view,reflected);
+      return true;
     }finally{
       if(sunShadow){
         sunShadow.autoUpdate=autoUpdate;

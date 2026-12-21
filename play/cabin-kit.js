@@ -1,6 +1,6 @@
 import {fixtures} from './cabin-layout.js';
 import * as T from './vendor/three.module.min.js';
-import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {beveledBox} from './beveled-box.js';
 import {woodAtlas} from './carpentry.js';
 
 const {PI}=Math;
@@ -34,7 +34,7 @@ export function mesh(parent,geometry,material,x=0,y=0,z=0){
   parent.add(o);return o;
 }
 export function box(g,m,x,y,z,w,h,d,r=.012){
-  const geometry=r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d);
+  const geometry=r?beveledBox(w,h,d,r):new T.BoxGeometry(w,h,d);
   return mesh(g,geometry,m,x,y,z);
 }
 export function oval(g,m,x,y,z,w,h=w,d=w){

@@ -14,8 +14,8 @@ function cliffBatch(mesh){
       matrix:matrix.clone(),color:color.clone()};
   });
   const slots=rocks.slice();
-  instanceMatrix.setUsage(T.DynamicDrawUsage);
-  instanceColor.setUsage(T.DynamicDrawUsage);
+  instanceMatrix.setUsage(T.StreamDrawUsage);
+  instanceColor.setUsage(T.StreamDrawUsage);
   return (eye,shade,openings)=>{
     let count=0,changed=false,casts=false;
     for(const rock of rocks){

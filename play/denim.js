@@ -14,6 +14,38 @@ const cuts={
 const levels=Object.keys(cuts).map(Number);
 const smooth=T.MathUtils.smoothstep;
 
+// One immutable pattern per source rig. Shop samples and every player
+// share the computed vertex data, never a live BufferAttribute, material,
+// draw range, skeleton or morph influence owned by another player.
+const patterns=new WeakMap();
+function pattern(geometry){
+  let saved=patterns.get(geometry);
+  if(!saved)patterns.set(geometry,saved={cuts:new Map()});
+  return saved;
+}
+
+function view(attribute){
+  const copy=new T.BufferAttribute(attribute.array,attribute.itemSize,attribute.normalized);
+  copy.name=attribute.name;
+  copy.gpuType=attribute.gpuType;
+  return copy;
+}
+
+export function copyWearer(source){
+  const geo=new T.BufferGeometry();
+  // The hands reorder these triangles. The remaining bind-pose arrays
+  // are read-only. denimRig supplies this actor's own masks and morphs.
+  geo.setIndex(source.index.clone());
+  for(const [name,attribute] of Object.entries(source.attributes)){
+    if(name==='denimInset')continue;
+    geo.setAttribute(name,attribute.isInterleavedBufferAttribute?attribute.clone():view(attribute));
+  }
+  geo.boundingBox=source.boundingBox?.clone()??null;
+  geo.boundingSphere=source.boundingSphere?.clone()??null;
+  patterns.set(geo,pattern(source));
+  return geo;
+}
+
 function legCut(id,y,x,z){
   if(id===2)return .028+.025*smooth(Math.abs(x),.137,.194)*smooth(y,.34,.395)*(1-smooth(y,.508,.54));
   if(id===3)return .011+.08*(1-smooth(y,.086,.384));
@@ -25,8 +57,9 @@ function legCut(id,y,x,z){
 // the legs. The face studio patches this same material after the rig is built.
 function concealSeat(body){
   const {position:p,skinIndex}=body.geometry.attributes;
-  const bare=new T.BufferAttribute(new Float32Array(p.count),1);
-  const masks=levels.map(id=>{
+  const saved=pattern(body.geometry);
+  const bare=view(saved.bare??=new T.BufferAttribute(new Float32Array(p.count),1));
+  saved.masks??=levels.map(id=>{
     const {waist,cuff}=cuts[id],inset=new Float32Array(p.count);
     for(let i=0;i<p.count;i++){
       if(/Arm|Hand|Grip|Shoulder/.test(body.skeleton.bones[skinIndex.getX(i)].name))continue;
@@ -35,6 +68,7 @@ function concealSeat(body){
     }
     return new T.BufferAttribute(inset,1);
   });
+  const masks=saved.masks.map(view);
   body.geometry.setAttribute('denimInset',bare);
   const wearing={value:false};
   if(effects)body.material=effects.inset(body.material,wearing);
@@ -55,11 +89,10 @@ function concealSeat(body){
   };
 }
 
-function tailor(body,id){
-  const {dye,hip,waist,cuff,edge,fade}=cuts[id];
+function cutPattern(body,id){
+  const {hip,waist,cuff}=cuts[id];
   const source=body.geometry,indices=source.index.array;
-  const {position:p,normal:n,skinIndex,skinWeight}=source.attributes;
-  const geo=new T.BufferGeometry();
+  const {position:p,normal:n,skinIndex}=source.attributes;
   const pos=p.clone(),keep=[],stencil=new Float32Array(p.count);
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
@@ -79,8 +112,20 @@ function tailor(body,id){
     const a=indices[i],b=indices[i+1],c=indices[i+2];
     if(stencil[a]&&stencil[b]&&stencil[c])keep.push(a,b,c);
   }
-  geo.setIndex(keep);
-  geo.setAttribute('position',pos);
+  const Index=p.count>65535?T.Uint32BufferAttribute:T.Uint16BufferAttribute;
+  const index=new Index(keep,1);
+  return {index,pos};
+}
+
+function tailor(body,id){
+  const {dye,waist,cuff,edge,fade}=cuts[id];
+  const {position:p,normal:n,skinIndex,skinWeight}=body.geometry.attributes;
+  const sewn=pattern(body.geometry).cuts;
+  if(!sewn.has(id))sewn.set(id,cutPattern(body,id));
+  const {index,pos}=sewn.get(id);
+  const geo=new T.BufferGeometry();
+  geo.setIndex(view(index));
+  geo.setAttribute('position',view(pos));
   geo.setAttribute('normal',n);
   geo.setAttribute('cutPoint',p);
   geo.setAttribute('skinIndex',skinIndex);
@@ -186,9 +231,7 @@ function bodyShapes(body){
   delta.name='SeatSpring';
   dent.name='RescueDent';
   tuck.name='SeatTuck';
-  body.geometry.morphTargetsRelative=true;
-  body.geometry.morphAttributes.position=[delta,dent,tuck];
-  body.updateMorphTargets();
+  return [delta,dent,tuck];
 }
 
 export function denimRig(root){
@@ -196,7 +239,10 @@ export function denimRig(root){
   if(!body?.skeleton)return ()=>{};
   // The garment needs the same rear-seat spring as its wearer.  Build this
   // before tailoring so each matching vertex keeps its original skin index.
-  bodyShapes(body);
+  const shapes=pattern(body.geometry).shapes??=bodyShapes(body);
+  body.geometry.morphTargetsRelative=true;
+  body.geometry.morphAttributes.position=shapes.map(view);
+  body.updateMorphTargets();
   const wardrobe=levels.map(id=>{
     const {geo,mat}=tailor(body,id);
     const mesh=new T.SkinnedMesh(geo,mat);
@@ -206,7 +252,7 @@ export function denimRig(root){
     mesh.quaternion.copy(body.quaternion);
     mesh.scale.copy(body.scale);
     mesh.geometry.morphTargetsRelative=true;
-    mesh.geometry.morphAttributes.position=body.geometry.morphAttributes.position.map(delta=>delta.clone());
+    mesh.geometry.morphAttributes.position=shapes.map(view);
     mesh.updateMorphTargets();
     disableSkinCulling(mesh,body.boundingSphere);
     mesh.visible=false;mesh.receiveShadow=true;

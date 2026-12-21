@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {beveledBox} from './beveled-box.js';
 import {batchRigid} from './batch.js';
 
 // A separate cockpit keeps geometry clear of the first-person near plane.
@@ -14,7 +14,7 @@ export function driverView(camera) {
     g.add(o);return o;
   }
   function box(g,c,x,y,z,w,h,d,r=0){
-    return make(g,r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d),c,x,y,z);
+    return make(g,r?beveledBox(w,h,d,r):new T.BoxGeometry(w,h,d),c,x,y,z);
   }
   const fixed=new T.Group();cab.add(fixed);
   box(fixed,rust,0,-.68,-.94,3,.61,.41,.055);

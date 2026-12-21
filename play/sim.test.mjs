@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSim } from "./sim.js";
+import {startState} from './start-state.js';
 import {glove,snapTrees} from "./snap.js";
 
 const layout = {
@@ -10,6 +11,24 @@ const layout = {
   buildings_minxy_maxxy: {}, trees: [{x:28,y:95,grove:"A"},{x:60,y:50,grove:"C"}, ...Array.from({length:245},(_,i)=>({x:10+i%100,y:10+Math.floor(i/100)*10}))],
   bears: [{id:"Ranger1",x:32,y:95,kind:"ranger"}],
 };
+
+test('开场和实际游戏从同一初始模型取景，树木、熊、背包和过河进度互不覆盖',()=>{
+  const {state:game}=createSim({...layout,tutorial:false});
+  const {state:film}=startState({...layout,tutorial:false});
+  for(const key of ['x','y','yaw','trees','offers','displayBeds','treeBridge','skateboard','ride'])
+    assert.deepEqual(film[key],game[key]);
+  assert.equal(film.strikeCargo,undefined);
+  film.trees[0].marks.push({depth:1});
+  film.bears[0].visible=false;
+  film.owned.L.push(3);
+  film.treeBridge.phase='open';
+  assert.deepEqual(game.trees[0].marks,[]);
+  assert.notEqual(game.bears[0].visible,false);
+  assert.deepEqual(game.owned.L,[0]);
+  assert.equal(game.treeBridge.phase,'standing');
+  assert.equal(game.nearbyTrees(16)[0],game.trees[0]);
+  assert.equal(film.nearbyTrees(16)[0],film.trees[0]);
+});
 
 test("附近树木按原顺序选取，切换镜头范围、砍倒和重生后立即生效",()=>{
   const trees=[{x:82,y:69,kind:"oak"},{x:82,y:71,kind:"birch"},{x:81,y:70,protected:true},

@@ -4,7 +4,7 @@ import {context} from 'esbuild';
 import {resolve,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareScene} from './scene-cache.mjs';
-import {launchServer,startLanServer} from '../server/lan-server.mjs';
+import {launchServer,startGameServer} from '../server/lan-server.mjs';
 import {serverOptions} from '../server/lan-tls.mjs';
 import {staticFiles} from '../server/static-files.mjs';
 
@@ -16,7 +16,7 @@ export async function startDevServer(options={}){
     target:['chrome119','safari15'],
     plugins:[{name:'dev-assets',setup(build){
       build.onResolve({filter:/^\.\/assets\.js$/},args=>{
-        if(args.importer===resolve('play/main.js'))return {path:resolve('tools/web-assets.mjs')};
+        if(args.importer===resolve('play/boot.js'))return {path:resolve('tools/web-assets.mjs')};
       });
       build.onResolve({filter:/\/vendor\/.*\.js$/},args=>({
         path:'/play/vendor/'+basename(args.path),external:true
@@ -44,7 +44,7 @@ export async function startDevServer(options={}){
   }
   try{
     await rebuild();
-    const server=await startLanServer({development:true,...options,clientDir:null,serveBuild});
+    const server=await startGameServer({development:true,...options,clientDir:null,serveBuild});
     return {...server,close:async()=>{await server.close();await bundle.dispose()}};
   }catch(error){
     await bundle.dispose();

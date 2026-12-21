@@ -1,5 +1,43 @@
 import * as T from '../../play/vendor/three.module.min.js';
+import {preparePrograms} from '../../play/compile-programs.js';
+import {shadowPrograms} from '../../play/world-loading.js';
 import {RoundedBoxGeometry} from '../../play/vendor/RoundedBoxGeometry.js';
+
+// This reverse shot is enclosed by the den. The phone adds a second
+// point light, which would otherwise compile new variants of the terrain,
+// cable, forest and their shadow casters behind the wall.
+export function bedroomView(scene,roots){
+  const layer=2,added=[];
+  function include(o){
+    if(o.layers.isEnabled(layer))return;
+    added.push(o);
+    o.layers.enable(layer);
+  }
+  let active,mask;
+  function restore(){
+    if(active)active.layers.mask=mask;
+    active=null;
+  }
+  return {
+    enter(camera){
+      if(!added.length){
+        for(const root of roots)root?.traverse(include);
+        // Keep mirror-only lights out of the film's shader variants.
+        scene.traverse(o=>{if(o.isLight&&camera.layers.test(o.layers))include(o)});
+      }
+      restore();
+      active=camera;
+      mask=camera.layers.mask;
+      camera.layers.set(layer);
+    },
+    restore,
+    dispose(){
+      restore();
+      for(const o of added)o.layers.disable(layer);
+      added.length=0;
+    }
+  };
+}
 
 export function snuggle({scene,bear,mobile}){
   const {sin,cos,PI,abs,exp}=Math,V=(...p)=>new T.Vector3(...p);
@@ -57,7 +95,10 @@ export function snuggle({scene,bear,mobile}){
     const o=part(name),p=world(o);
     adjust(o,new T.Quaternion().setFromUnitVectors(world(part(child)).sub(p).normalize(),dest.sub(p).normalize()));
   }
-  function shoot(t,lens){
+  const den=scene.getObjectByName('Hollow_Den');
+  const view=bedroomView(scene,[room,bear,mobile.g,den]);
+  function shoot(t,lens,camera){
+    view.enter(camera);
     save(bear);
     room.visible=true;bear.position.set(-26,6.065,-48.8);bear.scale.setScalar(.77);
     bear.rotation.set(-2.29,0,0);
@@ -67,6 +108,7 @@ export function snuggle({scene,bear,mobile}){
     turn('Head',-.06+.042*cos(t*2.4),V(0,0,1));
     const px=-26.078+.026*sin(2.4*t),py=5.892+.017*sin(3.6*t)+.016*flip,pz=-49.07;
     backlight.position.set(px+26,py-4.795,pz+48.86);
+    backlight.visible=true;
     backlight.intensity=.31+.095*flip;
     scene.add(mobile.g);mobile.g.scale.setScalar(.59);
     mobile.g.position.set(px,py,pz);mobile.g.rotation.set(.39-.085*flip,PI+.09*sin(t*2),.09*sin(2.4*t));mobile.set(0,false);
@@ -108,7 +150,8 @@ export function snuggle({scene,bear,mobile}){
     closed.visible=t<18.57;wide.visible=open>.23;
     wide.scale.x=open*(1+.12*jolt);wide.position.x=.152*(1-wide.scale.x);
     wide.scale.y=.95+.05*open;
-    backlight.intensity=0;
+    // No phone glow in the split. Retain the one-light render programs.
+    backlight.visible=false;
     const stir=Math.max(0,1-((t-18.24)/.094)**2)**2;
     const breath=.019*cos(4*t);
     const up=.16*jump+.089*jolt+.055*stir-.061*thud;
@@ -131,9 +174,36 @@ export function snuggle({scene,bear,mobile}){
     }
   }
   function restore(){
+    view.restore();
     room.visible=eyes.visible=mobile.g.visible=false;
     for(const [o,q,p,s] of base.reverse()){o.quaternion.copy(q);o.position.copy(p);o.scale.copy(s);}
     base.length=0;
   }
-  return {shoot,startle,restore,eyes,room,plaid};
+  // The phone adds a second point light for the close-up. Link WebGL
+  // programs ahead of playback, before the soundtrack reaches the cut.
+  // Use meshes only so the room light is counted exactly once. Projection
+  // is synchronous, the driver can finish linking while the menu loads.
+  let shadows;
+  function prepare({renderer,camera}){
+    const group=new T.Group(),meshes=new Set();
+    const include=o=>o?.traverse(m=>{if(m.isMesh)meshes.add(m)});
+    const coat=bear.getObjectByName('GuardianCoat');
+    for(const o of [room,mobile.g,coat,den])include(o);
+    group.children.push(...meshes);
+    const visible=room.visible;
+    try{
+      room.visible=true;
+      const color=preparePrograms(renderer,group,camera,scene);
+      // At the cut back outdoors, WebGL draws the first sun map before
+      // updating the light list. It still has the close-up's two lamps.
+      const casters=[room.children.find(o=>o.isMesh),den,coat,scene.getObjectByName('Canyon_HardFaces'),
+        scene.getObjectByName('Woodland_pine_wood_shadow')].filter(Boolean);
+      shadows=shadowPrograms(renderer,scene,camera,casters);
+      return Promise.all([color,shadows.ready]);
+    }finally{room.visible=visible}
+  }
+  return {shoot,startle,restore,eyes,room,plaid,prepare,dispose(){
+    view.dispose();
+    shadows?.dispose();
+  }};
 }

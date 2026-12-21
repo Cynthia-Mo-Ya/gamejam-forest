@@ -129,7 +129,30 @@ export function actionKey(s) {
     s.pet, showCompanion(s) && !!s.petPose, s.petWork?.index, !!s.truck?.strap].join('|');
 }
 
-export function queuePose(peer, at, state) {
+// A sample is useful for interpolation until its successor arrives.
+// Measure that whole interval in room time, including transport delay.
+// Ignore the single worst outlier in the last 16 samples. One slow paint
+// or an isolated retransmission should not add latency for everyone.
+function playbackWindow(peer, previous, at, received) {
+  const interval = at - previous;
+  if (!(interval > 0) || interval > 200) return;
+  const needed = Math.min(175, received - previous + 4);
+  if (!peer.playback && needed <= playbackDelay) return;
+  const history = peer.playback ??= { samples:new Float32Array(16), next:0, delay:playbackDelay };
+  history.samples[history.next++ % history.samples.length] = needed;
+  let peak = playbackDelay, second = playbackDelay;
+  for (const delay of history.samples) {
+    if (delay >= peak) {
+      second = peak;
+      peak = delay;
+    } else if (delay > second) second = delay;
+  }
+  // Catch up by at most 3% after congestion clears. Contact overrides
+  // remain immediate, and renderPeer already limits how fast we slow down.
+  history.delay = Math.max(second, history.delay - interval * .03);
+}
+
+export function queuePose(peer, at, state, received) {
   const frames = peer.frames;
   const last = frames.at(-1);
   if (last && at < last.at) return false;
@@ -137,6 +160,8 @@ export function queuePose(peer, at, state) {
   if (last && (at - last.at > 350 || Math.hypot(state.x-last.state.x, state.y-last.state.y) > 4 ||
       !!last.state.defeat !== !!state.defeat || last.state.defeat?.id !== state.defeat?.id ||
       last.state.passenger !== state.passenger || !!last.state.rideHome !== !!state.rideHome)) frames.length = 0;
+  if (!frames.length) peer.playback = null;
+  if (frames.length && Number.isFinite(received)) playbackWindow(peer, last.at, at, received);
   if (frames.at(-1)?.at === at) frames.pop();
   frames.push({ at, state });
   if (frames.length > 16) frames.shift();
@@ -266,7 +291,8 @@ export function samplePose(frames, time) {
 
 export function renderPeer(peer, self, now, dt) {
   // After a contact, rebuild the buffer at half speed without ever rewinding.
-  peer.playAt = Math.max(now - playbackDelay, Math.min(now, peer.playAt + dt * 500));
+  const delay = peer.playback?.delay ?? playbackDelay;
+  peer.playAt = Math.max(peer.playAt, now - delay, Math.min(now, peer.playAt + dt * 500));
   let pose = samplePose(peer.frames, peer.playAt);
   const body = peer.body ?? peer.target;
   const distance = p => Math.hypot(p.x-self.x, p.y-self.y);

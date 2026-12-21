@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {beveledBox} from './beveled-box.js';
 import {batchRigid} from './batch.js';
 import {effects} from './gpu/effects.js';
 
@@ -24,7 +25,7 @@ function mesh(g,geo,col,x,y,z,rot){
   g.add(m);return m;
 }
 function box(g,c,x,y,z,w,h,d,round=.025,rot){
-  return mesh(g,new RoundedBoxGeometry(w,h,d,1,round),c,x,y,z,rot);
+  return mesh(g,beveledBox(w,h,d,round),c,x,y,z,rot);
 }
 function bead(g,c,x,y,z,w,h=w,d=w,rot){
   return mesh(g,new T.SphereGeometry(1,10,7),c,x,y,z,rot).scale.set(w,h,d);

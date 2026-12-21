@@ -1,4 +1,6 @@
+import {renderScale} from './viewport.js';
 import {compileView} from './world-loading.js';
+import {yieldForLoading} from './loading-steps.js';
 import {canopyLight} from './cover-light.js';
 import {coverLens} from './cover-lens.js';
 import * as T from './vendor/three.module.min.js';
@@ -152,6 +154,9 @@ export async function openForestMenu({renderer,scene,layout,player,feet,update,l
     for(const {lamp,color,intensity,position} of original){
       lamp.color.copy(color);lamp.intensity=intensity;lamp.position.copy(position);
     }
+    // WebGL runs its shadow pass before refreshing the light list. Drop
+    // the menu's third light now to avoid linking one-frame variants.
+    if(renderer.isWebGLRenderer&&renderer.compile)renderer.compile(new T.Group(),camera,scene);
   }
 
   const target=new T.Vector3(),point=new T.Vector3();
@@ -190,10 +195,10 @@ export async function openForestMenu({renderer,scene,layout,player,feet,update,l
   }
   function resize(){
     projectedZoom=undefined;
-    w=innerWidth;h=innerHeight;
+    w=Math.max(1,innerWidth);h=Math.max(1,innerHeight);
     level=quality();
     if(level.grass<=.4)lens?.releaseTarget();
-    const ratio=min(mobile?1.45:2,max(1.36,devicePixelRatio),Math.sqrt(min(3100000,level.pixels)/(w*h)));
+    const ratio=renderScale(w,h,devicePixelRatio,mobile,level.pixels,true);
     renderer.setDrawingBufferSize(w,h,ratio);
     // Changing the shadow size disposes WebGPU's sun and invalidates all
     // the cabin and mirror bind groups we just prepared.
@@ -275,7 +280,11 @@ export async function openForestMenu({renderer,scene,layout,player,feet,update,l
     light(camera,focus,time);
     if(menuLighting)sun.position.copy(sun.target.position).add(key);
     const focusLens=lens&&menuLighting&&level.grass>.4;
-    if(prepare)return compileView(renderer,scene,camera,focusLens?lens.target:null);
+    if(prepare){
+      const world=compileView(renderer,scene,camera,focusLens?lens.resize():null);
+      if(!focusLens||!renderer.isWebGLRenderer)return world;
+      return Promise.all([world,lens.prepare()]).then(([release])=>release);
+    }
     if(focusLens)lens.render(scene,lerp(distance,closeDistance,zoom),key);
     else renderer.render(scene,camera);
   }
@@ -297,13 +306,19 @@ export async function openForestMenu({renderer,scene,layout,player,feet,update,l
     resize();
     render(0);
   }
-  // With TSL the post-processing pass samples the just-rendered target.
-  // Compile only direct views to avoid aliasing its input and attachment.
-  if(renderer.isWebGLRenderer||!lens||quality().grass<=.4){
-    resize();
-    await render(0,true);
+  // Size the attachment before compiling the world. Only the separate
+  // fullscreen pass samples it, after compileView restores the framebuffer.
+  resize();
+  let release;
+  if(renderer.compileAsync){
+    await yieldForLoading();
+    release=await render(0,true);
+    await yieldForLoading();
   }
-  refresh();
+  try{
+    if(w!==innerWidth||h!==innerHeight)resize();
+    render(0);
+  }finally{release?.()}
   // The composited frame survives the offscreen target. Free its colour
   // pyramid and depth buffer before the browser allocates video surfaces.
   cover.attach(coverFrames(reducedMotion,animateCover,move,lens?.dispose,renderer.domElement));

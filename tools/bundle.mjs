@@ -22,20 +22,15 @@ if(process.argv.includes('--lan')){
 
 async function buildOffline(editor){
   writeFileSync(`${stage}/rapier.bin`,gzipSync(readFileSync('play/vendor/rapier.wasm'),{level:9}));
-  await esbuild.build({
-    entryPoints:['play/boot.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
+  const {metafile}=await esbuild.build({
+    metafile:true,entryPoints:['play/boot.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
     format:'iife', platform:'browser', target:['chrome119','safari15'], charset:'utf8',
-    define:{__DEV_EDITOR__:String(editor),
+    define:{__DEV_TOOLS__:'false',__DEV_EDITOR__:String(editor),
       __STARTUP_WORKER__:JSON.stringify(worker.outputFiles[0].text),
       __LIVE_OPENING__:String(!editor&&!process.argv.includes('--playtest')),
       __PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
-    minify:true, legalComments:'none', loader:{'.bin':'binary'},
+    minify:true, legalComments:'none', loader:{'.bin':'binary','.ttf':'binary'},
     plugins:[{name:'offline-assets', setup(build) {
-      if(!editor){
-        build.onLoad({filter:/[/\\]editor[/\\]editor\.js$/},()=>({
-          contents:'export function openEditor(){}'
-        }));
-      }
       // Never open a URL from a file:// game. The WASM image is inflated
       // lazily, only when this backend is selected.
       build.onLoad({filter:/[/\\]rapier-bytes\.js$/},()=>({
@@ -44,23 +39,17 @@ async function buildOffline(editor){
           import {unpack} from './unpack.mjs';
           export const rapierBytes=()=>unpack(packed);`
       }));
-      // Only the HTTP build has a room server. Keep the file:// edition
-      // self-contained without relaxing the offline network checks.
-      build.onLoad({filter:/[/\\]lan-ui\.js$/}, () => ({
-        contents:'export function createLanUi(){return {ready(){},update(){}}}'
-      }));
-      build.onLoad({filter:/[/\\]net\.js$/}, () => ({
-        contents:'export function createLanNet(){return {connected:false}}'
-      }));
       build.onLoad({filter:/face-assets\.mjs$/}, () => {
-        const mime={jpg:'image/jpeg',png:'image/png',ttf:'font/ttf',wav:'audio/wav'};
-        const embedded=JSON.stringify(faceAssets,(_,path)=>typeof path==='string'
+        const mime={jpg:'image/jpeg',png:'image/png',wav:'audio/wav'};
+        const {font,...art}=faceAssets;
+        const embedded=JSON.stringify(art,(_,path)=>typeof path==='string'
           ? `data:${mime[path.split('.').pop()]};base64,${readFileSync(path).toString('base64')}`
           : path);
-        return {contents:`export const faceAssets=${embedded};`};
+        return {resolveDir:process.cwd(),contents:`import font from ${JSON.stringify(font)};
+          export const faceAssets={...${embedded},font};`};
       });
       build.onResolve({filter:/^\.\/assets\.js$/}, args => {
-        if (args.importer === resolve('play/main.js')) return {path:resolve('tools/offline-assets.mjs')};
+        if (args.importer === resolve('play/boot.js')) return {path:resolve('tools/offline-assets.mjs')};
       });
       // Three creates ordinary HTML elements in the XHTML namespace. The
       // equivalent HTML document API avoids an external-looking namespace URI.
@@ -76,4 +65,13 @@ async function buildOffline(editor){
       }));
     }}]
   });
+  const excluded=['multiplayer','net','lan-ui','team-hud','remote-players','player-sync',
+    'pose-wire','world-wire','dev-tools'].map(name=>'play/'+name+'.js');
+  if(!editor)excluded.push('play/editor/editor.js');
+  if(editor||process.argv.includes('--playtest'))excluded.push('tools/cg/live.js');
+  for(const name of excluded){
+    if(Object.values(metafile.outputs).some(out=>out.inputs[name]?.bytesInOutput)){
+      throw Error('Unexpected module in offline export: '+name);
+    }
+  }
 }

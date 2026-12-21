@@ -1,3 +1,4 @@
+import {preparePrograms} from './compile-programs.js';
 import * as T from './vendor/three.module.min.js';
 
 const width=1527,height=1079;
@@ -134,6 +135,7 @@ export function createHandheld(renderer,assets,layers,avatarTexture){
     'void main(){ paper(); COLOR.a*=texture(TEXTURE,UV).a; }',{TEXTURE:art});
 
   return {
+    prepare:()=>preparePrograms(renderer,scene,camera),
     render(seconds,dirty,zoom){
       if(dirty)top.needsUpdate=bottom.needsUpdate=keys.needsUpdate=true;
       const powered=seconds-1.46, t=Math.max(powered,0)%3.85;

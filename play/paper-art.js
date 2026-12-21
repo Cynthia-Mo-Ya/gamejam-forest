@@ -98,7 +98,6 @@ const labels=[
 
 export function createMapArt(layout,image){
   const canvas=document.createElement('canvas');
-  canvas.width=image.width;canvas.height=image.height;
   const project=paperProjection(layout);
   let crossed,parked=[],markedLogs=[];
   return {canvas,update(state,pin){
@@ -115,6 +114,11 @@ export function createMapArt(layout,image){
       return log.log===previous.log&&log.x===previous.x&&log.y===previous.y;
     }))return false;
     crossed=open;parked=vehicles;markedLogs=logs;
+    // The image decodes while the cabin is being built. Allocate the
+    // full-size drawing surface only once the player unfolds the map.
+    if(canvas.width!==image.width||canvas.height!==image.height){
+      canvas.width=image.width;canvas.height=image.height;
+    }
     inkMap(canvas,image,open);
     const ctx=canvas.getContext('2d');
     ctx.save();

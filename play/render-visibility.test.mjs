@@ -6,6 +6,36 @@ import {groundVisibility} from './terrain-visibility.js';
 import {rockVisibility} from './rock-visibility.js';
 import {plantForest} from './forest.js';
 import {cabinVisibility} from './cabin-visibility.js';
+import {bearTraces} from './bear-traces.js';
+
+test('空脚印和远处脚印跳过绘制与上传，近处只保留最近 96 枚并支持再次出现',()=>{
+  const scene=new T.Scene();
+  const s={x:10,y:8,bearBarriers:[],bearTracks:[]};
+  const {update}=bearTraces(scene,s,()=>2);
+  const marks=scene.getObjectByName('BearTracks');
+  const empty=()=>{
+    const version=marks.instanceMatrix.version;
+    update();
+    assert.equal(marks.visible,false);
+    assert.equal(marks.count,0);
+    assert.equal(marks.instanceMatrix.version,version);
+  };
+  empty();
+  const track={x:60,y:8,yaw:0,life:1,kind:'heavy'};
+  s.bearTracks=[track];
+  update();
+  assert.equal(marks.visible,true);
+  assert.equal(marks.count,1);
+  assert.equal(marks.material.forceSinglePass,true);
+  s.bearTracks.push(...Array(96).fill({...track,x:60.001}));
+  empty();
+  s.x=12;
+  update();
+  assert.equal(marks.count,96);
+  assert.equal(marks.visible,true);
+  s.bearTracks.length=0;
+  empty();
+});
 
 test('木屋内视野保留前门和所有窗洞的远景，走进门槛解除剔除',()=>{
   const clip=cabinVisibility([13,89,27,101]);
@@ -66,7 +96,13 @@ test('地形在横移、掉头和瞬移后仍覆盖全部可见方格，静止�
     }
     return {uploaded,count};
   }
+  assert.notEqual(index.usage,T.DynamicDrawUsage);
+  // Prepare twice before the renderer consumes the initial pending writes.
+  camera.position.set(0,0,10);
+  prepare(camera);
+  const firstVersion=index.version;
   const first=frame(0,0);
+  assert.equal(index.version,firstVersion);
   assert.ok(first.count>0&&first.count<index.count);
   assert.equal(frame(0,0).uploaded,0);
   const moved=frame(15,0);
@@ -100,6 +136,8 @@ test('山岩批次保留视野外的投影，切回主相机后恢复颜色与�
   }
   assert.deepEqual(frame(20,10),[[10,2],[20,3]]);
   assert.ok(wall.castShadow&&river.castShadow);
+  assert.notEqual(wall.instanceMatrix.usage,T.DynamicDrawUsage);
+  assert.notEqual(wall.instanceColor.usage,T.DynamicDrawUsage);
   const version=wall.instanceMatrix.version;
   frame(20,10);
   assert.equal(wall.instanceMatrix.version,version);
@@ -229,6 +267,7 @@ test('小屋镜面共享顶点，只提交玻璃前方的方格，不改变主�
       const z=g.attributes.position.getZ(g.index.array[i]);
       assert.ok(z>=-24&&z<=32+24);
     }
+    assert.notEqual(g.index.usage,T.DynamicDrawUsage);
     const version=g.index.version;
     prepare(camera,true);
     assert.equal(g.index.version,version);

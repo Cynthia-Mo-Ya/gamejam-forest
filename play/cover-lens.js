@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {effects} from './gpu/effects.js';
 import {releaseModel} from './release-view.js';
+import {preparePrograms} from './compile-programs.js';
 
 // The sign and nearby hands stay on the focal plane. Sample the colour
 // pyramid progressively farther out of focus, especially in the foreground.
@@ -50,9 +51,16 @@ export function coverLens(renderer,camera){
   const plane=new T.Mesh(new T.PlaneGeometry(2,2),mat);
   plane.frustumCulled=false;
   screen.add(plane);
-  function render(scene,focus,key){
+  function prepare(){
+    return preparePrograms(renderer,screen,ortho);
+  }
+  function resize(){
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);
+    return target;
+  }
+  function render(scene,focus,key){
+    resize();
     params.z=focus;
     params.w=T.MathUtils.clamp(1.85+Math.log2(size.y/900),.95,2.5);
     sun.copy(camera.position).add(key).project(camera).multiplyScalar(.5).addScalar(.5);
@@ -73,5 +81,5 @@ export function coverLens(renderer,camera){
   }
   // Dropping to low quality bypasses the pass. Free the large attachments
   // but keep the shader available if the player changes their mind.
-  return {render,dispose,target,releaseTarget(){target.setSize(1,1)}};
+  return {render,dispose,resize,prepare,releaseTarget(){target.setSize(1,1)}};
 }

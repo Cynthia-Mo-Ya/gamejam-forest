@@ -4,7 +4,19 @@ import {woodWipe} from './opening-wipe.js';
 // Keep the face editor and gameplay clock stopped until the picture is covered.
 const holdMs = 900, duration = 46;
 
-export function playOpening(next, preparation = [], graphics, opening) {
+// Import into the live document. A clone owned by the inert template
+// document does not fetch audio in WebKit until it is attached.
+export function preloadOpening() {
+  const content = document.querySelector('#opening')?.content;
+  if (!content) return;
+  const dialog = document.importNode(content.firstElementChild, true);
+  const audio = dialog.querySelector('audio');
+  audio.preload = 'auto';
+  audio.load();
+  return dialog;
+}
+
+export function playOpening(next, preparation = [], graphics, opening, prepared) {
   // The director owns the gameplay camera until the wipe covers the frame.
   // Stage the cabin and handheld only after the director releases it.
   let step = 0;
@@ -22,13 +34,14 @@ export function playOpening(next, preparation = [], graphics, opening) {
   const template = document.querySelector('#opening');
   if (!template || !opening) return ready();
   if (document.querySelector('.rg-opening')) return;
-  const dialog = template.content.firstElementChild.cloneNode(true);
+  const dialog = prepared && !prepared.querySelector('audio').error
+    ? prepared : template.content.firstElementChild.cloneNode(true);
   const media = dialog.querySelector('audio');
   let holding = null, holdTimer, finished = false;
   let stage, raf, time = 0, silent = false, lastFrame, lastProgress;
 
   let waiting = false;
-  function frame() {
+  function frame(stamp) {
     if (finished || document.hidden) return;
     if (graphics?.failed) return finish();
     if (graphics?.restoring) {
@@ -54,7 +67,7 @@ export function playOpening(next, preparation = [], graphics, opening) {
     lastFrame = now;
     dialog.classList.toggle('is-title', time >= duration - 2.5);
     try {
-      stage.frame(time);
+      stage.frame(time, (stamp ?? now) / 1000);
       raf = requestAnimationFrame(frame);
     } catch (error) {
       console.error('开场渲染失败，直接进入游戏', error);

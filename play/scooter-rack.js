@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {beveledBox} from './beveled-box.js';
 import {batchRigid} from './batch.js';
 import {scooterRack} from './tailgate.js';
 
@@ -25,7 +25,7 @@ export function scooterCarrier(){
     return mesh;
   }
   function block(mat,a,b,c,w,h,d,r=0){
-    if(r)return part(new RoundedBoxGeometry(w,h,d,1,r),mat,a,b,c);
+    if(r)return part(beveledBox(w,h,d,r),mat,a,b,c);
     const mesh=part(box,mat,a,b,c);
     mesh.scale.set(w,h,d);
     return mesh;

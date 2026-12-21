@@ -1,4 +1,4 @@
-import {AABB,Body,Narrowphase,Vec3} from './vendor/cannon-es.min.js';
+import {AABB,Body,Vec3} from './vendor/cannon-es.min.js';
 import {logHalf} from './carry.js';
 import {bearContact,torsoRadius} from './bear-body.js';
 import {bearSize} from './bear-gait.js';
@@ -63,38 +63,11 @@ export function logTarget(s,ground,p,axis,radius,owner){
   return null;
 }
 
-// Match the active solver's free flight without advancing the live world.
-// Rapier advances in f32 substeps and applies damping once at the end.
-export function freeFlight(world,body,step){
-  if(!world.raw){
-    const drag=(1-body.linearDamping)**step;
-    return (p,v)=>{
-      v.scale(drag,v);
-      v.y+=world.gravity.y*step;
-      p.addScaledVector(step,v,p);
-    };
-  }
-  const f=Math.fround,n=world.raw.numSolverIterations,dt=f(f(step)/n);
-  const gravity=f(f(world.gravity.y)*dt);
-  const damping=f(-Math.log(1-body.linearDamping));
-  const drag=f(1/f(1+f(damping*f(step))));
-  return (p,v)=>{
-    const x=f(v.x),z=f(v.z),dx=f(dt*x),dz=f(dt*z);
-    let y=f(v.y);
-    for(let i=0;i<n;i++){
-      y=f(y+gravity);
-      p.set(f(f(p.x)+dx),f(f(p.y)+f(dt*y)),f(f(p.z)+dz));
-    }
-    v.set(f(x*drag),f(y*drag),f(z*drag));
-  };
-}
-
 // Trace a second, unregistered cylinder. Sharing the held body's shapes
 // preserves the bark radius and the actual tilt without stepping the live
 // world, waking cargo or disturbing the contact cache used by the truck.
 export function throwPreview(world,terrain,step,findTarget){
-  const probe=new Body({mass:1}),cast=new Narrowphase(world);
-  const bounds=new AABB(),nearby=[],pair=[probe],other=[null],contacts=[],friction=[],oldContacts=[],oldFriction=[];
+  const probe=new Body({mass:1}),bounds=new AABB(),local=new AABB(),nearby=[];
   const points=Array.from({length:1+Math.ceil(flightLimit/step)},()=>new Vec3());
   return (body,spec)=>{
     const {position:p,velocity:v}=probe;
@@ -102,10 +75,16 @@ export function throwPreview(world,terrain,step,findTarget){
     probe.shapeOffsets=body.shapeOffsets;
     probe.shapeOrientations=body.shapeOrientations;
     probe.quaternion.copy(body.quaternion);
+    // A released log has zero spin. Rotate the hull once for the whole
+    // prediction, then translate its bounds for each free-flight sample.
+    p.setZero();
+    probe.updateAABB();
+    local.copy(probe.aabb);
     p.copy(body.position);
     points[0].copy(p);
     throwVelocity(spec,v);
-    const advance=freeFlight(world,body,step);
+    const advance=world.freeFlight(body,step);
+    const collides=world.flightTest(body,probe);
     let target=null,count=1;
     for(;count<points.length;count++){
       advance(p,v);
@@ -115,21 +94,16 @@ export function throwPreview(world,terrain,step,findTarget){
         nearby.length=0;
         bounds.lowerBound.set(p.x-3.5,p.y-4,p.z-3.5);
         bounds.upperBound.set(p.x+3.5,p.y+4,p.z+3.5);
-        world.broadphase.aabbQuery(world,bounds,nearby);
+        world.nearby(bounds,nearby);
       }
-      probe.updateAABB();
+      p.vadd(local.lowerBound,probe.aabb.lowerBound);
+      p.vadd(local.upperBound,probe.aabb.upperBound);
       for(const obstacle of nearby){
         if(obstacle===body||!(body.collisionFilterMask&obstacle.collisionFilterGroup)||
             !probe.aabb.overlaps(obstacle.aabb))continue;
-        other[0]=obstacle;
-        cast.getContacts(pair,other,world,contacts,oldContacts,friction,oldFriction);
-        if(contacts.length){
-          oldContacts.push(...contacts);
-          oldFriction.push(...friction);
-          contacts.length=friction.length=0;
-          // Rapier resolves an impending collision during the approach step.
-          // Cannon first integrates into contact and resolves on the next step.
-          return {...spec,points,count:world.raw?count:count+1,target};
+        if(collides(obstacle)){
+          // A predictive solver resolves contact on the approach step.
+          return {...spec,points,count:world.predictiveContacts?count:count+1,target};
         }
       }
       target=findTarget(body.wood,p,body.wood.axis);

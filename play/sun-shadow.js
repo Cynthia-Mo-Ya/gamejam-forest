@@ -10,20 +10,25 @@ export function sunlitView(renderer,scene,sun){
   const target=new T.Vector3(),source=new T.Vector3();
   const eye=new T.Vector3(),rotation=new T.Quaternion(),projection=new T.Matrix4();
   let last=-Infinity;
-  return (camera,time)=>{
+  return (camera,time,reflected=false)=>{
     const age=time-last;
     const reuse=shadow.autoUpdate&&shadow.map&&!shadow.needsUpdate&&age>=0&&age<.016
       &&source.equals(sun.position)&&target.equals(sun.target.position)
       &&eye.distanceToSquared(camera.position)<.01
       &&Math.abs(rotation.dot(camera.quaternion))>turnLimit
       &&projection.equals(camera.projectionMatrix);
-    if(reuse){
-      shadow.autoUpdate=false;
-      try{renderer.render(scene,camera)}
-      finally{shadow.autoUpdate=true}
-      return;
+    // The mirror renderer just traversed the very same live graph. No
+    // transform changes between these two synchronous exposures. The main
+    // camera still rebuilds visibility and updates the sun independently.
+    const update=scene.matrixWorldAutoUpdate;
+    if(reflected)scene.matrixWorldAutoUpdate=false;
+    if(reuse)shadow.autoUpdate=false;
+    try{renderer.render(scene,camera)}
+    finally{
+      if(reuse)shadow.autoUpdate=true;
+      if(reflected)scene.matrixWorldAutoUpdate=update;
     }
-    renderer.render(scene,camera);
+    if(reuse)return;
     last=shadow.autoUpdate&&time>0?time:-Infinity;
     source.copy(sun.position);
     target.copy(sun.target.position);

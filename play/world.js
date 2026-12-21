@@ -1,5 +1,6 @@
-import {renderCover,compileView} from './world-loading.js';
-import {backgroundJob,yieldForLoading} from './loading-steps.js';
+import {touchScreen,renderScale} from './viewport.js';
+import {renderCover,compileCabin,backgroundDisplays} from './world-loading.js';
+import {backgroundJob,buildInBatches,yieldForLoading} from './loading-steps.js';
 import {openForestMenu} from './cover-scene.js';
 import {gpuTimer} from './performance.js';
 import {releaseClone} from './release-view.js';
@@ -52,12 +53,13 @@ import * as T from './vendor/three.module.min.js';
 import {deckHeight,showroom} from './fleet.js';
 import {vehicleModel,displayFleet,riderBoard} from './vehicle-models.js';
 import {skateTrails} from './skate-trails.js';
-import {createRemotePlayers} from './remote-players.js';
 import {copySkin} from './copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
 
-export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playerAsset,pets,toolModels,cue,canWalk,faceArt,poster){
+export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
+  {cue=()=>{},faceArt,poster,createRemotePlayers}={}){
+  const {model,vehicles,bear:bearAsset,doudou:playerAsset,pets,tools:toolModels}=assets;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
   let timer=gpuTimer(renderer);
@@ -66,7 +68,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     timer=gpuTimer(renderer);
   });
   if(renderer.isWebGPURenderer)camera.coordinateSystem=renderer.coordinateSystem;
-  const mobile=matchMedia('(pointer:coarse)').matches;
+  const mobile=touchScreen();
   // Only transfer terrain inputs. The rest of the layout includes DOM
   // textures and physics state that cannot be cloned into a worker.
   const {width,height,trees:plants,nodes,edges,buildings_minxy_maxxy,river_axis,cable:route,
@@ -91,8 +93,8 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       return;
     }
     const w=innerWidth,h=innerHeight;
-    const pixels=quality.pixels;
-    const ratio=Math.min(mobile?1.45:2,devicePixelRatio,Math.sqrt(pixels/(w*h)));
+    if(!w||!h)return;
+    const ratio=renderScale(w,h,devicePixelRatio,mobile,quality.pixels);
     renderer.getSize(bufferSize);
     if(bufferSize.x!==w||bufferSize.y!==h||renderer.getPixelRatio()!==ratio)
       renderer.setDrawingBufferSize(w,h,ratio);
@@ -117,7 +119,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const cabinView=cabinVisibility(cabin),roof=roofSurfaces(layout,g);
   const [,north,east,south]=cabin;
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
-  const cable=createCable(scene,layout,g);
+  const cable=await createCable.batched(scene,layout,g);
   const guide=groundGuide(scene,layout,canWalk,g,reducedMotion);
   const showThrow=throwGuide(scene);
   await yieldForLoading();
@@ -130,7 +132,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   // attach local denim/face shader patches and accessory meshes.
   const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
   const body=playerAsset.scene.getObjectByName('DoudouBody');
-  const baseBodyMaterial=body?.material?.clone();
+  const baseBodyMaterial=createRemotePlayers && body?.material?.clone();
   const player=logger(playerAsset,camera),people=player.root;
   const cloud=followCloud(scene,people);
   const cab=driverView(camera);
@@ -199,9 +201,10 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     const openings=cabinView(eye);
     prepareForest(eye,reflection,openings,mobile&&!!filmWidth);
     light.prepareView(eye,reflection,openings);
+    updateRoadside.prepareView(reflection,openings);
   };
   await yieldForLoading();
-  const effects=sceneEffects(scene,renderer,layout.sceneDraft,layout.playtest);
+  const effects=await sceneEffects.batched(scene,renderer,layout.sceneDraft,layout.playtest);
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
   gradient.addColorStop(0,'white');gradient.addColorStop(.4,'#ffffffcc');gradient.addColorStop(1,'#ffffff00');
@@ -214,7 +217,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   const trails=skateTrails(scene,camera,reducedMotion);
   const feet=footShadows(names.Terrain_Valley,layout,g,contact);
   const partner=createPetView(scene,pets,feet,canWalk);
-  const remotePlayers=createRemotePlayers(scene,layout,g,basePlayerAsset,vehicles,log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion);
+  let remotePlayers;
   const shadows=[feet.create(.62)];
   scene.add(shadows[0]);
   for (let i=1;i<units.length+2;i++){
@@ -367,7 +370,11 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     const aboveRoof=roof.panelAt(s.x,s.y,z);
     const inside=!aboveRoof&&roomBounds.find(([w,n,e,b])=>s.x>w&&s.x<e&&s.y>n&&s.y<b);
     const boardViewer=!photo&&!inside?s:null;
-    const guestCart=remotePlayers.update(s.remotePeers,worldDt,s,cart,photo,boardViewer);
+    if(!remotePlayers&&s.remotePeers&&createRemotePlayers){
+      remotePlayers=createRemotePlayers({scene,layout,ground:g,playerAsset:basePlayerAsset,vehicles,
+        logFactory:log,contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion});
+    }
+    const guestCart=remotePlayers?.update(s.remotePeers,worldDt,s,cart,photo,boardViewer);
     const mounted=s.passenger?guestCart:s.driving?cart:null;
     const roadPitch=mounted?.rotation.z??0;
     const freeView=!s.defeat&&!s.rescue&&!s.rideHome;
@@ -577,7 +584,8 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     }else shadows[1].visible=!!cart;
     cable(s,people,cart,camera);
     const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);
-    const shot=director&&{scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,partner:partner.model,singleLog:showTimber.single};
+    const shot=director&&{scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,
+      partner:partner.model,singleLog:showTimber.single,borrowLight:updateInteriors.borrowLight};
     if(shot)director.camera(shot);
     if(airborne)light(camera,{...cable.cablePoint(s.rideHome.progress),yaw:Math.PI},t);
     else light(camera,s,t);
@@ -602,7 +610,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     const showHits=!photo&&!reducedMotion.matches;
     for(let i=0;i<impacts.length;i++)impacts[i](s.bears[i],camera,showHits);
     playerHit.show(s,camera,showHits&&!s.mapPaused);
-    remotePlayers.showHits(s.remotePeers,showHits);
+    remotePlayers?.showHits(s.remotePeers,showHits);
     showThrow(photo?null:s.throwAim,camera,renderer.getPixelRatio(),innerHeight);
     showWagers(s,camera);
     if(controls.prepare)return prepareView();
@@ -613,8 +621,10 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     }
     const time=photo||controls.reset||qualityChanged?undefined:t;
     if(shot)director.pose(shot);
-    if(!compact)reflect(camera,quality.mirrorFrames,time);
-    renderView(time);
+    // The poster close-up can see the glass on phones too. Its image
+    // depends on this lens, not on the cached loading-screen camera.
+    const reflected=reflect(camera,quality.mirrorFrames,time);
+    renderView(time,false,reflected);
     if(draw.monitor){
       timer?.end();
       draw.gpuMs=timer?.ms;
@@ -622,7 +632,7 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
       draw.triangles=renderer.info.render.triangles;
       renderer.info.autoReset=true;
     }
-    if(s.rescueTarget)remotePlayers.projectRescues(s.rescueTargets);
+    if(s.rescueTarget)remotePlayers?.projectRescues(s.rescueTargets);
     for(const [i,b] of s.bears.entries()){
       b.heartScreen=null;
       if(!b.visible||!b.heartTime)continue;
@@ -635,10 +645,13 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
   let nextQuality=quality;
   // Live playback borrows the viewport without changing the player's settings.
   draw.take=render;
+  draw.prepareTake=director=>buildInBatches(director.props({scene,renderer,camera,bear:units[1]}));
+  draw.prefetchGround=light.prefetch;
   draw.filmSize=width=>{
     if(mobile&&!!width!==!!filmWidth)light.setQuality(width?levels.low:quality,!!width);
     filmWidth=width;
     if(!width){
+      light.finishPrefetch();
       camera.clearViewOffset();
       camera.fov=70;
       chips.update(1);
@@ -663,21 +676,36 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     });
     return chosen;
   };
-  let menu;
-  function renderView(time){
+  let menu,warmDisplays;
+  function renderView(time,loading=false,reflected=false){
     if(firstRender){
       firstRender=false;
-      renderCover(renderer,scene,camera,()=>light.render(camera,time));
-    }else light.render(camera,time);
+      return renderCover(renderer,scene,camera,()=>light.render(camera,time),loading,!!warmDisplays);
+    }else light.render(camera,time,reflected);
   }
   async function prepareView(){
     // Only compile after the daylight, height fog, character and camera
     // are final. The mirror and canvas use different output colour spaces.
-    if(renderer.isWebGLRenderer)await reflect(camera,1,undefined,true);
+    await yieldForLoading();
+    if(renderer.backend?.isWebGPUBackend)draw.warmFirstShots=true;
+    const start=performance.now();
+    await reflect(camera,1,undefined,true);
+    await yieldForLoading();
     reflect(camera);
     await yieldForLoading();
-    await compileView(renderer,scene,camera);
-    renderView();
+    const release=await compileCabin(renderer,scene,camera);
+    try{
+      // Some WebKit drivers advertise parallel compilation but block
+      // audio and the next GL draw while polling a link. If the cabin
+      // already takes longer than the board transition, finish the shops
+      // in the same batch under the loading paper.
+      if(mobile&&renderer.isWebGLRenderer){
+        if(performance.now()-start<600)warmDisplays=backgroundDisplays(renderer,scene,camera);
+        else draw.warmFirstShots=true;
+      }
+      await yieldForLoading();
+      await renderView(undefined,true);
+    }finally{release?.()}
   }
   draw.prepareCabin=()=>{
     // Populate both the mirror and the main view while the loading paper
@@ -690,6 +718,10 @@ export async function makeWorld(renderer,layout,model,s,vehicles,bearAsset,playe
     window.removeEventListener('resize',resize);
     menu=await openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,
       mobile,reducedMotion,quality:()=>nextQuality});
+    if(warmDisplays){
+      warmDisplays().catch(error=>console.warn('商店预热失败',error));
+      warmDisplays=null;
+    }
     return ()=>{
       menu.dispose();
       for(const actor of sleeping)actor.visible=true;

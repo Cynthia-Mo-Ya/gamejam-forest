@@ -5,6 +5,8 @@ import layout from '../design/layout.json' with {type:'json'};
 import {startLanServer} from '../server/lan-server.mjs';
 import {createSim} from './sim.js';
 import {createLanNet} from './net.js';
+import {worldVersion,decodeWorld} from './world-wire.js';
+import {poseVersion,decodePose,encodePose} from './pose-wire.js';
 
 async function until(check) {
   const start = performance.now();
@@ -32,12 +34,12 @@ async function room(t) {
     clients.push(() => net.disconnect());
     return {net, id, state:sim.state};
   }
-  async function raw(poseDelta) {
+  async function raw(poseDelta,version,world) {
     const socket = new WebSocket(options.wsUrl);
     const messages = [];
     const send = msg => socket.send(JSON.stringify(msg));
     const {mode, name} = join();
-    socket.onopen = () => send({type:'join', room:options.room, mode, name, poseDelta});
+    socket.onopen = () => send({type:'join', room:options.room, mode, name, poseDelta, poseVersion:version, worldVersion:world});
     socket.onmessage = e => messages.push(JSON.parse(e.data));
     clients.push(() => socket.close());
     await until(() => messages[0]?.type === 'welcome');
@@ -46,6 +48,54 @@ async function room(t) {
   }
   return {game, raw, join};
 }
+
+test('同房间逐端协商公共世界包，初始快照仍用原格式，未知版本按原字段收取',async t=>{
+  const {raw}=await room(t);
+  const current=await raw(false,undefined,worldVersion);
+  const legacy=await raw(true,poseVersion,worldVersion+1);
+  const data=p=>p.messages.find(m=>m.type==='world_delta'||m.type==='world_tick');
+  await until(()=>data(current)&&data(legacy));
+  assert.equal(current.messages[0].worldVersion,worldVersion);
+  assert.equal(legacy.messages[0].worldVersion,undefined);
+  assert.equal(data(legacy).wire,undefined);
+  assert.equal(typeof data(legacy).bears[0].windupTotal,'number');
+  assert.equal(decodeWorld(data(current)).bears[0].windupTotal,data(legacy).bears[0].windupTotal);
+  for(const p of [current,legacy]){
+    const snapshot=p.messages.find(m=>m.type==='world_snapshot');
+    assert.equal(snapshot.wire,undefined);
+    assert.equal(typeof snapshot.bears[0].windupTotal,'number');
+  }
+});
+
+test('紧凑姿态逐端协商，换主后保留采样顺序，旧端或错误方向不能发送数组',async t=>{
+  const {game,raw}=await room(t);
+  const host=await game(),compact=await raw(true,poseVersion);
+  const unknown=await raw(true,poseVersion+1),legacy=await raw(false,poseVersion);
+  assert.equal(compact.messages[0].poseVersion,poseVersion);
+  for(const peer of [unknown,legacy])assert.equal(peer.messages[0].poseVersion,undefined);
+  host.state.x=46.375;
+  host.net.tick(.05);
+  await until(()=>legacy.poses(host.id).length===1&&unknown.poses(host.id).length===1&&compact.messages.some(Array.isArray));
+  const packed=compact.messages.find(Array.isArray);
+  assert.deepEqual(decodePose(packed,true),unknown.poses(host.id)[0]);
+  assert.equal(legacy.poses(host.id)[0].state.x,46.375);
+  host.net.disconnect();
+  await until(()=>compact.messages.some(m=>m.type==='host_change'&&m.hostId===compact.id));
+  const at=performance.now();
+  const patch=x=>encodePose({type:'state_delta',at,state:{x}});
+  compact.send(patch(41)); // no baseline
+  compact.send({type:'state',at,state:{x:42,y:78,hp:90}});
+  compact.send([...patch(43),0,43]); // duplicate key
+  compact.send(encodePose({type:'player_state_delta',id:legacy.id,at,state:{x:44}}));
+  compact.send(patch(45));
+  unknown.send({type:'state',at,state:{x:50,y:80,hp:90}});
+  unknown.send(patch(51));
+  unknown.send({type:'state_delta',at,state:{x:52}});
+  await until(()=>legacy.poses(compact.id).at(-1)?.state.x===45&&legacy.poses(unknown.id).at(-1)?.state.x===52);
+  assert.deepEqual(legacy.poses(compact.id).map(m=>m.state.x),[42,45]);
+  assert.deepEqual(legacy.poses(unknown.id).map(m=>m.state.x),[50,52]);
+  assert.ok(!legacy.messages.some(Array.isArray)&&!unknown.messages.some(Array.isArray));
+});
 
 test('姿态增量保留旧采样，跟踪原地修改和显式清空，晚加入和重连获得完整基线', async t => {
   const {game, join} = await room(t);
@@ -163,4 +213,53 @@ test('旧服务只支持原木增量时，玩家始终发送完整姿态', async
   const poses = messages.filter(m => m.type.startsWith('state'));
   assert.equal(poses.length, 3);
   assert.ok(poses.every(m => m.type === 'state' && m.state.hp === 100 && m.state.x !== undefined));
+});
+
+test('欢迎消息先到时等待首份世界快照，晚加入看见树木进度后才对外通知连接',async t=>{
+  const original=globalThis.WebSocket,poses=[];
+  let receive;
+  globalThis.WebSocket=class extends EventTarget{
+    static OPEN=1;
+    readyState=1;
+    constructor(){
+      super();
+      receive=msg=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(msg)}));
+      queueMicrotask(()=>this.dispatchEvent(new Event('open')));
+    }
+    send(text){
+      const msg=JSON.parse(text);
+      if(msg.type==='join'){
+        receive({type:'welcome',playerId:'p2',isHost:false,serverWorld:true,snapshotFollows:true});
+      }else poses.push(msg);
+    }
+    close(){}
+  };
+  const sim=createSim(layout),tree=sim.state.trees.find(v=>!v.protected),net=createLanNet(sim);
+  t.after(()=>{net.disconnect();globalThis.WebSocket=original});
+  const join=net.connect({name:'房客',room:'延迟',wsUrl:'ws://127.0.0.1/ws'});
+  await wait(0);
+  assert.equal(net.connected,false);
+  assert.equal(poses.length,0);
+  receive({type:'world_snapshot',trees:[{index:tree.index,hits:40}],logs:[]});
+  const info=await join;
+  assert.ok(net.connected);
+  assert.equal(info.playerId,'p2');
+  assert.equal(tree.hits,40);
+  assert.equal(poses.length,1);
+  receive({type:'player_join',player:{id:'p3',name:'队友',boardSlot:2,awaitingPose:true}});
+  assert.ok(net.getInfo().players.some(p=>p.id==='p3'));
+  assert.ok(!net.peers.has('p3'));
+  receive({type:'player_state_delta',id:'p3',state:{x:40}});
+  assert.ok(!net.peers.has('p3'));
+  const skateboard={x:35,y:97.65,yaw:.35,starter:'p3'};
+  receive({type:'player_state',id:'p3',state:{x:40,y:80,skateboard}});
+  assert.deepEqual(net.peers.get('p3').target.skateboard,skateboard);
+  assert.equal(net.getInfo().players.filter(p=>p.id==='p3').length,1);
+  receive({type:'player_join',player:{id:'p4',name:'旧服玩家',boardSlot:3}});
+  assert.ok(net.peers.has('p4'));
+  receive({type:'player_join',player:{id:'p5',name:'离开',awaitingPose:true}});
+  receive({type:'player_leave',playerId:'p5'});
+  receive({type:'player_state',id:'p5',state:{x:40,y:80,skateboard}});
+  assert.ok(!net.peers.has('p5'));
+  assert.ok(!net.getInfo().players.some(p=>p.id==='p5'));
 });

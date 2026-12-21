@@ -11,7 +11,7 @@ async function load(path){
   return new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
 }
 
-test('队友乘缆车时暂停或缺失进度仍复用吊厢，到站或离线后释放',async t=>{
+async function setup(t,cable){
   const [player,board,tools]=await Promise.all(['characters/doudou','vehicles/board','tools/forestry'].map(load));
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(),sim=createSim({trees:[]});
   const context={clearRect(){},strokeText(){},fillText(){}};
@@ -22,6 +22,13 @@ test('队友乘缆车时暂停或缺失进度仍复用吊厢，到站或离线�
     if(previous)globalThis.document=previous;
     else delete globalThis.document;
   });
+  const feet={create:()=>new T.Mesh(),place(){}};
+  const remote=createRemotePlayers({scene,layout:{},ground:()=>0,playerAsset:player,vehicles:{1:board.scene},
+    contact:new T.Texture(),toolModels:tools.scene,camera,feet,cable,reducedMotion:{matches:false}});
+  return {scene,remote,current:{...sim.state,x:96,y:64,truck:null,face:null}};
+}
+
+test('队友乘缆车时暂停或缺失进度仍复用吊厢，到站或离线后释放',async t=>{
   let created=0,released=0;
   const cable={createRide(){
     const root=new T.Group();
@@ -32,10 +39,7 @@ test('队友乘缆车时暂停或缺失进度仍复用吊厢，到站或离线�
       dispose(){root.removeFromParent();released++}
     };
   }};
-  const feet={create:()=>new T.Mesh(),place(){}};
-  const remote=createRemotePlayers(scene,{},()=>0,player,{1:board.scene},null,new T.Texture(),
-    null,null,tools.scene,camera,feet,null,null,cable,{matches:false});
-  const current={...sim.state,x:96,y:64,truck:null,face:null};
+  const {scene,remote,current}=await setup(t,cable);
   const peers=new Map([[1,{id:1,name:'乘客',lastSeen:1,current}]]);
   function frame(rideHome,paused=false){
     Object.assign(current,{rideHome,paused});
@@ -55,4 +59,40 @@ test('队友乘缆车时暂停或缺失进度仍复用吊厢，到站或离线�
   peers.clear();
   frame(null);
   assert.deepEqual([created,released,scene.children.length],[2,2,0]);
+});
+
+test('同时进房分帧建模，离线和未收到姿势的队友不占名额，始终读取最新位置',async t=>{
+  const {scene,remote,current}=await setup(t);
+  const peers=new Map();
+  for(let i=1;i<=7;i++)peers.set(i,{id:i,name:'队友'+i,lastSeen:1,current:{...current,x:96+i}});
+  const positions=()=>scene.children.filter(o=>o.isSprite).map(o=>o.position.x);
+  const render=()=>remote.update(peers,1/60,{});
+  render();
+  assert.deepEqual(positions(),[1,2,3]);
+  peers.delete(4);
+  peers.get(5).lastSeen=null;
+  peers.get(6).current.x=108;
+  render();
+  assert.deepEqual(positions(),[1,2,3,12,7]);
+  peers.get(5).lastSeen=2;
+  render();
+  assert.deepEqual(positions(),[1,2,3,12,7,5]);
+  remote.update(null,1/60);
+  assert.equal(scene.children.length,0);
+});
+
+test('救援目标立即显示，合影时首帧必须包含全部队友',async t=>{
+  const {scene,remote,current}=await setup(t);
+  const peers=new Map();
+  for(let i=1;i<=7;i++)peers.set(i,{id:i,name:'队友'+i,lastSeen:1,current:{...current,x:96+i}});
+  remote.update(peers,1/60,{rescue:{targetId:7}});
+  const tags=()=>scene.children.filter(o=>o.isSprite);
+  assert.deepEqual(tags().map(o=>o.position.x),[1,2,3,7]);
+  assert.equal(tags().at(-1).visible,false);
+  remote.update(null,1/60);
+  remote.update(peers,1/60,{},null,true);
+  assert.equal(tags().length,7);
+  assert.ok(tags().every(o=>!o.visible));
+  remote.update(null,1/60);
+  assert.equal(scene.children.length,0);
 });

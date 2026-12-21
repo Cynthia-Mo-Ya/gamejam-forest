@@ -1,3 +1,4 @@
+import {touchScreen} from './viewport.js';
 import * as T from './vendor/three.module.min.js';
 import {surface,smooth,crossings,trunkHeight} from './travel.js';
 import {forestPineParts} from './forest.js';
@@ -80,7 +81,7 @@ export function fallenTree(scene,layout){
   // This is the exact pine asset that makes up the surrounding forest. It is
   // only enlarged, so its painted needles, root flare and irregular boughs
   // stay in the same visual language as every ordinary pine.
-  const pine=forestPineParts(matchMedia('(pointer:coarse)').matches);
+  const pine=forestPineParts(touchScreen());
   const giantScale=new T.Vector3(4.25,3.2,4.25);
   const standWood=new T.Mesh(pine.wood,pine.woodMaterial.clone());
   const standNeedles=new T.Mesh(pine.foliage,pine.foliageMaterial.clone());

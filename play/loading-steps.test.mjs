@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {staged,backgroundJob} from './loading-steps.js';
-import {compileView} from './world-loading.js';
+import {preparePrograms} from './compile-programs.js';
+import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './world-loading.js';
 import {sampleGrid,gridGeometry} from './terrain-sample.js';
 
 test('分批构建和编辑器同步构建使用相同的地形、道路和顶点色',async()=>{
@@ -44,6 +45,55 @@ test('预编译只选可见材质，在异步等待前恢复渲染目标和场�
   assert.deepEqual(seen,[mirror,[item],camera,scene]);
   finish();
   await pending;
+});
+
+test('只在 WebGPU 木屋预编译时纳入镜头外的首转材质，失败也恢复逐个网格的裁剪',async t=>{
+  const warn=t.mock.method(console,'warn',()=>{});
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),fridge=new T.Group();
+  fridge.name='CabinFridge';
+  const meshes=[new T.Mesh(),new T.Mesh(),new T.Mesh(),new T.Mesh()];
+  meshes[1].frustumCulled=false;
+  meshes[2].name='CabinFridge';
+  fridge.add(meshes[0],meshes[1]);
+  scene.add(fridge,meshes[2],meshes[3]);
+  const flags=()=>meshes.map(m=>m.frustumCulled);
+  for(const native of [true,false])for(const fail of [false,true]){
+    const seen=[];
+    const renderer={
+      isWebGPURenderer:true,backend:{isWebGPUBackend:native},getRenderTarget:()=>null,
+      async compileAsync(){
+        await Promise.resolve();
+        seen.push(flags());
+        if(fail)throw Error('device lost');
+      }
+    };
+    await compileCabin(renderer,scene,camera);
+    assert.deepEqual(seen,[[!native,false,!native,true]]);
+    assert.deepEqual(flags(),[true,false,true,true]);
+    assert.equal(meshes[0].parent,fridge);
+  }
+  assert.equal(warn.mock.callCount(),2);
+});
+
+test('异步编译恢复时重新绑定镜面或景深目标，结束后仍切回原画布',async()=>{
+  for(const previous of [null,{}]){
+    const lens={};
+    let target=previous;
+    const renderer={
+      isWebGPURenderer:true,
+      getRenderTarget:()=>target,
+      setRenderTarget:t=>{target=t},
+      async compileAsync(){
+        const attachment=target;
+        await Promise.resolve();
+        target=attachment;
+      }
+    };
+    const pending=compileView(renderer,new T.Scene(),new T.PerspectiveCamera(),lens);
+    assert.equal(target,previous);
+    await pending;
+    assert.equal(target,previous);
+  }
 });
 
 test('转移地形缓冲后复用顶点、索引和法线，和原始平面几何逐项一致',()=>{
@@ -115,4 +165,190 @@ test('离线工作线程无法构造或发送地形时也回收脚本地址',asy
   assert.equal(terminated,1);
   assert.equal(new Set(urls).size,2);
   assert.deepEqual(revoke.mock.calls.map(call=>call.arguments[0]),urls);
+});
+
+test('手持屏和片场异步预编译分开跟踪自己的材质，未就绪变体不阻塞驱动',async()=>{
+  const old={},preview={},calls=[],waiting=[];
+  let target=old;
+  const ready=i=>({getUniforms:()=>calls.push(i)});
+  const programs=[ready('old')];
+  const renderer={
+    getRenderTarget:()=>target,setRenderTarget:value=>{target=value},
+    info:{programs},
+    compileAsync(view,camera,scene){
+      assert.equal(target,view.target);
+      assert.equal(scene,view);
+      programs.push(ready(view.id),{...ready('busy'),isReady:()=>false});
+      return new Promise(done=>waiting.push(done));
+    }
+  };
+  const first={id:'bean',target:preview},second={id:'screen',target:old};
+  const bean=preparePrograms(renderer,first,{},first,preview);
+  assert.equal(target,old);
+  const screen=preparePrograms(renderer,second,{});
+  assert.deepEqual(calls,[]);
+  waiting[1]();await screen;
+  assert.deepEqual(calls,['screen']);
+  waiting[0]();await bean;
+  assert.deepEqual(calls,['screen','bean']);
+});
+
+test('WebGL 按程序等待首个未完成的链接，同一材质的多个变体各处理一次，忽略已释放的程序',async()=>{
+  const records=[],programs=[],preview={},old={};
+  let polls=0,target=old;
+  const renderer={
+    isWebGLRenderer:true,info:{programs},
+    getRenderTarget:()=>target,setRenderTarget:value=>{target=value},
+    compileAsync(){throw Error('Unexpected per-material poll')},
+    compile(){
+      assert.equal(target,preview);
+      programs.push(
+        {usedTimes:2,isReady:()=>{records.push('check');return ++polls>=2},getUniforms:()=>records.push('first')},
+        {usedTimes:0,isReady:()=>{throw Error('Released program')}},
+        {usedTimes:1,isReady:()=>true,getUniforms:()=>records.push('last')});
+    }
+  };
+  const pending=preparePrograms(renderer,{},null,{},preview);
+  assert.equal(target,old);
+  assert.deepEqual(records,['check']);
+  await pending;
+  assert.deepEqual(records,['check','check','first','last']);
+});
+
+test('WebGL 同一批程序全部就绪才读取变量地址，等待中被释放的不再访问',async()=>{
+  const order=[],programs=[];
+  const first={usedTimes:1,isReady:()=>true,getUniforms:()=>order.push('released')};
+  let pending=true;
+  const renderer={
+    isWebGLRenderer:true,info:{programs},compileAsync(){},
+    compile(){
+      programs.push(first,
+        {isReady:()=>true,getUniforms:()=>order.push('locations')},
+        {isReady(){
+          if(pending){
+            pending=false;
+            queueMicrotask(()=>{first.usedTimes=0});
+            return false;
+          }
+          order.push('ready');
+          return true;
+        }});
+    }
+  };
+  await preparePrograms(renderer,{},null);
+  assert.deepEqual(order,['ready','locations']);
+});
+
+test('预编译遇到丢失或已经恢复的 WebGL 上下文时停止访问旧程序',async()=>{
+  for(const state of ['lost','null','restored']){
+    let polls=0,locations=0;
+    const renderer={
+      isWebGLRenderer:true,info:{programs:[]},compileAsync(){},
+      getContext:()=>({isContextLost:()=>state==='lost'}),
+      compile(){
+        renderer.info.programs.push({
+          isReady(){
+            polls++;
+            if(state==='restored')queueMicrotask(()=>{renderer.info.programs=[]});
+            return state==='null'?null:polls>1;
+          },
+          getUniforms(){locations++}
+        });
+      }
+    };
+    await preparePrograms(renderer,{},null);
+    assert.equal(polls,1,state);
+    assert.equal(locations,0,state);
+  }
+});
+
+test('阴影预编译保留真实光源和实例属性，使用线性、无雾投影并独立释放临时材质',async()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),light=new T.DirectionalLight();
+  scene.fog=new T.FogExp2(0);
+  const map=new T.Texture(),material=new T.MeshStandardMaterial({map,alphaTest:.45});
+  const tree=new T.InstancedMesh(new T.BoxGeometry(),material,3);
+  tree.castShadow=true;
+  tree.setColorAt(0,new T.Color(1,0,0));
+  const flat=new T.Mesh(tree.geometry,material);
+  const child=new T.Mesh(tree.geometry,material);
+  tree.add(child);
+  scene.add(light,tree);
+  let target=null,seen;
+  const renderer={
+    isWebGLRenderer:true,info:{programs:[]},getRenderTarget:()=>target,setRenderTarget:value=>{target=value},
+    compileAsync(){throw Error('Expected WebGL')},
+    compile(view,eye,world){seen={target,view,eye,world}}
+  };
+  const pending=shadowPrograms(renderer,scene,camera,[tree,flat]);
+  assert.equal(target,null);
+  await pending.ready;
+  assert.ok(seen.target.isWebGLRenderTarget);
+  assert.equal(seen.eye,camera);
+  assert.equal(seen.world.fog,null);
+  assert.deepEqual(seen.world.children,[light]);
+  assert.equal(light.parent,scene);
+  assert.equal(seen.view.children.length,1);
+  const [leaf]=seen.view.children;
+  assert.equal(leaf.instanceColor,tree.instanceColor);
+  assert.equal(leaf.geometry,tree.geometry);
+  assert.deepEqual(leaf.children,[]);
+  assert.equal(leaf.material.map,map);
+  assert.equal(leaf.material.alphaTest,.45);
+  assert.equal(leaf.material.side,T.BackSide);
+  assert.ok(leaf.material.isMeshDepthMaterial);
+  let disposed=0;
+  for(const item of [leaf.material,map,material])item.addEventListener('dispose',()=>disposed++);
+  pending.dispose();
+  assert.equal(disposed,1);
+  assert.deepEqual(tree.children,[child]);
+  assert.equal(tree.material,material);
+  assert.equal(tree.parent,scene);
+});
+
+test('木牌阴影只预编译实际绘制的材质组，正面贴图和侧面各一次',async()=>{
+  const geometry=new T.PlaneGeometry();
+  geometry.addGroup(0,1,1);
+  geometry.addGroup(1,1,0);
+  geometry.addGroup(2,1,1);
+  geometry.addGroup(3,1,2);
+  const map=new T.Texture(),front=new T.MeshStandardMaterial({map});
+  const plank=new T.Mesh(geometry,[front,new T.MeshStandardMaterial(),
+    new T.MeshStandardMaterial({visible:false}),new T.MeshStandardMaterial()]);
+  plank.castShadow=true;
+  const maps=[];
+  const pending=shadowPrograms({
+    isWebGLRenderer:true,info:{programs:[]},getRenderTarget:()=>({}),
+    compileAsync(){},compile(group){maps.push(...group.children.map(mesh=>mesh.material.map))}
+  },new T.Scene(),new T.PerspectiveCamera(),[plank]);
+  await pending.ready;
+  assert.deepEqual(maps,[null,map]);
+  assert.equal(plank.material[0],front);
+  pending.dispose();
+});
+
+test('支持异步链接时延后商店，保留游戏灯光与雾效，丢失上下文后停止',async()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const renderer={isWebGLRenderer:true,extensions:{has:()=>false}};
+  assert.equal(backgroundDisplays(renderer,scene,camera),undefined);
+  const sun=new T.DirectionalLight(),first=new T.Group(),second=new T.Group();
+  first.name='Garage_Forecourt';
+  second.name='Interior_pets';
+  scene.add(sun,first,second);
+  scene.fog=new T.FogExp2(0);
+  const calls=[];
+  Object.assign(renderer,{
+    extensions:{has:name=>name==='KHR_parallel_shader_compile'},
+    getContext:()=>({isContextLost:()=>calls.length>0}),
+    compileAsync(o,c,world){calls.push({o,c,world})}
+  });
+  const warm=backgroundDisplays(renderer,scene,camera);
+  scene.add(new T.DirectionalLight(),new T.PointLight());
+  await warm();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].o,first);
+  assert.equal(calls[0].c,camera);
+  assert.equal(calls[0].world.fog,scene.fog);
+  assert.deepEqual(calls[0].world.children,[sun]);
+  assert.equal(sun.parent,scene);
+  assert.equal(first.parent,scene);
 });

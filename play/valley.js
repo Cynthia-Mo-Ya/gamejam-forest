@@ -1,3 +1,4 @@
+import {touchScreen} from './viewport.js';
 import {staged} from './loading-steps.js';
 import {effects} from './gpu/effects.js';
 import {groundVisibility} from './terrain-visibility.js';
@@ -193,16 +194,22 @@ export function meadow(scene,sample,mobile,{width,height}){
   // the nearest omitted 6 m cell starts at least 30 m away, outside even a
   // 27 m view plus the tuft overhang. The eight neighbours still cover reversals.
   const radiusSquared=mobile?34:42,radius=Math.floor(Math.sqrt(radiusSquared));
-  function moveTo(cx,cy){
-    batches.length=0;
+  let ahead,release=false;
+  function trim(cx,cy){
     for(const [id,mesh] of cache){
+      const i=id%columns,j=Math.floor(id/columns);
+      const dx=max(0,abs(i-cx)-1),dy=max(0,abs(j-cy)-1);
+      if(dx*dx+dy*dy<=radiusSquared)continue;
+      if(ahead&&(i-ahead.x)**2+(j-ahead.y)**2<=radiusSquared)continue;
+      cache.delete(id);
       mesh.visible=false;
-      const dx=max(0,abs(id%columns-cx)-1),dy=max(0,abs(Math.floor(id/columns)-cy)-1);
-      if(dx*dx+dy*dy>radiusSquared){
-        cache.delete(id);
-        pool.push(mesh);
-      }
+      pool.push(mesh);
     }
+  }
+  function moveTo(cx,cy){
+    for(const mesh of batches)mesh.visible=false;
+    batches.length=0;
+    trim(cx,cy);
     fill(cx,cy);
   }
   function fill(cx,cy,prefetch=0){
@@ -213,10 +220,11 @@ export function meadow(scene,sample,mobile,{width,height}){
       if(!mesh){
         mesh=populate(i*size,j*size);
         cache.set(id,mesh);
-        if(prefetch&&--prefetch===0)return;
+        if(prefetch&&--prefetch===0)return false;
       }
       if(!prefetch)batches.push(mesh);
     }
+    return true;
   }
   const reach=mobile?27:39,full=mobile?14:18;
   let lastCellX,lastCellY,lastX,lastY;
@@ -233,6 +241,14 @@ export function meadow(scene,sample,mobile,{width,height}){
       const dx=state.x-lastX,dy=state.y-lastY,step=Math.hypot(dx,dy);
       fill(Math.floor(x+dx/step),Math.floor(y+dy/step),step>size/20?2:1);
     }
+    if(release){
+      // Wait until the handoff camera has claimed its patches. Dispose
+      // only extra instance buffers, never the shared blades or material.
+      trim(cx,cy);
+      for(const mesh of pool){mesh.removeFromParent();mesh.dispose()}
+      pool.length=0;
+      release=false;
+    }
     lastX=state.x;lastY=state.y;
     for(const mesh of batches){
       if(!mesh.userData.blades)continue;
@@ -248,6 +264,21 @@ export function meadow(scene,sample,mobile,{width,height}){
       mesh.geometry=tiers[d<8*8?0:d<full*full?1:2];
     }
   }
+  // A hard camera cut can cross the whole map. Keep only the next
+  // destination in addition to the normal travelling window. Preparation
+  // never adds patches to the live view or changes its visible counts.
+  sway.prefetch=(x,y,budget=3)=>{
+    const cx=Math.floor(x/size),cy=Math.floor(y/size);
+    if(ahead?.x!==cx||ahead.y!==cy){
+      ahead={x:cx,y:cy,ready:false};
+      if(lastCellX!==undefined)trim(lastCellX,lastCellY);
+    }
+    return ahead.ready||=fill(cx,cy,budget);
+  };
+  sway.finishPrefetch=()=>{
+    ahead=null;
+    release=true;
+  };
   let clipped=false;
   sway.prepareView=openings=>{
     if(!openings&&!clipped)return;
@@ -260,7 +291,7 @@ export function meadow(scene,sample,mobile,{width,height}){
 }
 
 export const sunlitValley=staged(function*(scene,layout,names,ground,renderer,grain=weathering(),grid){
-  const mobile=typeof matchMedia==='function' && matchMedia('(pointer:coarse)').matches;
+  const mobile=touchScreen();
   const sky=summerSky(scene);
   yield;
   const water=names.River_Water?riverbed(scene,layout,grain,mobile):null;
@@ -310,6 +341,8 @@ export const sunlitValley=staged(function*(scene,layout,names,ground,renderer,gr
     sun.position.set(sx-41,sy+49,sz+32);sun.target.position.set(sx,sy,sz);
     sway(camera,t,density,state);wildflowers(camera);current(t,state);
   }
+  light.prefetch=sway.prefetch;
+  light.finishPrefetch=sway.finishPrefetch;
   light.render=sunlitView(renderer,scene,sun);
   light.prepareView=(camera,reflection,openings)=>{
     visibleGround(camera,reflection,openings);
@@ -329,6 +362,10 @@ export const sunlitValley=staged(function*(scene,layout,names,ground,renderer,gr
       shadow.camera.updateProjectionMatrix();
       shadow.needsUpdate=true;
     }
+    // The phone film borrows the prepared gameplay world. Resizing a TSL
+    // shadow twice discards all of the cabin's bind groups at both cuts.
+    // Reuse its 512/1024 target with the tighter camera and sparse grass.
+    if(closeUp&&renderer.isWebGPURenderer)return;
     const size=Math.min(quality.shadow,resolution);
     if(shadow.mapSize.x===size)return;
     shadow.mapSize.set(size,size);

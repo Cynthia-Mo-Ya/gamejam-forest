@@ -1,4 +1,5 @@
 import {expressionIds} from './face-config.js';
+import {buildInBatches} from './loading-steps.js';
 
 // The two original sheets and the placement rules in DoudouFace/model/avatar.gd.
 // Each row is a pixel crop, then width and centre Y in units of body height.
@@ -203,13 +204,30 @@ function caseTexture(image) {
 
 export async function loadFaceArt(assets) {
   // Canvas lettering is stamped once, so load the original typeface first.
-  const font = new FontFace('DoudouKuaile',`url("${assets.font}")`);
+  // In a single-file game the font is already available as bytes. Avoid
+  // passing its full base64 data URL through the CSS parser and loader.
+  const source=typeof assets.font==='string'?`url("${assets.font}")`:assets.font;
+  const font = new FontFace('DoudouKuaile',source);
   document.fonts.add(font);
   const [base,extra,caseImage,coinImage] = await Promise.all([
     loadSheet(assets.expressions),loadSheet(assets.extra),loadSheet(assets.handheld),loadSheet(assets.coin),font.load()
   ]);
-  const cut = (part,rows) => rows.map((row,i) => stamp(i<6 ? base : extra,part,expressionIds[part][i],row));
-  const stamps = {eyes:cut('eyes',eyes),mouth:cut('mouth',mouths),nose:[null,...[2,3,4].map(noseStamp)]};
+  // The pixel masks and distance fields are independent. A slow device
+  // can give the loader a turn between stamps without redrawing a sheet.
+  function* prepare(){
+    for(const [part,rows] of [['eyes',eyes],['mouth',mouths]]){
+      for(const [i,row] of rows.entries()){
+        stamps[part].push(stamp(i<6 ? base : extra,part,expressionIds[part][i],row));
+        yield;
+      }
+    }
+    for(const id of [2,3,4]){
+      stamps.nose.push(noseStamp(id));
+      yield;
+    }
+  }
+  const stamps={eyes:[],mouth:[],nose:[null]};
+  await buildInBatches(prepare());
 
   function option(part,id) {
     return stamps[part][part==='nose' ? id-1 : expressionIds[part].indexOf(id)];

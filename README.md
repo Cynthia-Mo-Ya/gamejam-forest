@@ -110,7 +110,9 @@
 
 ## 技术与开发
 
-游戏只支持横屏，手机请横过来玩。
+游戏只支持横屏，手机请横过来玩。需要时先关闭系统的方向锁定。首页和设置里的「进入全屏」会请求整个页面全屏，成功后尝试锁定横屏。浏览器拒绝请求时可以关掉说明继续游玩。iPhone 在线版可按 [Apple 的操作说明](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) 在 Safari 中选择「分享 → 添加到主屏幕」，开启「作为网页 App 打开」，再从主屏幕启动。本地 HTML 能否全屏取决于打开文件的应用。
+
+三版共用[启动入口](play/boot.js)、[游戏循环](play/main.js)、模拟和渲染。入口负责选择场景来源、联机大厅和开发工具。开发服默认显示帧率面板，玩家服保留联机，比赛 HTML 只运行单人游戏。构建时检查离线文件没有打入联机和修改器模块。
 
 开发服默认显示性能数据，包括实际启用的图形 API、Three.js 版本、物理引擎和渲染分辨率。单人和联机都生效。按 **H** 打开「游戏菜单」可以关闭，浏览器会分别记住开发服和普通版的开关。
 
@@ -134,7 +136,7 @@ npm run dev
 
 - [渲染入口](play/renderer.js)使用 Three.js r187。原生 WebGPU 使用 [TSL 材质](play/gpu/)，WebGL 2 保留原有 GLSL 路径。掌机捏脸界面使用 WebGL 2。可以通过 [WebGPU](https://127.0.0.1:8443/?renderer=webgpu)、[WebGL 2](https://127.0.0.1:8443/?renderer=webgl) 和 [TSL 的 WebGL 后端](https://127.0.0.1:8443/?renderer=webgl2) 单独对照。
 - [游戏时钟](play/game-clock.js)按 60 Hz 推进玩法，原木求解器按 90 Hz 推进。画面按浏览器刷新率绘制，[运动插值](play/motion.js)只影响显示。开发压测解除的是浏览器的绘制限制。
-- [原木物理](play/log-physics.js)沿用同一根木材从倒伏、肩扛到装车的刚体句柄和交货规则。[Rapier 适配器](play/rapier-world.js)将碰撞求解和积分交给 WASM。用 [Rapier](https://127.0.0.1:8443/?physics=rapier) 或 [Cannon](https://127.0.0.1:8443/?physics=cannon) 可临时指定引擎。地址参数优先于本地偏好。
+- [原木物理](play/log-physics.js)沿用同一根木材从倒伏、肩扛到装车的刚体句柄和交货规则。[Rapier 适配器](play/rapier-world.js)在三版客户端和联机房间使用同一份 WASM 和求解参数。抛木、装车射线与碰撞求解共用 Rapier 世界。仍复用 Cannon 的形状、刚体和向量数据，只有兼容路径创建 [Cannon 世界](play/cannon-fallback.js)。用 [Rapier](https://127.0.0.1:8443/?physics=rapier) 或 [Cannon](https://127.0.0.1:8443/?physics=cannon) 可临时指定引擎。地址参数优先于本地偏好。
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](play/sim.js) · [商店](play/market.js) · [手持工具](play/tools.js) · [工具模型](assets/tools/forestry.glb) · [护林熊](assets/bears/)
 
 - 在开服电脑上需要磁盘自动备份时，请打开[本机首页](https://127.0.0.1:8443/)，点击左下角的「地图编辑器」。右下角齿轮的「性能与引擎」里也保留了「场景编辑器」入口。双击 `index.html` 可查看启动指引。
@@ -171,22 +173,35 @@ npm run dev
 | `npm run typecheck` | 用 TypeScript 严格检查时钟、性能计时和画质模块的 JavaScript 类型 |
 | `npm run check` | 验证分级选择规则，核对锁定依赖生成的浏览器文件，检查类型，再跑两套完整逻辑回归 |
 | `npm run test:browser` | 构建完成后，用本机 Chrome 测试 WebGL 2、WebGL 2 · TSL 和 WebGPU，覆盖菜单与拍照、编辑器试玩、手机横屏触控模拟、联机、兼容回退和离线文件 |
-| `npm run bench:startup -- --headed` | 构建离线包后，用独立 Chrome 配置各测三轮开发服、玩家服和断网 HTML 的首次加载与刷新，记录菜单可操作时间、最长主线程任务和累计阻塞时间。加 `--mobile` 测手机横屏模拟 |
+| `npm run test:ios -- --modes player,offline,dev --full` | 在安装 Xcode 和 iOS 模拟器运行时的 Mac 上，用临时横屏 iPhone 的 WKWebView 测三版。先构建联机加速包和离线包。省略 `--full` 走跳过开场流程，`--trace` 额外跟踪 WebGL 驱动耗时。加 `--rounds 2` 在同一台临时模拟器重启应用复测，区分首次图形编译与复跑。结果保存在 `.work/ios/` |
+| `npm run test:ios -- --modes player --capture` | 录制加载动画。另用 `node tools/ios-test/loading-motion.mjs .work/ios/player-loading.mov` 分析中部画面的可见变化和录屏采样间隔，分析需安装 ffmpeg 和 ffprobe |
+| `npm run bench:startup -- --headed` | 构建离线包后，用独立 Chrome 配置各测三轮开发服、玩家服和断网 HTML 的首次加载与刷新，记录菜单可操作时间、最长主线程任务和累计阻塞时间。加 `--mobile` 测手机横屏模拟。可加 `--modes player,dev --mbps 20 --latency 40` 模拟 20 Mbps 下载和 40 毫秒延迟 |
+| `npm run bench:journey -- --mobile --dpr 3` | 从三版首页进入新存档，完整播放开场、捏脸、进入木屋，记录首帧、音轨开始推进后的第一帧、切换和实际绘制间隔。可用 `--modes player`、`--skip` 或 `--cpu 4` 单独排查 |
+| `npm run bench -- --renderer both --scenes spawn --mobile --dpr 3 --frames 900 --rounds 3 --label spawn` | 保留出生后的第一圈转身，面向镜子、环视木屋并出门。电脑端可将 `--mobile --dpr 3` 换成 `--resolution 1920x1080` |
+| `npm run bench:views -- --mobile --reference <旧版本目录>` | 按固定音轨时间和视角对比 37 张开场与 4 张木屋截图，检查 WebGL 2 和 WebGPU 的画面差异。两边先构建联机加速包 |
 | `npm run bench:gpu` | 1080p 高清不限帧，六个场景各 1,200 帧，轮换两个后端各三轮，记录 1% low、长帧和逐帧耗时 |
 | `npm run bench:harvest` | 独立启动 Chrome 测首次伐木和响指，各三轮，每轮记录 1,000 帧及命中帧模拟耗时。追加 `-- --actions mark,chop,snap` 可同时测首次砍痕，`--mobile` 模拟手机横屏 |
-| `npm run bench:lan` | 本机八人联机，核对静止、跑动、宠物跟随、伐木、小浣熊护货、缆车返程和滑板翻转时的完整与增量姿态，详见[联机同步排查](design/联机同步排查.md) |
-| `npm run bench:logs` | 两个本机客户端回放半挂满载停车与直行，核对原木姿态、消息数和上行字节 |
+| `npm run bench:lan` | 本机八人联机，核对静止、跑动、宠物跟随、伐木、小浣熊护货、缆车返程和滑板翻转时的完整、增量与紧凑增量姿态及世界流量，详见[联机同步排查](design/联机同步排查.md) |
+| `npm run bench:room -- --mobile --rounds 3` | 手机横屏模拟中，一个 Chrome 房主和七个真实连接的脚本玩家。测集中入房、近景移动、离开视野时房主的长帧和队友显示延迟 |
+| `npm run bench:room -- --mobile --delay 60 --jitter 35 --rounds 3 --label room-slow` | 给七名队友的本机 TCP 连接双向各加 60 ± 35 毫秒延迟，保持字节顺序。用连续往返移动检查位置重复比例、最长停顿、相邻位置的 P99 距离和缓冲时长。可用 `--root` 替换房主的玩家包，房间服务器与七名脚本玩家仍使用当前代码 |
+| `npm run bench:logs` | 两个本机客户端按 20 Hz 回放半挂满载停车与直行，核对原木姿态、消息数和上行字节 |
 | `node tools/mountain-benchmark.mjs 51627ef` | 在 Chrome 对照指定提交与工作区的山路高度及九轮采样耗时 |
 | `npm run test:browser -- lifecycle` | 每轮装卸 21 根原木、队友换装和离场，连续 20 轮检查渲染资源 |
+| `npm run bench:allocation` | 在 Node 中单测木屋陈设的构建耗时和几何缓冲大小，再按全图地块加载原木碰撞体，记录耗时和回收后的 V8 堆增量。用 `--root` 传对照目录，`--label` 保存不同结果 |
+| `npm run bench:aim` | 空地、树林、全图地块已访问三种条件各测试 240 个抛木角度，核对轨迹点数并测每次预览耗时 |
 | `npm run bench:physics` | 比较 1、3、12、21 根原木的等载物理开销 |
 | `python3 -X utf8 design/check_layout.py` | 检查路网、地标和树林布局 |
 
 浏览器测试使用独立配置，不读写个人 Chrome 档案。可用 `CHROME_PATH` 指定可执行文件。没有原生 WebGPU 时可用 `SKIP_WEBGPU=1 npm run test:browser` 跳过要求原生设备的用例。截图和压测 JSON 保存在 `.work/browser/`。升级 Three.js 或 Rapier 后运行 `npm run vendor`，将生成的前端模块、WASM 与锁文件一起更新。
 
-渲染压测默认关闭 Chrome 帧率限制和 GPU 垂直同步，正常刷新节奏用 `npm run bench -- --capped`。排查首次经过地标的卡顿时，单独运行 `npm run bench -- --renderer webgl --physics rapier --resolution 1920x1080 --scenes travel --rounds 3 --label first-travel`，避免其他场景提前预热材质。1% low 由最慢 1% 绘制间隔的平均值换算。
+1% low 取最慢 1% 绘制间隔的平均值换算成每秒帧数，样本数向上取整。短测的极值容易受系统调度影响，建议同时看 P99、超过 50 毫秒的次数和多轮结果。
+
+渲染压测默认关闭 Chrome 帧率限制和 GPU 垂直同步，正常刷新节奏用 `npm run bench -- --capped`。排查首次经过地标的卡顿时，单独运行 `npm run bench -- --renderer webgl --physics rapier --resolution 1920x1080 --scenes travel --rounds 3 --label first-travel`，避免其他场景提前预热材质。
+
+用 `npm run bench -- --renderer both --reference <旧项目目录> --scenes spawn --mobile --dpr 3 --frames 900 --rounds 4 --label pair` 做交替对照。每个渲染器先后启动独立浏览器进程，下一轮交换新旧版本的顺序。两组结果分别保存在 `.work/browser/pair.json` 和 `.work/browser/pair-reference.json`。首次砍痕、砍倒单树和响指用 `npm run bench:harvest -- --reference <旧项目目录> --actions mark,chop,snap`，每组核对实际伐倒的树木编号。两种对照都要求两边加载打包的玩家版，可加 `--capped` 测正常刷新节奏。
 
 跨目录比较渲染和伐木时，在各目录运行 `python3 tools/package.py --lan`，再用 `--root` 指向待测目录。检查日志中的 `Game entry` 与该目录 `.work/lan/manifest.json` 的 `entry` 是否一致。显示 `boot.js` 或场景加载器路径时，浏览器使用了源码。开发服压测需进入目标目录再用 `--dev`，脚本和场景都从当前目录构建。
 
-[远程合并性能实测](design/远程合并性能实测.md)　·　[第二轮优化实测](design/第二轮优化实测.md)　·　[第一轮优化实测](design/第一轮优化实测.md)　·　[不限帧、长帧和联机流量实测](design/长帧与联机性能实测.md)　·　[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
+[三版性能优化实测](design/性能优化实测.md)　·　[远程合并性能实测](design/远程合并性能实测.md)　·　[第二轮优化实测](design/第二轮优化实测.md)　·　[第一轮优化实测](design/第一轮优化实测.md)　·　[不限帧、长帧和联机流量实测](design/长帧与联机性能实测.md)　·　[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
 
 ![豆豆谷关卡平面图](design/map.png)

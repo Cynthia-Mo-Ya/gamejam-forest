@@ -1,10 +1,11 @@
 import {northLimit} from './north-cave.js';
 import {carryTarget,logHalf as half} from './carry.js';
-import {flightLimit,freeFlight,logTarget,throwPreview,throwVelocity} from './log-throw.js';
+import {flightLimit,logTarget,throwPreview,throwVelocity} from './log-throw.js';
 import {cargoPhysics,woodMass} from './cargo.js';
 import {onRug,lockedStake} from './casino.js';
 import {deckHeight} from './fleet.js';
-import {Body,Box,Material,Cylinder,Heightfield,Quaternion,SAPBroadphase,Vec3,World} from './vendor/cannon-es.min.js';
+import {Body,Box,Material,Cylinder,Heightfield,Quaternion,Vec3} from './vendor/cannon-es.min.js';
+import {World} from './cannon-fallback.js';
 import {canFell,fellingPreview,stumpTop} from './harvest.js';
 import {occupied,regrowthDelay} from './regrowth.js';
 import {surface,waterLevel} from './travel.js';
@@ -17,6 +18,19 @@ const deckSurface=new Material({friction:0}),slidingWood=new Material({friction:
 const sideways=new Quaternion().setFromAxisAngle(Z,-PI/2);
 const step=1/90,playerGroup=2,playerRadius=.28,edgePadding=.07;
 export const fadeSeconds=1.65;
+
+// All ground tiles use unit samples and the same -90° rotation about X.
+// A stock Heightfield reports infinite bounds, so every previously visited
+// tile used to be tested against every step of a throw, even across the map.
+class GroundTile extends Heightfield{
+  calculateWorldAABB(p,_rotation,lower,upper){
+    // Cover both the Rapier triangles and Cannon's pillars below them.
+    // Keep seam points inside both tiles after f32 conversion.
+    const pad=.001;
+    lower.set(p.x-pad,p.y+Math.min(0,2*this.minValue)-1-pad,p.z-(this.data[0].length-1)-pad);
+    upper.set(p.x+this.data.length-1+pad,p.y+this.maxValue+pad,p.z+pad);
+  }
+}
 
 // Same local axes and dimensions as the GLBs in tools/vehicles.
 // +X is the front of the truck. The deck, tailgate and rails have open air above them.
@@ -170,9 +184,6 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   }
   function init(){
     world=new PhysicsWorld({gravity:new Vec3(0,-9.81,0),allowSleep:true});
-    world.solver.iterations=16;
-    world.broadphase=new SAPBroadphase(world);
-    Object.assign(world.defaultContactMaterial,{friction:.62,restitution:.04,contactEquationStiffness:1e7});
     syncVehicle();
     for(const display of displays){
       const {x,y,base,yaw,id,tailgate}=display.stand;
@@ -205,7 +216,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   });
   function floorBody(x,z){
     const data=Array.from({length:17},(_,i)=>Array.from({length:17},(_,j)=>ground(x+i,z+16-j)));
-    const shape=new Heightfield(data,{elementSize:1});
+    const shape=new GroundTile(data,{elementSize:1});
     return new Body({shape,position:new Vec3(x,0,z+16),quaternion:new Quaternion().setFromAxisAngle(X,-PI/2)});
   }
   function tile(x,z,preview=false){
@@ -237,13 +248,13 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     if((item.axisAligned||item.cylinder)&&Number.isFinite(item.hop)){
       const {x0,x1,y0,y1,hop}=item,x=(x0+x1)/2,y=(y0+y1)/2;
       const roll=item.cylinder;
-      const body=roll?new Body({
-        shape:new Cylinder(roll.radius,roll.radius,2*roll.length,24),
+      const body=roll?PhysicsWorld.obstacle({
+        radius:roll.radius,height:2*roll.length,sides:24,
         position:new Vec3(x,roll.center,y),
         quaternion:new Quaternion().setFromAxisAngle(Y,-roll.yaw).mult(
           new Quaternion().setFromAxisAngle(X,PI/2-Math.atan(roll.rise)))
-      }):new Body({
-        shape:new Box(new Vec3((x1-x0)/2,hop/2,(y1-y0)/2)),
+      }):PhysicsWorld.obstacle({
+        box:new Vec3((x1-x0)/2,hop/2,(y1-y0)/2),
         position:new Vec3(x,ground(x,y)+hop/2,y)
       });
       return [body];
@@ -254,8 +265,8 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       const cx=ax+dx/2,cz=ay+dy/2,len=hypot(dx,dy);
       const radius=item.tree?r*.83:Math.max(edgePadding,r);
       const height=item.tree?6:Number.isFinite(item.hop)?item.hop:(item.edges||item.label==='Wall')?3:1.1;
-      const shape=len?new Box(new Vec3(len/2+radius,height/2+.15,radius)):new Cylinder(radius,radius,height+.3,10);
-      const body=new Body({shape,position:new Vec3(cx,ground(cx,cz)+height/2-.15,cz),
+      const shape=len?{box:new Vec3(len/2+radius,height/2+.15,radius)}:{radius,height:height+.3,sides:10};
+      const body=PhysicsWorld.obstacle({...shape,position:new Vec3(cx,ground(cx,cz)+height/2-.15,cz),
         quaternion:new Quaternion().setFromAxisAngle(Y,-Math.atan2(dy,dx))});
       parts.push(body);
     }
@@ -543,8 +554,8 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     throwVelocity(spec,body.velocity);
     body.angularVelocity.setZero();
     entry.flight={age:0,owner,yaw:spec.yaw};
-    if(world.raw){
-      entry.flight.free={advance:freeFlight(world,body,step),p:body.position.clone(),v:body.velocity.clone()};
+    if(world.predictiveContacts){
+      entry.flight.free={advance:world.freeFlight(body,step),p:body.position.clone(),v:body.velocity.clone()};
     }
     log.inFlight=true;
     return true;

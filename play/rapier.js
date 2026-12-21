@@ -3,8 +3,8 @@ import {rapierWorld} from './rapier-world.js';
 import {rapierBytes} from './rapier-bytes.js';
 import {logPhysics} from './log-physics.js';
 
-export async function initRapier(){
-  await R.init(await rapierBytes());
+export async function initRapier(loadBytes=rapierBytes){
+  await R.init(await loadBytes());
   const World=rapierWorld(R);
   // Compiling the first convex body, terrain mesh and solver step can stall
   // the first harvest. Run them alongside asset loading, in a private world.

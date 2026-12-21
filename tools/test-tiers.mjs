@@ -9,7 +9,7 @@ import {parseArgs} from 'node:util';
 const files=globSync(['play/*.test.mjs','server/*.test.mjs','scene/logic/*.test.mjs','tools/test-tiers.test.mjs'])
   .map(path=>path.replaceAll('\\','/')).sort();
 const smoke=['hud','touch-controls','launch','engines'];
-const core=[...smoke,'loading-steps','cover','render-visibility','controls','sim','solo-save','lan','rapier-world','timber'];
+const core=[...smoke,'mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
 const physics=['log-physics','cargo','delivery','lan-logs'];
 
 function testFile(name){
@@ -39,20 +39,22 @@ async function directTests(changed){
 // Entry points, assets read from disk and integration paths also need coverage.
 const areas=[
   [/^(package\.json|tools\/test-tiers\.)/,['test-tiers']],
-  [/^play\/sim\./,['harvest','health','collision','server-world','skateboard']],
+  [/^play\/(sim|start-state)\./,['harvest','health','collision','server-world','skateboard']],
+  [/^play\/(rock-collision|riverbed|cliffs)\./,['rock-jump','collision','shared-terrain']],
+  [/^play\/denim(-geometry|-effects)?\./,['denim','release-view','remote-players']],
   [/^play\/vendor\/three/,['renderer','release-view','timber-clip','forest-paint']],
   [/^play\/(travel|navigation|game-layout|ground-route)\.|^design\/layout\.json$/,['reach','journey','bear-patrol']],
-  [/^play\/(log-physics|carry|tailgate|cargo)\./,['display-bed','log-recovery','log-throw']],
-  [/^(index\.html|manifest\.json|play\/(main|boot|assets|launch|startup-worker|world-loading)\.|tools\/(bundle|build-lan|package|dev)\.)/,['lan-loading','static-files','renderer']],
-  [/^(play\/(hud|manual|mobile-screen|touch-controls|market|team-hud)|index\.html)/,['wood-controls','combat-icons','market']],
+  [/^play\/(log-physics|cannon-fallback|rapier-world|rapier-shapes|carry|tailgate|cargo)\./,['display-bed','log-recovery','log-throw']],
+  [/^(index\.html|manifest\.json|play\/(main|boot|assets|launch|viewport|startup-worker|world-loading)\.|tools\/(bundle|build-lan|package|dev|packed-scene|unpack|lan-scene|web-assets|lan-assets|offline-assets)\.)/,['lan-loading','static-files','renderer']],
+  [/^(play\/(hud|manual|mobile-screen|viewport|touch-controls|market|team-hud)|index\.html)/,['wood-controls','combat-icons','market']],
   [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer','opening-props','timber-views']],
-  [/^(server\/|play\/(lan-|net\.|.*-sync\.|remote-players))/,['server-world','lan-logs','lan-wheel','lan-passenger','lan-pose']],
+  [/^(server\/|play\/(lan-|multiplayer\.|team-hud\.|net\.|(pose|world)-wire\.|.*-sync\.|remote-players))/,['server-world','room-broadcast','lan-logs','lan-wheel','lan-passenger','lan-pose']],
   [/^(play\/(forest|harvest|tree-|timber|editor\/tree-paint)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip','timber-views']],
-  [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|dressing-mirror)|assets\/characters\/)/,['renderer','cabin-mirror','release-view','forest-paint']],
+  [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|beveled-box|dressing-mirror|sun-shadow|compile-programs)|assets\/characters\/)/,['renderer','cabin-mirror','beveled-box','release-view','forest-paint']],
   [/^(design\/.*\.json$|play\/(editor\/|game-layout|restore-scene)|scene\/.*\.glb$)/,['editor','published-scene','navigation','shared-terrain']],
   [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]
 ];
-const physicsChange=/^(play\/(log-|rapier|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim\.|game-clock|vendor\/(cannon|rapier))|tools\/physics-probe\/|server\/room-world\.)/;
+const physicsChange=/^(play\/(log-|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
 
 export async function plan(tier,names=[],changes=[]){
   if(!['dev','commit','sync'].includes(tier))throw new Error('未知测试级别 '+tier);

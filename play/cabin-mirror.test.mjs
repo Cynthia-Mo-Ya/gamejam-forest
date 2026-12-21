@@ -59,8 +59,8 @@ test('远处穿衣镜复用同一视点，靠近、重入、拍照和捏脸立�
   };
   const reflect=dressingMirror(scene,layout,()=>0,renderer,false);
   camera.position.set(mirror.x-96,1.6,mirror.y-64+8);
-  reflect(camera,1,1);
-  reflect(camera,1,1.01);
+  assert.equal(reflect(camera,1,1),true);
+  assert.equal(reflect(camera,1,1.01),undefined);
   assert.equal(renders,1);
   reflect(camera,1,1.035);
   camera.position.x+=.3;

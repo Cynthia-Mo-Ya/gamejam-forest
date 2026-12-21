@@ -1,3 +1,4 @@
+import {yieldForLoading} from './loading-steps.js';
 import {createFaceStudio,createStudioView} from './face-studio.js';
 import {faceAssets} from './face-assets.mjs';
 import {loadFace,normalizeFace,saveFace} from './face-config.js';
@@ -44,6 +45,14 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
   enter.previewFace=(config,ink)=>paint(config??current,ink??art);
   // Prime the actual WebGL materials without opening a dialog or starting
   // the handheld's clock, input listeners or sound.
+  enter.preload=async()=>{
+    prepared??=createView();
+    const view=prepared;
+    if(view.renderer.getContext().isContextLost())return;
+    await Promise.all([view.bean.prepare(),view.screen.prepare()]);
+    await yieldForLoading();
+    if(prepared===view)enter.prepare();
+  };
   enter.prepare=()=>{
     if(primed)return;
     prepared??=createView();

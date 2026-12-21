@@ -1,11 +1,15 @@
 #!/usr/bin/env node
+import {poseVersion,decodePose} from '../play/pose-wire.js';
+import {worldVersion,decodeBatch} from '../play/world-wire.js';
+import {broadcast,flushMovement} from './room-broadcast.mjs';
 import {acceptWebSocket} from './websocket.mjs';
 import http from 'node:http';
 import https from 'node:https';
 import {json} from 'node:stream/consumers';
 import {once} from 'node:events';
 import {defaultPort, getLanAddresses, serverOptions} from './lan-tls.mjs';
-import {createRoomWorld} from './room-world.mjs';
+import {createRoomWorld,publishedRooms} from './room-world.mjs';
+import {serverPhysics} from './server-physics.mjs';
 import {staticFiles} from './static-files.mjs';
 import {saveSceneBackup} from './scene-backups.mjs';
 import path from 'node:path';
@@ -28,6 +32,15 @@ const PALETTE = [
   0xf272b6, // 樱花粉
   0x72e8e0, // 碧青
 ];
+
+// Both public launchers and browser benchmarks use the shipping solver.
+// Keep the socket server injectable for clock-controlled and fallback tests.
+export async function startGameServer(options={}){
+  if(options.createWorld)return startLanServer(options);
+  const World=await serverPhysics();
+  if(!options.quiet)console.log('[联机物理] '+(World?'Rapier':'Cannon'));
+  return startLanServer({...options,createWorld:publishedRooms(World)});
+}
 
 export async function startLanServer({
   port = defaultPort, host = '0.0.0.0', tls, rootDir = DEFAULT_ROOT, quiet = false, development = false, serveBuild,
@@ -62,16 +75,6 @@ export async function startLanServer({
       if (!used.has(color)) return color;
     }
     return PALETTE[room.colorCursor++ % PALETTE.length];
-  }
-
-  function broadcast(room, msg, excludeId = null, posePatch) {
-    // Encode once per format, even in rooms with older clients.
-    let frame, patchFrame;
-    for (const peer of room.players.values()) {
-      if (peer.id === excludeId) continue;
-      if (posePatch && peer.poseDelta) patchFrame = peer.send(posePatch, patchFrame);
-      else frame = peer.send(msg, frame);
-    }
   }
 
   // Both ends of the seat change together. Update the cached state too,
@@ -114,6 +117,13 @@ export async function startLanServer({
     } catch {
       return;
     }
+    if (Array.isArray(msg)) {
+      if (!client.compactPose) return;
+      msg = decodePose(msg, false);
+    } else if (msg?.type === 'log_batch' && msg.wire !== undefined) {
+      if (!client.compactWorld || !client.logBatch) return;
+      msg = decodeBatch(msg);
+    }
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join') {
@@ -148,8 +158,11 @@ export async function startLanServer({
         return fail('房间已关闭，请重新选择。');
       }
       client.room = room;
+      client.eagerPose = msg.eagerPose === true;
       client.poseDelta = msg.poseDelta === true;
+      client.compactPose = client.poseDelta && msg.poseVersion === poseVersion;
       client.logBatch = msg.logBatch === true;
+      client.compactWorld = msg.worldVersion === worldVersion;
       client.roomWheel = msg.roomWheel === true;
       // Keep parking independent of host migration, colours and connection IDs.
       const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
@@ -165,12 +178,16 @@ export async function startLanServer({
       client.name = name;
       room.players.set(client.id, client);
 
-      const players = [...room.players.values()].map(p => ({
+      const member = p => ({
         id: p.id,
         boardSlot: p.boardSlot,
         name: p.name,
         color: p.color,
         isHost: p.id === room.hostId,
+        awaitingPose: p.eagerPose && !p.lastState || undefined,
+      });
+      const players = [...room.players.values()].map(p => ({
+        ...member(p),
         state: p.lastState && { ...p.lastState, face: p.face },
         at: p.sampleAt,
       }));
@@ -179,9 +196,12 @@ export async function startLanServer({
         type: 'welcome',
         freeBoards: true,
         poseDelta: client.poseDelta,
+        poseVersion: client.compactPose ? poseVersion : undefined,
         logBatch: client.logBatch,
+        worldVersion: client.compactWorld ? worldVersion : undefined,
         roomWheel: client.roomWheel,
         serverWorld: true,
+        snapshotFollows: true,
         serverTime: performance.now(),
         playerId: client.id,
         boardSlot: client.boardSlot,
@@ -198,13 +218,7 @@ export async function startLanServer({
 
       broadcast(room, {
         type: 'player_join',
-        player: {
-          id: client.id,
-          boardSlot: client.boardSlot,
-          name: client.name,
-          color: client.color,
-          isHost: client.id === room.hostId,
-        },
+        player: member(client),
       }, client.id);
 
       room.world.snapshot(client);
@@ -340,6 +354,7 @@ export async function startLanServer({
             now - target.fellAt >= rescueWindow * 1000 || now - client.lastUpdate > 1000 ||
             now - target.lastUpdate > 1000 || !canRescue(client.lastState, target.lastState)) return;
         target.rescuer = client.id;
+        flushMovement(target);
         target.send({ type: 'player_rescue', by: client.id, defeatId: msg.defeatId });
         break;
       }
@@ -358,6 +373,7 @@ export async function startLanServer({
         const impact = playerImpact(client.lastState, target.lastState, msg.action, .35);
         if (!impact) return;
         target.lastImpact = now;
+        flushMovement(target);
         target.send({ type: 'player_hit', by: client.id, action: msg.action, impact, at: client.sampleAt });
         break;
       }
@@ -544,7 +560,7 @@ async function existingLobby({port, tls}) {
 // Both launchers reuse a matching lobby without moving to another port.
 export async function launchServer(options, startDev) {
   try {
-    await (startDev ?? startLanServer)(options);
+    await (startDev ?? startGameServer)(options);
   } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
     const lobby = error.lobby ?? await existingLobby(options);

@@ -1,17 +1,21 @@
-import {createSim} from '../../play/sim.js';
+import {yieldForLoading} from '../../play/loading-steps.js';
+import {touchScreen} from '../../play/viewport.js';
+import {startState} from '../../play/start-state.js';
 import {direct} from './takes.js';
 import {actorFace} from './expressions.js';
 import {wordmarkSteps} from './wordmark.js';
 
-// Audio timestamps can straddle a frame boundary even at a steady 60 Hz.
-// Sample around the half-frame point, skipping missed beats on a slow draw
-// or a seek. Always give the director the original soundtrack time.
+// Pace submissions against RAF, animate against the soundtrack. Sampling
+// halfway between two 30 Hz frames falls exactly on an odd 60 Hz refresh:
+// even tiny clock jitter can then alternate 16/50 ms instead of 33/33 ms.
 export function openingCadence(fps){
-  const step=1/fps;
-  let next=-1,last=-1;
-  return time=>{
-    if(time>=last&&time<next)return false;
-    next=time<last||time>=next+step?time+step/2:next+step;
+  const step=1/fps,early=Math.min(.004,step/4);
+  let next,last;
+  return (time,clock=time)=>{
+    if(time===last)return false;
+    const jump=last===undefined||time<last||time-last>step*2;
+    if(!jump&&clock<next)return false;
+    next=jump||clock>=next+step?clock+step-early:next+step;
     last=time;
     return true;
   };
@@ -23,18 +27,41 @@ export async function prepareOpening(draw,layout,art,paint){
   const title=new Image();
   title.src=document.querySelector('.rg-title image').getAttribute('href');
   await title.decode();
-  return canvas=>{
+  const mobile=touchScreen();
+  const {state:s}=startState({...layout,fullProgress:false,tutorial:false});
+  const face=actorFace(s,art,paint);
+  const wordmark=[],layers=wordmarkSteps(title,mobile?.5:1);
+  const lens=direct({s,face,wordmark,compact:mobile});
+  try{
+    await draw.prepareTake(lens);
+    // WebGPU and slow mobile GL drivers can still create pipelines
+    // on the first actual draw. The den switches between one
+    // and two point lights, so include its first *two* shadow passes.
+    // Finish on the exterior with normal lighting. No audio or sim ticks.
+    if(draw.warmFirstShots){
+      try{
+        draw.filmSize(768);
+        for(const time of [3.03,3.10,0]){
+          await yieldForLoading();
+          draw.take(s,0,lens.before(time),time,lens);
+        }
+      }finally{
+        lens.reset();
+        draw.filmSize(0);
+        await yieldForLoading();
+        await draw.prepareCabin();
+      }
+    }
+  }catch(error){lens.dispose();throw error}
+  let started=false;
+  function start(canvas){
+    started=true;
     const view=document.querySelector('#view');
-    const mobile=matchMedia('(pointer:coarse)').matches;
     const ctx=canvas.getContext('2d');
     const limit=mobile?960:1920;
     const width=Math.min(limit,Math.min(innerWidth,innerHeight*16/9)*devicePixelRatio);
     canvas.width=Math.max(16,Math.round(width/16)*16);
     canvas.height=canvas.width*9/16;
-    const {state:s}=createSim({...layout,fullProgress:false,tutorial:false});
-    const face=actorFace(s,art,paint);
-    const wordmark=[],layers=wordmarkSteps(title,mobile?.5:1);
-    const lens=direct({s,face,wordmark,compact:mobile});
     // Prepare the lettering over several frames. Short plays never need
     // these canvases. A seek to the title must finish both lines immediately.
     function prepareTitle(time){
@@ -72,14 +99,14 @@ export async function prepareOpening(draw,layout,art,paint){
     const refresh=()=>{restored=true};
     view.addEventListener('webglcontextrestored',refresh);
     return {
-      frame(time){
+      frame(time,clock){
         if(last<0){
           draw.filmSize(renderWidth);
           face();
         }
         // Sample absolute audio time. Drop frames under load instead of
         // replaying missed frames and drifting away from the sound effects.
-        if(!sample(time)&&!restored)return;
+        if(!sample(time,clock)&&!restored)return;
         if(mobile&&!restored)fitBudget(time);
         const dt=last<0?0:Math.max(0,Math.min(.1,time-last));
         last=time;
@@ -87,6 +114,7 @@ export async function prepareOpening(draw,layout,art,paint){
         const controls=lens.before(time);
         if(restored){controls.reset=true;restored=false}
         draw.take(s,dt,controls,time,lens);
+        lens.prepare(time,draw.prefetchGround);
         ctx.clearRect(0,0,canvas.width,canvas.height);
         if(lens.splitScreen)ctx.drawImage(view,0,0,canvas.width,canvas.height);
         ctx.save();
@@ -104,5 +132,14 @@ export async function prepareOpening(draw,layout,art,paint){
         }
       }
     };
+  }
+  // Warm the first exterior behind the menu. Entering the game takes
+  // ownership immediately, even on a quick click or LAN admission.
+  start.warm=()=>{
+    requestAnimationFrame(function warm(){
+      if(started)return;
+      if(!draw.prefetchGround(68,31))requestAnimationFrame(warm);
+    });
   };
+  return start;
 }

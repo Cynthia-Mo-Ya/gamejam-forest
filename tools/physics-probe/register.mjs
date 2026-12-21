@@ -5,7 +5,7 @@ const target=new URL('../../play/log-physics.js',import.meta.url).href;
 const module=process.env.PHYSICS_PROFILE==='game'?'./game-world.mjs':'./rapier-world.mjs';
 registerHooks({
   resolve(name,context,next){
-    if(name==='./vendor/cannon-es.min.js'&&context.parentURL===target){
+    if(name==='./cannon-fallback.js'&&context.parentURL===target){
       return {shortCircuit:true,url:new URL(module,import.meta.url).href};
     }
     return next(name,context);

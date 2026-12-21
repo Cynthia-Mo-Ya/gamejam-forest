@@ -1,9 +1,10 @@
+import {touchScreen} from './viewport.js';
 import * as T from './vendor/three.module.min.js';
-import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
+import {beveledBox} from './beveled-box.js';
 import {batchRigid} from './batch.js';
 import {entrances} from './travel.js';
 
-const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
+const mobile=touchScreen();
 const box=new T.BoxGeometry(),sphere=mobile?new T.SphereGeometry(1,8,5):new T.SphereGeometry(1,10,6);
 const bead=mobile?new T.IcosahedronGeometry(1):new T.SphereGeometry(1,7,4);
 const shapes=new Map();
@@ -32,7 +33,7 @@ export function shopRoom(layout,kind,ground){
     return m;
   }
   function round(color,u,v,h,w,high,d,bevel=.04){
-    const shape=cached([west,w,high,d,bevel].join('/'),()=>new RoundedBoxGeometry(west?d:w,high,west?w:d,1,bevel));
+    const shape=cached([west,w,high,d,bevel].join('/'),()=>beveledBox(west?d:w,high,west?w:d,bevel));
     return place(shape,color,u,v,h);
   }
   function orb(color,u,v,h,a,b=a,c=a){

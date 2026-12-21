@@ -225,6 +225,10 @@ export function fallingCrown(near,base=0,prepared){
   return {
     group,
     update(fall){
+      // A cut can outlive its fade (notably between film shots). At zero
+      // opacity the crown would link two unused variants without alpha test.
+      group.visible=fall.fade<1;
+      if(!group.visible)return;
       const {x,y,height,rotation,axis}=fall.pose||fall.log;
       const t=fall.fade,fade=t*t*(3-2*t);
       group.position.set(x-96-1.2*axis.x,height-1.2*axis.y-2.65*t*t,y-64-1.2*axis.z);

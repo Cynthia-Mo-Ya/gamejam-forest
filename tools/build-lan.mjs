@@ -20,11 +20,11 @@ export async function buildLan(esbuild, assets, worker) {
     entryPoints:['play/boot.js','tools/lan-scene.mjs'], outdir, bundle:true, splitting:true, metafile:true,
     target:['chrome119','safari15'], format:'esm', platform:'browser', charset:'utf8',
     minify:true, publicPath:'/_lan/', entryNames:'[name]-[hash]', chunkNames:'[name]-[hash]',
-    define:{__STARTUP_WORKER_URL__:JSON.stringify('/_lan/'+workerName)},
+    define:{__DEV_TOOLS__:'false',__STARTUP_WORKER_URL__:JSON.stringify('/_lan/'+workerName)},
     loader:{'.bin':'file'}, legalComments:'eof',
     plugins:[{name:'packed-scene', setup(build) {
       build.onResolve({filter:/^\.\/assets\.js$/}, args => {
-        if (args.importer === resolve('play/main.js')) return {path:resolve('tools/lan-assets.mjs')};
+        if (args.importer === resolve('play/boot.js')) return {path:resolve('tools/lan-assets.mjs')};
       });
       build.onLoad({filter:/package-stage[/\\]scene\.json$/}, async ({path}) => {
         const {readFile} = await import('node:fs/promises');
@@ -33,6 +33,9 @@ export async function buildLan(esbuild, assets, worker) {
     }}],
   });
   const outputs = Object.entries(metafile.outputs);
+  if(outputs.some(([,out])=>out.inputs['play/dev-tools.js']?.bytesInOutput)){
+    throw Error('Unexpected developer tools in player build');
+  }
   const output = name => outputs.find(([,data])=>data.entryPoint===name)[0];
   const entry = basename(output('play/boot.js'));
   const preload = outputs.filter(([file])=>/\.(bin|json)$/.test(file)).map(([file])=>basename(file));
@@ -51,7 +54,7 @@ export async function buildLan(esbuild, assets, worker) {
   const files = Object.fromEntries(outputs.map(([name,data])=>[basename(name),data.bytes]));
   writeFileSync(resolve(outdir,workerName),script.contents);
   files[workerName]=script.contents.byteLength;
-  const manifest = JSON.stringify({entry,preload,sources,files,scene});
+  const manifest = JSON.stringify({audience:'player',entry,preload,sources,files,scene});
   writeFileSync(outdir+'/manifest.tmp',manifest);
   renameSync(outdir+'/manifest.tmp',outdir+'/manifest.json');
   console.log('LAN',outdir,entry);

@@ -3,7 +3,7 @@ import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {startLanServer} from '../server/lan-server.mjs';
+import {startGameServer} from '../server/lan-server.mjs';
 
 export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=false}={}){
   const root=resolve(rootDir);
@@ -15,7 +15,7 @@ export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=fal
   });
   let server;
   try{
-    const start=dev?(await import('./dev.mjs')).startDevServer:startLanServer;
+    const start=dev?(await import('./dev.mjs')).startDevServer:startGameServer;
     // A custom root otherwise disables the LAN bundle, skewing comparisons
     // between the checkout running the benchmark and a second worktree.
     server=await start({host:'127.0.0.1',port:0,quiet:true,rootDir:root,
@@ -73,8 +73,9 @@ export async function openGame(browser,url,{mobile=false,quality='high',init,dpr
 
 export async function benchmarkEntry(page){
   const entry=await page.evaluate(()=>{
-    const boot=performance.getEntriesByType('resource').find(r=>/\/(?:_lan\/boot-[\w-]+|play\/boot)\.js$/.test(r.name));
-    return document.documentElement.dataset.sceneLoader||boot?.name.split('/').at(-1);
+    if(location.protocol==='file:')return 'inline';
+    const boot=performance.getEntriesByType('resource').find(r=>/\/(?:_lan\/boot-[\w-]+|play\/boot)\.js$/.test(new URL(r.name).pathname));
+    return document.documentElement.dataset.sceneLoader||(boot&&new URL(boot.name).pathname.split('/').at(-1));
   });
   assert.ok(entry,'Cannot identify the game entry used by this benchmark');
   console.log('Game entry',entry);

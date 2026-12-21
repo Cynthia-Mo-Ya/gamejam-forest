@@ -53,7 +53,7 @@ export const dressShops=staged(function*(scene,layout,ground,pets,toolModels,bod
     scene.add(group);
     yield;
   }
-  const key=new T.PointLight(0xffe7ca,0,14,2);scene.add(key);
+  let key=new T.PointLight(0xffe7ca,0,14,2);scene.add(key);
   function update(camera,dt=0,renderer,film=false){
     key.intensity=0;
     for(const {group,sign,tools,updatePets,intensity,range,light} of rooms){
@@ -71,6 +71,25 @@ export const dressShops=staged(function*(scene,layout,ground,pets,toolModels,bod
     // existing single-light shader variants compiled during world loading.
     key.visible=!film||key.intensity>0;
   }
+  // A TSL light node is keyed by the light's identity. Keep it across
+  // the opening and the return to the mirror, even when the colour changes.
+  // A shop in frame can still supply its independent local fill.
+  update.borrowLight=()=>{
+    const lamp=key;
+    key=lamp.clone();
+    key.visible=false;
+    scene.add(key);
+    return {lamp,restore(){
+      lamp.color.copy(key.color);
+      lamp.distance=key.distance;
+      lamp.decay=key.decay;
+      lamp.intensity=key.intensity;
+      lamp.position.copy(key.position);
+      key.removeFromParent();
+      key.dispose();
+      key=lamp;
+    }};
+  };
   update.wheel=wheel;
   return update;
 });

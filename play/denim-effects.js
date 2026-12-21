@@ -1,6 +1,7 @@
 import {effects} from './gpu/effects.js';
 import * as T from './vendor/three.module.min.js';
 import {releaseModel} from './release-view.js';
+import {denimGeometry} from './denim-geometry.js';
 import {denimDye} from './denim.js';
 import {repelSkill,actionJeans,denimPose,gasCloud,ease,gasLife,spinEnd,spinStart,duration,squeeze} from './denim-action.js';
 
@@ -14,27 +15,10 @@ function fabric(root,name,geometry,material){
   return mesh;
 }
 
-// The clamp is a pair of flat, padded panels. The bevel and inset piping
-// follow the same outline so the rim stays put as the panels compress.
 function clampPanels(root){
-  const shape=new T.Shape();
-  shape.moveTo(-.32,-.46).lineTo(.32,-.46);
-  shape.quadraticCurveTo(.45,-.46,.45,-.33).lineTo(.45,.17);
-  shape.bezierCurveTo(.66,.34,.43,.57,0,.53);
-  shape.bezierCurveTo(-.43,.57,-.66,.34,-.45,.17);
-  shape.lineTo(-.45,-.33).quadraticCurveTo(-.45,-.46,-.32,-.46);
-  const panel=new T.ExtrudeGeometry(shape,{depth:.09,bevelSegments:4,bevelThickness:.06,bevelSize:.052,curveSegments:10});
-  panel.translate(0,0,-.045);
-  const border=shape.getSpacedPoints(64).slice(0,-1).map(p=>new T.Vector3(p.x*.91,p.y*.91,.104));
-  const piping=new T.TubeGeometry(new T.CatmullRomCurve3(border,true),72,.014,6,true);
+  const {panel,piping,fold,patch,hem}=denimGeometry();
   const denim=new T.MeshStandardMaterial({roughness:.86});
   const thread=new T.MeshStandardMaterial({color:0xffbc63,roughness:.68});
-  // The wide end sits inside the belt, tapering only at the moving pad.
-  const fold=new T.CylinderGeometry(1,.46,1,24).rotateX(PI/2);
-  const pocket=new T.Shape();
-  pocket.moveTo(-.21,.12).lineTo(.21,.12).lineTo(.2,-.14).lineTo(0,-.24).lineTo(-.2,-.14).closePath();
-  const patch=new T.ShapeGeometry(pocket).translate(0,0,.106);
-  const hem=new T.BoxGeometry(.42,.025,.018).translate(0,.11,.11);
   const faded=new T.MeshStandardMaterial({roughness:.88});
   const panels=[-1,1].map(side=>{
     const pad=fabric(root,side>0?'LeftClamp':'RightClamp',panel,denim);
@@ -74,44 +58,12 @@ function clampPanels(root){
   };
 }
 
-// A single broad-rooted baton with a tapered tip. The four bias-cut seams
-// share its surface profile and rotate with it throughout the sweep.
 function sweepBaton(root){
-  // A continuous section through the waistband. Only the outer tip
-  // tapers away, so the root has no secondary neck at full extension.
-  const radius=u=>(.278+.078*u+.028*(1-ease(u,0,.24)))*Math.sqrt(1-u**10);
-  const profile=Array.from({length:49},(_,i)=>{
-    const u=(1-cos(PI*i/48))/2;
-    return new T.Vector2(radius(u),u);
-  });
-  profile.unshift(new T.Vector2(0,-.012));
-  const geo=new T.LatheGeometry(profile,32);
-  geo.rotateX(-PI/2);
-  const points=geo.attributes.position,colors=[];
-  for(let k=0;k<points.count;k++){
-    // Tuck the root under the waistband without shifting the outer tip.
-    const join=1-ease(-points.getZ(k),0,.2);
-    points.setY(k,points.getY(k)+.093*join);
-    points.setZ(k,points.getZ(k)+.025*join);
-    const fade=.76+.72*ease(points.getY(k),-.13,.3);
-    colors.push(fade,fade,fade);
-  }
-  geo.computeVertexNormals();
-  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  const {baton:geo,seams}=denimGeometry();
   const denim=new T.MeshStandardMaterial({roughness:.83,vertexColors:true});
   const baton=fabric(root,'SweepBaton',geo,denim);
   const thread=new T.MeshStandardMaterial({color:0xffd786,side:T.DoubleSide});
-  for(let i=0;i<4;i++){
-    const strip=new T.PlaneGeometry(1,1,20,2),p=strip.attributes.position;
-    for(let k=0;k<p.count;k++){
-      const u=k%21/20,a=(u-.5)*2.24;
-      const z=.206+.185*i+.12*u+.014*sin(PI*u)*p.getY(k)*2;
-      const r=radius(z)+.004;
-      p.setXYZ(k,r*sin(a),r*cos(a),-z);
-    }
-    strip.computeVertexNormals();
-    fabric(baton,'BiasSeam',strip,thread);
-  }
+  for(const strip of seams)fabric(baton,'BiasSeam',strip,thread);
   return (s,pose,hip)=>{
     baton.visible=repelSkill(s)===3&&pose?.reach>.015;
     if(!baton.visible)return;
@@ -129,7 +81,7 @@ function sweepBaton(root){
 function snap(root){
   const group=new T.Group();
   group.name='DenimSnap';root.add(group);
-  const rays=new T.InstancedMesh(new T.ConeGeometry(.063,.43,5),
+  const rays=new T.InstancedMesh(denimGeometry().ray,
     new T.MeshBasicMaterial({color:0xfff5ba,transparent:true,depthWrite:false}),10);
   const ray=new T.Object3D();
   for(let i=0;i<rays.count;i++){
@@ -157,15 +109,7 @@ function wind(root){
   const group=new T.Group();
   root.add(group);
   const mat=new T.MeshBasicMaterial({color:0xfff7cf,side:T.DoubleSide,transparent:true,depthWrite:false});
-  for(let i=0;i<3;i++){
-    const geo=new T.PlaneGeometry(1,1,30,1),p=geo.attributes.position;
-    for(let k=0;k<p.count;k++){
-      const u=k%31/30,a=.19+u*(1.65-.35*i)+i*.21;
-      const r=3.81-.32*i-.58*u+(k<31?.07:-.07)*sin(PI*u);
-      p.setXYZ(k,-r*sin(a),.87+i*.27+u*.14,-r*cos(a));
-    }
-    group.add(new T.Mesh(geo,mat));
-  }
+  for(const geo of denimGeometry().arcs)group.add(new T.Mesh(geo,mat));
   return (s,pose)=>{
     group.visible=repelSkill(s)===3&&pose?.reach>.8;
     if(group.visible)mat.opacity=.8*ease(pose.t,.26,.47)*(1-ease(pose.t,1,1.09));

@@ -3,6 +3,7 @@ import { propInstances } from './props.js';
 import { paint } from './paint.js';
 import { sceneLighting } from './light.js';
 import { dayPhase, dayPhases } from '../day-cycle.js';
+import { staged } from '../loading-steps.js';
 
 // Match the editor's grouping without reparenting live rooms, interactive
 // props or camera-dependent models. Their transforms belong to the game.
@@ -43,15 +44,22 @@ export function placeProps(scene, layout, source, meshes) {
   });
 }
 
-function applyPaint(scene, colors) {
+function* applyPaint(scene, colors) {
+  // The published palette includes hundreds of trees. Resolve the building
+  // groups in one traversal and preserve the palette's original paint order.
+  const byName = new Map(), buildings = [];
   for (const [id, parts] of Object.entries(colors)) {
     if (!Object.hasOwn(groups, id)) continue;
     const roots = [];
-    scene.traverse((node) => {
-      if (groups[id].includes(node.name)) roots.push(node);
-    });
+    for (const name of groups[id]) byName.set(name, roots);
+    buildings.push({ id, parts, roots });
+  }
+  if (!buildings.length) return;
+  scene.traverse(node => byName.get(node.name)?.push(node));
+  for (const { id, parts, roots } of buildings) {
     const object = { userData: {}, traverse: (fn) => roots.forEach((root) => root.traverse(fn)) };
     paint({ id, category: '建筑', object }, parts);
+    yield;
   }
 }
 // Precompute linear colours. Only the transition needs to change the uniforms.
@@ -85,7 +93,7 @@ function dayLighting(lighting, daytime) {
   };
 }
 
-export function sceneEffects(scene, renderer, draft, playtest = true) {
+export const sceneEffects = staged(function* (scene, renderer, draft, playtest = true) {
   const lighting = sceneLighting(scene, renderer);
   if (!draft) return { update: dayLighting(lighting) };
   const lights = new T.Group();
@@ -115,7 +123,7 @@ export function sceneEffects(scene, renderer, draft, playtest = true) {
       lights.add(group);
     }
   }
-  applyPaint(scene, draft.paint);
+  yield* applyPaint(scene, draft.paint);
   scene.add(lights);
   updateLamps(draft.lamps);
   // Published scenery keeps its daytime palette while sharing the room clock.
@@ -132,4 +140,4 @@ export function sceneEffects(scene, renderer, draft, playtest = true) {
       lighting.apply(draft.env);
     },
   };
-}
+});

@@ -3,12 +3,51 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {denimDye,denimRig,denimSample} from './denim.js';
+import {denimDye,denimRig,denimSample,copyWearer} from './denim.js';
+import {copySkin} from './copy-skin.js';
 import {followCloud} from './denim-effects.js';
 import {gasLife,duration} from './denim-action.js';
 import {logger} from './logger.js';
 
 async function realDoudou(){const f=readFileSync(new URL('../assets/characters/doudou.glb',import.meta.url));return new GLTFLoader().parseAsync(f.buffer.slice(f.byteOffset,f.byteOffset+f.byteLength),'');}
+test('队友入场复用店内和本地裁片，手、换装遮罩和动作权重分别控制',async()=>{
+  const {scene}=await realDoudou(),peer=copySkin(scene);
+  const body=scene.getObjectByName('DoudouBody'),other=peer.getObjectByName('DoudouBody');
+  const shop=denimSample(3,body).children[0];
+  const local=denimRig(scene);
+  other.geometry=copyWearer(body.geometry);
+  other.material=body.material.clone();
+  const remote=denimRig(peer);
+  const a=body.geometry,b=other.geometry;
+  assert.notEqual(a,b);
+  assert.notEqual(a.index.array,b.index.array);
+  b.setDrawRange(0,3);
+  assert.notEqual(a.drawRange.count,b.drawRange.count);
+  assert.notEqual(body.skeleton,other.skeleton);
+  assert.notEqual(a.attributes.position,b.attributes.position);
+  assert.equal(a.attributes.position.array,b.attributes.position.array);
+  const left=scene.getObjectByName('Denim_Level_3'),right=peer.getObjectByName('Denim_Level_3');
+  assert.notEqual(left.material,right.material);
+  assert.notEqual(left.geometry,right.geometry);
+  assert.equal(left.geometry.attributes.position.array,shop.geometry.attributes.position.array);
+  assert.equal(left.geometry.index.array,right.geometry.index.array);
+  for(let i=0;i<3;i++){
+    assert.notEqual(a.morphAttributes.position[i],b.morphAttributes.position[i]);
+    assert.equal(a.morphAttributes.position[i].array,b.morphAttributes.position[i].array);
+  }
+  local({jeans:3});
+  const inset=a.attributes.denimInset;
+  remote({jeans:3},.8);
+  assert.notEqual(b.attributes.denimInset,inset);
+  assert.equal(b.attributes.denimInset.array,inset.array);
+  remote({jeans:4},.7);
+  assert.notEqual(b.attributes.denimInset.array,inset.array);
+  assert.equal(a.attributes.denimInset,inset);
+  assert.ok(left.visible&&!right.visible);
+  assert.equal(body.morphTargetInfluences[1],0);
+  assert.equal(other.morphTargetInfluences[1],.7);
+});
+
 test('三款牛仔裤沿豆豆臀腿蒙皮裁剪，随真实走路和顶击动画变形',async()=>{
   const {scene,animations}=await realDoudou();
   const body=scene.getObjectByName('DoudouBody'),dress=denimRig(scene);

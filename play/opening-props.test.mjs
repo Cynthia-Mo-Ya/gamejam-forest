@@ -4,6 +4,33 @@ import * as T from './vendor/three.module.min.js';
 import {phone} from '../tools/cg/props.js';
 import {direct} from '../tools/cg/takes.js';
 import {openingCadence} from '../tools/cg/live.js';
+import {bedroomView} from '../tools/cg/snuggle.js';
+
+test('卧室机位只绘制室内与灯光，跳过、回看或结束时恢复镜头和所有原有图层',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  const den=new T.Group(),bed=new T.Mesh(),lamp=new T.PointLight(),outside=new T.Mesh();
+  const mirrorLight=new T.DirectionalLight();
+  mirrorLight.layers.set(1);
+  camera.layers.enable(5);
+  bed.layers.enable(2);
+  den.add(bed);
+  scene.add(den,lamp,outside,mirrorLight);
+  const view=bedroomView(scene,[den]);
+  const objects=[camera,den,bed,lamp,outside,mirrorLight];
+  const masks=()=>objects.map(o=>o.layers.mask);
+  const original=masks();
+  for(let i=0;i<3;i++){
+    view.enter(camera);
+    assert.ok([lamp,den,bed].every(o=>camera.layers.test(o.layers)));
+    assert.equal(camera.layers.test(outside.layers),false);
+    assert.equal(camera.layers.test(mirrorLight.layers),false);
+    if(i===2)break;
+    view.restore();
+    assert.equal(camera.layers.mask,original[0]);
+  }
+  view.dispose();
+  assert.deepEqual(masks(),original);
+});
 
 test('音轨时间在刷新边界轻微波动时保持开场节奏，停顿和跳转不补画旧帧',()=>{
   for(const fps of [30,60]){
@@ -21,6 +48,25 @@ test('音轨时间在刷新边界轻微波动时保持开场节奏，停顿和�
       assert.equal(sample(1.2),true);
       assert.equal(sample(1.2),false);
     }
+  }
+});
+
+test('横屏 60/120 Hz 上按刷新时钟均分画面，音轨短抖动不会交替丢帧和补帧',()=>{
+  for(const refresh of [60,120])for(const fps of [30,60]){
+    const sample=openingCadence(fps),indices=[];
+    for(let i=0;i<refresh*8;i++){
+      const t=i/refresh;
+      const audio=t+Math.sin(i*2.73)*.0029;
+      if(sample(audio,200+t))indices.push(i);
+      assert.equal(sample(audio,200+t),false);
+    }
+    assert.equal(indices.length,8*fps);
+    assert.ok(indices.every((n,i)=>n===i*refresh/fps));
+    assert.equal(sample(8.1,212),true);
+    assert.equal(sample(8.1,214),false);
+    assert.equal(sample(8.11,214.01),true);
+    assert.equal(sample(2,214.018),true);
+    assert.equal(sample(21,214.019),true);
   }
 });
 
@@ -63,6 +109,26 @@ test('开场手机的七个页面使用同一张原尺寸贴图，连续按住�
     assert.equal(map.version,version+Number(i!==0));
   }
   assert.equal(canvases.length,1);
+});
+
+test('手机端的开场特写用四分之一像素，七个页面的文字、图案和点击反馈一致',()=>{
+  const desktop=phone(new T.Group()),compact=phone(new T.Group(),true);
+  const map=compact.prepare();
+  assert.deepEqual([map.image.width,map.image.height],[600,970]);
+  assert.equal(map,screen(compact));
+  desktop.prepare();
+  const paint=device=>screen(device).image.ops.filter(([op])=>op!=='scale');
+  assert.deepEqual(paint(compact),paint(desktop));
+  for(const page of [1,6,7,2,3,4,0]){
+    for(const device of [compact,desktop]){
+      screen(device).image.ops.length=0;
+      device.set(page>>1,!!(page&1));
+    }
+    assert.ok(paint(compact).length);
+    assert.deepEqual(paint(compact),paint(desktop));
+    assert.equal(screen(compact),map);
+    assert.equal(map.version,screen(desktop).version);
+  }
 });
 
 function stage(){

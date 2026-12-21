@@ -88,10 +88,10 @@ function serveMedia(req, res, filePath, size, headers) {
 
 // A gameplay edit requires a fresh entry but can keep the converted models.
 // Old manifests have just one validity check and cannot safely split the two.
-async function currentBuild(project, dir) {
+async function currentBuild(project, dir, development) {
   const raw = reason => ({mode:'source',reason});
   try {
-    const {entry,preload,sources,scene,files={}} = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
+    const {audience,entry,preload,sources,scene,files={}} = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
     if (scene && scene.format !== sceneFormat) return raw('场景格式已变化');
     const outputs = new Set([entry,...preload,...Object.keys(files)]);
     if (scene) {
@@ -117,6 +117,12 @@ async function currentBuild(project, dir) {
       if (stale) return raw('场景输入已变化 '+stale);
       const lost = [scene.loader,...preload,...scene.files].find(name=>missing.has(name));
       if (lost) return raw('场景文件缺失或不完整 '+lost);
+    }
+    // A source development server may share the converted scene, but the
+    // published player entry has no developer panel or its commands.
+    if (development && audience === 'player') {
+      const reason = '开发服使用源码入口';
+      return scene ? {mode:'scene',loader:scene.loader,preload,reason} : raw(reason);
     }
     const input = Object.keys(sources).find(name=>changed.has(name));
     const absent = Array.from(outputs).find(name=>missing.has(name));
@@ -175,7 +181,7 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
       const backup = html && localEditor(req);
       const local = html && development && req.socket.remoteAddress === req.socket.localAddress;
       // Share concurrent lobby checks, but always recheck on the next refresh.
-      const build = html && clientDir && await (checking ??= currentBuild(root, clientDir)
+      const build = html && clientDir && await (checking ??= currentBuild(root, clientDir, development)
         .finally(()=>{checking=null}));
       if (build && !quiet) {
         const mode = {bundle:'完整加速包',scene:'最新源码和缓存场景',source:'源码和原始模型'}[build.mode];

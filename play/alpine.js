@@ -1,3 +1,4 @@
+import {touchScreen} from './viewport.js';
 import * as T from './vendor/three.module.min.js';
 
 // Small roadside ecosystems for the mountain climb. The plants are all
@@ -66,7 +67,7 @@ function rockGeometry(){
 }
 
 export function alpine(scene,layout,ground){
-  const mobile=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
+  const mobile=touchScreen();
   const paths=Object.entries(layout.edges)
     .filter(([key])=>['FT','T1','12','23','34','45'].includes(key))
     .flatMap(([,edge])=>edge.path.slice(1).map((p,index)=>[edge.path[index],p,edge.width||12]));

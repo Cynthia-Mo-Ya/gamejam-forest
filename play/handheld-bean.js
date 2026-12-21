@@ -1,3 +1,4 @@
+import {preparePrograms} from './compile-programs.js';
 import * as T from './vendor/three.module.min.js';
 import {expressionIds,skinColor} from './face-config.js';
 
@@ -23,20 +24,24 @@ function material(shaders,name,uniforms,side){
     .replace(/#include "res:\/\/model\/(ink|nose)\.gdshaderinc"/g,(_,id)=>shaders[id])
     .replace(/^(uniform \w+ \w+)\s*[:=][^;]*;/gm,'$1;');
   const [header,vertex,fragment]=source.split(/void (?:vertex|fragment)\(\)\s*\{/);
-  const varyings='varying vec3 viewVertex, viewNormal;\n';
+  // The outline is flat ink. Only the body needs interpolated positions
+  // and normals, which otherwise trigger linker diagnostics on mobile.
+  const shaded=name==='body';
+  const varyings=shaded?'varying vec3 viewVertex, viewNormal;\n':'';
   return new T.ShaderMaterial({
     uniforms,side,toneMapped:false,
     vertexShader:varyings+(header.match(/varying [^;]+;/g)||[]).join('\n')+`
       void main(){
         vec3 VERTEX=position, NORMAL=normal;
         ${vertex.slice(0,vertex.lastIndexOf('}'))}
-        viewVertex=(modelViewMatrix*vec4(VERTEX,1.)).xyz;
-        viewNormal=normalize(normalMatrix*NORMAL);
-        gl_Position=projectionMatrix*vec4(viewVertex,1.);
+        vec4 positionVS=modelViewMatrix*vec4(VERTEX,1.);
+        ${shaded?'viewVertex=positionVS.xyz; viewNormal=normalize(normalMatrix*NORMAL);':''}
+        gl_Position=projectionMatrix*positionVS;
       }`,
     fragmentShader:varyings+header+`
       void main(){
-        vec3 VERTEX=viewVertex, NORMAL=viewNormal, ALBEDO;
+        ${shaded?'vec3 VERTEX=viewVertex, NORMAL=viewNormal;':''}
+        vec3 ALBEDO;
         ${fragment.slice(0,fragment.lastIndexOf('}'))}
         gl_FragColor=vec4(ALBEDO,1.);
       }`
@@ -123,5 +128,6 @@ export function createBean(renderer,assets,art){
     u.atlas.value.dispose();u.extra_atlas.value.dispose();
     body.dispose();outline.dispose();geometry.dispose();target.dispose();
   }
-  return {texture:target.texture,render,destroy};
+  const prepare=()=>preparePrograms(renderer,scene,camera,scene,target);
+  return {texture:target.texture,render,destroy,prepare};
 }

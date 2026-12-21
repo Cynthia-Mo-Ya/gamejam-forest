@@ -6,6 +6,36 @@ import {join} from 'node:path';
 import {startLanServer} from '../server/lan-server.mjs';
 import {invitationBase} from './lan-ui.js';
 import {sceneFormat} from './scene-format.mjs';
+import {gzipSync} from 'node:zlib';
+import {unpack,unpackResponse} from '../tools/unpack.mjs';
+
+test('在线场景按分块响应解压，离线版接受非零偏移的同一段字节，不读整包副本',async()=>{
+  const input=Uint8Array.from({length:128003},(_,i)=>i%199);
+  const compressed=gzipSync(input);
+  const bytes=new Uint8Array(compressed.length+20);
+  bytes.set(compressed,9);
+  const view=bytes.subarray(9,9+compressed.length);
+  const response={arrayBuffer:()=>assert.fail('整包读取'),body:new ReadableStream({
+    start(c){
+      for(let i=0;i<view.length;i+=13)c.enqueue(view.subarray(i,i+13));
+      c.close();
+    }
+  })};
+  assert.deepEqual(await unpackResponse(response),input);
+  assert.deepEqual(await unpack(view),input);
+  assert.deepEqual(view,new Uint8Array(compressed));
+  await assert.rejects(unpackResponse(new Response(view.slice(0,-8))));
+});
+
+test('缺少流式解压时两种入口都使用同一套兼容解码',async t=>{
+  const native=globalThis.DecompressionStream;
+  t.after(()=>{globalThis.DecompressionStream=native});
+  globalThis.DecompressionStream=undefined;
+  const bytes=new TextEncoder().encode('豆豆谷地形与几何');
+  const compressed=new Uint8Array(gzipSync(bytes));
+  assert.deepEqual(await unpackResponse(new Response(compressed)),bytes);
+  assert.deepEqual(await unpack(compressed),bytes);
+});
 
 test('邀请地址只替换回环主机，保留当前局域网地址或反代域名',()=>{
   const lanUrls = ['https://10.1.0.4:8443', 'https://192.168.0.5:8443'];
@@ -124,6 +154,11 @@ test('脚本失效时复用场景，模型、解码器、格式或分包失效�
     for(const file of preload)assert.equal(page.includes('/_lan/'+file),mode!=='source');
     assert.equal((await get('/',{'if-none-match':tag})).status,304);
   }
+  await publish();
+  await check('bundle');
+  // A development host can reuse the scene from a stripped player build.
+  await writeFile(join(clientDir,'manifest.json'),JSON.stringify({audience:'player',entry,preload,sources,files,scene}));
+  await check('scene');
   await publish();
   await check('bundle');
   await utimes(join(rootDir,'game.js'),100,100);

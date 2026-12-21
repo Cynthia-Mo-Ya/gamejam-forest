@@ -6,9 +6,27 @@ import {riverbed} from './riverbed.js';
 import {surface} from './travel.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {collisionMap} from './collision.js';
+import {prepareRockObstacles,rockObstacles} from './rock-collision.js';
 import {createSim} from './sim.js';
 
 const layout=await loadValleyLayout();
+
+test('分批建立的岩壁轮廓和可落脚高度与同步构建完全一致，各房间保留自己的地面',async()=>{
+  const loaded=await loadValleyLayout();
+  await prepareRockObstacles(loaded);
+  const a=[],b=[];
+  const read=(map,list,offset=0)=>rockObstacles(map,{polygon:hull=>list.push(hull)},(x,y)=>surface(map,x,y)+offset);
+  const sync=read(layout,a),batched=read(loaded,b);
+  assert.ok(a.length);
+  assert.deepEqual(b,a);
+  for(let y=.25;y<layout.height;y+=.5)for(let x=.25;x<layout.width;x+=.5){
+    assert.equal(batched(x,y),sync(x,y));
+  }
+  const other=read(loaded,[],.1);
+  const {x,y}=loaded.stones.find(({x,y})=>sync(x,y)>.2);
+  assert.ok(Math.abs(other(x,y)+.1-sync(x,y))<1e-6);
+  assert.equal(batched(x,y),sync(x,y));
+});
 
 for(const mobile of [false,true])test((mobile?'触屏':'桌面')+'岩面与实际模型一致，能跳上、站稳、再跳和走下',t=>{
   const previous=globalThis.matchMedia;

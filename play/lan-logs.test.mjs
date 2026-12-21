@@ -8,16 +8,17 @@ import {rugDepth,rugU} from './casino.js';
 import {createRoomWorld} from '../server/room-world.mjs';
 
 // Drive the production serializer without waiting for wall-clock refreshes.
-async function client(t,logBatch){
-  const original=globalThis.WebSocket,messages=[];
+async function client(t,logBatch,poseDelta=false){
+  const original=globalThis.WebSocket,messages=[],poses=[];
   // An integer origin keeps 40 steps of 50 ms exactly on the release boundary.
-  let hooks,receive,now=1000;
+  let hooks,receive,now=1000,socket;
   t.mock.method(performance,'now',()=>now);
   globalThis.WebSocket=class extends EventTarget{
     static OPEN=1;
     readyState=1;
     constructor(){
       super();
+      socket=this;
       receive=msg=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify(msg)}));
       queueMicrotask(()=>this.dispatchEvent(new Event('open')));
     }
@@ -25,8 +26,9 @@ async function client(t,logBatch){
       const msg=JSON.parse(raw);
       if(msg.type==='join'){
         assert.equal(msg.logBatch,true);
-        receive({type:'welcome',playerId:'p1',isHost:true,serverWorld:true,logBatch});
-      }else if(msg.type.startsWith('log_')||msg.type==='coins_add')messages.push(msg);
+        receive({type:'welcome',playerId:'p1',isHost:true,serverWorld:true,logBatch,poseDelta});
+      }else if(msg.type==='state'||msg.type==='state_delta')poses.push(msg);
+      else if(msg.type.startsWith('log_')||msg.type==='coins_add')messages.push(msg);
     }
     close(){}
   };
@@ -47,8 +49,62 @@ async function client(t,logBatch){
     for(let i=0;i<n;i++){now+=50;net.tick(.05)}
     return messages.splice(0);
   }
-  return {add,s,hooks,messages,tick,receive};
+  return {add,s,hooks,messages,tick,receive,socket,poses};
 }
+
+test('上行积压时合并满载位移，队列排空即发最新坐标，动作、散落、交接和补发不推迟',async t=>{
+  const {s,socket,add,tick,messages,poses,hooks}=await client(t,true,true);
+  const logs=Array.from({length:21},()=>add());
+  messages.length=0;
+  assert.equal(tick()[0].logs.length,21);
+  const first=poses.length;
+  socket.bufferedAmount=32768;
+  for(let i=1;i<=12;i++){
+    s.x=39+i;
+    for(const log of logs)log.x+=1;
+    const batch=tick();
+    if(i%4)assert.deepEqual(batch,[]);
+    else{
+      assert.equal(batch[0].logs.length,21);
+      assert.ok(batch[0].logs.every(l=>l.x===79+i));
+      assert.equal(poses.at(-1).state.x,39+i);
+    }
+  }
+  assert.equal(poses.length-first,3);
+  s.x=54;
+  logs[0].x=93;
+  assert.deepEqual(tick(),[]);
+  socket.bufferedAmount=0;
+  assert.equal(tick()[0].logs[0].x,93);
+  assert.equal(poses.at(-1).state.x,54);
+  socket.bufferedAmount=32768;
+  s.swingId=7;
+  logs[1].loose=true;
+  const [batch]=tick();
+  assert.equal(batch.logs.length,1);
+  assert.equal(batch.logs[0].loose,true);
+  assert.equal(poses.at(-1).state.swingId,7);
+  s.mapPaused=true;
+  tick();
+  assert.equal(poses.at(-1).state.paused,true);
+  hooks.onLogPick(logs[0]);
+  assert.equal(messages.pop().type,'log_pick');
+  const full=tick(24).find(m=>m.type==='log_batch'&&m.logs.length===20);
+  assert.ok(full);
+  assert.ok(!full.logs.some(l=>l.logId===logs[0].netId));
+  assert.ok(poses.slice(first).some(m=>m.type==='state'));
+});
+
+test('中等积压保留每秒十个移动采样，轻微积压不改变 20 Hz 节奏',async t=>{
+  const {s,socket,poses,tick}=await client(t,true,true);
+  tick();
+  for(const [bytes,every] of [[8192,2],[128,1]]){
+    const first=poses.length;
+    socket.bufferedAmount=bytes;
+    for(let i=1;i<=16;i++){s.x=i;tick()}
+    assert.deepEqual(poses.slice(first).map(m=>m.state.x),Array.from({length:16/every},(_,i)=>(i+1)*every));
+  }
+});
 
 test('满载只发变化，微小位移累积，翻滚、外露和两秒补发均为绝对值',async t=>{
   const {add,tick,messages}=await client(t,true);

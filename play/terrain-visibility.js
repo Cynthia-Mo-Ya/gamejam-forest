@@ -9,7 +9,10 @@ export function groundVisibility(mesh,nx,ny){
   const view=new T.Matrix4(),frustum=new T.Frustum(),point=new T.Vector3();
   const stride=24,block=stride*stride*6;
   let prefix=0;
-  index.setUsage(T.DynamicDrawUsage);
+  // The common renderer uploads DynamicDrawUsage on *every* render, even
+  // with an unchanged version and no ranges (the full valley index).
+  // StreamDrawUsage lets both backends respect needsUpdate and dirty ranges.
+  index.setUsage(T.StreamDrawUsage);
   for(let y=0;y<ny-1;y+=stride)for(let x=0;x<nx-1;x+=stride){
     const x1=Math.min(x+stride,nx-1),y1=Math.min(y+stride,ny-1);
     const box=new T.Box3(),range=new index.array.constructor((y1-y)*(x1-x)*6);
@@ -50,7 +53,7 @@ export function groundVisibility(mesh,nx,ny){
       const capacity=candidates.reduce((n,tile)=>n+tile.range.length,0);
       const g=new T.BufferGeometry();
       for(const [key,value] of Object.entries(geo.attributes))g.setAttribute(key,value);
-      g.setIndex(new T.BufferAttribute(new index.array.constructor(capacity),1).setUsage(T.DynamicDrawUsage));
+      g.setIndex(new T.BufferAttribute(new index.array.constructor(capacity),1).setUsage(T.StreamDrawUsage));
       g.setDrawRange(0,0);
       mirror=mesh.clone(false);
       mirror.name+='_mirror';
@@ -87,6 +90,9 @@ export function groundVisibility(mesh,nx,ny){
     mesh.visible=!reflection;
     if(reflection)return reflect(camera,openings);
     if(mirror)mirror.visible=false;
+    // Ranges can survive until the first actual GPU upload. Keep them for
+    // a pending draw, but only bump the version if this call added writes.
+    const pending=index.updateRanges.length;
     added.length=holes.length=0;
     for(const tile of tiles){
       if(frustum.intersectsBox(tile.box)&&(!openings||openings(tile.box))){
@@ -116,7 +122,7 @@ export function groundVisibility(mesh,nx,ny){
       }
       if(start<prefix)index.addUpdateRange(start,prefix-start);
     }
-    if(index.updateRanges.length)index.needsUpdate=true;
+    if(index.updateRanges.length>pending)index.needsUpdate=true;
     geo.setDrawRange(start,prefix-start+count*block);
   };
 }

@@ -1,3 +1,4 @@
+import {touchScreen} from './viewport.js';
 import { keycap } from './combat-icons.js';
 import { coinSign } from './ink-digits.js';
 import { roomInk } from './cover-ink.js';
@@ -208,7 +209,7 @@ export function createLanUi() {
     }
     updateSubmit();
     panel.showModal();
-    if (!matchMedia('(pointer: coarse)').matches) (roomInput || nameInput).focus();
+    if (!touchScreen()) (roomInput || nameInput).focus();
     refreshRooms();
     const pollTimer = setInterval(refreshRooms, 3500);
     closeBtn.onclick = () => panel.close();

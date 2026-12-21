@@ -3,6 +3,9 @@ import * as T from '../../play/vendor/three.module.min.js';
 // with the gameplay pose and adds only the movement needed by this camera.
 import {releaseModel,meshResources} from '../../play/release-view.js';
 import {phone,scenery} from './props.js';
+import {preparePrograms} from '../../play/compile-programs.js';
+import {shadowPrograms} from '../../play/world-loading.js';
+import {buildNow} from '../../play/loading-steps.js';
 import {arm} from '../../play/arms.js';
 import {maxHp} from '../../play/health.js';
 import {snuggle} from './snuggle.js';
@@ -42,9 +45,15 @@ function pursue(b,t){
   const from=track(max(pursuit[0][0],t-.075)),to=track(min(pursuit.at(-1)[0],t+.16));
   Object.assign(b,point,{gait,stride,yaw:Math.atan2(to.y-from.y,to.x-from.x),walking:t<28.43});
 }
+// Approximate camera marks in map metres. Only a hint for the grass cache,
+// never a camera path. Seeks and skips still render the actual lens directly.
+const cuts=[
+  [8.9,21,96],[16.42,53,77],[22.6,71,16],[25.65,65,95],[43.5,220,63],[46,22,93],
+];
+
 export function direct({s,face,wordmark,compact=false}){
   const props=new T.Group();
-  let restoreScene,far;
+  let restoreScene,far,borrowed,shadows;
   const b=s.bears[1],wood={kind:'oak',radius:.217,rotation:[0,0,0,1],axis:{x:1,y:0,z:0}};
   const logging=chop({s,face});
   let t=0,set,key,mobile,bed,door,cup,boardMarker,ground,shake=0,focus=0;
@@ -124,16 +133,57 @@ export function direct({s,face,wordmark,compact=false}){
     }else{s.x=161;s.y=68}
     return {forward:0,right:0};
   }
+  // Build without posing live actors. Nothing is visible in the menu,
+  // and the preview renderer can still take a single frame synchronously.
+  function* dress({scene,bear,renderer,camera}){
+    set=scenery(props,compact);
+    mobile=phone(props,compact);
+    yield;
+    entry=rangerDoor(scene,props);
+    yield;
+    bed=snuggle({scene,bear,mobile});bed.restore();
+    wake=recovery(scene,bear,mobile);wake.hide();
+    yield;
+    if(!renderer?.isWebGLRenderer)return;
+    // Bind the bedroom close-up before the soundtrack reaches its cut.
+    renderer.initTexture(mobile.prepare());
+    yield;
+    // Let the world's childadded hook apply height fog to the finished
+    // props. The first take would otherwise invalidate their new programs.
+    scene.add(props);
+    props.removeFromParent();
+    // The split, impact and chase all run under the normal room light.
+    // Include the actual morph hand used for the axe, but no extra lights.
+    const cast=new T.Group();
+    cast.children.push(props,bed.room,bed.eyes,wake.stars,wake.lids);
+    const hands=scene.getObjectByName('HandPoses');
+    const fingers=hands?.getObjectByName('LeftHand');
+    if(fingers)cast.children.push(fingers);
+    const casters=[];
+    fingers?.traverse(o=>{if(o.isMesh)casters.push(o)});
+    props.getObjectByName('Ranger_Home')?.traverse(o=>{if(o.material?.alphaTest)casters.push(o)});
+    for(const name of ['MountainRail_WarmRails','MountainRail_MetalCollars']){
+      const mesh=scene.getObjectByName(name);
+      if(mesh)casters.push(mesh);
+    }
+    shadows=shadowPrograms(renderer,scene,camera,casters);
+    return Promise.all([shadows.ready,preparePrograms(renderer,cast,camera,scene)])
+      .then(()=>bed.prepare({renderer,camera}));
+  }
   function camera(world){
     const {camera:cam,scene,people,units,shadows,telegraphs,partner,g,cart}=world;
     ground=g;
     const bear=units[1];
-    if(!set){
+    if(!split){
+      if(!set)buildNow(dress({scene,bear}));
       scene.add(props);
-      set=scenery(props,compact);mobile=phone(props);
-      bed=snuggle({scene,bear,mobile});bed.restore();
-      wake=recovery(scene,bear,mobile);
-      key=new T.PointLight(0xffdcaa,1,8,1.8);props.add(key);
+      borrowed=world.borrowLight?.();
+      if(borrowed){
+        key=borrowed.lamp;
+        key.color.setHex(0xffdcaa);key.distance=8;key.decay=1.8;
+      }else{
+        key=new T.PointLight(0xffdcaa,1,8,1.8);props.add(key);
+      }
       split=splitTake(world,bed,key,compact);
       far=cam.far;
       door=scene.getObjectByName('CabinFridgeDoor');cup=scene.getObjectByName('Den_Cup');
@@ -174,15 +224,14 @@ export function direct({s,face,wordmark,compact=false}){
     if(t<0){
       show=shadows[3].visible=false;
       // Warm the first page shortly before the bedroom close-up.
-      if(t>=-.5)mobile.prepare();
-      entry??=rangerDoor(scene,props);
+      if(t>=-2.55)mobile.prepare();
       entry(t+3,lens);
     }else if(inDen()){
       show=false;
       const advance=e(19.85,21.09),rise=e(20.84,21.59);
       shadows[3].visible=false;
       key.position.set(-26.85,6.65,-46.7+1.6*advance);key.intensity=9+7*rise;
-      if(t<3.3)bed.shoot(t,lens);
+      if(t<3.3)bed.shoot(t,lens,cam);
       else if(t<5.9){
         lens([-26.1,5.95,-47.5],[-25.93,4.85,-46.88],46);insert(0,4.92);
       }else{
@@ -320,10 +369,26 @@ export function direct({s,face,wordmark,compact=false}){
     if(afterImpact>=0&&t<32.61)wake.pose(afterImpact,turn,world.camera);
     if(t>=35.9&&t<37.5)hand(-1).solve(mobile.g.localToWorld(V(-.15,-.18,.12)),null,false);
   }
-  function dispose(){
+  function prepare(time,prefetch){
+    for(const [cut,x,y] of cuts){
+      if(cut<=time)continue;
+      if(cut-time<=2.1)prefetch(x,y,compact?3:2);
+      break;
+    }
+  }
+  function reset(){
     // Unwind the last pose even when skipping in the middle of a split or hit.
     before(0);
+    borrowed?.restore();
     restoreScene?.();
+    if(key&&!borrowed){key.removeFromParent();key.dispose()}
+    borrowed=restoreScene=split=key=undefined;
+    props.removeFromParent();
+  }
+  function dispose(){
+    reset();
+    shadows?.dispose();
+    bed?.dispose();
     logging.dispose();
     if(mobile)props.add(mobile.g);
     if(bed)props.add(bed.room,bed.eyes);
@@ -335,7 +400,7 @@ export function direct({s,face,wordmark,compact=false}){
     for(const map of maps)map.dispose();
     releaseModel(props,shared);
   }
-  return {before,camera,pose,dispose,get splitScreen(){return split.active},overlay(c){
+  return {props:dress,before,camera,pose,prepare,dispose,reset,get splitScreen(){return split.active},overlay(c){
     split.compose(c,t);
     finish(c,t,shake,focus,wordmark);
   }};
