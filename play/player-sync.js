@@ -135,8 +135,11 @@ export function actionKey(s) {
 // or an isolated retransmission should not add latency for everyone.
 function playbackWindow(peer, previous, at, received) {
   const interval = at - previous;
-  if (!(interval > 0) || interval > 200) return;
-  const needed = Math.min(175, received - previous + 4);
+  if (!(interval > 0) || interval > 300) return;
+  // At 5 Hz the next packet is already 200 ms away before transit.
+  // Only sparse streams need the extra room. A slow 20 Hz link keeps
+  // the normal 175 ms ceiling, and a single late packet is ignored below.
+  const needed = Math.min(interval > 175 ? 250 : 175, received - previous + 4);
   if (!peer.playback && needed <= playbackDelay) return;
   const history = peer.playback ??= { samples:new Float32Array(16), next:0, delay:playbackDelay };
   history.samples[history.next++ % history.samples.length] = needed;
@@ -299,7 +302,11 @@ export function renderPeer(peer, self, now, dt) {
   // Sitting on a friend's vehicle isn't contact. Keep both riders on its
   // smooth playback timeline rather than jumping to each arriving packet.
   const aboard = self.passenger && self.passenger === peer.id;
-  if (!aboard && (distance(body) < playerSpacing+.15 || distance(pose) < playerSpacing)) {
+  // Keep tangential movement interpolated when brushing past a player.
+  // Only anticipate contact inside the margin when closing the gap.
+  const gap = distance(body), shown = distance(pose);
+  if (!aboard && (gap <= playerSpacing || shown < playerSpacing ||
+      (gap < playerSpacing+.15 && shown-gap > .075))) {
     // Skipping only the position would replay the old path when they part.
     // Advance the entire pose on contact, but keep animating in place.
     if (Math.hypot(pose.x-body.x, pose.y-body.y) > .02) {

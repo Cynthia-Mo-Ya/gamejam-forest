@@ -45,11 +45,15 @@ async function client(t,logBatch,poseDelta=false){
     hooks.onLogDrop(log);
     return log;
   }
-  function tick(n=1){
-    for(let i=0;i<n;i++){now+=50;net.tick(.05)}
+  function tick(n=1,elapsed=50){
+    for(let i=0;i<n;i++){now+=elapsed;net.tick(.05)}
     return messages.splice(0);
   }
-  return {add,s,hooks,messages,tick,receive,socket,poses};
+  function frame(dt,elapsed){
+    now+=elapsed;
+    net.tick(dt,false,elapsed/1000);
+  }
+  return {add,s,hooks,messages,tick,frame,receive,socket,poses};
 }
 
 test('上行积压时合并满载位移，队列排空即发最新坐标，动作、散落、交接和补发不推迟',async t=>{
@@ -104,6 +108,38 @@ test('中等积压保留每秒十个移动采样，轻微积压不改变 20 Hz �
     for(let i=1;i<=16;i++){s.x=i;tick()}
     assert.deepEqual(poses.slice(first).map(m=>m.state.x),Array.from({length:16/every},(_,i)=>(i+1)*every));
   }
+});
+
+test('渲染帧早晚交替时，限流仍按模拟采样节奏发送，排空立刻恢复',async t=>{
+  const {s,socket,poses,tick}=await client(t,true,true);
+  tick();
+  for(const [bytes,every] of [[8192,2],[32768,4],[0,1]]){
+    socket.bufferedAmount=bytes;
+    const first=poses.length;
+    for(let i=1;i<=16;i++){
+      s.x=40+i/4;
+      tick(1,i===1?49:i===every+1?51:50);
+    }
+    assert.deepEqual(poses.slice(first).map(m=>m.state.x),
+      Array.from({length:16/every},(_,i)=>40+(i+1)*every/4));
+  }
+});
+
+test('120 Hz 显示帧之间持续插值队友，模拟仍为 60 Hz，上传仍为 20 Hz',async t=>{
+  const {s,frame,receive,poses}=await client(t,true,true);
+  receive({type:'player_join',player:{id:'p2',name:'队友'}});
+  const first=poses.length;
+  let previous;
+  for(let i=0;i<120;i++){
+    if(i%6===0)receive({type:'player_state',id:'p2',at:1000+i*1000/120,state:{x:40+i/30,y:80}});
+    if(i%2)s.x+=.05;
+    frame(i%2?1/60:0,1000/120);
+    const x=s.remotePeers.get('p2').current.x;
+    if(i>=12)assert.ok(Math.abs(x-previous-1/30)<1e-6);
+    previous=x;
+  }
+  assert.equal(poses.length-first,20);
+  assert.ok(Math.abs(poses[first].state.speed-.6)<1e-6);
 });
 
 test('满载只发变化，微小位移累积，翻滚、外露和两秒补发均为绝对值',async t=>{

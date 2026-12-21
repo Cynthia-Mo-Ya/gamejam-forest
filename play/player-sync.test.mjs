@@ -256,3 +256,40 @@ test('持续高延迟仍会对齐近身接触，传送或落座清除旧样本',
   assert.equal(peer.playback,null);
   close(renderPeer(peer,{x:0,y:0},1000,.05).x,57);
 });
+
+test('低频位置包跨过 200 毫秒时仍平滑走路，恢复 20 Hz 后回到正常延迟',()=>{
+  const peer={frames:[],playAt:-Infinity},self={x:0,y:0};
+  let next=0,last,peak=0;
+  for(let now=0;now<=12000;now+=10){
+    if(next+10<=now){
+      peer.target={x:10+next*.005,y:0};
+      queuePose(peer,next,peer.target,now);
+      next+=next<4000?(next%400===0?201:199):50;
+    }
+    if(!peer.frames.length)continue;
+    const pose=renderPeer(peer,self,now,.01);
+    if(now>=1200&&now<4000){
+      assert.ok(pose.x>last&&pose.x-last<.065,'位置停顿或跳跃 '+now);
+      peak=Math.max(peak,now-peer.playAt);
+    }
+    assert.ok(pose.x<=peer.target.x);
+    last=pose.x;
+  }
+  assert.ok(peak<=250);
+  close(peer.playAt,12000-75);
+});
+
+test('近处平行走动不锁到每个网络包，实际接触仍立即对齐',()=>{
+  const peer={frames:[],playAt:-Infinity},self={x:0,y:0};
+  let last;
+  for(let now=0;now<=300;now+=10){
+    if(now%50===0)queuePose(peer,now,peer.target={x:.95,y:(now-150)/500});
+    const pose=renderPeer(peer,self,now,.01);
+    if(now>=100)close(pose.y-last,.02);
+    last=pose.y;
+  }
+  queuePose(peer,350,peer.target={x:.85,y:0});
+  const contact=renderPeer(peer,self,350,.01);
+  close(contact.x,.85);
+  close(contact.y,0);
+});

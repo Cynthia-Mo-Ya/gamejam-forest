@@ -36,7 +36,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
   let spendSeq = 1;
   let pendingPurchase = null;
   let stateTimer = 0, suspended = false;
-  let clock, nextProbe, lastAction, lastPaused, lastSample;
+  let clock, nextProbe, lastAction, lastPaused, sampleTicks;
   let prevX, prevY, speed = 0;
 
   // 远程玩家表: id -> { id, name, color, isHost, target, current }
@@ -300,7 +300,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         connected = true;
         suspended = false;
         stateTimer = speed = 0;
-        lastSample = -Infinity;
+        sampleTicks = 0;
         playerId = msg.playerId;
         roomCode = msg.room;
         hostId = msg.hostId;
@@ -758,7 +758,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     emitChange();
   }
 
-  function tick(dt, paused = false) {
+  function tick(dt, paused = false, frameDt = dt) {
     if (!connected) return;
     suspended = paused;
     const now = performance.now();
@@ -770,31 +770,36 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
     s.bellTime = Math.max(0,s.bellTime-dt);
     tickForestTracks(s,dt);
     for (const peer of peers.values()) {
-      if (peer.frames.length) peer.current = renderPeer(peer, s, roomTime, dt);
+      if (peer.frames.length) peer.current = renderPeer(peer, s, roomTime, frameDt);
     }
     if (s.passenger) sim.syncPassenger();
     // The helper and the body must use the exact same sampled impact time.
     attachRescue(s.rescue);
     for (const {current} of peers.values()) attachRescue(current.rescue);
 
+    // A display-only frame must not consume local movement or send a pose.
+    if (dt === 0 && frameDt > 0) return;
     const distance = Math.hypot(s.x-prevX, s.y-prevY);
     speed = dt > 0 && distance <= dt*12+.01 ? Math.min(1, distance/(dt*5)) : 0;
     prevX = s.x;
     prevY = s.y;
     stateTimer += dt;
-    const due = stateTimer >= STATE_INTERVAL;
+    const due = Math.floor((stateTimer + 1e-9) / STATE_INTERVAL);
     let congested = false;
     if (due) {
-      stateTimer %= STATE_INTERVAL;
+      stateTimer = Math.max(0, stateTimer - due * STATE_INTERVAL);
+      // Count 20 Hz slots rather than checking wall time on slot boundaries.
+      // A frame arriving 1 ms early must not cost another 50 ms of movement.
+      sampleTicks += due;
       const queued = ws.bufferedAmount;
-      const interval = queued >= 4*backlogBytes ? 200 : queued >= backlogBytes ? 100 : 0;
-      congested = now-lastSample < interval;
-      if (!congested) lastSample = now;
+      const every = queued >= 4*backlogBytes ? 4 : queued >= backlogBytes ? 2 : 1;
+      congested = sampleTicks < every;
     }
     // Coalesce only periodic samples. Do not advance a delta baseline
     // until its frame has been sent. Keep the two-second refresh cadence
     // and resume from the last sent pose as soon as the queue drains.
     const sample = due && (!congested || poseBaseline && poseFullIn === 0);
+    if (sample) sampleTicks = 0;
     const action = actionKey(s);
     if (sample || action !== lastAction || lastPaused !== (paused || !!s.mapPaused)) sendPose(action);
     else if (congested && poseBaseline) poseFullIn--;

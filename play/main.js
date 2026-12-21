@@ -174,7 +174,8 @@ export async function launch({canEdit,devServer,profile},
     if(!paused&&!document.hidden&&warning.hidden){
       const before=draw.monitor?performance.now():0;
       const steps=clock.advance(dt);
-      if(net.connected&&steps)net.tick(steps*tickSeconds);
+      // Interpolate peers even on a high-refresh frame between physics ticks.
+      if(net.connected)net.tick(steps*tickSeconds,false,dt);
       if(s.openMirror){
         s.openMirror=false;
         hud.suspend();
