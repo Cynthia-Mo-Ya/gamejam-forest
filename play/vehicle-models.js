@@ -170,7 +170,7 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
   model.visible=shadow.visible=marker.visible=false;
   scene.add(model,shadow,marker);
   let phase=0;
-  return (s,person,dt,viewer=s)=>{
+  return (s,person,dt,viewer=s,instances=null)=>{
     const mounted=!!s.skating;
     const onboard=!!s.rideHome;
     shadow.visible=!onboard&&!mounted&&!!s.skateboard;
@@ -193,6 +193,7 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
       // The rendered road sits 5.5 cm below the walking surface. A parked
       // board rests on its wheels, independently of the player's pose.
       model.position.set(x-96,h-.055,y-64);
+      instances?.add(model);
       shadow.position.copy(model.position);
       shadow.position.y+=.012;
       shadow.quaternion.copy(model.quaternion);
@@ -222,6 +223,7 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
     else model.translateY(-deckHeight);
     wheelMotion.speed=s.skateSpeed*cos(s.skateYaw-yaw)/board.scale;
     model.userData.update(wheelMotion,dt);
+    instances?.add(model);
     return model;
   };
 }

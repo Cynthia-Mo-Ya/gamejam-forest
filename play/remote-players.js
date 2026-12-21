@@ -19,6 +19,48 @@ import {skateTrails} from './skate-trails.js';
 
 const {PI,cos,sin}=Math;
 
+// All remote decks clone the same asset. Keep the original transforms for
+// wheel spin, tricks and trails, but submit each rigid part only once.
+function boardInstances(scene,capacity){
+  const batches=[],parts=new WeakMap();
+  let count=0;
+  return {
+    add(model){
+      if(count>=capacity)return; // Overflow uses the ordinary model.
+      let meshes=parts.get(model);
+      if(!meshes){
+        meshes=[];
+        model.traverse(o=>{if(o.isMesh)meshes.push(o)});
+        parts.set(model,meshes);
+        if(!batches.length)for(const part of meshes){
+          const batch=new T.InstancedMesh(part.geometry,part.material,capacity);
+          batch.castShadow=part.castShadow;
+          batch.receiveShadow=part.receiveShadow;
+          batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+          batches.push(batch);
+          scene.add(batch);
+        }
+      }
+      model.updateMatrixWorld(true);
+      for(let i=0;i<meshes.length;i++)batches[i].setMatrixAt(count,meshes[i].matrixWorld);
+      model.visible=false;
+      count++;
+    },
+    finish(){
+      for(const batch of batches){
+        batch.visible=count>0;
+        batch.count=count;
+        batch.instanceMatrix.needsUpdate=true;
+        if(count)batch.computeBoundingSphere();
+      }
+      count=0;
+    },
+    dispose(){
+      for(const batch of batches)releaseClone(batch);
+    }
+  };
+}
+
 function makeNameTag(name,isHost){
   const canvas=document.createElement('canvas');
   canvas.width=320;canvas.height=80;
@@ -52,7 +94,8 @@ function makeNameTag(name,isHost){
 
 export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,logFactory,
   contact,baseBodyMaterial,faceArt,toolModels,camera,feet,roof,pets,cable,reducedMotion}){
-  const views=new Map();
+  const views=new Map(),baked={};
+  let boards;
   const shared=meshResources(vehicles[board.id],meshResources(playerAsset.scene));
   meshResources(scene.getObjectByName('River_Current'),shared);
   for(const part of Object.values(denimGeometry()).flat())shared.add(part);
@@ -64,7 +107,7 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
     else if(body?.material)body.material=body.material.clone();
     // Each player's cut-out mask changes when that player swaps jeans.
     body.geometry=copyWearer(body.geometry);
-    const rig=logger({scene:root,animations:playerAsset.animations},camera);
+    const rig=logger({scene:root,animations:playerAsset.animations},camera,baked);
     // Register the scene fog before adding the face shader, in the same
     // order as the host. WebGL can then reuse the host's compiled program.
     scene.add(root);
@@ -83,8 +126,8 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
 
     return {
       rig,root,tag,shadow,board,showBoard,head:root.getObjectByName('Head'),
-      arms:createArms(rig,toolModels),cloud:followCloud(scene,root),paintFace,lastFaceKey:'',
-      hit:playerHitEffect(scene,root),
+      arms:createArms(rig,toolModels),cloud:null,paintFace,lastFaceKey:'',
+      hit:null,
       partner:createPetView(scene,pets,feet),
       trail:null,cableRide:null,
       truckMesh:null,truckRide:0,
@@ -97,8 +140,8 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
     v.tag.dispose();
     releaseModel(v.shadow);
     releaseModel(v.board,shared);
-    v.cloud.dispose();
-    v.hit.dispose();
+    v.cloud?.dispose();
+    v.hit?.dispose();
     v.partner.dispose();
     v.trail?.dispose();
     v.cableRide?.dispose();
@@ -110,6 +153,12 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
   }
 
   function update(peers,dt,local,localCart,photo=false,boardViewer=null){
+    const crowded=peers?.size>=11;
+    if(crowded)boards??=boardInstances(scene,128);
+    if(boards&&!peers?.size){
+      boards.dispose();
+      boards=null;
+    }
     if(!peers){
       for(const [id,v] of views){disposeView(v);views.delete(id)}
       return;
@@ -118,15 +167,24 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
       if(!peers.has(id)){disposeView(v);views.delete(id)}
     }
     // Joining a busy room can otherwise build and upload every skinned rig
-    // in one frame. Consume the live peer list over at most three frames,
+    // in one frame. Bound setup work even when 31 players arrive together,
     // never queuing stale poses. Keep photos, seats and rescues immediate.
-    let remaining=Math.max(2,Math.ceil(peers.size/3));
+    let remaining=crowded?1:Math.max(2,Math.ceil(peers.size/3));
+    let next;
+    if(crowded&&!photo&&views.size<peers.size&&Number.isFinite(local?.x)){
+      let nearest=Infinity;
+      for(const [id,peer] of peers){
+        if(peer.lastSeen===null||views.has(id))continue;
+        const distance=(peer.current.x-local.x)**2+(peer.current.y-local.y)**2;
+        if(distance<nearest){nearest=distance;next=id}
+      }
+    }
     for(const [id,peer] of peers){
       if(peer.lastSeen===null)continue;
       let v=views.get(id);
       if(!v){
         const st=peer.current;
-        if(remaining<=0&&!photo&&!st.driving&&!st.passenger&&!st.rescue&&!st.defeat&&
+        if((next!==undefined?id!==next:remaining<=0)&&!photo&&!st.driving&&!st.passenger&&!st.rescue&&!st.defeat&&
            id!==local?.passenger&&id!==local?.rescue?.targetId)continue;
         remaining--;
         v=createView(peer);
@@ -171,6 +229,25 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
         v.truckMesh.visible=false;
       }
 
+      // Match the companion range. A parked board, truck or pet can still
+      // be near us even when its owner is across the valley.
+      const selectable=boardViewer?.starterBoard&&st.skateboard?.starter;
+      const viewer=selectable?boardViewer:null;
+      const distant=crowded&&!photo&&local&&!st.driving&&!st.passenger&&!st.rideHome&&
+        !v.cableRide&&!st.defeat&&!st.rescue&&id!==local.passenger&&id!==local.rescue?.targetId&&
+        (st.x-local.x)**2+(st.y-local.y)**2>80**2;
+      if(distant){
+        if(v.root.parent){
+          v.root.removeFromParent();
+          v.root.visible=v.shadow.visible=v.tag.sprite.visible=false;
+          if(v.carryMesh)v.carryMesh.visible=false;
+          v.trail?.(st,null,0);
+          v.cloud?.({gasLeft:0});
+        }
+        v.showBoard(st,v.root,dt,viewer,boards);
+        continue;
+      }
+      if(!v.root.parent)scene.add(v.root);
       // 角色位置与姿态
       const z=g(st.x,st.y)+(st.air||0)+(st.skating?deckHeight:0);
       const dx=st.x-96,dz=st.y-64;
@@ -187,8 +264,7 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
         v.root.rotation.x+=.34*cos(st.dodgeYaw-st.yaw)*lunge;
         v.root.position.y+=.1*lunge;
       }
-      const selectable=boardViewer?.starterBoard&&st.skateboard?.starter;
-      const deck=v.showBoard(st,v.root,dt,selectable?boardViewer:null);
+      const deck=v.showBoard(st,v.root,dt,viewer,boards);
       if(deck&&st.trick&&!reducedMotion.matches)v.trail??=skateTrails(scene,camera,reducedMotion);
       v.trail?.(st,deck,st.paused?0:dt);
       const special=st.repelTime>0&&!st.flip&&repelSkill(st)>=2?denimPose(st):null;
@@ -249,7 +325,8 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
       }
       const time=Number.isFinite(peer.playAt)?peer.playAt:performance.now();
       v.arms(dt,st,st.speed||0,0,time/1000,16/9,null,v.carryMesh);
-      v.cloud(st,dx,z,dz);
+      if(st.gasLeft>0)v.cloud??=followCloud(scene,v.root);
+      v.cloud?.(st,dx,z,dz);
 
       // 头顶昵称铭牌
       // The low defeat camera can be right behind a helper's head. A
@@ -266,6 +343,7 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
         v.tag.sprite.position.y+=2.28;
       }else v.tag.sprite.position.set(dx,z+2.28,dz);
     }
+    boards?.finish();
     // All chassis now have this frame's transform, even if the passenger
     // joined first. Use it for both seats instead of interpolating twice.
     for(const {id,current,lastSeen} of peers.values()){
@@ -291,7 +369,12 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
 
   // Resolve billboards after this frame's camera and all rigs have settled.
   function showHits(peers,enabled){
-    for(const [id,v] of views)v.hit.show(peers.get(id)?.current,camera,enabled&&v.root.visible);
+    for(const [id,v] of views){
+      const s=peers.get(id)?.current;
+      const show=enabled&&v.root.visible;
+      if(show&&(s?.reaction||s?.bearRecoil||s?.defeat))v.hit??=playerHitEffect(scene,v.root);
+      v.hit?.show(s,camera,show);
+    }
   }
   const point=new T.Vector3();
   function projectRescues(targets){

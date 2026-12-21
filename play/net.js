@@ -680,6 +680,7 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
 
       socket.addEventListener('open', () => {
         if (socket === ws) send({ type: 'join', mode, room, name, poseDelta, logBatch, roomWheel:true, eagerPose:true,
+          poseBatch:compact && poseDelta,
           poseVersion:compact && poseDelta ? poseVersion : undefined,
           worldVersion:compact ? worldVersion : undefined });
       });
@@ -691,6 +692,13 @@ export function createLanNet(sim, onChange = () => {}, onPeerTreeHit) {
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (Array.isArray(msg)) {
           if (!settled || !compactPose) return;
+          if (Array.isArray(msg[0])) {
+            for (const row of msg) {
+              const pose = Array.isArray(row) && decodePose(row, true);
+              if (pose) handleServerMessage(pose);
+            }
+            return;
+          }
           msg = decodePose(msg, true);
         } else if (msg?.wire !== undefined && (msg.type === 'world_tick' || msg.type === 'world_delta')) {
           if (!settled || !compactWorld) return;

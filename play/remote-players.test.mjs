@@ -96,3 +96,40 @@ test('救援目标立即显示，合影时首帧必须包含全部队友',async 
   remote.update(null,1/60);
   assert.equal(scene.children.length,0);
 });
+
+test('32 人分帧入场，远处角色停止绘制，独立停放的滑板与返场位置仍正确',async t=>{
+  const {scene,remote,current}=await setup(t);
+  const peers=new Map();
+  for(let i=1;i<=31;i++)peers.set(i,{id:i,name:'队友'+i,lastSeen:1,
+    current:{...current,x:96+i,skateboard:{x:96+i,y:64,yaw:0}}});
+  const local={x:96,y:64};
+  const render=()=>remote.update(peers,1/60,local);
+  const tags=()=>scene.children.filter(o=>o.isSprite&&o.visible);
+  const batches=()=>scene.children.filter(o=>o.isInstancedMesh);
+  render();
+  assert.equal(tags().length,1);
+  for(let i=1;i<31;i++)render();
+  assert.equal(tags().length,31);
+  assert.ok(batches().length>0);
+  assert.ok(batches().every(o=>o.count===31));
+  const first=peers.get(1).current;
+  first.x=185;
+  render();
+  assert.equal(tags().length,30);
+  assert.ok(batches().every(o=>o.count===31));
+  const part=batches()[0],matrix=new T.Matrix4();
+  part.getMatrixAt(0,matrix);
+  const parked=matrix.elements[12];
+  first.skateboard.x+=4;
+  render();
+  part.getMatrixAt(0,matrix);
+  assert.ok(Math.abs(matrix.elements[12]-parked-4)<1e-5);
+  first.x=94;
+  first.skateboard=null;
+  render();
+  assert.ok(tags().some(o=>o.position.x===-2));
+  assert.ok(batches().every(o=>o.count===30));
+  peers.clear();
+  render();
+  assert.equal(scene.children.length,0);
+});

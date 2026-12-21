@@ -40,8 +40,16 @@ class MeteredSocket extends Socket {
         }
         return;
       }
+      if (Array.isArray(data) && Array.isArray(data[0])) {
+        for (const row of data) assert.equal(decodePose(row, true).type, 'player_state_delta');
+        meter.received += data.length;
+        meter.messages++;
+        meter.down += length;
+        return;
+      }
       const {type} = Array.isArray(data) ? decodePose(data, true) : data;
       if (type !== 'player_state' && type !== 'player_state_delta') return;
+      meter.messages++;
       meter.received++;
       meter.down += length;
     });
@@ -92,7 +100,7 @@ async function replay(poseDelta, compact = false) {
       const driving = scene === '小浣熊绑带';
       const riding = scene === '缆车返程', skating = scene === '滑板翻转';
       const moving = scene === '跑动转向' || scene === '宠物跟随' || driving || skating;
-      meter = {sent:0, received:0, up:0, down:0, full:0, totalUp:0, totalDown:0,
+      meter = {sent:0, messages:0, received:0, up:0, down:0, full:0, totalUp:0, totalDown:0,
         world:0, worldSamples:0, worldEncoded:0, sameWorld:0};
       const start = performance.now();
       for (let frame = 1; frame <= frames; frame++) {
@@ -156,7 +164,7 @@ async function replay(poseDelta, compact = false) {
       if(!compact)assert.ok(meter.sameWorld<meter.world);
       const rate = bytes => +(bytes / seconds / 1000).toFixed(2);
       rows.push({场景:scene, 姿态:compact ? '紧凑增量' : poseDelta ? '增量' : '完整',
-        每端上行:rate(meter.up / count), 每端下行:rate(meter.down / count),
+        每端姿态消息每秒:meter.messages/count/seconds,每端上行:rate(meter.up / count), 每端下行:rate(meter.down / count),
         服务总下行:rate(meter.down), 世界下行:rate(meter.world/count),
         同包压缩后:rate((compact?meter.world:meter.sameWorld)/count),
         每端总上行:rate(meter.totalUp/count),每端总下行:rate(meter.totalDown/count),实测秒数:+((performance.now() - start) / 1000).toFixed(2)});

@@ -7,9 +7,32 @@ import {encodeWorld} from '../play/world-wire.js';
 const movement = new Set(['x','y','yaw','pitch','speed','skateSpeed','skateYaw','riderYaw',
   'carve','toolTime','toolIdle','petPose']);
 
-function deferMovement(peer, patch) {
+function continuous(patch) {
   for (const key in patch.state) if (!movement.has(key)) return false;
-  // No per-packet timers or buffers for healthy players. One slow receiver
+  return true;
+}
+
+// Batches contain original compact patches in socket order, including their
+// individual sample times. Only the separate drain path may merge samples.
+function flushBatch(peer) {
+  const batch = peer.poseQueue;
+  if (!batch) return;
+  peer.poseQueue = null;
+  peer.send(batch.length === 1 ? batch[0] : batch);
+}
+
+function enqueue(room, peer, compact) {
+  (peer.poseQueue ??= []).push(compact);
+  if (peer.poseQueue.length >= 32) flushBatch(peer);
+  if (room.poseTimer) return;
+  room.poseTimer = setTimeout(() => {
+    room.poseTimer = null;
+    for (const player of room.players.values()) flushBatch(player);
+  }, 6).unref();
+}
+
+function deferMovement(peer, patch) {
+  // One slow receiver
   // can have at most one outstanding patch per other player.
   if (!peer.pendingMoves) {
     peer.pendingMoves = new Map();
@@ -25,10 +48,10 @@ function deferMovement(peer, patch) {
   } else {
     peer.pendingMoves.set(patch.id, {...patch,state:{...patch.state}});
   }
-  return true;
 }
 
 export function flushMovement(peer) {
+  flushBatch(peer);
   if (!peer.pendingMoves?.size) return;
   for (const patch of peer.pendingMoves.values()) {
     peer.send(peer.compactPose ? encodePose(patch) : patch);
@@ -41,12 +64,23 @@ export function broadcast(room, msg, excludeId = null, posePatch) {
   let frame, patchFrame, compact, compactFrame;
   const pose = msg.type === 'player_state';
   const world = msg.type === 'world_tick' || msg.type === 'world_delta';
+  const moving = posePatch && continuous(posePatch);
   for (const peer of room.players.values()) {
     if (peer.id === excludeId) continue;
-    if (posePatch && peer.poseDelta && peer.socket.writableNeedDrain && deferMovement(peer, posePatch)) continue;
+    if (moving && peer.poseDelta && peer.socket.writableNeedDrain) {
+      deferMovement(peer, posePatch);
+      continue;
+    }
+    if (moving && peer.poseBatch && room.players.size >= 12 && !peer.pendingMoves?.size) {
+      compact ??= encodePose(posePatch);
+      if (Array.isArray(compact)) {
+        enqueue(room, peer, compact);
+        continue;
+      }
+    }
     // World ticks have their own independent baseline. They never include
     // player poses and must keep all changes to the room and its logs.
-    if (!world && peer.pendingMoves?.size) flushMovement(peer);
+    if (!world && (peer.poseQueue || peer.pendingMoves?.size)) flushMovement(peer);
     if (pose && peer.compactPose) {
       compact ??= encodePose(posePatch ?? msg);
       compactFrame = peer.send(compact, compactFrame);

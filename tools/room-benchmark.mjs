@@ -1,50 +1,34 @@
-// One real canvas and seven real socket clients. The browser hosts a room,
-// sees all seven rigs appear together, then tracks the group near and far.
+// One real canvas and a configurable number of socket clients. The browser hosts a room,
+// sees the remote rigs appear together, then tracks the group near and far.
 // Use a normal refresh rate so time-based traffic and playback stay realistic.
 import assert from 'node:assert/strict';
 import {parseArgs} from 'node:util';
-import {createLanNet} from '../play/net.js';
 import {playbackDelay} from '../play/player-sync.js';
-import {createSim} from '../play/sim.js';
-import {defaults} from '../play/face-config.js';
-import layout from '../design/layout.json' with {type:'json'};
 import {benchmarkEntry,enterGame,openGame,withGame} from './browser-game.mjs';
 import {frameStats,installFrameProbe} from './frame-probe.mjs';
 import {saveBenchmark} from './benchmark-report.mjs';
 import {roomLink} from './room-link.mjs';
+import {column,guestGroup} from './room-guests.mjs';
+import {availableParallelism} from 'node:os';
 
 const {values}=parseArgs({options:{mobile:{type:'boolean'},label:{type:'string'},
   root:{type:'string',default:'.'},delay:{type:'string',default:'0'},jitter:{type:'string',default:'0'},
-  renderer:{type:'string',default:'both'},rounds:{type:'string',default:'1'}}});
+  players:{type:'string',default:'8'},renderer:{type:'string',default:'both'},rounds:{type:'string',default:'1'}}});
 const engines={webgl:'WebGL 2',webgpu:'WebGPU'};
 const renderers=values.renderer==='both'?Object.keys(engines):[values.renderer];
-const mobile=!!values.mobile,rounds=Number(values.rounds),room='FRAME',guests=7;
+const mobile=!!values.mobile,rounds=Number(values.rounds),room='FRAME',guests=Number(values.players)-1;
+assert.ok(Number.isInteger(guests)&&guests>=1&&guests<=99,'Use 2 to 100 players');
+// Large synthetic rooms would otherwise spend the server's entire event
+// loop sampling every other player on behalf of every simulated guest.
+const groups=guests<=31?1:Math.min(Math.ceil(guests/12),Math.max(1,availableParallelism()-2));
 const delay=Number(values.delay),jitter=Number(values.jitter);
 assert.ok(delay>=0&&delay<=250&&jitter>=0&&jitter<=delay,'Use 0 <= jitter <= delay <= 250 ms per direction');
 assert.ok(Number.isInteger(rounds)&&rounds>0&&renderers.every(r=>Object.hasOwn(engines,r)));
 
-function guest(i){
-  const sim=createSim({...layout,tutorial:false});
-  const net=createLanNet(sim);
-  const s=sim.state;
-  Object.assign(s,{x:42,y:90+i-3,yaw:Math.PI,toolIdle:3,
-    characterFace:defaults(),jumpVelocity:0,bearRecoil:null,deliveryChase:false,deliveryPace:0});
-  return {
-    join:wsUrl=>net.connect({wsUrl,room,mode:'join',name:'伐木工'+(i+1)}),
-    move(time,away){
-      s.x=(away?156:42)+.85*Math.sin(time*3+i*.3);
-      s.yaw=Math.cos(time*3+i*.3)>=0?0:Math.PI;
-      s.running=true;
-      net.tick(.05);
-    },
-    close(){net.disconnect();sim.physics.reset()}
-  };
-}
-
 async function observe({guests,seconds,joining,defaultDelay}){
   const peers=testRun.state.remotePeers;
   const trace=[];
-  // At the two steady distances the seven targets follow continuous sine
+  // At the two steady distances the targets follow continuous sine
   // waves. Count repeated positions separately from long rendering frames.
   const prior=new Map(),steps=[],delays=[];
   let held=0,peakHold=0,oldest=0;
@@ -105,7 +89,7 @@ async function observe({guests,seconds,joining,defaultDelay}){
     oldestMs:Math.round(oldest),stepP99:+steps.sort((a,b)=>a-b)[Math.ceil(steps.length*.99)-1].toFixed(4)
   }:undefined;
   return {trace,motion,allSeen:ready-start,allDrawn:drawn&&Math.round(drawn-start),
-    samples:[...peers.values()].map(p=>[p.target.x,p.current.x,last-p.lastSeen])};
+    samples:[...peers.values()].map(p=>[p.target.x,p.current.x,last-p.lastSeen,p.id])};
 }
 
 async function run(renderer,round){
@@ -122,7 +106,8 @@ async function run(renderer,round){
       for(let i=0;i<36;i++)await frameProbe.next();
     });
 
-    const clients=Array.from({length:guests},(_,i)=>guest(i));
+    const clients=Array.from({length:groups},(_,i)=>guestGroup(room,
+      Math.floor(i*guests/groups),Math.floor((i+1)*guests/groups),groups>1));
     const link=await roomLink(origin,delay,jitter);
     let timer,away=false;
     const rows=[];
@@ -131,8 +116,8 @@ async function run(renderer,round){
         const {trace,samples,motion,allSeen,allDrawn}=await measurement;
         if(scene==='join')assert.equal(trace.at(-1).submitted,guests);
         assert.equal(samples.length,guests);
-        for(const [x,shown,age] of samples){
-          assert.ok(Math.abs(x-(away?156:42))<1&&Math.abs(shown-x)<2&&age<1000,
+        for(const [x,shown,age,id] of samples){
+          assert.ok(Math.abs(x-(away?156:42)-offsets.get(id))<1&&Math.abs(shown-x)<2&&age<1000,
             'Stale remote playback '+JSON.stringify({x,shown,age}));
         }
         const median=name=>+trace.map(f=>f[name]).sort((a,b)=>a-b)[trace.length>>1].toFixed(2);
@@ -143,9 +128,11 @@ async function run(renderer,round){
         console.log(renderer,round,scene,'1% low',stats.low1,'max',stats.maxGap,'ms','over50',stats.over50,
           'cpu',stats.cpu,'ms','calls',stats.calls,...(allDrawn?['joined in',allDrawn,'ms']:[]));
       };
+      await Promise.all(clients.map(c=>c.ready));
       const joining=page.evaluate(observe,{guests,seconds:2,joining:true});
       await page.waitForFunction(()=>window.recordingRoom);
-      await Promise.all(clients.map(c=>c.join(link.wsUrl)));
+      const joined=(await Promise.all(clients.map(c=>c.join(link.wsUrl)))).flat();
+      const offsets=new Map(joined.map((id,i)=>[id,column(i)]));
       const start=performance.now();
       timer=setInterval(()=>{
         const t=(performance.now()-start)/1000;
@@ -159,7 +146,7 @@ async function run(renderer,round){
       await collect('away',page.evaluate(observe,movement));
     }finally{
       clearInterval(timer);
-      for(const client of clients)client.close();
+      await Promise.all(clients.map(c=>c.close()));
       link.close();
     }
     await page.waitForFunction(()=>testRun.state.remotePeers.size===0);
@@ -170,4 +157,4 @@ async function run(renderer,round){
 
 const results=[];
 for(let round=1;round<=rounds;round++)for(const renderer of renderers)results.push(await run(renderer,round));
-await saveBenchmark(values.label||(mobile?'room-mobile':'room'),{mobile,rounds,guests,delay,jitter,results});
+await saveBenchmark(values.label||(mobile?'room-mobile':'room'),{mobile,rounds,guests,groups,delay,jitter,results});

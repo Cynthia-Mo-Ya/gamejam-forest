@@ -161,6 +161,7 @@ export async function startLanServer({
       client.eagerPose = msg.eagerPose === true;
       client.poseDelta = msg.poseDelta === true;
       client.compactPose = client.poseDelta && msg.poseVersion === poseVersion;
+      client.poseBatch = client.compactPose && msg.poseBatch === true;
       client.logBatch = msg.logBatch === true;
       client.compactWorld = msg.worldVersion === worldVersion;
       client.roomWheel = msg.roomWheel === true;

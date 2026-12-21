@@ -12,7 +12,8 @@ function receiver(id,{blocked=true,delta=true,compact=true}={}){
   return {id,socket,frames,packets,compactPose:compact&&delta,poseDelta:delta,
     send(packet,frame=Buffer.from(JSON.stringify(packet))){
       const copy=JSON.parse(frame);
-      packets.push(Array.isArray(copy)?decodePose(copy,true):copy);
+      if(Array.isArray(copy)&&Array.isArray(copy[0]))packets.push(...copy.map(row=>decodePose(row,true)));
+      else packets.push(Array.isArray(copy)?decodePose(copy,true):copy);
       frames.push(frame);
       return frame;
     }
@@ -127,4 +128,35 @@ test('房间事件、出招、离场和全量帧前先排出积压位移，独�
   assert.equal(peer.packets.at(-1).type,'player_leave');
   assert.equal(peer.socket.listenerCount('drain'),0);
   assert.equal(full.socket.listenerCount('drain'),0);
+});
+
+test('大房间只给协商端合发，逐样本保留顺序，弱网折叠和出招不能越过已排队的位置',async()=>{
+  const peers=Array.from({length:32},(_,i)=>receiver('p'+i,{blocked:false}));
+  const room={players:new Set(peers)};
+  const [fast,old,slow]=peers;
+  fast.poseBatch=slow.poseBatch=true;
+  write(room,'p3',1,{x:1});
+  write(room,'p4',2,{y:2});
+  write(room,'p3',3,{x:3});
+  assert.equal(old.frames.length,3);
+  assert.equal(fast.frames.length,0);
+  slow.socket.writableNeedDrain=true;
+  write(room,'p3',4,{x:4});
+  write(room,'p3',5,{y:5});
+  assert.equal(slow.pendingMoves.size,1);
+  write(room,'p3',6,{swingId:9});
+  assert.deepEqual(fast.packets,old.packets);
+  assert.equal(fast.frames.length,2);
+  assert.deepEqual(slow.packets.map(p=>p.at),[1,2,3,5,6]);
+  assert.deepEqual(slow.packets[3].state,{x:4,y:5});
+  slow.socket.writableNeedDrain=false;
+  slow.socket.emit('drain');
+  write(room,'p0',7,{x:7});
+  write(room,'p4',8,{x:8});
+  write(room,'p3',9,{x:9});
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(fast.frames.length,3);
+  assert.deepEqual(fast.packets.slice(6).map(p=>p.at),[8,9]);
+  assert.deepEqual(slow.packets.slice(5).map(p=>p.at),[7,8,9]);
+  assert.equal(room.poseTimer,null);
 });

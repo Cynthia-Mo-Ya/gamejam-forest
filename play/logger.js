@@ -366,18 +366,20 @@ function recoilRig(root){
 
 // One player per world. Keep the mesh, skin, and sockets in the same hierarchy.
 // The authored GLB faces +Z, has its origin between the feet, and is in metres.
-export function logger({scene:root,animations},camera){
+export function logger({scene:root,animations},camera,baked={}){
   const body=root.getObjectByName('DoudouBody');
   const grip=root.getObjectByName('RightGrip');
   body.castShadow=body.receiveShadow=true;
   disableSkinCulling(body);
   const mixer=new T.AnimationMixer(root);
   const clips=Object.fromEntries(animations.map(c=>[c.name,mixer.clipAction(c)]));
-  const legs=mixer.clipAction(skateLegs(root));
-  const down=mixer.clipAction(knockdownClip(root)).setLoop(T.LoopOnce,1);
-  const wake=mixer.clipAction(wakeClip(root)).setLoop(T.LoopOnce,1);
-  const sit=mixer.clipAction(rescueClip(root)).setLoop(T.LoopOnce,1);
-  const ride=mixer.clipAction(ridingClip(root)).setLoop(T.LoopOnce,1);
+  // Copies of the same bind pose can share immutable tracks. Every actor
+  // still owns a mixer and its own playback clocks, actions and bindings.
+  const legs=mixer.clipAction(baked.legs??=skateLegs(root));
+  const down=mixer.clipAction(baked.down??=knockdownClip(root)).setLoop(T.LoopOnce,1);
+  const wake=mixer.clipAction(baked.wake??=wakeClip(root)).setLoop(T.LoopOnce,1);
+  const sit=mixer.clipAction(baked.sit??=rescueClip(root)).setLoop(T.LoopOnce,1);
+  const ride=mixer.clipAction(baked.ride??=ridingClip(root)).setLoop(T.LoopOnce,1);
   down.clampWhenFinished=wake.clampWhenFinished=sit.clampWhenFinished=ride.clampWhenFinished=true;
   // The torso can cut and recover while the stance or flip keeps playing.
   function upperBody(action){

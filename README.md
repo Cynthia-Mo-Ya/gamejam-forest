@@ -182,6 +182,8 @@ npm run dev
 | `npm run bench:gpu` | 1080p 高清不限帧，六个场景各 1,200 帧，轮换两个后端各三轮，记录 1% low、长帧和逐帧耗时 |
 | `npm run bench:harvest` | 独立启动 Chrome 测首次伐木和响指，各三轮，每轮记录 1,000 帧及命中帧模拟耗时。追加 `-- --actions mark,chop,snap` 可同时测首次砍痕，`--mobile` 模拟手机横屏 |
 | `npm run bench:lan` | 本机八人联机，核对静止、跑动、宠物跟随、伐木、小浣熊护货、缆车返程和滑板翻转时的完整、增量与紧凑增量姿态及世界流量，详见[联机同步排查](design/联机同步排查.md) |
+| `npm run bench:lan -- 32` | 32 人房逐样本核对三种姿态格式，统计每端每秒收到的姿态消息数和流量。12 人起，新客户端支持连续位移合发，服务端使用 6 毫秒窗口，动作与关键帧前先发完已排队的位置。弱网写入积压时仍按玩家合并连续字段 |
+| `npm run bench:room -- --players 32 --mobile --delay 8 --jitter 7 --label room32` | 先执行 `python3 tools/package.py --lan`。一个 Chrome 房主和 31 名脚本玩家同房，检查近景跑动、远景同步与集中入场。支持 2 到 100 人，超过 32 人时按 CPU 可用线程分组运行脚本玩家。仅房主绘制画面，本机回环不测路由器无线容量 |
 | `npm run bench:room -- --mobile --rounds 3` | 手机横屏模拟中，一个 Chrome 房主和七个真实连接的脚本玩家。测集中入房、近景移动、离开视野时房主的长帧和队友显示延迟 |
 | `npm run bench:room -- --mobile --delay 60 --jitter 35 --rounds 3 --label room-slow` | 给七名队友的本机 TCP 连接双向各加 60 ± 35 毫秒延迟，保持字节顺序。用连续往返移动检查位置重复比例、最长停顿、相邻位置的 P99 距离和缓冲时长。可用 `--root` 替换房主的玩家包，房间服务器与七名脚本玩家仍使用当前代码 |
 | `npm run bench:logs` | 两个本机客户端按 20 Hz 回放半挂满载停车与直行，核对原木姿态、消息数和上行字节 |
