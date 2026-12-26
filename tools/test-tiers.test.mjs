@@ -61,7 +61,7 @@ test('分层目录仍按同名和功能分组选测，共享模拟补跑第二�
     ['packages/world/cliff-geometry.js','rock-jump'],
     ['play/render/forest/felling-view.js','timber-views'],
     ['packages/gameplay/harvest.ts','harvest'],
-    ['play/lan/lan-socket.js','lan-pose'],
+    ['play/lan/lan-socket.ts','lan-pose'],
     ['packages/protocol/world-wire.ts','lan-logs'],
     ['play/runtime/title-session.js','opening'],
   ]){

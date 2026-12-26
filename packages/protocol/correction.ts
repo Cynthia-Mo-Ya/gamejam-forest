@@ -96,3 +96,42 @@ export function correction(s: PilotState, seq: number, inventory: boolean): Corr
   };
   return ack;
 }
+
+const record=(value:unknown):value is Record<string,unknown>=>
+  !!value&&typeof value==='object'&&!Array.isArray(value);
+const booleans=['driving','skating','onRock','onBed','thirdPerson'];
+const vehicleFields=['ride','x','y','yaw','speed'];
+const suspensionFields=['bend','tailgate','bounce'];
+const shops=['L','I','Y','V'];
+const fallFields=['id','elapsed','black','homeAt'];
+const rescueFields=['defeatId','x','y','yaw','air','elapsed'];
+
+// A truncated acknowledgement cannot advance the client's high water mark.
+// Keep this check at the network boundary, before prediction mutates any pose.
+export function isCorrection(packet:unknown):packet is Correction{
+  if(!record(packet)||packet.type!=='correction'||!Number.isSafeInteger(packet.seq))return false;
+  const {pose,truck,held,inventory,defeat,rescue,rideHome}=packet;
+  if(!Array.isArray(pose)||pose.length!==poseFields.length||!pose.every(Number.isFinite))return false;
+  if(!Number.isFinite(packet.hp)||held!==null&&typeof held!=='string')return false;
+  for(const key of booleans)if(typeof packet[key]!=='boolean')return false;
+  if(truck!==null){
+    if(!record(truck))return false;
+    for(const key of vehicleFields)if(!Number.isFinite(truck[key]))return false;
+    for(const key of suspensionFields)if(truck[key]!==undefined&&!Number.isFinite(truck[key]))return false;
+  }
+  if(inventory!==undefined){
+    if(!record(inventory)||!Number.isFinite(inventory.axe)||!Number.isFinite(inventory.jeans)||
+       !Number.isFinite(inventory.coins)||typeof inventory.pet!=='string'||!record(inventory.owned))return false;
+    for(const shop of shops)if(!Array.isArray(inventory.owned[shop]))return false;
+  }
+  if(defeat!==undefined){
+    if(!record(defeat)||typeof defeat.multiplayer!=='boolean')return false;
+    for(const key of fallFields)if(!Number.isFinite(defeat[key]))return false;
+  }
+  if(rescue!==undefined){
+    if(!record(rescue)||typeof rescue.targetId!=='string')return false;
+    for(const key of rescueFields)if(!Number.isFinite(rescue[key]))return false;
+  }
+  if(rideHome!==undefined&&(!record(rideHome)||!Number.isFinite(rideHome.elapsed)||!Number.isFinite(rideHome.progress)))return false;
+  return true;
+}

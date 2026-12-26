@@ -115,7 +115,10 @@ export function createPrediction(s: PilotState, send: (packet: InputBatch) => vo
       if (id > confirmed) break;
       history.delete(id);
     }
-    if (ack.inventory) Object.assign(s, ack.inventory);
+    if (ack.inventory) {
+      const {axe,jeans,pet,owned,coins}=ack.inventory;
+      Object.assign(s,{axe,jeans,pet,owned,coins});
+    }
     const result: Confirmation = {seq:ack.seq};
     if (!previous) return result;
     if (ack.held !== previous.held) {
