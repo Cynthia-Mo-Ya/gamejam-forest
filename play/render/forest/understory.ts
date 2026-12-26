@@ -1,3 +1,4 @@
+import {random} from '../random.ts';
 import {terrainGrid} from '../landscape/terrain-grid.ts';
 import type {TerrainInput} from '../../data/valley.ts';
 import type {field} from '../landscape/terrain-sample.ts';
@@ -7,8 +8,7 @@ const {sin,cos,PI}=Math;
 // Small-scale dressing, sampled against the same shoulder/river mask as the
 // meadow. All pieces are below knee height. No additions to the collision map.
 export function understory(scene:T.Scene,layout:TerrainInput,sample:ReturnType<typeof field>,mobile:boolean){
-  let seed=76;
-  const rand=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  const rand=random(76);
   const pos:number[]=[],colors:number[]=[],indices:number[]=[],tint=new T.Color();
   const vertex=(x:number,y:number,z:number,f:number)=>{
     pos.push(x,y,z);colors.push(tint.r*f,tint.g*f,tint.b*f);
@@ -45,8 +45,7 @@ export function understory(scene:T.Scene,layout:TerrainInput,sample:ReturnType<t
   const floor=terrainGrid(scene.getObjectByName('Terrain_Valley'))?.height;
   // Separate stream for shape and wear. Each cluster still consumes the
   // original four placement samples per stone after generating the leaves.
-  let wearSeed=991;
-  const wear=()=> (wearSeed=Math.imul(wearSeed,1664525)+1013904223>>>0)/4294967296;
+  const wear=random(991);
   const stones=[0x908177,0xad8971,0xd3ad83,0x877d73,0xa49c8a,0xac7559,0xb6aa94,0x85766c];
   function pebble(x:number,y:number,z:number,r:number,color:number){
     const large=r>.088, small=r<.058, sides=large?(mobile?7:8):small?5:6;

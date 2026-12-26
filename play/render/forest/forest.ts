@@ -63,7 +63,7 @@ export const plantForest=staged(function*(scene:T.Scene,layout:Valley,names:Reco
     const entry:Entry={group,near:null,parts,height,local:[stem,canopy],tint,dyes,distant:false};
     entries.push(entry);
     // The extra two meshes are only needed when the player actually hits a
-    // tree. Access from timber.js also builds them for a restored cut stump.
+    // tree. Access from the felling view also builds them for a restored cut stump.
     Object.defineProperty(group.userData,'near',{get(){
       if(entry.near) return entry.near;
       const near=new T.Group();

@@ -1,3 +1,4 @@
+import {rootGrid} from './root-grid.ts';
 import {touchScreen} from '../../runtime/viewport.ts';
 import {staged} from '../../runtime/loading-steps.ts';
 import {effects} from '../../gpu/effects.ts';
@@ -9,7 +10,7 @@ import {riverbed} from './riverbed.js';
 import {field,sampleGrid,gridGeometry} from './terrain-sample.ts';
 import {den} from './den.js';
 import {guardrails} from './guardrails.js';
-import {alpine} from '../forest/alpine.js';
+import {alpine} from '../forest/alpine.ts';
 import {cliffs} from './cliffs.js';
 import {rockVisibility} from './rock-visibility.js';
 import {sunlitView} from '../sun-shadow.js';
@@ -320,7 +321,7 @@ export const sunlitValley=staged(function*(scene,layout,names,ground,renderer,gr
     if(/^(Building_|Bridge_|Detail_|Den_|Home_|Claw_|Vehicle_|Hive_|Market_|Road_)/.test(name))o.castShadow=true;
     o.receiveShadow=true;
   }
-  const sample=field(layout,ground);
+  const roots=rootGrid(layout),sample=field(layout,ground,roots);
   const visibleGround=yield* groundMesh(names.Terrain_Valley,sample,grain,mobile,water,layout,grid);
   yield;
   const walls=cliffs(scene,grain,mobile,layout,names.Terrain_Valley);
@@ -332,7 +333,7 @@ export const sunlitValley=staged(function*(scene,layout,names,ground,renderer,gr
   const sway=meadow(scene,sample,mobile,layout);
   guardrails(scene,layout,ground);
   yield;
-  const wildflowers=alpine(scene,layout,ground);
+  const wildflowers=alpine(scene,layout,ground,roots);
   let density=1,lead=7;
   function light(camera,state,t=0){
     sky.position.copy(camera.position);

@@ -1,3 +1,4 @@
+import {random} from '../random.ts';
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {broadMap} from './broadleaf.ts';
@@ -11,8 +12,7 @@ export function paint(size:number,draw:Painter) {
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const gray = (level:number) => `rgb(${level},${level},${level})`;
-  let seed = 29;
-  const rand = () => ((seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296);
+  const rand=random(29);
   function stroke(x:number,y:number,dx:number,dy:number,width:number,tone:number) {
     const d = width / Math.hypot(dx,dy), wx = dy*d, wy = -dx*d;
     ctx.beginPath(); ctx.moveTo(x,y);

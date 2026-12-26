@@ -1,3 +1,4 @@
+import {rootGrid} from './root-grid.ts';
 import type {TerrainInput} from '../../data/valley.ts';
 import type {Ground} from '../../../packages/core/geography.ts';
 import type {TerrainGrid} from '../../runtime/loading-steps.ts';
@@ -9,32 +10,9 @@ import {riverBounds,rowStep} from '../../../packages/world/river-geometry.ts';
 
 const {sin,cos,abs,min,max}=Math;
 const clamp=(x:number)=>min(1,max(0,x));
-// Local proximity for contact darkening and forest-floor clearings. Rendering
-// samples only the 3x3 neighbouring cells, never the full list of trees.
-function roots(layout:TerrainInput){
-  const cells=new Map<number,TerrainInput['trees']>(),stride=Math.ceil(layout.width/4)+3;
-  for(const tree of layout.trees){
-    const ix=tree.x>>2,iy=tree.y>>2;
-    for(let a=ix-1;a<=ix+1;a++)for(let b=iy-1;b<=iy+1;b++){
-      const key=a+b*stride;
-      if(!cells.has(key))cells.set(key,[]);
-      cells.get(key)!.push(tree);
-    }
-  }
-  return (x:number,y:number)=>{
-    const near=cells.get((x>>2)+stride*(y>>2));
-    let dist=16;
-    if(near)for(const tree of near){
-      const r=((tree.x-x)**2+(tree.y-y)**2)/tree.scale**2;
-      if(r<dist)dist=r;
-    }
-    return Math.sqrt(dist);
-  };
-}
-
-export function field(layout:TerrainInput,ground:Ground){
+export function field(layout:TerrainInput,ground:Ground,roots=rootGrid(layout)){
   const stops=layout.cable?cableStops(layout):[];
-  const rootDist=roots(layout),lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
+  const rootDist=roots.distance,lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
   // Keep the approach clear between the street and the open showroom.
   const garage=layout.nodes.V;
   const forecourt=(x:number,y:number)=>garage&&x>=garage.x-5&&x<garage.x+9&&Math.abs(y-garage.y)<14;

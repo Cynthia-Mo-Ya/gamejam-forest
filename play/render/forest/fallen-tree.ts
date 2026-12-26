@@ -3,10 +3,13 @@ import * as T from '../../vendor/three.module.min.js';
 import {surface,smooth,crossings,trunkHeight} from '../../../packages/gameplay/travel.ts';
 import {forestPineParts} from './tree-model.ts';
 
-const {PI,sin,cos,abs,max,min}=Math;
-const clamp=t=>min(1,max(0,t));
-const taper=t=>smooth(clamp(t));
-const setOpacity=(items,value)=>items.forEach(m=>{
+import type {BridgeState,Geography} from '../../../packages/core/geography.ts';
+import type {Surface} from '../model.ts';
+
+const {PI,sin,cos,max,min}=Math;
+const clamp=(t:number)=>min(1,max(0,t));
+const taper=(t:number)=>smooth(clamp(t));
+const setOpacity=(items:T.Material[],value:number)=>items.forEach(m=>{
   m.transparent=value<.999;m.depthWrite=value>.08;m.opacity=value;
 });
 
@@ -15,10 +18,10 @@ const setOpacity=(items,value)=>items.forEach(m=>{
 function heartwood(){
   const sheet=document.createElement('canvas');
   sheet.width=1024;sheet.height=256;
-  const ctx=sheet.getContext('2d');
+  const ctx=sheet.getContext('2d')!;
   const wash=ctx.createLinearGradient(0,0,0,256);
   for(const [at,c] of [[0,'#512b1b'],[.08,'#804123'],[.14,'#b86b35'],[.35,'#c68147'],
-    [.54,'#d79651'],[.83,'#b96733'],[.94,'#814024'],[1,'#592d17']])wash.addColorStop(at,c);
+    [.54,'#d79651'],[.83,'#b96733'],[.94,'#814024'],[1,'#592d17']] as const)wash.addColorStop(at,c);
   ctx.fillStyle=wash;ctx.fillRect(0,0,1024,256);
   const knots=[[182,87],[343,190],[598,45],[769,122],[900,198]];
   for(let i=0;i<98;i++){
@@ -35,7 +38,7 @@ function heartwood(){
     ctx.stroke();
   }
   for(const [x,y] of knots){
-    for(const [r,c] of [[1,'#773312'],[.86,'#e09b58'],[.69,'#935024'],[.56,'#bb7438'],[.35,'#652f16']]){
+    for(const [r,c] of [[1,'#773312'],[.86,'#e09b58'],[.69,'#935024'],[.56,'#bb7438'],[.35,'#652f16']] as const){
       ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,27*r,11*r,.07,0,PI*2);ctx.fill();
     }
   }
@@ -43,38 +46,15 @@ function heartwood(){
   texture.anisotropy=4;return texture;
 }
 
-// Merge the static bark, roots and leaves before pivoting the entire tree.
-function batch(parent,items){
-  parent.updateMatrixWorld(true);
-  const local=parent.matrixWorld.clone().invert(),positions=[],colors=[],sources=[];
-  const v=new T.Vector3();
-  parent.traverse(o=>{
-    if(!o.isMesh||!items.includes(o.material))return;
-    const matrix=local.clone().multiply(o.matrixWorld),g=o.geometry,c=o.material.color;
-    for(let i=0,n=g.index?.count??g.attributes.position.count;i<n;i++){
-      v.fromBufferAttribute(g.attributes.position,g.index?g.index.getX(i):i).applyMatrix4(matrix);
-      positions.push(v.x,v.y,v.z);colors.push(c.r,c.g,c.b);
-    }
-    sources.push(o);
-  });
-  for(const o of sources){o.removeFromParent();o.geometry.dispose();o.material.dispose()}
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.computeVertexNormals();
-  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.94,flatShading:true});
-  const mesh=new T.Mesh(g,mat);mesh.castShadow=mesh.receiveShadow=true;
-  parent.add(mesh);items.splice(0,items.length,mat);
-}
-
-export function fallenTree(scene,layout){
+export function fallenTree(scene:T.Scene,layout:Geography){
   const middle=crossings(layout).M;
   const root={x:middle.x-middle.halfLength-2.15,y:middle.y};
   const rootY=surface(layout,root.x,root.y)+.018;
   const length=2*middle.halfLength+3.8,halfLane=middle.halfWidth;
   const bark=0x673b24,leaf=[0x234b35,0x35683c,0x557a3d,0x789044];
-  const standingMats=[],fallenDecorMats=[],standing=new T.Group();
+  const standingMats:T.Material[]=[],fallenDecorMats:T.Material[]=[],standing=new T.Group();
   standing.name='Event_FallenTree_Standing';standing.position.set(root.x-96,rootY,root.y-64);scene.add(standing);
-  const add=(parent,geo,color,name,items=standingMats)=>{
+  const add=(parent:T.Group,geo:T.BufferGeometry,color:number,name:string,items:T.Material[])=>{
     const material=new T.MeshStandardMaterial({color,roughness:.9,flatShading:true,side:T.DoubleSide});
     const mesh=new T.Mesh(geo,material);mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);items.push(material);return mesh;
   };
@@ -85,7 +65,7 @@ export function fallenTree(scene,layout){
   const giantScale=new T.Vector3(4.25,3.2,4.25);
   const standWood=new T.Mesh(pine.wood,pine.woodMaterial.clone());
   const standNeedles=new T.Mesh(pine.foliage,pine.foliageMaterial.clone());
-  const needleLift=Math.max(0,2.68-pine.foliage.boundingBox.min.y*giantScale.y);
+  const needleLift=Math.max(0,2.68-pine.foliage.boundingBox!.min.y*giantScale.y);
   standWood.name='Event_FallenTree_StandingTrunk';standNeedles.name='Event_FallenTree_StandingCrown';
   standWood.scale.copy(giantScale);standNeedles.scale.copy(giantScale);
   standNeedles.position.y=needleLift;standWood.castShadow=standWood.receiveShadow=true;
@@ -98,8 +78,8 @@ export function fallenTree(scene,layout){
   // same height. The lower body sinks into mud and water.
   const fallen=new T.Group();fallen.name='Event_FallenTree_Fallen';fallen.position.set(root.x-96,0,root.y-64);fallen.visible=false;scene.add(fallen);
   const sections=54,cols=13;
-  const body=[],cap=[],uv=[],tints=[],topIndex=[],bodyIndex=[];
-  const deckHeight=(x,z)=>trunkHeight(middle,x,z);
+  const body:number[]=[],cap:number[]=[],uv:number[]=[],tints:number[]=[],topIndex:number[]=[],bodyIndex:number[]=[];
+  const deckHeight=(x:number,z:number)=>trunkHeight(middle,x,z);
   for(let j=0;j<=sections;j++){
     const u=length*j/sections,x=root.x+u;
     const scale=.66+.34*taper(min(u/2.15,(length-u)/1.65));
@@ -124,8 +104,9 @@ export function fallenTree(scene,layout){
       });
     }
   }
-  const bridgeMats=[];
-  const part=(name,positions,indices,options,attribute,data,stride)=>{
+  const bridgeMats:T.Material[]=[];
+  const part=(name:string,positions:number[],indices:number[],options:T.MeshStandardMaterialParameters,
+              attribute:string,data:number[],stride:number)=>{
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
     g.setAttribute(attribute,new T.Float32BufferAttribute(data,stride));
@@ -147,7 +128,7 @@ export function fallenTree(scene,layout){
     }
   }
   // The canopy breaks away on impact. Only transient leaves remain over the exit.
-  const looseLeaves=[],spray=[];
+  const looseLeaves:Surface<T.MeshStandardMaterial>[]=[],spray:Surface<T.MeshStandardMaterial>[]=[];
   const particleRoot=new T.Group();particleRoot.name='Event_FallenTree_Particles';scene.add(particleRoot);
   for(let i=0;i<24;i++){
     const material=new T.MeshStandardMaterial({color:leaf[i%leaf.length],roughness:1,flatShading:true});
@@ -158,7 +139,7 @@ export function fallenTree(scene,layout){
     const particle=new T.Mesh(new T.TetrahedronGeometry(.075+(i%3)*.035,0),material);particle.visible=false;particleRoot.add(particle);spray.push(particle);
   }
   let frozen=false;
-  return s=>{
+  return (s:{treeBridge?:BridgeState})=>{
     const bridge=s.treeBridge??{phase:'standing',progress:0,age:0};
     const phase=bridge.phase??'standing',progress=clamp(bridge.progress??0),age=max(0,bridge.age??0);
     if(phase==='standing'&&standing.rotation.z===0&&!fallen.visible)return;

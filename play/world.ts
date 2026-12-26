@@ -45,7 +45,7 @@ import {smooth,surface} from '../packages/gameplay/travel.ts';
 import {truckBase,truckPitch} from '../packages/gameplay/tailgate.ts';
 import {dressBuildings} from './render/town/carpentry.js';
 import {weighStation,millBell} from './render/town/mill.js';
-import {fallenTree} from './render/forest/fallen-tree.js';
+import {fallenTree} from './render/forest/fallen-tree.ts';
 import {createArms,seatRider} from './render/actors/arms.js';
 import {groundGuide} from './render/ground-guide.js';
 import {throwGuide} from './render/throw-guide.js';

@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {rangerTool} from './forest/forest-tools.js';
+import {rangerTool} from './forest/forest-tools.ts';
 
 const V=T.Vector3, Q=T.Quaternion, tau=2*Math.PI;
 const {smoothstep,clamp}=T.MathUtils;

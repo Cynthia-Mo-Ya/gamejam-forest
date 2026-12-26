@@ -2,37 +2,39 @@ import * as T from '../../vendor/three.module.min.js';
 
 // The four implements grow out of a common palm-sized stem. Their local Y
 // points along the grain and Z points towards the working edge.
+type Point=[number,number,number];
+type Ring=[...Point,number,number?];
 const V=T.Vector3, tau=2*Math.PI, {sin,cos}=Math;
 const cut=0xf2bd75, core=0xbf7439, vine=0x967044, bark=0x8a4b2b, dark=0x512b1e;
 const cedar=0x427344, bud=0x97af4c, horn=0xe0c593;
 const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.97,metalness:0,side:T.DoubleSide});
-const geometries=new Map();
+const geometries=new Map<string,T.BufferGeometry>();
 
-function carve(kind){
-  const pos=[],tint=[],index=[];
+function carve(kind:string){
+  const pos:number[]=[],tint:number[]=[],index:number[]=[];
   let seed=138;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const color=new T.Color();
-  function vertex(p,c,value=1){
+  function vertex(p:T.Vector3,c:number,value=1){
     const i=pos.length/3;
     pos.push(p.x,p.y,p.z);
     color.setHex(c).multiplyScalar(value);
     tint.push(color.r,color.g,color.b);
     return i;
   }
-  function patch(a,b,c,d){index.push(a,b,c,a,c,d)}
+  function patch(a:number,b:number,c:number,d:number){index.push(a,b,c,a,c,d)}
   // Parallel transport the section along each bend. The shape, flank colour
   // and rough flutes persist down a limb even where it doubles back.
-  function limb(rows,base,n=9,rough=.13){
+  function limb(rows:Ring[],base:number,n=9,rough=.13){
     const points=rows.map(p=>new V(p[0],p[1],p[2]));
     const flutes=Array.from({length:n},(_,i)=>[1+rough*(random()-.5),.68+random()*.5+.1*cos(i*2.4)]);
-    const rings=[];
-    let u;
+    const rings:number[][]=[];
+    let u:T.Vector3|undefined;
     rows.forEach((row,j)=>{
       const a=points[j],t=points[Math.min(j+1,rows.length-1)].clone().sub(points[Math.max(0,j-1)]).normalize();
       if(!u)u=Math.abs(t.x)<.85?new V(1,0,0):new V(0,0,1);
       u.addScaledVector(t,-u.dot(t)).normalize();
-      const v=new V().crossVectors(t,u),ring=[];
+      const v=new V().crossVectors(t,u),ring:number[]=[];
       for(let i=0;i<n;i++){
         const angle=tau*i/n+.085*sin(j*1.1+seed*.00001);
         const [shape,shade]=flutes[i],r=row[3]*shape;
@@ -54,25 +56,25 @@ function carve(kind){
     }
   }
   // Folded leaves with a warm central ridge and dark petiole.
-  function leaf(base,delta,w,c,twist=0){
+  function leaf(base:Point,delta:Point,w:number,c:number,twist=0){
     const a=new V(...base),d=new V(...delta),axis=d.clone().normalize();
     const x=new V().crossVectors(axis,Math.abs(axis.z)>.9?new V(0,1,0):new V(0,0,1)).normalize().applyAxisAngle(axis,twist);
-    const z=new V().crossVectors(axis,x),point=(t,s,h,v)=>vertex(a.clone().addScaledVector(d,t).addScaledVector(x,s*w).addScaledVector(z,h*w),c,v);
+    const z=new V().crossVectors(axis,x),point=(t:number,s:number,h:number,v:number)=>vertex(a.clone().addScaledVector(d,t).addScaledVector(x,s*w).addScaledVector(z,h*w),c,v);
     const from=point(0,0,0,.38),to=point(1,0,-.26,1.46);
     const lo=point(.35,-.92,0,.62),hi=point(.43,1,0,.89),mid=point(.45,0,.51,1.26);
     const near=point(.72,-.7,.06,.88),far=point(.74,.55,.05,1.06);
     index.push(from,lo,mid,from,mid,hi,lo,near,mid,mid,far,hi,mid,near,to,mid,to,far);
   }
-  function tuft(p,scale,angle,c=cedar){
+  function tuft(p:Point,scale:number,angle:number,c=cedar){
     for(let i=-2;i<3;i++){
       const a=angle+i*.55;
       leaf(p,[scale*.85*sin(a),scale*cos(a),scale*(.24*sin(3*i)-.17)],scale*.245,i===1?bud:c,i*.77);
     }
   }
   // Cross-lashed willow with the ends tucked into the turn beneath it.
-  function bind(y,r,n,angle=0){
+  function bind(y:number,r:number,n:number,angle=0){
     for(let j=0;j<n;j++){
-      const path=[];
+      const path:Ring[]=[];
       for(let i=0;i<=16;i++){
         const a=i*tau/16,b=r+.009*sin(2*a+.6*j);
         path.push([b*cos(a),y+.047*j+(.018+angle)*cos(a-.68*j),b*sin(a),.028]);
@@ -80,7 +82,7 @@ function carve(kind){
       limb(path,j%2?vine:0xbf9558,6);
     }
   }
-  function knot(p,d,r){
+  function knot(p:Point,d:Point,r:number){
     const a=new V(...p),v=new V(...d);
     limb([[...p,r,dark],[...a.clone().addScaledVector(v,.57).toArray(),r*.77],
       [...a.clone().addScaledVector(v,.94).toArray(),r*.62],
@@ -99,7 +101,7 @@ function carve(kind){
       [.082,1.71,.045,.091,core],[.082,1.711,.045,.06,cut]],0x915333,14,.28);
     for(let i=0;i<12;i++){
       const a=i*tau/12,r=.255+random()*.03;
-      const pt=(w,y,b)=>[.035+(a<3?.013:0)+w*cos(a),y,.015+w*sin(a),b];
+      const pt=(w:number,y:number,b:number):Ring=>[.035+(a<3?.013:0)+w*cos(a),y,.015+w*sin(a),b];
       limb([pt(r*.52,.845+random()*.34,.011),pt(r*.86,1.22,.082),pt(r,1.44,.095),
         pt(r,1.56+random()*.087,.072),pt(r*.83,1.68+random()*.06,.012)],i%3?0x85482b:0xab6540,6);
     }
@@ -172,7 +174,7 @@ function carve(kind){
   return geometry;
 }
 
-export function rangerTool(kind){
+export function rangerTool(kind:string){
   if(!geometries.has(kind))geometries.set(kind,carve(kind));
   const tool=new T.Mesh(geometries.get(kind),material);
   tool.name='FieldTool_'+kind;
