@@ -2,8 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {board,fleet} from '../packages/gameplay/fleet.ts';
-import {paperProjection} from './render/paper-art.js';
-import {paperMarkers} from './render/paper-markers.js';
+import {paperProjection} from './render/map/paper-art.ts';
+import {paperMarkers,trackMarkers} from './render/map/paper-markers.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
@@ -135,4 +135,34 @@ test('西岸两路在原画同一个路口交叉，四个方向和两座桥都�
     assert.ok(distance(route[0],{x:532,y:487})<.01);
     for(const [x,y] of points)assert.ok(route.some(p=>distance(p,{x,y})<6),x+','+y);
   }
+});
+
+test('原地转向只更新箭头，停车、载具更换、拿起和挪动原木都会刷新投影',()=>{
+  let calls=0;
+  const read=trackMarkers(layout,(x,y)=>{calls++;return project(x,y)});
+  const log={x:48,y:52};
+  const s={x:13,y:94,yaw:0,drops:[log],skateboard:{x:24,y:97},truck:{x:62,y:55,ride:5}};
+  const first=read(s),initial=calls;
+  for(let i=0;i<180;i++){
+    s.yaw=i*.03;
+    assert.equal(read(s).player.heading,s.yaw);
+  }
+  assert.equal(calls,initial);
+  assert.equal(read(s).vehicles,first.vehicles);
+  const changed=mutate=>{
+    const before=calls;
+    mutate();
+    assert.deepEqual(read(s),markers(s));
+    assert.ok(calls>before);
+  };
+  changed(()=>{s.truck.ride=6});
+  changed(()=>{s.driving=true});
+  changed(()=>{s.skateboard.y--});
+  changed(()=>{s.skating=true});
+  changed(()=>{log.x+=15});
+  changed(()=>{log.carrierId='小林'});
+  changed(()=>{log.carrierId=null});
+  changed(()=>{s.drops[0]={...log}});
+  changed(()=>{s.x-=.5});
+  changed(()=>{s.drops.length=0});
 });

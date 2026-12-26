@@ -1,37 +1,51 @@
-import {board} from '../../packages/gameplay/fleet.ts';
+import type {Point} from '../../../packages/core/math.ts';
+import type {GameState} from '../../../packages/simulation/state.ts';
+import type {Valley} from '../../data/valley.ts';
+import {board} from '../../../packages/gameplay/fleet.ts';
+
+export type MarkerState=Pick<GameState,'x'|'y'|'yaw'|'riderYaw'|'skateboard'|'skating'|'truck'|'driving'|'drops'>;
+export type Extent=Pick<Valley,'width'|'height'>;
+export type Project=(x:number,y:number)=>Point;
+export type Label=Point&{rx:number;ry:number};
+type Pen=CanvasRenderingContext2D;
+type Vehicle=Point&{id:number;badge:Point};
+interface Sketch {body:string;marks:string;paint:string;glass?:string;wheels:number[]}
 
 const paper='#ffecbc',ink='#482f24',blue='#17498a',navy='#152942';
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const d=Math.SQRT1_2;
 const directions=[[0,-1],[d,-d],[-d,-d],[1,0],[-1,0],[d,d],[-d,d],[0,1]];
-const side=(a,b,p)=>(p.y-a.y)*(b.x-a.x)-(p.x-a.x)*(b.y-a.y);
-function crosses(a,b,c,d){
+const side=(a:Point,b:Point,p:Point)=>(p.y-a.y)*(b.x-a.x)-(p.x-a.x)*(b.y-a.y);
+function visibleLog(log:MarkerState['drops'][number]){
+  return !log.carrierId&&Number.isFinite(log.x)&&Number.isFinite(log.y);
+}
+function crosses(a:Point,b:Point,c:Point,d:Point){
   return side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0;
 }
 
 // The arrow is the sole marker for the current ride. Only parked vehicles
 // need a sketch and a leader pointing back to their exact parking spot.
-export function paperMarkers(layout,s,project,labels=[]){
+export function paperMarkers(layout:Extent,s:MarkerState,project:Project,labels:Label[]=[]){
   const yaw=s.riderYaw??s.yaw;
   // The original north arrow is fixed. Keep compass directions true even
   // where the hand-drawn road is exaggerated or bends around a label.
   const player=project(s.x,s.y);
-  const vehicles=[];
-  if(s.skateboard&&!s.skating)vehicles.push({...project(s.skateboard.x,s.skateboard.y),id:board.id});
-  if(s.truck&&!s.driving)vehicles.push({...project(s.truck.x,s.truck.y),id:s.truck.ride});
+  const anchors:(Point&{id:number})[]=[],vehicles:Vehicle[]=[];
+  if(s.skateboard&&!s.skating)anchors.push({...project(s.skateboard.x,s.skateboard.y),id:board.id});
+  if(s.truck&&!s.driving)anchors.push({...project(s.truck.x,s.truck.y),id:s.truck.ride});
   // A log leaves this list while it is on a shoulder or a vehicle. Keep every
   // loose log on the paper so a throw into brush, water or a ravine has a
   // reliable way back. Server rooms retain a carrierId until the holder drops
   // it, which avoids drawing the same log beneath a teammate.
-  const logs=(s.drops??[]).filter(log=>!log.carrierId&&Number.isFinite(log.x)&&Number.isFinite(log.y))
+  const logs=(s.drops??[]).filter(visibleLog)
     // A failed collision recovery can briefly leave a body outside the playable
     // rectangle. Keep its pin on the paper's nearest edge until physics brings
     // it back, instead of making the recovery cue disappear with the body.
     .map(log=>({...project(Math.max(0,Math.min(layout.width,log.x)),Math.max(0,Math.min(layout.height,log.y))),log}));
 
   const nw=project(0,0),se=project(layout.width,layout.height);
-  for(const pin of vehicles){
-    let best=Infinity;
+  for(const pin of anchors){
+    let best=Infinity,position:Point|undefined;
     for(const length of [65,96,135,175,212])for(const [dx,dy] of directions){
       const badge={x:pin.x+dx*length,y:pin.y+dy*length};
       if(badge.x<nw.x||badge.x>se.x||badge.y<nw.y||badge.y>se.y)continue;
@@ -40,22 +54,55 @@ export function paperMarkers(layout,s,project,labels=[]){
       let cost=length;
       if(distance(badge,player)<94)cost+=1000;
       if(labels.some(p=>Math.abs(badge.x-p.x)<p.rx+44&&Math.abs(badge.y-p.y)<p.ry+44))cost+=160;
+      for(const other of anchors)if(other!==pin&&distance(badge,other)<52)cost+=1000;
       for(const other of vehicles){
-        if(other===pin)continue;
-        if(distance(badge,other)<52)cost+=1000;
-        if(!other.badge)continue;
         if(distance(badge,other.badge)<86)cost+=1000;
         if(crosses(pin,badge,other,other.badge))cost+=200;
       }
-      if(cost<best){best=cost;pin.badge=badge}
+      if(cost<best){best=cost;position=badge}
     }
+    vehicles.push({...pin,badge:position??{x:pin.x,y:pin.y}});
   }
   return {player:{...player,heading:yaw},vehicles,logs};
 }
 
+// A turn changes only the arrow uniform. Capture map coordinates, since the
+// simulation updates the same player, board, truck and log objects in place.
+export function trackMarkers(layout:Extent,project:Project,labels:Label[]=[]){
+  let x:number,y:number,bx:number|undefined,by:number|undefined;
+  let tx:number|undefined,ty:number|undefined,ride:number|undefined;
+  let result:ReturnType<typeof paperMarkers>|undefined;
+  const positions:number[]=[];
+  function sameLogs(state:MarkerState,previous:ReturnType<typeof paperMarkers>){
+    let i=0;
+    for(const log of state.drops??[]){
+      if(!visibleLog(log))continue;
+      if(previous.logs[i]?.log!==log||positions[i*2]!==log.x||positions[i*2+1]!==log.y)return false;
+      i++;
+    }
+    return i===previous.logs.length;
+  }
+  return (state:MarkerState)=>{
+    const board=state.skating?null:state.skateboard,truck=state.driving?null:state.truck;
+    if(result&&x===state.x&&y===state.y&&bx===board?.x&&by===board?.y&&
+       tx===truck?.x&&ty===truck?.y&&ride===truck?.ride&&sameLogs(state,result)){
+      result.player.heading=state.riderYaw??state.yaw;
+      return result;
+    }
+    result=paperMarkers(layout,state,project,labels);
+    x=state.x;y=state.y;bx=board?.x;by=board?.y;tx=truck?.x;ty=truck?.y;ride=truck?.ride;
+    positions.length=result.logs.length*2;
+    for(let i=0;i<result.logs.length;i++){
+      const {log}=result.logs[i];
+      positions[i*2]=log.x;positions[i*2+1]=log.y;
+    }
+    return result;
+  };
+}
+
 // Opaque wax under loose, slightly overrun pen strokes. Use fixed paths
 // rather than fresh jitter so the same ink stays put when the map reopens.
-function pen(ctx,d,color,width,fill){
+function pen(ctx:Pen,d:string,color:string,width:number,fill?:string){
   const path=new Path2D(d);
   if(fill){ctx.fillStyle=fill;ctx.fill(path)}
   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(path);
@@ -63,7 +110,7 @@ function pen(ctx,d,color,width,fill){
 export function pointerArt(){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=96;
-  const ctx=canvas.getContext('2d');
+  const ctx=canvas.getContext('2d')!;
   ctx.lineCap=ctx.lineJoin='round';
   ctx.translate(canvas.width/2,canvas.height/2);
   const outline='M-23 -24 Q8 -13 37 0 Q5 11 -26 24 L-14 0 Q-17 -9 -23 -24 Z';
@@ -78,7 +125,7 @@ export function pointerArt(){
 
 // The board, scooter, cargo trike, truck and tractor-trailer have different
 // outlines. Their wheels and cabs use the same brown ink as the garage.
-const sketches={
+const sketches:Record<number,Sketch>={
   1:{
     body:'M-35 -12 Q-30 -7 -22 -7 L23 -8 Q31 -9 36 -14 Q35 0 24 2 L-24 3 Q-34 2 -35 -12Z',
     marks:'M-28 -5 Q-11 0 31 -5 M-27 4 L22 2 M-21 2 L-20 9 M18 1 L20 8',
@@ -105,11 +152,11 @@ const sketches={
     paint:'M-15 -11 L0 -13 M-16 -5 L0 -7 M20 3 L32 2',glass:'M18 -10 L26 -10 30 -4 18 -3 Z',wheels:[-28,-13,5,27],
   },
 };
-function vehicle(ctx,{badge,id}){
+function vehicle(ctx:Pen,{badge,id}:Vehicle){
   ctx.save();ctx.translate(badge.x,badge.y);ctx.rotate(id===board.id?-.27:-.09);
   const {body,marks,paint,glass,wheels}=sketches[id];
   const wheel='M-7 0 C-7 -10 7 -10 7 -1 C9 8 -5 11 -7 1Z';
-  const tyres=(color,width,fill)=>{
+  const tyres=(color:string,width:number,fill:string)=>{
     for(const x of wheels){
       ctx.save();ctx.translate(x,12);
       pen(ctx,wheel,color,width,fill);
@@ -127,7 +174,7 @@ function vehicle(ctx,{badge,id}){
   ctx.restore();
 }
 
-export function drawVehicles(ctx,vehicles){
+export function drawVehicles(ctx:Pen,vehicles:Vehicle[]){
   ctx.save();ctx.lineCap=ctx.lineJoin='round';
   for(const {x,y,badge} of vehicles){
     const dx=badge.x-x,dy=badge.y-y;
@@ -145,7 +192,7 @@ export function drawVehicles(ctx,vehicles){
 // These small end-grain circles sit on the actual map position. Unlike the
 // vehicle sketches they do not need a leader because a pile can span several
 // metres and should still read as several recoverable logs.
-export function drawLogs(ctx,logs){
+export function drawLogs(ctx:Pen,logs:Point[]){
   ctx.save();ctx.lineCap=ctx.lineJoin='round';
   for(const {x,y} of logs){
     ctx.save();ctx.translate(x,y);

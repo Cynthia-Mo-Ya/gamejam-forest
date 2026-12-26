@@ -1,6 +1,7 @@
-import {effects} from '../gpu/effects.ts';
-import * as T from '../vendor/three.module.min.js';
-import {paperWidth,paperHeight} from './paper-art.js';
+import {random} from '../random.ts';
+import {effects} from '../../gpu/effects.ts';
+import * as T from '../../vendor/three.module.min.js';
+import {paperWidth,paperHeight} from './paper-art.ts';
 
 const {sin,cos,PI,abs,min,max}=Math;
 const ratio=paperHeight/paperWidth;
@@ -12,9 +13,8 @@ const steps=32,cols=3*steps,rows=24;
 // RGB and local ink absorption in A. All detail is fixed to the paper UVs.
 function paperFibre(){
   const n=512,mask=n-1,heights=new Float32Array(n*n);
-  let seed=3527;
-  const rand=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
-  const at=(x,y)=>(x&mask)+n*(y&mask);
+  const rand=random(3527);
+  const at=(x:number,y:number)=>(x&mask)+n*(y&mask);
   for(let i=0;i<heights.length;i++)heights[i]=rand()-.5;
   for(let i=0;i<14500;i++){
     const angle=PI*rand(),dx=cos(angle),dy=sin(angle);
@@ -40,7 +40,7 @@ function paperFibre(){
   return tex;
 }
 
-function parchment(map,grain,pointer,pin){
+function parchment(map:T.Texture,grain:T.Texture,pointer:T.CanvasTexture,pin:T.Vector4){
   const mat=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.45,
     normalMap:paperFibre(),normalScale:new T.Vector2(.55,.55),roughness:.97,metalness:0});
   if(effects)return effects.paper(mat,grain,pointer,pin,paperWidth,paperHeight);
@@ -75,17 +75,17 @@ function parchment(map,grain,pointer,pin){
 
 // The front is one indexed mesh. Adjacent pages share both their hinge
 // vertices and UVs, including during the staggered turns.
-export function foldedSheet(map,grain,pointer){
+export function foldedSheet(map:T.Texture,grain:T.Texture,pointer:T.CanvasTexture){
   const geo=new T.PlaneGeometry(1,ratio,cols,rows);
   const {position:pos,uv}=geo.attributes;
-  pos.setUsage(T.DynamicDrawUsage);
+  if(pos instanceof T.BufferAttribute)pos.setUsage(T.DynamicDrawUsage);
   const colors=new T.Float32BufferAttribute(new Float32Array(pos.count*3),3);
   geo.setAttribute('color',colors);
   const pin=new T.Vector4();
   const paper=new T.Mesh(geo,parchment(map,grain,pointer,pin));
   paper.name='FoldedPaperMap';paper.frustumCulled=false;
   paper.receiveShadow=paper.castShadow=true;
-  const shape=[];
+  const shape:{k:number;u:number;v:number;side:number;d:number;z:number;shade:number}[]=[];
   for(let i=0;i<=cols;i++){
     const panel=min(2,Math.floor(i/steps)),q=i/steps-panel;
     const u=T.MathUtils.lerp(seams[panel],seams[panel+1],q);
@@ -104,7 +104,7 @@ export function foldedSheet(map,grain,pointer){
       shape.push({k,u,v,side,d,z,shade:1-.21*crease-.10*edge});
     }
   }
-  function fold(left,right){
+  function fold(left:number,right:number){
     for(const {k,u,v,side,d,z,shade} of shape){
       const amount=side<0?left:right;
       const turn=side?(1-amount)*(side<0?2.82:3.05):0;

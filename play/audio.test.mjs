@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createSim} from '../packages/simulation/sim.ts';
 import {createAudio} from './audio/audio.ts';
 import {createScore} from './audio/music.ts';
-import {turnCues} from './render/paper.js';
+import {turnCues} from './render/map/paper.ts';
 import {clips,sampleRate} from './sound-bank.js';
 import {gates} from '../packages/gameplay/tailgate.ts';
 

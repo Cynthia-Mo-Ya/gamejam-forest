@@ -14,7 +14,7 @@ export interface WorldOptions {
   markers?:import('./runtime/screen-markers.ts').ScreenMarkers;
   cue?:ReturnType<typeof import('./audio/audio.ts').createAudio>['cue'];
   faceArt?:object;
-  paperArt?:HTMLImageElement;
+  paperArt:HTMLImageElement;
   poster?:Promise<ImageData|undefined>;
   createRemotePlayers?:typeof import('./lan/remote-players.ts').createRemotePlayers;
 }

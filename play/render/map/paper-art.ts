@@ -1,27 +1,33 @@
-import {crossings,passable} from '../../packages/gameplay/travel.ts';
-import {cableStops} from '../../packages/gameplay/cable-plan.ts';
-import {drawLogs,drawVehicles,paperMarkers} from './paper-markers.js';
+import type {Vector4} from 'three';
+import type {Valley} from '../../data/valley.ts';
+import type {MarkerState} from './paper-markers.ts';
+import {crossings,passable} from '../../../packages/gameplay/travel.ts';
+import {cableStops} from '../../../packages/gameplay/cable-plan.ts';
+import {drawLogs,drawVehicles,trackMarkers,type paperMarkers} from './paper-markers.ts';
 
 // Pixel coordinates in the supplied illustration. Only the pins move.
 // The river bends and the town is compressed, so a single scale would
 // put the two crossings, the cabin and the shops on different roads.
 export const paperWidth=1594,paperHeight=987;
 
-function between(rows,t,value){
+type Curve=[number,number][];
+type Axis=[number,number|Curve][];
+
+function between<T>(rows:[number,T][],t:number,value:(x:T)=>number){
   let i=1;
   while(i<rows.length-1&&rows[i][0]<t)i++;
   const a=rows[i-1],b=rows[i],k=(t-a[0])/(b[0]-a[0]);
   return value(a[1])*(1-k)+value(b[1])*k;
 }
-const identity=x=>x;
-const interpolate=(rows,t)=>between(rows,Math.min(rows.at(-1)[0],Math.max(rows[0][0],t)),identity);
+const identity=(x:number)=>x;
+const interpolate=(rows:Curve,t:number)=>between(rows,Math.min(rows.at(-1)![0],Math.max(rows[0][0],t)),identity);
 
-export function paperProjection(layout){
+export function paperProjection(layout:Valley){
   const {U,M}=crossings(layout),{H,N,Q,X,J,W,T,L,V,I,Y,Z,O}=layout.nodes;
   const home=cableStops(layout)[1],junction=layout.nodes[0];
   // First locate the column on the sheet. The banks lean west as they
   // head south, and the road to the tool store curves back to the east.
-  const east=[
+  const east:Axis=[
     [0,[[0,163],[50,131],[85,97],[176,97]]],
     [H.x,[[0,235],[50,188],[H.y,132],[176,168]]],
     [home.x,[[0,265],[50,230],[home.y,179],[176,200]]],[W.x,274],[J.x,383],[Q.x,454],[N.x,478],[junction.x,532],[X.x,566],
@@ -38,7 +44,7 @@ export function paperProjection(layout){
   ];
   // At that column, interpolate the north/south distances between ink
   // landmarks. The deck centre lines follow the drawn arch and fallen log.
-  const south=[
+  const south:Axis=[
     [0,210],[20,[[100,302],[690,304],[800,299],[1136,368],[1462,271]]],
     [U.y,[[100,340],[478,371],[539,405],[578,420],[605,427],[630,429],[655,428],[672,430],[682,424],[690,406],[697,369],[724,353],[746,350],[771,352],[796,367],[908,338],[1136,378],[1462,299]]],
     [N.y,[[100,408],[420,424],[478,444],[509,454],[532,467],[549,472],[580,478],[659,464],[690,446],[802,427],[1050,440],[1190,387],[1255,384],[1392,398],[1437,429]]],
@@ -50,7 +56,7 @@ export function paperProjection(layout){
     [Y.y,[[100,751],[650,741],[980,705],[1310,630],[1460,681]]],
     [layout.height,812],
   ];
-  return (x,y)=>{
+  return (x:number,y:number)=>{
     const u=between(east,x,v=>typeof v==='number'?v:interpolate(v,y));
     return {x:u,y:between(south,y,v=>typeof v==='number'?v:interpolate(v,u))};
   };
@@ -58,13 +64,13 @@ export function paperProjection(layout){
 
 // Keep the original transparent edges and lettering. The crossing event
 // below uses the game's older 870 x 539 reference frame.
-function inkMap(canvas,image,crossed){
-  const ctx=canvas.getContext('2d');
+function inkMap(canvas:HTMLCanvasElement,image:HTMLImageElement,crossed:boolean){
+  const ctx=canvas.getContext('2d')!;
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.drawImage(image,0,0);
   ctx.save();
   ctx.lineJoin=ctx.lineCap='round';
-  const ink=(d,color,width,fill)=>{
+  const ink=(d:string,color:string,width:number,fill?:string)=>{
     const path=new Path2D(d);
     if(fill){ctx.fillStyle=fill;ctx.fill(path)}
     ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke(path);
@@ -96,31 +102,34 @@ const labels=[
   [532,487,39,31],[746,357,51,14],[684,511,47,33],
 ].map(([x,y,rx,ry])=>({x,y,rx,ry}));
 
-export function createMapArt(layout,image){
+export function createMapArt(layout:Valley,image:HTMLImageElement){
   const canvas=document.createElement('canvas');
-  const project=paperProjection(layout);
-  let crossed,parked=[],markedLogs=[];
-  return {canvas,update(state,pin){
-    const {player,vehicles,logs}=paperMarkers(layout,state,project,labels);
+  const markers=trackMarkers(layout,paperProjection(layout),labels);
+  let crossed:boolean|undefined,parked:ReturnType<typeof paperMarkers>['vehicles']=[],
+    markedLogs:ReturnType<typeof paperMarkers>['logs']=[];
+  return {canvas,update(state:MarkerState,pin:Vector4){
+    const {player,vehicles,logs}=markers(state);
     pin.set(player.x,player.y,Math.cos(player.heading),Math.sin(player.heading));
     // The pointer moves on the GPU. Upload paper only when the bridge
     // falls, a vehicle moves, or a sketch shifts to clear the pointer.
     const open=passable(layout,'M');
-    if(crossed===open&&parked.length===vehicles.length&&vehicles.every((v,i)=>{
+    if(crossed===open&&parked===vehicles&&markedLogs===logs)return false;
+    const unchanged=crossed===open&&parked.length===vehicles.length&&vehicles.every((v,i)=>{
       const p=parked[i];
       return p.id===v.id&&p.x===v.x&&p.y===v.y&&p.badge.x===v.badge.x&&p.badge.y===v.badge.y;
     })&&markedLogs.length===logs.length&&logs.every((log,i)=>{
       const previous=markedLogs[i];
       return log.log===previous.log&&log.x===previous.x&&log.y===previous.y;
-    }))return false;
+    });
     crossed=open;parked=vehicles;markedLogs=logs;
+    if(unchanged)return false;
     // The image decodes while the cabin is being built. Allocate the
     // full-size drawing surface only once the player unfolds the map.
     if(canvas.width!==image.width||canvas.height!==image.height){
       canvas.width=image.width;canvas.height=image.height;
     }
     inkMap(canvas,image,open);
-    const ctx=canvas.getContext('2d');
+    const ctx=canvas.getContext('2d')!;
     ctx.save();
     ctx.scale(canvas.width/paperWidth,canvas.height/paperHeight);
     drawLogs(ctx,logs);

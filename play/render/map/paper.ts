@@ -1,13 +1,18 @@
-import * as T from '../vendor/three.module.min.js';
-import {createMapArt,paperWidth,paperHeight} from './paper-art.js';
-import {pointerArt} from './paper-markers.js';
-import {foldedSheet} from './paper-material.js';
+import type {GameState} from '../../../packages/simulation/state.ts';
+import type {Cue} from '../../../packages/core/sound-events.ts';
+import type {CanWalk} from '../guides/ground-route.ts';
+import type {Valley} from '../../data/valley.ts';
+import {part} from '../model.ts';
+import * as T from '../../vendor/three.module.min.js';
+import {createMapArt,paperWidth,paperHeight} from './paper-art.ts';
+import {pointerArt} from './paper-markers.ts';
+import {foldedSheet} from './paper-material.ts';
 
 const {sin,cos,PI,min,max}=Math;
 const {smoothstep,lerp}=T.MathUtils;
 const ratio=paperHeight/paperWidth;
 
-export function turnCues(from,to,cue){
+export function turnCues(from:number,to:number,cue:Cue){
   if(from<.235&&to>=.235)cue('paperDraw');
   if(from<.65&&to>=.65)cue('paperTurn',-1);
   if(from<.765&&to>=.765)cue('paperTurn',1);
@@ -18,20 +23,20 @@ export function turnCues(from,to,cue){
 
 // The prop and the camera both travel in the rider's frame (+Z forward,
 // -X right). The ordinary follow camera keeps its own independent state.
-export function paperMotion(camera,person,sheet,cue,canWalk){
+export function paperMotion(camera:T.PerspectiveCamera,person:T.Object3D,sheet:ReturnType<typeof foldedSheet>,cue:Cue,canWalk:CanWalk){
   const {paper,fold}=sheet;
   const gaze=new T.Vector3(),eye=new T.Vector3(),point=new T.Vector3();
   const view=new T.Quaternion(),euler=new T.Euler();
-  const pocket=person.getObjectByName('RightGlute');
+  const pocket=part(person,'RightGlute');
   const normalNear=camera.near;
-  const pose={paper,reach:0,take:0,twist:0,gripL:0,gripR:0,hold:0};
+  const pose={paper,reach:0,take:0,twist:0,gripL:0,gripR:0,hold:0,lower:0};
   let phase=0,lower=0;
   paper.visible=false;
-  function near(value){
+  function near(value:number){
     if(camera.near===value)return;
     camera.near=value;camera.updateProjectionMatrix();
   }
-  return (s,dt,time,reduced=false,speed=0,bob=0)=>{
+  return (s:GameState,dt:number,time:number,reduced=false,speed=0,bob=0)=>{
     const previous=phase;
     phase=s.mapOpen?min(1,phase+dt/(reduced?.42:1.04)):max(0,phase-dt/(reduced?.28:.59));
     if(!s.mapOpen&&(s.swing||s.rideHome||s.openMirror||s.defeat))phase=0;
@@ -136,7 +141,8 @@ export function paperMotion(camera,person,sheet,cue,canWalk){
   };
 }
 
-export function createPaper(scene,camera,person,layout,grain,cue,canWalk,paperArt){
+export function createPaper(scene:T.Scene,camera:T.PerspectiveCamera,person:T.Object3D,layout:Valley,
+                            grain:T.Texture,cue:Cue,canWalk:CanWalk,paperArt:HTMLImageElement){
   const art=createMapArt(layout,paperArt);
   const map=new T.CanvasTexture(art.canvas);
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
@@ -145,7 +151,7 @@ export function createPaper(scene,camera,person,layout,grain,cue,canWalk,paperAr
   const sheet=foldedSheet(map,grain,pointer);
   scene.add(sheet.paper);
   const motion=paperMotion(camera,person,sheet,cue,canWalk);
-  return (s,dt,time,reduced,speed,bob)=>{
+  return (s:GameState,dt:number,time:number,reduced:boolean,speed:number,bob:number)=>{
     const pose=motion(s,dt,time,reduced,speed,bob);
     if(sheet.paper.visible&&art.update(s,sheet.pin))map.needsUpdate=true;
     return pose;

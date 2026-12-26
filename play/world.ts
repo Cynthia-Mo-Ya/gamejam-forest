@@ -30,7 +30,7 @@ import {roofSurfaces} from '../packages/gameplay/roofs.ts';
 import {cabinVisibility} from './render/cabin/cabin-visibility.ts';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {dressingMirror} from './render/cabin/dressing-mirror.ts';
-import {createPaper} from './render/paper.js';
+import {createPaper} from './render/map/paper.ts';
 import {driverView} from './render/cab.ts';
 import {createTreeAim} from './render/forest/tree-aim.ts';
 import {followCloud} from './render/actors/denim-effects.js';
@@ -72,7 +72,7 @@ const shadowSizes:Record<number,[number,number]>={1:[.55,.17],3:[1.17,.36],4:[1.
 type Director=ReturnType<typeof import('../tools/cg/takes.js').direct>;
 type DrawInput=Controls & {compileOnly?:boolean;prepare?:boolean};
 export async function makeWorld(renderer:Renderer,{layout,state:s,canWalk}:Simulation,
-                                assets:GameAssets,options:WorldOptions={}){
+                                assets:GameAssets,options:WorldOptions){
   const {markers=new ScreenMarkers(),cue=()=>{},faceArt,paperArt,poster,createRemotePlayers}=options;
   const {model,vehicles,bear:bearAsset,doudou:playerAsset,pets,tools:toolModels}=assets;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
