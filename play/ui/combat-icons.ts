@@ -1,4 +1,4 @@
-import type {Point} from '../../packages/core/math.ts';
+import type {ScreenMarkers} from '../runtime/screen-markers.ts';
 // Fixed pen strokes keep the ink still as the cue follows the player.
 // Single keys share the same 48-unit drawing in the HUD and at full size.
 const letters:Record<string,string>={
@@ -86,12 +86,12 @@ export function brokenHeart(stage:number){
   return `<svg class="rg-broken-heart" viewBox="-9 -2 90 68" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${body}</svg>`;
 }
 
-interface Heart {name:string;heartTime:number;heartStage:number;heartScreen?:Point|null}
-export function heartOverlays(root:HTMLElement){
+interface Heart {name:string;heartTime:number;heartStage:number}
+export function heartOverlays(root:HTMLElement,markers:ScreenMarkers){
   const views=new Map<Heart,HTMLDivElement>();
   return (bears:Heart[]=[],visible:boolean)=>{
     for(const b of bears){
-      const p=b.heartScreen;
+      const p=markers.get(b);
       let el=views.get(b);
       if(!visible||!p||!b.heartTime||!b.heartStage){
         if(el&&!el.hidden)el.hidden=true;

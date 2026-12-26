@@ -1,13 +1,16 @@
+import type {GameState} from '../../../packages/simulation/state.ts';
+import type {Point} from '../../../packages/core/math.ts';
+import type {Hit} from '../../../packages/core/controls.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {canFell,lockRange} from '../../../packages/gameplay/harvest.ts';
 
 // Use the on-screen ray for both the reticle and direct taps. A narrow
 // lateral miss may re-cast through the same stem at the original height.
-export function createTreeAim(camera,trees,state){
+export function createTreeAim(camera:T.PerspectiveCamera,trees:T.Object3D[],state:GameState){
   const ray=new T.Raycaster(),center=new T.Vector2(),side=new T.Vector3();
   const origin=new T.Vector3(),delta=new T.Vector3();
-  return function pick(pointer){
-    ray.setFromCamera(pointer||center,camera);
+  return function pick(pointer?:Point):Hit|null{
+    ray.setFromCamera(center.set(pointer?.x??0,pointer?.y??0),camera);
     const {direction}=ray.ray;
     origin.copy(ray.ray.origin);
     side.set(-direction.z,0,direction.x).normalize();
@@ -24,7 +27,7 @@ export function createTreeAim(camera,trees,state){
       // reject a visible tree just because its foot is below the camera.
       const forward=delta.x*side.z-delta.z*side.x;
       if(Math.abs(offset)>radius*1.7+.24||forward < -radius)continue;
-      const stem=obj.userData.near.children[0];
+      const stem:T.Object3D=obj.userData.near.children[0];
       stem.updateWorldMatrix(true,false);
       ray.ray.origin.copy(origin);
       let contact=ray.intersectObject(stem,false)[0],assisted=false;

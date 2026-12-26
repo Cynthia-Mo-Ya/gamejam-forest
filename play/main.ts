@@ -68,7 +68,7 @@ export async function launch({devServer,profile}:Mode,
     for(const result of await media)if(result.status==='rejected')throw result.reason;
   }
   const draw=await makeWorld(renderer,sim,assets,{
-    cue:audio.cue,faceArt:art,paperArt:paper,poster,createRemotePlayers:lobby?.createRemotePlayers,
+    markers:hud.markers,cue:audio.cue,faceArt:art,paperArt:paper,poster,createRemotePlayers:lobby?.createRemotePlayers,
   });
   onEnd?.(draw.dispose);
   const net=lobby?.net??{connected:false,disconnect(){},tick(){},devChange(){}};

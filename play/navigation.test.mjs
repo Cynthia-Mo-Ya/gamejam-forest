@@ -4,7 +4,8 @@ import {bearing} from './ui/guidance.ts';
 import {objective,needsIntro} from '../packages/gameplay/guidance.ts';
 import {cameraFollow,cameraZoom,jumpView,trickLift,clearSlope,fallCamera,wakeCamera} from './render/follow-camera.ts';
 import {wakeTiming} from '../packages/gameplay/defeat.ts';
-import {Scene,Vector3} from './vendor/three.module.min.js';
+import {gameCamera} from './render/game-camera.ts';
+import {Scene,Vector3,PerspectiveCamera} from './vendor/three.module.min.js';
 import {groundGuide} from './render/ground-guide.js';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {surface} from '../packages/gameplay/travel.ts';
@@ -354,4 +355,27 @@ test('从高处滑板起跳到落地前保持跟随视角，翻板缓冲只取�
   }
   assert.ok(peak>.65&&peak<.72);
   assert.ok(s.y>90&&!s.air&&!jumpView(s));
+});
+
+test('木屋镜面前的拍照镜头保持朝向，退出拍照恢复横屏视野，镜头不写回人物状态',()=>{
+  const sim=createSim(layout);
+  try{
+    const mirror=cabinMirror(layout),cabin=layout.buildings_minxy_maxxy.cabin;
+    const s=Object.freeze({...sim.state,...mirrorEntrance(mirror),thirdPerson:true});
+    const g=(x,y)=>surface(layout,x,y);
+    const stage={inside:cabin,z:g(s.x,s.y),aboveRoof:false,bob:0,fall:0,lunge:0,settle:0,special:null};
+    for(const aspect of [1280/720,844/390]){
+      const lens=new PerspectiveCamera(70,aspect,.04,620);
+      const camera=gameCamera(lens,layout,g,mirror,{matches:false},Object.values(s.displayBeds));
+      const normal=camera.frame(s,1/60,{reset:true},stage);
+      const position=lens.position.clone();
+      assert.ok(position.z>mirror.y-64+.21);
+      const photo=camera.frame(s,1/60,{photo:true,fov:40},stage);
+      assert.ok(lens.zoom>1);
+      assert.ok(Math.abs(photo-normal)<1e-8);
+      camera.frame(s,1/60,{reset:true},stage);
+      assert.equal(lens.zoom,1);
+      assert.ok(lens.position.distanceTo(position)<1e-8);
+    }
+  }finally{sim.physics.reset()}
 });

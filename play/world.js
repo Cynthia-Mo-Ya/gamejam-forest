@@ -1,3 +1,4 @@
+import {ScreenMarkers} from './runtime/screen-markers.ts';
 import {requireValley,terrainInput} from './data/valley.ts';
 import {frameMirror} from './render/mirror-camera.ts';
 import {bearView} from './render/actors/bear-view.js';
@@ -11,7 +12,7 @@ import {timberViews} from './render/forest/timber-views.js';
 import {motionHistory} from './render/motion.ts';
 import {sceneEffects,placeProps} from './render/scene/scenery.js';
 import {healthColor} from '../packages/gameplay/health.ts';
-import {cameraFollow,cameraZoom,jumpView,trickLift,fallCamera,wakeCamera,clearSlope} from './render/follow-camera.ts';
+import {gameCamera} from './render/game-camera.ts';
 import {qualityLevels} from './runtime/quality.ts';
 import {leanRoom} from '../packages/gameplay/bear-body.ts';
 import {createCable} from './render/landscape/cable.js';
@@ -22,29 +23,27 @@ import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {dressingMirror} from './render/cabin/dressing-mirror.ts';
 import {createPaper} from './render/paper.js';
 import {driverView} from './render/cab.js';
-import {createTreeAim} from './render/forest/tree-aim.js';
+import {createTreeAim} from './render/forest/tree-aim.ts';
 import {followCloud} from './render/actors/denim-effects.js';
 import {denimPose,repelSkill} from '../packages/gameplay/denim-action.ts';
 import {logger,poseImpact,poseDefeat,poseRescue} from './render/actors/logger.js';
 import {wakeTiming} from '../packages/gameplay/defeat.ts';
-import {rescueApex,rescueImpact} from '../packages/gameplay/rescue.ts';
 import {fellingView} from './render/forest/felling-view.js';
 import {cutLog,firewood} from './render/forest/timber.js';
 import {roadside} from './render/landscape/roadside.js';
 export {surface} from '../packages/gameplay/travel.ts';
 import {smooth,surface} from '../packages/gameplay/travel.ts';
-import {displayDistance,truckBase,truckPitch} from '../packages/gameplay/tailgate.ts';
+import {truckBase,truckPitch} from '../packages/gameplay/tailgate.ts';
 import {dressBuildings} from './render/town/carpentry.js';
 import {weighStation,millBell} from './render/town/mill.js';
 import {fallenTree} from './render/forest/fallen-tree.js';
-import {createArms,viewLean,seatRider} from './render/actors/arms.js';
+import {createArms,seatRider} from './render/actors/arms.js';
 import {groundGuide} from './render/ground-guide.js';
 import {throwGuide} from './render/throw-guide.js';
 import {dressShops} from './render/town/interiors.js';
 import {createPetView} from './render/actors/stock-view.js';
 import {spinSeconds} from '../packages/gameplay/casino.ts';
 import {wagerView} from './render/town/wager-view.js';
-import {shopCamera} from './render/town/shop-camera.js';
 import {bearTraces} from './render/actors/bear-traces.js';
 import {guardian} from './render/actors/bears.js';
 import {bearImpact,playerHitEffect} from './render/actors/hit-effects.js';
@@ -53,7 +52,7 @@ import {weathering} from './render/landscape/weather.js';
 import {sunlitValley} from './render/landscape/valley.js';
 import {footShadows} from './render/foot-shadow.ts';
 import * as T from './vendor/three.module.min.js';
-import {deckHeight,showroom} from '../packages/gameplay/fleet.ts';
+import {showroom} from '../packages/gameplay/fleet.ts';
 import {vehicleModel,displayFleet,riderBoard} from './render/vehicle-models.ts';
 import {skateTrails} from './render/actors/skate-trails.ts';
 import {copySkin} from './render/actors/copy-skin.ts';
@@ -64,7 +63,7 @@ const {cos,sin,PI,hypot}=Math;
  * @param {import('./types.js').WorldOptions} [options]
  */
 export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options={}){
-  const {cue=()=>{},faceArt,paperArt,poster,createRemotePlayers}=options;
+  const {markers=new ScreenMarkers(),cue=()=>{},faceArt,paperArt,poster,createRemotePlayers}=options;
   const {model,vehicles,bear:bearAsset,doudou:playerAsset,pets,tools:toolModels}=assets;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
@@ -119,7 +118,6 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
   const mirror=cabinMirror(layout);
   const cabin=layout.buildings_minxy_maxxy.cabin;
   const cabinView=cabinVisibility(cabin),roof=roofSurfaces(layout,g);
-  const [,north,east,south]=cabin;
   const roomBounds=Object.values(layout.buildings_minxy_maxxy);
   const cable=await createCable.batched(scene,layout,g);
   const guide=groundGuide(scene,layout,canWalk,g,reducedMotion);
@@ -129,7 +127,6 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
   await yieldForLoading();
   const wheel=updateInteriors.wheel;
   let lastRound=null,lastTime=0;
-  const frameShop=shopCamera(layout,g);
   // Capture an unpatched copy of Doudou before logger() and prepareFaceRoom()
   // attach local denim/face shader patches and accessory meshes.
   const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
@@ -212,11 +209,11 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
     const m=new T.Mesh(new T.PlaneGeometry(2,2),new T.MeshBasicMaterial({map:contact,color:0x221308,transparent:true,opacity:.62,depthWrite:false}));
     m.rotation.x=-PI/2;m.scale.set(1.25,.9,1);scene.add(m);shadows.push(m);
   }
-  const followFrame=cameraFollow(),zoomFrame=cameraZoom(camera),frameWake=wakeCamera();
-  let cart,oldRide,phase=0,rescueFocus=0;
+  const playerCamera=gameCamera(camera,layout,g,mirror,reducedMotion,displays);
+  let cart,oldRide,phase=0;
 
   const felling=fellingView(scene,{trees,cutSource,clearCutPreview},prepareLog);
-  const aim=new T.Vector3(),out=new T.Vector3();
+  const out=new T.Vector3();
   const motion=motionHistory(s,g);
   const showTimber=timberViews(scene,logModel,motion.placeLog);
   let firstRender=true;
@@ -279,7 +276,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
     felling.update(s,worldDt);
     bearDisplay.update(s,worldDt,photo,falling,motion,shadows,traces);
     // Keep the chosen horizon even while the avatar turns or flips.
-    const third=s.thirdPerson,far=third?1:0;
+    const third=s.thirdPerson;
     const inverted=!third&&s.trick?.id==='backflip';
     const localSeat=s.driving||s.passenger&&s.passenger===s.playerId;
     if(cart)cart.visible=!!truck&&(!localSeat||third);
@@ -293,14 +290,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
     }
     const guestCart=remotePlayers?.update(s.remotePeers,worldDt,s,cart,photo,boardViewer);
     const mounted=localSeat?cart:s.passenger?guestCart:null;
-    const roadPitch=mounted?.rotation.z??0;
-    const freeView=!s.defeat&&!s.rescue&&!s.rideHome;
     const waking=s.defeat?.wake!=null;
-    // Layer photo framing over the existing walk, vehicle and first-person
-    // zoom settings without writing to any of those saved distances.
-    const lens=photo?Math.tan(70*PI/360)/Math.tan(controls.fov*PI/360):1;
-    if(camera.zoom!==lens){camera.zoom=lens;camera.updateProjectionMatrix()}
-    const zoom=zoomFrame(dt,third,!!mounted,s.ride,s.mapOpen||waking?0:controls.zoom,waking||freeView&&(third||!s.mapOpen));
     cab?.(!!mounted&&!third&&!s.mapOpen&&s.ride>=5,s.passengerTruck??truck,dt,!!s.passenger);
     people.visible=(!mounted||third)&&!inverted&&(third||!s.repelTime&&!s.reaction);
     people.position.set(dx,z-.05,dz);
@@ -325,173 +315,10 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
     if(rider.rescue)poseRescue(people,rider,g);
     shadows[0].visible=!mounted;
     feet.place(shadows[0],rider,people);
-    const lookYaw=s.yaw+(s.viewYaw||0),vx=cos(lookYaw),vz=sin(lookYaw);
-    const orbitPitch=third?(s.pitch||0):0;
-    // A higher angle lets the driver see past the near sidewall while placing logs.
-    const jumping=jumpView(s);
-    let loading=0;
-    if(!jumping&&s.thirdPerson&&!mounted&&(!s.shop||s.shop==='V')){
-      if(truck)loading=smooth((5-hypot(s.x-truck.x,s.y-truck.y))/2);
-      for(const stand of displays)loading=Math.max(loading,smooth((3.5-displayDistance(s,stand))/2));
-    }
-    const back=far*(mounted?12.6:4.7-2*loading)*(1+.47*orbitPitch);
-    const lift=far*(mounted?7.2:3.15+3.05*loading)*(1-.87*orbitPitch);
-    // Leave some of the jump in frame instead of lifting the camera the
-    // full distance with the board. First-person eyes stay on the rider.
-    const follow=s.skating?deckHeight-trickLift(s):0;
-    const eye=z+follow+(mounted?1.96:1.31+.37*far+bob*(s.running?.061:.033)-.22*lunge)-fall*(third?.25:.79);
-    const pitch=(s.pitch||0)+(mounted?roadPitch*.53-.09:0);
-    const lean=mounted||far?0:viewLean(pitch,s);
-    camera.position.set(dx+(lean-back)*vx,eye+lift,dz+(lean-back)*vz);
-    aim.set(dx+vx*(lean+4),eye+Math.tan(pitch)*4*(1-far)-far+orbitPitch*1.3,dz+vz*(lean+4));
-    if(loading)aim.addScaledVector(out.set(vx,0,vz),-2.5*loading);
-    // Use the same forward axis on foot, on the board and with a log.
-    let windshield=0;
-    if(third&&mounted&&mounted.userData.passengerSeat){
-      // Orbiting around the front brings the windscreen into view. Keep
-      // the wide chase framing behind the truck, especially with a trailer.
-      windshield=smooth((.55-cos(s.viewYaw))/1.1);
-      const [front,height]=mounted.userData.seat;
-      const distance=(s.ride===6?4.1:s.ride===5?3.25:2.85)*Math.max(1,.88/camera.aspect);
-      mounted.localToWorld(out.set(front,height+.39,0));
-      aim.lerp(out,windshield);
-      out.x-=distance*vx;out.z-=distance*vz;
-      out.y=Math.max(out.y+.48-orbitPitch*1.65,g(out.x+96,out.z+64)+.55);
-      camera.position.lerp(out,windshield);
-    }
-    if(third&&!mounted&&!s.chase){
-      const distance=3.35*(1+.34*orbitPitch);
-      camera.position.lerp(out.set(dx-distance*vx,eye+1.32-1.15*orbitPitch,dz-distance*vz),1-loading);
-      aim.lerp(out.set(dx+vx*1.6,eye-.47+orbitPitch,dz+vz*1.6),1-loading);
-    }
-    if(zoom!==1){
-      // Move both endpoints about the subject to preserve framing, including
-      // the close view of the occupants when looking through the windshield.
-      out.set(dx,z+(mounted?1.25:1),dz).lerp(aim,windshield);
-      const amount=1-Math.max(zoom,.68*windshield);
-      camera.position.lerp(out,amount);
-      aim.lerp(out,amount);
-    }
-    if(third&&fall){
-      aim.lerp(out.set(dx,z+.45,dz),fall*.72);
-    }
-    if(special&&third&&!inside&&repelSkill(rider)!==4){
-      const frame=special.bend*(repelSkill(rider)===3?1:.45);
-      camera.position.addScaledVector(out.set(-vx*2.4,2.2,-vz*2.4),frame);
-      aim.lerp(out.set(dx,eye-.88,dz),frame*.78);
-    }
-    if(inside===cabin){
-      const gap=s.y-mirror.y,side=s.x-mirror.x;
-      if(third&&!mounted){
-        // Move straight in above the head to keep both the player and
-        // the reflected face centred as the gap closes.
-        const blend=smooth((3.6-gap)/1.65)*smooth((2.25-Math.abs(side))/.98)*smooth((-vz-.56)/.36);
-        const close=smooth((1.45-gap)/.95);
-        const distance=1.48+.42*gap-.48*close;
-        camera.position.lerp(out.set(dx-vx*distance,eye+.9,dz-vz*distance),blend);
-        aim.lerp(out.set(dx+vx*gap,eye-.60+orbitPitch,dz+vz*gap),blend);
-      }else if(Math.abs(side)<mirror.width/2+.2){
-        camera.position.z=Math.max(camera.position.z,mirror.y-64+.21);
-      }
-    }
-    // Leave headroom for the hang, then follow the seat down to contact.
-    // With reduced motion use one wider framing throughout the rescue.
-    const rescue=s.rescue??s.defeat?.rescuer;
-    const impact=rescue?.elapsed-rescueImpact;
-    const high=!rescue?0:reducedMotion.matches?1:
-      smooth(rescue.elapsed/rescueApex)*smooth((.06-impact)/.25);
-    if(s.rescue){
-      // Frame both players in profile, including the top of the jump.
-      const r=s.rescue,side=sin(lookYaw-r.yaw)<0?-1:1;
-      const close=reducedMotion.matches?0:smooth((impact+.26)/.29)*smooth((.84-impact)/.44);
-      const angle=r.yaw+side*1.87,dist=(3.55-.92*close)*Math.max(1,1.08/camera.aspect);
-      aim.set(r.x-96-1.04*cos(r.yaw),g(r.x,r.y)+(r.air||0)+1.1+.38*high-.18*close,r.y-64-1.04*sin(r.yaw));
-      camera.position.set(aim.x-dist*cos(angle),aim.y+1.5-.25*close,aim.z-dist*sin(angle));
-    }
-    if(falling){
-      // Follow the shoulders down. Match the slope under the length of
-      // the body, keeping the contact shadow beneath the reclining torso.
-      const settle=poseDefeat(people,shadows[0],s,g);
-      rescueFocus+=((s.defeat.rescuer?1:0)-rescueFocus)*(1-Math.exp(-dt*12));
-      const focus=reducedMotion.matches?.55:settle;
-      // Leave space beyond the crown for the soul's upward arc on phones.
-      const narrow=Math.max(1,(.74+.1*rescueFocus)/camera.aspect);
-      const close=reducedMotion.matches?0:smooth((s.defeat.elapsed-.16)/.55)*(1-rescueFocus);
-      const radius=(2.65-.47*focus-.65*close+.46*rescueFocus+.5*high)*narrow;
-      const shift=(camera.aspect<1?.63:.48)*focus+.17*close;
-      const height=2.12+.36*focus-.23*close-(reducedMotion.matches?0:.22*rescueFocus)+.48*high;
-      camera.position.set(dx-vx*radius-1.8*shift*c,z+height*narrow,dz-vz*radius-1.8*shift*v);
-      const centre=T.MathUtils.lerp(shift,1.02,rescueFocus);
-      aim.set(dx-centre*c,z+.85-.51*focus+.56*rescueFocus+.58*high,dz-centre*v);
-      const slope=s.onBed||s.onRock?0:g(s.x-1.4*c,s.y-1.4*v)-g(s.x,s.y);
-      fallCamera(s,camera.position,aim,camera.aspect,z,slope,reducedMotion.matches);
-    }else rescueFocus=0;
-    followFrame(s,dt,camera.position,aim,dx,z,dz,vx,vz,eye,!!s.rideHome||!!s.defeat||!!controls.reset);
-    frameWake(s,dt,camera.position,aim,camera.aspect,z-(s.air||0),reducedMotion.matches);
-    if(third&&freeView&&!inside&&!jumping&&s.x>=218)clearSlope(camera.position,dx,z,dz,s.x,s.y,g);
-    // Shorten the smoothed camera boom along the sight line. Clamping
-    // each axis separately would swivel the view near a wall or doorway.
-    if(far&&!mounted){
-      const cx=camera.position.x+96,cy=camera.position.z+64;
-      let reach=1;
-      // Shop portals and furniture have dedicated boom limits below.
-      if(inside===cabin){
-        const [w,n,,b]=cabin;
-        // The west wall is .55 m thick, including the boards behind the bed.
-        if(cx<s.x)reach=Math.min(reach,(s.x-w-.76)/(s.x-cx));
-        if(cy<s.y)reach=Math.min(reach,(s.y-n-.4)/(s.y-cy));
-        if(cy>s.y)reach=Math.min(reach,(b-.4-s.y)/(cy-s.y));
-        camera.position.y=Math.min(camera.position.y,g(s.x,s.y)+2.6);
-      }
-      // Let the boom go through the cabin door in either direction.
-      if(!aboveRoof&&(!jumping||inside===cabin)&&s.y>north&&s.y<south&&Math.max(s.x,cx)>east-3&&Math.min(s.x,cx)<east+3.4){
-        if((inside===cabin&&cx>s.x)||(s.x>=east&&cx<s.x)){
-          const crossing=s.y+(east-s.x)*(cy-s.y)/(cx-s.x);
-          const open=smooth((.96-Math.abs(crossing-layout.nodes.H.y))/.22);
-          const wall=inside===cabin?east-.4:east+.48;
-          const limit=T.MathUtils.clamp((wall-s.x)/(cx-s.x),0,1);
-          reach=Math.min(reach,T.MathUtils.lerp(limit,1,open));
-        }
-        // The wide attack shot can back into the open door beside the skateboard.
-        // Keep it in front of the porch once the player has stepped clear.
-        const porch=east+2.2;
-        if(s.repelTime>0&&s.x>porch&&cx<porch){
-          const limit=(s.x-porch)/(s.x-cx);
-          const gap=Math.abs(s.y+(cy-s.y)*limit-layout.nodes.H.y);
-          const avoid=smooth((s.x-porch)/1.2)*smooth((3-gap)/.5);
-          reach=Math.min(reach,T.MathUtils.lerp(1,limit,avoid));
-        }
-        const passage=smooth((Math.max(s.x,cx)-east+3)/2.5)*smooth((east+3.4-cx)/1.3);
-        camera.position.y=T.MathUtils.lerp(camera.position.y,Math.min(2.48,camera.position.y),passage);
-      }
-      if(reach<1){
-        camera.position.x=dx+Math.max(0,reach)*(cx-s.x);
-        camera.position.z=dz+Math.max(0,reach)*(cy-s.y);
-      }
-      if(inside===cabin&&Math.abs(camera.position.x+96-mirror.x)<mirror.width/2+.14){
-        camera.position.z=Math.max(camera.position.z,mirror.y-64+mirror.depth/2+.10);
-      }
-      frameShop(camera.position,aim,s);
-    }
-    camera.lookAt(aim);
-    camera.getWorldDirection(out);
-    draw.heading=Math.atan2(out.z,out.x);
+    const settle=falling?poseDefeat(people,shadows[0],s,g):0;
+    draw.heading=playerCamera.frame(s,dt,controls,{mounted,inside,aboveRoof:!!aboveRoof,z,bob,lunge,special,fall,settle});
     trails(rider,deck,worldDt);
-    if(!third&&!mounted)camera.rotateZ(-.11*lunge*sin(s.dodgeYaw-s.yaw));
-    const recoil=s.bearRecoil;
-    if(recoil&&freeView&&!photo&&!mounted&&!reducedMotion.matches){
-      const age=1-recoil.left/recoil.duration;
-      const kick=sin(PI*Math.min(1,age*1.8))*(1-age)**2;
-      camera.rotateX((third?.017:.084)*kick);
-      if(!third)camera.rotateZ(.052*sin(recoil.yaw-lookYaw)*kick);
-    }
-    if(hit){
-      camera.position.y+=.13*hit*sin(hit*31);
-      camera.rotateZ(.026*hit*sin(hit*27));
-    }
-    if(!reducedMotion.matches&&impact>0&&impact<.25){
-      camera.position.y-=.12*sin(impact*PI*8)*(1-impact/.25)**2;
-    }
+    playerCamera.shake(s,photo,!!mounted,lunge,hit);
     const airborne=!!s.rideHome;
     partner.update(s,worldDt);
     if(airborne){
@@ -553,13 +380,11 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
       draw.triangles=renderer.info.render.triangles;
       renderer.info.autoReset=true;
     }
-    if(s.rescueTarget)remotePlayers?.projectRescues(s.rescueTargets);
+    if(s.rescueTarget)remotePlayers?.projectRescues(s.rescueTargets,markers);
     for(const [i,b] of s.bears.entries()){
-      b.heartScreen=null;
-      if(!b.visible||!b.heartTime)continue;
+      if(!b.visible||!b.heartTime){markers.hide(b);continue}
       out.copy(units[i].position);out.y+=b.rise?2.9:2.32;out.project(camera);
-      if(out.z>-1&&out.z<1&&Math.abs(out.x)<1.04&&Math.abs(out.y)<1.1)
-        b.heartScreen={x:.5+.5*out.x,y:.5-.5*out.y};
+      markers.project(b,out,1.04,1.1);
     }
   }
   // Resizing clears the canvas. Apply a menu change on the next rendered frame.

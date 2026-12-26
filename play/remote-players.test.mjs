@@ -1,3 +1,4 @@
+import {ScreenMarkers} from './runtime/screen-markers.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -25,7 +26,7 @@ async function setup(t,cable){
   const feet={create:()=>new T.Mesh(),place(){}};
   const remote=createRemotePlayers({scene,layout:{},ground:()=>0,playerAsset:player,vehicles:{1:board.scene},
     logFactory:kind=>Object.assign(new T.Group(),{name:kind}),contact:new T.Texture(),toolModels:tools.scene,camera,feet,cable,reducedMotion:{matches:false}});
-  return {scene,remote,current:{...sim.state,x:96,y:64,truck:null,face:null}};
+  return {scene,camera,remote,current:{...sim.state,x:96,y:64,truck:null,face:null}};
 }
 
 test('队友乘缆车时暂停或缺失进度仍复用吊厢，到站或离线后释放',async t=>{
@@ -156,4 +157,25 @@ test('队友动画使用独立的持物、乘车和镜头信息，不回写网�
   assert.equal(pose.passengerTruck,null);
   remote.update(null,1/60);
   assert.equal(scene.children.length,0);
+});
+
+test('救援提示跟随队友头顶，拍照模式隐藏提示，整个过程不写入救援目标',async t=>{
+  const {camera,remote,current}=await setup(t);
+  const target=Object.freeze({id:'b',x:96,y:64,near:true,ready:true});
+  const peers=new Map([[target.id,{id:target.id,name:'队友',current,lastSeen:1}]]);
+  const markers=new ScreenMarkers();
+  camera.position.set(0,2.44,4);
+  camera.updateMatrixWorld();
+  remote.update(peers,1/60);
+  remote.projectRescues([target],markers);
+  assert.equal(markers.get(target).x,.5);
+  assert.ok(Math.abs(markers.get(target).y-.5)<1e-6);
+  current.x+=1;
+  remote.update(peers,1/60);
+  remote.projectRescues([target],markers);
+  assert.ok(markers.get(target).x>.5);
+  remote.update(peers,1/60,{},null,true);
+  remote.projectRescues([target],markers);
+  assert.equal(markers.get(target),undefined);
+  remote.update(null,1/60);
 });

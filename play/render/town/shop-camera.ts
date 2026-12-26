@@ -1,3 +1,6 @@
+import type {Ground,Geography} from '../../../packages/core/geography.ts';
+import type {GameState} from '../../../packages/simulation/state.ts';
+import type {Vector3} from 'three';
 import {entrances,smooth} from '../../../packages/gameplay/travel.ts';
 import {shopFixtures,shopWindows} from '../../../packages/world/town-collision.ts';
 
@@ -5,7 +8,10 @@ const {abs,min,max}=Math;
 
 // Slide along the first cabinet face and ease out past its corner. Check
 // the resulting segment again since the slide can hit a second cabinet.
-function clearBoom(boxes,u,v,du,dv){
+type Footprint=readonly [number,number,number,number,...unknown[]];
+interface Shop {kind:string;open:boolean;west:boolean;half:number;depth:number;boxes:Footprint[];x:number;y:number;floor:number}
+
+function clearBoom(boxes:Footprint[],u:number,v:number,du:number,dv:number){
   for(let pass=0;pass<2;pass++){
     let su=1,sv=1;
     for(const [x,y,w,d] of boxes){
@@ -29,19 +35,19 @@ function clearBoom(boxes,u,v,du,dv){
   return [du,dv];
 }
 
-export function shopCamera(layout,ground){
-  const shops=[];
+export function shopCamera(layout:Geography,ground:Ground){
+  const shops:Shop[]=[];
   for(const kind of Object.keys(shopWindows)){
     const bounds=layout.buildings_minxy_maxxy?.[kind],door=layout.nodes?.[entrances[kind]];
     if(!bounds||!door)continue;
     const [x0,y0,x1,y1]=bounds,west=door.x===x0;
     const half=(west?y1-y0:x1-x0)/2,depth=west?x1-x0:y1-y0;
-    const boxes=shopFixtures(kind);
+    const boxes:Footprint[]=shopFixtures(kind);
     const open=kind==='garage';
     if(!open)for(const side of [-1,1])boxes.push([side*(half+1.2)/2,0,half-1.2,.56]);
     shops.push({kind,open,west,half,depth,boxes,x:door.x,y:door.y,floor:ground(door.x,door.y)});
   }
-  return (position,aim,s)=>{
+  return (position:Vector3,aim:Vector3,s:GameState)=>{
     if(!s.thirdPerson||s.driving)return;
     for(const {kind,open,west,half,depth,boxes,x,y,floor} of shops){
       const u=west?s.y-y:s.x-x,v=west?s.x-x:s.y-y;

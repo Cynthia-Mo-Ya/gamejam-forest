@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {createSim} from '../packages/simulation/sim.ts';
-import {createTreeAim} from './render/forest/tree-aim.js';
+import {createTreeAim} from './render/forest/tree-aim.ts';
 import {plantForest} from './render/forest/forest.js';
 import {damageByTool,strokes} from '../packages/gameplay/harvest.ts';
 

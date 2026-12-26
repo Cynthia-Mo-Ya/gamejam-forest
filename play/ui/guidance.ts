@@ -1,10 +1,10 @@
+import type {ScreenMarkers} from '../runtime/screen-markers.ts';
 import type {Point} from '../../packages/core/math.ts';
 import {objective,leavingCabin,type GuideState} from '../../packages/gameplay/guidance.ts';
 
-interface RescueMarker extends Point {screen?:Point|null}
 interface HudState extends GuideState,Point {
-  rescueTarget:RescueMarker|null;
-  rescueTargets:RescueMarker[];
+  rescueTarget:Point|null;
+  rescueTargets:Point[];
 }
 const tripArt=['exit','fell','lift','haul','sell'];
 
@@ -33,7 +33,7 @@ export function bearing(east:number,south:number,yaw:number,width:number,height:
   return {x,y,angle,edge};
 }
 
-export function guidance(root:HTMLElement,touch:boolean,caption:(element:HTMLElement,action:string)=>void){
+export function guidance(root:HTMLElement,touch:boolean,caption:(element:HTMLElement,action:string)=>void,projections:ScreenMarkers){
   const popup=root.querySelector<HTMLElement>('.rg-guide')!,label=popup.querySelector('small')!;
   const illustration=popup.querySelector('.rg-badge use')!;
   const title=popup.querySelector('strong')!,message=popup.querySelector('p')!;
@@ -56,13 +56,14 @@ export function guidance(root:HTMLElement,touch:boolean,caption:(element:HTMLEle
       const bounds=root.getBoundingClientRect();
       for(const target of s.rescueTargets){
         // Only the current interaction target gets an off-screen arrow.
-        if(!target.screen&&target!==s.rescueTarget)continue;
+        const projected=projections.get(target);
+        if(!projected&&target!==s.rescueTarget)continue;
         const dx=target.x-s.x,dy=target.y-s.y;
         let p;
-        if(target.screen){
+        if(projected){
           // The canvas fills the viewport, while the HUD respects safe insets.
-          const x=Math.max(46,Math.min(bounds.width-46,target.screen.x*innerWidth-bounds.left));
-          const y=target.screen.y*innerHeight-bounds.top;
+          const x=Math.max(46,Math.min(bounds.width-46,projected.x*innerWidth-bounds.left));
+          const y=projected.y*innerHeight-bounds.top;
           p=y<90?{x,y:Math.max(0,y)+42,angle:0,edge:'top'}:{x,y,angle:Math.PI,edge:'head'};
         }else p=edgeMarker(dx,dy,yaw);
         if(count===markers.length){

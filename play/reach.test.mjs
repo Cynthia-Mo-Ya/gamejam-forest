@@ -5,7 +5,7 @@ import { createSim } from "../packages/simulation/sim.ts";
 import {PerspectiveCamera,Scene} from "./vendor/three.module.min.js";
 import {plantForest} from "./render/forest/forest.js";
 import {surface} from "../packages/gameplay/travel.ts";
-import {createTreeAim} from "./render/forest/tree-aim.js";
+import {createTreeAim} from "./render/forest/tree-aim.ts";
 import {strokes,damageByTool} from "../packages/gameplay/harvest.ts";
 
 const layout=await loadValleyLayout();

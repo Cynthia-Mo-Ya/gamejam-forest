@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {Vector3} from './vendor/three.module.min.js';
 import {entrances,surface} from '../packages/gameplay/travel.ts';
 import {shopFixtures,shopWindows} from '../packages/world/town-collision.ts';
-import {shopCamera} from './render/town/shop-camera.js';
+import {shopCamera} from './render/town/shop-camera.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const ground=(x,y)=>surface(layout,x,y);

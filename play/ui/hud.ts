@@ -1,3 +1,4 @@
+import {ScreenMarkers} from '../runtime/screen-markers.ts';
 import type {GameState} from '../../packages/simulation/state.ts';
 import type {createTeamHud as TeamHud} from '../lan/team-hud.ts';
 import type {mountGuide as Guide} from '../../packages/ui/guide.tsx';
@@ -41,8 +42,9 @@ export function createHud(canvas:HTMLCanvasElement, audio:Sounds, faceArt:Parame
   const readNoise=createNoiseMeter(root);
   const wallet=createWallet(root);
   const offer=createOffer(root,touch,caption);
-  const guide=guidance(root,touch,caption);
-  const hearts=heartOverlays(root);
+  const markers=new ScreenMarkers();
+  const guide=guidance(root,touch,caption,markers);
+  const hearts=heartOverlays(root,markers);
   const manual=element<HTMLDialogElement>(root,".rg-manual");
   const welcome=element<HTMLDialogElement>(root,'.rg-welcome');
   const {openManual,openSettings}=setupManual(manual,touch,caption,audio.page,mountGuide);
@@ -84,6 +86,7 @@ export function createHud(canvas:HTMLCanvasElement, audio:Sounds, faceArt:Parame
     });
   }
   return {
+    markers,
     openHelp:()=>openSettings(true),
     ready(detail:string) {
       const options=element<HTMLButtonElement>(load,'.rg-options');

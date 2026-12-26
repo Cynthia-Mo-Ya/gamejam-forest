@@ -1,5 +1,5 @@
 import type {GameState,Layout,Peer,PeerPose,RescueTarget} from '../../packages/simulation/state.ts';
-import type {Point} from '../../packages/core/math.ts';
+import type {ScreenMarkers} from '../runtime/screen-markers.ts';
 import type {Ground} from '../../packages/core/geography.ts';
 import type {GameAssets} from '../data/scene-types.ts';
 import type {WorldOptions} from '../types.js';
@@ -382,18 +382,16 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
     }
   }
   const point=new T.Vector3();
-  function projectRescues(targets:(RescueTarget & {screen?:Point|null})[]){
+  function projectRescues(targets:readonly RescueTarget[],markers:ScreenMarkers){
     for(const target of targets){
-      target.screen=null;
       const v=views.get(target.id);
-      if(!v?.root.visible||!v.tag.sprite.visible)continue;
+      if(!v?.root.visible||!v.tag.sprite.visible){markers.hide(target);continue}
       // The name tag follows the animated head even while falling. Leave
       // room for the lettering, then let the HUD draw a fixed-size badge.
       point.copy(v.tag.sprite.position);
       point.y+=.16;
       point.project(camera);
-      if(point.z>-1&&point.z<1&&Math.abs(point.x)<=1&&Math.abs(point.y)<=1)
-        target.screen={x:.5+.5*point.x,y:.5-.5*point.y};
+      markers.project(target,point);
     }
   }
   return {update,showHits,projectRescues};

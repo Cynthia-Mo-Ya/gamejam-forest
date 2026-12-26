@@ -6,7 +6,7 @@ import {gameLayout} from '../packages/world/game-layout.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 import {canFell,strokes} from '../packages/gameplay/harvest.ts';
 import {plantForest} from './render/forest/forest.js';
-import {createTreeAim} from './render/forest/tree-aim.js';
+import {createTreeAim} from './render/forest/tree-aim.ts';
 import {snapTrees} from '../packages/gameplay/snap.ts';
 import {buriedTrees,cliffs} from './render/landscape/cliffs.js';
 import {createRoomWorld} from '../server/room-world.ts';
