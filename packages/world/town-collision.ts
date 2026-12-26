@@ -1,3 +1,5 @@
+import type {Geography} from '../core/geography.ts';
+import type {Valley,ObstacleBuilder} from './obstacles.ts';
 import {gates} from '../gameplay/tailgate.ts';
 import {jeanStands} from '../gameplay/jeans.ts';
 import {wheelU,wheelDepth,wheelRadius,wheelHeight} from '../gameplay/casino.js';
@@ -14,8 +16,9 @@ export const shopWindows={
 // Floor footprints in metres [along the facade, inward, width, depth, label, top?].
 // Kept in door space so the floor shadows, camera and walking agree, including
 // the north-facing pet lodge. Decorations on top of a fixture share its bounds.
-export function shopFixtures(kind){
-  const fixtures=[];
+type Fixture=[number,number,number,number,string,number?];
+export function shopFixtures(kind:string):Fixture[]{
+  const fixtures:Fixture[]=[];
   if(kind==='garage'){
     for(const u of [-12.55,12.55])for(const v of [.45,13.55]){
       fixtures.push([u,v,.8,.8,'Garage_Post']);
@@ -46,13 +49,13 @@ export function shopFixtures(kind){
 
 // The deck dimensions are usable space. Mount the guardrails and entrance
 // posts on a pair of edge beams, clear of the walking and driving lanes.
-export function bridgePlan(layout,id){
+export function bridgePlan(layout:Geography,id:string){
   const {x,y,halfWidth,halfLength:end}=crossings(layout)[id];
   const post=end-(id==='M'?1.32:.36);
   return {x,y,width:halfWidth*2,length:end*2,end,post,rail:halfWidth+.39};
 }
 
-function storefronts(layout,add){
+function storefronts(layout:Geography,add:ObstacleBuilder){
   for(const [kind,offsets] of Object.entries(shopWindows)){
     const bounds=layout.buildings_minxy_maxxy?.[kind],door=layout.nodes?.[entrances[kind]];
     if(!bounds||!door)continue;
@@ -61,7 +64,7 @@ function storefronts(layout,add){
     const mid=vertical?door.y:door.x,span=vertical?y1-y0:x1-x0;
     const sign=door.x===x0||door.y===y0?-1:1;
     // Along a street facade, u is an absolute map coordinate, d points out.
-    const box=(u,d,w,depth,label)=>{
+    const box=(u:number,d:number,w:number,depth:number,label:string)=>{
       if(vertical)return add.box(door.x+sign*d,u,depth,w,0,label);
       return add.box(u,door.y+sign*d,w,depth,0,label);
     };
@@ -106,7 +109,7 @@ function storefronts(layout,add){
   }
 }
 
-function bridges(layout,add){
+function bridges(layout:Geography,add:ObstacleBuilder){
   // Only the stone bridge has fixed rails. The fallen trunk has open sides.
   if(!layout.nodes?.U)return;
   const {x,y,end,rail}=bridgePlan(layout,'U');
@@ -118,17 +121,17 @@ function bridges(layout,add){
 }
 
 // The weigh station occupies the east side of the level unloading pad.
-export function millSite(layout){
+export function millSite(layout:Valley){
   const t=layout.nodes.T;
   return {x:t.x+11,y:t.y,width:10.5,depth:4};
 }
 
-export function bellSite(layout){
+export function bellSite(layout:Valley){
   const t=layout.nodes.T;
   return {x:t.x-9.95,y:t.y+2.8,yaw:.62,post:1.44};
 }
 
-export function townObstacles(layout,add){
+export function townObstacles(layout:Valley,add:ObstacleBuilder){
   if(layout.cable){
     for(const [i,stop] of cableStops(layout).entries()){
       stationPosts(i===0,(x,z)=>add.box(stop.x+x,stop.y+z,terminal.foot,terminal.foot,0,'Cable_Post'));

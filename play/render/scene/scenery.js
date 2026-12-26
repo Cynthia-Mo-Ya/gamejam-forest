@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import { propInstances } from '../../../packages/world/props.js';
+import { propInstances } from '../../../packages/world/props.ts';
 import { paint } from './palette.js';
 import { sceneLighting } from './lighting.js';
 import { dayPhase, dayPhases } from '../../../packages/gameplay/day-cycle.ts';

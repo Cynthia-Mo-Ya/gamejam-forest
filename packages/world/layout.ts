@@ -1,16 +1,19 @@
+import type {Geography} from '../core/geography.ts';
 import type {Point} from '../core/math.ts';
 import {surface} from '../gameplay/travel.ts';
 import {trunkFrame,rootDepth} from '../gameplay/trunk-frame.ts';
 
-interface Transform {
+export interface Transform {
   p: number[];
   r: number[];
   s: number[];
   visible?: boolean;
 }
+export interface Swatch {tint:string | number; mix:number}
+export type ScenePaint=Record<string,Swatch | undefined>;
 export interface SceneEdits {
   edits: Record<string, Transform | undefined>;
-  paint: Record<string, unknown>;
+  paint: Record<string, ScenePaint | undefined>;
   deleted: string[];
   copies: (Transform & {source:string; id:string})[];
 }
@@ -25,6 +28,15 @@ export interface RiverStone extends Point {
   rx: number;
   rz: number;
   top: number;
+  small?:boolean;
+  ford?:boolean;
+  paint?:ScenePaint;
+}
+export interface Terrain extends Geography {
+  sceneData?:SceneEdits;
+  trees?:Point[];
+  originalTrees?:Point[];
+  stones?:RiverStone[];
 }
 export interface MapSource {
   width: number;
@@ -32,7 +44,7 @@ export interface MapSource {
   trees: TreeSeed[];
   stones?: RiverStone[];
 }
-type Projected<T, Placement> = T & Point & {paint:unknown} & Placement;
+type Projected<T, Placement> = T & Point & {paint:ScenePaint|undefined} & Placement;
 
 // The scene uses Three.js metres. Simulation coordinates start at the
 // north-west corner. Keep original indices as seeds even after deletion.

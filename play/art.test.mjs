@@ -15,7 +15,7 @@ import {vehicleModel} from "./render/vehicle-models.js";
 import {guardrails} from "./render/landscape/guardrails.js";
 import {railLayout} from "../packages/gameplay/routes.ts";
 import {weighStation} from "./render/town/mill.js";
-import {millSite} from "../packages/world/town-collision.js";
+import {millSite} from "../packages/world/town-collision.ts";
 import {GLTFLoader} from "./vendor/GLTFLoader.js";
 import {tool} from "./render/props.js";
 import {createHandPoses} from './render/actors/hands.js';

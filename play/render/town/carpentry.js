@@ -1,7 +1,7 @@
 import {effects} from '../../gpu/effects.js';
 import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight,cabinRoof as roofLayout} from '../../../packages/gameplay/cabin-layout.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {bridgePlan,shopWindows} from '../../../packages/world/town-collision.js';
+import {bridgePlan,shopWindows} from '../../../packages/world/town-collision.ts';
 import {elevation} from '../../../packages/gameplay/mountain.ts';
 import {shopEaves} from '../../../packages/gameplay/travel.ts';
 import {shopTiles,roofSkin,relief,sheet,shutter,flowerBox} from './shop-surfaces.js';

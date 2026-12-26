@@ -2,7 +2,7 @@ import * as T from '../../vendor/three.module.min.js';
 import {riverX,riverBed,distances,onBridge} from '../../../packages/gameplay/travel.ts';
 import {elevation} from '../../../packages/gameplay/mountain.ts';
 import {cableStops,terminal} from '../../../packages/gameplay/cable-plan.ts';
-import {riverBounds,rowStep} from '../../../packages/world/river-geometry.js';
+import {riverBounds,rowStep} from '../../../packages/world/river-geometry.ts';
 
 const {sin,cos,abs,min,max}=Math;
 const clamp=x=>min(1,max(0,x));

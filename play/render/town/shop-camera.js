@@ -1,5 +1,5 @@
 import {entrances,smooth} from '../../../packages/gameplay/travel.ts';
-import {shopFixtures,shopWindows} from '../../../packages/world/town-collision.js';
+import {shopFixtures,shopWindows} from '../../../packages/world/town-collision.ts';
 
 const {abs,min,max}=Math;
 

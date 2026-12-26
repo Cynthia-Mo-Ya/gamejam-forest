@@ -1,7 +1,9 @@
+import type {Terrain} from './layout.ts';
+import type {Ground} from '../core/geography.ts';
 import {caveNorth,caveWest,caveEast} from '../gameplay/north-cave.ts';
 import * as T from '../../play/vendor/three.module.min.js';
-import {cliffBatches} from './cliff-geometry.js';
-import {riverRockFaces} from './river-geometry.js';
+import {cliffGroups} from './cliff-geometry.ts';
+import {riverRockFaces} from './river-geometry.ts';
 import {buildNow} from '../gameplay/build-now.ts';
 import {surface,waterLevel} from '../gameplay/travel.ts';
 
@@ -9,10 +11,10 @@ import {surface,waterLevel} from '../gameplay/travel.ts';
 // projection of a clipped triangle has only original vertices and edge cuts.
 const step=.21, head=2.02, cutsAt=[step,head];
 
-function outline(points) {
+function outline(points:number[][]) {
   points.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
-  const hull=[];
-  function append(p,start) {
+  const hull:number[][]=[];
+  function append(p:number[],start:number) {
     while(hull.length>=start+2) {
       const a=hull[hull.length-2],b=hull[hull.length-1];
       if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>1e-6) break;
@@ -27,7 +29,7 @@ function outline(points) {
   return hull;
 }
 
-function addBody(stamp,points,seams) {
+function addBody(stamp:(hull:number[][])=>void,points:number[][],seams:number[][][]) {
   const hull=outline(points);
   if(hull.length<3)return;
   const n=seams.length;
@@ -68,9 +70,13 @@ function addBody(stamp,points,seams) {
 
 // Bin the upper faces once. At runtime only the triangles under the player's
 // feet are tested, including both slabs where neighbouring rocks overlap.
-function rockSurfaces(width,height,north){
-  const cells=new Map(),stride=width+2;
-  function add(positions,index,slab=null){
+interface Face {
+  x:number;y:number;z:number;slab:object|null;
+  ux:number;uy:number;vx:number;vy:number;dz:number;ez:number;
+}
+function rockSurfaces(width:number,height:number,north:number){
+  const cells=new Map<number,Face[]>(),stride=width+2;
+  function add(positions:ArrayLike<number>,index:ArrayLike<number>,slab:object|null=null){
     for(let i=0;i<index.length;i+=3){
       const a=3*index[i],b=3*index[i+1],c=3*index[i+2];
       const x=positions[a],y=positions[a+2],z=positions[a+1];
@@ -85,11 +91,11 @@ function rockSurfaces(width,height,north){
       for(let u=x0;u<=x1;u++)for(let v=y0;v<=y1;v++){
         const key=u+v*stride;
         if(!cells.has(key))cells.set(key,[]);
-        cells.get(key).push(face);
+        cells.get(key)!.push(face);
       }
     }
   }
-  function rockHeight(x,y,ground){
+  function rockHeight(x:number,y:number,ground:Ground){
     const faces=cells.get(Math.floor(x)+Math.floor(y)*stride);
     if(!faces)return 0;
     // All faces of one slab are consecutive. Where only the high end of
@@ -109,7 +115,7 @@ function rockSurfaces(width,height,north){
         high=Math.max(high,z);
       }
     }
-    if(slab&&low<=floor+head)top=Math.max(top,high);
+    if(slab&&floor!==undefined&&low<=floor+head)top=Math.max(top,high);
     // Only the exposed crown is a landing spot. Keep the flared
     // underwater bases out of the player's wading path.
     return top<waterLevel?0:Math.max(0,top-(floor??ground(x,y)));
@@ -119,22 +125,23 @@ function rockSurfaces(width,height,north){
 
 // Only static faces and contours belong to the shared map. A saved ground
 // callback would retain the first room and reuse its live bridge height.
-const contours=new WeakMap();
-export async function prepareRockObstacles(layout,buildInBatches){
+interface Contours {polygons:number[][][];rockHeight:(x:number,y:number,ground:Ground)=>number}
+const contours=new WeakMap<Terrain,Contours>();
+export async function prepareRockObstacles(layout:Terrain,buildInBatches:(steps:Iterator<unknown,Contours>)=>Promise<Contours>){
   if(!contours.has(layout))contours.set(layout,await buildInBatches(projectRocks(layout)));
 }
 
-export function rockObstacles(layout,add,ground) {
+export function rockObstacles(layout:Terrain,add:{polygon(hull:number[][],label:string):void},ground:Ground):Ground {
   if(!contours.has(layout))contours.set(layout,buildNow(projectRocks(layout)));
-  const {polygons,rockHeight}=contours.get(layout);
+  const {polygons,rockHeight}=contours.get(layout)!;
   for(const hull of polygons) add.polygon(hull,'rock');
   return (x,y)=>rockHeight(x,y,ground);
 }
 
-function* projectRocks(layout) {
-  const ground=(x,y)=>surface(layout,x,y);
-  const transform=new T.Matrix4(), polygons=[];
-  const rocks=layout.edges?cliffBatches(layout):[];
+function* projectRocks(layout:Terrain):Generator<void,Contours> {
+  const ground:Ground=(x,y)=>surface(layout,x,y);
+  const transform=new T.Matrix4(), polygons:number[][][]=[];
+  const rocks=layout.edges?cliffGroups(layout):[];
   yield;
   const {width=192,height=128}=layout;
   const north=layout.sceneData?caveNorth:0;
@@ -142,13 +149,13 @@ function* projectRocks(layout) {
   riverRockFaces(layout,(_,positions,index)=>surfaces.add(positions,index));
   yield;
   const bounds=new T.Box3();
-  const stamp=hull=>{
+  const stamp=(hull:number[][])=>{
     if(hull.length<3 || hull.every(p=>p[0]<0) || hull.every(p=>p[1]<north)
       || hull.every(p=>p[0]>width) || hull.every(p=>p[1]>height)) return;
     polygons.push(hull.map(([x,y])=>[x,y]));
   };
   for(const wall of rocks) {
-    const {geometry}=wall,{position}=geometry.attributes, index=geometry.index.array;
+    const {vertices:position,index}=wall,vertexCount=position.length/3;
     // The first side triangle in sandstone() starts with a vertical edge.
     // Its index stride is the number of stations around each ring.
     const count=index[1]-index[0];
@@ -156,21 +163,21 @@ function* projectRocks(layout) {
     // vertical clearance, including on inverted slabs.
     const closed=[...index];
     for(let j=1;j<count-1;j++)closed.push(0,j,j+1);
-    geometry.computeBoundingBox();
-    const land=new Float64Array(position.count);
-    const world=new Float64Array(position.count*3);
-    const vertices=Array.from({length:position.count},()=>new T.Vector3());
+    const localBounds=new T.Box3().setFromArray(position);
+    const land=new Float64Array(vertexCount);
+    const world=new Float64Array(vertexCount*3);
+    const vertices=Array.from({length:vertexCount},()=>new T.Vector3());
     for(let i=0;i<wall.count;i++) {
       if(i%16===0)yield;
-      wall.getMatrixAt(i,transform);
+      transform.fromArray(wall.matrices,i*16);
       transform.elements[12]+=96; transform.elements[14]+=64;
-      bounds.copy(geometry.boundingBox).applyMatrix4(transform);
+      bounds.copy(localBounds).applyMatrix4(transform);
       if(bounds.max.x<0 || bounds.max.z<north || bounds.min.x>width || bounds.min.z>height) continue;
       const atCave=north<0 && bounds.min.z<1 && bounds.max.x>=caveWest && bounds.min.x<=caveEast;
       if(bounds.max.z<0 && !atCave)continue;
-      const seams=Array.from({length:count},()=>[]), points=[];
+      const seams:number[][][]=Array.from({length:count},()=>[]), points:number[][]=[];
       // Half-integer station numbers tag the edges between two seams.
-      const push=(x,y,j,k)=>{
+      const push=(x:number,y:number,j:number,k:number)=>{
         const i=j%count,q=k%count;
         const station=i===q?i:(i+1)%count===q?i+.5:q+.5;
         const point=[x,y,station];points.push(point);
@@ -178,7 +185,7 @@ function* projectRocks(layout) {
       };
       let lowest=Infinity;
       for(let j=0;j<vertices.length;j++) {
-        const p=vertices[j].fromBufferAttribute(position,j).applyMatrix4(transform);
+        const p=vertices[j].fromArray(position,j*3).applyMatrix4(transform);
         p.toArray(world,j*3);
         land[j]=ground(p.x,p.z);
         p.y-=land[j];

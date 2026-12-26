@@ -1,6 +1,6 @@
 import {foothillRise,caveWest,caveEast} from '../../../packages/gameplay/north-cave.ts';
 import {effects} from '../../gpu/effects.js';
-import {cliffBatches} from '../../../packages/world/cliff-geometry.js';
+import {cliffBatches} from './cliff-batches.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 function rockMaterial(grain){

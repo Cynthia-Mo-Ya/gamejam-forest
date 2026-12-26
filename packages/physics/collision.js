@@ -6,11 +6,11 @@ import {freight,railLayout} from '../gameplay/routes.ts';
 // Horizontal footprints in map metres. A clear lane, bridge deck or cave
 // floor has no solid volume.
 import {surface,entrances,riverX,crossings,trunkHeight} from '../gameplay/travel.ts';
-import {rockObstacles} from '../world/rock-collision.js';
-import {cabinObstacles} from '../world/cabin-collision.js';
+import {rockObstacles} from '../world/rock-collision.ts';
+import {cabinObstacles} from '../world/cabin-collision.ts';
 import {roofSurfaces} from '../gameplay/roofs.ts';
-import {roadsideObstacles} from '../world/roadside-collision.js';
-import {townObstacles} from '../world/town-collision.js';
+import {roadsideObstacles} from '../world/roadside-collision.ts';
+import {townObstacles} from '../world/town-collision.ts';
 import {denObstacles} from '../gameplay/den-layout.ts';
 import {blocksBarrier} from '../gameplay/bear-tactics.js';
 import {bearContact,torsoRadius} from '../gameplay/bear-body.js';

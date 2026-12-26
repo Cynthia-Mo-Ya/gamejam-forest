@@ -1,13 +1,15 @@
+import type {Geography,Ground} from '../core/geography.ts';
+import type {Obstacle,ObstacleBuilder} from './obstacles.ts';
 import {fixtures,southWindows} from '../gameplay/cabin-layout.ts';
 import {cabinMirror} from '../gameplay/cabin-mirror.ts';
 
 // Match the local axes in cabin.js. The rug is part of the floor. Books,
 // cushions and blankets share the surface of the furniture carrying them.
-export function cabinObstacles(layout,add,foot){
+export function cabinObstacles(layout:Geography,add:ObstacleBuilder,foot:number):Ground|null{
   const bounds=layout.buildings_minxy_maxxy?.cabin;
   if(!bounds)return null;
   const [west,north,east,south]=bounds,cx=(west+east)/2,cy=(north+south)/2;
-  const tops=[];
+  const tops:{box:Obstacle;x:number;z:number;w:number;d:number;c:number;s:number}[]=[];
   for(const [name,[x,z,w,d,height,yaw=0]] of Object.entries(fixtures)){
     // Three's positive rotation about Y points towards negative map Y.
     // Keep quarter turns axis aligned so log physics sees a solid tabletop.
@@ -19,7 +21,7 @@ export function cabinObstacles(layout,add,foot){
     }
   }
   const mirror=cabinMirror(layout);
-  add.box(mirror.x,mirror.y,mirror.width,mirror.depth,0,'Cabin_Mirror');
+  if(mirror)add.box(mirror.x,mirror.y,mirror.width,mirror.depth,0,'Cabin_Mirror');
 
   // Interior faces of the timber walls in carpentry.js. In particular the
   // gaps behind the desk and chest are narrower than a walking character.

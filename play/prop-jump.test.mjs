@@ -4,7 +4,7 @@ import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {stumpHeight} from '../packages/gameplay/harvest.ts';
 import {waterDepth} from '../packages/gameplay/travel.ts';
-import {bridgePlan} from '../packages/world/town-collision.js';
+import {bridgePlan} from '../packages/world/town-collision.ts';
 
 const layout={...await loadValleyLayout(),bears:[]};
 const near=(a,b,tolerance=.002)=>assert.ok(Math.abs(a-b)<tolerance,a+' ≠ '+b);

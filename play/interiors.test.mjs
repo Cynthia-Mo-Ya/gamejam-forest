@@ -8,7 +8,7 @@ import {toolShop} from './render/town/tool-decor.js';
 import {shopDetails} from './render/town/shop-details.js';
 import {entrances,surface} from '../packages/gameplay/travel.ts';
 import {elevation} from '../packages/gameplay/mountain.ts';
-import {shopFixtures,shopWindows} from '../packages/world/town-collision.js';
+import {shopFixtures,shopWindows} from '../packages/world/town-collision.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {stock,lookAtStock} from '../packages/gameplay/market.ts';
 import {dressShops} from './render/town/interiors.js';

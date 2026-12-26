@@ -58,7 +58,7 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
 
 test('分层目录仍按同名和功能分组选测，共享模拟补跑第二物理引擎',async()=>{
   for(const [file,name] of [
-    ['packages/world/cliff-geometry.js','rock-jump'],
+    ['packages/world/cliff-geometry.ts','rock-jump'],
     ['play/render/forest/felling-view.js','timber-views'],
     ['packages/gameplay/harvest.ts','harvest'],
     ['play/lan/lan-socket.ts','lan-pose'],

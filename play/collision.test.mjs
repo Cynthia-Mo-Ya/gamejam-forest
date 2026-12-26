@@ -7,7 +7,7 @@ import {showroom} from '../packages/gameplay/fleet.ts';
 import {riverX} from '../packages/gameplay/travel.ts';
 import {elevation} from '../packages/gameplay/mountain.ts';
 import {railLayout} from '../packages/gameplay/routes.ts';
-import {millSite} from '../packages/world/town-collision.js';
+import {millSite} from '../packages/world/town-collision.ts';
 
 const layout=await loadValleyLayout();
 

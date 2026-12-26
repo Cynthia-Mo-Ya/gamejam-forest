@@ -1,23 +1,25 @@
+import type {Terrain,RiverStone} from './layout.ts';
+import type {Geography,Ground} from '../core/geography.ts';
 import * as T from '../../play/vendor/three.module.min.js';
 import {riverX,riverBed,smooth} from '../gameplay/travel.ts';
 
 const {cos,sin,PI,abs,min,max}=Math;
-export const rng=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+export const rng=(seed:number)=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 
 // Keep detailed sampling local to the river, regardless of valley width.
 // These same bounds map terrain shadows and the water's surface ripples.
-export function riverBounds(layout){
+export function riverBounds(layout:{river_axis:number[][]}){
   const xs=layout.river_axis.map(point=>point[0]);
   return [Math.floor(min(...xs))-10,Math.ceil(max(...xs))+10];
 }
-export function rowStep(y,mobile){
+export function rowStep(y:number,mobile:boolean){
   return mobile&&(y<89||y>=113)?1:.5;
 }
 
-export function bedSampler(layout,mobile){
+export function bedSampler(layout:Geography,mobile:boolean):Ground{
   // Match the diagonals of the triangulated terrain, including touch's
   // coarser north/south sampling. Small gravel hugs the slope at every vertex.
-  const sample=(x,y)=>riverBed(abs(x-riverX(layout,y)),y,layout);
+  const sample:Ground=(x,y)=>riverBed(abs(x-riverX(layout,y)),y,layout);
   return (x,y)=>{
     const dz=rowStep(y,mobile);
     const x0=Math.floor(x*2)*.5;
@@ -31,12 +33,12 @@ export function bedSampler(layout,mobile){
 
 // The large stones come first in the render batch. A separate builder with
 // the same seed can reproduce just those surfaces without generating gravel.
-export function stoneBuilder(layout,mobile=false,gravelBed){
+export function stoneBuilder(layout:Geography,mobile=false,gravelBed?:Ground){
   const rockBed=bedSampler(layout,false);
   const palette=[0x9f8975,0x84786c,0x728181,0xc7ae8c,0x696973,0x988470,0x857366,0xbc8054];
-  const tone=new T.Color();
+  let tone:T.Color|undefined;
   const randShape=rng(205);
-  return (b,positions,indices,colors)=>{
+  return (b:RiverStone,positions:number[],indices:number[],colors?:number[])=>{
     const {x,y,angle,rx,rz,top,small}=b;
     const rand=rng(Math.floor(randShape()*4294967296));
     const bed=small&&gravelBed?gravelBed:rockBed;
@@ -51,7 +53,7 @@ export function stoneBuilder(layout,mobile=false,gravelBed){
     // outline intact so the waterline still matches the collision hull.
     const flare=small?0:min(1.28,max(0,(top-bottom)/rx-1.19)*.65);
     const power=.60+.33*rand();
-    const shape=v=>Math.sign(v)*Math.pow(abs(v),power);
+    const shape=(v:number)=>Math.sign(v)*Math.pow(abs(v),power);
     const profile=Array.from({length:n},(_,j)=>{
       const a=(j+rand()*.34)*PI*2/n,r=.87+.24*rand();
       return [shape(cos(a))*r,shape(sin(a))*r,.86+.25*rand()];
@@ -59,7 +61,7 @@ export function stoneBuilder(layout,mobile=false,gravelBed){
     // Consume the same random samples even when building faces without colour.
     const tint=palette[Math.floor(rand()*palette.length)];
     if(colors){
-      tone.set(tint);
+      (tone??=new T.Color()).set(tint);
       if(b.ford)tone.lerp(new T.Color(0xc7996b),.36);
     }
     for(const [k,[t,r]] of rings.entries())for(let j=0;j<n;j++){
@@ -73,13 +75,13 @@ export function stoneBuilder(layout,mobile=false,gravelBed){
       else if(k===0)h=min(h,bed(px,py)-.08);
       positions.push(px-96,h,py-64);
       const f=variation*(.44+.66*t)*(.94+.12*rand());
-      if(colors)colors.push(tone.r*f,tone.g*f,tone.b*f);
+      if(colors&&tone)colors.push(tone.r*f,tone.g*f,tone.b*f);
       if(k){
         const a=base+k*n+j,b=base+k*n+(j+1)%n;
         indices.push(a-n,a,b,b,b-n,a-n);
       }
     }
-    if(colors&&b.paint?.all){
+    if(colors&&tone&&b.paint?.all){
       const {tint,mix}=b.paint.all;
       const target=new T.Color(tint);
       for(let j=base*3;j<colors.length;j+=3){
@@ -93,10 +95,10 @@ export function stoneBuilder(layout,mobile=false,gravelBed){
   };
 }
 
-export function riverRockFaces(layout,visit){
+export function riverRockFaces(layout:Terrain,visit:(stone:RiverStone,positions:number[],indices:number[])=>void){
   const build=stoneBuilder(layout);
   for(const stone of layout.stones??[]){
-    const positions=[],indices=[];
+    const positions:number[]=[],indices:number[]=[];
     build(stone,positions,indices);
     // Quantize to the render buffer before translating back to map metres.
     for(let i=0;i<positions.length;i+=3){

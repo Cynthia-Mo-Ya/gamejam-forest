@@ -1,4 +1,7 @@
-import {propInstances} from './props.js';
+import type {Ground,Geography} from '../core/geography.ts';
+import type {Valley,ObstacleBuilder} from './obstacles.ts';
+import type {Matrix4} from '../../play/vendor/three.module.min.js';
+import {propInstances} from './props.ts';
 import {Matrix3,Vector3} from '../../play/vendor/three.module.min.js';
 import {surface} from '../gameplay/travel.ts';
 
@@ -8,16 +11,16 @@ export const slopeSigns=[[61,95],[89,96],[114,96]];
 // Mark the outer approach, clear of the returning vehicle and its sling.
 export const roadFlags=[[31.6,89.8]];
 export const baleCenters=[67,69.35,71.7];
-export const baleRise=(ground,x)=>(ground(x,93)-ground(x,91))*.5;
+export const baleRise=(ground:Ground,x:number)=>(ground(x,93)-ground(x,91))*.5;
 // Convert a source point from simulation coordinates through the same
 // Three.js transform as the displayed copy, then return to map space.
-function placed(matrix,x,h,y){
+function placed(matrix:Matrix4,x:number,h:number,y:number){
   const p=new Vector3(x-96,h,y-64).applyMatrix4(matrix);
   return {x:p.x+96,h:p.y,y:p.z+64};
 }
-export const rackAnchor=layout=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
+export const rackAnchor=(layout:Valley)=>({x:layout.nodes.T.x-10,y:layout.nodes.T.y-6});
 
-export function bendReflectors(layout,place){
+export function bendReflectors(layout:Geography,place:(x:number,y:number,angle:number,key:string)=>void){
   for(const key of ['0U','JX']){
     const road=layout.edges?.[key];
     if(!road)continue;
@@ -25,7 +28,7 @@ export function bendReflectors(layout,place){
     // Leave the crossing and both turning radii clear for long trailers.
     for(let i=key==='0U'?5:1;i<path.length-2;i+=2){
       const [x,y]=path[i],[a,b]=path[i-1],[u,v]=path[i+1];
-      if(x>path.at(-1)[0]-14)break;
+      if(x>path[path.length-1][0]-14)break;
       const angle=Math.atan2(v-b,u-a);
       // Give a truck following the route a little more room to cut across
       // tight inside corners. Measure the bend against the next post pair.
@@ -47,7 +50,7 @@ export function bendReflectors(layout,place){
 
 // All dimensions are hard surfaces in map metres. The movement solver adds
 // the actor radius once. Rooms already supply the cabin walls and doorway.
-export function roadsideObstacles(layout,add){
+export function roadsideObstacles(layout:Valley,add:ObstacleBuilder){
   const cabin=layout.buildings_minxy_maxxy?.cabin;
   if(cabin){
     const [west,north,east,south]=cabin,mid=(north+south)/2;
@@ -66,7 +69,7 @@ export function roadsideObstacles(layout,add){
   }
 
   // Home_Fences: separate posts and rails leave both yard openings clear.
-  const seen=new Set();
+  const seen=new Set<string>();
   for(const [x,y,u,v] of [[10,81,33,81],[10,81,10,111],[10,111,42,111],[42,111,42,105]]){
     add.segment(x,y,u,v,.0695,'Home_Fences');
     const n=Math.ceil(Math.hypot(u-x,v-y)/3.2);
@@ -76,7 +79,7 @@ export function roadsideObstacles(layout,add){
       seen.add(key);add.circle(a,b,.187,'Home_FencePost');
     }
   }
-  const ground=(x,y)=>surface(layout,x,y);
+  const ground:Ground=(x,y)=>surface(layout,x,y);
   // Match the receding 4/3/2 courses of timber.js's firewood pile.
   for(const {matrix} of propInstances(layout,'firewood')){
     const axis=new Vector3().setFromMatrixColumn(matrix,0);

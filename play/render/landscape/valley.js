@@ -4,7 +4,7 @@ import {effects} from '../../gpu/effects.js';
 import {groundVisibility} from './terrain-visibility.js';
 import {understory} from '../forest/understory.js';
 import {summerSky, weathering, river} from './weather.js';
-import {riverBounds} from '../../../packages/world/river-geometry.js';
+import {riverBounds} from '../../../packages/world/river-geometry.ts';
 import {riverbed} from './riverbed.js';
 import {field,sampleGrid,gridGeometry} from './terrain-sample.js';
 import {den} from './den.js';

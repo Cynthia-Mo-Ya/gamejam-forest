@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {showroom} from '../../../packages/gameplay/fleet.ts';
-import {shopFixtures} from '../../../packages/world/town-collision.js';
+import {shopFixtures} from '../../../packages/world/town-collision.ts';
 
 // Keep the timber grain exposed. One translucent layer anchors the furniture
 // and marks the four parking bays without adding drawn emblems to the aisle.

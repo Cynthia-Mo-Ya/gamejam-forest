@@ -9,7 +9,7 @@ import {createAudio} from './audio/audio.js';
 import {loadFaceArt} from './studio/face-art.js';
 import {prepareFaceRoom} from './studio/face-room.js';
 import {gameLayout} from '../packages/world/game-layout.ts';
-import {prepareRockObstacles} from '../packages/world/rock-collision.js';
+import {prepareRockObstacles} from '../packages/world/rock-collision.ts';
 import {setupDisplay} from './runtime/quality.ts';
 import {faceAssets} from './data/face-assets.mjs';
 import {createGameLoop} from './runtime/game-loop.ts';

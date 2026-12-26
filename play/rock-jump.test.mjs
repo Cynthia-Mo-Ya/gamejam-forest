@@ -2,15 +2,32 @@ import {buildInBatches} from './runtime/loading-steps.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
+import {cliffGroups} from '../packages/world/cliff-geometry.ts';
 import {cliffs} from './render/landscape/cliffs.js';
 import {riverbed} from './render/landscape/riverbed.js';
 import {surface} from '../packages/gameplay/travel.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {collisionMap} from '../packages/physics/collision.js';
-import {prepareRockObstacles,rockObstacles} from '../packages/world/rock-collision.js';
+import {prepareRockObstacles,rockObstacles} from '../packages/world/rock-collision.ts';
 import {createSim} from '../packages/simulation/sim.js';
 
 const layout=await loadValleyLayout();
+
+test('模拟只生成山石坐标和三角形，客户端绘制同一批实例',()=>{
+  const physics=cliffGroups(layout);
+  const art=cliffGroups(layout,true);
+  assert.ok(physics.length);
+  assert.equal(physics.length,art.length);
+  for(const [i,group] of physics.entries()){
+    assert.ok(group.count>0);
+    assert.equal(group.colors.length,0);
+    assert.equal(group.tones.length,0);
+    assert.equal(group.matrices.length,16*group.count);
+    assert.equal(art[i].tones.length,3*group.count);
+    assert.equal(art[i].colors.length,group.vertices.length);
+    for(const key of ['name','vertices','index','matrices'])assert.deepEqual(group[key],art[i][key]);
+  }
+});
 
 test('分批建立的岩壁轮廓和可落脚高度与同步构建完全一致，各房间保留自己的地面',async()=>{
   const loaded=await loadValleyLayout();

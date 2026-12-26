@@ -1,34 +1,37 @@
-import {sceneInstances} from './layout.ts';
+import {sceneInstances,type Terrain} from './layout.ts';
 import {elevation} from '../gameplay/mountain.ts';
 import * as T from '../../play/vendor/three.module.min.js';
 
 // The renderer and the collision hulls use the same seeded rock instances.
-const fract = x => x - Math.floor(x);
-const hash = (x, y, z = 0) => fract(Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453);
+const fract = (x:number) => x - Math.floor(x);
+const hash = (x:number, y:number, z = 0) => fract(Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453);
 
 // Bevelled, sheared strata. Stations around each ring are shared across
 // elevations so the same fractures travel up the full height of a face.
-function sandstone(seed, slab) {
+function sandstone(seed:number, slab:boolean, shaded:boolean) {
   const points=[],colors=[],indices=[];
-  const count=13, c=new T.Color();
+  const count=13, c=shaded?new T.Color():null;
+  const sunset=shaded?new T.Color(0xea9662):null, sand=shaded?new T.Color(0xffc788):null;
   const rings=slab?
     [[-.95,.62],[-.69,.92],[-.24,1],[.34,.93],[.79,.82],[.96,.66],[1,.12]]:
     [[-.88,.81],[-.42,1.02],[.03,1],[.39,.91],[.79,.8],[.94,.68],[1,.37],[1.03,.07]];
-  const random=(i,j)=>hash(seed,i,j)-.5;
+  const random=(i:number,j:number)=>hash(seed,i,j)-.5;
   for(const [k,[e,r]] of rings.entries()){
     for(let i=0;i<count;i++){
       const a=(i+.32*random(i,1))*Math.PI*2/count;
-      const sharp=x=>Math.sign(x)*Math.pow(Math.abs(x),.7);
+      const sharp=(x:number)=>Math.sign(x)*Math.pow(Math.abs(x),.7);
       const radius=r*(1+.24*random(i,2)+.095*random(i,k+8));
       const y=e+.125*random(i,3)+.067*random(i,19+k);
       const x=radius*sharp(Math.cos(a))+.22*y;
       const z=radius*sharp(Math.sin(a))-.12*y+.058*Math.cos(e*7+seed);
       points.push(x,y,z);
-      const light=Math.max(0,(y+.17)/1.2);
-      c.set(0x9f4f32).lerp(new T.Color(0xea9662),Math.min(1,.1+light*1.05));
-      if(e>.77)c.lerp(new T.Color(0xffc788),.37);
-      c.multiplyScalar(1+.21*random(i,12)+.12*random(i,k+20));
-      colors.push(c.r,c.g,c.b);
+      if(c&&sunset&&sand){
+        const light=Math.max(0,(y+.17)/1.2);
+        c.set(0x9f4f32).lerp(sunset,Math.min(1,.1+light*1.05));
+        if(e>.77)c.lerp(sand,.37);
+        c.multiplyScalar(1+.21*random(i,12)+.12*random(i,k+20));
+        colors.push(c.r,c.g,c.b);
+      }
       if(k>0){
         const u=k*count+i, v=k*count+(i+1)%count;
         indices.push(u-count,u,v,v,v-count,u-count);
@@ -37,26 +40,29 @@ function sandstone(seed, slab) {
   }
   const last=(rings.length-1)*count;
   for(let i=1;i<count-1;i++)indices.push(last,last+i+1,last+i);
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  g.setIndex(indices);g.computeVertexNormals();
-  return g;
+  return {vertices:new Float32Array(points),index:new Uint16Array(indices),colors:new Float32Array(colors)};
 }
 
 // The collision mesh and both render tiers share one deterministic set of
 // anchors. Keep room around all harvest targets, curved lanes and shop paths.
-const placements=new WeakMap();
-function rockPlacement(layout) {
-  if(placements.has(layout)) return placements.get(layout);
-  const {width,height,nodes={}}=layout;
+interface Rock {x:number;y:number;h:number;sx:number;sz:number;turn:number;tone:number}
+interface Lane {x:number;y:number;dx:number;dy:number;inv:number;radius:number}
+interface Placement {hard:Rock[];soft:Rock[];ledges:Rock[]}
+interface CliffGroup extends ReturnType<typeof sandstone> {
+  name:string;count:number;flat:boolean;matrices:Float32Array;tones:Float32Array;
+}
+const placements=new WeakMap<Terrain,Placement>();
+function rockPlacement(layout:Terrain) {
+  const cached=placements.get(layout);
+  if(cached)return cached;
+  const {width=192,height=128,nodes={}}=layout;
   const trees=layout.originalTrees??layout.trees??[];
-  const hard=[],soft=[],ledges=[],lanes=[];
-  function lane([x,y],[u,v],radius) {
+  const hard:Rock[]=[],soft:Rock[]=[],ledges:Rock[]=[],lanes:Lane[]=[];
+  function lane([x,y]:number[],[u,v]:number[],radius:number) {
     const dx=u-x, dy=v-y;
     lanes.push({x,y,dx,dy,inv:1/(dx*dx+dy*dy||1),radius});
   }
-  for(const edge of Object.values(layout.edges)) {
+  for(const edge of Object.values(layout.edges??{})) {
     for(let j=1;j<edge.path.length;j++) lane(edge.path[j-1],edge.path[j],edge.width/2);
   }
   for(const [i,key] of [...'LVYIZ'].entries()) {
@@ -66,7 +72,7 @@ function rockPlacement(layout) {
   for(const [x,y,u,v] of Object.values(layout.buildings_minxy_maxxy||{}))
     lane([x,(y+v)/2],[u,(y+v)/2],(v-y)/2+2);
   if(nodes.T)lane([nodes.T.x,nodes.T.y],[nodes.T.x,nodes.T.y],14);
-  function push(bucket,x,y,h,sx,sz,turn,tone) {
+  function push(bucket:Rock[],x:number,y:number,h:number,sx:number,sz:number,turn:number,tone:number) {
     const clearance=1.38*Math.max(sx,sz)+1.22;
     for(const s of lanes) {
       const u=x-s.x,v=y-s.y, f=Math.min(1,Math.max(0,(u*s.dx+v*s.dy)*s.inv));
@@ -114,54 +120,57 @@ function rockPlacement(layout) {
   return result;
 }
 
-export function cliffBatches(layout,mobile=false,material) {
+// Return packed coordinates in both environments, rounding once at the
+// Float32 boundary used by the GPU. Only the renderer requests colours.
+export function cliffGroups(layout:Terrain,shaded=false) {
   const {hard,soft,ledges}=rockPlacement(layout);
-  const object=new T.Object3D(), color=new T.Color();
-  const batches=[];
-  function paint(items,geometry,name,flat){
+  const {width=192,height=128}=layout;
+  const position=new T.Vector3(), rotation=new T.Euler(), scale=new T.Vector3();
+  const quaternion=new T.Quaternion(), matrix=new T.Matrix4(), pivot=new T.Matrix4();
+  const color=shaded?new T.Color():null;
+  const batches:CliffGroup[]=[];
+  function collect(items:Rock[],seed:number,slab:boolean,name:string,flat=false){
     const instances=items.flatMap((rock,i)=>{
       const id='rock-'+name.slice(7)+'-'+String(i).padStart(3,'0');
-      const edits=layout.sceneData?sceneInstances(layout.sceneData,id):[{}];
+      const edits=layout.sceneData?sceneInstances(layout.sceneData,id):[{pose:undefined,paint:undefined}];
       return edits.map(edit=>({rock,i,...edit}));
     });
-    const mesh=new T.InstancedMesh(geometry,material,instances.length);
-    const pivot=new T.Object3D();
-    mesh.name=name;
+    const count=instances.length;
+    const matrices=new Float32Array(16*count),tones=new Float32Array(shaded?3*count:0);
     for(const [slot,{rock:r,i,pose,paint}] of instances.entries()){
-      object.position.set(r.x-96,r.h,r.y-64);
-      object.rotation.set((hash(i,r.x)-.5)*.16,r.turn,(hash(r.y,i)-.5)*.16);
+      position.set(r.x-96,r.h,r.y-64);
+      rotation.set((hash(i,r.x)-.5)*.16,r.turn,(hash(r.y,i)-.5)*.16);
       const dy=flat ? Math.min(1.6,r.h*.35) : r.h*(name==='Canyon_HardFaces'?2.25:1.42);
-      object.scale.set(r.sx,dy,r.sz);object.updateMatrix();
+      scale.set(r.sx,dy,r.sz);
+      matrix.compose(position,quaternion.setFromEuler(rotation),scale);
       // Isolated slabs in the valley have no underlying cliff to support
       // them. Seat the base in the soil, including the new freight corridor.
-      if(flat && r.x>0 && r.x<layout.width && r.y>0 && r.y<layout.height) {
-        object.matrix.elements[13]=dy*.55;
+      if(flat && r.x>0 && r.x<width && r.y>0 && r.y<height) {
+        matrix.elements[13]=dy*.55;
       }
-      object.matrix.elements[13]+=elevation(r.x,r.y);
+      matrix.elements[13]+=elevation(r.x,r.y);
       if(pose){
         // Use the same ground pivot as the scenery meshes. Collision hulls
         // and jump surfaces both derive from this exact instance matrix.
-        object.matrix.elements[12]=object.matrix.elements[14]=0;
-        object.matrix.elements[13]-=elevation(r.x,r.y);
-        pivot.position.fromArray(pose.p);
-        pivot.rotation.set(...pose.r.map(T.MathUtils.degToRad));
-        pivot.scale.fromArray(pose.s.map(v=>Math.min(4,Math.max(.25,v))));
-        pivot.updateMatrix();
-        object.matrix.premultiply(pivot.matrix);
+        matrix.elements[12]=matrix.elements[14]=0;
+        matrix.elements[13]-=elevation(r.x,r.y);
+        position.fromArray(pose.p);
+        const [x,y,z]=pose.r.map(T.MathUtils.degToRad);
+        rotation.set(x,y,z);
+        scale.fromArray(pose.s.map(v=>Math.min(4,Math.max(.25,v))));
+        pivot.compose(position,quaternion.setFromEuler(rotation),scale);
+        matrix.premultiply(pivot);
       }
-      mesh.setMatrixAt(slot,object.matrix);
-      if(!material)continue;
+      matrix.toArray(matrices,slot*16);
+      if(!color)continue;
       color.setScalar(r.tone);
       if(paint?.all)color.lerp(new T.Color(paint.all.tint).multiplyScalar(2.4),paint.all.mix/100);
-      mesh.setColorAt(slot,color);
+      color.toArray(tones,slot*3);
     }
-    mesh.castShadow=!flat||!mobile;
-    mesh.receiveShadow=true;
-    if(material)mesh.computeBoundingSphere();
-    batches.push(mesh);
+    batches.push({...sandstone(seed,slab,shaded),name,count,flat,matrices,tones});
   }
-  paint(hard,sandstone(71,false),'Canyon_HardFaces');
-  paint(soft,sandstone(181,true),'Canyon_SoftShoulders');
-  paint(ledges,sandstone(106,true),'Canyon_Strata',true);
+  collect(hard,71,false,'Canyon_HardFaces');
+  collect(soft,181,true,'Canyon_SoftShoulders');
+  collect(ledges,106,true,'Canyon_Strata',true);
   return batches;
 }
