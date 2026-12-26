@@ -1,6 +1,6 @@
 import {effects} from '../../gpu/effects.js';
 import * as T from '../../vendor/three.module.min.js';
-import {skinColor} from '../../../packages/gameplay/face-config.js';
+import {skinColor} from '../../../packages/gameplay/face-config.ts';
 import {defeatExpression,drawDefeatFace} from './defeat-face.js';
 
 // Project the ink in the rig's bind pose. The head and chest can then bend

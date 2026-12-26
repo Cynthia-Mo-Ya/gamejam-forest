@@ -7,7 +7,7 @@ import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
 import {collisionMap} from '../packages/physics/collision.js';
 import {surface} from '../packages/gameplay/travel.js';
-import {gameLayout} from '../packages/world/game-layout.js';
+import {gameLayout} from '../packages/world/game-layout.ts';
 
 const layout=await loadValleyLayout();
 const stops=cableStops(layout);

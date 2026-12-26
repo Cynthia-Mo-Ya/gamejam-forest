@@ -1,4 +1,4 @@
-import {bearSize} from './bear-gait.js';
+import {bearSize} from './bear-gait.ts';
 
 // Longitudinal limits and radii in the unscaled ranger rig, in metres.
 // The front includes the muzzle and shoulders. The rear covers the hips,

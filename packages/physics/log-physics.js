@@ -1,6 +1,6 @@
 import {createForest} from '../world/forest.ts';
-import {northLimit} from '../gameplay/north-cave.js';
-import {carryTarget,logHalf as half} from '../gameplay/carry.js';
+import {northLimit} from '../gameplay/north-cave.ts';
+import {carryTarget,logHalf as half} from '../gameplay/carry.ts';
 import {flightLimit,logTarget,throwPreview,throwVelocity} from './log-throw.js';
 import {cargoPhysics,woodMass} from './cargo.js';
 import {onRug,lockedStake} from '../gameplay/casino.js';

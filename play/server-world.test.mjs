@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import layout from '../design/layout.json' with {type:'json'};
-import {gameLayout} from '../packages/world/game-layout.js';
+import {gameLayout} from '../packages/world/game-layout.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
 import {createAudio} from './audio/audio.js';

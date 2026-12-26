@@ -1,6 +1,12 @@
+import type {PoseState,TruckInfo} from '../core/state.js';
+import type {Point} from '../core/math.ts';
+
+type Peer = {id: string; target: PoseState; lastSeen?: number};
+type Obstructed = (a: Point, b: Point) => boolean;
+
 // Metres along the vehicle's +X axis. A semi's origin is the fifth wheel,
 // well behind its doors. Use the same boarding reach on client and server.
-function passengerCab(truck){
+function passengerCab(truck: Pick<TruckInfo,'ride'>){
   switch(truck?.ride){
     case 3:return -.65;
     case 5:return 1.26;
@@ -8,28 +14,29 @@ function passengerCab(truck){
     default:return 0;
   }
 }
-export const passengerStopped=truck=>Math.abs(truck?.speed??0)<.4;
+export const passengerStopped=(truck: Pick<TruckInfo,'speed'> | null | undefined)=>Math.abs(truck?.speed??0)<.4;
 
-function besideCab(t,forward=0,right=0){
+function besideCab(t:TruckInfo,forward=0,right=0){
   const c=Math.cos(t.yaw),v=Math.sin(t.yaw);
   return {x:t.x+forward*c-right*v,y:t.y+forward*v+right*c};
 }
 
-function doorDistance(s,t){
+function doorDistance(s:Point,t:TruckInfo){
   const dx=s.x-t.x,dy=s.y-t.y,c=Math.cos(t.yaw),v=Math.sin(t.yaw);
   const cab=passengerCab(t),along=dx*c+dy*v;
   return Math.hypot(dy*c-dx*v,Math.max(0,Math.min(0,cab)-along,along-Math.max(0,cab)));
 }
 
-export function canBoardPassenger(s,driver){
+export function canBoardPassenger(s:PoseState | null,driver:PoseState | null){
   const t=driver?.truck;
-  return !!(s?.hp>0&&!s.defeat&&!s.driving&&!s.passenger&&!s.skating&&!s.carrying&&!s.carryingKind&&
+  if(!s || !t || s.x==null || s.y==null)return false;
+  return !!((s.hp??0)>0&&!s.defeat&&!s.driving&&!s.passenger&&!s.skating&&!s.carrying&&!s.carryingKind&&
     !s.reaction&&!s.rescue&&!s.rideHome&&!s.mapOpen&&!s.dodge&&!s.repelTime&&!s.snapTime&&!s.vertical&&
-    driver?.driving&&driver.hp>0&&!driver.passenger&&!driver.defeat&&!driver.rideHome&&
-    passengerCab(t)&&passengerStopped(t)&&doorDistance(s,t)<=3);
+    driver?.driving&&(driver.hp??0)>0&&!driver.passenger&&!driver.defeat&&!driver.rideHome&&
+    passengerCab(t)&&passengerStopped(t)&&doorDistance({x:s.x,y:s.y},t)<=3);
 }
 
-export function hasPassenger(peers,ownerId){
+export function hasPassenger(peers:ReadonlyMap<string, Peer> | undefined,ownerId:string){
   if(!peers||!ownerId)return false;
   for(const peer of peers.values())if(peer.target.passenger===ownerId)return true;
   return false;
@@ -37,12 +44,12 @@ export function hasPassenger(peers,ownerId){
 
 // A parked personal vehicle stays where it was. Only the driver owns the
 // moving chassis, its load and engine. The guest follows the same render pose.
-export function findPassengerSeat(s,peers,obstructed){
+export function findPassengerSeat<P extends Peer>(s: Point & PoseState, peers: ReadonlyMap<string, P> | undefined, obstructed: Obstructed): P | undefined {
   if(!peers?.size||s.driving||s.skating||s.passenger)return;
   let best,distance=Infinity;
   for(const peer of peers.values()){
     const t=peer.target.truck;
-    if(!canBoardPassenger(s,peer.target)||peer.lastSeen==null||performance.now()-peer.lastSeen>1000)continue;
+    if(!t||!canBoardPassenger(s,peer.target)||peer.lastSeen==null||performance.now()-peer.lastSeen>1000)continue;
     const d=doorDistance(s,t);
     if(d>=distance||obstructed(s,besideCab(t,passengerCab(t))))continue;
     if(!hasPassenger(peers,peer.id)){best=peer;distance=d}
@@ -50,7 +57,7 @@ export function findPassengerSeat(s,peers,obstructed){
   return best;
 }
 
-export function passengerExit(t,canStand,obstructed){
+export function passengerExit(t: TruckInfo, canStand: (x:number,y:number)=>boolean, obstructed: Obstructed){
   const cab=passengerCab(t),door=besideCab(t,cab);
   for(const offset of [0,-.9,.9,-1.8,1.8]){
     // The driver steps out on the positive side first.

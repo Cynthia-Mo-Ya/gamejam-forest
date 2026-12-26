@@ -1,6 +1,6 @@
 import {hasTimber} from '../gameplay/delivery.js';
 import {playerSpacing} from '../physics/collision.js';
-import {rescueDuration} from '../gameplay/rescue.js';
+import {rescueDuration} from '../gameplay/rescue.ts';
 import {showCompanion} from '../gameplay/pet-catalog.ts';
 
 export function packSelfState(s, speed, suspended) {

@@ -9,7 +9,7 @@ import {encodeWorld,decodeWorld} from '../packages/protocol/world-wire.ts';
 import {decodePose} from '../packages/protocol/pose-wire.ts';
 import {createLanNet} from '../play/net.js';
 import {createSim} from '../packages/simulation/sim.js';
-import {defaults} from '../packages/gameplay/face-config.js';
+import {defaults} from '../packages/gameplay/face-config.ts';
 import {rideStep} from '../packages/gameplay/commute.js';
 import layout from '../design/layout.json' with {type:'json'};
 

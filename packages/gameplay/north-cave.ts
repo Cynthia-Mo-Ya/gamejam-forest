@@ -1,18 +1,18 @@
 // The edited passage continues across the old map edge onto the foothills.
 // Its three outer limits lie inside the surrounding sandstone.
 export const caveNorth = -16, caveWest = 44, caveEast = 92;
-export function northLimit(layout, x) {
+export function northLimit(layout: {sceneDraft?: object}, x: number) {
   if (!layout.sceneDraft || x <= caveWest || x >= caveEast) return 1;
   return Math.max(caveNorth,1-Math.min(x-caveWest,caveEast-x));
 }
 
-export function foothillRise(x,z) {
+export function foothillRise(x:number,z:number) {
   return 1+.31*Math.sin(.61*x+.53*z)+.17*Math.cos(.86*z-.32*x);
 }
 
 // Sample the same two sloping strips as Canyon_Foothills. Each row fans
 // out from the centre of the map, so its X coordinates change with depth.
-export function caveFloor(width,x,depth) {
+export function caveFloor(width:number,x:number,depth:number) {
   const [near,far,low,high] = depth<=4 ? [0,4,0,.82] : [4,22,.82,7];
   const t = (depth-near)/(far-near);
   const u = (x+depth)/(1+2*depth/width);

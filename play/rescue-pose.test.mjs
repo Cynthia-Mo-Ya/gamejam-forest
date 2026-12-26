@@ -5,7 +5,7 @@ import {Object3D,Vector3} from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {logger,poseDefeat,poseRescue} from './render/actors/logger.js';
 import {createArms} from './render/actors/arms.js';
-import {rescueApex,rescueDive,rescueImpact,rescueDuration} from '../packages/gameplay/rescue.js';
+import {rescueApex,rescueDive,rescueImpact,rescueDuration} from '../packages/gameplay/rescue.ts';
 
 function load(path){
   const data=readFileSync(new URL('../assets/'+path+'.glb',import.meta.url));

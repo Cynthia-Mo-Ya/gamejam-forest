@@ -1,7 +1,7 @@
 import type {RoomClient, TruckRequestMessage} from './room-types.js';
 import {deliver} from './room-delivery.ts';
 import {truckAccessPoint} from '../packages/physics/collision.js';
-import {passengerStopped} from '../packages/gameplay/passenger.js';
+import {passengerStopped} from '../packages/gameplay/passenger.ts';
 import {broadcast} from './room-broadcast.ts';
 
 // Each client simulates at most one chassis. Its slot travels with the truck,

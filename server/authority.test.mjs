@@ -6,7 +6,7 @@ import {startGameServer} from './lan-server.mjs';
 import {createSim} from '../packages/simulation/sim.js';
 import {published} from './room-world.ts';
 import {createLanNet} from '../play/net.js';
-import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.js';
+import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {roomCapacity} from '../packages/protocol/rooms.ts';
 import {InputBuffer,packInput,readInput} from '../packages/protocol/input.ts';
 import {correction} from '../packages/protocol/correction.ts';

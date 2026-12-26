@@ -1,4 +1,4 @@
-import {caveFloor,caveWest,caveEast} from './north-cave.js';
+import {caveFloor,caveWest,caveEast} from './north-cave.ts';
 import {elevation} from './mountain.js';
 import {terminal} from './cable-plan.js';
 // Use map coordinates here so walking, the camera and rendered water agree.

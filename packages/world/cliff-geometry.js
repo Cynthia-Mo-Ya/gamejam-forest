@@ -1,4 +1,4 @@
-import {sceneInstances} from './layout.js';
+import {sceneInstances} from './layout.ts';
 import {elevation} from '../gameplay/mountain.js';
 import * as T from '../../play/vendor/three.module.min.js';
 

@@ -1,7 +1,8 @@
+import type {Controls} from '../core/controls.ts';
 import {tickSeconds} from '../core/game-clock.ts';
 import {viewWriter, type ViewDelta} from './view-delta.ts';
 
-export type Buttons = Record<string, unknown> & {woodLog?: number};
+export type Buttons = Controls<number>;
 export type TickView = {delta: ViewDelta; cues: unknown[][]};
 export interface SoloInput {
   type: 'step';
@@ -15,7 +16,7 @@ interface Simulation {
     tutorial: boolean;
     openMirror?: boolean;
   };
-  step(dt: number, input: Record<string, unknown>): void;
+  step(dt: number, input: Controls): void;
 }
 
 // Input lives on the browser clock. One reply contains all fixed ticks for
@@ -32,7 +33,8 @@ export function soloTicks(sim: Simulation, cues: unknown[][]) {
       if (skipTutorial) state.tutorial = false;
       for (const input of inputs) {
         if (mirror) break;
-        const {woodLog, ...controls} = input;
+        const {woodLog, ...actions} = input;
+        const controls: Controls = actions;
         // A press on a released log must not throw the next log picked up.
         if (woodLog !== undefined && state.carrying && writer.id(state.carrying) === woodLog) {
           controls.woodLog = state.carrying;

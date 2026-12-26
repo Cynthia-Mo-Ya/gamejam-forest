@@ -4,10 +4,10 @@ import * as T from './vendor/three.module.min.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
 import {collisionMap} from '../packages/physics/collision.js';
-import {cabinMirror} from '../packages/gameplay/cabin-mirror.js';
+import {cabinMirror} from '../packages/gameplay/cabin-mirror.ts';
 import {furnishCabin} from './render/cabin/cabin.js';
 import {surface} from '../packages/gameplay/travel.js';
-import {gameLayout} from '../packages/world/game-layout.js';
+import {gameLayout} from '../packages/world/game-layout.ts';
 import {motionHistory} from './render/motion.js';
 
 const layout=await loadValleyLayout(),mirror=cabinMirror(layout);

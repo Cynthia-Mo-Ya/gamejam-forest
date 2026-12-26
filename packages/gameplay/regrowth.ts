@@ -1,6 +1,6 @@
 import type {Point} from '../core/math.ts';
 import {timber} from './catalog.ts';
-import {logHalf} from './carry.js';
+import {logHalf} from './carry.ts';
 
 // Seconds of live play, independent of travel, delivery and the wall clock.
 

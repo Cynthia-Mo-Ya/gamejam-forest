@@ -4,7 +4,7 @@ import * as T from './vendor/three.module.min.js';
 import {plantForest} from './render/forest/forest.js';
 import {paint} from './editor/paint.js';
 import {placeProps} from './editor/runtime.js';
-import {gameLayout} from '../packages/world/game-layout.js';
+import {gameLayout} from '../packages/world/game-layout.ts';
 import {surface} from '../packages/gameplay/travel.js';
 import {prepareCut,stumpFrom,fallingCrown,notch} from './render/forest/timber.js';
 import {fellingPreview,stumpHeight} from '../packages/gameplay/harvest.ts';

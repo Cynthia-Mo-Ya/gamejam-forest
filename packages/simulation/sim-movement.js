@@ -1,7 +1,7 @@
 import {d2,clamp} from '../core/math.ts';
 import {orbit,face} from '../gameplay/orbit.js';
 import {deckHeight,rides} from '../gameplay/fleet.ts';
-import {trickPicker} from '../gameplay/skate-tricks.js';
+import {trickPicker} from '../gameplay/skate-tricks.ts';
 import {moveReaction} from '../physics/player-combat.js';
 import {smooth,waterDepth,surface as groundAt} from '../gameplay/travel.js';
 import {vehicleHandling} from '../../scene/logic/timber.mjs';

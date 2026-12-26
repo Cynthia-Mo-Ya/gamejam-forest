@@ -4,8 +4,8 @@ import {lookAtStock,verb} from '../gameplay/market.ts';
 import {nearLift} from '../gameplay/commute.js';
 import {createHints} from './hints.js';
 import {rides} from '../gameplay/fleet.ts';
-import {findPassengerSeat,passengerStopped} from '../gameplay/passenger.js';
-import {facingMirror} from '../gameplay/cabin-mirror.js';
+import {findPassengerSeat,passengerStopped} from '../gameplay/passenger.ts';
+import {facingMirror} from '../gameplay/cabin-mirror.ts';
 import {canStakeAll} from '../gameplay/casino.js';
 
 export function createTargeting({layout,state,nodes,trees,roads,learned,collision},harvest,combat,town,table,mirror){

@@ -1,5 +1,5 @@
 import {Body,RaycastResult,Vec3} from './bodies.ts';
-import {logHalf} from '../gameplay/carry.js';
+import {logHalf} from '../gameplay/carry.ts';
 import {decks,gates,scooterRack} from '../gameplay/tailgate.js';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));

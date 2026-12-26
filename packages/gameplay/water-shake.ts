@@ -3,7 +3,15 @@ import {deckHeight} from './fleet.ts';
 // Three sways. The droplets and splashes leave on alternating beats.
 export const shakeDuration=1.25, firstBeat=.21, beatInterval=.14, beats=6;
 
-export function stepWaterShake(s,dt){
+interface WetPlayer {
+  driving: boolean; passenger: string | null; rideHome: unknown; defeat: unknown;
+  soaked: boolean; shakeTime: number; wading: number; air: number; onRock: boolean;
+  skating: boolean; repelTime: number; swing: number; snapTime: number; dodge: number;
+  throwAim: unknown; throwTime: number; reaction: unknown; bearRecoil: unknown;
+  rescue: unknown; mapOpen: boolean;
+}
+
+export function stepWaterShake(s: WetPlayer,dt: number){
   if(s.driving||s.passenger||s.rideHome||s.defeat){
     s.soaked=false;
     s.shakeTime=0;

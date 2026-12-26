@@ -1,6 +1,6 @@
-import {northLimit} from '../gameplay/north-cave.js';
+import {northLimit} from '../gameplay/north-cave.ts';
 import {stumpTop} from '../gameplay/harvest.ts';
-import {logHalf} from '../gameplay/carry.js';
+import {logHalf} from '../gameplay/carry.ts';
 import {gates,gateAngle,truckBase,truckPitch,decks} from '../gameplay/tailgate.js';
 import {freight,railLayout} from '../gameplay/routes.js';
 // Horizontal footprints in map metres. A clear lane, bridge deck or cave

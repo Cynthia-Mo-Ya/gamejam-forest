@@ -28,7 +28,7 @@ export const phaseSeconds = 4 * 60;
 export const fadeSeconds = 60;
 
 // The integer part selects a preset. The fraction blends towards the next one.
-export function dayPhase(seconds) {
+export function dayPhase(seconds:number) {
   seconds = Math.max(0, seconds) % (phaseSeconds * dayPhases.length);
   const index = Math.floor(seconds / phaseSeconds);
   const remaining = phaseSeconds - seconds % phaseSeconds;

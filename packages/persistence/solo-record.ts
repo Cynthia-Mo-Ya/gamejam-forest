@@ -3,7 +3,7 @@ import {maxHp} from '../gameplay/health.ts';
 import {bets,pockets} from '../gameplay/casino.js';
 import {glove} from '../gameplay/snap.ts';
 import {regrowthDelay} from '../gameplay/regrowth.ts';
-import {northLimit} from '../gameplay/north-cave.js';
+import {northLimit} from '../gameplay/north-cave.ts';
 
 export const saveVersion=2;
 

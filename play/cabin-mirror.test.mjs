@@ -1,7 +1,8 @@
+import {frameMirror} from './render/mirror-camera.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {cabinMirror,facingMirror,frameMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.js';
+import {cabinMirror,facingMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {aimReflection,dressingMirror} from './render/cabin/dressing-mirror.js';
 import {objective} from '../packages/gameplay/guidance.js';
 import {createSim} from '../packages/simulation/sim.js';

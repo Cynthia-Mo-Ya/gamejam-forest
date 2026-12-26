@@ -1,6 +1,23 @@
+import type {Point} from '../core/math.ts';
+
+interface Observer extends Point {
+  yaw: number;
+  viewYaw: number;
+  thirdPerson: boolean;
+  driving: boolean;
+  skating: boolean;
+  rideHome: unknown;
+  mapOpen: boolean;
+  air: number;
+  dodge: number;
+  repelTime: number;
+  chase: boolean;
+}
+type Mirror = Point & {width: number; depth: number};
+
 // The north wall has a clear bay between the curtains and the boot bench.
 // x/y are map metres. The frame faces the centre of the room (+y).
-export function cabinMirror(layout){
+export function cabinMirror(layout: {buildings_minxy_maxxy?: {cabin?: number[]}}): Mirror | null {
   const cabin=layout.buildings_minxy_maxxy?.cabin;
   if(!cabin)return null;
   const [west,north,east]=cabin;
@@ -17,21 +34,13 @@ const rug=[...aisle,3,-3,-4];
 const arrivals=[[0,...aisle],aisle,rug,rug,rug,[1,-1,-2,-3]]
   .flatMap((row,y)=>row.map(x=>({x:x*1.25,y:y*1.25})));
 
-export function mirrorEntrance(mirror,slot=0){
+export function mirrorEntrance(mirror: Point,slot=0){
   const offset=arrivals[slot]??arrivals[0];
   return {x:mirror.x+offset.x,y:mirror.y+1.2+offset.y,yaw:-Math.PI/2,pitch:0,viewYaw:0,
     thirdPerson:true,orbitTime:0,moveBasis:null};
 }
 
-// The handheld owns the drawing buffer while the game is paused. Match
-// the viewport on rotation without moving the player or the gameplay lens.
-export function frameMirror(view,game,w,h){
-  view.copy(game,false);
-  view.aspect=w/h;
-  view.updateProjectionMatrix();
-}
-
-export function facingMirror(s,mirror){
+export function facingMirror(s: Observer,mirror: Mirror | null){
   if(!mirror||s.driving||s.skating||s.rideHome||s.mapOpen||s.air||s.dodge||s.repelTime||s.chase)return false;
   const dx=mirror.x-s.x,z=s.y-mirror.y;
   if(z<mirror.depth/2||z>2.7||Math.abs(dx)>mirror.width/2+.55)return false;

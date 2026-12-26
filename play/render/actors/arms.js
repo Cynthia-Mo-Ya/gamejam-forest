@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {createHandPoses} from './hands.js';
-import {palmPoint,shoulderSide,gripOffset} from '../../../packages/gameplay/carry.js';
+import {palmPoint,shoulderSide,gripOffset} from '../../../packages/gameplay/carry.ts';
 import {glove} from '../../../packages/gameplay/snap.ts';
 import {leanRoom} from '../../../packages/gameplay/bear-body.js';
 

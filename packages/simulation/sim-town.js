@@ -3,7 +3,7 @@ import {stopTurning} from '../gameplay/orbit.js';
 import {lookAtStock,transact} from '../gameplay/market.ts';
 import {atRear,displayDistance} from '../gameplay/tailgate.js';
 import {board as skateboard,rides} from '../gameplay/fleet.ts';
-import {findPassengerSeat,passengerExit,passengerStopped} from '../gameplay/passenger.js';
+import {findPassengerSeat,passengerExit,passengerStopped} from '../gameplay/passenger.ts';
 import {waterDepth} from '../gameplay/travel.js';
 import {logPrice,lockedStake} from '../gameplay/casino.js';
 

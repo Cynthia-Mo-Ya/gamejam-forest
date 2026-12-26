@@ -1,10 +1,43 @@
+import type {Point} from '../core/math.ts';
 import {surface} from '../gameplay/travel.js';
-import {trunkFrame,rootDepth} from '../gameplay/trunk-frame.js';
+import {trunkFrame,rootDepth} from '../gameplay/trunk-frame.ts';
+
+interface Transform {
+  p: number[];
+  r: number[];
+  s: number[];
+  visible?: boolean;
+}
+export interface SceneEdits {
+  edits: Record<string, Transform | undefined>;
+  paint: Record<string, unknown>;
+  deleted: string[];
+  copies: (Transform & {source:string; id:string})[];
+}
+export interface TreeSeed extends Point {
+  kind?: string;
+  grove?: string | null;
+  scale: number;
+  rootOffset?: number;
+}
+export interface RiverStone extends Point {
+  angle: number;
+  rx: number;
+  rz: number;
+  top: number;
+}
+export interface MapSource {
+  width: number;
+  height: number;
+  trees: TreeSeed[];
+  stones?: RiverStone[];
+}
+type Projected<T, Placement> = T & Point & {paint:unknown} & Placement;
 
 // The editor uses Three.js metres. Simulation coordinates start at the
 // north-west corner. Keep original indices as seeds even after deletion.
 const degrees = Math.PI / 180;
-export function sceneInstances(data, id) {
+export function sceneInstances(data: SceneEdits, id: string) {
   const rows = [];
   if (!data.deleted.includes(id)) rows.push({ id, pose: data.edits[id], paint: data.paint[id] });
   for (const copy of data.copies)
@@ -13,9 +46,13 @@ export function sceneInstances(data, id) {
   return rows.filter((row) => row.pose?.visible !== false);
 }
 
-function project(items, prefix, layout, scene, convert, appendCopies = false) {
+function project<T extends Point, Placement extends object>(
+  items: T[], prefix: string, layout: MapSource, scene: SceneEdits,
+  convert: (item: T, index: number, scale: number, turn: number, pose: Transform | undefined, instance: string) => Placement,
+  appendCopies = false
+) {
   // Keep existing network tree IDs stable when publishing extra instances.
-  const originals = [], copies = [];
+  const originals: Projected<T, Placement>[] = [], copies: Projected<T, Placement>[] = [];
   items.forEach((item, index) => {
     const id = prefix + String(index).padStart(3, '0');
     for (const { id: instance, pose, paint } of sceneInstances(scene, id)) {
@@ -31,8 +68,13 @@ function project(items, prefix, layout, scene, convert, appendCopies = false) {
   });
   return originals.concat(copies);
 }
-export function playtestLayout(layout, scene, published = false) {
-  if (!scene) return layout;
+export function playtestLayout<T extends MapSource>(layout: T, scene: SceneEdits, published?: boolean): Omit<T,'trees'|'stones'> & ReturnType<typeof projectScene>;
+export function playtestLayout<T extends MapSource>(layout: T, scene: null | undefined, published?: boolean): T;
+export function playtestLayout<T extends MapSource>(layout: T, scene: SceneEdits | null | undefined, published = false) {
+  return scene ? {...layout,...projectScene(layout,scene,published)} : layout;
+}
+
+function projectScene(layout: MapSource, scene: SceneEdits, published: boolean) {
   const trees = project(layout.trees, 'tree-', layout, scene, (tree, index, scale, turn, pose, instanceId) => ({
     instanceId,
     // Editor labels are one-based. Protect only 红枫 439 · 副本 81.
@@ -59,5 +101,5 @@ export function playtestLayout(layout, scene, published = false) {
     rz: stone.rz * scale,
     top: pose ? pose.p[1] + stone.rx * scale : stone.top,
   }));
-  return { ...layout, trees, stones, originalTrees: layout.trees, sceneDraft: scene, playtest: !published };
+  return { trees, stones, originalTrees: layout.trees, sceneDraft: scene, playtest: !published };
 }

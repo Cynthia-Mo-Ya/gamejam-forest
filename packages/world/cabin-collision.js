@@ -1,5 +1,5 @@
 import {fixtures,southWindows} from '../gameplay/cabin-layout.js';
-import {cabinMirror} from '../gameplay/cabin-mirror.js';
+import {cabinMirror} from '../gameplay/cabin-mirror.ts';
 
 // Match the local axes in cabin.js. The rug is part of the floor. Books,
 // cushions and blankets share the surface of the furniture carrying them.

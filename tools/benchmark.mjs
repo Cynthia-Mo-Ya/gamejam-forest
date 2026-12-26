@@ -5,7 +5,7 @@ import {writeFile} from 'node:fs/promises';
 import {benchmarkBuilds,checkPlayerBuild} from './benchmark-report.mjs';
 import {benchmarkEntry,openGame,enterGame,withGame} from './browser-game.mjs';
 import {installFrameProbe,installUploadProbe,probeRefresh,frameStats} from './frame-probe.mjs';
-import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.js';
+import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {mountainRoad} from '../packages/gameplay/mountain.js';
 const {values:args}=parseArgs({options:{
   root:{type:'string',default:'.'},reference:{type:'string'},frames:{type:'string',default:'1200'},

@@ -1,4 +1,4 @@
-import {buildNow} from '../../packages/gameplay/build-now.js';
+import {buildNow} from '../../packages/gameplay/build-now.ts';
 export {buildNow};
 
 // A chain of scheduler continuations can outrun rendering for many frames.

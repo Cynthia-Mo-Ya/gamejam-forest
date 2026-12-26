@@ -6,7 +6,7 @@ import {ShaderLib} from './vendor/three.module.min.js';
 import {logger} from './render/actors/logger.js';
 import {createArms} from './render/actors/arms.js';
 import {bindFace} from './render/actors/portrait.js';
-import {defaults,skins} from '../packages/gameplay/face-config.js';
+import {defaults,skins} from '../packages/gameplay/face-config.ts';
 
 async function load(path){
   const f=readFileSync(new URL('../assets/'+path,import.meta.url));

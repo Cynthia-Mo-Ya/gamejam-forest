@@ -5,7 +5,7 @@ import {createPursuit} from '../packages/simulation/pursuit.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {bearContact,leanRoom} from '../packages/gameplay/bear-body.js';
 import {viewLean} from './render/actors/arms.js';
-import {bearSize} from '../packages/gameplay/bear-gait.js';
+import {bearSize} from '../packages/gameplay/bear-gait.ts';
 
 const map=await loadValleyLayout();
 function field(kind='ranger',pose={},player={}){

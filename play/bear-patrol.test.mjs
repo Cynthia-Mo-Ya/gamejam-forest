@@ -4,7 +4,7 @@ import {createPursuit} from '../packages/simulation/pursuit.js';
 import {bearContact} from '../packages/gameplay/bear-body.js';
 import {collisionMap,vehicleGap} from '../packages/physics/collision.js';
 import {blocksBarrier} from '../packages/gameplay/bear-tactics.js';
-import {gameLayout} from '../packages/world/game-layout.js';
+import {gameLayout} from '../packages/world/game-layout.ts';
 import {freight} from '../packages/gameplay/routes.js';
 import {crossings,riverX} from '../packages/gameplay/travel.js';
 import {loadValleyLayout} from './test-layout.mjs';

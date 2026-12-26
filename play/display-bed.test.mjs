@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {decks,displayBeds,gates} from '../packages/gameplay/tailgate.js';
-import {logHalf,shoulderSide} from '../packages/gameplay/carry.js';
+import {logHalf,shoulderSide} from '../packages/gameplay/carry.ts';
 
 const layout={...await loadValleyLayout(),bears:[],trees:[]};
 function fixture(id,wood=false,fps=60){

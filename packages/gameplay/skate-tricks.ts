@@ -11,15 +11,16 @@ export const tricks=[
 ];
 
 export function trickPicker(random=Math.random){
-  let last,loaded;
-  const bag=[];
-  return carrying=>{
+  type Trick = typeof tricks[number];
+  let last: Trick | undefined, loaded: boolean | undefined;
+  const bag: Trick[]=[];
+  return (carrying:boolean)=>{
     if(!bag.length||carrying!==loaded){
       loaded=carrying;
       bag.length=0;
       for(const trick of tricks)if(!carrying||!trick.handsFree)bag.push(trick);
     }
-    const previous=bag.indexOf(last);
+    const previous=last?bag.indexOf(last):-1;
     let i=Math.floor(random()*(bag.length-(previous<0?0:1)));
     if(previous>=0&&i>=previous)i++;
     last=bag.splice(i,1)[0];

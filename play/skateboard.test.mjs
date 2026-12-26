@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {board,deckHeight} from '../packages/gameplay/fleet.ts';
-import {shoulderSide} from '../packages/gameplay/carry.js';
-import {tricks,trickPicker} from '../packages/gameplay/skate-tricks.js';
+import {shoulderSide} from '../packages/gameplay/carry.ts';
+import {tricks,trickPicker} from '../packages/gameplay/skate-tricks.ts';
 
 const layout=await loadValleyLayout();
 const wood=()=>({basePrice:10,kind:'birch'});

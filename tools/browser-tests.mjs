@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import {checkCabinImage} from './cabin-image.mjs';
 import {openGame,enterGame,skipOpening,joinRoom,finishEntry,withGame} from './browser-game.mjs';
 import {maxHp} from '../packages/gameplay/health.ts';
-import {dayPhases, phaseSeconds, fadeSeconds} from '../packages/gameplay/day-cycle.js';
+import {dayPhases, phaseSeconds, fadeSeconds} from '../packages/gameplay/day-cycle.ts';
 import {Body} from '../packages/physics/bodies.ts';
 
 const file=pathToFileURL('.work/dist/TimberValley.html').href;

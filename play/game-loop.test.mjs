@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGameLoop} from './runtime/game-loop.js';
+import {createGameLoop} from './runtime/game-loop.ts';
 
 function game(){
   const frames=[],steps=[],draws=[],updates=[],inputs=[];

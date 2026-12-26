@@ -1,6 +1,6 @@
 import {preparePrograms} from '../render/compile-programs.js';
 import * as T from '../vendor/three.module.min.js';
-import {expressionIds,skinColor} from '../../packages/gameplay/face-config.js';
+import {expressionIds,skinColor} from '../../packages/gameplay/face-config.ts';
 
 // The illustrated handheld uses the original 390-triangle display mesh.
 // Smooth coincident normals without changing the source geometry or topology.

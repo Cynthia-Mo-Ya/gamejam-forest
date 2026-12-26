@@ -4,7 +4,7 @@ import {createSim} from '../packages/simulation/sim.js';
 import {nextHit} from '../packages/gameplay/harvest.ts';
 import {petCatalog,petRadius} from '../packages/gameplay/pet-catalog.ts';
 import {createPetWork} from '../packages/simulation/pet-work.js';
-import {trunkFrame} from '../packages/gameplay/trunk-frame.js';
+import {trunkFrame} from '../packages/gameplay/trunk-frame.ts';
 
 const held={holding:true},start={strike:true,...held};
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' ≠ '+b);

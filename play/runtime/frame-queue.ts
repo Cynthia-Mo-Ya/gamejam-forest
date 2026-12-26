@@ -1,20 +1,23 @@
 // Check the age of submitted work without waiting on the main thread.
 // No timer drives the game. WebGL backends use the browser's own pacing.
-export function frameQueue(renderer){
+export type FrameRenderer = {
+  backend?: {isWebGPUBackend?: boolean; device?: {queue: {onSubmittedWorkDone(): Promise<unknown>}}};
+};
+export function frameQueue(renderer: FrameRenderer){
   if(!renderer.backend?.isWebGPUBackend)return null;
-  const queue=renderer.backend.device.queue;
-  const pending=[];
+  const queue=renderer.backend.device!.queue;
+  const pending: number[]=[];
   let last=-Infinity,skipped=false;
   function completed(){pending.shift()}
   return {
-    submitted(now){
+    submitted(now: number){
       // Sample at most once per ~16 ms, even in an uncapped browser.
       if(now-last<16)return;
       last=now;
       pending.push(now);
       queue.onSubmittedWorkDone().then(completed,completed);
     },
-    busy(now){
+    busy(now: number){
       // A single slow submission isn't a backlog. Let multiple late
       // batches catch up for one refresh. Only skip consecutive draws
       // when the device is still more than five samples behind.

@@ -8,7 +8,7 @@ import {bearContact} from '../gameplay/bear-body.js';
 import {canBeHit,playerImpact,ramSpeed,reactions} from '../physics/player-combat.js';
 import {surface as groundAt} from '../gameplay/travel.js';
 import {defeatTime} from '../gameplay/defeat.js';
-import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from '../gameplay/rescue.js';
+import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from '../gameplay/rescue.ts';
 
 
 export function createCombat(ctx){

@@ -1,5 +1,5 @@
 import * as T from '../../play/vendor/three.module.min.js';
-import {trunkFrame} from '../../packages/gameplay/trunk-frame.js';
+import {trunkFrame} from '../../packages/gameplay/trunk-frame.ts';
 import {stumpHeight} from '../../packages/gameplay/harvest.ts';
 import {notch} from '../../play/render/forest/timber.js';
 import {arm} from '../../play/render/actors/arms.js';

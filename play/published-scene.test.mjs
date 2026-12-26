@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PerspectiveCamera, Raycaster, Scene, Vector3, Mesh, PlaneGeometry} from './vendor/three.module.min.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {gameLayout} from '../packages/world/game-layout.js';
+import {gameLayout} from '../packages/world/game-layout.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {canFell,strokes} from '../packages/gameplay/harvest.ts';
 import {plantForest} from './render/forest/forest.js';

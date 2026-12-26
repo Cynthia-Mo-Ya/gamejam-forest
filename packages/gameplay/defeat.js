@@ -1,5 +1,5 @@
 import {smooth} from './travel.js';
-import {rescueWindow} from './rescue.js';
+import {rescueWindow} from './rescue.ts';
 import {fixtures} from './cabin-layout.js';
 
 export const landTime=.50;

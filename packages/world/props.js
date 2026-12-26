@@ -1,5 +1,5 @@
 import {Euler, Matrix4, Vector3, MathUtils} from '../../play/vendor/three.module.min.js';
-import {sceneInstances} from './layout.js';
+import {sceneInstances} from './layout.ts';
 
 // Bottom centres of the editor groups. The meshes and their physics shapes
 // are authored in world space, so both need the same change of pivot.

@@ -4,7 +4,7 @@ import {copySkin} from './copy-skin.js';
 import {coatMaterial} from './bear-palette.mjs';
 import {bearProfiles, howlSeconds} from '../../../packages/simulation/pursuit.js';
 import {stridePose} from './bear-stride.js';
-import {bearSize,strideLength} from '../../../packages/gameplay/bear-gait.js';
+import {bearSize,strideLength} from '../../../packages/gameplay/bear-gait.ts';
 import {bearHitReaction} from './bear-hit-reaction.js';
 
 export function guardian(kind, {scene,animations}) {

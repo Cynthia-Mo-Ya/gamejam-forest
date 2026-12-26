@@ -2,7 +2,7 @@ import {initRapier} from '../../packages/physics/rapier.js';
 import {createSim} from '../../packages/simulation/sim.js';
 import {soloTicks} from '../../packages/simulation/solo-ticks.ts';
 import {apply} from '../../packages/persistence/solo-record.ts';
-import {cabinMirror, mirrorEntrance} from '../../packages/gameplay/cabin-mirror.js';
+import {cabinMirror, mirrorEntrance} from '../../packages/gameplay/cabin-mirror.ts';
 import type {Command, Reply, Setup} from './solo-channel.ts';
 
 async function initialize(data: Setup) {

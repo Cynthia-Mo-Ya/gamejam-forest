@@ -1,4 +1,4 @@
-import {defaults} from '../../packages/gameplay/face-config.js';
+import {defaults} from '../../packages/gameplay/face-config.ts';
 
 export function actorFace(s,art,paint){
   const acting=expressions(art);

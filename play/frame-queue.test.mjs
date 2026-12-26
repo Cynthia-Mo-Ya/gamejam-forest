@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {frameQueue} from './runtime/frame-queue.js';
+import {frameQueue} from './runtime/frame-queue.ts';
 
 function controlledQueue(){
   const tasks=[];

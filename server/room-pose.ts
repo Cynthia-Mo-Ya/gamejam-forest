@@ -1,7 +1,7 @@
 import type {PoseMessage,PoseState,RoomClient} from './room-types.js';
 import {broadcast} from './room-broadcast.ts';
 import {returnTruck} from './room-trucks.ts';
-import {canRescue} from '../packages/gameplay/rescue.js';
+import {canRescue} from '../packages/gameplay/rescue.ts';
 
 // Both ends of the seat change together. Update the cached state too,
 // so a late join sees the same occupant even before the next 20 Hz tick.

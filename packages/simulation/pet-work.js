@@ -1,6 +1,6 @@
 import {canFell,isSaw,lockRange} from '../gameplay/harvest.ts';
 import {workers,petScale,petSize,petRadius,showCompanion} from '../gameplay/pet-catalog.ts';
-import {trunkFrame} from '../gameplay/trunk-frame.js';
+import {trunkFrame} from '../gameplay/trunk-frame.ts';
 import {createPetFollow} from '../gameplay/pet-follow.js';
 
 const {sin,cos,atan2,hypot,sqrt}=Math;

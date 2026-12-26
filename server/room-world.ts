@@ -4,7 +4,7 @@ import type {Timber} from '../packages/gameplay/catalog.ts';
 import type {WorldConstructor} from '../packages/physics/rapier.js';
 import {deliver} from './room-delivery.ts';
 import layout from '../design/layout.json' with { type: 'json' };
-import {gameLayout} from '../packages/world/game-layout.js';
+import {gameLayout} from '../packages/world/game-layout.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {gameClock} from '../packages/core/game-clock.ts';
 import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../packages/protocol/world-sync.ts';

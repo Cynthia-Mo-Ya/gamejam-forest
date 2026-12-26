@@ -1,24 +1,14 @@
-import type {WheelBet} from '../core/state.js';
-import {clamp, type Point} from '../core/math.ts';
+import {buttons, axes, type Actions, type Controls} from '../core/controls.ts';
+import {clamp} from '../core/math.ts';
 
 export const inputVersion = 2;
 export const batchSize = 3; // 20 packets/s at 60 simulation ticks/s
-const buttons = ['jump','strike','holding','holdStrike','released','snap','board','trade','pet','wood',
-  'dodge','returnHome','camera','reset','cable','cancel','map','mouseLook','orbiting','touch'] as const;
-const axes = {forward:1,right:1,run:1,look:Math.PI,turn:Math.PI,pitch:Math.PI,woodHold:60,woodRelease:60};
-type Button = typeof buttons[number];
-type Axis = keyof typeof axes;
-type Point3 = Point & {z:number};
-type Hit = Partial<Point3> & {index:number;point?:Point3};
-export type Input = Partial<Record<Button,boolean> & Record<Axis,number>> & {
-  lock?:number; bearIndex?:number; attack?:number; aim?:Point; aimPoint?:Point3;
-  hit?:Hit|null; bet?:WheelBet; woodId?:string;
-};
-type Control = Input & {woodLog?:{netId?:string}|null};
-const axisNames = Object.keys(axes) as Axis[];
+export type Input = Actions & {woodId?:string};
+type Control = Controls<{netId?:string}>;
+const axisNames = Object.keys(axes) as (keyof typeof axes)[];
 const record=(v:unknown):v is Record<string,unknown>=>!!v && typeof v==='object' && !Array.isArray(v);
 const number=(v:unknown):v is number=>typeof v==='number' && Number.isFinite(v);
-function point3(value:unknown):Point3|undefined {
+function point3(value:unknown):Actions['aimPoint'] {
   if(!record(value))return;
   const {x,y,z}=value;
   if(number(x)&&number(y)&&number(z)&&Math.max(Math.abs(x),Math.abs(y),Math.abs(z))<4096)return {x,y,z};

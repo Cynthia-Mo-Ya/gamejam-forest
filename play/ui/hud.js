@@ -7,7 +7,7 @@ import {chasingPlayer} from '../../packages/gameplay/delivery.js';
 import {coinSign,drawDigits} from './ink-digits.js';
 import {setupManual} from './manual.js';
 import {landTime} from '../../packages/gameplay/defeat.js';
-import {rescueWindow} from '../../packages/gameplay/rescue.js';
+import {rescueWindow} from '../../packages/gameplay/rescue.ts';
 import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
 import {guidance} from '../../packages/gameplay/guidance.js';

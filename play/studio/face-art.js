@@ -1,5 +1,5 @@
 import {onSessionEnd} from '../runtime/session.ts';
-import {expressionIds} from '../../packages/gameplay/face-config.js';
+import {expressionIds} from '../../packages/gameplay/face-config.ts';
 import {buildInBatches} from '../runtime/loading-steps.js';
 
 // The two original sheets and the placement rules in DoudouFace/model/avatar.gd.

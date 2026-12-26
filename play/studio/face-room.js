@@ -1,6 +1,7 @@
 import {createFaceStudio,createStudioView} from './face-studio.js';
 import {faceAssets} from '../data/face-assets.mjs';
-import {loadFace,normalizeFace,saveFace} from '../../packages/gameplay/face-config.js';
+import {loadFace,saveFace} from '../../packages/persistence/face.ts';
+import {normalizeFace} from '../../packages/gameplay/face-config.ts';
 import {bindFace} from '../render/actors/portrait.js';
 
 // Keep the cover and the rigged game character on the same saved configuration.

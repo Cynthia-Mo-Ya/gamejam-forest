@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {shakeDuration,firstBeat,beatInterval,beats} from '../../../packages/gameplay/water-shake.js';
+import {shakeDuration,firstBeat,beatInterval,beats} from '../../../packages/gameplay/water-shake.ts';
 
 const {sin,cos,PI}=Math;
 const ease=T.MathUtils.smoothstep;

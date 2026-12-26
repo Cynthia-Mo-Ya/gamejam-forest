@@ -2,7 +2,7 @@ import {touchScreen} from '../runtime/viewport.js';
 import { keycap } from '../ui/combat-icons.js';
 import { coinSign } from '../ui/ink-digits.js';
 import { roomInk } from '../ui/cover-ink.js';
-import { rescueWindow } from '../../packages/gameplay/rescue.js';
+import { rescueWindow } from '../../packages/gameplay/rescue.ts';
 
 // A loopback address cannot be shared. Keep the current LAN or proxy origin.
 export function invitationBase(page, {lanUrls = []}) {

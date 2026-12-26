@@ -1,3 +1,4 @@
+import type {Controls} from '../../packages/core/controls.ts';
 import type {Command, Reply} from './solo-channel.ts';
 import {viewReader, type ViewDelta} from '../../packages/simulation/view-delta.ts';
 import type {Buttons, TickView} from '../../packages/simulation/solo-ticks.ts';
@@ -6,8 +7,16 @@ import {snapshot,type SaveSource} from '../../packages/persistence/solo-record.t
 declare const __SOLO_WORKER_URL__: string;
 type State = SaveSource & Parameters<typeof viewReader>[0] & {tutorial: boolean; thirdPerson: boolean};
 type Sim = {state: State; layout: {paperArt?: unknown}; physics: {reset(): void}};
-type Controls = Record<string, unknown> & {woodLog?: object};
-type ApplyTick = (controls: Controls, update: () => void, cues: unknown[][]) => void;
+export type ApplyTick = (controls: Controls, update: () => void, cues: unknown[][]) => void;
+
+export interface SoloThread {
+  readonly ready: boolean;
+  tick(input: Controls): void;
+  flush(): void;
+  receive(apply: ApplyTick): void;
+  resume(): void;
+  stop(): void;
+}
 
 export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string) => void) {
   const {state} = sim;
@@ -24,7 +33,7 @@ export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string
     worker?.terminate();
   };
 
-  function start(initial: ViewDelta) {
+  function start(initial: ViewDelta): SoloThread | null {
     if (closed) return null;
     sim.physics.reset();
     reader = viewReader(state);

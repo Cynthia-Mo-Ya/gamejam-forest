@@ -1,15 +1,79 @@
 import {gameClock,tickSeconds} from '../../packages/core/game-clock.ts';
-import {frameQueue} from './frame-queue.js';
+import {frameQueue, type FrameRenderer} from './frame-queue.ts';
+import type {Point} from '../../packages/core/math.ts';
+import type {Controls, Hit} from '../../packages/core/controls.ts';
+import type {SoloThread} from './solo-client.ts';
+
+// The loop only needs the fields for audio, reticle, pause and motion.
+// Map editing, ownership, combat and physics stay in their own systems.
+interface FrameState extends Point {
+  driving: boolean;
+  skating: boolean;
+  passenger: string | null;
+  passengerTruck: {speed: number} | null;
+  air: number;
+  onRock: boolean;
+  onBed: boolean;
+  openMirror?: boolean;
+  mapOpen: boolean;
+  carrying: object | null;
+  defeat: object | null;
+  rescue: object | null;
+}
+
+interface DisplayView {
+  (seconds: number, input: Controls, time: number, alpha: number): void;
+  motion: {reset():void; capture():void};
+  monitor?: boolean;
+  heading: number;
+  paused: boolean;
+  aim(point?: Point): Hit | null;
+  bearAt(point: Point): number;
+}
+
+interface LoopServices {
+  sim: {state: FrameState; step(dt: number, input: Controls): void};
+  hud: {
+    paused: boolean; resetPending?: boolean;
+    read(): Controls;
+    update(state: FrameState, heading: number, elapsed: number): void;
+    start(): void;
+    suspend(): void;
+  };
+  draw: DisplayView;
+  graphics: {renderer: FrameRenderer; failed: boolean; restoring: Promise<void> | null};
+  audio: {
+    cue(...args: unknown[]): void;
+    update(state: FrameState, input: Controls, seconds: number, movement: number): void;
+    pause(value: boolean): void;
+    manual(paused: boolean, resetting?: boolean): void;
+  };
+  net: {
+    connected: boolean;
+    tick(dt: number, paused: boolean, frameDt?: number): void;
+    input?(input: Controls): void;
+  };
+  display: {reset(): void; frame(now: number, ms: number, started: number): void};
+  devTools?: {open: boolean};
+  enterStudio(resume: () => void, editing: boolean): void;
+  warning: {hidden: boolean};
+}
+
+interface FrameHost {
+  schedule?(fn: FrameRequestCallback): void;
+  now?(): number;
+  page?: {hidden: boolean};
+}
 
 // One loop per run. Stopping during the mirror, recovery or a queued
 // frame must never start a second animation chain.
-export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools,enterStudio,warning},
-  {schedule=requestAnimationFrame,now=()=>performance.now(),page=document}={}){
+export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools,enterStudio,warning}: LoopServices,
+  {schedule=requestAnimationFrame,now=()=>performance.now(),page=document}: FrameHost={}){
   const {state:s}=sim;
   const {renderer}=graphics;
-  let stopped=false,started=false,thread;
+  let stopped=false,started=false,thread: SoloThread | null | undefined;
   const reticle={x:0,y:0};
-  let last,paused=false,controls={},resetView=false,zoomDelta=0;
+  let last=0,paused=false,controls: Controls={},resetView=false,zoomDelta=0;
   const clock=gameClock(tick);
   const queue=frameQueue(renderer);
   let drawDt=0;
@@ -22,7 +86,7 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
     draw.motion.reset();
     display.reset();
   }
-  function applyTick(c,apply,cues,dt=tickSeconds){
+  function applyTick(c: Controls, apply: () => void, cues: unknown[][] | null, dt=tickSeconds){
     const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
     draw.motion.capture();
     apply();
@@ -31,10 +95,10 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
     if(s.openMirror)return false;
     // Ignore entering/exiting the vehicle, respawns and other teleports.
     const distance=Math.hypot(s.x-x,s.y-y);
-    const movement=s.passenger?Math.abs(s.passengerTruck.speed)*dt:driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
+    const movement=s.passenger?Math.abs(s.passengerTruck!.speed)*dt:driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
     audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
   }
-  function tick(dt){
+  function tick(dt: number){
     if(thread&&!thread.ready)return false;
     const c=controls=hud.read();
     resetView ||= !!c.reset;
@@ -64,7 +128,7 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
     resetClock();
     schedule(animate);
   }
-  function animate(now){
+  function animate(now: number){
     if(stopped)return;
     let dt=Math.max(0,Math.min(.1,(now-last)/1000));
     last=now;
@@ -115,7 +179,7 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
     animate,resetClock,
     get paused(){return paused},
     get threaded(){return !!thread},
-    start(simulation){
+    start(simulation?: SoloThread | null){
       if(stopped||started)return;
       started=true;
       thread=simulation;

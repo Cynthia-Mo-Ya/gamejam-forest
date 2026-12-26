@@ -3,7 +3,7 @@ import {sawReleaseTime} from '../../../packages/gameplay/harvest.ts';
 import {glove} from '../../../packages/gameplay/snap.ts';
 import {denimRig} from './denim.js';
 import {landTime,wakeTiming} from '../../../packages/gameplay/defeat.js';
-import {rescueApex,rescueDive,rescueDuration,rescueImpact,rescueSquash} from '../../../packages/gameplay/rescue.js';
+import {rescueApex,rescueDive,rescueDuration,rescueImpact,rescueSquash} from '../../../packages/gameplay/rescue.ts';
 import {rescueSoul} from './rescue-soul.js';
 import {denimEffects} from './denim-effects.js';
 import {repelSkill,denimPose} from '../../../packages/gameplay/denim-action.js';
