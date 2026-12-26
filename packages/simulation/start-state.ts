@@ -41,7 +41,7 @@ export function startState(terrain:GameMap){
     characterColor: 0xffde34, snapTime:0, snapCooldown:0,
     thirdPerson:!layout.loanTruck,axe: 0, punchSide: -1, jeans: 0, pet: "", shop: "", driving: false,
     tutorial:!layout.fullProgress&&layout.tutorial!==false,tryAttack:false,
-    treeBridge:layout.treeBridge,repelPrompt:false,repelSkill:0,gasLeft:0,learnedMove:0,
+    treeBridge:layout.treeBridge,repelPrompt:false,repelSkill:0,repelYaw:0,gasLeft:0,learnedMove:0,
     truck:layout.loanTruck?{ride:5,...loanParking,speed:0,tailgate:0}:null, cargo: [],
     // The same vehicle stays at its last stop when the rider steps off.
     skateboard:layout.loanTruck?null:{...boardParking},skating:false,starterBoard:null,

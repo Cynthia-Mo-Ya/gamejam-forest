@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gameClock,tickSeconds} from '../packages/core/game-clock.ts';
 import {motionHistory} from './render/motion.js';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {preloadLayer} from './test-cargo.mjs';
 import {loadValleyLayout} from './test-layout.mjs';
 import {Object3D} from './vendor/three.module.min.js';

@@ -21,14 +21,17 @@ export function rescueSquash(elapsed:number){
 }
 const ease=(u:number)=>u*u*(3-2*u);
 
-export function awaitingRescue(s: PoseState | null){
+type Player=Pick<PoseState,'x'|'y'|'yaw'|'hp'|'defeat'|'vertical'|'driving'|'passenger'|'skating'|'carryingKind'|
+  'rideHome'|'mapOpen'|'reaction'|'dodge'|'repelTime'|'snapTime'> & {carrying?:unknown};
+type Down=Player & {defeat:{id:number;elapsed:number;returning?:boolean}};
+export function awaitingRescue(s: Player | null):s is Down{
   const fall=s?.defeat;
   return s?.hp===0&&!!fall&&'elapsed' in fall&&!fall.returning&&fall.elapsed>=0&&fall.elapsed<rescueWindow;
 }
 
 // Measure to the segment from feet to chest so approaching from either
 // end of a prone player works. Both players and the server check reach.
-export function canRescue(a: PoseState | null,b: PoseState | null){
+export function canRescue(a: Player | null,b: Player | null){
   if(!a||!b||a.x==null||a.y==null||b.x==null||b.y==null||b.yaw==null)return false;
   if(!awaitingRescue(b)||!b.defeat||!('elapsed' in b.defeat)||b.defeat.elapsed<.55||b.vertical||!(a.hp && a.hp>0)||a.defeat||
     a.driving||a.passenger||a.skating||a.carrying||a.carryingKind||a.rideHome||a.mapOpen||

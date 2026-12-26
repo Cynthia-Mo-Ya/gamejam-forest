@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {board,deckHeight} from '../packages/gameplay/fleet.ts';
 import {shoulderSide} from '../packages/gameplay/carry.ts';

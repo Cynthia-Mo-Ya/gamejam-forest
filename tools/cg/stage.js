@@ -1,6 +1,6 @@
 import {actorFace} from './expressions.js';
 import {loadAssets} from '../../play/assets.js';
-import {createSim} from '../../packages/simulation/sim.js';
+import {createSim} from '../../packages/simulation/sim.ts';
 import {initRenderer} from '../../play/runtime/renderer.ts';
 import {makeWorld} from '../../play/world.js';
 import {bindFace} from '../../play/render/actors/portrait.js';

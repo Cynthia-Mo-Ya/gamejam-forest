@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createSim} from "../packages/simulation/sim.js";
+import {createSim} from "../packages/simulation/sim.ts";
 import {equipped,fellingPreview,nextHit} from "../packages/gameplay/harvest.ts";
 import {objective} from "../packages/gameplay/guidance.ts";
 import {loadValleyLayout} from "./test-layout.mjs";
@@ -361,4 +361,17 @@ test('派生视图按自身的 snapTime 读取待砍目标，不修改模拟状�
   assert.equal(s.pendingSnap,targets);
   view.snapTime=s.snapTime;
   assert.equal(view.pendingSnap,targets);
+});
+
+test('只有树编号或缺少局部坐标的砍击照常结算，不写入损坏的树皮标记',()=>{
+  for(const hit of [{index:0},{index:0,x:.1,z:.15},{index:0,x:NaN,y:.7,z:0},{index:0,x:.1,y:.7,z:.15}]){
+    const sim=stand(0,'birch',{bears:[],tutorial:false}),tree=sim.s.trees[0];
+    sim.s.x=tree.x-1;
+    const result=nextHit(sim.s,tree);
+    sim.step(.01,{strike:true,hit});
+    assert.equal(tree.hits,result.hits);
+    if(hit.y!=null&&Number.isFinite(hit.x))
+      assert.deepEqual(tree.marks,[{x:hit.x,y:hit.y,z:hit.z,damage:result.hits}]);
+    else assert.deepEqual(tree.marks,[]);
+  }
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {crossings,passable,riverX} from '../packages/gameplay/travel.ts';
 import {groundRoute} from './render/ground-route.js';
 

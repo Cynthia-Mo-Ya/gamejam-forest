@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {criticalHealth, healthColor, isLowHealth, maxHp, stepRecovery, takeBearHit} from '../packages/gameplay/health.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));

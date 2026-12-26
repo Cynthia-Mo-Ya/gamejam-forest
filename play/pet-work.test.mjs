@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {nextHit} from '../packages/gameplay/harvest.ts';
 import {petCatalog,petRadius} from '../packages/gameplay/pet-catalog.ts';
 import {createPetWork} from '../packages/simulation/pet-work.ts';

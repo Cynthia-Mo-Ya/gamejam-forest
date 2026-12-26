@@ -2,7 +2,7 @@ import {buriedTrees} from "./render/landscape/cliffs.js";
 import {qualityLevels} from "./runtime/quality.ts";
 import {stumpHeight} from "../packages/gameplay/harvest.ts";
 import {stumpFrom,fallingCrown,cutLog} from "./render/forest/timber.js";
-import {createSim} from "../packages/simulation/sim.js";
+import {createSim} from "../packages/simulation/sim.ts";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";

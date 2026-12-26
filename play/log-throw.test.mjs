@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {logTarget,throwDelay} from '../packages/physics/log-throw.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));

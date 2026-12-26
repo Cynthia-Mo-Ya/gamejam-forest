@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import layout from '../design/layout.json' with {type:'json'};
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {createLanNet} from './net.js';
 import {maxLogBatch} from '../packages/protocol/world-sync.ts';
 import {rugDepth,rugU} from '../packages/gameplay/casino.ts';

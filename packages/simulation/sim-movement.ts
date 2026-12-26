@@ -1,3 +1,7 @@
+import type {Context} from './context.ts';
+import type {Point} from '../core/math.ts';
+import type {createTown} from './sim-town.ts';
+import type {Controls} from '../core/controls.ts';
 import {d2,clamp} from '../core/math.ts';
 import {orbit,face} from '../gameplay/orbit.ts';
 import {deckHeight,rides} from '../gameplay/fleet.ts';
@@ -6,12 +10,13 @@ import {moveReaction} from '../physics/player-combat.ts';
 import {smooth,waterDepth,surface as groundAt} from '../gameplay/travel.ts';
 import {vehicleHandling} from '../../scene/logic/timber.mjs';
 
-export function createMovement({layout,state,houses,collision,learned,cue,say},home,physics,combat,town){
+export function createMovement({layout,state,houses,collision,learned,cue,say}:Context,home:Point,
+  physics:Context['physics'],combat:Context['combat'],town:ReturnType<typeof createTown>){
   const {walk,drive,separatePlayers,roofCeiling,supportHeight,bedHeight}=collision;
   const pickTrick=trickPicker();
   // A chassis samples both wheel contacts on the same surface that is rendered.
   // The change in road slope, not a speed zone, determines the vertical impact.
-  function surface(x,y,yaw=0){
+  function surface(x:number,y:number,yaw=0){
     const span=1.65,dx=Math.cos(yaw)*span,dy=Math.sin(yaw)*span;
     const height=groundAt(layout,x,y);
     const front=groundAt(layout,x+dx,y+dy),rear=groundAt(layout,x-dx,y-dy);
@@ -19,43 +24,44 @@ export function createMovement({layout,state,houses,collision,learned,cue,say},h
     return {height,curvature,grade:(front-rear)/(2*span)};
   }
 
-  function move(dt,controls,forward,aiming,beforeX,beforeY){
+  function move(dt:number,controls:Controls,forward:number,aiming:boolean,beforeX:number,beforeY:number){
     const motionYaw=orbit(state,controls,forward,dt);
     if(aiming&&state.thirdPerson)face(state,state.yaw+state.viewYaw);
     state.pitch=clamp(state.pitch+(Number(controls.pitch)||0),state.driving||state.passenger?-.75:-1.52,.75);
     if(!state.driving)combat.clearRams();
     if(state.passenger){
       if(controls.board)town.board();
-    }else if(state.driving){
+    }else if(state.driving&&state.truck){
       const ride=rides[state.ride],truck=state.truck;
+      if(!ride||!('turn' in ride))return;
       const handling=vehicleHandling(physics.cargoLoad(),truck.speed,ride);
       const throttle=clamp(Number(controls.forward)||0,-1,1);
       const desired=throttle*(throttle<0?4:handling.topSpeed);
-      const brake=Math.abs(desired)<Math.abs(state.truck.speed)||state.truck.speed*desired<0;
+      const brake=Math.abs(desired)<Math.abs(truck.speed)||truck.speed*desired<0;
       const limit=dt*(brake?handling.brake:handling.launch);
-      state.truck.speed+=clamp(desired-state.truck.speed,-limit,limit);
+      truck.speed+=clamp(desired-truck.speed,-limit,limit);
       const travel=truck.speed/ride.speed;
       const steer=(Number(controls.turn)||0)*.7+(Number(controls.right)||0)*ride.turn*dt;
       const steering=steer*(1-.18*(truck.topHeavy||0)*Math.abs(travel))
         +dt*.17*(truck.bias||0)*travel;
-      const old={x:state.truck.x,y:state.truck.y};
-      const rough=surface(old.x,old.y,state.truck.yaw);
+      const old={x:truck.x,y:truck.y};
+      const rough=surface(old.x,old.y,truck.yaw);
       // Keep road handling unchanged. On steep banks, project wheel
       // travel onto the map along the heading, never across the slope.
       const steep=smooth((Math.abs(rough.grade)-.25)/.35);
       const horizontalSpeed=truck.speed/Math.hypot(1,rough.grade*steep);
       const jolt=Math.abs(rough.curvature)*horizontalSpeed**2;
-      state.truck.bounce=(state.truck.bounce||0)*Math.exp(-dt*7)+Math.min(1,jolt/18)*dt*7;
+      truck.bounce=(truck.bounce||0)*Math.exp(-dt*7)+Math.min(1,jolt/18)*dt*7;
       const hitWall=!drive(horizontalSpeed*dt,steering);
       if(state.orbitTime){
-        const offset=state.viewYaw+state.yaw-state.truck.yaw;
+        const offset=state.viewYaw+state.yaw-truck.yaw;
         state.viewYaw=Math.atan2(Math.sin(offset),Math.cos(offset));
       }
-      state.yaw=state.truck.yaw;
+      state.yaw=truck.yaw;
       state.x=truck.x;state.y=truck.y;
       combat.checkRams(dt?truck.speed:0);
-      const speed=Math.abs(state.truck.speed);
-      if(hitWall){cue("impact",speed);state.truck.speed*=.12}
+      const speed=Math.abs(truck.speed);
+      if(hitWall){cue("impact",speed);truck.speed*=.12}
       if((hitWall&&speed>3||jolt>22&&speed>4.5)&&state.cargo.length&&!(state.shock>0)){
         if(!hitWall)cue("jolt");
         state.shock=1.6;

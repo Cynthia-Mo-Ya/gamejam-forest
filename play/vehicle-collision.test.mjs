@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {collisionMap} from '../packages/physics/collision.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {showroom} from '../packages/gameplay/fleet.ts';
 import {vehicleFiles} from './data/vehicle-assets.mjs';
 import {vehicleModel} from './render/vehicle-models.js';

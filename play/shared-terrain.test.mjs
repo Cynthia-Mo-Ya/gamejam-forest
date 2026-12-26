@@ -4,7 +4,7 @@ import base from '../design/layout.json' with {type:'json'};
 import stones from '../design/river-stones.json' with {type:'json'};
 import {extractStones} from '../tools/river-stones.mjs';
 import {gameLayout} from '../packages/world/game-layout.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {collisionMap} from '../packages/physics/collision.ts';
 import {crossings} from '../packages/gameplay/travel.ts';
 

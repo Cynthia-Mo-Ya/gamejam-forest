@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
 import {crossings,distances,onBridge,surface,waterDepth} from '../packages/gameplay/travel.ts';
 import {freight} from '../packages/gameplay/routes.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {collisionMap} from '../packages/physics/collision.ts';
 import {preload} from './test-cargo.mjs';
 

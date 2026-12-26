@@ -1,6 +1,11 @@
+import type {Point} from '../core/math.ts';
+import type {Controls} from '../core/controls.ts';
+import type {WorldConstructor} from '../physics/rapier.ts';
+import type {GameMap,GameState} from './state.ts';
+import type {Cue,Context,Connection} from './context.ts';
 import {near,d2,clamp} from '../core/math.ts';
-import {createMovement} from './sim-movement.js';
-import {createTargeting} from './sim-targeting.js';
+import {createMovement} from './sim-movement.ts';
+import {createTargeting} from './sim-targeting.ts';
 import {startState} from './start-state.ts';
 import {face,stopTurning} from '../gameplay/orbit.ts';
 import {maxHp,stepRecovery} from '../gameplay/health.ts';
@@ -26,12 +31,14 @@ import {createPursuit} from './pursuit.ts';
 import {startDefeat,stepDefeat,landTime,leaveRescue,bedside} from '../gameplay/defeat.ts';
 import {rescueImpact} from '../gameplay/rescue.ts';
 import {createTable,newTable} from '../gameplay/casino.ts';
-import {createHarvest} from './sim-harvest.js';
-import {createCombat} from './sim-combat.js';
-import {createTown} from './sim-town.js';
+import {createHarvest} from './sim-harvest.ts';
+import {createCombat} from './sim-combat.ts';
+import {createTown} from './sim-town.ts';
+
+const timers=['dodge','dodgeReady','denimReady','toolTime'] as const;
 
 // The client and the room server construct the same simulation.
-export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
+export function createSim(terrain:GameMap,cue:Cue=()=>{},random=Math.random,PhysicsWorld?:WorldConstructor){
   const {layout,state,home,boardParking,loanParking,cableParking,treeRadius,forest}=startState(terrain);
   const {trees,bears}=state;
   const nodes=layout.nodes??{};
@@ -39,8 +46,8 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
   // Step off under the passenger rope, alongside the drive-through bay.
   const passengerStop={...cableParking,y:cableParking.y-terminal.lane};
   const stationBoard={x:passengerStop.x+1.6,y:passengerStop.y+1,yaw:0};
-  let lastTool=state.axe,toastTime=0,net=null,defeatId=0;
-  const learned=new Set();
+  let lastTool=state.axe,toastTime=0,net:Connection|null=null,defeatId=0;
+  const learned=new Set<string>();
   const views={walk:!!state.skateboard,drive:true,passenger:true,shop:false};
   const houses=rooms(layout);
   const roads=freight(layout);
@@ -48,7 +55,9 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
   const collision=collisionMap(layout,trees,state,terrain);
   const {walk,separatePlayers,canDrive,canStand,clearForLog,canStrikeTree,stepAccess,obstructed,bearBlocked}=collision;
 
-  let harvest,combat,town,physics,table,pursuit,delivery,petWork;
+  let harvest:Context['harvest'],combat:Context['combat'],town:ReturnType<typeof createTown>;
+  let physics:Context['physics'],table:Context['table'],pursuit:Context['pursuit'];
+  let delivery:ReturnType<typeof deliveryRun>,petWork:Context['petWork'];
 
   Object.defineProperties(state,{
     displayId:{enumerable:true,configurable:true,get(){return this.onBed?town?.nearDisplay()?.id:undefined}},
@@ -57,7 +66,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     pendingSnap:{enumerable:true,configurable:true,get(){return harvest?.getPendingSnap(this.snapTime)??null}},
   });
 
-  const say=(text,seconds=2.2,hitNote=false)=>{
+  const say=(text:string,seconds=2.2,hitNote=false)=>{
     harvest?.clearHealthTree();
     state.learnedMove=0;
     state.toast=text;
@@ -73,7 +82,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     }
     separatePlayers();
   }
-  function setNet(hooks){
+  function setNet(hooks:Connection|null){
     if(state.passenger)town.setPassenger(null);
     state.seatPending=false;
     state.playerId=hooks?.playerId??null;
@@ -130,7 +139,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     if(dropped)net?.onLogDrop?.(dropped);
     Object.assign(state,home,{hp:maxHp,regenWait:null,dodgeReady:0,denimReady:0});
     const bed=state.defeat&&bedside(layout,canStand,state.playerSlot);
-    if(bed){
+    if(bed&&state.defeat){
       state.defeat.bed=bed;
       Object.assign(state,{x:bed.x,y:bed.y,yaw:bed.yaw});
     }else placeAtHome();
@@ -138,13 +147,13 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     say(why);
     updateTarget();
   };
-  const canWalk=(x,y,radius)=>state.driving?canDrive(x,y,state.truck.yaw):canStand(x,y,radius);
-  function caught(bear){
+  const canWalk=(x:number,y:number,radius?:number)=>state.driving&&state.truck?canDrive(x,y,state.truck.yaw):canStand(x,y,radius);
+  function caught(bear:Point){
     if(state.defeat)return;
     // End the lesson before respawn paths diverge (home or teammate rescue).
     state.tutorial=false;
     state.hp=0;
-    if(state.skating){
+    if(state.skating&&state.skateboard){
       Object.assign(state.skateboard,{x:state.x,y:state.y,yaw:state.riderYaw});
       if(!state.onBed&&!state.onRock)state.air+=deckHeight+.05;
     }
@@ -159,7 +168,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
       net.sendState?.();
     }
   }
-  const ctx={
+  const ctx:Context={
     layout,state,trees,bears,nodes,houses,roads,treeRadius,learned,views,
     boardParking,loanParking,cableParking,passengerStop,stationBoard,
     collision,cue,random,say,
@@ -185,7 +194,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
   const updateTarget=createTargeting(ctx,harvest,combat,town,table,mirror);
   const {move,surface}=createMovement(ctx,home,physics,combat,town);
 
-  const step=(dt,controls={})=>{
+  const step=(dt:number,controls:Controls={}):GameState=>{
     state.openMirror=false;
     state.throwAim=null;
     dt=clamp(Number.isFinite(dt)?dt:0,0,.12);
@@ -193,18 +202,19 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     state.throwTime=Math.max(0,state.throwTime-dt);
     if(state.defeat){
       const fall=state.defeat;
-      const helper=fall.multiplayer&&!state.hp&&!fall.returning&&combat.rescuerFor(net.playerId,fall.id);
+      const helper=fall.multiplayer&&!state.hp&&!fall.returning&&net?.playerId
+        ?combat.rescuerFor(net.playerId,fall.id):undefined;
       stepDefeat(state,dt,physics,cue,homeReset,controls.returnHome&&!helper);
       // The owner's work was cancelled on defeat. Keep the waiting pet's
       // position in the LAN pose throughout rescue and the wake-up sequence.
       if(net?.isClient&&state.pet)petWork.tick(dt,{});
       const d=state.defeat;
       if(d?.multiplayer&&!state.hp&&d.elapsed>=landTime){
-        if(net.isClient)net.tickClientBears?.(dt);
+        if(net?.isClient)net.tickClientBears?.(dt);
         else{pursuit.tick(dt);pursuit.status()}
         const previous=d.rescuer;
         d.rescuer=helper?.current?.rescue;
-        if((previous?.elapsed??0)<rescueImpact&&d.rescuer?.elapsed>=rescueImpact)cue('compress');
+        if((previous?.elapsed??0)<rescueImpact&&(d.rescuer?.elapsed??0)>=rescueImpact)cue('compress');
       }
       if(!d)separatePlayers();
       return state;
@@ -269,7 +279,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     if(state.snapCooldown<1e-8)state.snapCooldown=0;
     if(controls.reset){
       if(state.passenger){
-        net.requestPassenger(null,true);
+        net?.requestPassenger?.(null,true);
         town.setPassenger(null);
       }
       cue("home");
@@ -301,26 +311,27 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
       const trigger=bridge.phase==='standing'&&approachesBridge(layout,state,bridgeApproach);
       stepTreeBridge(bridge,dt,trigger,say,cue);
     }
-    const beforeX=state.driving?state.truck.x:state.x,beforeY=state.driving?state.truck.y:state.y;
+    const origin=state.driving&&state.truck?state.truck:state;
+    const beforeX=origin.x,beforeY=origin.y;
     // A pickup press never becomes a throw. A lost grip, pause or new
     // piece of wood invalidates the original press before it can fire.
-    const woodPress=state.carrying&&!controls.cancel&&controls.woodLog===state.carrying;
+    const woodPress=!!state.carrying&&!controls.cancel&&controls.woodLog===state.carrying;
     if(woodPress&&controls.woodRelease!=null)controls={...controls,wood:true};
-    const aiming=woodPress&&(controls.woodRelease??controls.woodHold)>=throwDelay;
+    const aiming=woodPress&&(controls.woodRelease??controls.woodHold??0)>=throwDelay;
     const task=state.approach;
     const busy=state.driving||state.passenger||state.carrying||state.snapTime>0||state.repelTime>0;
     const cancel=controls.dodge||controls.board||controls.wood||controls.bet||controls.trade||controls.attack||controls.camera||controls.cancel;
     // Holding W into a trunk must not push the hands through the bark during
     // the backswing. Strafing or backing off still cancels an approach.
-    const aimed=task?.hit??(state.swing>0&&state.swingTree>=0?{index:state.swingTree}:controls.strike&&controls.hit);
-    const target=trees[aimed?.index];
-    const brace=!busy&&!cancel&&canFell(target)&&controls.forward>0&&
+    const aimed=task?.hit??(state.swing>0&&state.swingTree>=0?{index:state.swingTree}:controls.strike?controls.hit:null);
+    const target=aimed?trees[aimed.index]:null;
+    const brace=!busy&&!cancel&&target&&canFell(target)&&(controls.forward??0)>0&&
       !controls.right&&!controls.jump&&d2(state,target)<=harvest.workDistance(target)+.04+8*dt;
     const forward=brace?0:Number(controls.forward)||0;
     const manual=!!(forward||controls.right||controls.jump||(!controls.aim&&(controls.turn||controls.look||controls.pitch)));
-    const interrupt=manual||busy||cancel||state.stopCut||state.dodge>0;
+    const interrupt=manual||!!busy||!!cancel||state.stopCut||state.dodge>0;
     state.autoMoving=false;
-    state.lockedTree=!busy&&canFell(trees[controls.lock])?controls.lock:-1;
+    state.lockedTree=!busy&&controls.lock!=null&&canFell(trees[controls.lock])?controls.lock:-1;
     state.aimPoint=state.lockedTree>=0?controls.aimPoint??null:null;
     if(task&&(interrupt||task.tool!==state.axe||trees[task.hit.index].cut||
       !isSaw(task.tool)&&controls.aim&&controls.hit?.index!==task.hit.index))state.approach=null;
@@ -330,7 +341,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     const repeat=held&&state.heldTree>=0&&!task&&!interrupt&&!trees[state.heldTree]?.cut&&
       (controls.hit===undefined?harvest.focus()?.index:controls.hit?.index)===state.heldTree;
     const saw=isSaw(state.axe);
-    const press=!saw&&controls.strike&&(!held||state.heldTree<0);
+    const press=!saw&&!!controls.strike&&(!held||state.heldTree<0);
     // Keep at most one early click, tied to the bark it was aimed at.
     // Never move the follow-up to a newly exposed tree or walk after it.
     const tap=harvest.queueTapIfEarly(press,task,interrupt,controls);
@@ -347,7 +358,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     else if(state.approach)harvest.advance(dt);
     else if(usingTable)state.stopCut=true;
     else if(trigger&&!cancel&&!(task&&manual)&&harvest.readyToAttack(tap)&&!preparing){
-      if(startSaw)state.sawHold.started=true;
+      if(startSaw&&state.sawHold)state.sawHold.started=true;
       const opponent=repeatBear?heldBear:combat.bearTarget(controls);
       const peer=!opponent&&!harvest.hasQueuedTap()&&!repeat&&!state.carrying&&!controls.hit&&
         combat.playerTarget(meleeReach(state.axe),true);
@@ -357,13 +368,13 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
       }else if(peer){
         if(state.thirdPerson)face(state,combat.headingTo(peer.target));
         harvest.swing();
-        state.stroke??={tool:state.axe,duration:state.swing,contact:.4,landed:false};
+        state.stroke??={tool:state.axe,duration:state.swing,treeIndex:-1,contact:.4,landed:false};
         state.stroke.peer=peer;
         if(!strokes[state.axe])cue('swipe');
       }else if(harvest.hasQueuedTap()){
         const q=harvest.takeQueuedTap();
-        harvest.strikeTree(q.tree,q.hit);
-      }else if(!state.carrying)harvest.beginCut(startSaw?state.sawHold.hit:controls.hit,manual);
+        if(q)harvest.strikeTree(q.tree,q.hit);
+      }else if(!state.carrying)harvest.beginCut(startSaw?state.sawHold?.hit:controls.hit,manual);
       if(!tap&&repeat&&state.stroke&&!state.stroke.saw)state.stroke.repeat=true;
     }
     else if(!preparing&&controls.attack)combat.attack(controls.attack);
@@ -424,7 +435,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     }
     if(!net?.isClient)pursuit.status();
     if(!state.skating){state.skateSpeed=state.carve=0;state.trick=null}
-    else{
+    else if(state.skateboard){
       const p=state.skateboard;
       p.x=state.x;p.y=state.y;p.yaw=state.riderYaw;
     }
@@ -438,8 +449,8 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     if(!thirdPerson&&state.thirdPerson&&!state.driving&&!state.passenger){state.yaw+=state.viewYaw;state.viewYaw=state.orbitTime=0}
     state.thirdPerson=thirdPerson;
     if(aiming&&state.carrying===controls.woodLog&&controls.woodRelease==null&&!state.bearRecoil)
-      state.throwAim=physics.previewThrow(throwSpec(state,controls.woodHold));
-    for(const key of ["dodge","dodgeReady","denimReady","toolTime"])state[key]=Math.max(0,state[key]-dt);
+      state.throwAim=physics.previewThrow(throwSpec(state,controls.woodHold??0));
+    for(const key of timers)state[key]=Math.max(0,state[key]-dt);
     if(state.dodgeReady<1e-8)state.dodgeReady=0;
     if(controls.board||controls.strike||state.chase||state.carrying)state.tryAttack=false;
     state.wading=state.driving||state.passenger||state.onRock?0:waterDepth(layout,state.x,state.y);
@@ -478,6 +489,6 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     receiveWheel:table.receive,
     receiveForest:createForestReceiver(state,cue),
     resetTimber(){petWork.reset();physics.reset();Object.assign(state.roulette,newTable());state.trick=null;state.skateSpeed=state.carve=0;harvest.cancelStroke();state.lockedTree=-1;state.aimPoint=null},
-    canWalk,ground:(x,y)=>surface(x,y).height,surface,
+    canWalk,ground:(x:number,y:number)=>surface(x,y).height,surface,
   };
 }

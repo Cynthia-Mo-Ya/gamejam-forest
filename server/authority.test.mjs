@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {setTimeout as wait} from 'node:timers/promises';
 import {startGameServer} from './lan-server.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {published} from './room-world.ts';
 import {createLanNet} from '../play/net.js';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';

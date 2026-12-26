@@ -2,7 +2,7 @@ import {preload} from './test-cargo.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
-import {createSim} from "../packages/simulation/sim.js";
+import {createSim} from "../packages/simulation/sim.ts";
 import {collisionMap} from "../packages/physics/collision.ts";
 
 const layout=await loadValleyLayout();

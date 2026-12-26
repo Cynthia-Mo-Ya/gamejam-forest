@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Entities} from '../packages/core/entities.ts';
 import {ChunkIndex} from '../packages/world/chunks.ts';
 import {readCatalog} from '../packages/gameplay/catalog.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import trees from '../content/trees.json' with {type:'json'};
 import tools from '../content/tools.json' with {type:'json'};
 

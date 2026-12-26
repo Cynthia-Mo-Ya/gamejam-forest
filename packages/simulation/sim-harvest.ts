@@ -1,3 +1,13 @@
+import type {Context} from './context.ts';
+import type {Point} from '../core/math.ts';
+import type {Bear} from './bear-state.ts';
+import type {Actions} from '../core/controls.ts';
+import type {Hit} from '../core/controls.ts';
+import type {ContactPoint,Task} from './state.ts';
+import type {Tree} from '../physics/timber-types.ts';
+
+type Tap={tree:Tree;tool:number;hit?:Hit|null;centered:boolean;range:number};
+type Source=Point & {playerId?:string|null};
 import {clamp,d2,near} from '../core/math.ts';
 import {face} from '../gameplay/orbit.ts';
 import {canFell,treeDurability,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from '../gameplay/harvest.ts';
@@ -7,12 +17,13 @@ import {waterDepth,surface as groundAt} from '../gameplay/travel.ts';
 import {glove,snapTrees} from '../gameplay/snap.ts';
 
 
-export function createHarvest(ctx){
+export function createHarvest(ctx:Context){
   const {layout,state,trees,bears,treeRadius,learned,cue,random,say,collision}=ctx;
   const {walk,canStand,canStrikeTree}=collision;
-  let healthTree=null,noiseLimit=null,attackCooldown=0,tapCooldown=0,queuedTap=null,heldBear=null,snapTargets=[];
+  let healthTree:Tree|null=null,noiseLimit:number|null=null,attackCooldown=0,tapCooldown=0;
+  let queuedTap:Tap|null=null,heldBear:Bear|null=null,snapTargets:Tree[]=[];
 
-  const nearest=(items,range,filter=()=>true)=>{
+  const nearest=<T extends Point>(items:T[],range:number,filter:(item:T)=>boolean=()=>true)=>{
     let result=null,best=range;
     for(const item of items){
       if(Math.abs(item.x-state.x)>=best||Math.abs(item.y-state.y)>=best||!filter(item))continue;
@@ -49,10 +60,10 @@ export function createHarvest(ctx){
     state.swing=state.swingDuration=state.previousPunch=state.toolTime=0;state.swingPoint=null;
     attackCooldown=tapCooldown=0;queuedTap=null;
   }
-  const swing=(tree=null,hit=null)=>{
+  const swing=(tree:Tree|null=null,hit:Hit|null=null)=>{
     state.swingId++;
     const tool=state.axe,profile=strokes[tool];
-    const {cycle,tapInterval}=equipped(state);
+    const {cycle,tapInterval=cycle}=equipped(state);
     attackCooldown=cycle;tapCooldown=tapInterval??cycle;
     // The other fist can still be coming back when the next jab starts.
     state.previousPunch=!tool&&state.swingTool===tool?state.swing:0;
@@ -66,13 +77,13 @@ export function createHarvest(ctx){
     state.stroke=profile?{tool,hit,treeIndex:state.swingTree,landed:false,...profile}:null;
     if(profile)cue('toolWindup',tool);
   };
-  function treeHealth(tree,local=false){
+  function treeHealth(tree:Tree,local=false){
     if(state.tutorial||(!local&&(!state.toast||healthTree!==tree)))return;
     if(tree.cut)return say(tree.wood.name+"倒下了 · 靠近原木按右键抬起");
     say(treeDurability(tree)+(state.noise>=yellowLine?" · 停手能降噪":""));
     healthTree=tree;
   }
-  function applyHit(tree,hit,petDamage){
+  function applyHit(tree:Tree,hit?:Hit|ContactPoint|null,petDamage?:number){
     if(!canFell(tree))return;
     const net=ctx.net,pursuit=ctx.pursuit,physics=ctx.physics,petWork=ctx.petWork;
     if(!petDamage){
@@ -83,7 +94,8 @@ export function createHarvest(ctx){
     // Only local contact starts the meter. A helper's stroke must not
     // make it flicker off while the player is still chopping.
     if(!petDamage&&damage>0)state.chopNoiseActive=true;
-    const mark=hit?{x:hit.x,y:hit.y,z:hit.z,damage}:null;
+    const mark=hit&&hit.x!=null&&hit.y!=null&&hit.z!=null&&Number.isFinite(hit.x+hit.y+hit.z)
+      ?{x:hit.x,y:hit.y,z:hit.z,damage}:null;
     state.contactId++;
     cue("chop",{tool:petDamage?0:state.axe,last:next.hits===tree.wood.hp,kind:tree.kind});
     state.quiet=0;
@@ -127,7 +139,7 @@ export function createHarvest(ctx){
     if(b)cue('alert',{kind:b.kind,id:b.id,distance:d2(state,b),pan:0,driving:false});
     say("伐木警报！护林熊正在赶来");
   }
-  function strikeTree(tree,hit){
+  function strikeTree(tree:Tree,hit?:Hit|null){
     state.approach=null;
     if(hit&&!canStrikeTree(tree,hit.point)){
       state.lockedTree=-1;say("有障碍挡住了树干",1);return;
@@ -138,7 +150,7 @@ export function createHarvest(ctx){
   }
   // Test the entire straight approach at walking width. Never route a
   // player around an obstacle, through a truck or across another trunk.
-  function clearApproach(tree,distance){
+  function clearApproach(tree:Tree,distance:number){
     const dx=tree.x-state.x,dy=tree.y-state.y;
     const length=Math.hypot(dx,dy);
     if(length<.001)return false;
@@ -149,10 +161,10 @@ export function createHarvest(ctx){
     }
     return true;
   }
-  function workDistance(tree){
+  function workDistance(tree:Tree){
     return tree.wood.radius*(tree.scale||1)+(strokes[state.axe]?.reach??.86);
   }
-  function beginCut(hit,manual){
+  function beginCut(hit:Hit|null|undefined,manual:boolean){
     if(state.carrying){cue("deny");say("先放下木材");return}
     let tree=hit===undefined?focus():hit&&trees[hit.index];
     if(hit===undefined&&!tree){
@@ -164,7 +176,7 @@ export function createHarvest(ctx){
         return canFell(t)&&x*c+y*v>0&&Math.abs(x*v-y*c)<t.wood.radius*(t.scale||1)+.12;
       });
     }
-    if(!canFell(tree)||!near(state,tree,lockRange)){
+    if(!tree||!canFell(tree)||!near(state,tree,lockRange)){
       swing();if(!state.stroke)cue("swipe");say("对准树干，在 "+lockRange+" 米内出手",.8);return;
     }
     const distance=workDistance(tree);
@@ -183,8 +195,10 @@ export function createHarvest(ctx){
     }
     strikeTree(tree,hit);
   }
-  function advance(dt){
-    const task=state.approach,tree=trees[task.hit.index];
+  function advance(dt:number){
+    const task=state.approach;
+    if(!task)return;
+    const tree=trees[task.hit.index];
     const yaw=Math.atan2(tree.y-state.y,tree.x-state.x);
     const angle=yaw-state.yaw;
     face(state,state.yaw+clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-dt*5,dt*5));
@@ -215,7 +229,7 @@ export function createHarvest(ctx){
   }
   // A press owns one tree and one contact point. Finishing a trunk never
   // transfers a running saw to the next trunk behind it.
-  function sawTrigger(dt,controls,interrupt){
+  function sawTrigger(dt:number,controls:Actions,interrupt:boolean){
     const held=controls.holding??controls.holdStrike??controls.strike;
     if(!held||!isSaw(state.axe)||state.sawHold?.tool!==state.axe){
       state.sawHold=null;
@@ -226,12 +240,12 @@ export function createHarvest(ctx){
       if(interrupt)state.sawHold.started=true;
     }
     if(!state.sawHold||interrupt){
-      if(isSaw(state.approach?.tool))state.approach=null;
+      if(state.approach&&isSaw(state.approach.tool))state.approach=null;
       stopSaw();
     }
     return state.sawHold&&!state.sawHold.started&&state.sawHold.age>=sawHoldTime;
   }
-  function updateStroke(dt){
+  function updateStroke(dt:number){
     const stroke=state.stroke;
     if(!stroke)return;
     if(!state.swing||state.axe!==stroke.tool||state.driving||state.carrying||state.repelTime>0){
@@ -240,7 +254,7 @@ export function createHarvest(ctx){
     if(stroke.ending)return;
     const contactTime=stroke.duration*(1-stroke.contact);
     if(stroke.landed){
-      if(!stroke.saw)return;
+      if(!stroke.saw||stroke.cutTime==null||stroke.nextHit==null)return;
       stroke.cutTime+=dt;
       state.swing=contactTime+dt;
       if(stroke.cutTime<stroke.nextHit)return;
@@ -273,10 +287,10 @@ export function createHarvest(ctx){
     applyHit(tree,stroke.hit);
     if(tree.cut)stopSaw();
   }
-  const dropWood=seconds=>{
+  const dropWood=(seconds?:number)=>{
     if(!state.carrying||state.driving)return;
     const dropped=state.carrying;
-    const spec=seconds>=throwDelay?throwSpec(state,seconds):null;
+    const spec=seconds!=null&&seconds>=throwDelay?throwSpec(state,seconds):null;
     const physics=ctx.physics;
     physics.release();
     const thrown=spec&&physics.launchLog(dropped,spec);
@@ -319,7 +333,7 @@ export function createHarvest(ctx){
     const warning=pursuit.alarm(false,state,{snap:true,total});
     say("响指震倒 "+total+" 棵树 · "+(warning?"护林熊正在赶来":"等木头落地后按右键抬起"));
   }
-  function applyRemoteTreeHit(index,damage,mark,from){
+  function applyRemoteTreeHit(index:number,damage:number,mark:ContactPoint|null,from?:Source){
     const tree=trees[index];
     if(!canFell(tree))return null;
     const actual=Math.min(tree.wood.hp-tree.hits,Math.max(1,damage||1));
@@ -335,7 +349,7 @@ export function createHarvest(ctx){
     treeHealth(tree);
     return {tree,log};
   }
-  function applyRemoteSnap(indices,from){
+  function applyRemoteSnap(indices:number[],from?:Source){
     const felled=[];
     const physics=ctx.physics;
     for(const index of indices){
@@ -349,20 +363,20 @@ export function createHarvest(ctx){
     }
     return felled;
   }
-  function queueTapIfEarly(press,task,interrupt,controls){
+  function queueTapIfEarly(press:boolean,task:Task|null,interrupt:boolean,controls:Actions){
     if(queuedTap&&(press||task||interrupt||state.shop||controls.snap||queuedTap.tool!==state.axe||
       queuedTap.tree.cut||!near(state,queuedTap.tree,queuedTap.range)||
       (queuedTap.centered&&controls.lock!=null&&controls.lock!==queuedTap.tree.index)))queuedTap=null;
     if(press&&!task&&!interrupt&&!state.shop&&tapCooldown>1e-8&&tapCooldown<=.10+1e-8){
-      const tree=controls.hit===undefined?focus():trees[controls.hit?.index];
-      if(canFell(tree)&&tree.index===state.swingTree){
+      const tree=controls.hit===undefined?focus():controls.hit&&trees[controls.hit.index];
+      if(tree&&canFell(tree)&&tree.index===state.swingTree){
         queuedTap={tree,tool:state.axe,hit:controls.hit,centered:controls.lock===tree.index,
           range:controls.hit?workDistance(tree)+.04:2.45};
       }
     }
     return press||!!queuedTap;
   }
-  function decayNoise(dt,controls,held){
+  function decayNoise(dt:number,controls:Actions,held:boolean){
     const elapsed=state.quiet;
     state.quiet+=dt;
     if(!state.petWork&&!state.stroke&&!controls.strike&&(!held||state.stopCut||state.carrying||state.heldTree===-1))
@@ -370,7 +384,7 @@ export function createHarvest(ctx){
     if(!state.noise)state.chopNoiseActive=false;
     if(state.noise<yellowLine)noiseLimit=null;
   }
-  function decayCooldowns(dt,held){
+  function decayCooldowns(dt:number,held:boolean){
     attackCooldown=Math.max(0,attackCooldown-dt);
     tapCooldown=Math.max(0,tapCooldown-dt);
     state.previousPunch=Math.max(0,state.previousPunch-dt);
@@ -380,7 +394,7 @@ export function createHarvest(ctx){
     const stroke=state.stroke;
     if(stroke?.landed&&stroke.tool&&!stroke.saw&&(!held||queuedTap)){
       const contact=stroke.duration*stroke.contact;
-      const recovery=equipped(state).tapInterval-contact;
+      const recovery=(equipped(state).tapInterval??stroke.duration)-contact;
       state.swing=Math.min(state.swing,tapCooldown*(stroke.duration-contact)/recovery);
     }
     if(state.swing<1e-8){
@@ -397,11 +411,11 @@ export function createHarvest(ctx){
     hasQueuedTap(){return !!queuedTap},
     takeQueuedTap(){const t=queuedTap;queuedTap=null;return t},
     clearSnap(){snapTargets=[]},
-    getPendingSnap(snapTime){return snapTime&&snapTargets.length?snapTargets:null},
+    getPendingSnap(snapTime:number){return snapTime&&snapTargets.length?snapTargets:null},
     getHeldBear(){return heldBear},
-    setHeldBear(b){heldBear=b},
+    setHeldBear(b:Bear){heldBear=b},
     clearHeldBear(){heldBear=null},
-    readyToAttack(tap){return (tap?tapCooldown:attackCooldown)<=1e-8},
+    readyToAttack(tap:boolean){return (tap?tapCooldown:attackCooldown)<=1e-8},
     resetNoiseLimit(){noiseLimit=null},
   };
 }

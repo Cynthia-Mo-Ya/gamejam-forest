@@ -10,7 +10,7 @@ import {wakeTiming} from '../packages/gameplay/defeat.ts';
 import {armLength,carryTarget,gripOffset} from '../packages/gameplay/carry.ts';
 import {strokes} from '../packages/gameplay/harvest.ts';
 import {createArms,viewLean} from './render/actors/arms.js';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 
 async function load(path){
   const data=readFileSync(new URL('../assets/'+path,import.meta.url));

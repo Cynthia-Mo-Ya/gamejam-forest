@@ -26,7 +26,7 @@ test('同步包含改动测试、直接导入和地图慢测，物理变更单�
 });
 
 test('共享模拟小改动不会自动触发全林遍历，直接修改慢测仍会执行',async()=>{
-  const changes=['packages/simulation/sim.js','play/harvest.js'];
+  const changes=['packages/simulation/sim.ts','play/harvest.js'];
   const {rapier}=await plan('sync',[],changes);
   assert.ok(rapier.includes('play/harvest.test.mjs'));
   assert.ok(!rapier.includes('play/reach.test.mjs'));
@@ -45,7 +45,7 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
     ['play/opening-wipe.js',['play/opening','play/face-room']],
     ['server/lan-server.ts',['server/room-trucks']],
     ['play/sim-harvest.js',['play/harvest']],
-    ['packages/simulation/sim-harvest.js',['play/harvest']],
+    ['packages/simulation/sim-harvest.ts',['play/harvest']],
     ['play/ui/opening-wipe.js',['play/opening','play/face-room']],
     ['play/runtime/title-session.ts',['play/opening','play/face-room']],
     ['play/data/restore-scene.js',['play/scene-format']],
@@ -72,7 +72,7 @@ test('分层目录仍按同名和功能分组选测，共享模拟补跑第二�
     const {rapier}=await plan('sync',[],[file]);
     assert.ok(rapier.includes('play/'+name+'.test.mjs'),file);
   }
-  const {cannon}=await plan('sync',[],['packages/simulation/sim-movement.js']);
+  const {cannon}=await plan('sync',[],['packages/simulation/sim-movement.ts']);
   assert.ok(cannon.includes('play/log-physics.test.mjs'));
 });
 

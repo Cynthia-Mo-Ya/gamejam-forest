@@ -3,7 +3,7 @@ import {testRoom} from './test-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { startLanServer } from '../server/lan-server.ts';
-import { createSim } from '../packages/simulation/sim.js';
+import { createSim } from '../packages/simulation/sim.ts';
 import { createLanNet } from './net.js';
 import { playerSpacing } from '../packages/physics/collision.ts';
 import {blocksBarrier} from '../packages/gameplay/bear-tactics.ts';

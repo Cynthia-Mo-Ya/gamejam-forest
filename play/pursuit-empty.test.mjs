@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPursuit} from '../packages/simulation/pursuit.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 
 const layout=await loadValleyLayout();

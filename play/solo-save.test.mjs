@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {soloSave} from '../packages/persistence/solo-save.ts';
 import {inTutorial} from '../packages/gameplay/guidance.ts';

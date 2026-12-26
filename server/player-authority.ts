@@ -1,5 +1,5 @@
 import {editPlayer} from '../packages/simulation/dev-commands.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {inputClock} from './input-clock.ts';
 import {createParticipant} from '../packages/network/participant.js';
 import {normalizeFace} from '../packages/gameplay/face-config.ts';
@@ -12,18 +12,12 @@ import type {RoomClient} from './room-types.js';
 type Controller = NonNullable<RoomClient['controller']>;
 type Receive = (message:object, world?:object)=>void;
 type Action = {type:string};
-type Player = Parameters<typeof correction>[0] & {
-  carrying: {netId?:string} | null;
-  trees: object[];
-  bears: object[];
-};
-
 // Rules are shared with the offline simulation. Only this private transport
 // can dispatch outcomes to the room. A socket can enqueue controls only.
 export function playerAuthority(terrain:object,World:WorldConstructor) {
   return function attach(client:RoomClient, dispatch:(action:Action)=>void):Controller {
     const sim=createSim(terrain,()=>{},Math.random,World);
-    const s:Player=sim.state;
+    const s=sim.state;
     const inputs=new InputBuffer(s.trees.length,s.bears.length);
     const outgoing:Action[]=[];
     const edits:{action:string;value:unknown;after:number}[]=[];

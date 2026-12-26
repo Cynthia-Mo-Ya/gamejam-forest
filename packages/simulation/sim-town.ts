@@ -1,3 +1,6 @@
+import type {Context} from './context.ts';
+import type {Point} from '../core/math.ts';
+import type {Board,GameState,Peer} from './state.ts';
 import {clamp,d2,near} from '../core/math.ts';
 import {stopTurning} from '../gameplay/orbit.ts';
 import {lookAtStock,transact} from '../gameplay/market.ts';
@@ -8,7 +11,7 @@ import {waterDepth} from '../gameplay/travel.ts';
 import {logPrice,lockedStake} from '../gameplay/casino.ts';
 
 
-export function createTown(ctx){
+export function createTown(ctx:Context){
   const {layout,state,nodes,houses,boardParking,loanParking,cableParking,passengerStop,stationBoard,
     collision,cue,say,views,resetToastTime}=ctx;
   const {walk,canDrive,canStand,stepAccess,truckAccess,boardingDistance,nearTruck:atTruck,obstructed,separatePlayers}=collision;
@@ -22,13 +25,13 @@ export function createTown(ctx){
     if(inside)return inside.id==='H'?undefined:inside.id;
     return undefined;
   };
-  const needsScissors=()=>scissors&&state.trips>0&&!state.owned.L.includes(1);
-  const suggestScissors=()=>needsScissors()&&state.coins>=scissors.price;
+  const needsScissors=()=>!!scissors&&(state.trips??0)>0&&!state.owned.L.includes(1);
+  const suggestScissors=()=>!!scissors&&needsScissors()&&state.coins>=scissors.price;
   const sell=()=>{
     const net=ctx.net,physics=ctx.physics;
     const truckHere=state.truck&&nodes.T&&near(state.truck,nodes.T,6.2);
     if(!state.carrying&&state.cargo.length&&!truckHere){cue("deny");say("把车开到收木场再卖车货");return}
-    if(truckHere&&state.cargo.length&&Math.abs(state.truck.speed)>.4){
+    if(truckHere&&state.truck&&state.cargo.length&&Math.abs(state.truck.speed)>.4){
       say("先停稳再交货");return;
     }
     const logs=truckHere?physics.saleCargo():[];
@@ -54,7 +57,7 @@ export function createTown(ctx){
     state.braced=false;state.crossed="";state.ramLost=false;
     net?.onSell?.(logs);
     let note=record?" · 单趟新纪录！":"";
-    if(needsScissors())note=suggestScissors()?" · 去工具铺买剪刀":" · 剪刀还差 "+(scissors.price-state.coins)+" 金";
+    if(scissors&&needsScissors())note=suggestScissors()?" · 去工具铺买剪刀":" · 剪刀还差 "+(scissors.price-state.coins)+" 金";
     if(achieved)note=" · 300 金大单达成！";
     say("整单交货  +"+paid+" 金币"+note,achieved?4:2.5);
   };
@@ -74,7 +77,7 @@ export function createTown(ctx){
     }
     return best;
   }
-  function handleWood(seconds){
+  function handleWood(seconds?:number){
     if(state.driving){say("先停稳下车，再搬木头");return}
     if(state.carrying){
       ctx.harvest.dropWood(seconds);return;
@@ -112,7 +115,7 @@ export function createTown(ctx){
     }
     else say(shop?"走近商品看价格":"在收木场圆台交货，购物请走进店内");
   }
-  function boardSpot(station,slot){
+  function boardSpot(station:boolean,slot:number){
     if(!slot)return station?stationBoard:boardParking;
     if(station){
       // Eight decks fit within boarding distance of the passenger exit.
@@ -143,9 +146,9 @@ export function createTown(ctx){
   }
   function nearBoard(){
     if(!state.skateboard||state.air||state.onBed)return;
-    let best=state.skateboard,range=d2(state,best);
+    let best:Board|null=state.skateboard,range=d2(state,best);
     if(range>2.4||!stepAccess(best.x,best.y))best=null;
-    if(state.starterBoard)for(const {target:p} of ctx.net.peers.values()){
+    if(state.starterBoard&&ctx.net)for(const {target:p} of ctx.net.peers.values()){
       const board=p.skateboard;
       if(!board?.starter||p.skating||p.rideHome)continue;
       const distance=d2(state,board);
@@ -154,8 +157,9 @@ export function createTown(ctx){
     }
     return best;
   }
-  function toggleSkateboard(nearby){
+  function toggleSkateboard(nearby?:Board|null){
     const s=state,p=s.skateboard;
+    if(!p)return;
     if(s.air||s.onBed){say("落地后再上下板",1);return}
     if(s.skating){
       // Leave the deck where it stopped. Try either side, then the ends,
@@ -172,7 +176,7 @@ export function createTown(ctx){
       cue('leave',skateboard.id);
     }else{
       if(!nearby){say("走近滑板按 F 上板",1.3);return}
-      if(s.starterBoard){
+      if(s.starterBoard&&ctx.net?.requestBoard){
         s.seatPending=performance.now()+2500;
         ctx.net.requestBoard(nearby.starter??s.starterBoard);
         return;
@@ -186,9 +190,9 @@ export function createTown(ctx){
     s.running=false;s.toast="";
     if(s.carrying)ctx.physics.moveGrip();
   }
-  function setStartingBoard(board){
+  function setStartingBoard(board:Board){
     const s=state;
-    if(!s.starterBoard)return;
+    if(!s.starterBoard||!s.skateboard)return;
     const {starter,...spot}=board;
     Object.assign(s.skateboard,spot);
     s.starterBoard=starter??null;
@@ -205,12 +209,13 @@ export function createTown(ctx){
     // The original owner can still be in the passenger seat when the
     // parked chassis returns to their simulation.
     const s=state,net=ctx.net;
+    if(!s.passenger)return;
     const truck=s.passenger===s.playerId?s.truck:net?.peers.get(s.passenger)?.current.truck;
     if(!truck)return;
     s.passengerTruck=truck;
     s.x=truck.x;s.y=truck.y;s.yaw=truck.yaw;
   }
-  function setPassenger(driverId){
+  function setPassenger(driverId:string|null){
     const s=state,net=ctx.net;
     s.seatPending=false;
     if(driverId===s.passenger)return;
@@ -231,9 +236,9 @@ export function createTown(ctx){
       say(s.ride===3?'坐上了电动车后座':'坐上了'+rides[s.ride].name+'副驾');
     }else{
       const t=s.passengerTruck;
-      const exit=passengerExit(t,canStand,obstructed);
+      const exit=t&&passengerExit(t,canStand,obstructed);
       if(exit)Object.assign(s,exit);
-      cue('leave',t.ride);
+      if(t)cue('leave',t.ride);
       s.passenger=s.passengerTruck=null;
       s.thirdPerson=views.walk;
       s.mapOpen=s.mapPaused=false;
@@ -246,7 +251,7 @@ export function createTown(ctx){
   function nearestTruck(){
     if(state.driving||state.passenger||state.skating||state.carrying)return;
     let distance=boardingDistance(state.truck,3.4);
-    let best=distance<Infinity?state:null;
+    let best:GameState|Peer|null=distance<Infinity?state:null;
     const net=ctx.net;
     if(net?.sharedTrucks)for(const peer of net.peers.values()){
       const p=peer.target,t=p.truck;
@@ -259,6 +264,7 @@ export function createTown(ctx){
   }
   function enterTruck(){
     const truck=state.truck;
+    if(!truck)return;
     state.onBed=state.onRock=false;
     state.air=state.vertical=state.blocked=state.dodge=state.repelTime=state.repelSkill=0;state.running=false;
     state.gasLeft=0;state.clampTarget=state.springTarget=null;
@@ -278,6 +284,7 @@ export function createTown(ctx){
     if(state.seatPending)return;
     const net=ctx.net;
     if(state.passenger){
+      if(!net?.requestPassenger||!state.passengerTruck)return;
       const peer=net.peers.get(state.passenger);
       if(peer&&performance.now()-peer.lastSeen<1000&&!passengerStopped(peer.target.truck)){
         cue('deny');say('等车停稳再下车',1.4);return;
@@ -290,21 +297,21 @@ export function createTown(ctx){
       return;
     }
     const driver=findPassengerSeat(state,net?.peers,obstructed);
-    if(driver){
+    if(driver&&net?.requestPassenger){
       state.seatPending=performance.now()+2500;
       net.requestPassenger(driver.id);
       return;
     }
     if(!state.driving&&state.skateboard){
-      const nearby=!state.skating&&nearBoard();
+      const nearby=state.skating?null:nearBoard();
       if(state.skating||nearby){toggleSkateboard(nearby);return}
     }
-    if(!state.driving&&net?.sharedTrucks){
+    if(!state.driving&&net?.sharedTrucks&&net.requestTruck){
       const target=nearestTruck();
       if(target){
         if(net.purchasePending){say("正在结账，请稍候");return}
         state.seatPending=performance.now()+2500;
-        net.requestTruck(target===state?null:target);
+        net.requestTruck('id' in target?target:null);
         return;
       }
     }
@@ -318,8 +325,8 @@ export function createTown(ctx){
       net?.sendState?.();
       return;
     }
-    if(state.driving&&Math.abs(state.truck.speed)>=.4){cue("deny");say("松开油门，停稳后下车");return}
-    if(state.driving&&Math.abs(state.truck.speed)<.4){
+    if(state.driving&&Math.abs(truck.speed)>=.4){cue("deny");say("松开油门，停稳后下车");return}
+    if(state.driving&&Math.abs(truck.speed)<.4){
       for(const a of [Math.PI/2,-Math.PI/2,.94,-.94,2.18,-2.18,0,Math.PI]){
         const x=truck.x+2.3*Math.cos(a+truck.yaw),y=truck.y+2.3*Math.sin(a+truck.yaw);
         if(canStand(x,y)&&truckAccess(x,y)){
@@ -347,7 +354,7 @@ export function createTown(ctx){
     resetToastTime();
     ctx.updateTarget();
   }
-  function skate(dt,forward,right,mag,motionYaw,boost){
+  function skate(dt:number,forward:number,right:number,mag:number,motionYaw:number,boost:number){
     // Use walking clearances on the narrow bridge. Ease up to cruising speed,
     // coast briefly on release and allow precise positioning at the tailgate.
     const s=state,loading=s.air<3&&((s.truck&&atRear(s,s.truck,s.truck.ride))||nearDisplay());

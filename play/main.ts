@@ -2,7 +2,7 @@ import {initPhysics} from './runtime/engines.ts';
 import {initRenderer} from './runtime/renderer.ts';
 import {makeWorld} from './world.js';
 import {backgroundJob,buildInBatches} from './runtime/loading-steps.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {createHud} from './ui/hud.js';
 import {needsIntro} from '../packages/gameplay/guidance.ts';
 import {createAudio} from './audio/audio.js';

@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {createRemotePlayers} from './lan/remote-players.js';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 
 async function load(path){
   const data=await readFile(new URL('../assets/'+path+'.glb',import.meta.url));

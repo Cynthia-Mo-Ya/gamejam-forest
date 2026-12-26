@@ -1,3 +1,18 @@
+import type {Context} from './context.ts';
+import type {Point} from '../core/math.ts';
+import type {Bear} from './bear-state.ts';
+import type {Actions} from '../core/controls.ts';
+import type {Peer,RescueTarget} from './state.ts';
+import type {Impact} from '../gameplay/reactions.ts';
+import type {Log,Carrier} from '../physics/timber-types.ts';
+import type {logTarget} from '../physics/log-throw.ts';
+
+type Contact=Point & {air?:number};
+type Source=Contact & {
+  playerId?:string|null;axe?:unknown;swing?:unknown;swingTool?:unknown;stroke?:unknown;
+  driving?:boolean;carryingKind?:string|null;carrying?:unknown;mapOpen?:boolean;
+  rideHome?:object|null;reaction?:unknown;dodge?:unknown;repelYaw?:number;gasLeft?:number;yaw?:number;
+};
 import {clamp,d2,near} from '../core/math.ts';
 import {face,stopTurning} from '../gameplay/orbit.ts';
 import {maxHp} from '../gameplay/health.ts';
@@ -12,38 +27,38 @@ import {defeatTime} from '../gameplay/defeat.ts';
 import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from '../gameplay/rescue.ts';
 
 
-export function createCombat(ctx){
+export function createCombat(ctx:Context){
   const {layout,state,bears,roads,collision,cue,say,views}=ctx;
   const {obstructed}=collision;
-  let specialPeer=null;
-  const ramming=new Set();
+  let specialPeer:Peer|null=null;
+  const ramming=new Set<string>();
   // A swept contact can span multiple packets or simulation frames.
-  const contacted=new Set();
+  const contacted=new Set<Bear|Peer>();
 
-  const headingTo=b=>Math.atan2(b.y-state.y,b.x-state.x);
-  const clearReach=(b,r)=>near(state,b,r)&&!obstructed(state,b)&&
+  const headingTo=(b:Point)=>Math.atan2(b.y-state.y,b.x-state.x);
+  const clearReach=(b:Contact,r:number)=>near(state,b,r)&&!obstructed(state,b)&&
     Math.abs((state.air||0)+groundAt(layout,state.x,state.y)-(b.air||0)-groundAt(layout,b.x,b.y))<1.4;
   // Resolve the same bear at wind-up and contact. A fist has to reach
   // the bear's actual silhouette, which differs at the flank and muzzle.
-  const toolReach=(source=state)=>source.axe?1.53+(strokes[source.axe]?.reach??.66):2.6;
-  function reachableBear(b,source=state){
+  const toolReach=(source:Source=state)=>typeof source.axe==='number'&&source.axe?1.53+(strokes[source.axe]?.reach??.66):2.6;
+  function reachableBear(b:Bear,source:Source=state){
     return b?.visible&&!b.hitFlee&&!b.gasFlee&&!b.flight&&!roads.safe(source)&&near(source,b,toolReach(source))&&
-      (source.axe||bearContact(b,source.x,source.y,1))&&
+      !!(source.axe||bearContact(b,source.x,source.y,1))&&
       !obstructed(source,b)&&Math.abs((source.air||0)+groundAt(layout,source.x,source.y)-groundAt(layout,b.x,b.y))<1.4;
   }
-  function meleeContact(b,source){
-    if(!reachableBear(b,source)||!(Math.cos(Math.atan2(b.y-source.y,b.x-source.x)-source.yaw)>.4))return false;
+  function meleeContact(b:Bear,source:Source){
+    if(source.yaw==null||!reachableBear(b,source)||!(Math.cos(Math.atan2(b.y-source.y,b.x-source.x)-source.yaw)>.4))return false;
     const net=ctx.net;
     if(net?.isClient){
       // The server validates the contact pose for both fists and tools.
-      net.onBearRepel(bears.indexOf(b),0);
+      net.onBearRepel?.(bears.indexOf(b),0);
       cue('bearHit',{kind:b.kind,id:b.id,melee:source.axe?'tool':'punch',distance:d2(source,b),pan:0});
       return true;
     }
     const pursuit=ctx.pursuit;
     return source.axe?pursuit.hitWithTool(b,source):pursuit.punch(b,source);
   }
-  function bearTarget(controls){
+  function bearTarget(controls:Actions){
     if(state.carrying||state.shop||state.driving)return;
     if(controls.bearIndex!=null){
       const target=bears[controls.bearIndex];
@@ -56,21 +71,21 @@ export function createCombat(ctx){
       return x*c+y*v>.46*Math.hypot(x,y)&&reachableBear(b);
     });
   }
-  function swingAtBear(b){
+  function swingAtBear(b:Bear){
     if(state.thirdPerson)face(state,Math.atan2(b.y-state.y,b.x-state.x));
     ctx.harvest.swing();
     // Fists and scissors reach the bear halfway through the animation.
     if(!state.axe)cue('swipe');
-    state.stroke??={tool:state.axe,duration:state.swing,contact:.5,landed:false};
+    state.stroke??={tool:state.axe,duration:state.swing,treeIndex:-1,contact:.5,landed:false};
     state.stroke.bear=b;
     ctx.harvest.setHeldBear(b);
   }
-  function playerInRange(peer,range){
+  function playerInRange(peer:Peer,range:number){
     const p=peer.target;
     return peer.lastSeen!=null&&performance.now()-peer.lastSeen<1000&&canBeHit(p)&&
       clearReach(p,range);
   }
-  function playerTarget(range,frontal=false){
+  function playerTarget(range:number,frontal=false){
     const view=state.yaw+state.viewYaw;
     let best=null;
     for(const peer of ctx.net?.peers?.values()??[]){
@@ -81,16 +96,16 @@ export function createCombat(ctx){
     }
     return best;
   }
-  function hitPlayer(peer,action){
+  function hitPlayer(peer:Peer|null,action:string){
     const net=ctx.net;
-    if(!peer||net?.peers.get(peer.id)!==peer||!playerImpact(state,peer.target,action)||
+    if(!peer||!net?.onPlayerHit||net.peers.get(peer.id)!==peer||!playerImpact(state,peer.target,action)||
         !playerInRange(peer,7))return false;
     net.onPlayerHit(peer.id,action);
     cue('impact',action==='melee'?3:6);
     return true;
   }
   // Test incoming speed before the solid body stops the vehicle.
-  function checkRams(speed){
+  function checkRams(speed:number){
     const net=ctx.net;
     if(!net?.peers?.size||speed<ramSpeed||state.reaction){
       ramming.clear();return;
@@ -101,7 +116,7 @@ export function createCombat(ctx){
       }else if(hitPlayer(peer,'ram'))ramming.add(peer.id);
     }
   }
-  function receivePlayerHit(peer,action,confirmed){
+  function receivePlayerHit(peer:Peer,action:string,confirmed?:Impact){
     if(state.defeat||!canBeHit(state))return false;
     // Use the server's contact direction even if the victim moved since
     // sampling. Local obstacles, dodges and recovery still protect them.
@@ -109,16 +124,16 @@ export function createCombat(ctx){
     if(!impact||!clearReach(peer.target,7))return false;
     return reactToPlayer(peer,impact);
   }
-  function receiveLogHit(throwerId,yaw){
+  function receiveLogHit(throwerId:string,yaw:number){
     const peer=ctx.net?.peers.get(throwerId);
     if(!peer||throwerId===state.playerId||!Number.isFinite(yaw)||!canBeHit(state))return false;
     return reactToPlayer(peer,{kind:'log',yaw});
   }
-  function confirmLogHit(name){
+  function confirmLogHit(name:string){
     cue('impact',5);
     say('原木砸晕了'+name+'！',1.3,true);
   }
-  function reactToPlayer(peer,impact){
+  function reactToPlayer(peer:Peer,impact:Impact){
     const {duration,lift,label}=reactions[impact.kind];
     ctx.harvest.cancelStroke();stopTurning(state);
     state.throwAim=null;
@@ -135,28 +150,33 @@ export function createCombat(ctx){
     say('被 '+peer.name+' '+label+'了！',1.1,impact.kind==='log');
     return true;
   }
-  function onLogHit(log,target,owner,yaw){
+  function onLogHit(log:Log,target:NonNullable<ReturnType<typeof logTarget<Bear>>>,owner:Carrier,yaw:number){
     const net=ctx.net;
     // A guest predicts the flight for immediate feedback. Only the server
     // commits the first contact, even if the thrower has since moved.
     if(net?.isClient)return;
-    const local=owner===state.playerId,peer=net?.peers.get(owner);
-    if(!local&&!peer)return;
-    if(target.bear){
-      ctx.pursuit.hitWithLog(target.bear,log,local?state:{...peer.target,playerId:owner});
+    if(owner===state.playerId&&target.bear){
+      ctx.pursuit.hitWithLog(target.bear,log,state);
+      return;
+    }
+    if(!net||!owner)return;
+    const peer=net.peers.get(owner);
+    if(owner!==state.playerId&&!peer)return;
+    if(target.bear&&peer){
+      ctx.pursuit.hitWithLog(target.bear,log,{...peer.target,playerId:owner});
     }else if(target.player===state.playerId){
       if(receiveLogHit(owner,yaw))net.sendState?.();
-    }else{
-      net.onLogHit(target.player,owner,yaw);
+    }else if(target.player){
+      net.onLogHit?.(target.player,owner,yaw);
     }
   }
-  function rescuerFor(id,fall){
+  function rescuerFor(id:string,fall:number){
     for(const peer of ctx.net?.peers?.values()??[]){
       const r=peer.target.rescue;
       if(r&&r.targetId===id&&r.defeatId===fall&&performance.now()-peer.lastSeen<1000)return peer;
     }
   }
-  function rescueTarget(targets){
+  function rescueTarget(targets?:RescueTarget[]){
     if(targets)targets.length=0;
     if(!ctx.net?.peers?.size||state.defeat||state.rescue)return null;
     let best=null,range=Infinity;
@@ -175,19 +195,23 @@ export function createCombat(ctx){
     }
     return best;
   }
-  function startRescue(id){
+  function startRescue(id:string){
     const net=ctx.net;
-    const {x,y,yaw,air,defeat}=net.peers.get(id).target;
+    const target=net?.peers.get(id)?.target;
+    if(!net||!target||!awaitingRescue(target))return;
+    const {x,y,yaw,air,defeat}=target;
     ctx.harvest.cancelStroke();stopTurning(state);
     state.rescue={targetId:id,defeatId:defeat.id,x,y,yaw,air,elapsed:0};
     state.rescueTarget=null;
     state.rescueTargets.length=0;
     state.running=false;
-    net.sendState();
+    net.sendState?.();
   }
-  function stepRescue(dt){
+  function stepRescue(dt:number){
     const net=ctx.net;
-    const r=state.rescue,peer=net?.peers.get(r.targetId),p=peer?.target;
+    const r=state.rescue;
+    if(!r||!net?.playerId){state.rescue=null;return}
+    const peer=net.peers.get(r.targetId),p=peer?.target;
     // Simultaneous helpers agree on one actor before either lands.
     const other=rescuerFor(r.targetId,r.defeatId);
     if(!p||p.defeat?.id!==r.defeatId||performance.now()-peer.lastSeen>1000||
@@ -199,13 +223,13 @@ export function createCombat(ctx){
     r.elapsed=Math.min(rescueDuration,before+dt);
     if(before<rescueImpact&&r.elapsed>=rescueImpact)cue('compress');
     if(r.elapsed>=rescueDuration){
-      net.onRescue(r.targetId,r.defeatId);
+      net.onRescue?.(r.targetId,r.defeatId);
       state.rescue=null;
     }
   }
-  function revive(peer,id){
+  function revive(peer:Peer,id:number){
     const net=ctx.net,d=state.defeat,r=peer.target.rescue;
-    if(!d?.multiplayer||d.returning||d.id!==id||defeatTime(d)>=rescueWindow||
+    if(!net||!d?.multiplayer||d.returning||d.id!==id||defeatTime(d)>=rescueWindow||
        !r||r.targetId!==net.playerId||r.defeatId!==id||r.elapsed<rescueDuration||
        !canRescue(peer.target,state)||!clearReach(peer.target,3.1))return false;
     Object.assign(state,{defeat:null,hp:maxHp,regenWait:null,invulnerable:3,playerGuard:3,
@@ -215,10 +239,10 @@ export function createCombat(ctx){
     ctx.updateTarget();
     return true;
   }
-  const inRange=(b,r)=>b.visible&&clearReach(b,r);
-  const withinReach=(b,mode)=>!b.hitFlee&&!b.gasFlee&&(b.chasing||mode>=2&&!roads.safe(state))&&
+  const inRange=(b:Bear,r:number)=>b.visible&&clearReach(b,r);
+  const withinReach=(b:Bear,mode:number)=>!b.hitFlee&&!b.gasFlee&&(b.chasing||mode>=2&&!roads.safe(state))&&
     inRange(b,repelRange[mode]);
-  function contact(b,mode,message,seconds){
+  function contact(b:Bear,mode:number,message:string,seconds?:number){
     if(contacted.has(b)||b.hitFlee||b.resist>0||b.gasFlee>0)return false;
     const net=ctx.net;
     if(net?.isClient){
@@ -229,14 +253,15 @@ export function createCombat(ctx){
     else say(message,seconds);
     return true;
   }
-  const attack=request=>{
+  const attack=(request:number|true)=>{
     if(state.driving||state.denimReady>0||state.trick||state.repelTime>0)return;
     // Keyboard and touch both select a move. An unnumbered attack still
     // uses the worn pair for callers that request the default action.
     const mode=request===true?repelMode(state.jeans):request;
-    if(!Number.isInteger(mode)||!duration[mode])return;
+    const move=moves[mode];
+    if(!Number.isInteger(mode)||!duration[mode]||!move)return;
     if(mode>moveLevel(state)){
-      say('去牛仔裤店升到「'+moves[mode].garment+'」解锁这招',1.6);cue('deny');return;
+      say('去牛仔裤店升到「'+move.garment+'」解锁这招',1.6);cue('deny');return;
     }
     const targets=bears.filter(b=>withinReach(b,mode))
       .sort((a,b)=>Number(a.resist>0)-Number(b.resist>0)||d2(a,state)-d2(b,state));
@@ -265,7 +290,7 @@ export function createCombat(ctx){
     if(targets[0]&&!first.resist)first.bracing=mode===2?squeeze:mode===3?spinStart:.4;
     cue("repel",mode);
   };
-  function updateDenim(dt){
+  function updateDenim(dt:number){
     const id=state.repelSkill,t=duration[id]-state.repelTime;
     if(id===2&&specialPeer&&state.repelTime>0&&t<squeeze&&playerInRange(specialPeer,repelRange[2])){
       state.repelYaw=headingTo(specialPeer.target);
@@ -301,24 +326,26 @@ export function createCombat(ctx){
       }
     }
   }
-  function impactBear(b,mode,source){
+  function impactBear(b:Bear,mode:number,source:Source){
     const pursuit=ctx.pursuit;
     if(mode===1)return pursuit.launch(b,.6,source);
     return pursuit.denimHit(b,mode===2?'clamp':mode===3?'spin':'gas',source);
   }
-  function applyRemoteBearRepel(bearIndex,mode,source){
+  function applyRemoteBearRepel(bearIndex:number,mode:number,source:Source){
     const bear=bears[bearIndex];
     const net=ctx.net;
     if(mode===0){
       if(!source||net?.isClient||source.driving||source.carryingKind||source.carrying||source.mapOpen||
-        source.rideHome||source.reaction||source.dodge||!(source.swing>0)||source.swingTool!==source.axe||
-        !Number.isInteger(source.axe)||!(source.axe===0||source.axe===1||strokes[source.axe]))return false;
-      if(source.axe===0&&!(source.stroke?.tool===0&&source.stroke.landed))return false;
+        source.rideHome||source.reaction||source.dodge||typeof source.swing!=='number'||!(source.swing>0)||source.swingTool!==source.axe||
+        typeof source.axe!=='number'||!Number.isInteger(source.axe)||!(source.axe===0||source.axe===1||strokes[source.axe]))return false;
+      const stroke=source.stroke;
+      if(source.axe===0&&(!stroke||typeof stroke!=='object'||!('tool' in stroke)||stroke.tool!==0||
+        !('landed' in stroke)||!stroke.landed))return false;
       return meleeContact(bear,source);
     }
     if(!bear?.visible||!source||!Number.isInteger(mode)||mode<1||mode>4||
       !near(source,bear,repelRange[mode]+.45)||obstructed(source,bear)||bear.hitFlee||bear.gasFlee)return false;
-    if(mode===4&&Number.isFinite(source.repelYaw)&&!touchesGas(gasCloud(source),bear,.45))return false;
+    if(mode===4&&Number.isFinite(source.repelYaw)&&!touchesGas(gasCloud({...source,gasLeft:source.gasLeft??0}),bear,.45))return false;
     return impactBear(bear,mode,source);
   }
   return {

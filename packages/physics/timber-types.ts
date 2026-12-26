@@ -17,7 +17,7 @@ export interface Log extends Point {
   multiplier?:number;netId?:string;carrierId?:string|null;
 }
 export interface Tree extends Point {
-  index:number;kind:string;wood:Timber;scale:number;protected?:boolean;
+  index:number;grove?:string|null;kind:string;wood:Timber;scale:number;protected?:boolean;
   hits:number;marks:(Point & {z:number;damage:number})[];cut:boolean;rootOffset?:number;regrowIn?:number;fall:Fall|null;
 }
 interface Fall {log:Log;age:number;fade:number;pose?:Log}

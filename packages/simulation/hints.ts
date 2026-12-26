@@ -1,3 +1,12 @@
+import type {Context} from './context.ts';
+import type {Point} from '../core/math.ts';
+import type {createTown} from './sim-town.ts';
+import type {GameState} from './state.ts';
+import type {Tree} from '../physics/timber-types.ts';
+type Options=Pick<Context,'layout'|'learned'|'table'> &
+  Pick<ReturnType<typeof createTown>,'nearDisplay'|'scissors'> & {
+    atTruck:(distance:number)=>boolean;near:(a:Point,b:Point,r:number)=>boolean;
+  };
 import {equipped,isSaw,noiseWarning,yellowLine} from '../gameplay/harvest.ts';
 import {liftPrompt} from '../gameplay/commute.ts';
 import {inTutorial} from '../gameplay/guidance.ts';
@@ -5,9 +14,9 @@ import {atRear} from '../gameplay/tailgate.ts';
 import {glove} from '../gameplay/snap.ts';
 
 // Capture stable dependencies once. Only the current focus changes each tick.
-export function createHints({layout,learned,table,nearDisplay,atTruck,scissors,near}){
+export function createHints({layout,learned,table,nearDisplay,atTruck,scissors,near}:Options){
   const nodes=layout.nodes??{};
-  return function lesson(s,tree,shop,safe,east){
+  return function lesson(s:GameState,tree:Tree|null,shop:string,safe:boolean,east:number){
     // Context actions remain available after the one-time coaching is done.
     if(s.repelPrompt&&!shop)return "按 1 攻击";
     if(s.cableAction)return liftPrompt(layout,s);
@@ -21,7 +30,7 @@ export function createHints({layout,learned,table,nearDisplay,atTruck,scissors,n
       const display=nearDisplay();
       if(display)return display.id===3?"对准后座按空格跳上去，向侧架放木":"朝车斗按空格跳上去";
     }
-    if(s.target?.scissors&&!s.chase){
+    if(s.target?.scissors&&scissors&&!s.chase){
       if(shop)return s.offer?"":"剪刀在后墙最左边，走近对准它";
       if(s.driving&&near(s,nodes.L,12))return "停稳后按 F 下车，进工具铺买剪刀";
       return "去工具铺 · 剪刀 "+scissors.price+" 金币";
@@ -37,12 +46,12 @@ export function createHints({layout,learned,table,nearDisplay,atTruck,scissors,n
       if(s.x>=nodes.Q?.x&&s.x<nodes.M?.x)return "北走石桥 · 中路沿倒树过河";
       return s.x<east?"W 滑行 · Shift 加速 · 空格 随机花式 · F 下板":route+"滑到红顶棚";
     }
-    if(!s.chase&&s.truck?.tailgate>0&&!s.onBed&&!s.driving&&!s.woodAction&&!s.cargo.length)
+    if(!s.chase&&(s.truck?.tailgate??0)>0&&!s.onBed&&!s.driving&&!s.woodAction&&!s.cargo.length)
       return "朝车斗按空格跳上去 · F 驾驶";
     if(s.blocked>.64)return s.driving?"S 倒车，转动方向":"空格 跳过矮障碍";
-    if(s.driving){
+    if(s.driving&&s.truck){
       if(s.windup)return "A 或 D 侧转，躲开撞击！";
-      if(s.truck.bounce>.56)return "路面起伏，松油门护木";
+      if((s.truck.bounce??0)>.56)return "路面起伏，松油门护木";
       if(nodes.O&&near(s,nodes.O,23))return "前方双缆站 · 人车一起回家";
       if(Math.abs(s.truck.speed)>.8)learned.add("drive");
       if(s.tutorial&&!learned.has("drive"))return "W 起步";

@@ -129,7 +129,7 @@ export function priceAnchor(s:Point,item:Offer){
   return {x:x+c*t,y:y+v*t};
 }
 
-export function lookAtStock(s:Point & {driving:boolean;yaw:number;thirdPerson:boolean;viewYaw?:number},inside:string,items:Offer[]){
+export function lookAtStock(s:Point & {driving:boolean;yaw:number;thirdPerson:boolean;viewYaw?:number},inside:string|undefined,items:Offer[]){
   if(!inside||s.driving)return null;
   // In third person dragging the camera can leave the avatar facing away.
   const yaw=s.yaw+(s.thirdPerson?s.viewYaw||0:0);
@@ -149,7 +149,7 @@ export function lookAtStock(s:Point & {driving:boolean;yaw:number;thirdPerson:bo
 export function equippedItem(s:Wardrobe,item:Offer){
   return (item.shop==='V'?s.truck?.ride:s[item.slot])===item.id;
 }
-export function verb(s:Wardrobe,item:Offer){
+export function verb(s:Wardrobe,item:Offer|null){
   if(!item)return '';
   if(equippedItem(s,item))return item.shop==='Y'?'送回':item.shop==='I'?'卸下':'已装备';
   if(prerequisite(s,item))return '';

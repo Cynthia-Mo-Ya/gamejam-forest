@@ -1,5 +1,5 @@
 // Shared by the delivery check and the isolated physics comparison.
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {freight} from '../packages/gameplay/routes.ts';
 import {loadValleyLayout} from '../play/test-layout.mjs';
 import {preloadLayer} from '../play/test-cargo.mjs';

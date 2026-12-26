@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {viewReader,viewWriter} from '../packages/simulation/view-delta.ts';
 import {soloTicks} from '../packages/simulation/solo-ticks.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {snapshot} from '../packages/persistence/solo-record.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import raw from '../design/layout.json' with {type:'json'};

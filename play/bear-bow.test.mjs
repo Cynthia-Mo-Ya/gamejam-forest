@@ -4,7 +4,7 @@ import {createPursuit} from '../packages/simulation/pursuit.ts';
 import {bearProfiles} from '../packages/gameplay/bear-gait.ts';
 import {bearSize} from '../packages/gameplay/bear-gait.ts';
 import {torsoRadius} from '../packages/gameplay/bear-body.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 
 function encounter({kind='ranger',hz=60,blocked=()=>false,tool=false,rage=false,walk}={}){

@@ -5,7 +5,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {decodeBatch} from '../packages/protocol/world-wire.ts';
 import {startGameServer} from '../server/lan-server.ts';
 import {saveBenchmark} from './benchmark-report.mjs';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {createLanNet} from '../play/net.js';
 import {preloadSemi} from '../play/test-cargo.mjs';
 import layout from '../design/layout.json' with {type:'json'};

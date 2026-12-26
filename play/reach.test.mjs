@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
-import { createSim } from "../packages/simulation/sim.js";
+import { createSim } from "../packages/simulation/sim.ts";
 import {PerspectiveCamera,Scene} from "./vendor/three.module.min.js";
 import {plantForest} from "./render/forest/forest.js";
 import {surface} from "../packages/gameplay/travel.ts";

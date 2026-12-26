@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import layout from '../design/layout.json' with {type:'json'};
 import {setTimeout as sleep} from 'node:timers/promises';
 import {testRoom} from './test-room.mjs';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {createLanNet} from './net.js';
 
 const bears=[{...layout.bears[0],x:82,y:70}];

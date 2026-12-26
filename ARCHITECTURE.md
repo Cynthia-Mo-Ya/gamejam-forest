@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 树的耐久、价格、再生时间，工具售价、伤害、动作时长 | [树种](content/trees.json)、[工具](content/tools.json)、[目录校验](packages/gameplay/catalog.ts) | 商店顺序、砍伐节奏、树木再生、原木价值 |
 | 车价、操控、装备、伙伴和展示位置 | [玩法配置说明](content/README.md)、[车辆](content/vehicles.json)、[伙伴](content/pets.json)、[服装](content/jeans.json) | 配置校验、解锁顺序、动作、交接和装卸 |
-| 采伐、战斗、驾驶、交易、交互优先级 | [模拟入口](packages/simulation/sim.js)、[玩法规则](packages/gameplay/) | 单人、房间、断线、手柄与触控操作 |
+| 采伐、战斗、驾驶、交易、交互优先级 | [模拟入口](packages/simulation/sim.ts)、[玩法规则](packages/gameplay/) | 单人、房间、断线、手柄与触控操作 |
 | 地图、地形、碰撞和物理 | [世界](packages/world/)、[物理](packages/physics/)、[地图资源](design/) | 导航可达性、行走边界、熊巡逻、原木装卸 |
 | 角色外观、树木、城镇和车辆模型 | [场景组装](play/world.js)、[绘制](play/render/)、[材质](play/gpu/) | WebGPU、WebGL 2、电脑与手机横屏 |
 | 房间选择、队员和帮助 | [React 界面](packages/ui/)、[联机适配](play/lan/) | 申请中、失败、房间刷新、满员和离开 |

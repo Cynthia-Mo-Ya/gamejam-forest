@@ -11,7 +11,7 @@ async function dependencies(entryPoints){
 }
 
 test('模拟和房间服务不载入前端、着色器、编辑器或客户端联机代码',async()=>{
-  const graph=await dependencies(['server/lan-server.ts','packages/simulation/sim.js']);
+  const graph=await dependencies(['server/lan-server.ts','packages/simulation/sim.ts']);
   assert.ok(graph.includes('packages/physics/log-physics.ts'));
   assert.deepEqual(graph.filter(path=>/^play\//.test(path)&&
     !/^play\/(data\/scene-format\.mjs$|vendor\/)/.test(path)),[]);

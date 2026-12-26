@@ -27,8 +27,8 @@ for(const item of items){
   repelRange[item.id]=item.range;
 }
 export const repelMode=(id:number)=>moves[id]?id:1;
-export function moveLevel(s:{jeans:number;owned?:{I?:number[]}}){
+export function moveLevel(s:{jeans:number;owned?:{I?:(number|string)[]}}){
   let level=repelMode(s.jeans);
-  for(const id of s.owned?.I??[])if(moves[id]&&id>level)level=id;
+  for(const id of s.owned?.I??[])if(typeof id==='number'&&moves[id]&&id>level)level=id;
   return level;
 }

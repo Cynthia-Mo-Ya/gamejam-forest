@@ -20,7 +20,7 @@ function testFile(name){
 }
 
 // Use esbuild's parser for direct imports, including dynamic imports. Following
-// every import through sim.js would select most of the game for a small change.
+// every import through sim.ts would select most of the game for a small change.
 async function directTests(changed){
   const {build}=await import('esbuild');
   const {metafile:{inputs}}=await build({
@@ -32,7 +32,7 @@ async function directTests(changed){
   return files.filter(file=>changed.has(file)||inputs[file].imports.some(({path})=>{
     if(!path.startsWith('.'))return false;
     const source=posix.join(posix.dirname(file),path);
-    return source!=='packages/simulation/sim.js'&&!source.startsWith('play/vendor/')&&changed.has(source);
+    return source!=='packages/simulation/sim.ts'&&!source.startsWith('play/vendor/')&&changed.has(source);
   }));
 }
 

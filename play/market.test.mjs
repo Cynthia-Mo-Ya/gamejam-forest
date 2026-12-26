@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {rooms} from '../packages/gameplay/travel.ts';
 import {lookAtStock,equippedItem,transact,verb,cost,priceLabel,prerequisite} from '../packages/gameplay/market.ts';

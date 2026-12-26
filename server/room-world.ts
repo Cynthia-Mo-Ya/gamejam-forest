@@ -1,3 +1,4 @@
+import type {Peer,PeerPose} from '../packages/simulation/state.ts';
 import type {RoomClient, PoseState, WorldLog, RoomLog as Log, ThrowSpec, WheelRequestMessage} from './room-types.js';
 import type {Log as TimberLog,Tree} from '../packages/physics/timber-types.ts';
 import type {Point} from '../packages/core/math.ts';
@@ -5,7 +6,7 @@ import type {WorldConstructor} from '../packages/physics/rapier.ts';
 import {deliver} from './room-delivery.ts';
 import layout from '../design/layout.json' with { type: 'json' };
 import {gameLayout} from '../packages/world/game-layout.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {gameClock} from '../packages/core/game-clock.ts';
 import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../packages/protocol/world-sync.ts';
 import {displayDistance,gates} from '../packages/gameplay/tailgate.ts';
@@ -48,6 +49,7 @@ const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 function position(p:Partial<Point>|null|undefined):p is Point {
   return !!p && typeof p.x==='number' && typeof p.y==='number' && Math.abs(p.x)<1000 && Math.abs(p.y)<1000;
 }
+const positioned=(p:PoseState & Point):p is PeerPose=>p.air!=null&&p.yaw!=null;
 const pose=(p:LogPose)=>position(p)&&Number.isFinite(p.height)&&Math.abs(p.height)<200&&
   Array.isArray(p.rotation)&&p.rotation.length===4&&p.rotation.every(Number.isFinite)&&
   Math.abs(Math.hypot(...p.rotation)-1)<.01;
@@ -110,7 +112,22 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
   },random);
   let frame=0;
   let target:RoomClient|null=null;
-  const peers=new Map<string,{id:string;target:PoseState;lastSeen:number}>();
+  const peers=new Map<string,Peer>();
+  const contacts=new WeakMap<RoomClient,Peer>();
+  function recordPeer(client:RoomClient,pose:PoseState & Point,lastSeen:number){
+    // The room uses the last accepted pose directly. Smoothing is exclusive
+    // to the screen. Replay fixtures can omit the vertical view fields.
+    const target=positioned(pose)?pose:{...pose,yaw:pose.yaw??0,air:pose.air??0};
+    let peer=contacts.get(client);
+    if(!peer){
+      peer={id:client.id,name:client.name,boardSlot:client.boardSlot,target,current:target,lastSeen};
+      contacts.set(client,peer);
+    }else{
+      peer.current=peer.target=target;
+      peer.lastSeen=lastSeen;
+    }
+    peers.set(client.id,peer);
+  }
   const drivers:RoomClient[]=[];
   const previousPositions=new WeakMap<RoomClient,Point>();
   function approachingBridge(){
@@ -176,7 +193,7 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
         if(client===target)drivers.unshift(client);
         else drivers.push(client);
       }
-      if(!p.driving)peers.set(client.id,{id:client.id,target:p,lastSeen:time-age});
+      if(!p.driving)recordPeer(client,p,time-age);
     }
     // A player pose can arrive just before an unload or a batch. Keep the
     // current target while it has real cargo, then try the other drivers.
@@ -234,7 +251,7 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
     const p=client.lastState;
     if(!position(p)||!p.hp||p.passenger||p.driving)return;
     const source={...p,playerId:client.id};
-    peers.set(client.id,{id:client.id,target:p,lastSeen:performance.now()});
+    recordPeer(client,p,performance.now());
     if(msg.type==='snap_trees'){
       if(p.axe!==glove.level||!Array.isArray(msg.indices)||Date.now()<(client.snapReady??0))return;
       const indices=msg.indices.filter(i=>Number.isInteger(i)&&s.trees[i]&&distance(p,s.trees[i])<=glove.radius+.5);

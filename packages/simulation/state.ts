@@ -30,13 +30,13 @@ export type Layout=GameMap & {treeBridge:BridgeState};
 export type Physics=ReturnType<typeof logPhysics<Bear>>;
 export type PeerPose=PoseState & Point & {yaw:number;air:number};
 export interface Peer {
-  id:string;name:string;boardSlot:number;lastSeen:number;
+  id:string;name:string;truckSlot?:string|null;boardSlot:number;lastSeen:number;
   target:PeerPose;current:PeerPose;body?:PeerPose;
 }
 export type Task={tool:number;hit:Hit;distance:number;stuck:number};
-export type Swing=Stroke & {
+export type Swing=Omit<Stroke,'reach'> & {
   tool:number;hit?:Hit|null;treeIndex:number;landed:boolean;peer?:Peer;bear?:Bear;
-  ending?:boolean;frozen?:number;cutTime?:number;nextHit?:number;
+  ending?:boolean;repeat?:boolean;frozen?:number;cutTime?:number;nextHit?:number;
 };
 export type RescueTarget=Point & {id:string;near:boolean;ready:boolean};
 export type Destination=Point & {
@@ -50,7 +50,7 @@ interface Movement extends Point,Facing {
   pitch:number;air:number;vertical:number;running:boolean;blocked:number;
   onBed:boolean;onRock:boolean;displayId?:number;displayBeds:Record<number,DisplayBed>;
   skateboard:Board|null;skating:boolean;starterBoard:string|null;
-  passenger:string|null;passengerTruck:Truck|TruckInfo|null;seatPending:boolean;
+  passenger:string|null;passengerTruck:Truck|TruckInfo|null;seatPending:false|number;
   readonly ride:number;readonly riderYaw:number;readonly flip:number;
   skateSpeed:number;skateYaw:number;carve:number;trick:typeof tricks[number]|null;jumpVelocity:number;
   rideHome:RideHomeInfo|null;hasRiddenLift:boolean;soaked:boolean;wading:number;shakeTime:number;
@@ -73,7 +73,7 @@ interface Combat {
   reaction:Reaction|null;playerGuard:number;bearRecoil:Recoil|null;
   rescue:NonNullable<PoseState['rescue']>|null;rescueTarget:RescueTarget|null;rescueTargets:RescueTarget[];
   dodge:number;dodgeReady:number;dodgeYaw:number;denimReady:number;
-  repelSkill:number;repelTime:number;repelYaw?:number;gasLeft:number;learnedMove:number;
+  repelSkill:number;repelTime:number;repelYaw:number;gasLeft:number;learnedMove:number;
   clampTarget?:Bear|null;springTarget?:Bear|null;clampReach?:number;springReach?:number;
   chase:boolean;alerted:boolean;danger:number;alarm:number;windup:number;invulnerable:number;
   approachTime:number;approachDistance:number;approachDirection:number;approachName:string;

@@ -1,6 +1,6 @@
 import {editLocal, type DevChange} from '../../packages/simulation/dev-commands.ts';
 import {initRapier} from '../../packages/physics/rapier.ts';
-import {createSim} from '../../packages/simulation/sim.js';
+import {createSim} from '../../packages/simulation/sim.ts';
 import {soloTicks} from '../../packages/simulation/solo-ticks.ts';
 import {apply} from '../../packages/persistence/solo-record.ts';
 import {cabinMirror, mirrorEntrance} from '../../packages/gameplay/cabin-mirror.ts';

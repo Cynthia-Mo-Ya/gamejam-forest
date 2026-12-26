@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import layout from '../design/layout.json' with {type:'json'};
 import {gameLayout} from '../packages/world/game-layout.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {createLanNet} from './net.js';
 import {createAudio} from './audio/audio.js';
 import {startLanServer} from '../server/lan-server.ts';

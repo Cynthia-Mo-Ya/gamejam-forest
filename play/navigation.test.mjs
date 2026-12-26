@@ -8,7 +8,7 @@ import {Scene,Vector3} from './vendor/three.module.min.js';
 import {groundGuide} from './render/ground-guide.js';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {surface} from '../packages/gameplay/travel.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 
 const layout=await loadValleyLayout();

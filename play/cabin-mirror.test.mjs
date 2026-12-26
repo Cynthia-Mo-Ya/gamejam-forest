@@ -5,7 +5,7 @@ import * as T from './vendor/three.module.min.js';
 import {cabinMirror,facingMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {aimReflection,dressingMirror} from './render/cabin/dressing-mirror.js';
 import {objective} from '../packages/gameplay/guidance.ts';
-import {createSim} from '../packages/simulation/sim.js';
+import {createSim} from '../packages/simulation/sim.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 
 const layout=await loadValleyLayout(),mirror=cabinMirror(layout);
