@@ -169,6 +169,8 @@ npm run dev
 |---|---|
 | `npm run build` | 生成 `.work/lan/` 下的网页资源、模拟线程和离线缓存清单，供玩家服使用 |
 | `npm run check:content` | 检查五份玩法配置、地图树种及商店展位 |
+| `npm run test:browser -- default-worker` | 先运行 `npm run build`，检查开发服和普通网页在没有测试参数时的默认单人线程及修改器权限 |
+| `npm run test:browser -- live-opening offline` | 自动重建单文件测试样本，检查开场、触控、存档和断网运行 |
 | `npm run test:browser -- raw` | 通过源码服务验证 TypeScript、React 和单人线程 |
 | `npm run build:fixtures` | 在 `.work/dist/` 生成历史单文件测试样本，供已有断网、媒体和打包回归使用 |
 | `npm run test:dev -- hud touch-controls` | 只跑指定测试。省略参数时快速验证 HUD、触控、启动模式和引擎偏好 |

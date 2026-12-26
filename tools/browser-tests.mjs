@@ -1,6 +1,7 @@
 // Full-game tests use only disposable localhost rooms and browser profiles.
-// Run npm run build before testing the network-disabled shipping page.
+// The self-contained offline sample is used only for browser regression tests.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
 import {checkCabinImage} from './cabin-image.mjs';
@@ -1711,6 +1712,12 @@ async function mobile(browser,base){
   await game.clean();
   await page.close();
   console.log('PASS landscape touch input, map, menu, mobile quality');
+}
+
+// The LAN build and the internal single-file sample have separate inputs.
+// A focused cinematic run must never silently use yesterday's embedded code.
+if(selected('offline')||selected('live-opening')){
+  execFileSync('python3',['tools/package.py'],{stdio:'inherit'});
 }
 
 await withGame(async (browser,base)=>{
