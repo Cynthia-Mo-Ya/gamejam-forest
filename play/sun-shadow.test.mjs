@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {sunlitView} from './render/sun-shadow.js';
+import {sunlitView} from './render/sun-shadow.ts';
 
 test('仅短暂复用同一投影的阴影，换光源、跳帧、转向、变焦和拍照都及时重绘',()=>{
   const scene=new T.Scene(),sun=new T.DirectionalLight(),camera=new T.PerspectiveCamera();

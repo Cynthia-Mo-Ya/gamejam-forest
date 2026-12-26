@@ -1,19 +1,29 @@
-import {crossings,passable,riverX} from '../../packages/gameplay/travel.ts';
+import type {Destination,GameState} from '../../../packages/simulation/state.ts';
+import type {Point} from '../../../packages/core/math.ts';
+import type {Geography} from '../../../packages/core/geography.ts';
+import {crossings,passable,riverX} from '../../../packages/gameplay/travel.ts';
 
-const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
-const point=({x,y})=>({x,y});
+type Rider=Pick<GameState,'x'|'y'|'target'|'driving'|'cargo'|'carrying'>;
+interface Junction extends Point {
+  links:{to:Junction;length:number;trunk:boolean}[];cost:number;next:Junction|null;
+}
+interface Step extends Point {g:number;f:number;parent?:Step}
+export type CanWalk=(x:number,y:number)=>boolean;
+
+const distance=(a:Point,b:Point)=>Math.hypot(b.x-a.x,b.y-a.y);
+const point=({x,y}:Point)=>({x,y});
 
 // Follow authored bends on freight roads. In particular, the mountain
 // switchback cannot be replaced with a straight segment up the hillside.
-function roadNetwork(layout){
-  const nodes=new Map();
-  function vertex(x,y){
+function roadNetwork(layout:Geography){
+  const nodes=new Map<string,Junction>();
+  function vertex(x:number,y:number){
     const key=x+','+y;
-    if(!nodes.has(key))nodes.set(key,{x,y,links:[]});
-    return nodes.get(key);
+    if(!nodes.has(key))nodes.set(key,{x,y,links:[],cost:Infinity,next:null});
+    return nodes.get(key)!;
   }
   for(const [id,edge] of Object.entries(layout.edges??{})){
-    let prev;
+    let prev:Junction|undefined;
     for(const [x,y] of edge.path){
       const v=vertex(x,y);
       if(prev){
@@ -24,16 +34,16 @@ function roadNetwork(layout){
       prev=v;
     }
   }
-  function nearest(p){
-    let best,range=Infinity;
+  function nearest(p:Point){
+    let best:Junction|undefined,range=Infinity;
     for(const v of nodes.values()){
       const d=distance(v,p);
       if(d<range){range=d;best=v}
     }
     return best;
   }
-  let last,allowTrunk;
-  return (start,goal,allow)=>{
+  let last:Junction|undefined,allowTrunk:boolean;
+  return (start:Point,goal:Point,allow:boolean)=>{
     const end=nearest(goal);
     if(!end)return [];
     if(end!==last||allow!==allowTrunk){
@@ -51,31 +61,31 @@ function roadNetwork(layout){
     }
     // Join on the approach side of the nearest road, not at a point
     // behind the player. This keeps the first dash facing forward.
-    let join,best=Infinity;
-    const radius=distance(start,nearest(start))+6;
+    let join:Junction|null=null,best=Infinity;
+    const radius=distance(start,nearest(start)!)+6;
     for(const v of nodes.values()){
       if(!Number.isFinite(v.cost)||distance(start,v)>radius)continue;
       const score=distance(start,v)+v.cost*.8;
       if(score<best){join=v;best=score}
     }
     const path=[];
-    for(let v=join;v;v=v.next)path.push(point(v));
+    for(let v:Junction|null=join;v;v=v.next)path.push(point(v));
     return path;
   };
 }
 
-export function groundRoute(layout,canWalk){
+export function groundRoute(layout:Geography,canWalk:CanWalk){
   const roads=roadNetwork(layout),spans=crossings(layout),bridges=Object.entries(spans);
-  const valid=(x,y)=>(Math.abs(x-riverX(layout,y))>=6.8||bridges.some(([id,b])=>
+  const valid=(x:number,y:number)=>(Math.abs(x-riverX(layout,y))>=6.8||bridges.some(([id,b])=>
     passable(layout,id)&&Math.abs(y-b.y)<=b.halfWidth-.18&&Math.abs(x-b.x)<=b.halfLength))&&canWalk(x,y);
-  function clear(a,b){
+  function clear(a:Point,b:Point){
     const n=Math.ceil(distance(a,b)/.36);
     for(let i=1;i<=n;i++)if(!valid(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n))return false;
     return true;
   }
   // A tree or parked vehicle can occupy the goal. Approach from the near
   // side, and never snap either endpoint onto an unwalkable grid square.
-  function accessible(p,from){
+  function accessible(p:Point,from:Point){
     if(valid(p.x,p.y))return point(p);
     const toward=Math.atan2(from.y-p.y,from.x-p.x);
     for(let r=.75;r<=5;r+=.5)for(let i=0;i<16;i++){
@@ -85,19 +95,19 @@ export function groundRoute(layout,canWalk){
   }
   // Small local searches connect the player and the destination to the
   // road, or handle a short on-foot trip through the cabin and forest.
-  function local(start,goal){
+  function local(start:Point|undefined,goal:Point|undefined):Point[]{
     if(!start||!goal)return [];
     if(clear(start,goal))return [start,goal];
-    const open=[{...start,g:0,f:0}],seen=new Map(),stride=layout.width??512;
+    const open:Step[]=[{...start,g:0,f:0}],seen=new Map<number,number>(),stride=layout.width??512;
     for(let work=0;open.length&&work<1200;work++){
       let pos=0;
       for(let i=1;i<open.length;i++)if(open[i].f<open[pos].f)pos=i;
       const here=open[pos],last=open.pop();
-      if(pos<open.length)open[pos]=last;
+      if(pos<open.length)open[pos]=last!;
       if(distance(here,goal)<3&&clear(here,goal)){
         const path=[goal];
-        for(let p=here;p;p=p.parent){
-          if(p.parent&&clear(path.at(-1),p.parent))continue;
+        for(let p:Step|undefined=here;p;p=p.parent){
+          if(p.parent&&clear(path.at(-1)!,p.parent))continue;
           path.push(point(p));
         }
         return path.reverse();
@@ -106,7 +116,7 @@ export function groundRoute(layout,canWalk){
         if(!dx&&!dy)continue;
         const x=here.x+dx,y=here.y+dy,k=Math.round(y)*stride+Math.round(x);
         const g=here.g+Math.hypot(dx,dy);
-        if(seen.get(k)<=g||!clear(here,{x,y}))continue;
+        if((seen.get(k)??Infinity)<=g||!clear(here,{x,y}))continue;
         seen.set(k,g);
         open.push({x,y,g,parent:here,f:g+1.2*distance({x,y},goal)});
       }
@@ -114,7 +124,7 @@ export function groundRoute(layout,canWalk){
     return [];
   }
 
-  function build(s,target){
+  function build(s:Rider,target:Destination){
     const start=accessible(s,target),goal=accessible(target,s);
     if(!start||!goal)return [];
     // The last bend under the mill is close in plan view but at a
@@ -142,14 +152,19 @@ export function groundRoute(layout,canWalk){
     const tail=waiting?[]:local(road.at(-1),goal).slice(1);
     return [...head,...road.slice(1),...tail].filter((p,i,path)=>!i||distance(p,path[i-1])>.01);
   }
-  let cache,last,origin,destination;
-  return s=>{
+  // Positions and objectives are mutable. Remember values, not references,
+  // and don't allocate a string or array on every frame of a steady route.
+  let cache:{key?:string;stage?:number;driving:boolean;phase?:string;freight:boolean;
+    origin:Point;destination:Point;points:Point[]}|undefined;
+  return (s:Rider):Point[]=>{
     const t=s?.target;
-    if(!t||![s.x,s.y,t.x,t.y].every(Number.isFinite))return [];
-    const key=[t.key,t.stage,s.driving,layout.treeBridge?.phase,!!(s.carrying||s.cargo?.length)].join('/');
-    if(last!==key||distance(s,origin)>1.25||distance(destination,t)>.25){
-      last=key;origin=point(s);destination=point(t);cache=build(s,t);
+    if(!t||!Number.isFinite(s.x)||!Number.isFinite(s.y)||!Number.isFinite(t.x)||!Number.isFinite(t.y))return [];
+    const phase=layout.treeBridge?.phase,freight=!!(s.carrying||s.cargo?.length);
+    if(!cache||cache.key!==t.key||cache.stage!==t.stage||cache.driving!==s.driving||cache.phase!==phase||
+       cache.freight!==freight||distance(s,cache.origin)>1.25||distance(cache.destination,t)>.25){
+      cache={key:t.key,stage:t.stage,driving:s.driving,phase,freight,
+        origin:point(s),destination:point(t),points:build(s,t)};
     }
-    return cache;
+    return cache.points;
   };
 }

@@ -12,7 +12,7 @@ function pattern(){
   for(let i=0;i<position.count;i++){
     face.fromBufferAttribute(normal,i);
     n.fromBufferAttribute(position,i);
-    for(const k of ['x','y','z'])n[k]-=Math.sign(n[k])/6;
+    for(const k of ['x','y','z'] as const)n[k]-=Math.sign(n[k])/6;
     n.normalize().toArray(direction,i*3);
     normal.setXYZ(i,n.x,n.y,n.z);
     // U runs along X except on the ends. V runs along Y except on the lid
@@ -27,8 +27,8 @@ function pattern(){
   return {box,direction,axes,arcs};
 }
 
-let template;
-export function beveledBox(width,height,depth,radius){
+let template:ReturnType<typeof pattern>|undefined;
+export function beveledBox(width:number,height:number,depth:number,radius:number){
   const {box,direction,axes,arcs}=template??=pattern();
   const half=[width/2,height/2,depth/2];
   const r=Math.min(radius,...half),arc=Math.PI*r/2;

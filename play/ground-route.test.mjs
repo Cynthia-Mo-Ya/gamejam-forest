@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.ts';
 import {crossings,passable,riverX} from '../packages/gameplay/travel.ts';
-import {groundRoute} from './render/ground-route.js';
+import {groundRoute} from './render/guides/ground-route.ts';
 
 const layout=await loadValleyLayout();
 function setup(){

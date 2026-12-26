@@ -1,6 +1,6 @@
 import {staged} from '../../runtime/loading-steps.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {batchRigid} from '../batch.js';
+import {batchRigid} from '../batch.ts';
 import {cabinStoryProps} from './cabin-props.js';
 import {floor,fixture,furnitureZone,board,box,metal,rod,oval,wood,contact,print} from './cabin-kit.js';
 import {bed} from './cabin-bed.js';

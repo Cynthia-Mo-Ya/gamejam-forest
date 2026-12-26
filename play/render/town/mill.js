@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {batchRigid} from '../batch.js';
+import {batchRigid} from '../batch.ts';
 import {millSite,bellSite} from '../../../packages/world/town-collision.ts';
 import {elevation} from '../../../packages/gameplay/mountain.ts';
 

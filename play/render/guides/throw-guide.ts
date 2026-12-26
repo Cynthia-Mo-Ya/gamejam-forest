@@ -1,12 +1,20 @@
-import * as T from '../vendor/three.module.min.js';
-import {effects} from '../gpu/effects.ts';
+import type {GameState} from '../../../packages/simulation/state.ts';
+import * as T from '../../vendor/three.module.min.js';
+import {effects} from '../../gpu/effects.ts';
 
 // Project only to space the dots. Their positions and depth stay in the
 // scene, so foreshortening never turns the far part into a solid streak.
-export function throwGuide(scene){
+export function throwGuide(scene:T.Scene){
   // WebGPU points are limited to one pixel. Draw a quad per mark instead,
   // with the fourth component flagging the landing reticle.
-  const geometry=effects?new T.InstancedBufferGeometry().copy(new T.PlaneGeometry()):new T.BufferGeometry();
+  const quad=effects?new T.InstancedBufferGeometry():null;
+  if(quad){
+    const plane=new T.PlaneGeometry();
+    quad.setIndex(plane.index);
+    quad.setAttribute('position',plane.attributes.position);
+    quad.setAttribute('uv',plane.attributes.uv);
+  }
+  const geometry=quad??new T.BufferGeometry();
   const positions=effects?new T.InstancedBufferAttribute(new Float32Array(128*4),4):
     new T.BufferAttribute(new Float32Array(128*3),3);
   geometry.setAttribute(effects?'guideCenter':'position',positions.setUsage(T.DynamicDrawUsage));
@@ -43,7 +51,7 @@ export function throwGuide(scene){
   dots.renderOrder=5;
   scene.add(dots);
   const screen=new T.Vector3();
-  return (aim,camera,pixels,height)=>{
+  return (aim:GameState['throwAim'],camera:T.PerspectiveCamera,pixels:number,height:number)=>{
     dots.visible=!!aim;
     if(!aim)return;
     const {points,count,target}=aim;
@@ -58,11 +66,11 @@ export function throwGuide(scene){
         if(Math.hypot((x-screen.x)*camera.aspect,y-screen.y)*height<26*scale)continue;
         x=screen.x;y=screen.y;
       }else if(n&&Math.hypot((x-screen.x)*camera.aspect,y-screen.y)*height<35*scale)n--;
-      if(effects)positions.setW(n,end?1:0);
+      if(quad)positions.setW(n,end?1:0);
       positions.setXYZ(n++,p.x-96,p.y,p.z-64);
     }
     positions.needsUpdate=true;
-    if(effects)geometry.instanceCount=n;
+    if(quad)quad.instanceCount=n;
     else geometry.setDrawRange(0,n);
     uniforms.last.value=n-1;
     uniforms.size.value=pixels*scale;

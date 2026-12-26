@@ -1,12 +1,16 @@
-import * as T from '../vendor/three.module.min.js';
-import {effects} from '../gpu/effects.ts';
-import {groundRoute} from './ground-route.js';
-import {inTutorial} from '../../packages/gameplay/guidance.ts';
+import type {GameState} from '../../../packages/simulation/state.ts';
+import type {Geography,Ground} from '../../../packages/core/geography.ts';
+import type {Point} from '../../../packages/core/math.ts';
+import * as T from '../../vendor/three.module.min.js';
+import {effects} from '../../gpu/effects.ts';
+import {groundRoute,type CanWalk} from './ground-route.ts';
+import {inTutorial} from '../../../packages/gameplay/guidance.ts';
 
 // One terrain-following ribbon. Its UVs are in metres so dashes keep the
 // same length around bends and the animation never needs a new texture.
 const steps=90,spacing=.32;
-export function groundGuide(scene,layout,canWalk,ground,reducedMotion){
+export function groundGuide(scene:T.Scene,layout:Geography,canWalk:CanWalk,ground:Ground,
+                            reducedMotion:Pick<MediaQueryList,'matches'>){
   const find=groundRoute(layout,canWalk);
   const geometry=new T.BufferGeometry(),indices=[];
   const position=new T.BufferAttribute(new Float32Array((steps+1)*6),3);
@@ -53,8 +57,8 @@ export function groundGuide(scene,layout,canWalk,ground,reducedMotion){
   mesh.frustumCulled=false;
   mesh.visible=false;
   scene.add(mesh);
-  let last,x0,y0;
-  return (s,dt,hidden=false)=>{
+  let last:Point[]|undefined,x0:number,y0:number;
+  return (s:GameState,dt:number,hidden=false)=>{
     mesh.visible=false;
     if(hidden||!inTutorial(s)||!s.target||s.mapOpen||s.rideHome||s.defeat||s.passenger||s.rescue||s.rescueTarget||
        s.shop||s.atMirror||s.onBed||s.tradeAction==='交货'||s.target.board&&s.boardAction==='上板'||

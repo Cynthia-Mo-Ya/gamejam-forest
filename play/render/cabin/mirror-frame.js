@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {batchRigid} from '../batch.js';
+import {batchRigid} from '../batch.ts';
 
 // Floor origin, facing +Z. The inner brass lip overlaps the 2.12 × 2.35 m
 // glass by 8 mm. The glass itself is a separate, live reflection.

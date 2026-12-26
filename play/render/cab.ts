@@ -1,19 +1,19 @@
 import * as T from '../vendor/three.module.min.js';
-import {beveledBox} from './beveled-box.js';
-import {batchRigid} from './batch.js';
+import {beveledBox} from './beveled-box.ts';
+import {batchRigid} from './batch.ts';
 
 // A separate cockpit keeps geometry clear of the first-person near plane.
-export function driverView(camera) {
+export function driverView(camera:T.PerspectiveCamera) {
   const cab=new T.Group();
   cab.name='Cab';
   camera.add(cab);
   const rust=0xa85229, tan=0xf3c788, dark=0x332221, rubber=0x221e1b, chrome=0xead9b2;
-  function make(g,geo,c,x,y,z){
+  function make(g:T.Group,geo:T.BufferGeometry,c:number,x:number,y:number,z:number){
     const o=new T.Mesh(geo,new T.MeshLambertMaterial({color:c}));
     o.position.set(x,y,z);
     g.add(o);return o;
   }
-  function box(g,c,x,y,z,w,h,d,r=0){
+  function box(g:T.Group,c:number,x:number,y:number,z:number,w:number,h:number,d:number,r=0){
     return make(g,r?beveledBox(w,h,d,r):new T.BoxGeometry(w,h,d),c,x,y,z);
   }
   const fixed=new T.Group();cab.add(fixed);
@@ -48,7 +48,7 @@ export function driverView(camera) {
   box(wheel,dark,0,-.008,0,.419,.058,.032,.014);
   box(wheel,tan,0,0,.017,.16,.106,.052,.023);
   batchRigid(wheel);
-  const posts=[];
+  const posts:T.Group[]=[];
   for(const side of [-1,1]){
     const pillar=new T.Group();cab.add(pillar);
     box(pillar,0x935433,0,0,0,.128,1.85,.135,.02);
@@ -57,10 +57,10 @@ export function driverView(camera) {
     pillar.rotation.z=side*.15;
     batchRigid(pillar);posts.push(pillar);
   }
-  let lastYaw=null,turn=0;
-  return (active,truck,dt,passenger=false)=>{
-    cab.visible=active;
-    if(!active){lastYaw=null;return}
+  let lastYaw:number|null=null,turn=0;
+  return (active:boolean,truck:{yaw:number;speed:number}|null|undefined,dt:number,passenger=false)=>{
+    cab.visible=active&&!!truck;
+    if(!active||!truck){lastYaw=null;return}
     wheel.visible=needle.visible=!passenger;
     fixed.position.x=passenger?-.68:0;
     const halfHeight=Math.tan(camera.fov*Math.PI/360);

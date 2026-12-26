@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
-import {beveledBox} from '../beveled-box.js';
-import {batchRigid} from '../batch.js';
+import {beveledBox} from '../beveled-box.ts';
+import {batchRigid} from '../batch.ts';
 import {scooterRack} from '../../../packages/gameplay/tailgate.ts';
 
 let template;

@@ -2,7 +2,7 @@ import * as T from '../../vendor/three.module.min.js';
 import {tool} from '../tools.js';
 import {catalog} from '../../../packages/gameplay/harvest.ts';
 import {toolBays} from '../../../packages/gameplay/market.ts';
-import {batchRigid} from '../batch.js';
+import {batchRigid} from '../batch.ts';
 
 const walnut=0x533626,oak=0x926142,top=0xb68857,iron=0x3a3935;
 const board=0x605d55,brass=0xc79b5e,cream=0xf2d7a0;

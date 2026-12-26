@@ -1,6 +1,6 @@
 import {fixtures} from '../../../packages/gameplay/cabin-layout.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {beveledBox} from '../beveled-box.js';
+import {beveledBox} from '../beveled-box.ts';
 import {woodAtlas} from '../town/carpentry.js';
 
 const {PI}=Math;

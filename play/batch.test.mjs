@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {batchRigid} from './render/batch.js';
+import {batchRigid} from './render/batch.ts';
 
 test('木材图集只在指定时合批，保留各板的 UV、独立招牌和转轴',()=>{
   const root=new T.Group(),pivot=new T.Group(),map=new T.Texture(),source=[];
@@ -65,4 +65,35 @@ test('大批次超过 16 位索引容量时不截断最后一个顶点',()=>{
   const {index,attributes}=root.children[0].geometry;
   assert.ok(index.array instanceof Uint32Array);
   assert.ok(index.array.subarray(-6).includes(attributes.position.count-1));
+});
+
+test('再合批保留已有顶点色，蒙皮、实例、透明与高亮材质留给各自的绘制路径',()=>{
+  const root=new T.Group();
+  const box=new T.BoxGeometry(),ink=new T.MeshLambertMaterial({color:0x2e9f64});
+  const dark=new T.MeshLambertMaterial({color:0x3b2571});
+  root.add(new T.Mesh(box,ink),new T.Mesh(box,dark));
+  batchRigid(root);
+  const [pair]=root.children;
+  const original=pair.geometry.attributes.color.array.slice();
+  const glass=new T.Mesh(box,new T.MeshLambertMaterial({transparent:true,opacity:.36}));
+  const glow=new T.Mesh(box,new T.MeshLambertMaterial({emissive:0xffff00}));
+  const pile=new T.InstancedMesh(box,ink,3),skin=new T.SkinnedMesh(box,ink);
+  root.add(new T.Mesh(box,ink),glass,glow,pile,skin);
+  batchRigid(root);
+  assert.equal(root.children.length,5);
+  for(const kept of [glass,glow,pile,skin])assert.equal(kept.parent,root);
+  const group=root.children.find(o=>o.material.vertexColors);
+  assert.deepEqual(group.geometry.attributes.color.array.slice(0,original.length),original);
+  assert.equal(group.geometry.attributes.position.count,box.attributes.position.count*3);
+  assert.equal(box.attributes.color,undefined);
+});
+
+test('透明度和背面绘制规则不同的板材不会串用第一个材质',()=>{
+  const root=new T.Group(),box=new T.BoxGeometry();
+  for(const settings of [{},{side:T.DoubleSide},{depthWrite:false},{opacity:.3,transparent:true},{opacity:.6,transparent:true}]){
+    root.add(new T.Mesh(box,new T.MeshLambertMaterial(settings)));
+  }
+  const parts=root.children.slice();
+  batchRigid(root);
+  assert.deepEqual(root.children,parts);
 });

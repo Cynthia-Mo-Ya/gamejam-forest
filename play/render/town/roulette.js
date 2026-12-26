@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {batchRigid} from '../batch.js';
+import {batchRigid} from '../batch.ts';
 import {bets,pockets,wheelDepth,wheelHeight,wheelU} from '../../../packages/gameplay/casino.ts';
 import {wheelMotion} from '../../../packages/gameplay/roulette-motion.ts';
 

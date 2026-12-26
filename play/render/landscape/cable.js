@@ -1,8 +1,8 @@
 import * as T from '../../vendor/three.module.min.js';
 import {RoundedBoxGeometry} from '../../vendor/RoundedBoxGeometry.js';
-import {beveledBox} from '../beveled-box.js';
+import {beveledBox} from '../beveled-box.ts';
 import {staged} from '../../runtime/loading-steps.ts';
-import {batchRigid} from '../batch.js';
+import {batchRigid} from '../batch.ts';
 import {buildTerminal} from './cable-station.js';
 import {cablePoint,cableStops,cableTowers,terminal,towerFoot} from '../../../packages/gameplay/cable-plan.ts';
 import {releaseClone} from '../release-view.ts';

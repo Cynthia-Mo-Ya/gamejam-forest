@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RoundedBoxGeometry} from './vendor/RoundedBoxGeometry.js';
-import {beveledBox} from './render/beveled-box.js';
+import {beveledBox} from './render/beveled-box.ts';
 
 test('木板保留原有三角形、法线、纹理接缝和极薄边角，减少重复顶点',()=>{
   for(const [w,h,d,r] of [[1.26,.106,1.11,.023],[.88,.045,.099,.007],[.01,.5,.04,.1],[1,1,1,.5]]){

@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {batchRigid} from '../batch.js';
+import {batchRigid} from '../batch.ts';
 import {tool,toolMaterials} from '../tools.js';
 import {meshResources,releaseModel} from '../release-view.ts';
 import {sideCut} from '../landscape/side-cut.js';

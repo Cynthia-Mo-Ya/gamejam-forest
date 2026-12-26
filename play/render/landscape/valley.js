@@ -13,7 +13,7 @@ import {guardrails} from './guardrails.js';
 import {alpine} from '../forest/alpine.ts';
 import {cliffs} from './cliffs.js';
 import {rockVisibility} from './rock-visibility.js';
-import {sunlitView} from '../sun-shadow.js';
+import {sunlitView} from '../sun-shadow.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 const {PI,sin,cos,abs,min,max}=Math;

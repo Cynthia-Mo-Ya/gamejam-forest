@@ -6,7 +6,7 @@ import {cameraFollow,cameraZoom,jumpView,trickLift,clearSlope,fallCamera,wakeCam
 import {wakeTiming} from '../packages/gameplay/defeat.ts';
 import {gameCamera} from './render/game-camera.ts';
 import {Scene,Vector3,PerspectiveCamera} from './vendor/three.module.min.js';
-import {groundGuide} from './render/ground-guide.js';
+import {groundGuide} from './render/guides/ground-guide.ts';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {surface} from '../packages/gameplay/travel.ts';
 import {createSim} from '../packages/simulation/sim.ts';

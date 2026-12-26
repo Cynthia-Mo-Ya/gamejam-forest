@@ -6,7 +6,7 @@ import playerData from '../../assets/characters/doudou.glb';
 import {tool} from '../../play/render/tools.js';
 import {strokes,sawReleaseTime} from '../../packages/gameplay/harvest.ts';
 import {glove,snapPose} from '../../packages/gameplay/snap.ts';
-import {batchRigid} from '../../play/render/batch.js';
+import {batchRigid} from '../../play/render/batch.ts';
 import modelData from '../../assets/tools/forestry.glb';
 
 const entries=[
