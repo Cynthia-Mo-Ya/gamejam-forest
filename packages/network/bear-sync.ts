@@ -1,3 +1,4 @@
+import type {Bear} from '../simulation/bear-state.ts';
 import type {WorldBear} from '../core/state.js';
 import type {Simulation} from '../simulation/sim.ts';
 import {takeBearHit} from '../gameplay/health.ts';
@@ -14,17 +15,36 @@ function lerpAngle(a:number, b:number, t:number) {
   return a + d * t;
 }
 
+// The room publishes one immutable sample. Only animation progress belongs
+// to a replica. Never restart a heart flash on a delayed sample.
+interface Playback {
+  source:Readonly<WorldBear>;
+  denimTime:number;followUp:Bear['followUp'];flight:Bear['flight'];
+  heartDamage:number;heartStage:number;heartTime:number;
+}
+
+function apply(b:Bear,p:Playback){
+  Object.assign(b,p.source);
+  b.targetId=p.source.targetId??null;
+  b.cargoChase=!!p.source.cargoChase;
+  b.denimTime=p.denimTime;
+  b.flight=p.flight;
+  b.followUp=p.followUp;
+  b.heartDamage=p.heartDamage;
+  b.heartStage=p.heartStage;
+  b.heartTime=p.heartTime;
+}
+
 // Consume the server's impacts once, independently of visual interpolation.
 export function syncBears(sim:Simulation) {
   const s = sim.state;
-  const bearTargets:WorldBear[] = [];
+  const bearTargets:Playback[] = [];
   const pendingHits = new Set<number>();
   let clientHitCooldown = 0;
 
-  function receive(data:WorldBear, i:number, snapshot = false) {
-    const bear = s.bears[i], prev = bearTargets[i];
+  function receive(data:Readonly<WorldBear>, i:number, snapshot = false) {
+    const bear=s.bears[i], playback=bearTargets[i], prev=playback?.source;
     if (!bear || !data) return;
-    data.cargoChase = !!data.cargoChase;
     // The bear may still be chasing a different player. Use the thrower's
     // identity and the server's stun timer, independent of local animation time.
     if (!snapshot && data.logHitBy === s.playerId &&
@@ -33,24 +53,27 @@ export function syncBears(sim:Simulation) {
     // mid-attack. Consume it once even if the player dodges or drops a log.
     if (!(data.hit > 0) || data.targetId !== s.playerId) pendingHits.delete(i);
     else if (!prev?.hit || prev.targetId !== s.playerId) pendingHits.add(i);
-    data.flight ??= null;
-    data.followUp ??= null;
-    data.heartDamage = Math.max(0, Math.min(5, data.heartDamage | 0));
-    data.heartStage = Math.max(0, Math.min(3, data.heartStage | 0));
-    data.heartTime = Math.max(0, Math.min(1.1, Number(data.heartTime) || 0));
-    // 同一次命中只允许缩短余时，避免旧帧重播碎心。
-    if (!snapshot && prev && prev.heartDamage === data.heartDamage && prev.heartStage === data.heartStage) {
-      data.heartTime = Math.min(prev.heartTime, data.heartTime);
-    }
-    bearTargets[i] = data;
-    if (snapshot) Object.assign(bear, data);
+    const heartDamage=Math.max(0,Math.min(5,data.heartDamage|0));
+    const heartStage=Math.max(0,Math.min(3,data.heartStage|0));
+    const heartTime=Math.max(0,Math.min(1.1,Number(data.heartTime)||0));
+    const p=bearTargets[i]??={source:data,denimTime:0,followUp:null,flight:null,
+      heartStage,heartDamage,heartTime};
+    p.heartTime=!snapshot && p.heartDamage===heartDamage && p.heartStage===heartStage
+      ?Math.min(p.heartTime,heartTime):heartTime;
+    p.heartDamage=heartDamage;
+    p.heartStage=heartStage;
+    p.source=data;
+    p.denimTime=data.denimTime;
+    p.followUp=data.followUp?{...data.followUp}:null;
+    p.flight=data.flight?{...data.flight}:null;
+    if (snapshot) apply(bear,p);
   }
 
   function leave() {
     // The latest packet may have arrived between simulation frames. Only
     // our own pursuers become local. The AI drops targets that have left.
     s.bears.forEach((b, i) => {
-      Object.assign(b, bearTargets[i]);
+      if(bearTargets[i])apply(b,bearTargets[i]);
       if (b.targetId === s.playerId) b.targetId = null;
       if (!b.flight) b.launchHeight = 0;
     });
@@ -70,7 +93,7 @@ export function syncBears(sim:Simulation) {
 
     for (let i = 0; i < s.bears.length; i++) {
       const b = s.bears[i];
-      const target = bearTargets[i];
+      const p = bearTargets[i], target = p?.source;
       const hit = pendingHits.delete(i);
       if (target) {
         const prevX = b.x, prevY = b.y;
@@ -81,7 +104,7 @@ export function syncBears(sim:Simulation) {
         b.visible = target.visible;
         b.chasing = target.chasing;
         b.targetId = target.targetId ?? null;
-        b.cargoChase = target.cargoChase;
+        b.cargoChase = !!target.cargoChase;
         b.walking = target.walking || moved > dt * 0.25;
         b.legs = target.legs;
         const stride = target.stride > 0 ? target.stride : 2.3;
@@ -108,23 +131,23 @@ export function syncBears(sim:Simulation) {
         b.howl = target.howl;
         b.howlDuration = target.howlDuration || 0;
         b.denimHit = target.denimHit;
-        b.denimTime = target.denimTime;
-        target.denimTime = Math.max(0, target.denimTime - dt);
+        b.denimTime = p.denimTime;
+        p.denimTime = Math.max(0, p.denimTime - dt);
         b.denimDuration = target.denimDuration;
         b.denimYaw = target.denimYaw;
-        if (target.followUp && (target.followUp.denimTime -= dt) <= 0) target.followUp = null;
-        b.followUp = target.followUp ?? null;
-        b.flight = target.flight || null;
+        if (p.followUp && (p.followUp.denimTime -= dt) <= 0) p.followUp = null;
+        b.followUp = p.followUp;
+        b.flight = p.flight;
         b.launchHeight = lerp(b.launchHeight || 0, target.launchHeight || 0, alpha);
         b.gasFlee = target.gasFlee;
         b.resist = target.resist;
         b.hitFlee = target.hitFlee;
         b.retreat = !!target.retreat;
         b.safeFlee = target.safeFlee || 0;
-        b.heartDamage = target.heartDamage;
-        b.heartStage = target.heartStage;
-        target.heartTime = Math.max(0, target.heartTime - dt);
-        b.heartTime = target.heartTime;
+        b.heartDamage = p.heartDamage;
+        b.heartStage = p.heartStage;
+        p.heartTime = Math.max(0, p.heartTime - dt);
+        b.heartTime = p.heartTime;
         b.sprint = target.sprint;
         b.tool = target.tool || '';
         b.toolAction = target.toolAction || '';
@@ -138,7 +161,7 @@ export function syncBears(sim:Simulation) {
         if (dist < nearestDanger) nearestDanger = dist;
         if (dist < 8) maxWindup = Math.max(maxWindup, b.windup || 0, b.rise || 0);
         // 成员本地受击判定：熊近身攻击且玩家未闪避/无敌
-        if (!s.devInvincible && hit && Math.hypot(target.x - s.x, target.y - s.y) < 3.1 &&
+        if (!s.devInvincible && hit && target && Math.hypot(target.x - s.x, target.y - s.y) < 3.1 &&
             !s.defeat && !s.invulnerable && !s.passenger && !s.dodge && clientHitCooldown <= 0 && !s.driving && !s.rideHome) {
           clientHitCooldown = 1.6;
           takeBearHit(s, target);

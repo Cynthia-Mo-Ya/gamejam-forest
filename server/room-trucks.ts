@@ -78,7 +78,7 @@ export function leaveTruck(client: RoomClient){
   if(!client.truckSlot||client.truckSlot===client.id)return;
   if(client.lastState?.truck){
     client.lastState.driving=false;
-    client.lastState.truck.speed=0;
+    client.lastState.truck={...client.lastState.truck,speed:0};
     returnTruck(client);
   }
   if(client.truckSlot===client.id)return;

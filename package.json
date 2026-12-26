@@ -41,7 +41,8 @@
     "bench:physics": "node tools/physics-probe/compare.mjs",
     "build:fixtures": "python3 tools/package.py",
     "bench:authority": "node tools/authority-load.mjs",
-    "check:content": "node --test tests/content.test.mjs"
+    "check:content": "node --test tests/content.test.mjs",
+    "bench:step": "node tools/room-step-benchmark.mjs"
   },
   "devDependencies": {
     "@dimforge/rapier3d": "0.21.0",

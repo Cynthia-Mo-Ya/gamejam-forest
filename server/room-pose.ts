@@ -65,7 +65,9 @@ export function acceptPose(client: RoomClient, msg: Pick<PoseMessage,'type' | 's
   if (payload.face !== undefined) client.face = payload.face;
   client.lastState = payload;
   client.lastUpdate = Date.now();
-  const sample: PlayerUpdate = { type: 'player_state', id: client.id, at: client.sampleAt, state: payload };
+  // The room may still reassign a seat, truck or board on lastState.
+  // Publish a stable sample once for all the other pilots in this room.
+  const sample: PlayerUpdate = { type: 'player_state', id: client.id, at: client.sampleAt, state: {...payload} };
   broadcast(room, sample, client.id, delta ?
     { type: 'player_state_delta', id: client.id, at: client.sampleAt, state: fields } : undefined);
   if (wasDriving && !payload.driving && !payload.rideHome) returnTruck(client);

@@ -295,3 +295,54 @@ test('原木拿起和放下顺序遵循确认帧，后续的第二次拿起不�
   assert.deepEqual(predictor.apply(correction({...s,carrying:null},1,false)),{seq:1});
   assert.deepEqual(predictor.apply(correction({...s,carrying:null},3,false)),{seq:3,held:null});
 });
+
+test('房间只读姿态可供多名玩家共用，换板、换座和救援不会修改其他人的采样',async t=>{
+  const {createParticipant}=await import('../packages/network/participant.ts');
+  const {acceptPose,setPassenger}=await import('./room-pose.ts');
+  const {leaveTruck}=await import('./room-trucks.ts');
+  const room={players:new Map()};
+  function pilot(id){
+    const sim=createSim(published);
+    const user={id,socket:{},room,send(){}};
+    const pilot=createParticipant(sim,receive=>{
+      user.controller={receive};
+      return {local:true,bufferedAmount:0,send(){}};
+    });
+    room.players.set(id,user);
+    user.controller.receive({type:'welcome',playerId:id,serverTime:performance.now(),
+      players:[{id:'p',awaitingPose:true},{id:'q',awaitingPose:true}],poseDelta:true});
+    t.after(()=>{pilot.disconnect?.();sim.physics.reset()});
+    return {pilot,receive:user.controller.receive,peer:()=>pilot.peers.get('p')};
+  }
+  const a=pilot('a'),b=pilot('b');
+  const source={id:'p',room,sampleAt:0};
+  const truck={x:50,y:70,yaw:0,ride:5,speed:7};
+  acceptPose(source,{type:'state',state:{x:50,y:70,yaw:0,air:0,hp:100,truck}});
+  const sample=a.peer().target;
+  assert.equal(sample,b.peer().target);
+  assert.notEqual(sample,source.lastState);
+  Object.freeze(sample);
+  Object.freeze(sample.truck);
+  const board={x:20,y:46,yaw:0};
+  a.receive({type:'board_choice',boards:[{id:'p',board}]});
+  assert.equal(a.peer().current.skateboard,board);
+  assert.equal(b.peer().current.skateboard,undefined);
+  a.receive({type:'passenger_change',id:'p',driverId:'q'});
+  assert.equal(a.peer().current.passenger,'q');
+  assert.equal(b.peer().target.passenger,null);
+  setPassenger(source,null);
+  assert.equal(a.peer().target.passenger,null);
+  source.truckSlot='other';
+  leaveTruck(source);
+  assert.equal(sample.truck.speed,7);
+  assert.equal(source.lastState.truck.speed,0);
+  const defeat=Object.freeze({id:1,elapsed:1});
+  const fallen=Object.freeze({...sample,defeat,hp:0});
+  const rescue=Object.freeze({targetId:'p',defeatId:1,x:49,y:70,yaw:0,air:0,elapsed:.5});
+  for(const {pilot,receive} of [a,b]){
+    receive({type:'player_state',id:'p',at:1e8,state:fallen});
+    receive({type:'player_state',id:'q',at:1e8,state:{x:49,y:70,yaw:0,air:0,rescue}});
+    pilot.tick(.05);
+  }
+  assert.equal(defeat.rescuer,undefined);
+});

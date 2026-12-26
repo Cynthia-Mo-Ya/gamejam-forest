@@ -42,10 +42,12 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
       }else if(packet.type==='world_snapshot'&&welcome){
         receive(welcome,structuredClone(packet));
         welcome=null;
-      }else if(packet.type==='player_state'){
+      }else if(packet.type==='player_state'||packet.type==='world_tick'||packet.type==='world_delta'){
+        // The frequent samples are read-only. Each replica owns its own
+        // animation clocks, physics objects and interpolation state.
         receive(packet);
       }else{
-        // Bear animation and stake resolution may annotate their local copy.
+        // Rare events such as cargo swaps may hand off mutable objects.
         receive(structuredClone(packet));
       }
     }

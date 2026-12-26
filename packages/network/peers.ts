@@ -7,6 +7,9 @@ import {queuePose,renderPeer,type createRoomClock,type Playback} from './player-
 
 type RoomClock=ReturnType<typeof createRoomClock>;
 type MemberView=Playback & {color:number;isHost:boolean};
+function positioned(pose:PlayerUpdate['state']):pose is PeerPose{
+  return pose.x!=null&&pose.y!=null&&pose.yaw!=null&&pose.air!=null;
+}
 
 // The roster includes peers still loading. A modern client only participates
 // in gameplay after its first complete pose. No socket owns a rendered model.
@@ -61,14 +64,12 @@ export function createPeers(sim:Simulation,local:boolean){
     const previous=peer.lastSeen==null?null:peer.target;
     if(!previous&&msg.type==='player_state_delta')return;
     const now=performance.now();
-    // In-process delivery always receives expanded poses. Copy only the
-    // top level and the defeat record annotated by rescue animation.
+    // Room pilots receive the same expanded sample, not a per-recipient
+    // copy. Seat changes replace it. Contact creates its own body if needed.
     if(local) {
-      const {x,y,yaw,air}=msg.state;
-      if(x==null||y==null||yaw==null||air==null||msg.at<(peer.latestAt??-Infinity))return;
+      if(!positioned(msg.state)||msg.at<(peer.latestAt??-Infinity))return;
       peer.latestAt=msg.at;
-      peer.target=peer.current={...msg.state,x,y,yaw,air};
-      if(msg.state.defeat)peer.current.defeat={...msg.state.defeat};
+      peer.target=peer.current=msg.state;
     } else {
       const received=clock.now(now);
       const at=msg.at??received;

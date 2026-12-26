@@ -160,3 +160,31 @@ test('成员在两次发包之间换工具实击只眩晕，屁股顶中才由�
     a.disconnect();b.disconnect();
   }
 });
+
+test('同房共用的巡林熊更新可以只读，两个玩家的追击动画和结束计时互不干扰',async t=>{
+  const {syncBears}=await import('../packages/network/bear-sync.ts');
+  const {packBear}=await import('../packages/protocol/world-sync.ts');
+  const make=()=>{
+    const sim=createSim({...layout,bears:[layout.bears[0]]});
+    t.after(()=>sim.physics.reset());
+    return {replica:syncBears(sim),bear:sim.state.bears[0]};
+  };
+  const first=make(),second=make();
+  const followUp=Object.freeze({denimHit:'log',denimTime:.5,denimDuration:.8,denimYaw:1});
+  const flight=Object.freeze({age:.2,yaw:1,duration:1});
+  const packet=Object.freeze(packBear({x:60,y:62,followUp,flight,heartStage:1,heartDamage:2,heartTime:.6}));
+  first.replica.receive(packet,0);
+  second.replica.receive(packet,0);
+  first.replica.tick(.2);
+  second.replica.tick(.1);
+  assert.ok(Math.abs(first.bear.heartTime-.4)<1e-6);
+  assert.equal(second.bear.heartTime,.5);
+  assert.equal(first.bear.followUp.denimTime,.3);
+  assert.equal(second.bear.followUp.denimTime,.4);
+  first.replica.leave();
+  first.bear.flight.age=.8;
+  assert.equal(second.bear.flight.age,.2);
+  assert.equal(packet.followUp.denimTime,.5);
+  assert.equal(packet.flight.age,.2);
+  assert.equal(packet.heartTime,.6);
+});

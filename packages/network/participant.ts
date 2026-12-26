@@ -130,7 +130,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
         const patch = {truck, driving, loaded:driving && cargo.length > 0, strap:null};
         if (driving && truck) Object.assign(patch, {x:truck.x, y:truck.y, yaw:truck.yaw});
         peer.target = {...peer.target, ...patch};
-        Object.assign(peer.current, patch);
+        peer.current = {...peer.current,...patch};
         peer.body = peer.target;
         peer.frames.length = 0;
       }
@@ -143,7 +143,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
         const peer = peers.get(id);
         if (!peer) continue;
         peer.target = {...peer.target, passenger:driverId};
-        peer.current.passenger = driverId;
+        peer.current = {...peer.current, passenger:driverId};
         peer.body = peer.target;
         peer.frames.length = 0;
       }
@@ -258,7 +258,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
             if (!peer) continue;
             // A buffered pre-swap pose must not put the deck back.
             peer.target = { ...peer.target, skateboard: board };
-            peer.current.skateboard = board;
+            peer.current = {...peer.current,skateboard:board};
             peer.frames.length = 0;
           }
         }
@@ -285,7 +285,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
           else if (peer.target.passenger === playerId) sim.say(peer.name + ' 下车了', 1.4);
           // A server seat change supersedes all buffered walking frames.
           peer.target = { ...peer.target, passenger: msg.driverId };
-          Object.assign(peer.current, peer.target);
+          peer.current = {...peer.target};
           peer.body = peer.target;
           peer.frames.length = 0;
         }
@@ -456,8 +456,10 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
     group.render(roomTime,frameDt);
     if (s.passenger) sim.syncPassenger();
     // The helper and the body must use the exact same sampled impact time.
-    attachRescue(s.rescue);
-    for (const {current} of peers.values()) attachRescue(current.rescue);
+    if(!local){
+      attachRescue(s.rescue);
+      for(const {current} of peers.values())attachRescue(current.rescue);
+    }
 
     poses.tick(dt,paused,frameDt,now,world);
   }
