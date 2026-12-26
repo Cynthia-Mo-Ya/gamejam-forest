@@ -2,7 +2,7 @@
 // CSS pixels so a long tip doesn't turn its side strokes into thick bars.
 export function installHudInk(root:HTMLElement){
   if(root.style.getPropertyValue('--ink-paper'))return;
-  const ns='http://www.w3.org/2000/svg';
+  const ns=root.querySelector('svg')!.namespaceURI;
   const paint=(key:string,w:number,h:number,paths:string)=>{
     const svg=`<svg xmlns="${ns}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none"
       stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;

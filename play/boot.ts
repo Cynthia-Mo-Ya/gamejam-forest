@@ -1,13 +1,17 @@
+declare const __EMBEDDED__:boolean;
+declare const __DEV_TOOLS__:boolean;
+declare const __PAPER_URL__:string;
+
 import {yieldForLoading} from './runtime/loading-steps.ts';
 import {installHudInk} from './ui/hud-ink.ts';
 import {mobileScreen} from './runtime/mobile-screen.ts';
 import {launchMode} from './runtime/launch.ts';
 
 // The renderer module may itself fail to load. Wire the retry before it.
-const warning = document.querySelector('.rg-error');
+const warning = document.querySelector<HTMLDialogElement>('.rg-error')!;
 warning.oncancel = event => event.preventDefault();
 warning.onkeydown = event => event.stopPropagation();
-warning.querySelector('button').addEventListener('click', () => {
+warning.querySelector('button')!.addEventListener('click', () => {
   const url = new URL(location.href);
   url.searchParams.set('renderer', 'webgl');
   url.searchParams.delete('physics');
@@ -22,7 +26,7 @@ async function boot() {
   });
   // This is the only edition boundary. The file build can discard whole
   // import graphs without substitute implementations of the online APIs.
-  const assets = import('./assets.js');
+  const assets = import('./assets.ts');
   mobileScreen();
   installHudInk(root);
   const paperUrl =
@@ -51,9 +55,9 @@ async function boot() {
 
 boot().catch(error => {
   console.error(error);
-  document.querySelector('.rg-lan[open],.rg-offline[open]')?.close();
+  document.querySelector<HTMLDialogElement>('.rg-lan[open],.rg-offline[open]')?.close();
   warning.hidden = false;
-  const text = warning.querySelector('p');
+  const text = warning.querySelector('p')!;
   const retry = warning.querySelector('button');
   if (retry) retry.hidden = false;
   text.textContent = typeof WebAssembly==='undefined' ? '游戏需要 WebAssembly，请使用支持该功能的浏览器。' : '林场载入失败，请重新打开，或换用支持三维图形的浏览器。';

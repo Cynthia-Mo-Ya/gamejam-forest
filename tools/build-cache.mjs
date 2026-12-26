@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {faceAssets} from '../play/data/face-assets.mjs';
+import {faceAssets} from '../play/data/face-assets.ts';
 
 // Hash both the immutable chunks and the unbundled resources used from HTML.
 // Keep the entry, map, Rapier, sound and both rendering backends in one revision.

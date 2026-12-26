@@ -1,7 +1,7 @@
 import {basename, resolve} from 'node:path';
 import {statSync, writeFileSync, renameSync} from 'node:fs';
 import {buildCache} from './build-cache.mjs';
-import {sceneFormat} from '../play/data/scene-format.mjs';
+import {sceneFormat} from '../packages/core/scene-format.ts';
 
 // esbuild may move a shared decompressor into a separate chunk. Follow
 // imports so a missing chunk or a changed loader also invalidates the scene.
@@ -27,14 +27,14 @@ export async function buildLan(esbuild, assets, worker) {
   });
   const [soloPath]=Object.keys(solo.metafile.outputs);
   const {metafile} = await esbuild.build({
-    entryPoints:['play/boot.js','tools/lan-scene.mjs'], outdir, bundle:true, splitting:true, metafile:true,
+    entryPoints:['play/boot.ts','tools/lan-scene.mjs'], outdir, bundle:true, splitting:true, metafile:true,
     target:['chrome119','safari15'], format:'esm', platform:'browser', charset:'utf8',
     minify:true, publicPath:'/_lan/', entryNames:'[name]-[hash]', chunkNames:'[name]-[hash]',
     define:{__DEV_TOOLS__:'false',__SOLO_WORKER_URL__:JSON.stringify('/_lan/'+basename(soloPath)),__STARTUP_WORKER_URL__:JSON.stringify('/_lan/'+workerName)},
     loader:{'.bin':'file'}, legalComments:'eof',
     plugins:[{name:'packed-scene', setup(build) {
-      build.onResolve({filter:/^\.\/assets\.js$/}, args => {
-        if (args.importer === resolve('play/boot.js')) return {path:resolve('tools/lan-assets.mjs')};
+      build.onResolve({filter:/^\.\/assets\.ts$/}, args => {
+        if (args.importer === resolve('play/boot.ts')) return {path:resolve('tools/lan-assets.mjs')};
       });
       build.onLoad({filter:/package-stage[/\\]scene\.json$/}, async ({path}) => {
         const {readFile} = await import('node:fs/promises');
@@ -48,19 +48,19 @@ export async function buildLan(esbuild, assets, worker) {
     throw Error('Unexpected developer tools in player build');
   }
   const output = name => outputs.find(([,data])=>data.entryPoint===name)[0];
-  const entry = basename(output('play/boot.js'));
+  const entry = basename(output('play/boot.ts'));
   const preload = outputs.filter(([file])=>/\.(bin|json)$/.test(file)).map(([file])=>basename(file));
   const source = name => !name.startsWith('.work/');
   const loader = output('tools/lan-scene.mjs');
   const scene = {
     format:sceneFormat,loader:basename(loader),
     files:dependencies(metafile.outputs,loader).map(name=>basename(name)),
-    sources:[...assets,'tools/scene-cache.mjs','play/data/restore-scene.js',
+    sources:[...assets,'tools/scene-cache.mjs','play/data/restore-scene.ts',
       ...dependencies(metafile.inputs,'tools/lan-scene.mjs').filter(source)],
   };
   const inputs = new Set([...Object.keys(metafile.inputs).filter(source),...Object.keys(solo.metafile.inputs).filter(source),...scene.sources,
     ...Object.keys(worker.metafile.inputs).filter(name=>name.startsWith('play/')),
-    'tools/build-lan.mjs','tools/bundle.mjs','play/assets.js','package.json']);
+    'tools/build-lan.mjs','tools/bundle.mjs','play/assets.ts','package.json']);
   const files = Object.fromEntries(outputs.map(([name,data])=>[basename(name),data.bytes]));
   files[basename(soloPath)]=solo.metafile.outputs[soloPath].bytes;
   writeFileSync(resolve(outdir,workerName),script.contents);

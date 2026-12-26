@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {gzip} from 'node:zlib';
-import {sceneFormat} from '../play/data/scene-format.mjs';
+import {sceneFormat} from '../packages/core/scene-format.ts';
 
 interface AssetOptions {
   clientDir?: string | null;
@@ -263,7 +263,7 @@ export function staticFiles(directory: string,{clientDir=null,development=false,
           const links = build.preload.map(asset=>
             `<link rel="preload" as="fetch" crossorigin href="/_lan/${asset}">`).join('\n');
           page = page.replace('</head>',links+'\n</head>');
-          if (build.entry) page = page.replace('./play/boot.js','/_lan/'+build.entry);
+          if (build.entry) page = page.replace('./play/boot.ts','/_lan/'+build.entry);
           else page = page.replace('<html ',`<html data-scene-loader="/_lan/${build.loader}" `);
         }
         return Buffer.from(page);

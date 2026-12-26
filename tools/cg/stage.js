@@ -1,11 +1,11 @@
 import {actorFace} from './expressions.js';
-import {loadAssets} from '../../play/assets.js';
+import {loadAssets} from '../../play/assets.ts';
 import {createSim} from '../../packages/simulation/sim.ts';
 import {initRenderer} from '../../play/runtime/renderer.ts';
 import {makeWorld} from '../../play/world.js';
 import {bindFace} from '../../play/render/actors/portrait.js';
 import {loadFaceArt} from '../../play/studio/face-art.js';
-import {faceAssets} from '../../play/data/face-assets.mjs';
+import {faceAssets} from '../../play/data/face-assets.ts';
 import riverStones from '../../design/river-stones.json' with {type:'json'};
 import {direct} from './takes.js';
 import {createWordmark} from './wordmark.js';

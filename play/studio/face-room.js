@@ -1,5 +1,5 @@
 import {createFaceStudio,createStudioView} from './face-studio.js';
-import {faceAssets} from '../data/face-assets.mjs';
+import {faceAssets} from '../data/face-assets.ts';
 import {loadFace,saveFace} from '../../packages/persistence/face.ts';
 import {normalizeFace} from '../../packages/gameplay/face-config.ts';
 import {bindFace} from '../render/actors/portrait.js';

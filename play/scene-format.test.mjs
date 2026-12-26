@@ -7,10 +7,10 @@ import {join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {vehiclePalette} from '../tools/vehicle-partitions.mjs';
-import {vehicleFiles} from './data/vehicle-assets.mjs';
+import {vehicleFiles} from './data/vehicle-assets.ts';
 import {vehicleModel} from './render/vehicle-models.js';
-import {restoreScene} from './data/restore-scene.js';
-import {sceneFormat} from './data/scene-format.mjs';
+import {restoreScene} from './data/restore-scene.ts';
+import {sceneFormat} from '../packages/core/scene-format.ts';
 
 test('实包还原保留五款载具的全部配色分区，只量化法线和蒙皮权重',async t=>{
   const stage=mkdtempSync(join(tmpdir(),'forest-scene-'));

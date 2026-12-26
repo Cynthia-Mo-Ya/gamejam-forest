@@ -16,7 +16,7 @@
 | 房间选择、队员和帮助 | [React 界面](packages/ui/)、[联机适配](play/lan/) | 申请中、失败、房间刷新、满员和离开 |
 | 实时 HUD、触控、世界标记、捏脸和声音 | [UI](play/ui/)、[掌机](play/studio/)、[音频](play/audio/) | 每帧开销、暂停和恢复、重复开局清理 |
 | 进入游戏、存档、回到首页 | [标题交接](play/runtime/title-session.ts)、[存档](packages/persistence/) | 新局、继续、换装、退出、自定义场景 |
-| 新的平台接入 | [网页入口](play/boot.js)、[抖音入口](抖音版/src/entry.js)、[启动流程](play/main.ts) | 平台提供资源加载、设置、对话框和生命周期 |
+| 新的平台接入 | [网页入口](play/boot.ts)、[抖音入口](抖音版/src/entry.js)、[启动流程](play/main.ts) | 平台提供资源加载、设置、对话框和生命周期 |
 
 ## 模块关系
 

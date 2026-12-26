@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Vector3} from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {vehicleFiles} from './data/vehicle-assets.mjs';
+import {vehicleFiles} from './data/vehicle-assets.ts';
 import {vehicleModel} from './render/vehicle-models.js';
 import {logger} from './render/actors/logger.js';
 import {createArms,seatRider} from './render/actors/arms.js';

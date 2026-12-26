@@ -212,7 +212,7 @@ npm run dev
 
 用 `npm run bench -- --renderer both --reference <旧项目目录> --scenes spawn --mobile --dpr 3 --frames 900 --rounds 4 --label pair` 做交替对照。每个渲染器先后启动独立浏览器进程，下一轮交换新旧版本的顺序。两组结果分别保存在 `.work/browser/pair.json` 和 `.work/browser/pair-reference.json`。首次砍痕、砍倒单树和响指用 `npm run bench:harvest -- --reference <旧项目目录> --actions mark,chop,snap`，每组核对实际伐倒的树木编号。两种对照都要求两边加载打包的玩家版，可加 `--capped` 测正常刷新节奏。
 
-跨目录比较渲染和伐木时，在新目录运行 `npm run build`，历史目录按当时的 `python3 tools/package.py --lan` 构建，再用 `--root` 指向待测目录。检查日志中的 `Game entry` 与该目录 `.work/lan/manifest.json` 的 `entry` 是否一致。显示 `boot.js` 或场景加载器路径时，浏览器使用了源码。开发服压测需进入目标目录再用 `--dev`，脚本和场景都从当前目录构建。
+跨目录比较渲染和伐木时，在新目录运行 `npm run build`，历史目录按当时的 `python3 tools/package.py --lan` 构建，再用 `--root` 指向待测目录。检查日志中的 `Game entry` 与该目录 `.work/lan/manifest.json` 的 `entry` 是否一致。显示 `boot.ts`、旧版 `boot.js` 或场景加载器路径时，浏览器使用了源码。开发服压测需进入目标目录再用 `--dev`，脚本和场景都从当前目录构建。
 
 [三版性能优化实测](design/性能优化实测.md)　·　[远程合并性能实测](design/远程合并性能实测.md)　·　[第二轮优化实测](design/第二轮优化实测.md)　·　[第一轮优化实测](design/第一轮优化实测.md)　·　[不限帧、长帧和联机流量实测](design/长帧与联机性能实测.md)　·　[技术栈升级实测](design/技术栈升级实测.md)　·　[植被、木屋和阴影优化前后对比及复跑方法](design/渲染优化实测.md)
 

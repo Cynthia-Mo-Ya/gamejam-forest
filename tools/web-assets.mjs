@@ -1,4 +1,4 @@
-import {restoreScene} from '../play/data/restore-scene.js';
+import {restoreScene} from '../play/data/restore-scene.ts';
 import {readJson,readPackedScene} from './packed-scene.mjs';
 
 export async function loadAssets(){

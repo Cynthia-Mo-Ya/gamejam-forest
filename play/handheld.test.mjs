@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHandheld,panelTransform} from './studio/handheld-renderer.js';
-import {faceAssets,studioShaders} from './data/face-assets.mjs';
+import {faceAssets,studioShaders} from './data/face-assets.ts';
 import {maskCasePaper,toneCaseRim} from './studio/face-art.js';
 
 const studio=readFileSync(new URL('../DoudouFace/studio.gd',import.meta.url),'utf8');

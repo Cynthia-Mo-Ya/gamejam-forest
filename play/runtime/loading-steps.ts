@@ -3,7 +3,9 @@ export {buildNow};
 declare const __STARTUP_WORKER__:string;
 declare const __STARTUP_WORKER_URL__:string;
 type ScheduledHost = {scheduler?: {yield?(): Promise<void>}};
-interface TerrainGrid {
+type GroundJob={layout:import('../../packages/simulation/state.ts').Layout;mobile:boolean};
+export type StartupJob='poster'|GroundJob;
+export interface TerrainGrid {
   rows: number;
   cols: number;
   positions: Float32Array;
@@ -55,8 +57,8 @@ export function staged<A extends unknown[],T>(build:(...args:A)=>Iterator<unknow
 // Offline exports embed the worker. Cached LAN builds use a hashed file,
 // while source builds retain the live module graph for development.
 export function backgroundJob(data:'poster'):Promise<ImageData|undefined>;
-export function backgroundJob(data:{layout:object;mobile:boolean}):Promise<TerrainGrid|undefined>;
-export async function backgroundJob(data:'poster'|{layout:object;mobile:boolean}){
+export function backgroundJob(data:GroundJob):Promise<TerrainGrid|undefined>;
+export async function backgroundJob(data:StartupJob){
   if(typeof Worker==='undefined'||(data==='poster'&&typeof OffscreenCanvas==='undefined'))return;
   let url:string|undefined,created:Worker|undefined,timer:ReturnType<typeof setTimeout>|undefined;
   try{
@@ -66,7 +68,7 @@ export async function backgroundJob(data:'poster'|{layout:object;mobile:boolean}
     }else if(typeof __STARTUP_WORKER_URL__==='string'){
       created=new Worker(__STARTUP_WORKER_URL__);
     }else{
-      created=new Worker('./play/startup-worker.js',{type:'module'});
+      created=new Worker('./play/startup-worker.ts',{type:'module'});
     }
     const worker=created;
     return await new Promise<ImageData|TerrainGrid>((resolve,reject)=>{

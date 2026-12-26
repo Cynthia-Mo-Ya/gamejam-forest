@@ -263,7 +263,7 @@ export async function rawSource(browser,base) {
   });
   try {
     const loaded=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname));
-    assert.ok(loaded.includes('/play/boot.js'));
+    assert.ok(loaded.includes('/play/boot.ts'));
     assert.ok(loaded.includes('/packages/ui/browser.tsx'));
     assert.ok(!loaded.includes('/play/lan/lan-socket.ts'));
     assert.ok(!loaded.includes('/play/lan/remote-players.js'));

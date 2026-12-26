@@ -4,10 +4,10 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import {GLTFLoader} from '../play/vendor/GLTFLoader.js';
 import {Texture} from '../play/vendor/three.module.min.js';
-import {vehicleFiles} from '../play/data/vehicle-assets.mjs';
-import {studioModel,studioShaders} from '../play/data/face-assets.mjs';
-import {cleanValleyModel} from '../play/data/valley-model.mjs';
-import {sceneFormat} from '../play/data/scene-format.mjs';
+import {vehicleFiles} from '../play/data/vehicle-assets.ts';
+import {studioModel,studioShaders} from '../play/data/face-assets.ts';
+import {cleanValleyModel} from '../play/data/valley-model.ts';
+import {sceneFormat} from '../packages/core/scene-format.ts';
 import {packBear,packRig} from './bears/pack.mjs';
 import {packPets} from './pets/pack.mjs';
 

@@ -26,7 +26,8 @@ export function drawDigits(count:SVGElement, label:string) {
 }
 
 export function coinSign() {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const ns = document.querySelector<SVGSVGElement>('.rg-coin-count')!.namespaceURI;
+  const svg = document.createElementNS(ns, 'svg') as SVGSVGElement;
   svg.setAttribute('class', 'rg-coin-sign');
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', '豆豆币');

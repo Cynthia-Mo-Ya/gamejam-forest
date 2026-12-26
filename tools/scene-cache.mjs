@@ -9,7 +9,7 @@ const run=promisify(execFile);
 
 const sources=[
   'package-lock.json','tools/pack-scene.mjs','tools/{pets,bears}/pack.mjs',
-  'play/data/{vehicle-assets,face-assets,valley-model,scene-format}.mjs','packages/gameplay/pet-catalog.ts',
+  'play/data/{vehicle-assets,face-assets,valley-model}.ts','packages/core/scene-format.ts','packages/gameplay/pet-catalog.ts',
   'content/pets.json','packages/gameplay/content-check.ts',
   'play/vendor/{GLTFLoader,BufferGeometryUtils,SkeletonUtils,three.core.min,three.module.min}.js',
   'scene/valley.glb','assets/{pets,vehicles,tools,characters}/*.glb','assets/bears/ranger.glb',

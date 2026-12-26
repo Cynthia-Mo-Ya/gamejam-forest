@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startLanServer} from '../server/lan-server.ts';
 import {invitationBase} from './lan/lan-ui.ts';
-import {sceneFormat} from './data/scene-format.mjs';
+import {sceneFormat} from '../packages/core/scene-format.ts';
 import {gzipSync} from 'node:zlib';
 import {unpack,unpackResponse} from '../tools/unpack.mjs';
 
@@ -125,7 +125,7 @@ test('联机包按版本长期缓存，源文件变更时回退到开发入口',
   await utimes(source,100,100);
   const updated = await get('/',{'if-none-match':response.headers.get('etag')});
   assert.equal(updated.status,200);
-  assert.ok((await updated.text()).includes('./play/boot.js'));
+  assert.ok((await updated.text()).includes('./play/boot.ts'));
 });
 
 test('脚本失效时复用场景，模型、解码器、格式或分包失效时回退，重建无需重启',async t=>{
@@ -149,7 +149,7 @@ test('脚本失效时复用场景，模型、解码器、格式或分包失效�
     assert.equal(res.status,200);
     tag=res.headers.get('etag');
     const page=await res.text();
-    assert.ok(page.includes(mode==='bundle'?'/_lan/'+entry:'./play/boot.js'));
+    assert.ok(page.includes(mode==='bundle'?'/_lan/'+entry:'./play/boot.ts'));
     assert.equal(page.includes('data-scene-loader="/_lan/'+loader+'"'),mode==='scene');
     for(const file of preload)assert.equal(page.includes('/_lan/'+file),mode!=='source');
     assert.equal((await get('/',{'if-none-match':tag})).status,304);

@@ -11,12 +11,12 @@ import {staticFiles} from '../server/static-files.ts';
 export async function startDevServer(options={}){
   const outdir='.work/dev', serve=staticFiles(outdir);
   const bundle=await context({
-    entryPoints:['play/boot.js'],outdir,bundle:true,splitting:true,format:'esm',
+    entryPoints:['play/boot.ts'],outdir,bundle:true,splitting:true,format:'esm',
     chunkNames:'dev/[name]-[hash]',sourcemap:'linked',charset:'utf8',
     target:['chrome119','safari15'],
     plugins:[{name:'dev-assets',setup(build){
-      build.onResolve({filter:/^\.\/assets\.js$/},args=>{
-        if(args.importer===resolve('play/boot.js'))return {path:resolve('tools/web-assets.mjs')};
+      build.onResolve({filter:/^\.\/assets\.ts$/},args=>{
+        if(args.importer===resolve('play/boot.ts'))return {path:resolve('tools/web-assets.mjs')};
       });
       build.onResolve({filter:/\/vendor\/.*\.js$/},args=>({
         path:'/play/vendor/'+basename(args.path),external:true
@@ -30,8 +30,8 @@ export async function startDevServer(options={}){
       .finally(()=>{pending=null});
   }
   async function serveBuild(req,res,path){
-    if(path!=='/play/boot.js'&&path!=='/play/boot.js.map'&&!path.startsWith('/play/dev/'))return false;
-    if(path==='/play/boot.js'){
+    if(path!=='/play/boot.ts'&&path!=='/play/boot.js.map'&&!path.startsWith('/play/dev/'))return false;
+    if(path==='/play/boot.ts'){
       try{await rebuild()}
       catch(error){
         console.error(error.message);
@@ -39,7 +39,9 @@ export async function startDevServer(options={}){
         return true;
       }
     }
-    await serve(req,res,path.slice(5));
+    // The source entry and incremental build share a URL. esbuild always
+    // writes JavaScript and a linked boot.js.map alongside the dev chunks.
+    await serve(req,res,path==='/play/boot.ts'?'/boot.js':path.slice(5));
     return true;
   }
   try{

@@ -11,7 +11,7 @@ import {prepareFaceRoom} from './studio/face-room.js';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {prepareRockObstacles} from '../packages/world/rock-collision.ts';
 import {setupDisplay} from './runtime/quality.ts';
-import {faceAssets} from './data/face-assets.mjs';
+import {faceAssets} from './data/face-assets.ts';
 import {createGameLoop} from './runtime/game-loop.ts';
 import {showTitle,type Platform,type TitleSession} from './runtime/title-session.ts';
 import {gameErrors,monitorGraphics} from './runtime/game-errors.ts';
@@ -19,7 +19,7 @@ import {gameErrors,monitorGraphics} from './runtime/game-errors.ts';
 type Panels=typeof import('../packages/ui/browser.tsx');
 interface Services {
   platform:Platform;
-  loadAssets:typeof import('./assets.js').loadAssets;
+  loadAssets:typeof import('./assets.ts').loadAssets;
   loadPanels?:()=>Promise<Panels>;
   openLobby?:typeof import('./lan/multiplayer.ts').openLobby;
   paperUrl:string;
