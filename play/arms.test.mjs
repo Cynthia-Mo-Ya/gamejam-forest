@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Box3,Object3D,PerspectiveCamera,Scene,Vector3} from './vendor/three.module.min.js';
-import {river} from './weather.js';
-import {logger,poseImpact} from './logger.js';
-import {reactions} from './player-combat.js';
-import {wakeTiming} from './defeat.js';
-import {armLength,carryTarget,gripOffset} from './carry.js';
-import {strokes} from './harvest.js';
-import {createArms,viewLean} from './arms.js';
+import {river} from './render/landscape/weather.js';
+import {logger,poseImpact} from './render/actors/logger.js';
+import {reactions} from './physics/player-combat.js';
+import {wakeTiming} from './rules/defeat.js';
+import {armLength,carryTarget,gripOffset} from './rules/carry.js';
+import {strokes} from './rules/harvest.js';
+import {createArms,viewLean} from './render/actors/arms.js';
 import {createSim} from './sim.js';
 
 async function load(path){

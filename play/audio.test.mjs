@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
-import {createAudio} from './audio.js';
-import {createScore} from './music.js';
-import {turnCues} from './paper.js';
+import {createAudio} from './audio/audio.js';
+import {createScore} from './audio/music.js';
+import {turnCues} from './render/paper.js';
 import {clips,sampleRate} from './sound-bank.js';
-import {gates} from './tailgate.js';
+import {gates} from './rules/tailgate.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 function probe(options){

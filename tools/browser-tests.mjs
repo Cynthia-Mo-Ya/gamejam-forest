@@ -5,8 +5,8 @@ import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
 import {checkCabinImage} from './cabin-image.mjs';
 import {openGame,enterGame,skipOpening,joinRoom,finishEntry,withGame} from './browser-game.mjs';
-import {maxHp} from '../play/health.js';
-import {dayPhases, phaseSeconds, fadeSeconds} from '../play/day-cycle.js';
+import {maxHp} from '../play/rules/health.js';
+import {dayPhases, phaseSeconds, fadeSeconds} from '../play/rules/day-cycle.js';
 import {Body} from '../play/vendor/cannon-es.min.js';
 
 const file=pathToFileURL('.work/dist/TimberValley.html').href;
@@ -357,6 +357,14 @@ async function opening(browser,base){
     await page.evaluate(()=>{
       const renderer=testRender.renderer,render=renderer.render;
       window.entryPasses=[];
+      const draw=testRender.draw,prepare=draw.prepareTake;
+      draw.prepareTake=function(...args){
+        const load=document.querySelector('.rg-load');
+        window.entryCovered=load.querySelector('.rg-options').disabled&&
+          !load.querySelector('.rg-sign').getClientRects().length&&
+          load.querySelector('.rg-loading-note').getBoundingClientRect().height>=innerHeight;
+        return prepare.apply(this,args);
+      };
       renderer.render=function(scene,camera,...args){
         if(camera.isPerspectiveCamera&&!camera.userData.mirror&&!scene.getObjectByName('ForestMenu')){
           const film=document.querySelector('.rg-opening[open]');
@@ -371,6 +379,7 @@ async function opening(browser,base){
     const dialog=page.locator('.rg-opening[open]');
     await dialog.getByRole('button',{name:'长按跳过',exact:true}).waitFor();
     await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
+    assert.equal(await page.evaluate(()=>window.entryCovered),true,'Cold compilation must be covered');
     await page.keyboard.press('Space');
     assert.ok(await dialog.isVisible()&&!await page.locator('.rg-opening.is-holding').count());
     if(quick){
@@ -396,6 +405,31 @@ async function opening(browser,base){
     await game.clean();
     await page.close();
   }
+  const {page,errors}=await openGame(browser,base+'/?test&renderer=webgl');
+  await page.evaluate(()=>{
+    const draw=testRender.draw,take=draw.take;
+    window.shadowOrder=[];
+    draw.take=function(s,dt,controls,...args){
+      const result=take.call(this,s,dt,controls,...args);
+      if(controls.compileOnly)return result.then(release=>{
+        if(!release)return;
+        shadowOrder.push('compiled');
+        return ()=>{shadowOrder.push('released');release()};
+      });
+      if(shadowOrder.length===1)shadowOrder.push('drawn');
+      return result;
+    };
+    draw.prepareCabin=()=>Promise.reject(Error('injected cabin failure'));
+  });
+  await page.locator('.rg-enter').click();
+  await page.locator('.rg-sign [data-action=new]').click();
+  await page.locator('.rg-opening audio').dispatchEvent('ended',{bubbles:false});
+  await page.locator('.rg-error[open] button:enabled').waitFor();
+  assert.equal(await page.locator('.rg-opening,.face-studio,.rg-hud.is-live').count(),0);
+  assert.equal(errors.length,1);
+  assert.match(errors[0],/injected cabin failure/);
+  assert.deepEqual(await page.evaluate(()=>shadowOrder),['compiled','drawn','released']);
+  await page.close();
   console.log('PASS opening title, wipe to face studio, keyboard hold and reduced motion');
 }
 
@@ -1349,6 +1383,12 @@ async function studioRecovery(browser,base){
   await page.evaluate(()=>{
     const r=testRender.draw.studioRenderer(),render=r.render;
     window.studioDraws=0;
+    const draw=testRender.draw,take=draw.take;
+    window.warmedShots=[];
+    draw.take=function(s,dt,controls,time,...args){
+      if(!document.querySelector('.rg-opening[open]'))warmedShots.push(time);
+      return take.call(this,s,dt,controls,time,...args);
+    };
     r.render=function(...args){
       const result=render.apply(this,args),target=this.getRenderTarget();
       studioDraws++;
@@ -1364,6 +1404,7 @@ async function studioRecovery(browser,base){
   await page.locator('.rg-sign [data-action=new]').click();
   await skipOpening(page);
   await page.locator('.face-studio[open]').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.warmedShots),[3.03,3.10,0]);
   assert.ok(await page.evaluate(()=>window.previewAlpha>0),'The first handheld frame must include the restored bean');
   await clean();
   // Losing the primary TSL device during editing is terminal. Do not

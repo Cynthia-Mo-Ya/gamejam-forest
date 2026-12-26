@@ -5,12 +5,12 @@ import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import {saveBenchmark} from './benchmark-report.mjs';
 import {startGameServer} from '../server/lan-server.mjs';
-import {encodeWorld,decodeWorld} from '../play/world-wire.js';
-import {decodePose} from '../play/pose-wire.js';
+import {encodeWorld,decodeWorld} from '../play/protocol/world-wire.js';
+import {decodePose} from '../play/protocol/pose-wire.js';
 import {createLanNet} from '../play/net.js';
 import {createSim} from '../play/sim.js';
-import {defaults} from '../play/face-config.js';
-import {rideStep} from '../play/commute.js';
+import {defaults} from '../play/studio/face-config.js';
+import {rideStep} from '../play/rules/commute.js';
 import layout from '../design/layout.json' with {type:'json'};
 
 const count = Number(process.argv[2] ?? 8);

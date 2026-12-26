@@ -1,6 +1,6 @@
 import {basename, resolve} from 'node:path';
 import {statSync, writeFileSync, renameSync} from 'node:fs';
-import {sceneFormat} from '../play/scene-format.mjs';
+import {sceneFormat} from '../play/data/scene-format.mjs';
 
 // esbuild may move a shared decompressor into a separate chunk. Follow
 // imports so a missing chunk or a changed loader also invalidates the scene.
@@ -44,7 +44,7 @@ export async function buildLan(esbuild, assets, worker) {
   const scene = {
     format:sceneFormat,loader:basename(loader),
     files:dependencies(metafile.outputs,loader).map(name=>basename(name)),
-    sources:[...assets,'tools/scene-cache.mjs','play/restore-scene.js',
+    sources:[...assets,'tools/scene-cache.mjs','play/data/restore-scene.js',
       ...dependencies(metafile.inputs,'tools/lan-scene.mjs').filter(source)],
   };
   const inputs = new Set([...Object.keys(metafile.inputs).filter(source),...scene.sources,

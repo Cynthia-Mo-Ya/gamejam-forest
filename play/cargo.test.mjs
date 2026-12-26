@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {logPhysics} from './log-physics.js';
-import {woodMass} from './cargo.js';
-import {truckBase} from './tailgate.js';
-import {crossings} from './travel.js';
+import {logPhysics} from './physics/log-physics.js';
+import {woodMass} from './physics/cargo.js';
+import {truckBase} from './rules/tailgate.js';
+import {crossings} from './rules/travel.js';
 import {preload,preloadLayer} from './test-cargo.mjs';
-import {collisionMap} from './collision.js';
-import {packSelfState,samplePose,actionKey} from './player-sync.js';
+import {collisionMap} from './physics/collision.js';
+import {packSelfState,samplePose,actionKey} from './lan/player-sync.js';
 
 const layout={width:378,height:176};
 function fixture(ride=5){

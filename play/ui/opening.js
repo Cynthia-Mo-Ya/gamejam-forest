@@ -1,0 +1,226 @@
+import {woodWipe} from './opening-wipe.js';
+
+// Room admission is asynchronous and can outlast mobile audio activation.
+// Keep the face editor and gameplay clock stopped until the picture is covered.
+const holdMs = 900, duration = 46;
+
+// Import into the live document. A clone owned by the inert template
+// document does not fetch audio in WebKit until it is attached.
+export function preloadOpening() {
+  const content = document.querySelector('#opening')?.content;
+  if (!content) return;
+  const dialog = document.importNode(content.firstElementChild, true);
+  const audio = dialog.querySelector('audio');
+  if (audio) {
+    audio.preload = 'auto';
+    audio.load?.();
+  }
+  return dialog;
+}
+
+// WebKit grants activation per element. Prime the same soundtrack inside
+// the click/submit handler, before module loading or room admission yields.
+const muted = () => !!document.querySelector('.rg-menu-sound[aria-pressed=false]');
+export function activateOpening(prepared) {
+  const media = prepared?.querySelector?.('audio');
+  if (!media?.play || !media.pause || muted()) return;
+  try {
+    media.muted = true;
+    media.play()?.catch(() => {});
+    media.pause();
+    media.currentTime = 0;
+  } catch {
+    // Playback can still start normally once the first picture is ready.
+  }
+}
+
+export function playOpening(next, preparation = [], graphics, opening, prepared, prewarm) {
+  // The director owns the gameplay camera until the wipe covers the frame.
+  // Stage the cabin and handheld only after the director releases it.
+  let step = 0;
+  async function ready(batched = false) {
+    while (step < preparation.length) {
+      if (graphics?.failed) return;
+      if (graphics?.restoring) return graphics.restoring.then(() => ready(batched));
+      await preparation[step++]();
+      if (graphics?.failed) return;
+      if (graphics?.restoring) return graphics.restoring.then(() => ready(batched));
+      if (batched && step < preparation.length && !document.hidden) {
+        await new Promise(requestAnimationFrame);
+      }
+    }
+    if (graphics?.failed) return;
+    if (graphics?.restoring) return graphics.restoring.then(() => ready(batched));
+    return next();
+  }
+  const template = document.querySelector('#opening');
+  if (!template || !opening) return ready();
+  if (document.querySelector('.rg-opening')) throw Error('开场已经在播放');
+  const dialog = prepared && !prepared.querySelector('audio')?.error
+    ? prepared : template.content.firstElementChild.cloneNode(true);
+  const media = dialog.querySelector('audio');
+  if (!media) return ready();
+  let complete;
+  const completion = new Promise(resolve => { complete = resolve; });
+  let holding = null, holdTimer, finished = false;
+  let stage, raf, time = 0, silent = false, lastFrame, lastProgress;
+
+  let waiting = false;
+  function frame(stamp) {
+    if (finished || document.hidden) return;
+    if (graphics?.failed) return finish();
+    if (graphics?.restoring) {
+      if (waiting) return;
+      waiting = true;
+      media.pause();
+      return graphics.restoring.then(() => {
+        waiting = false;
+        if (!finished && !document.hidden) play();
+      });
+    }
+    const now = performance.now();
+    if (silent) {
+      time += (now - lastFrame) / 1000;
+      if (time >= duration) return finish('ended');
+    } else if (media.currentTime !== time) {
+      time = media.currentTime;
+      lastProgress = now;
+    } else if (now - lastProgress > 12000) {
+      // Don't leave an otherwise playable room stuck on a stalled audio request.
+      continueSilently();
+    }
+    lastFrame = now;
+    dialog.classList.toggle('is-title', time >= duration - 2.5);
+    try {
+      stage.frame(time, (stamp ?? now) / 1000);
+      raf = requestAnimationFrame(frame);
+    } catch (error) {
+      console.error('开场渲染失败，直接进入游戏', error);
+      finish();
+    }
+  }
+  media.muted = muted();
+  dialog.style.setProperty('--hold-time', holdMs + 'ms');
+
+  function cancelHold() {
+    clearTimeout(holdTimer);
+    holding = null;
+    dialog.classList.remove('is-holding');
+  }
+  function hold(id) {
+    if (finished || holding !== null || document.hidden) return;
+    holding = id;
+    dialog.classList.add('is-holding');
+    holdTimer = setTimeout(() => finish('skip'), holdMs);
+  }
+  function finish(reason) {
+    if (finished) return;
+    finished = true;
+    cancelAnimationFrame(raf);
+    cancelHold();
+    window.removeEventListener('blur', cancelHold);
+    document.removeEventListener('visibilitychange', visibility);
+    media.onerror = media.onended = null;
+    media.pause();
+    dialog.classList.add('is-leaving');
+    // Adopt the whole RAF/async chain so entry can surface a retry dialog.
+    complete(leave(reason));
+  }
+  async function leave(reason) {
+    try {
+      if (!reason) return await handoff();
+      if (!graphics?.failed && !graphics?.restoring) {
+        const failed = error => console.warn('预热失败，将在交接时重试', error);
+        try { Promise.resolve(prewarm?.()).catch(failed); } catch (error) { failed(error); }
+      }
+      await woodWipe(dialog, handoff, reason === 'skip');
+    } finally {
+      if (stage) disposeStage();
+      if (dialog.open) close();
+    }
+  }
+  function close() {
+    dialog.close();
+    dialog.remove();
+  }
+  function disposeStage() {
+    const current = stage;
+    stage = null;
+    current?.dispose();
+  }
+  async function handoff() {
+    try {
+      media.removeAttribute('src');
+      media.load();
+      disposeStage();
+      // On loss, let the recovery dialog replace the film immediately.
+      if (graphics?.restoring) close();
+      await ready(true);
+    } finally {
+      if (dialog.open) close();
+    }
+  }
+
+  // A short press, interrupted gesture or focus change never counts as a skip.
+  dialog.onpointerdown = event => {
+    if (finished || event.button !== 0 || !event.isPrimary || holding !== null) return;
+    event.preventDefault();
+    dialog.setPointerCapture(event.pointerId);
+    hold(event.pointerId);
+  };
+  dialog.onpointerup = dialog.onpointercancel = dialog.onlostpointercapture = event => {
+    if (event.pointerId === holding) cancelHold();
+  };
+  dialog.onkeydown = event => {
+    if (event.code !== 'Space' && event.code !== 'Enter') return;
+    event.preventDefault();
+    if (!event.repeat) hold(event.code);
+  };
+  dialog.onkeyup = event => {
+    if (event.code === holding) cancelHold();
+  };
+  dialog.oncancel = dialog.oncontextmenu = event => event.preventDefault();
+  window.addEventListener('blur', cancelHold);
+
+  // The pictures can finish independently if the browser refuses playback
+  // after the server handshake, or the audio format is unavailable.
+  function continueSilently() {
+    if (finished || silent) return;
+    silent = true;
+    media.pause();
+    lastFrame = performance.now();
+  }
+  function play() {
+    lastFrame = lastProgress = performance.now();
+    frame();
+    if (finished || waiting || silent || document.hidden) return;
+    try {
+      media.play()?.catch(error => {
+        if (finished || document.hidden || silent || error?.name === 'AbortError') return;
+        continueSilently();
+      });
+    } catch {
+      continueSilently();
+    }
+  }
+  function visibility() {
+    cancelHold();
+    if (document.hidden) {
+      media.pause();
+      cancelAnimationFrame(raf);
+    } else play();
+  }
+  document.addEventListener('visibilitychange', visibility);
+  media.onended = () => finish('ended');
+  media.onerror = continueSilently;
+  document.body.append(dialog);
+  dialog.showModal();
+  try {
+    stage = opening(dialog.querySelector('.rg-film'));
+  } catch (error) {
+    console.error('开场准备失败，直接进入游戏', error);
+    finish();
+  }
+  if (!finished) play();
+  return completion;
+}

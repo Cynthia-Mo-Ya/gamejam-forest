@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {skins,skinColor,bounds,defaults,expressionIds,shuffleFace,normalizeFace,loadFace,saveFace} from './face-config.js';
+import {skins,skinColor,bounds,defaults,expressionIds,shuffleFace,normalizeFace,loadFace,saveFace} from './studio/face-config.js';
 
 test('肤色顺序、初始造型和微调范围与表情屋工程一致',()=>{
   const source=file=>readFileSync(new URL('../DoudouFace/'+file,import.meta.url),'utf8');

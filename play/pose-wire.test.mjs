@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {encodePose,decodePose} from './pose-wire.js';
-import {packSelfState} from './player-sync.js';
+import {encodePose,decodePose} from './protocol/pose-wire.js';
+import {packSelfState} from './lan/player-sync.js';
 import {createSim} from './sim.js';
 import layout from '../design/layout.json' with {type:'json'};
 

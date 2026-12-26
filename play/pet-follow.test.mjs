@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {petCatalog} from './pet-catalog.mjs';
-import {companion} from './stock-view.js';
-import {createPetFollow} from './pet-follow.js';
+import {petCatalog} from './rules/pet-catalog.mjs';
+import {companion} from './render/actors/stock-view.js';
+import {createPetFollow} from './rules/pet-follow.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 

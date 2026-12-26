@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WebGPURenderer} from './vendor/three.webgpu.min.js';
-import {watchRenderer} from './renderer.js';
+import {watchRenderer} from './runtime/renderer.js';
 
 test('WebGPU 和 TSL 的 WebGL 后端先通知 Three.js，随后只发出一次重试提示',t=>{
   // No device initialization. Use the bundled renderer's loss handler so

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,Raycaster,Vector3} from './vendor/three.module.min.js';
-import {createRoulette} from './roulette.js';
-import {bets,pockets,spinSeconds,wheelDepth,wheelHeight,wheelU} from './casino.js';
-import {dividerTimes} from './roulette-motion.js';
+import {createRoulette} from './render/town/roulette.js';
+import {bets,pockets,spinSeconds,wheelDepth,wheelHeight,wheelU} from './rules/casino.js';
+import {dividerTimes} from './rules/roulette-motion.js';
 
 const step=2*Math.PI/pockets.length;
 function fixture(){

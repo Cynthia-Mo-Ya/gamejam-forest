@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSim} from './sim.js';
 import {AABB,Heightfield,Vec3} from './vendor/cannon-es.min.js';
-import {isSaw,stumpHeight,timber} from './harvest.js';
-import {surface} from './travel.js';
+import {isSaw,stumpHeight,timber} from './rules/harvest.js';
+import {surface} from './rules/travel.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const tree={kind:'birch',x:36.9,y:79.6,scale:1};

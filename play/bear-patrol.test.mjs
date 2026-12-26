@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPursuit} from './pursuit.js';
-import {bearContact} from './bear-body.js';
-import {collisionMap,vehicleGap} from './collision.js';
-import {blocksBarrier} from './bear-tactics.js';
-import {gameLayout} from './game-layout.js';
-import {freight} from './routes.js';
-import {crossings,riverX} from './travel.js';
+import {createPursuit} from './simulation/pursuit.js';
+import {bearContact} from './rules/bear-body.js';
+import {collisionMap,vehicleGap} from './physics/collision.js';
+import {blocksBarrier} from './rules/bear-tactics.js';
+import {gameLayout} from './terrain/game-layout.js';
+import {freight} from './rules/routes.js';
+import {crossings,riverX} from './rules/travel.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
 const map=await loadValleyLayout(),bridges=crossings(map),published=gameLayout(map);

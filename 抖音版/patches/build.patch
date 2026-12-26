@@ -1,9 +1,9 @@
 diff --git a/tools/bundle.mjs b/tools/bundle.mjs
-index d16c5e3..1230083 100644
+index 860b7fa..fa8b53d 100644
 --- a/tools/bundle.mjs
 +++ b/tools/bundle.mjs
 @@ -5,12 +5,16 @@ import esbuild from 'esbuild';
- import {faceAssets} from '../play/face-assets.mjs';
+ import {faceAssets} from '../play/data/face-assets.mjs';
  import {prepareScene,sceneInputs} from './scene-cache.mjs';
 
 +const space=process.argv.includes('--douyin');
@@ -38,16 +38,16 @@ index d16c5e3..1230083 100644
      plugins:[{name:'offline-assets', setup(build) {
 +      // The injected compatibility import would otherwise leave a module
 +      // initializer in the output even with all photo controls compiled out.
-+      if(space)build.onResolve({filter:/^\.\/photo\.js$/},()=>({path:resolve('play/photo.js'),sideEffects:false}));
++      if(space)build.onResolve({filter:/^\.\/photo\.js$/},()=>({path:resolve('play/ui/photo.js'),sideEffects:false}));
        // Never open a URL from a file:// game. The WASM image is inflated
        // lazily, only when this backend is selected.
        build.onLoad({filter:/[/\\]rapier-bytes\.js$/},()=>({
-@@ -67,6 +75,11 @@ async function buildOffline(editor){
-   });
-   const excluded=['multiplayer','net','lan-ui','team-hud','remote-players','player-sync',
-     'pose-wire','world-wire','dev-tools'].map(name=>'play/'+name+'.js');
+@@ -68,6 +76,11 @@ async function buildOffline(editor){
+   // Check whole module trees, including new network features.
+   const excluded=['play/net.js','play/dev-tools.js',
+     ...Object.keys(metafile.inputs).filter(path=>/^play\/(lan|protocol)\//.test(path))];
 +  if(space){
-+    excluded.push('play/editor/session.js','play/photo.js');
++    excluded.push('play/editor/session.js','play/ui/photo.js');
 +    const sharp=(await import('sharp')).default;
 +    await sharp('tools/douyin/douyin.jpg').resize(300,300).png().toFile(stage+'/icon.png');
 +  }

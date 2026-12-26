@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {cutLog,firewood} from './timber.js';
-import {motionHistory} from './motion.js';
-import {snapTrees} from './snap.js';
-import {gameLayout} from './game-layout.js';
+import {cutLog,firewood} from './render/forest/timber.js';
+import {motionHistory} from './render/motion.js';
+import {snapTrees} from './rules/snap.js';
+import {gameLayout} from './terrain/game-layout.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {timberViews} from './timber-views.js';
+import {timberViews} from './render/forest/timber-views.js';
 import {chop} from '../tools/cg/chop.js';
 
 function setup(){

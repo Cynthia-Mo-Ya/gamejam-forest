@@ -12,25 +12,25 @@ import {
   MathUtils,
 } from '../vendor/three.module.min.js';
 
-import { elevation } from '../mountain.js';
+import { elevation } from '../rules/mountain.js';
 import riverStones from '../../design/river-stones.json' with {type:'json'};
-import { riverRockFaces } from '../riverbed.js';
-import { surface } from '../travel.js';
-import { sunlitValley } from '../valley.js';
-import { plantForest } from '../forest.js';
-import { furnishCabin } from '../cabin.js';
-import { createCable } from '../cable.js';
-import { dressShops } from '../interiors.js';
-import { dressBuildings } from '../carpentry.js';
-import { roadside } from '../roadside.js';
-import { firewood, cutLog } from '../timber.js';
-import { weighStation } from '../mill.js';
-import { showroom, rides, board } from '../fleet.js';
-import { vehicleModel } from '../vehicle-models.js';
-import { propPivots } from './props.js';
-import { rackAnchor } from '../roadside-collision.js';
-import { guardian } from '../bears.js';
-import { fallenTree } from '../fallen-tree.js';
+import { riverRockFaces } from '../terrain/river-geometry.js';
+import { surface } from '../rules/travel.js';
+import { sunlitValley } from '../render/landscape/valley.js';
+import { plantForest } from '../render/forest/forest.js';
+import { furnishCabin } from '../render/cabin/cabin.js';
+import { createCable } from '../render/landscape/cable.js';
+import { dressShops } from '../render/town/interiors.js';
+import { dressBuildings } from '../render/town/carpentry.js';
+import { roadside } from '../render/landscape/roadside.js';
+import { firewood, cutLog } from '../render/forest/timber.js';
+import { weighStation } from '../render/town/mill.js';
+import { showroom, rides, board } from '../rules/fleet.js';
+import { vehicleModel } from '../render/vehicle-models.js';
+import { propPivots } from '../terrain/props.js';
+import { rackAnchor } from '../terrain/roadside-collision.js';
+import { guardian } from '../render/actors/bears.js';
+import { fallenTree } from '../render/forest/fallen-tree.js';
 var numberKey = (o) => String(o).padStart(3, '0'),
   species = { birch: '白桦', maple: '红枫', oak: '橡树', pine: '云杉' },
   buildings = [

@@ -1,6 +1,7 @@
 // Isolate CPU construction and retained arrays from browser, texture and
 // driver costs. Run against an existing checkout with its own game modules.
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -13,7 +14,8 @@ assert.ok(global.gc,'Use node --expose-gc tools/scene-allocation.mjs');
 const source=file=>import(pathToFileURL(resolve(root,file)));
 const {loadValleyLayout}=await source('play/test-layout.mjs');
 const {Scene}=await source('play/vendor/three.module.min.js');
-const {furnishCabin}=await source('play/cabin.js');
+const cabinPath='play/render/cabin/cabin.js';
+const {furnishCabin}=await source(existsSync(resolve(root,cabinPath))?cabinPath:'play/cabin.js');
 const {createSim}=await source('play/sim.js');
 const {World}=await source('tools/physics-probe/game-world.mjs');
 const layout=await loadValleyLayout();

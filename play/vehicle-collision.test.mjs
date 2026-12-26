@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {collisionMap} from './collision.js';
+import {collisionMap} from './physics/collision.js';
 import {createSim} from './sim.js';
-import {showroom} from './fleet.js';
-import {vehicleFiles} from './vehicle-assets.mjs';
-import {vehicleModel} from './vehicle-models.js';
+import {showroom} from './rules/fleet.js';
+import {vehicleFiles} from './data/vehicle-assets.mjs';
+import {vehicleModel} from './render/vehicle-models.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Box3,Vector3} from './vendor/three.module.min.js';
 

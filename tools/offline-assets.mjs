@@ -1,4 +1,4 @@
-import {restoreScene} from '../play/restore-scene.js';
+import {restoreScene} from '../play/data/restore-scene.js';
 import layout from '../design/layout.json';
 import scene from '../.work/package-stage/scene.json';
 import {unpack} from './unpack.mjs';

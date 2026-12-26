@@ -2,9 +2,9 @@
 // round-trip observations, not limits on physics or timers in the game.
 import {pathToFileURL} from 'node:url';
 import {createSim} from '../play/sim.js';
-import {timber} from '../play/harvest.js';
-import {logPrice} from '../play/casino.js';
-import {cost,equippedItem,transact} from '../play/market.js';
+import {timber} from '../play/rules/harvest.js';
+import {logPrice} from '../play/rules/casino.js';
+import {cost,equippedItem,transact} from '../play/rules/market.js';
 import {loadValleyLayout} from '../play/test-layout.mjs';
 
 const transport={

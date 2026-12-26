@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {groundGuide} from './ground-guide.js';
+import {groundGuide} from './render/ground-guide.js';
 
 test('地面虚线随地形起伏，静止时只移动纹理，减少动态效果时停住',()=>{
   const scene=new T.Scene(),motion={matches:false},height=(x,y)=>x*.18+y*.02;

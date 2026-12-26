@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {ShaderLib} from './vendor/three.module.min.js';
-import {logger} from './logger.js';
-import {createArms} from './arms.js';
-import {bindFace} from './portrait.js';
-import {defaults,skins} from './face-config.js';
+import {logger} from './render/actors/logger.js';
+import {createArms} from './render/actors/arms.js';
+import {bindFace} from './render/actors/portrait.js';
+import {defaults,skins} from './studio/face-config.js';
 
 async function load(path){
   const f=readFileSync(new URL('../assets/'+path,import.meta.url));

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {coverFrames} from './cover-frames.js';
-import {bindCover,finishLoadingTrip} from './cover.js';
-import {openForestMenu} from './cover-scene.js';
-import {playOpening} from './opening.js';
+import {coverFrames} from './render/cover/cover-frames.js';
+import {bindCover,finishLoadingTrip} from './ui/cover.js';
+import {openForestMenu} from './render/cover/cover-scene.js';
+import {playOpening} from './ui/opening.js';
 
 const noop=()=>{};
 const emit=(target,name)=>target.dispatchEvent(new Event(name));

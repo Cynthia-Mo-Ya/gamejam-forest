@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Scene,Box3,Vector3,Raycaster} from './vendor/three.module.min.js';
-import {logger} from './logger.js';
-import {createArms} from './arms.js';
-import {shoulderSide} from './carry.js';
-import {riderBoard} from './vehicle-models.js';
-import {tricks} from './skate-tricks.js';
-import {skateTrails} from './skate-trails.js';
+import {logger} from './render/actors/logger.js';
+import {createArms} from './render/actors/arms.js';
+import {shoulderSide} from './rules/carry.js';
+import {riderBoard} from './render/vehicle-models.js';
+import {tricks} from './rules/skate-tricks.js';
+import {skateTrails} from './render/actors/skate-trails.js';
 
 async function load(path){
   const data=readFileSync(new URL('../assets/'+path+'.glb',import.meta.url));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {engineOptions} from './engines.js';
+import {engineOptions} from './runtime/engines.js';
 
 test('首次启动优先 WebGPU 和 Rapier，保留每次启动的单独覆盖和兼容偏好',()=>{
   const get=(query='',saved)=>engineOptions(new URLSearchParams(query),saved);

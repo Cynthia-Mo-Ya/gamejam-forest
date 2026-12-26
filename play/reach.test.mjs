@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import { createSim } from "./sim.js";
 import {PerspectiveCamera,Scene} from "./vendor/three.module.min.js";
-import {plantForest} from "./forest.js";
-import {surface} from "./travel.js";
-import {createTreeAim} from "./tree-aim.js";
-import {strokes,damageByTool} from "./harvest.js";
+import {plantForest} from "./render/forest/forest.js";
+import {surface} from "./rules/travel.js";
+import {createTreeAim} from "./render/forest/tree-aim.js";
+import {strokes,damageByTool} from "./rules/harvest.js";
 
 const layout=await loadValleyLayout();
 const quietLayout = { ...layout, bears: [] };

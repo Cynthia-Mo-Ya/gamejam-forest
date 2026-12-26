@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import base from '../design/layout.json' with {type:'json'};
 import stones from '../design/river-stones.json' with {type:'json'};
 import {extractStones} from '../tools/river-stones.mjs';
-import {gameLayout} from './game-layout.js';
+import {gameLayout} from './terrain/game-layout.js';
 import {createSim} from './sim.js';
-import {collisionMap} from './collision.js';
-import {crossings} from './travel.js';
+import {collisionMap} from './physics/collision.js';
+import {crossings} from './rules/travel.js';
 
 test('河石碰撞数据与发布模型一致',async()=>{
   assert.ok(stones.length>0);

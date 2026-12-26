@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {launchMode} from './launch.js';
+import {launchMode} from './runtime/launch.js';
 
 const web = {protocol:'https:', hostname:'127.0.0.1', hash:''};
 const file = {protocol:'file:', hostname:'', hash:''};

@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "./sim.js";
-import {createPursuit} from "./pursuit.js";
-import {freight} from "./routes.js";
+import {createPursuit} from "./simulation/pursuit.js";
+import {freight} from "./rules/routes.js";
 import {preload} from "./test-cargo.mjs";
-import {logPrice} from "./casino.js";
-import {timber} from "./harvest.js";
+import {logPrice} from "./rules/casino.js";
+import {timber} from "./rules/harvest.js";
 const layout=await loadValleyLayout();
 const wait=(sim,seconds)=>{for(let i=0;i<Math.round(seconds*20);i++)sim.step(.05)};
 function swing(sim){

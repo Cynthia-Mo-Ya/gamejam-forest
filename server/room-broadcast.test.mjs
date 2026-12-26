@@ -4,7 +4,7 @@ import {EventEmitter,once} from 'node:events';
 import {createServer} from 'node:http';
 import {acceptWebSocket} from './websocket.mjs';
 import {broadcast,flushMovement} from './room-broadcast.mjs';
-import {decodePose} from '../play/pose-wire.js';
+import {decodePose} from '../play/protocol/pose-wire.js';
 
 function receiver(id,{blocked=true,delta=true,compact=true}={}){
   const socket=new EventEmitter(),frames=[],packets=[];

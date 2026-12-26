@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {createSim} from './sim.js';
-import {surface} from './travel.js';
-import {den} from './den.js';
+import {surface} from './rules/travel.js';
+import {den} from './render/landscape/den.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const ground=(x,z)=>surface(layout,x,z);

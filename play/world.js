@@ -1,59 +1,60 @@
-import {touchScreen,renderScale} from './viewport.js';
-import {renderCover,compileCabin,backgroundDisplays} from './world-loading.js';
-import {backgroundJob,buildInBatches,yieldForLoading} from './loading-steps.js';
-import {openForestMenu} from './cover-scene.js';
-import {gpuTimer} from './performance.js';
-import {releaseClone} from './release-view.js';
-import {timberViews} from './timber-views.js';
-import {motionHistory} from './motion.js';
+import {bearView} from './render/actors/bear-view.js';
+import {touchScreen,renderScale} from './runtime/viewport.js';
+import {renderCover,compileCabin,compileView,backgroundDisplays} from './render/world-loading.js';
+import {backgroundJob,buildInBatches,yieldForLoading} from './runtime/loading-steps.js';
+import {openForestMenu} from './render/cover/cover-scene.js';
+import {gpuTimer} from './runtime/performance.js';
+import {releaseClone} from './render/release-view.js';
+import {timberViews} from './render/forest/timber-views.js';
+import {motionHistory} from './render/motion.js';
 import {sceneEffects,placeProps} from './editor/runtime.js';
-import {healthColor} from './health.js';
-import {cameraFollow,cameraZoom,jumpView,trickLift,fallCamera,wakeCamera,clearSlope} from './follow-camera.js';
-import {qualityLevels} from './quality.js';
-import {leanRoom} from './bear-body.js';
-import {createCable} from './cable.js';
-import {furnishCabin} from './cabin.js';
-import {roofSurfaces} from './roofs.js';
-import {cabinVisibility} from './cabin-visibility.js';
-import {cabinMirror,frameMirror,mirrorEntrance} from './cabin-mirror.js';
-import {dressingMirror} from './dressing-mirror.js';
-import {createPaper} from './paper.js';
-import {driverView} from './cab.js';
-import {createTreeAim} from './tree-aim.js';
-import {followCloud} from './denim-effects.js';
-import {denimPose,repelSkill} from './denim-action.js';
-import {logger,poseImpact,poseDefeat,poseRescue} from './logger.js';
-import {wakeTiming} from './defeat.js';
-import {rescueApex,rescueImpact} from './rescue.js';
-import {fellingPreview,stumpHeight} from './harvest.js';
-import {cutLog,prepareCut,stumpFrom,fallingCrown,notch,woodChips,firewood} from './timber.js';
-import {roadside} from './roadside.js';
-export {surface} from './travel.js';
-import {smooth,surface} from './travel.js';
-import {displayDistance,truckBase,truckPitch} from './tailgate.js';
-import {dressBuildings} from './carpentry.js';
-import {weighStation,millBell} from './mill.js';
-import {fallenTree} from './fallen-tree.js';
-import {createArms,viewLean,seatRider} from './arms.js';
-import {groundGuide} from './ground-guide.js';
-import {throwGuide} from './throw-guide.js';
-import {dressShops} from './interiors.js';
-import {createPetView} from './stock-view.js';
-import {spinSeconds} from './casino.js';
-import {wagerView} from './wager-view.js';
-import {shopCamera} from './shop-camera.js';
-import {bearTraces} from './bear-traces.js';
-import {guardian} from './bears.js';
-import {bearImpact,playerHitEffect} from './hit-effects.js';
-import {plantForest} from './forest.js';
-import {weathering} from './weather.js';
-import {sunlitValley} from './valley.js';
-import {footShadows} from './foot-shadow.js';
+import {healthColor} from './rules/health.js';
+import {cameraFollow,cameraZoom,jumpView,trickLift,fallCamera,wakeCamera,clearSlope} from './render/follow-camera.js';
+import {qualityLevels} from './runtime/quality.js';
+import {leanRoom} from './rules/bear-body.js';
+import {createCable} from './render/landscape/cable.js';
+import {furnishCabin} from './render/cabin/cabin.js';
+import {roofSurfaces} from './rules/roofs.js';
+import {cabinVisibility} from './render/cabin/cabin-visibility.js';
+import {cabinMirror,frameMirror,mirrorEntrance} from './rules/cabin-mirror.js';
+import {dressingMirror} from './render/cabin/dressing-mirror.js';
+import {createPaper} from './render/paper.js';
+import {driverView} from './render/cab.js';
+import {createTreeAim} from './render/forest/tree-aim.js';
+import {followCloud} from './render/actors/denim-effects.js';
+import {denimPose,repelSkill} from './rules/denim-action.js';
+import {logger,poseImpact,poseDefeat,poseRescue} from './render/actors/logger.js';
+import {wakeTiming} from './rules/defeat.js';
+import {rescueApex,rescueImpact} from './rules/rescue.js';
+import {fellingView} from './render/forest/felling-view.js';
+import {cutLog,firewood} from './render/forest/timber.js';
+import {roadside} from './render/landscape/roadside.js';
+export {surface} from './rules/travel.js';
+import {smooth,surface} from './rules/travel.js';
+import {displayDistance,truckBase,truckPitch} from './rules/tailgate.js';
+import {dressBuildings} from './render/town/carpentry.js';
+import {weighStation,millBell} from './render/town/mill.js';
+import {fallenTree} from './render/forest/fallen-tree.js';
+import {createArms,viewLean,seatRider} from './render/actors/arms.js';
+import {groundGuide} from './render/ground-guide.js';
+import {throwGuide} from './render/throw-guide.js';
+import {dressShops} from './render/town/interiors.js';
+import {createPetView} from './render/actors/stock-view.js';
+import {spinSeconds} from './rules/casino.js';
+import {wagerView} from './render/town/wager-view.js';
+import {shopCamera} from './render/town/shop-camera.js';
+import {bearTraces} from './render/actors/bear-traces.js';
+import {guardian} from './render/actors/bears.js';
+import {bearImpact,playerHitEffect} from './render/actors/hit-effects.js';
+import {plantForest} from './render/forest/forest.js';
+import {weathering} from './render/landscape/weather.js';
+import {sunlitValley} from './render/landscape/valley.js';
+import {footShadows} from './render/foot-shadow.js';
 import * as T from './vendor/three.module.min.js';
-import {deckHeight,showroom} from './fleet.js';
-import {vehicleModel,displayFleet,riderBoard} from './vehicle-models.js';
-import {skateTrails} from './skate-trails.js';
-import {copySkin} from './copy-skin.js';
+import {deckHeight,showroom} from './rules/fleet.js';
+import {vehicleModel,displayFleet,riderBoard} from './render/vehicle-models.js';
+import {skateTrails} from './render/actors/skate-trails.js';
+import {copySkin} from './render/actors/copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
 
@@ -162,22 +163,8 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     scene.add(obj);return obj;
   });
   const impacts=units.map(unit=>bearImpact(scene,unit));
-  const cargoRing=new T.RingGeometry(.91,1,48);
-  const lane=new T.BufferGeometry();
-  const arrows=[];
-  for(const y of [-1.85,-2.62])for(const side of [-1,1]){
-    const x=.71*side;
-    arrows.push(x,y,0, 0,y-.4,0, x,y-.19,0, 0,y-.4,0, 0,y-.59,0, x,y-.19,0);
-  }
-  lane.setAttribute('position',new T.Float32BufferAttribute(arrows,3));
-  // The hook ring and bow arrows alternate on the same mesh. Match the ring's
-  // normal attribute so both use the same precompiled WebGL program.
-  lane.computeVertexNormals();
-  const telegraphs=units.map(()=>{
-    const m=new T.Mesh(cargoRing,new T.MeshBasicMaterial({color:0xffb32e,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
-    m.name='BearTelegraph';
-    m.rotation.x=-PI/2;scene.add(m);return m;
-  });
+  const bearDisplay=bearView(scene,units,spawn);
+  const {telegraphs}=bearDisplay;
   await yieldForLoading();
   const light=await sunlitValley.batched(scene,layout,names,g,renderer,grain,await grid);
   await yieldForLoading();
@@ -227,15 +214,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
   const followFrame=cameraFollow(),zoomFrame=cameraZoom(camera),frameWake=wakeCamera();
   let cart,oldRide,phase=0,rescueFocus=0;
 
-  const stumps=[],crowns=[],cuts=[],hitCounts=[],chips=woodChips(scene);
-  const pendingCuts=new Map();
-  const previewCut=fellingPreview(tree=>{
-    prepareLog(tree.kind);
-    pendingCuts.set(tree,prepareCut(tree,cutSource(tree.index,true)));
-  },()=>{
-    pendingCuts.clear();
-    clearCutPreview();
-  });
+  const felling=fellingView(scene,{trees,cutSource,clearCutPreview},prepareLog);
   const aim=new T.Vector3(),out=new T.Vector3();
   const motion=motionHistory(s,g);
   const showTimber=timberViews(scene,logModel,motion.placeLog);
@@ -296,72 +275,8 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     lastRound=round;
     const heldLog=showTimber(s);
     update(s,camera,t);
-    trees.forEach((o,i)=>{
-      if(!o)return;
-      const tree=s.trees[i];
-      if(!tree.hits&&!tree.cut&&!stumps[i]&&!crowns[i]&&!hitCounts[i])return;
-      // The film can fell a tree without another impact, or hand off to
-      // a different tree with identical damage. Only impacts emit chips.
-      const changed=tree.hits!==(hitCounts[i]||0);
-      if(changed||!!stumps[i]!==!!tree.cut||cuts[i]&&cuts[i].owner!==tree){
-        const mark=tree.marks.at(-1);
-        if(mark&&changed){
-          const hit=new T.Vector3(mark.x,mark.y,mark.z);
-          chips.trigger(o.userData.near.children[0].localToWorld(hit),tree,s);
-        }
-        hitCounts[i]=tree.hits;
-        if(mark&&!tree.cut){
-          cuts[i]??=notch(o.userData.near);
-          cuts[i].owner=tree;
-          cuts[i].update(tree);
-        }else if(cuts[i]){
-          cuts[i].remove();cuts[i]=null;
-        }
-      }
-      if(tree.cut){
-        o.visible=false;
-        if(!stumps[i]){
-          stumps[i]=stumpFrom(tree,o.userData.near,pendingCuts.get(tree));
-          scene.add(stumps[i]);
-        }
-      }else if(stumps[i]){
-        releaseClone(stumps[i]);
-        for(const part of stumps[i].children)part.geometry.dispose();
-        stumps[i]=null;
-      }
-      if(tree.fall){
-        if(!crowns[i]){
-          crowns[i]=fallingCrown(o.userData.near,stumpHeight(tree),pendingCuts.get(tree));
-          scene.add(crowns[i].group);
-        }
-        crowns[i].update(tree.fall);
-      }else if(crowns[i]){
-        crowns[i].dispose();crowns[i]=null;
-      }
-      if(!tree.cut&&s.swing&&s.swingTree===i&&(!s.stroke||s.stroke.landed))o.rotation.z=sin(s.swing*24)*.019;
-    });
-    previewCut(s);
-    chips.update(worldDt);
-    traces.update();
-    units.forEach((o,i)=>{
-      const b=motion.sample(s.bears[i]),warning=telegraphs[i];
-      o.visible=shadows[i+2].visible=b.visible;
-      const bow=b.attack==='bow',hook=b.attack==='cargo'&&!b.rage;
-      warning.visible=!photo&&o.visible&&!falling&&!b.rise&&b.windup>0&&(bow||hook);
-      if(!o.visible)return;
-      spawn(o,b.x,b.y,-.005+(b.launchHeight||0));spawn(shadows[i+2],b.x,b.y,.07);
-      if(warning.visible){
-        warning.geometry=bow?lane:cargoRing;
-        warning.rotation.z=bow?PI/2-b.yaw:0;
-        spawn(warning,b.x,b.y,.13);
-        warning.scale.setScalar(bow?1:3.18-.5*b.windup);
-        warning.material.color.setHex(hook?0xffb32e:b.rage?0xff2916:0xff643a);
-      }
-      o.rotation.y=PI/2-b.yaw;
-      const obstacle=b.drag&&b.plan?.obstacle;
-      const toothY=traces.tooth.get(obstacle);
-      o.userData.animate(worldDt,b,toothY==null?undefined:toothY-o.position.y);
-    });
+    felling.update(s,worldDt);
+    bearDisplay.update(s,worldDt,photo,falling,motion,shadows,traces);
     // Keep the chosen horizon even while the avatar turns or flips.
     const third=s.thirdPerson,far=third?1:0;
     const inverted=!third&&s.trick?.id==='backflip';
@@ -614,7 +529,11 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     remotePlayers?.showHits(s.remotePeers,showHits);
     showThrow(photo?null:s.throwAim,camera,renderer.getPixelRatio(),innerHeight);
     showWagers(s,camera);
-    if(controls.prepare)return prepareView();
+    if(controls.compileOnly){
+      if(shot)director.pose(shot);
+      return compileView(renderer,scene,camera);
+    }
+    if(controls.prepare)return prepareView(inside===cabin);
     if(draw.monitor){
       renderer.info.autoReset=false;
       renderer.info.reset();
@@ -625,7 +544,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     // The poster close-up can see the glass on phones too. Its image
     // depends on this lens, not on the cached loading-screen camera.
     const reflected=reflect(camera,quality.mirrorFrames,time);
-    renderView(time,false,reflected);
+    renderView(time,false,reflected,!!shot);
     if(draw.monitor){
       timer?.end();
       draw.gpuMs=timer?.ms;
@@ -653,13 +572,16 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     filmWidth=width;
     if(!width){
       light.finishPrefetch();
+      camera.layers.set(0);
       camera.clearViewOffset();
       camera.fov=70;
-      chips.update(1);
+      felling.clearChips();
     }
     resize();
   };
   draw.engine='Three.js r'+T.REVISION;
+  draw.warmFirstShots=!!renderer.isWebGPURenderer;
+  draw.compileOpeningShot=!!renderer.isWebGLRenderer;
   draw.prepareLog=prepareLog;
   draw.motion=motion;
   draw.setQuality=level=>{nextQuality=levels[level]};
@@ -678,51 +600,50 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     return chosen;
   };
   let menu,warmDisplays;
-  function renderView(time,loading=false,reflected=false){
-    if(firstRender){
+  function renderView(time,loading=false,reflected=false,isFilm=false){
+    if(!isFilm&&firstRender){
       firstRender=false;
       return renderCover(renderer,scene,camera,()=>light.render(camera,time),loading,!!warmDisplays);
     }else light.render(camera,time,reflected);
   }
-  async function prepareView(){
-    // Only compile after the daylight, height fog, character and camera
-    // are final. The mirror and canvas use different output colour spaces.
-    await yieldForLoading();
-    if(renderer.backend?.isWebGPUBackend)draw.warmFirstShots=true;
+  // The director may still own the den layer, split lens, lighting and
+  // visibility until dispose(). Compile just once, after render() has staged
+  // the actual gameplay pose. Keep a stable lens across async GPU work.
+  async function prepareView(inCabin){
     const start=performance.now();
-    await reflect(camera,1,undefined,true);
-    await yieldForLoading();
-    reflect(camera);
-    await yieldForLoading();
-    const release=await compileCabin(renderer,scene,camera);
+    const eye=camera.clone(false);
+    eye.layers.set(0);
+    eye.clearViewOffset();
+    eye.updateMatrixWorld();
+    if(mirror&&inCabin){
+      await reflect(eye,1,undefined,true);
+      reflect(camera);
+    }
+    const release=await compileCabin(renderer,scene,eye);
     try{
-      // Some WebKit drivers advertise parallel compilation but block
-      // audio and the next GL draw while polling a link. If the cabin
-      // already takes longer than the board transition, finish the shops
-      // in the same batch under the loading paper.
-      if(mobile&&renderer.isWebGLRenderer){
-        if(performance.now()-start<600)warmDisplays=backgroundDisplays(renderer,scene,camera);
-        else draw.warmFirstShots=true;
-      }
-      await yieldForLoading();
+      warmDisplays=backgroundDisplays(renderer,scene,eye,mobile,performance.now()-start);
+      // Shadow materials must survive until the real sun pass takes a reference.
       await renderView(undefined,true);
     }finally{release?.()}
   }
+  draw.warmBackground=()=>{
+    if(!warmDisplays)return;
+    const run=warmDisplays;
+    warmDisplays=null;
+    run().catch(error=>console.warn('商店预热失败',error));
+  };
   draw.prepareCabin=()=>{
     // Populate both the mirror and the main view while the loading paper
-    // is opaque. A preview pose must never move the player or tick the sim.
+    // or wipe is opaque. A preview pose must never move the player or tick the sim.
     if(mirror)return render({...s,...mirrorEntrance(mirror)},0,{reset:true,prepare:firstRender},0);
   };
+  draw.prepareGameplay=()=>render(s,0,{reset:true,prepare:firstRender},0);
   draw.openCover=async cover=>{
     const sleeping=[people,...units,...telegraphs,...shadows,partner.shadow,cart,partner.model].filter(o=>o?.visible);
     for(const actor of sleeping)actor.visible=false;
     window.removeEventListener('resize',resize);
     menu=await openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,
       mobile,reducedMotion,quality:()=>nextQuality});
-    if(warmDisplays){
-      warmDisplays().catch(error=>console.warn('商店预热失败',error));
-      warmDisplays=null;
-    }
     return ()=>{
       menu.dispose();
       for(const actor of sleeping)actor.visible=true;
@@ -742,6 +663,12 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
   };
   draw.aim=createTreeAim(camera,trees,s);
   let handheld;
+  draw.dispose=()=>{
+    window.removeEventListener('resize',resize);
+    menu?.dispose();
+    handheld?.dispose();
+    handheld?.forceContextLoss();
+  };
   draw.studioRenderer=()=>{
     if(!renderer.isWebGPURenderer)return renderer;
     if(!handheld){

@@ -1,4 +1,4 @@
-"""Static Blender-only cableway reference; gameplay uses play/cable.js."""
+"""Static Blender-only cableway reference; gameplay uses play/render/landscape/cable.js."""
 import bpy
 from mathutils import Vector
 from meshkit import world

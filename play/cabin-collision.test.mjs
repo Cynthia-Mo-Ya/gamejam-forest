@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
-import {collisionMap} from './collision.js';
-import {cabinMirror} from './cabin-mirror.js';
-import {furnishCabin} from './cabin.js';
-import {surface} from './travel.js';
-import {gameLayout} from './game-layout.js';
-import {motionHistory} from './motion.js';
+import {collisionMap} from './physics/collision.js';
+import {cabinMirror} from './rules/cabin-mirror.js';
+import {furnishCabin} from './render/cabin/cabin.js';
+import {surface} from './rules/travel.js';
+import {gameLayout} from './terrain/game-layout.js';
+import {motionHistory} from './render/motion.js';
 
 const layout=await loadValleyLayout(),mirror=cabinMirror(layout);
 const north=-Math.PI/2,south=Math.PI/2,west=Math.PI;

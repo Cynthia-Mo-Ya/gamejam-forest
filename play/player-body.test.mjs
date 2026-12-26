@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
-import {playerImpact} from './player-combat.js';
-import {peerBody,playerSpacing,vehicleGap,bearRadius} from './collision.js';
+import {playerImpact} from './physics/player-combat.js';
+import {peerBody,playerSpacing,vehicleGap,bearRadius} from './physics/collision.js';
 
 function field(pose={}){
   const sim=createSim({trees:[]});

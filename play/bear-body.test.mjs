@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
-import {createPursuit} from './pursuit.js';
+import {createPursuit} from './simulation/pursuit.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {bearContact,leanRoom} from './bear-body.js';
-import {viewLean} from './arms.js';
-import {bearSize} from './bear-gait.js';
+import {bearContact,leanRoom} from './rules/bear-body.js';
+import {viewLean} from './render/actors/arms.js';
+import {bearSize} from './rules/bear-gait.js';
 
 const map=await loadValleyLayout();
 function field(kind='ranger',pose={},player={}){

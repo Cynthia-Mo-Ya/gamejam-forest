@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createSim} from "./sim.js";
-import {equipped,fellingPreview,nextHit} from "./harvest.js";
-import {objective} from "./guidance.js";
+import {equipped,fellingPreview,nextHit} from "./rules/harvest.js";
+import {objective} from "./rules/guidance.js";
 import {loadValleyLayout} from "./test-layout.mjs";
 
 const layout=await loadValleyLayout();
@@ -348,4 +348,17 @@ test("松开连砍取消尚未接触的追加挥击，河狸能减少挥击次�
   for(let i=0;i<4;i++)tap(sim);
   assert.equal(s.contactId,5);
   assert.ok(s.trees[0].cut&&!s.carrying);
+});
+
+test('派生视图按自身的 snapTime 读取待砍目标，不修改模拟状态',()=>{
+  const {s,step}=stand(6,'oak',{bears:[],tutorial:false});
+  step(.01,{snap:true});
+  const targets=s.pendingSnap;
+  assert.ok(targets?.length);
+  const view=Object.create(s);
+  view.snapTime=0;
+  assert.equal(view.pendingSnap,null);
+  assert.equal(s.pendingSnap,targets);
+  view.snapTime=s.snapTime;
+  assert.equal(view.pendingSnap,targets);
 });

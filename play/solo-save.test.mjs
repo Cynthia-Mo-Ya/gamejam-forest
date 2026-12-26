@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
-import {gameLayout} from './game-layout.js';
-import {soloSave} from './solo-save.js';
-import {inTutorial} from './guidance.js';
+import {gameLayout} from './terrain/game-layout.js';
+import {soloSave} from './solo/solo-save.js';
+import {inTutorial} from './rules/guidance.js';
 import {preload} from './test-cargo.mjs';
 import {loadValleyLayout} from './test-layout.mjs';
 
@@ -285,4 +285,24 @@ test('坏档、地图不符、禁用存储、局域网、试玩和全解锁不�
   const blocked=soloSave(createSim(layout),scope);
   assert.equal(blocked.restore(),false);
   assert.equal(blocked.start(),false);
+});
+
+test('单局结束后解绑自动保存，旧回调不能覆盖下一局',()=>{
+  const scope=browser(),sim=createSim(layout),stopped=[];
+  scope.setInterval=fn=>{scope.tick=fn;return 17};
+  scope.clearInterval=id=>stopped.push(id);
+  const save=soloSave(sim,scope);
+  assert.ok(save.start());
+  const before=scope.text;
+  save.dispose();
+  save.dispose();
+  sim.state.coins=456;
+  scope.document.hidden=true;
+  scope.document.dispatchEvent(new Event('visibilitychange'));
+  scope.dispatchEvent(new Event('pagehide'));
+  scope.tick();
+  assert.deepEqual(stopped,[17]);
+  assert.equal(save.start(),false);
+  assert.equal(save.flush(),false);
+  assert.equal(scope.text,before);
 });

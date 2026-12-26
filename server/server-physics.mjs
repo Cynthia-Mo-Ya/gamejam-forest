@@ -3,7 +3,7 @@
 import {readFile} from 'node:fs/promises';
 
 async function initialize(){
-  const {initRapier}=await import('../play/rapier.js');
+  const {initRapier}=await import('../play/physics/rapier.js');
   return initRapier(()=>readFile(new URL('../play/vendor/rapier.wasm',import.meta.url)));
 }
 

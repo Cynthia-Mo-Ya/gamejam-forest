@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
-import {collisionMap} from './collision.js';
-import {showroom} from './fleet.js';
-import {riverX} from './travel.js';
-import {elevation} from './mountain.js';
-import {railLayout} from './routes.js';
-import {millSite} from './town-collision.js';
+import {collisionMap} from './physics/collision.js';
+import {showroom} from './rules/fleet.js';
+import {riverX} from './rules/travel.js';
+import {elevation} from './rules/mountain.js';
+import {railLayout} from './rules/routes.js';
+import {millSite} from './terrain/town-collision.js';
 
 const layout=await loadValleyLayout();
 

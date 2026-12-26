@@ -1,8 +1,8 @@
 import * as T from '../../play/vendor/three.module.min.js';
-import {trunkFrame} from '../../play/trunk-frame.js';
-import {stumpHeight} from '../../play/harvest.js';
-import {notch} from '../../play/timber.js';
-import {arm} from '../../play/arms.js';
+import {trunkFrame} from '../../play/rules/trunk-frame.js';
+import {stumpHeight} from '../../play/rules/harvest.js';
+import {notch} from '../../play/render/forest/timber.js';
+import {arm} from '../../play/render/actors/arms.js';
 
 const strikes=[16.42,17.32,18.18],index=23;
 const {cos,sin,abs,PI}=Math;

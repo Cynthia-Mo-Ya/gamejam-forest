@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {shopRoom} from './shop-kit.js';
-import {toolShop} from './tool-decor.js';
-import {shopDetails} from './shop-details.js';
-import {entrances,surface} from './travel.js';
-import {elevation} from './mountain.js';
-import {shopFixtures,shopWindows} from './town-collision.js';
+import {shopRoom} from './render/town/shop-kit.js';
+import {toolShop} from './render/town/tool-decor.js';
+import {shopDetails} from './render/town/shop-details.js';
+import {entrances,surface} from './rules/travel.js';
+import {elevation} from './rules/mountain.js';
+import {shopFixtures,shopWindows} from './terrain/town-collision.js';
 import {createSim} from './sim.js';
-import {stock,lookAtStock} from './market.js';
-import {dressShops} from './interiors.js';
+import {stock,lookAtStock} from './rules/market.js';
+import {dressShops} from './render/town/interiors.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const ground=(x,y)=>surface(layout,x,y);
@@ -94,7 +94,7 @@ test('商店装修后，七件工具、三条牛仔裤和四只宠物的价签�
       assert.ok(bounds.min.z<=y-64&&bounds.max.z>=y-64,key+' 对准本格工具');
       assert.ok(Math.abs(bounds.min.x-(x-96))<.8,key+' 靠近展架');
     }else if(shop==='Y'){
-      const {petStalls}=await import('./pet-display.js');
+      const {petStalls}=await import('./render/town/pet-display.js');
       assert.equal(x,layout.nodes.Y.x+petStalls[id].u);
       assert.ok(Math.abs(y-layout.nodes.Y.y-petStalls[id].v)<.25);
     }else if(shop==='I'){
@@ -143,9 +143,9 @@ test('五家店的门牌朝向街道，在室内展品隐藏后仍可辨认且�
 });
 
 test('牛仔裤店只保留三个裤架，每架的款名、实物、叠放布料和碰撞位置一致',async()=>{
-  const {denimShop}=await import('./denim-decor.js');
-  const {denimDye}=await import('./denim.js');
-  const {jeans,jeanStands}=await import('./jeans.js');
+  const {denimShop}=await import('./render/town/denim-decor.js');
+  const {denimDye}=await import('./render/actors/denim.js');
+  const {jeans,jeanStands}=await import('./rules/jeans.js');
   const scene=await loadScene('characters/doudou.glb');
   const r=shopRoom(layout,'denim',ground),labels=[];
   r.sign=(text,u)=>labels.push([text,u]);
@@ -172,14 +172,14 @@ test('牛仔裤店只保留三个裤架，每架的款名、实物、叠放布�
 });
 
 test('整张放木地毯能走过，左侧轮盘仍有碰撞，中间可走到后窗',async()=>{
-  const {wheelU,wheelRadius,wheelDepth,rugU,rugDepth,rugWidth,rugLength,rugTop}=await import('./casino.js');
-  const {logHalf}=await import('./carry.js');
+  const {wheelU,wheelRadius,wheelDepth,rugU,rugDepth,rugWidth,rugLength,rugTop}=await import('./rules/casino.js');
+  const {logHalf}=await import('./rules/carry.js');
   const {x,y}=layout.nodes.Z,sim=createSim(layout);
   const left=rugU-rugWidth/2,right=wheelU+wheelRadius;
   assert.ok(left-right>.9);
   for(let i=6;i<12.8;i+=.08)assert.ok(sim.canWalk(x+i,y+(left+right)/2));
   assert.ok(rugWidth>2*logHalf+1&&rugLength>3.5);
-  const {prizeShop}=await import('./prize-decor.js');
+  const {prizeShop}=await import('./render/town/prize-decor.js');
   const r=shopRoom(layout,'prize',ground);
   r.sign=()=>assert.fail('地毯不按颜色划分或悬挂倍率牌');
   prizeShop(r);

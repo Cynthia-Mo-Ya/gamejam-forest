@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {paperMotion} from './paper.js';
-import {foldedSheet} from './paper-material.js';
-import {paperWidth} from './paper-art.js';
+import {paperMotion} from './render/paper.js';
+import {foldedSheet} from './render/paper-material.js';
+import {paperWidth} from './render/paper-art.js';
 
 test('纸张共用折线上的顶点和纹理坐标，摊开后仍有起伏和纤维法线',()=>{
   const {paper,fold}=foldedSheet(new T.Texture(),new T.Texture());

@@ -1,4 +1,4 @@
-"""Short, original instrument samples for the two arrangements in play/music.js."""
+"""Short, original instrument samples for the two arrangements in play/audio/music.js."""
 import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 

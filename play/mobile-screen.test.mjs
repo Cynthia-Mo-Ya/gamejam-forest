@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mobileScreen} from './mobile-screen.js';
-import {renderScale,touchScreen} from './viewport.js';
+import {mobileScreen} from './runtime/mobile-screen.js';
+import {renderScale,touchScreen} from './runtime/viewport.js';
 
 function device({local=false,standard,webkit,standalone=false}={}){
   const win=new EventTarget(),doc=new EventTarget(),gate=new EventTarget();

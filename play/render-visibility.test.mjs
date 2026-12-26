@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {aimReflection} from './dressing-mirror.js';
-import {groundVisibility} from './terrain-visibility.js';
-import {rockVisibility} from './rock-visibility.js';
-import {plantForest} from './forest.js';
-import {cabinVisibility} from './cabin-visibility.js';
-import {bearTraces} from './bear-traces.js';
+import {aimReflection} from './render/cabin/dressing-mirror.js';
+import {groundVisibility} from './render/landscape/terrain-visibility.js';
+import {rockVisibility} from './render/landscape/rock-visibility.js';
+import {plantForest} from './render/forest/forest.js';
+import {cabinVisibility} from './render/cabin/cabin-visibility.js';
+import {bearTraces} from './render/actors/bear-traces.js';
 
 test('空脚印和远处脚印跳过绘制与上传，近处只保留最近 96 枚并支持再次出现',()=>{
   const scene=new T.Scene();

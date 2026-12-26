@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {gates,truckBase,truckPitch,truckDeck} from './tailgate.js';
+import {gates,truckBase,truckPitch,truckDeck} from './rules/tailgate.js';
 
 const layout={...await loadValleyLayout(),loanTruck:true,trees:[],bears:[]};
 const gate=gates[5];

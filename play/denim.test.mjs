@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {denimDye,denimRig,denimSample,copyWearer} from './denim.js';
-import {copySkin} from './copy-skin.js';
-import {followCloud} from './denim-effects.js';
-import {gasLife,duration} from './denim-action.js';
-import {logger} from './logger.js';
+import {denimDye,denimRig,denimSample,copyWearer} from './render/actors/denim.js';
+import {copySkin} from './render/actors/copy-skin.js';
+import {followCloud} from './render/actors/denim-effects.js';
+import {gasLife,duration} from './rules/denim-action.js';
+import {logger} from './render/actors/logger.js';
 
 async function realDoudou(){const f=readFileSync(new URL('../assets/characters/doudou.glb',import.meta.url));return new GLTFLoader().parseAsync(f.buffer.slice(f.byteOffset,f.byteOffset+f.byteLength),'');}
 test('队友入场复用店内和本地裁片，手、换装遮罩和动作权重分别控制',async()=>{

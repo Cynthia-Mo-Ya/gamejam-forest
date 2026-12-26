@@ -1,13 +1,13 @@
 import * as T from '../../play/vendor/three.module.min.js';
 // Map coordinates for actors, world metres for lens marks. Each take starts
 // with the gameplay pose and adds only the movement needed by this camera.
-import {releaseModel,meshResources} from '../../play/release-view.js';
+import {releaseModel,meshResources} from '../../play/render/release-view.js';
 import {phone,scenery} from './props.js';
-import {preparePrograms} from '../../play/compile-programs.js';
-import {shadowPrograms} from '../../play/world-loading.js';
-import {buildNow} from '../../play/loading-steps.js';
-import {arm} from '../../play/arms.js';
-import {maxHp} from '../../play/health.js';
+import {preparePrograms} from '../../play/render/compile-programs.js';
+import {shadowPrograms} from '../../play/render/world-loading.js';
+import {buildNow} from '../../play/runtime/loading-steps.js';
+import {arm} from '../../play/render/actors/arms.js';
+import {maxHp} from '../../play/rules/health.js';
 import {snuggle} from './snuggle.js';
 import {rangerDoor} from './ranger-door.js';
 import {recovery} from './recovery.js';

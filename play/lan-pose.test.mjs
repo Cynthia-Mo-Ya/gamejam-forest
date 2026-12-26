@@ -5,8 +5,8 @@ import layout from '../design/layout.json' with {type:'json'};
 import {startLanServer} from '../server/lan-server.mjs';
 import {createSim} from './sim.js';
 import {createLanNet} from './net.js';
-import {worldVersion,decodeWorld} from './world-wire.js';
-import {poseVersion,decodePose,encodePose} from './pose-wire.js';
+import {worldVersion,decodeWorld} from './protocol/world-wire.js';
+import {poseVersion,decodePose,encodePose} from './protocol/pose-wire.js';
 
 async function until(check) {
   const start = performance.now();

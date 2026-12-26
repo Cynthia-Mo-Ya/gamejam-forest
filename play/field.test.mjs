@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "./sim.js";
-import {logPrice} from "./casino.js";
+import {logPrice} from "./rules/casino.js";
 const layout=await loadValleyLayout();
 const log={basePrice:10,radius:.24,kind:"birch"};
 

@@ -26,6 +26,8 @@ npm --prefix 抖音版 run test:browser
 
 ## 维护
 
+[抖音版入口](src/tools/douyin/entry.js)通过 `platform` 把引擎选择、弹窗、返回标题、重新开局和单局清理交给[共用启动流程](../play/main.js)。启动、游戏循环、场景销毁和单人自动保存直接复用共享实现。改动其余适配时，补丁和 `src/` 内的导入路径按[主项目目录](../ARCHITECTURE.md)组织。
+
 - 新增文件放在 `src/` 下，路径对应主项目目录。入口、样式、兼容代码、图标原图和页面处理在 `src/tools/douyin/`，弹窗和单局资源清理在 `src/play/`。
 - 共享文件上的差异保存在 `patches/`。构建只对临时副本应用 `play.patch` 和 `build.patch`。iOS 测试和启动基准分别只使用 `ios.patch` 和 `startup.patch`。
 - 更新主项目后重新构建即可。若主项目改到了相同代码，构建会停止并标出冲突文件，保留上一次的成品。

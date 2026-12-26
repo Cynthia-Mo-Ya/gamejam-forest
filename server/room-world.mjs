@@ -1,17 +1,17 @@
 import layout from '../design/layout.json' with { type: 'json' };
-import {gameLayout} from '../play/game-layout.js';
+import {gameLayout} from '../play/terrain/game-layout.js';
 import {createSim} from '../play/sim.js';
-import {gameClock} from '../play/game-clock.js';
-import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../play/world-sync.js';
-import {displayDistance,gates} from '../play/tailgate.js';
-import {canFell,damageByTool} from '../play/harvest.js';
-import {workers} from '../play/pet-catalog.mjs';
-import {logPrice,nearTable} from '../play/casino.js';
+import {gameClock} from '../play/rules/game-clock.js';
+import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../play/protocol/world-sync.js';
+import {displayDistance,gates} from '../play/rules/tailgate.js';
+import {canFell,damageByTool} from '../play/rules/harvest.js';
+import {workers} from '../play/rules/pet-catalog.mjs';
+import {logPrice,nearTable} from '../play/rules/casino.js';
 import {createRoomWheel} from './room-wheel.mjs';
-import {createForestWorldState} from '../play/forest-sync.js';
-import {freight} from '../play/routes.js';
-import {glove} from '../play/snap.js';
-import {stepTreeBridge} from '../play/commute.js';
+import {createForestWorldState} from '../play/rules/forest-sync.js';
+import {freight} from '../play/rules/routes.js';
+import {glove} from '../play/rules/snap.js';
+import {stepTreeBridge} from '../play/rules/commute.js';
 
 const published=gameLayout({...layout,tutorial:false});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);

@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {plantForest} from './forest.js';
+import {plantForest} from './render/forest/forest.js';
 import {paint} from './editor/paint.js';
 import {placeProps} from './editor/runtime.js';
-import {gameLayout} from './game-layout.js';
-import {surface} from './travel.js';
-import {prepareCut,stumpFrom,fallingCrown,notch} from './timber.js';
-import {fellingPreview,stumpHeight} from './harvest.js';
-import {meshResources,releaseClone,releaseModel} from './release-view.js';
+import {gameLayout} from './terrain/game-layout.js';
+import {surface} from './rules/travel.js';
+import {prepareCut,stumpFrom,fallingCrown,notch} from './render/forest/timber.js';
+import {fellingPreview,stumpHeight} from './rules/harvest.js';
+import {meshResources,releaseClone,releaseModel} from './render/release-view.js';
 import layout from '../design/layout.json' with {type:'json'};
 
 const coat=(tint,mix=100)=>({tint,mix});

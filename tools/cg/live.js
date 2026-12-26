@@ -1,6 +1,6 @@
-import {yieldForLoading} from '../../play/loading-steps.js';
-import {touchScreen} from '../../play/viewport.js';
-import {startState} from '../../play/start-state.js';
+import {yieldForLoading} from '../../play/runtime/loading-steps.js';
+import {touchScreen} from '../../play/runtime/viewport.js';
+import {startState} from '../../play/simulation/start-state.js';
 import {direct} from './takes.js';
 import {actorFace} from './expressions.js';
 import {wordmarkSteps} from './wordmark.js';
@@ -32,9 +32,10 @@ export async function prepareOpening(draw,layout,art,paint){
   const face=actorFace(s,art,paint);
   const wordmark=[],layers=wordmarkSteps(title,mobile?.5:1);
   const lens=direct({s,face,wordmark,compact:mobile});
+  let releaseShadows;
   try{
     await draw.prepareTake(lens);
-    // WebGPU and slow mobile GL drivers can still create pipelines
+    // Both native WebGPU and WebGL 2 via TSL can create pipelines
     // on the first actual draw. The den switches between one
     // and two point lights, so include its first *two* shadow passes.
     // Finish on the exterior with normal lighting. No audio or sim ticks.
@@ -49,13 +50,20 @@ export async function prepareOpening(draw,layout,art,paint){
         lens.reset();
         draw.filmSize(0);
         await yieldForLoading();
-        await draw.prepareCabin();
+      }
+    }else if(draw.compileOpeningShot){
+      try{
+        draw.filmSize(768);
+        await yieldForLoading();
+        releaseShadows=await draw.take(s,0,{...lens.before(0),compileOnly:true},0,lens);
+      }finally{
+        lens.reset();
+        draw.filmSize(0);
+        await yieldForLoading();
       }
     }
-  }catch(error){lens.dispose();throw error}
-  let started=false;
+  }catch(error){releaseShadows?.();lens.dispose();throw error}
   function start(canvas){
-    started=true;
     const view=document.querySelector('#view');
     const ctx=canvas.getContext('2d');
     const limit=mobile?960:1920;
@@ -114,6 +122,8 @@ export async function prepareOpening(draw,layout,art,paint){
         const controls=lens.before(time);
         if(restored){controls.reset=true;restored=false}
         draw.take(s,dt,controls,time,lens);
+        // The first actual sun pass now owns the shared depth programs.
+        if(releaseShadows){releaseShadows();releaseShadows=null}
         lens.prepare(time,draw.prefetchGround);
         ctx.clearRect(0,0,canvas.width,canvas.height);
         if(lens.splitScreen)ctx.drawImage(view,0,0,canvas.width,canvas.height);
@@ -123,6 +133,7 @@ export async function prepareOpening(draw,layout,art,paint){
         ctx.restore();
       },
       dispose(){
+        releaseShadows?.();
         view.removeEventListener('webglcontextrestored',refresh);
         layers.return();
         try{lens.dispose()}finally{
@@ -133,13 +144,5 @@ export async function prepareOpening(draw,layout,art,paint){
       }
     };
   }
-  // Warm the first exterior behind the menu. Entering the game takes
-  // ownership immediately, even on a quick click or LAN admission.
-  start.warm=()=>{
-    requestAnimationFrame(function warm(){
-      if(started)return;
-      if(!draw.prefetchGround(68,31))requestAnimationFrame(warm);
-    });
-  };
   return start;
 }

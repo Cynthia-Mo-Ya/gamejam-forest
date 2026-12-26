@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {staged,backgroundJob} from './loading-steps.js';
-import {preparePrograms} from './compile-programs.js';
-import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './world-loading.js';
-import {sampleGrid,gridGeometry} from './terrain-sample.js';
+import {staged,backgroundJob} from './runtime/loading-steps.js';
+import {preparePrograms} from './render/compile-programs.js';
+import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './render/world-loading.js';
+import {playOpening} from './ui/opening.js';
+import {sampleGrid,gridGeometry} from './render/landscape/terrain-sample.js';
 
 test('分批构建和编辑器同步构建使用相同的地形、道路和顶点色',async()=>{
   const build=staged(sampleGrid);
@@ -351,4 +352,29 @@ test('支持异步链接时延后商店，保留游戏灯光与雾效，丢失�
   assert.deepEqual(calls[0].world.children,[sun]);
   assert.equal(sun.parent,scene);
   assert.equal(first.parent,scene);
+});
+
+test('开场交接按顺序等待异步预编译步骤完成后再调用 next',async t=>{
+  const priorDoc=globalThis.document;
+  t.after(()=>{if(priorDoc)globalThis.document=priorDoc;else delete globalThis.document});
+  globalThis.document={querySelector:()=>null,hidden:true};
+  const order=[];
+  let releaseFirst;
+  const pending=playOpening(()=>{order.push('next')},[
+    ()=>{order.push('first-start');return new Promise(r=>{releaseFirst=()=>{order.push('first-end');r()}})},
+    async()=>{order.push('second-start');await Promise.resolve();order.push('second-end')},
+    ()=>{order.push('third')}
+  ]);
+  assert.deepEqual(order,['first-start']);
+  releaseFirst();
+  await pending;
+  assert.deepEqual(order,['first-start','first-end','second-start','second-end','third','next']);
+});
+
+test('慢速移动 WebGL 即使支持并行链接也在遮罩下完成商店预热',()=>{
+  const renderer={isWebGLRenderer:true,extensions:{has:()=>true}};
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera();
+  assert.equal(backgroundDisplays(renderer,scene,camera,true,600),undefined);
+  assert.equal(typeof backgroundDisplays(renderer,scene,camera,true,599),'function');
+  assert.equal(typeof backgroundDisplays(renderer,scene,camera,false,900),'function');
 });

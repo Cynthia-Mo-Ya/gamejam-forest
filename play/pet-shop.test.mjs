@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {stock} from './market.js';
-import {petCatalog} from './pet-catalog.mjs';
-import {petStalls} from './pet-display.js';
-import {companion} from './stock-view.js';
-import {dressShops} from './interiors.js';
-import {entrances,rooms,surface} from './travel.js';
+import {stock} from './rules/market.js';
+import {petCatalog} from './rules/pet-catalog.mjs';
+import {petStalls} from './render/town/pet-display.js';
+import {companion} from './render/actors/stock-view.js';
+import {dressShops} from './render/town/interiors.js';
+import {entrances,rooms,surface} from './rules/travel.js';
 
 test('宠物店只卖四只伙伴，四个实物与价签一一对应',()=>{
   const offers=stock({nodes:{Y:{}}});

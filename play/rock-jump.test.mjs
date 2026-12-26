@@ -1,19 +1,20 @@
+import {buildInBatches} from './runtime/loading-steps.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {cliffs} from './cliffs.js';
-import {riverbed} from './riverbed.js';
-import {surface} from './travel.js';
+import {cliffs} from './render/landscape/cliffs.js';
+import {riverbed} from './render/landscape/riverbed.js';
+import {surface} from './rules/travel.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {collisionMap} from './collision.js';
-import {prepareRockObstacles,rockObstacles} from './rock-collision.js';
+import {collisionMap} from './physics/collision.js';
+import {prepareRockObstacles,rockObstacles} from './terrain/rock-collision.js';
 import {createSim} from './sim.js';
 
 const layout=await loadValleyLayout();
 
 test('分批建立的岩壁轮廓和可落脚高度与同步构建完全一致，各房间保留自己的地面',async()=>{
   const loaded=await loadValleyLayout();
-  await prepareRockObstacles(loaded);
+  await prepareRockObstacles(loaded,buildInBatches);
   const a=[],b=[];
   const read=(map,list,offset=0)=>rockObstacles(map,{polygon:hull=>list.push(hull)},(x,y)=>surface(map,x,y)+offset);
   const sync=read(layout,a),batched=read(loaded,b);

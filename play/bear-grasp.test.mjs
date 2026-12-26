@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Matrix4,Raycaster,Texture,Vector3} from './vendor/three.module.min.js';
-import {guardian} from './bears.js';
-import {rollingStone} from './rolling-stone.js';
+import {guardian} from './render/actors/bears.js';
+import {rollingStone} from './render/landscape/rolling-stone.js';
 
 // Keep the production skin, animation clips and bind transforms. Only the
 // embedded coat image needs a stand-in when running without a browser.

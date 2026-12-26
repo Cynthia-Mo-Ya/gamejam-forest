@@ -4,7 +4,7 @@ import path from 'node:path';
 import {promisify} from 'node:util';
 import {gzip} from 'node:zlib';
 import {localEditor} from './scene-backups.mjs';
-import {sceneFormat} from '../play/scene-format.mjs';
+import {sceneFormat} from '../play/data/scene-format.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

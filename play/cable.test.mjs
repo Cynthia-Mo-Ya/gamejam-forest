@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {createCable,cablePoint} from './cable.js';
-import {terminal,cableStops,stationPosts,towerFoot} from './cable-plan.js';
+import {createCable,cablePoint} from './render/landscape/cable.js';
+import {terminal,cableStops,stationPosts,towerFoot} from './rules/cable-plan.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from './sim.js';
-import {collisionMap} from './collision.js';
-import {surface} from './travel.js';
-import {gameLayout} from './game-layout.js';
+import {collisionMap} from './physics/collision.js';
+import {surface} from './rules/travel.js';
+import {gameLayout} from './terrain/game-layout.js';
 
 const layout=await loadValleyLayout();
 const stops=cableStops(layout);

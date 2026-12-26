@@ -9,7 +9,7 @@ import {parseArgs} from 'node:util';
 const files=globSync(['play/*.test.mjs','server/*.test.mjs','scene/logic/*.test.mjs','tools/test-tiers.test.mjs'])
   .map(path=>path.replaceAll('\\','/')).sort();
 const smoke=['hud','touch-controls','launch','engines'];
-const core=[...smoke,'mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
+const core=[...smoke,'game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
 const physics=['log-physics','cargo','delivery','lan-logs'];
 
 function testFile(name){
@@ -38,23 +38,27 @@ async function directTests(changed){
 
 // Entry points, assets read from disk and integration paths also need coverage.
 const areas=[
+  [/^play\/(types|casino|collision|passenger|loading-steps|rapier)\.d\.ts$/,['room-trucks','lan-wheel','lan-passenger','collision','loading-steps','rapier-world']],
+  [/^(tools\/(pack-scene|packed-scene|package)\.|play\/(scene-format|restore-scene|vehicle-assets|vehicle-models|editor\/paint)\.|assets\/vehicles\/)/,['scene-format','editor']],
+  [/^(play\/(main|title-session|game-errors|hud|cover|lan-ui|opening(-wipe)?|face-room|face-studio|world(-loading)?)\.|tools\/cg\/)/,['opening','face-room','loading-steps']],
+  [/^(server\/(room-trucks|lan-server|rooms|room-actions|room-pose)\.|play\/(passenger|collision|types)\.)/,['room-trucks']],
   [/^(package\.json|tools\/test-tiers\.)/,['test-tiers']],
-  [/^play\/(sim|start-state)\./,['harvest','health','collision','server-world','skateboard']],
-  [/^play\/(rock-collision|riverbed|cliffs)\./,['rock-jump','collision','shared-terrain']],
+  [/^play\/(sim(-[a-z]+)?|start-state)\./,['harvest','health','collision','server-world','skateboard']],
+  [/^play\/(rock-collision|river-geometry|cliff-geometry|den-layout|riverbed|cliffs)\./,['rock-jump','collision','shared-terrain']],
   [/^play\/denim(-geometry|-effects)?\./,['denim','release-view','remote-players']],
   [/^play\/vendor\/three/,['renderer','release-view','timber-clip','forest-paint']],
   [/^play\/(travel|navigation|game-layout|ground-route)\.|^design\/layout\.json$/,['reach','journey','bear-patrol']],
   [/^play\/(log-physics|cannon-fallback|rapier-world|rapier-shapes|carry|tailgate|cargo)\./,['display-bed','log-recovery','log-throw']],
-  [/^(index\.html|manifest\.json|play\/(main|boot|assets|launch|viewport|startup-worker|world-loading)\.|tools\/(bundle|build-lan|package|dev|packed-scene|unpack|lan-scene|web-assets|lan-assets|offline-assets)\.)/,['lan-loading','static-files','renderer']],
+  [/^(index\.html|manifest\.json|play\/(main|boot|assets|launch|web-platform|game-loop|game-errors|title-session|viewport|startup-worker|world-loading)\.|tools\/(bundle|build-lan|package|dev|pack-scene|packed-scene|unpack|lan-scene|web-assets|lan-assets|offline-assets)\.)/,['lan-loading','static-files','renderer']],
   [/^(play\/(hud|manual|mobile-screen|viewport|touch-controls|market|team-hud)|index\.html)/,['wood-controls','combat-icons','market']],
   [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer','opening-props','timber-views']],
   [/^(server\/|play\/(lan-|multiplayer\.|team-hud\.|net\.|(pose|world)-wire\.|.*-sync\.|remote-players))/,['server-world','room-broadcast','lan-logs','lan-wheel','lan-passenger','lan-pose']],
-  [/^(play\/(forest|harvest|tree-|timber|editor\/tree-paint)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip','timber-views']],
+  [/^(play\/(forest|harvest|felling-view|tree-|timber|editor\/tree-paint)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip','timber-views']],
   [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|beveled-box|dressing-mirror|sun-shadow|compile-programs)|assets\/characters\/)/,['renderer','cabin-mirror','beveled-box','release-view','forest-paint']],
   [/^(design\/.*\.json$|play\/(editor\/|game-layout|restore-scene)|scene\/.*\.glb$)/,['editor','published-scene','navigation','shared-terrain']],
   [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]
 ];
-const physicsChange=/^(play\/(log-|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
+const physicsChange=/^(play\/(log-|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim(-[a-z]+)?\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
 
 export async function plan(tier,names=[],changes=[]){
   if(!['dev','commit','sync'].includes(tier))throw new Error('未知测试级别 '+tier);
@@ -69,7 +73,11 @@ export async function plan(tier,names=[],changes=[]){
       // table. Only run it automatically for map, navigation or test edits.
       if(file!=='play/reach.test.mjs'||changed.has(file))selected.add(file);
     }
-    for(const path of changed){
+    for(const file of changed){
+      // Suites stay at play/*.test.mjs. Match feature names independently
+      // of their source directory, keeping editor, GPU and vendor rules intact.
+      const path=/^play\/(audio|data|lan|physics|protocol|render|rules|runtime|simulation|solo|studio|terrain|ui)\//.test(file)
+        ? 'play/'+posix.basename(file) : file;
       const sibling=path.endsWith('.test.mjs')?path:path.replace(/\.(m?js|css)$/,'.test.mjs');
       if(files.includes(sibling))selected.add(sibling);
       for(const [pattern,tests] of areas){

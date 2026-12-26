@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setupPhoto,savePhoto} from './photo.js';
+import {setupPhoto,savePhoto} from './ui/photo.js';
 
 function camera(){
   const button={},shutter={focus(){},hidden:true},classes=new Set(),events={};

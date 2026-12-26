@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Group} from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {cleanValleyModel} from './valley-model.mjs';
+import {cleanValleyModel} from './data/valley-model.mjs';
 
 test('地图只保留护林熊，旧导出中的动物和奇遇标记在加载与打包时剔除',async()=>{
   const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));

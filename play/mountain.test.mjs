@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mountainRoad,elevation,roadRoughness} from './mountain.js';
+import {mountainRoad,elevation,roadRoughness} from './rules/mountain.js';
 import layout from '../design/layout.json' with {type:'json'};
 
 function fullDistance(x,y){

@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "./sim.js";
-import {collisionMap} from "./collision.js";
+import {collisionMap} from "./physics/collision.js";
 
 const layout=await loadValleyLayout();
 const log={basePrice:10,kind:"birch"};

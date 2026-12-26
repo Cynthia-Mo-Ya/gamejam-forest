@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Texture,Vector3} from './vendor/three.module.min.js';
-import {guardian} from './bears.js';
-import {bearProfiles,createPursuit} from './pursuit.js';
+import {guardian} from './render/actors/bears.js';
+import {bearProfiles,createPursuit} from './simulation/pursuit.js';
 
 const {bears}=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const bytes=readFileSync(new URL('../assets/bears/ranger.glb',import.meta.url));

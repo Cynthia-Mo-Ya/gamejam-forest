@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Vector3} from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {vehicleFiles} from './vehicle-assets.mjs';
-import {vehicleModel} from './vehicle-models.js';
-import {logger} from './logger.js';
-import {createArms,seatRider} from './arms.js';
-import {scooterRack} from './tailgate.js';
+import {vehicleFiles} from './data/vehicle-assets.mjs';
+import {vehicleModel} from './render/vehicle-models.js';
+import {logger} from './render/actors/logger.js';
+import {createArms,seatRider} from './render/actors/arms.js';
+import {scooterRack} from './rules/tailgate.js';
 
 function load(file){
   const glb=readFileSync(new URL('../assets/'+file+'.glb',import.meta.url));

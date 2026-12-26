@@ -1,12 +1,12 @@
 import * as T from '../../play/vendor/three.module.min.js';
 import {GLTFLoader} from '../../play/vendor/GLTFLoader.js';
-import {createArms,viewLean} from '../../play/arms.js';
-import {logger} from '../../play/logger.js';
+import {createArms,viewLean} from '../../play/render/actors/arms.js';
+import {logger} from '../../play/render/actors/logger.js';
 import playerData from '../../assets/characters/doudou.glb';
-import {tool} from '../../play/tools.js';
-import {strokes,sawReleaseTime} from '../../play/harvest.js';
-import {glove,snapPose} from '../../play/snap.js';
-import {batchRigid} from '../../play/batch.js';
+import {tool} from '../../play/render/tools.js';
+import {strokes,sawReleaseTime} from '../../play/rules/harvest.js';
+import {glove,snapPose} from '../../play/rules/snap.js';
+import {batchRigid} from '../../play/render/batch.js';
 import modelData from '../../assets/tools/forestry.glb';
 
 const entries=[

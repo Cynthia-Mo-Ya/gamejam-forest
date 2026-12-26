@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {createRemotePlayers} from './remote-players.js';
+import {createRemotePlayers} from './lan/remote-players.js';
 import {createSim} from './sim.js';
 
 async function load(path){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPursuit} from './pursuit.js';
+import {createPursuit} from './simulation/pursuit.js';
 
 function setup(extra={}){
   const bear={id:'ranger',name:'巡林熊',kind:'ranger',x:2.7,y:0,homeX:20,homeY:0};

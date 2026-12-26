@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as R from './vendor/rapier.min.js';
 import {AABB,Body,Box,Vec3,Quaternion,RaycastResult,World as CannonWorld} from './vendor/cannon-es.min.js';
-import {World as CannonAdapter} from './cannon-fallback.js';
-import {rapierWorld} from './rapier-world.js';
-import {logPhysics} from './log-physics.js';
-import {surface} from './travel.js';
-import {truckBase} from './tailgate.js';
+import {World as CannonAdapter} from './physics/cannon-fallback.js';
+import {rapierWorld} from './physics/rapier-world.js';
+import {logPhysics} from './physics/log-physics.js';
+import {surface} from './rules/travel.js';
+import {truckBase} from './rules/tailgate.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
 await R.init(await readFile(new URL('./vendor/rapier.wasm',import.meta.url)));

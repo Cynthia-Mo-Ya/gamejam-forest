@@ -38,3 +38,36 @@ test('同步实时开场会检查道具贴图和原木交接',async()=>{
   assert.ok(rapier.includes('play/opening-props.test.mjs'));
   assert.ok(rapier.includes('play/timber-views.test.mjs'));
 });
+
+test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回归',async()=>{
+  for(const [path,tests] of [
+    ['tools/pack-scene.mjs',['play/scene-format','play/lan-loading']],
+    ['play/opening-wipe.js',['play/opening','play/face-room']],
+    ['server/lan-server.mjs',['server/room-trucks']],
+    ['play/sim-harvest.js',['play/harvest']],
+    ['play/simulation/sim-harvest.js',['play/harvest']],
+    ['play/ui/opening-wipe.js',['play/opening','play/face-room']],
+    ['play/runtime/title-session.js',['play/opening','play/face-room']],
+    ['play/data/restore-scene.js',['play/scene-format']],
+    ['play/rules/casino.d.ts',['play/lan-wheel']]
+  ]){
+    const {rapier}=await plan('sync',[],[path]);
+    for(const name of tests)assert.ok(rapier.includes(name+'.test.mjs'),path+' → '+name);
+  }
+});
+
+test('分层目录仍按同名和功能分组选测，共享模拟补跑第二物理引擎',async()=>{
+  for(const [file,name] of [
+    ['play/terrain/cliff-geometry.js','rock-jump'],
+    ['play/render/forest/felling-view.js','timber-views'],
+    ['play/rules/harvest.js','harvest'],
+    ['play/lan/lan-socket.js','lan-pose'],
+    ['play/protocol/world-wire.js','lan-logs'],
+    ['play/runtime/title-session.js','opening'],
+  ]){
+    const {rapier}=await plan('sync',[],[file]);
+    assert.ok(rapier.includes('play/'+name+'.test.mjs'),file);
+  }
+  const {cannon}=await plan('sync',[],['play/simulation/sim-movement.js']);
+  assert.ok(cannon.includes('play/log-physics.test.mjs'));
+});

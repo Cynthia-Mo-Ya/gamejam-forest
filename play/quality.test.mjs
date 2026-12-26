@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {adaptiveQuality,qualityLevels} from './quality.js';
+import {adaptiveQuality,qualityLevels} from './runtime/quality.js';
 
 test('自动画质从高清起步，忽略短时抖动，持续压力才逐档下降且恢复更慢',()=>{
   const auto=adaptiveQuality();
@@ -30,7 +30,7 @@ test('高清沿用桌面和移动端预算，降档不增加像素、阴影或�
   }
 });
 
-import {frameWindow} from './performance.js';
+import {frameWindow} from './runtime/performance.js';
 test('性能面板按真实帧间隔计算 P95，清空时不带入暂停时间',()=>{
   const window=frameWindow();
   for(let i=1;i<=100;i++)window.add(i,i,3*i);

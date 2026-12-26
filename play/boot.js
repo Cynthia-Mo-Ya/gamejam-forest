@@ -1,7 +1,7 @@
-import {yieldForLoading} from './loading-steps.js';
-import {installHudInk} from './hud-ink.js';
-import {mobileScreen} from './mobile-screen.js';
-import {launchMode} from './launch.js';
+import {yieldForLoading} from './runtime/loading-steps.js';
+import {installHudInk} from './ui/hud-ink.js';
+import {mobileScreen} from './runtime/mobile-screen.js';
+import {launchMode} from './runtime/launch.js';
 import {readPlaytest,switchMode} from './editor/session.js';
 
 let mode;
@@ -48,19 +48,20 @@ async function boot() {
     typeof __PAPER_URL__ === 'undefined' ? './assets/paper-map.png' : __PAPER_URL__;
 
   const draft = snapshot?.play ? snapshot.data : (mode.canEdit ? readPlaytest() : null);
-  const [{launch}, {loadAssets}, lobby, tools] = await Promise.all([
+  const [{launch}, {loadAssets}, lobby, tools, {webPlatform}] = await Promise.all([
     import('./main.js'), assets,
     typeof __DEV_EDITOR__ === 'undefined' && mode.multiplayer
-      ? import('./multiplayer.js').then(m => m.openLobby()) : null,
+      ? import('./lan/multiplayer.js').then(m => m.openLobby()) : null,
     (typeof __DEV_TOOLS__ === 'undefined' || __DEV_TOOLS__) && mode.devServer && !draft
       ? import('./dev-tools.js') : null,
+    import('./runtime/web-platform.js'),
   ]);
   const opening = typeof __LIVE_OPENING__ === 'undefined' || __LIVE_OPENING__
     ? () => import('../tools/cg/live.js') : null;
   // Inline modules share the parsing task with the embedded assets.
   // Give the paper animation a paint before starting the renderer.
   if(location.protocol==='file:')await yieldForLoading();
-  await launch(mode, {draft, embedded:snapshot?.play, loadAssets, lobby, paperUrl,
+  await launch(mode, {platform:webPlatform(),draft, embedded:snapshot?.play, loadAssets, lobby, paperUrl,
     installDevTools:tools?.installDevTools, opening});
 }
 

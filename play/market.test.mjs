@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {rooms} from './travel.js';
-import {lookAtStock,equippedItem,transact,verb,cost,priceLabel,prerequisite} from './market.js';
+import {rooms} from './rules/travel.js';
+import {lookAtStock,equippedItem,transact,verb,cost,priceLabel,prerequisite} from './rules/market.js';
 import {economyRuns} from '../tools/economy-probe.mjs';
-import {equipped,timber} from './harvest.js';
-import {glove} from './snap.js';
+import {equipped,timber} from './rules/harvest.js';
+import {glove} from './rules/snap.js';
 
 const layout=await loadValleyLayout();
 

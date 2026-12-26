@@ -1,5 +1,5 @@
-import {canFell} from './harvest.js';
-import {maxHp} from './health.js';
+import {canFell} from './rules/harvest.js';
+import {maxHp} from './rules/health.js';
 // Loaded only when the development server marks the page.
 export function nearestTree(s){
   const selected=s.trees[s.lockedTree];

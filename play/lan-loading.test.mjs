@@ -4,8 +4,8 @@ import {mkdtemp, mkdir, copyFile, writeFile, rm, stat, utimes} from 'node:fs/pro
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startLanServer} from '../server/lan-server.mjs';
-import {invitationBase} from './lan-ui.js';
-import {sceneFormat} from './scene-format.mjs';
+import {invitationBase} from './lan/lan-ui.js';
+import {sceneFormat} from './data/scene-format.mjs';
 import {gzipSync} from 'node:zlib';
 import {unpack,unpackResponse} from '../tools/unpack.mjs';
 

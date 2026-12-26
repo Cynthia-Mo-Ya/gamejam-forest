@@ -1,6 +1,6 @@
 // Reuse the production bridge, with alternate settings for controlled replays.
 import R from '@dimforge/rapier3d-compat';
-import {rapierWorld} from '../../play/rapier-world.js';
+import {rapierWorld} from '../../play/physics/rapier-world.js';
 export * from '../../play/vendor/cannon-es.min.js';
 await R.init();
 

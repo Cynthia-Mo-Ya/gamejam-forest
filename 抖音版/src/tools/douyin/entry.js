@@ -1,10 +1,10 @@
 import './compat.js';
 import {showDialog} from '../../play/dialog.js';
-import {startSession} from '../../play/session.js';
-import {installHudInk} from '../../play/hud-ink.js';
-import {engineOptions} from '../../play/engines.js';
+import {startSession,onSessionEnd} from '../../play/session.js';
+import {installHudInk} from '../../play/ui/hud-ink.js';
+import {engineOptions} from '../../play/runtime/engines.js';
 import {launch} from '../../play/main.js';
-import {yieldForLoading} from '../../play/loading-steps.js';
+import {yieldForLoading} from '../../play/runtime/loading-steps.js';
 import {loadAssets} from '../offline-assets.mjs';
 
 const warning=document.querySelector('.rg-error');
@@ -61,7 +61,7 @@ async function start(restart=false){
     release=startSession();
     await yieldForLoading();
     await launch({profile:'',devServer:false,canEdit:false},{
-      embeddedPlayer:{bindMenu,confirmNew,engines,restart},
+      platform:{bindMenu,confirmNew,engines,restart,showDialog,onEnd:onSessionEnd},
       loadAssets,paperUrl:__PAPER_URL__,opening:()=>import('../cg/live.js')
     });
   }catch(error){

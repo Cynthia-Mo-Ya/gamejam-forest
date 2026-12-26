@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {batchRigid} from './batch.js';
+import {batchRigid} from './render/batch.js';
 
 test('木材图集只在指定时合批，保留各板的 UV、独立招牌和转轴',()=>{
   const root=new T.Group(),pivot=new T.Group(),map=new T.Texture(),source=[];

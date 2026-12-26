@@ -3,7 +3,7 @@
 // Example: node tools/haul-probe.mjs --ride 6 --diameter .55 --runs 2
 import {parseArgs} from 'node:util';
 import {trial} from './haul-trial.mjs';
-import {rides} from '../play/fleet.js';
+import {rides} from '../play/rules/fleet.js';
 
 const {values}=parseArgs({options:{
   runs:{type:'string',default:'1'},ride:{type:'string'},diameter:{type:'string'},

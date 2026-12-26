@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import layout from '../design/layout.json' with {type:'json'};
 import {createSim} from './sim.js';
 import {createLanNet} from './net.js';
-import {maxLogBatch} from './world-sync.js';
-import {rugDepth,rugU} from './casino.js';
+import {maxLogBatch} from './protocol/world-sync.js';
+import {rugDepth,rugU} from './rules/casino.js';
 import {createRoomWorld} from '../server/room-world.mjs';
 
 // Drive the production serializer without waiting for wall-clock refreshes.

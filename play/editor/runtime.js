@@ -1,9 +1,9 @@
 import * as T from '../vendor/three.module.min.js';
-import { propInstances } from './props.js';
+import { propInstances } from '../terrain/props.js';
 import { paint } from './paint.js';
 import { sceneLighting } from './light.js';
-import { dayPhase, dayPhases } from '../day-cycle.js';
-import { staged } from '../loading-steps.js';
+import { dayPhase, dayPhases } from '../rules/day-cycle.js';
+import { staged } from '../runtime/loading-steps.js';
 
 // Match the editor's grouping without reparenting live rooms, interactive
 // props or camera-dependent models. Their transforms belong to the game.

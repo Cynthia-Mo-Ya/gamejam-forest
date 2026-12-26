@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {logPhysics} from './log-physics.js';
-import {surface} from './travel.js';
+import {logPhysics} from './physics/log-physics.js';
+import {surface} from './rules/travel.js';
 
 const layout={width:192,height:128};
 const close=(value,expected,tolerance=.02)=>

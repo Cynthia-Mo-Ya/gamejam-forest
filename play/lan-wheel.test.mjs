@@ -5,7 +5,7 @@ import layout from '../design/layout.json' with {type:'json'};
 import {testRoom} from './test-room.mjs';
 import {createSim} from './sim.js';
 import {createLanNet} from './net.js';
-import {rugDepth,rugU,spinSeconds} from './casino.js';
+import {rugDepth,rugU,spinSeconds} from './rules/casino.js';
 
 const {Z,T}=layout.nodes,x=Z.x+rugDepth,y=Z.y+rugU;
 async function until(check,label){

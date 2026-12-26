@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPursuit,bearProfiles} from './pursuit.js';
-import {bearSize} from './bear-gait.js';
-import {torsoRadius} from './bear-body.js';
+import {createPursuit,bearProfiles} from './simulation/pursuit.js';
+import {bearSize} from './rules/bear-gait.js';
+import {torsoRadius} from './rules/bear-body.js';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 

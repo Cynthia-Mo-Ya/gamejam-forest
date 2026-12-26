@@ -23,9 +23,9 @@
 - Blender 工程按米建模，+X 为车头，+Z 向上。车辆与摄影棚分属两个集合。GLB 按 glTF 的 Y 向上坐标导出，车头仍为 +X，轮胎最低点为 Y=0。GLB 仅含车体、活动件和定位点，使用顶点色，无外链贴图。车身采用不透明材质，CabGlass 单独使用双面半透明材质，透明度由顶点色的 Alpha 通道控制。
 - 车轮分别绕各自的局部 Z 轴转动，沿 +X 前进时为负角度。名称均以 `Wheel_` 开头。尾门绕局部 Z 轴正转 90° 即可向后放平。半挂的 `Trailer` 绕局部 Y 轴转动，货斗和挂车后轮会随动。电动车与三轮车的展车车把斜停，实车车把回正。
 - `Seat` 位于驾驶座坐垫上表面。电动车后座为 `Pillion`，小卡车和半挂的副驾驶座为 `PassengerSeat`。运行时统一从 `cart.userData.passengerSeat` 读取乘客位置。
-- 电动车两侧的木条底板、弯管护栏和后座脚踏由 `play/scooter-rack.js` 在运行时生成。展车和实车共用同一份网格，模型与碰撞体的尺寸取自 `play/tailgate.js` 中的 `scooterRack`。每侧底板长 1.78 米，护栏净宽 65.3 厘米。
+- 电动车两侧的木条底板、弯管护栏和后座脚踏由 `play/render/town/scooter-rack.js` 在运行时生成。展车和实车共用同一份网格，模型与碰撞体的尺寸取自 `play/rules/tailgate.js` 中的 `scooterRack`。每侧底板长 1.78 米，护栏净宽 65.3 厘米。
 - `Bed` 位于装载面中央。三轮车、小卡车和半挂的内长约为 1.39、2.83 和 9.22 米。当前试玩版的原木长约 2.4 米，三轮车关门时无法纵向平放整根。尾门可以放下，也可以在接入时调整整体比例。
-- 模型没有附带木头。展车位置见 `play/fleet.js`，模型和后栏动画见 `play/vehicle-models.js`，原木与车斗碰撞见 `play/log-physics.js`。
+- 模型没有附带木头。展车位置见 `play/rules/fleet.js`，模型和后栏动画见 `play/render/vehicle-models.js`，原木与车斗碰撞见 `play/physics/log-physics.js`。
 
 ## 从源码重新构建
 

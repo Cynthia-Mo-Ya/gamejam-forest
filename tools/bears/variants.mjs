@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {deepStrictEqual,ok} from 'node:assert';
-import {coats,shadeCoat} from '../../play/bear-palette.mjs';
+import {coats,shadeCoat} from '../../play/render/actors/bear-palette.mjs';
 
 const [src,dest,...options]=process.argv.slice(2);
 if (!src || !dest || options.some(x=>!['--jpeg','--allow-static'].includes(x) && !/^--size=[1-9]\d*$/.test(x))) {

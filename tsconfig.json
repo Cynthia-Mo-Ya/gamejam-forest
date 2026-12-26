@@ -10,5 +10,18 @@
     "types": [],
     "skipLibCheck": true
   },
-  "include": ["play/game-clock.js", "play/performance.js", "play/quality.js"]
+  "include": [
+    "play/types.d.ts",
+    "play/rules/game-clock.js",
+    "play/runtime/performance.js",
+    "play/runtime/quality.js",
+    "play/runtime/engines.js",
+    "play/render/compile-programs.js",
+    "play/protocol/pose-wire.js",
+    "play/protocol/world-wire.js",
+    "play/protocol/world-sync.js",
+    "server/room-broadcast.mjs",
+    "server/room-trucks.mjs",
+    "server/room-wheel.mjs"
+  ]
 }

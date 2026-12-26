@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {dayPhases, dayPhase, phaseSeconds, fadeSeconds} from './day-cycle.js';
+import {dayPhases, dayPhase, phaseSeconds, fadeSeconds} from './rules/day-cycle.js';
 import {sceneEffects} from './editor/runtime.js';
 
 test('从默认白天开始，依次经过落日和月夜，每段四分钟，十二分钟一轮', () => {

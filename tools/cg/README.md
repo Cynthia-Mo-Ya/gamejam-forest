@@ -26,11 +26,11 @@ sh tools/cg/export.sh
 ## 录制内容
 
 - `record.mjs` 在本地回环服务器上启动录制页，和单文件版共用 `draw.take` 控制镜头、骨骼和手部动作。小屋和熊窝陈设来自正式游戏。`ranger-door.js` 在前 3 秒给熊家洞口加上木门与“护林员之家”门牌。正式游戏中的洞口仍可通行。
-- `snuggle.js` 控制熊靠枕、格纹棉被和双爪握持。招聘海报直接拍摄木屋里的 `play/recruit-poster.js`，字形轮廓见 `play/recruit-lettering.js`。`props.js` 中买家和伐木工的订单都来自豆豆家具厂。护林员岩背只知道有人在砍树。它给送货师傅留言时看不到对方身份，只有豆豆能看到买家的名字。
+- `snuggle.js` 控制熊靠枕、格纹棉被和双爪握持。招聘海报直接拍摄木屋里的 `play/render/recruit-poster.js`，字形轮廓见 `play/render/recruit-lettering.js`。`props.js` 中买家和伐木工的订单都来自豆豆家具厂。护林员岩背只知道有人在砍树。它给送货师傅留言时看不到对方身份，只有豆豆能看到买家的名字。
 - `chop.js` 让拳头分别落在树干的三处，树倒后将刻痕映射到原木。`expressions.js` 在游戏脸部贴图上画出惊慌的嘴和汗滴。
 - `split.js` 让森林和熊窝的两台相机拍摄同一帧。20.50 秒开始斜切分屏，21.54 秒树干断裂时岩背睁眼，22.38 秒树倒，22.625 秒切回杯子特写。补拍范围为 `START=18.875 END=22.625`。
 - `wordmark.js` 沿用首页的 `assets/cover/title.jpg` 手写原稿。`titles.js` 让两行字依次落下，最后一帧保留片名。补拍范围为 `START=43.5 END=46`。
-- 完整版每次新建、继续单人存档或连上房间都会播放开场。`play/opening.js` 在播放结束或长按跳过后调用 `play/opening-wipe.js`。年轮盖满画面后，首次单人开局和多人游戏进入表情屋，已有单人存档的玩家进入林场。启用减少动态效果时略过年轮。单独播放 MP4 看不到转场。运行 `node tools/browser-tests.mjs opening resume` 验证交接。
+- 完整版每次新建、继续单人存档或连上房间都会播放开场。`play/ui/opening.js` 在播放结束或长按跳过后调用 `play/ui/opening-wipe.js`。年轮盖满画面后，首次单人开局和多人游戏进入表情屋，已有单人存档的玩家进入林场。启用减少动态效果时略过年轮。单独播放 MP4 看不到转场。运行 `node tools/browser-tests.mjs opening resume` 验证交接。
 - `recovery.js` 控制摔倒、闭眼、金星绕头、甩头清醒和捡手机。`takes.js` 在 34.71 秒启动落地动作，单独留出 3 秒给岩背缓过神。改动镜头节奏时同步调整 `titles.js` 和 `score.py`。
 
 ## 成片时间点

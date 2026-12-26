@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {skins} from './face-config.js';
-import {brightnessAt,colorHex,inset,readColor,wheelPoint} from './skin-palette.js';
-import {visibleControl} from './handheld-art.js';
+import {skins} from './studio/face-config.js';
+import {brightnessAt,colorHex,inset,readColor,wheelPoint} from './studio/skin-palette.js';
+import {visibleControl} from './studio/handheld-art.js';
 
 test('打开色盘时原样还原预设、灰阶和自定义色',()=>{
   for(const hex of [...skins,'#000000','#ffffff','#090909','#07c9b5','#aa0142','#0102ff']){

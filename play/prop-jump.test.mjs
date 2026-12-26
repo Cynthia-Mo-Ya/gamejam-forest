@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {stumpHeight} from './harvest.js';
-import {waterDepth} from './travel.js';
-import {bridgePlan} from './town-collision.js';
+import {stumpHeight} from './rules/harvest.js';
+import {waterDepth} from './rules/travel.js';
+import {bridgePlan} from './terrain/town-collision.js';
 
 const layout={...await loadValleyLayout(),bears:[]};
 const near=(a,b,tolerance=.002)=>assert.ok(Math.abs(a-b)<tolerance,a+' ≠ '+b);

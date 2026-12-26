@@ -1,7 +1,7 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {GLTFLoader} from '../play/vendor/GLTFLoader.js';
-import {riverX,waterLevel,crossings} from '../play/travel.js';
+import {riverX,waterLevel,crossings} from '../play/rules/travel.js';
 import layout from '../design/layout.json' with {type:'json'};
 
 const {abs,max}=Math;

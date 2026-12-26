@@ -1,8 +1,8 @@
 // Browser development entry. The offline build supplies an embedded implementation.
-import {petCatalog} from './pet-catalog.mjs';
-import {vehicleFiles} from './vehicle-assets.mjs';
-import {studioModel,studioShaders} from './face-assets.mjs';
-import {cleanValleyModel} from './valley-model.mjs';
+import {petCatalog} from './rules/pet-catalog.mjs';
+import {vehicleFiles} from './data/vehicle-assets.mjs';
+import {studioModel,studioShaders} from './data/face-assets.mjs';
+import {cleanValleyModel} from './data/valley-model.mjs';
 
 export async function loadAssets() {
   const layoutRequest = fetch('./design/layout.json').then(r => r.json());
@@ -11,7 +11,7 @@ export async function loadAssets() {
     try {
       const [layout, {restoreScene}, [scene, bytes]] = await Promise.all([
         layoutRequest,
-        import('./restore-scene.js'),
+        import('./data/restore-scene.js'),
         import(sceneLoader).then(m => m.readScene()),
       ]);
       return await restoreScene(layout, scene, bytes);

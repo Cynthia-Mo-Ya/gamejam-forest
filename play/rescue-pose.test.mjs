@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Object3D,Vector3} from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {logger,poseDefeat,poseRescue} from './logger.js';
-import {createArms} from './arms.js';
-import {rescueApex,rescueDive,rescueImpact,rescueDuration} from './rescue.js';
+import {logger,poseDefeat,poseRescue} from './render/actors/logger.js';
+import {createArms} from './render/actors/arms.js';
+import {rescueApex,rescueDive,rescueImpact,rescueDuration} from './rules/rescue.js';
 
 function load(path){
   const data=readFileSync(new URL('../assets/'+path+'.glb',import.meta.url));

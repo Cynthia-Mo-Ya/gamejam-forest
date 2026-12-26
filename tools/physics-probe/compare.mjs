@@ -14,7 +14,7 @@ await withGame(async (browser,origin)=>{
       await page.goto(origin);
       const rows=await page.evaluate(async (rapier)=>{
         const {measureLoad}=await import('/tools/physics-probe/fixed-load.mjs');
-        const World=rapier?await (await import('/play/rapier.js')).initRapier():undefined;
+        const World=rapier?await (await import('/play/physics/rapier.js')).initRapier():undefined;
         return [1,3,12,21].map(count=>measureLoad(count,World));
       },engine==='rapier');
       for(const row of rows){

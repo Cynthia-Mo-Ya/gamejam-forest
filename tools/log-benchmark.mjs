@@ -2,7 +2,7 @@
 // connections. Only count routine owner-to-room log JSON, excluding setup.
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
-import {decodeBatch} from '../play/world-wire.js';
+import {decodeBatch} from '../play/protocol/world-wire.js';
 import {startGameServer} from '../server/lan-server.mjs';
 import {saveBenchmark} from './benchmark-report.mjs';
 import {createSim} from '../play/sim.js';

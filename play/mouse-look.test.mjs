@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mouseLook} from './mouse-look.js';
+import {mouseLook} from './ui/mouse-look.js';
 import {createSim} from './sim.js';
-import {orbit,face} from './orbit.js';
+import {orbit,face} from './rules/orbit.js';
 
 const close=(got,want)=>assert.ok(Math.abs(got-want)<1e-6,got+' ≠ '+want);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));

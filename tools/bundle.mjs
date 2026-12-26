@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import esbuild from 'esbuild';
-import {faceAssets} from '../play/face-assets.mjs';
+import {faceAssets} from '../play/data/face-assets.mjs';
 import {prepareScene,sceneInputs} from './scene-cache.mjs';
 
 const stage='.work/package-stage';
@@ -65,8 +65,9 @@ async function buildOffline(editor){
       }));
     }}]
   });
-  const excluded=['multiplayer','net','lan-ui','team-hud','remote-players','player-sync',
-    'pose-wire','world-wire','dev-tools'].map(name=>'play/'+name+'.js');
+  // Check whole module trees, including new network features.
+  const excluded=['play/net.js','play/dev-tools.js',
+    ...Object.keys(metafile.inputs).filter(path=>/^play\/(lan|protocol)\//.test(path))];
   if(!editor)excluded.push('play/editor/editor.js');
   if(editor||process.argv.includes('--playtest'))excluded.push('tools/cg/live.js');
   for(const name of excluded){

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {roadFlag} from './road-flag.js';
-import {roadFlags} from './roadside-collision.js';
+import {roadFlag} from './render/landscape/road-flag.js';
+import {roadFlags} from './terrain/roadside-collision.js';
 
 function pennant(){
   const scene=new T.Scene(),pole=new T.Box3(),camera=new T.PerspectiveCamera();

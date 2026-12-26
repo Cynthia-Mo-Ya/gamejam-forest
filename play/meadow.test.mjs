@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {meadow} from './valley.js';
+import {meadow} from './render/landscape/valley.js';
 
 const samplesPerPatch=17*17;
 function meadowView(mobile=false){

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {stumpHeight} from './harvest.js';
-import {prepareCut,stumpFrom,fallingCrown} from './timber.js';
+import {stumpHeight} from './rules/harvest.js';
+import {prepareCut,stumpFrom,fallingCrown} from './render/forest/timber.js';
 
 // The first two triangles share an edge crossing y=1. The branch at
 // vertex 4 touches the plane but must not enlarge the exposed trunk.

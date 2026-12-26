@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from './sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {board,deckHeight} from './fleet.js';
-import {shoulderSide} from './carry.js';
-import {tricks,trickPicker} from './skate-tricks.js';
+import {board,deckHeight} from './rules/fleet.js';
+import {shoulderSide} from './rules/carry.js';
+import {tricks,trickPicker} from './rules/skate-tricks.js';
 
 const layout=await loadValleyLayout();
 const wood=()=>({basePrice:10,kind:'birch'});
