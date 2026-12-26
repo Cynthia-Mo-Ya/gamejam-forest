@@ -1,4 +1,4 @@
-import {showDialog} from '../runtime/dialog.js';
+import {showDialog} from '../runtime/dialog.ts';
 import {listen} from '../runtime/session.ts';
 import {moves} from '../../packages/gameplay/jeans.ts';
 import {keycap} from './combat-icons.js';

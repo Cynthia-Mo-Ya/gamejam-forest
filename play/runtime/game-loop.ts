@@ -56,7 +56,7 @@ interface LoopServices {
   display: {reset(): void; frame(now: number, ms: number, started: number): void};
   devTools?: {open: boolean; bindThread?(thread:SoloThread):void};
   enterStudio(resume: () => void, editing: boolean): void;
-  warning: {hidden: boolean};
+  warning: Pick<HTMLElement,'hidden'>;
 }
 
 interface FrameHost {

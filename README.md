@@ -125,7 +125,7 @@
 
 游戏只支持横屏，手机请横过来玩。需要时先关闭系统的方向锁定。首页和设置里的「进入全屏」会请求整个页面全屏，成功后尝试锁定横屏。浏览器拒绝请求时可以关掉说明继续游玩。iPhone 在线版可按 [Apple 的操作说明](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) 在 Safari 中选择「分享 → 添加到主屏幕」，开启「作为网页 App 打开」，再从主屏幕启动。本地 HTML 能否全屏取决于打开文件的应用。
 
-[代码地图](ARCHITECTURE.md)列出模块职责、进程边界和验收方法。标准网页版与抖音版共用[游戏组装](play/main.js)、[游戏循环](play/runtime/game-loop.ts)、规则和渲染。两个入口分别注入平台能力，构建抖音版不需要给网页源码打补丁。
+[代码地图](ARCHITECTURE.md)列出模块职责、进程边界和验收方法。标准网页版与抖音版共用[游戏组装](play/main.ts)、[游戏循环](play/runtime/game-loop.ts)、规则和渲染。两个入口分别注入平台能力，构建抖音版不需要给网页源码打补丁。
 
 开发服默认显示性能数据，包括实际启用的图形 API、Three.js 版本、物理引擎和渲染分辨率。单人和联机都生效。按 **H** 打开「游戏菜单」可以关闭，浏览器会分别记住开发服和普通版的开关。
 
@@ -147,7 +147,7 @@ npm run dev
 
 调试原始模块和 GLB 时可用 `npm run dev:raw`。两种开发命令都开启修改器并共用[局域网 WebGPU](#局域网-webgpu) 证书。更新场景模型中的河石后，运行 `node tools/river-stones.mjs` 重新生成 [河石碰撞数据](design/river-stones.json)，客户端和服务器共用这份数据。
 
-- [渲染入口](play/runtime/renderer.js)使用 Three.js r187。原生 WebGPU 使用 [TSL 材质](play/gpu/)，WebGL 2 保留原有 GLSL 路径。掌机捏脸界面使用 WebGL 2。可以通过 [WebGPU](https://127.0.0.1:8443/?renderer=webgpu)、[WebGL 2](https://127.0.0.1:8443/?renderer=webgl) 和 [TSL 的 WebGL 后端](https://127.0.0.1:8443/?renderer=webgl2) 单独对照。
+- [渲染入口](play/runtime/renderer.ts)使用 Three.js r187。原生 WebGPU 使用 [TSL 材质](play/gpu/)，WebGL 2 保留原有 GLSL 路径。掌机捏脸界面使用 WebGL 2。可以通过 [WebGPU](https://127.0.0.1:8443/?renderer=webgpu)、[WebGL 2](https://127.0.0.1:8443/?renderer=webgl) 和 [TSL 的 WebGL 后端](https://127.0.0.1:8443/?renderer=webgl2) 单独对照。
 - [玩法配置说明](content/README.md)列出树木、工具、伙伴、服装和车辆的参数入口、单位与验收方法。
 - [游戏时钟](packages/core/game-clock.ts)按 60 Hz 推进玩法，原木求解器按 90 Hz 推进。画面按浏览器刷新率绘制，[运动插值](play/render/motion.js)只影响显示。开发压测解除的是浏览器的绘制限制。
 - [原木物理](packages/physics/log-physics.js)沿用同一根木材从倒伏、肩扛到装车的刚体句柄和交货规则。[Rapier 适配器](packages/physics/rapier-world.ts)在网页、抖音和联机房间使用同一份 WASM 和求解参数。抛木、装车射线与碰撞求解共用 Rapier 世界。历史 Cannon 只保留在测试目录，用于对照回归。

@@ -26,9 +26,9 @@ npm --prefix 抖音版 run test:browser
 
 ## 维护
 
-[平台入口](src/entry.js)把弹窗、返回标题、重新开局和单局清理交给[共用启动流程](../play/main.js)。横屏容器使用单线程模拟，游戏规则、Rapier、角色制作、渲染和单人存档与网页共用。多人大厅和服务器连接没有打入抖音包。
+[平台入口](src/entry.js)把弹窗、返回标题、重新开局和单局清理交给[共用启动流程](../play/main.ts)。横屏容器使用单线程模拟，游戏规则、Rapier、角色制作、渲染和单人存档与网页共用。多人大厅和服务器连接没有打入抖音包。
 
 - 容器 DOM 兼容性改 [compat.js](src/compat.js) 和 [space.css](src/space.css)。生命周期清理见 [session.ts](../play/runtime/session.ts)。
 - 构建从 [run.py](run.py) 调用根目录的 [package.py](../tools/package.py)，通过 `--douyin` 选择平台入口与[页面打包](src/package_space.py)。构建成功后才更新本目录的预览和 ZIP。
-- 修改玩法时直接编辑 [packages](../packages/) 下的共享模块。修改网页专属能力时保持在 [web-platform.js](../play/runtime/web-platform.js)。后续适配平台联机时可从入口注入平台连接方式，复用输入协议和房间规则。
+- 修改玩法时直接编辑 [packages](../packages/) 下的共享模块。修改网页专属能力时保持在 [web-platform.js](../play/runtime/web-platform.ts)。后续适配平台联机时可从入口注入平台连接方式，复用输入协议和房间规则。
 - 同时改到共用启动、UI 或渲染时，分别运行根目录和抖音版的发布回归，检查连续重开、存储受限、触控与画面恢复。

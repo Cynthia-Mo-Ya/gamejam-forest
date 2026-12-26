@@ -3,7 +3,7 @@ import { propInstances } from '../../../packages/world/props.js';
 import { paint } from './palette.js';
 import { sceneLighting } from './lighting.js';
 import { dayPhase, dayPhases } from '../../../packages/gameplay/day-cycle.ts';
-import { staged } from '../../runtime/loading-steps.js';
+import { staged } from '../../runtime/loading-steps.ts';
 
 // Apply the published palette without reparenting live rooms, interactive
 // props or camera-dependent models. Their transforms belong to the game.

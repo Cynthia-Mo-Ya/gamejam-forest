@@ -1,14 +1,27 @@
 import {buildNow} from '../../packages/gameplay/build-now.ts';
 export {buildNow};
+declare const __STARTUP_WORKER__:string;
+declare const __STARTUP_WORKER_URL__:string;
+type ScheduledHost = {scheduler?: {yield?(): Promise<void>}};
+interface TerrainGrid {
+  rows: number;
+  cols: number;
+  positions: Float32Array;
+  colors: Float32Array;
+  path: Float32Array;
+  normals: Float32Array;
+  indices: Uint16Array | Uint32Array;
+}
+
 
 // A chain of scheduler continuations can outrun rendering for many frames.
 // Give paint a turn after a frame's worth of work, then resume in a new
 // task. Keep short jobs cheap and allow loading to finish in a hidden tab.
-const yieldTask=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0));
+const yieldTask=()=>(globalThis as ScheduledHost).scheduler?.yield?.()??new Promise<void>(resolve=>setTimeout(resolve,0));
 let lastPaint=0;
 export async function yieldForLoading(){
   if(typeof requestAnimationFrame==='function'&&!document.hidden&&performance.now()-lastPaint>=12){
-    await new Promise(resolve=>{
+    await new Promise<void>(resolve=>{
       const raf=requestAnimationFrame(()=>{
         clearTimeout(timer);
         resolve();
@@ -21,7 +34,7 @@ export async function yieldForLoading(){
   await yieldTask();
 }
 
-export async function buildInBatches(steps){
+export async function buildInBatches<T>(steps:Iterator<unknown,T>){
   let start=performance.now();
   for(;;){
     const step=steps.next();
@@ -33,27 +46,30 @@ export async function buildInBatches(steps){
   }
 }
 
-export function staged(build){
-  const run=(...args)=>buildNow(build(...args));
-  run.batched=(...args)=>buildInBatches(build(...args));
+export function staged<A extends unknown[],T>(build:(...args:A)=>Iterator<unknown,T>){
+  const run=(...args:A)=>buildNow(build(...args));
+  run.batched=(...args:A)=>buildInBatches(build(...args));
   return run;
 }
 
 // Offline exports embed the worker. Cached LAN builds use a hashed file,
 // while source builds retain the live module graph for development.
-export async function backgroundJob(data){
+export function backgroundJob(data:'poster'):Promise<ImageData|undefined>;
+export function backgroundJob(data:{layout:object;mobile:boolean}):Promise<TerrainGrid|undefined>;
+export async function backgroundJob(data:'poster'|{layout:object;mobile:boolean}){
   if(typeof Worker==='undefined'||(data==='poster'&&typeof OffscreenCanvas==='undefined'))return;
-  let url,worker,timer;
+  let url:string|undefined,created:Worker|undefined,timer:ReturnType<typeof setTimeout>|undefined;
   try{
     if(typeof __STARTUP_WORKER__==='string'){
       url=URL.createObjectURL(new Blob([__STARTUP_WORKER__],{type:'text/javascript'}));
-      worker=new Worker(url);
+      created=new Worker(url);
     }else if(typeof __STARTUP_WORKER_URL__==='string'){
-      worker=new Worker(__STARTUP_WORKER_URL__);
+      created=new Worker(__STARTUP_WORKER_URL__);
     }else{
-      worker=new Worker('./play/startup-worker.js',{type:'module'});
+      created=new Worker('./play/startup-worker.js',{type:'module'});
     }
-    return await new Promise((resolve,reject)=>{
+    const worker=created;
+    return await new Promise<ImageData|TerrainGrid>((resolve,reject)=>{
       worker.onmessage=event=>resolve(event.data);
       worker.onerror=event=>{event.preventDefault();reject(event.message)};
       worker.onmessageerror=reject;
@@ -65,7 +81,7 @@ export async function backgroundJob(data){
     console.warn('后台准备失败，改用本地分批构建',error);
   }finally{
     clearTimeout(timer);
-    worker?.terminate();
+    created?.terminate();
     if(url)URL.revokeObjectURL(url);
   }
 }

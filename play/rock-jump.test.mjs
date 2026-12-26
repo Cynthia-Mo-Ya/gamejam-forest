@@ -1,4 +1,4 @@
-import {buildInBatches} from './runtime/loading-steps.js';
+import {buildInBatches} from './runtime/loading-steps.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';

@@ -1,4 +1,4 @@
-import {touchScreen} from '../../runtime/viewport.js';
+import {touchScreen} from '../../runtime/viewport.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {beveledBox} from '../beveled-box.js';
 import {batchRigid} from '../batch.js';

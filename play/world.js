@@ -1,8 +1,8 @@
 import {frameMirror} from './render/mirror-camera.ts';
 import {bearView} from './render/actors/bear-view.js';
-import {touchScreen,renderScale} from './runtime/viewport.js';
+import {touchScreen,renderScale} from './runtime/viewport.ts';
 import {renderCover,compileCabin,compileView,backgroundDisplays} from './render/world-loading.js';
-import {backgroundJob,buildInBatches,yieldForLoading} from './runtime/loading-steps.js';
+import {backgroundJob,buildInBatches,yieldForLoading} from './runtime/loading-steps.ts';
 import {openForestMenu} from './render/cover/cover-scene.js';
 import {gpuTimer} from './runtime/performance.ts';
 import {releaseClone} from './render/release-view.js';
@@ -59,8 +59,11 @@ import {copySkin} from './render/actors/copy-skin.js';
 
 const {cos,sin,PI,hypot}=Math;
 
-export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
-  {cue=()=>{},faceArt,poster,createRemotePlayers}={}){
+/**
+ * @param {import('./types.js').WorldOptions} [options]
+ */
+export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options={}){
+  const {cue=()=>{},faceArt,poster,createRemotePlayers}=options;
   const {model,vehicles,bear:bearAsset,doudou:playerAsset,pets,tools:toolModels}=assets;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
@@ -565,6 +568,12 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
   // Resizing clears the canvas. Apply a menu change on the next rendered frame.
   let nextQuality=quality;
   // Live playback borrows the viewport without changing the player's settings.
+  draw.heading=s.yaw+(s.viewYaw||0);
+  draw.paused=false;
+  draw.monitor=false;
+  draw.calls=0;
+  draw.triangles=0;
+  draw.gpuMs=timer?.ms;
   draw.take=render;
   draw.prepareTake=director=>buildInBatches(director.props({scene,renderer,camera,bear:units[1]}));
   draw.prefetchGround=light.prefetch;

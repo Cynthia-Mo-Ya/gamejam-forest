@@ -2,20 +2,77 @@ import {cabinMirror,mirrorEntrance} from '../../packages/gameplay/cabin-mirror.t
 import {bindCover,finishLoadingTrip} from '../ui/cover.js';
 import {activateOpening,playOpening,preloadOpening} from '../ui/opening.js';
 import {soloSave} from '../../packages/persistence/solo-save.ts';
-import {yieldForLoading} from './loading-steps.js';
+import {yieldForLoading} from './loading-steps.ts';
+
+import type {SoloSimulation} from '../../packages/persistence/solo-record.ts';
+import type {EnginePreferences} from '../types.js';
+import {deviceQueue} from './frame-queue.ts';
+import type {gameErrors,monitorGraphics} from './game-errors.ts';
+import type {createGameLoop} from './game-loop.ts';
+import type {prepareSolo} from './solo-client.ts';
+import type {prepareFaceRoom} from '../studio/face-room.js';
+import type {createHud} from '../ui/hud.js';
+import type {createAudio} from '../audio/audio.js';
+import type {makeWorld} from '../world.js';
+
+type Slot=ReturnType<typeof soloSave>;
+type Choice=
+  | {mode:'solo';slot:Slot|null;showStudio:boolean}
+  | {mode:'multiplayer';slot?:never;showStudio:true};
+type Network={connected:boolean;disconnect():void};
+type OpeningModule=typeof import('../../tools/cg/live.js');
+type Preparation=Awaited<ReturnType<typeof prepareSolo>>;
+type Scene=Awaited<ReturnType<typeof makeWorld>>;
+type LocalSim=SoloSimulation & Parameters<typeof prepareSolo>[0] & {
+  state:{playerSlot?:number};
+  layout:Parameters<typeof cabinMirror>[0];
+};
+
+// The embedded release can restart in the same page. The web release
+// provides worker, room and save services and starts a new document on exit.
+export interface Platform {
+  engines:EnginePreferences;
+  engineControls?(options:EnginePreferences,canvas:HTMLCanvasElement):void;
+  prepareSolo?:typeof prepareSolo|null;
+  restart?:boolean;
+  exposeTest?:boolean;
+  showDialog(dialog:HTMLDialogElement):void;
+  confirmNew?(begin:()=>void):void;
+  bindMenu(back:HTMLButtonElement,slot:Slot|null,net:Network):void;
+  onEnd?(release:()=>void):void;
+  saveHost?:Parameters<typeof soloSave>[1];
+}
+export interface TitleSession {
+  sim:LocalSim;
+  hud:ReturnType<typeof createHud>;
+  draw:Scene;
+  graphics:ReturnType<typeof monitorGraphics>;
+  audio:ReturnType<typeof createAudio>;
+  net:Network;
+  lanUi?:{ready(net:Network,enter:()=>void,activate:()=>void):void};
+  enterStudio:ReturnType<typeof prepareFaceRoom>;
+  art:object;
+  loop:ReturnType<typeof createGameLoop>;
+  loadOpening?:()=>Promise<OpeningModule>;
+  waitForMedia():Promise<void>;
+  profile:string;
+  platform:Platform;
+  errors:ReturnType<typeof gameErrors>;
+  title:{cover:ReturnType<typeof bindCover>|null};
+}
 
 // Capture the selected mode at admission. Losing the socket during the
 // film or during play must never turn a LAN session into a solo save.
 export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStudio,art,loop,
-  loadOpening,waitForMedia,profile,platform,errors,title}){
+  loadOpening,waitForMedia,profile,platform,errors,title}:TitleSession){
   const {warning,retry,warn}=errors;
   const {state:s}=sim;
   const {renderer}=graphics;
   const fullProgress=profile==='#full-progress',newGame=profile==='#new-game';
   const save=fullProgress||newGame?null:soloSave(sim,platform.saveHost??window);
   platform.onEnd?.(()=>save?.dispose());
-  let startSimulation;
-  function begin(slot){
+  let startSimulation:Preparation= null;
+  function begin(slot:Slot|null=null){
     if(graphics.failed)return;
     if(graphics.restoring){graphics.restoring.then(()=>begin(slot)).catch(entryFailed);return}
     const simulation=startSimulation?.();
@@ -24,7 +81,7 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
     hud.update(s,draw.heading);
     hud.start(s,net.connected);
     slot?.start();
-    const back=document.querySelector('.rg-return-title');
+    const back=document.querySelector<HTMLButtonElement>('.rg-return-title')!;
     back.hidden=false;
     platform.bindMenu(back,slot,net);
     audio.start();
@@ -39,18 +96,21 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
   function newSolo(){
     enter({mode:'solo',slot:save,showStudio:!save?.available});
   }
-  let opening,openingModule,preparedFilm,entering=false;
-  function entryFailed(error){
+  let entering=false;
+  let opening:Awaited<ReturnType<OpeningModule['prepareOpening']>>|undefined;
+  let openingModule:Promise<OpeningModule|null>|undefined;
+  let preparedFilm:ReturnType<typeof preloadOpening>;
+  function entryFailed(error:unknown){
     console.error('进入游戏失败',error);
     warn('进入林场时遇到了问题，请重试。');
     enterStudio.abort();
   }
-  function enter(options){
+  function enter(options:Choice){
     if(entering||graphics.failed)return;
     entering=true;
     startEntry(options).catch(entryFailed);
   }
-  async function startEntry({mode,slot,showStudio}){
+  async function startEntry({mode,slot,showStudio}:Choice){
     if(mode==='solo')activateOpening(preparedFilm);
     const preparing=mode==='solo'&&platform.prepareSolo?.(sim,showStudio,message=>{
       console.error('模拟线程已停止',message);
@@ -63,7 +123,7 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
     hud.entering();
     // The live opening needs the gameplay scene and drawing buffer.
     closeCover();
-    title.cover.dispose();
+    cover.dispose();
     title.cover=null;
     // Another tab may have saved a game since this tab warmed the mirror.
     if(!showStudio)enterStudio.discardPrepared();
@@ -81,11 +141,11 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
     }
     if(graphics.restoring)await graphics.restoring;
     if(graphics.failed)return;
-    let room;
+    let room:ReturnType<Scene['openStudio']>|undefined;
     // Stage only the picture. Keep input, simulation and the solo slot
     // untouched until handoff. Only the handheld can compile during the
     // wipe. The cabin must wait until the director releases the scene.
-    const preparation=[];
+    const preparation:(()=>unknown)[]=[];
     if(showStudio){
       preparation.push(draw.prepareCabin,()=>{room=draw.openStudio(false)},enterStudio.preload);
     }else{
@@ -139,7 +199,8 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
   }
   if(!await nextBatch())return;
   const closeCover=await draw.openCover(cover);
-  if(renderer.backend?.isWebGPUBackend)await renderer.backend.device.queue.onSubmittedWorkDone();
+  const queue=deviceQueue(renderer);
+  if(queue)await queue.onSubmittedWorkDone();
   await waitForMedia();
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed){cover.suspend();return}

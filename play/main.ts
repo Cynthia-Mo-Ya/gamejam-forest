@@ -1,7 +1,7 @@
 import {initPhysics} from './runtime/engines.ts';
-import {initRenderer} from './runtime/renderer.js';
+import {initRenderer} from './runtime/renderer.ts';
 import {makeWorld} from './world.js';
-import {backgroundJob,buildInBatches} from './runtime/loading-steps.js';
+import {backgroundJob,buildInBatches} from './runtime/loading-steps.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {createHud} from './ui/hud.js';
 import {needsIntro} from '../packages/gameplay/guidance.js';
@@ -13,18 +13,29 @@ import {prepareRockObstacles} from '../packages/world/rock-collision.js';
 import {setupDisplay} from './runtime/quality.ts';
 import {faceAssets} from './data/face-assets.mjs';
 import {createGameLoop} from './runtime/game-loop.ts';
-import {showTitle} from './runtime/title-session.js';
-import {gameErrors,monitorGraphics} from './runtime/game-errors.js';
+import {showTitle,type Platform,type TitleSession} from './runtime/title-session.ts';
+import {gameErrors,monitorGraphics} from './runtime/game-errors.ts';
 
-export async function launch({devServer,profile},
-  {platform,loadAssets,openLobby,loadPanels,paperUrl,installDevTools,opening:loadOpening}){
+type Panels=typeof import('../packages/ui/browser.tsx');
+interface Services {
+  platform:Platform;
+  loadAssets:typeof import('./assets.js').loadAssets;
+  loadPanels?:()=>Promise<Panels>;
+  openLobby?:typeof import('./lan/multiplayer.js').openLobby;
+  paperUrl:string;
+  installDevTools?:typeof import('./dev-tools.ts').installDevTools;
+  opening?:TitleSession['loadOpening'];
+}
+interface Mode {devServer:boolean;profile:string}
+export async function launch({devServer,profile}:Mode,
+  {platform,loadAssets,openLobby,loadPanels,paperUrl,installDevTools,opening:loadOpening}:Services){
   const fullProgress=profile==='#full-progress';
   const newGame=profile==='#new-game';
   if(fullProgress)document.title='豆豆谷 · 全通关 100%';
   else if(newGame)document.title='豆豆谷 · 每次重新玩';
-  const paper=document.querySelector('.rg-map-paper');
+  const paper=document.querySelector<HTMLImageElement>('.rg-map-paper')!;
   const {engines:options,onEnd}=platform;
-  const title={cover:null};
+  const title:TitleSession['title']={cover:null};
   const errors=gameErrors(platform);
   onEnd?.(()=>title.cover?.dispose());
   const poster=backgroundJob('poster');
@@ -36,7 +47,7 @@ export async function launch({devServer,profile},
   }
   const [{terrain,assets},art,graphics,PhysicsWorld,panels]=await Promise.all([
     loadValley(),loadFaceArt(faceAssets),
-    initRenderer(document.querySelector('#view'),options.renderer).then(renderer=>monitorGraphics(renderer,errors,title,onEnd)),initPhysics(),loadPanels?.()
+    initRenderer(document.querySelector<HTMLCanvasElement>('#view')!,options.renderer).then(renderer=>monitorGraphics(renderer,errors,title,onEnd)),initPhysics(),loadPanels?.()
   ]);
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed)return;
@@ -60,7 +71,7 @@ export async function launch({devServer,profile},
     cue:audio.cue,faceArt:art,poster,createRemotePlayers:lobby?.createRemotePlayers,
   });
   onEnd?.(draw.dispose);
-  const net=lobby?.net??{connected:false};
+  const net=lobby?.net??{connected:false,disconnect(){},tick(){},devChange(){}};
   const devTools=installDevTools?.(sim,net,hud);
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed)return;
@@ -77,15 +88,14 @@ export async function launch({devServer,profile},
     enterStudio.abort();
   });
   if(platform.exposeTest){
-    window.testRun=sim;
-    window.testRender={draw,renderer};
-    window.testMetrics=()=>({calls:draw.calls,triangles:draw.triangles,gpu:draw.gpuMs});
-    window.frameProbe?.track(loop.animate);
+    const host=Object.assign(window,{testRun:sim,testRender:{draw,renderer},
+      testMetrics:()=>({calls:draw.calls,triangles:draw.triangles,gpu:draw.gpuMs})});
+    if('frameProbe' in host)(host.frameProbe as {track(callback:FrameRequestCallback):void})?.track(loop.animate);
   }
   hud.update(s);
   // Prepare one resource per idle slot. A live harvest can still win the race.
-  const kinds=[...new Set(s.trees.map(tree=>tree.kind))];
-  const idle=window.requestIdleCallback?.bind(window)??(task=>setTimeout(task,16));
+  const kinds=[...new Set(s.trees.map((tree:{kind:string})=>tree.kind))];
+  const idle=window.requestIdleCallback?.bind(window)??((task:()=>void)=>setTimeout(task,16));
   idle(()=>{
     if(graphics.failed)return;
     if(!loop.threaded)sim.physics.prepare();
@@ -96,7 +106,7 @@ export async function launch({devServer,profile},
     }
     if(kinds.length)idle(prepareNext);
   });
-  await Promise.all([...document.querySelectorAll('.rg-inscriptions,.rg-maple')].map(image=>image.decode()));
+  await Promise.all([...document.querySelectorAll<HTMLImageElement>('.rg-inscriptions,.rg-maple')].map(image=>image.decode()));
   return showTitle({sim,hud,draw,graphics,audio,net,lanUi:lobby?.ui,enterStudio,art,loop,
     loadOpening,waitForMedia,profile,platform,errors,title});
 }

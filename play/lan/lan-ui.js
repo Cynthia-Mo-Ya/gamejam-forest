@@ -1,4 +1,4 @@
-import {touchScreen} from '../runtime/viewport.js';
+import {touchScreen} from '../runtime/viewport.ts';
 import { keycap } from '../ui/combat-icons.js';
 import { coinSign } from '../ui/ink-digits.js';
 import { roomInk } from '../ui/cover-ink.js';

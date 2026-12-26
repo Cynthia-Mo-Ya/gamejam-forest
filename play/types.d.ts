@@ -1,4 +1,4 @@
-// Pure TypeScript declarations shared by checkJs modules. Zero runtime code.
+// Shared renderer contracts. The browser and embedded hosts use the same view.
 
 // --- Engine & renderer preferences ---
 
@@ -31,4 +31,12 @@ export interface CompilerRenderer {
   getRenderTarget: () => unknown;
   setRenderTarget: (target: unknown) => void;
   getContext?: () => GLContextLike;
+}
+
+
+export interface WorldOptions {
+  cue?:ReturnType<typeof import('./audio/audio.js').createAudio>['cue'];
+  faceArt?:object;
+  poster?:Promise<ImageData|undefined>;
+  createRemotePlayers?:typeof import('./lan/remote-players.js').createRemotePlayers;
 }

@@ -1,6 +1,6 @@
-import {yieldForLoading} from './runtime/loading-steps.js';
+import {yieldForLoading} from './runtime/loading-steps.ts';
 import {installHudInk} from './ui/hud-ink.js';
-import {mobileScreen} from './runtime/mobile-screen.js';
+import {mobileScreen} from './runtime/mobile-screen.ts';
 import {launchMode} from './runtime/launch.ts';
 
 // The renderer module may itself fail to load. Wire the retry before it.
@@ -29,12 +29,12 @@ async function boot() {
     typeof __PAPER_URL__ === 'undefined' ? './assets/paper-map.png' : __PAPER_URL__;
 
   const [{launch}, {loadAssets}, multiplayer, tools, {webPlatform}] = await Promise.all([
-    import('./main.js'), assets,
+    import('./main.ts'), assets,
     typeof __EMBEDDED__ === 'undefined' && mode.multiplayer
       ? import('./lan/multiplayer.js') : null,
     (typeof __DEV_TOOLS__ === 'undefined' || __DEV_TOOLS__) && mode.devServer
       ? import('./dev-tools.ts') : null,
-    import('./runtime/web-platform.js'),
+    import('./runtime/web-platform.ts'),
   ]);
   const loadPanels = typeof __EMBEDDED__==='undefined' ? () => import('../packages/ui/browser.tsx') : undefined;
   const opening = () => import('../tools/cg/live.js');

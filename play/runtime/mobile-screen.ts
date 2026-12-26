@@ -1,16 +1,24 @@
-import {touchScreen} from './viewport.js';
+import {touchScreen} from './viewport.ts';
 
 // Request the document so the HUD, lobby and film stay with the canvas.
 // Use the capability flag belonging to the actual method. Some versions
 // of WebKit expose a disabled standard method alongside the legacy one.
-function fullscreenRequest(root,doc){
+type ScreenElement=HTMLElement & {webkitRequestFullscreen?():void|Promise<void>};
+type Page=Document & {webkitFullscreenEnabled?:boolean;webkitFullscreenElement?:Element|null};
+type ScreenWindow=Window & {
+  document:Page;
+  navigator:Navigator & {standalone?:boolean};
+  screen:Screen & {orientation?:{lock?(direction:'landscape'):Promise<void>}};
+};
+interface Pending {timer?:number}
+function fullscreenRequest(root:ScreenElement,doc:Page){
   if(typeof root.requestFullscreen==='function'&&doc.fullscreenEnabled!==false)
     return ()=>root.requestFullscreen({navigationUI:'hide'});
   if(typeof root.webkitRequestFullscreen==='function'&&doc.webkitFullscreenEnabled!==false)
-    return ()=>root.webkitRequestFullscreen();
+    return ()=>root.webkitRequestFullscreen!();
 }
 
-export function mobileScreen(win=window){
+export function mobileScreen(win:ScreenWindow=window){
   if(!touchScreen(win))return;
   const doc=win.document,root=doc.documentElement;
   const upright=win.matchMedia('(orientation: portrait)');
@@ -18,10 +26,10 @@ export function mobileScreen(win=window){
   const full=()=>!!(doc.fullscreenElement||doc.webkitFullscreenElement||
     standalone.matches||win.navigator.standalone);
   const request=fullscreenRequest(root,doc);
-  const gate=doc.querySelector('.rg-rotate');
-  const note=gate.querySelector('p'),title=gate.querySelector('h2'),action=gate.querySelector('button');
-  const cover=doc.querySelector('.rg-fullscreen'),setting=doc.querySelector('.rg-fullscreen-option');
-  const button=setting.querySelector('button');
+  const gate=doc.querySelector<HTMLDialogElement>('.rg-rotate')!;
+  const note=gate.querySelector('p')!,title=gate.querySelector('h2')!,action=gate.querySelector('button')!;
+  const cover=doc.querySelector<HTMLButtonElement>('.rg-fullscreen')!,setting=doc.querySelector<HTMLElement>('.rg-fullscreen-option')!;
+  const button=setting.querySelector('button')!;
   const rotate='请关闭手机的方向锁定，再把手机横过来。';
   const apple=/iPhone|iPad|iPod/.test(win.navigator.userAgent)||
     (win.navigator.platform==='MacIntel'&&win.navigator.maxTouchPoints>1);
@@ -29,7 +37,8 @@ export function mobileScreen(win=window){
   const help=local?'当前打开的是本地 HTML 文件。请横屏游玩，全屏取决于打开文件的应用。':
     apple?'在 Safari 点「分享」→「添加到主屏幕」。如有「作为网页 App 打开」，请开启。点「添加」，再从主屏幕打开豆豆谷。':
     '可在浏览器菜单里找「全屏」，也可以直接横屏游玩。';
-  let failed=false,showHelp=false,pending,lock,wasFull=false;
+  let failed=false,showHelp=false,wasFull=false;
+  let pending:Pending|null=null,lock:object|null=null;
 
   function unlock(){
     lock=null;
@@ -61,7 +70,7 @@ export function mobileScreen(win=window){
       else if(lock)unlock();
     }
     cover.hidden=setting.hidden=active;
-    cover.querySelector('span').textContent=button.textContent=request?'进入全屏':'全屏指南';
+    cover.querySelector('span')!.textContent=button.textContent=request?'进入全屏':'全屏指南';
     if(active||vertical)showHelp=false;
     if(!vertical&&!showHelp){
       if(gate.open)gate.close();
@@ -78,7 +87,7 @@ export function mobileScreen(win=window){
     }
   }
 
-  function denied(attempt){
+  function denied(attempt:Pending|null){
     if(!attempt||pending!==attempt)return;
     if(full())return update();
     win.clearTimeout(attempt.timer);
@@ -95,7 +104,7 @@ export function mobileScreen(win=window){
     }
     // A legacy WebKit call can return void. Wait for the actual change
     // event before locking, and ignore a late rejection after a retry.
-    const attempt=pending={};
+    const attempt:Pending=pending={};
     attempt.timer=win.setTimeout(()=>denied(attempt),1500);
     try{
       await request();

@@ -1,7 +1,7 @@
 // A few embedded WebViews can draw the scene but lack the dialog top layer.
 // Install the fallback only on our own dialogs, including cloned film nodes.
-export function showDialog(node){
-  if(node.showModal)return node.showModal();
+export function showDialog(node:HTMLDialogElement){
+  if(typeof node.showModal==='function')return node.showModal();
   if(node.hasAttribute('open'))return;
   document.documentElement.classList.add('legacy-dialog');
   const previous=document.activeElement;
@@ -13,7 +13,7 @@ export function showDialog(node){
   shade.className='rg-modal-shade';
   if(node.classList.contains('rg-question'))shade.classList.add('rg-question-shade');
   node.before(shade);
-  function escape(event){
+  function escape(event:KeyboardEvent){
     if(event.key!=='Escape'||event.defaultPrevented)return;
     if([...document.querySelectorAll('dialog[open]')].pop()!==node)return;
     event.preventDefault();
@@ -26,9 +26,9 @@ export function showDialog(node){
     node.removeAttribute('open');
     shade.remove();
     node.removeEventListener('keydown',escape);
-    previous?.focus?.({preventScroll:true});
+    if(previous instanceof HTMLElement)previous.focus({preventScroll:true});
     node.dispatchEvent(new Event('close'));
   };
   node.addEventListener('keydown',escape);
-  (node.querySelector('[autofocus]')??node).focus({preventScroll:true});
+  (node.querySelector<HTMLElement>('[autofocus]')??node).focus({preventScroll:true});
 }

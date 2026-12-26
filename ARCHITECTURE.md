@@ -15,8 +15,8 @@
 | 角色外观、树木、城镇和车辆模型 | [场景组装](play/world.js)、[绘制](play/render/)、[材质](play/gpu/) | WebGPU、WebGL 2、电脑与手机横屏 |
 | 房间选择、队员和帮助 | [React 界面](packages/ui/)、[联机适配](play/lan/) | 申请中、失败、房间刷新、满员和离开 |
 | 实时 HUD、触控、世界标记、捏脸和声音 | [UI](play/ui/)、[掌机](play/studio/)、[音频](play/audio/) | 每帧开销、暂停和恢复、重复开局清理 |
-| 进入游戏、存档、回到首页 | [标题交接](play/runtime/title-session.js)、[存档](packages/persistence/) | 新局、继续、换装、退出、自定义场景 |
-| 新的平台接入 | [网页入口](play/boot.js)、[抖音入口](抖音版/src/entry.js)、[启动流程](play/main.js) | 平台提供资源加载、设置、对话框和生命周期 |
+| 进入游戏、存档、回到首页 | [标题交接](play/runtime/title-session.ts)、[存档](packages/persistence/) | 新局、继续、换装、退出、自定义场景 |
+| 新的平台接入 | [网页入口](play/boot.js)、[抖音入口](抖音版/src/entry.js)、[启动流程](play/main.ts) | 平台提供资源加载、设置、对话框和生命周期 |
 
 ## 模块关系
 
@@ -50,7 +50,7 @@ flowchart TD
 
 ## 一次单人会话
 
-1. [网页平台](play/runtime/web-platform.js)注入浏览器能力。[单人存档](packages/persistence/solo-save.ts)以 v2 独立存档键检查本机进度和标签页冲突。旧版进度留在原位置，本版从新局开始。继续游戏先校验并还原存档，进入林场再开启自动保存。
+1. [网页平台](play/runtime/web-platform.ts)注入浏览器能力。[单人存档](packages/persistence/solo-save.ts)以 v2 独立存档键检查本机进度和标签页冲突。旧版进度留在原位置，本版从新局开始。继续游戏先校验并还原存档，进入林场再开启自动保存。
 2. 玩家版默认在开场期间准备 [Worker](play/runtime/solo-worker.ts)。主线程保留画面、输入、音频和存档。Worker 通过[有序增量](packages/simulation/view-delta.ts)返回固定步结果，同一根原木在伐倒动画、地面和押注中保持对象身份。队列最多容纳六步，暂停、打开镜子和恢复不补算暂停时间。
 3. Worker 不可用或启动失败时退回单线程。可以加 `?simulation=inline` 或 `?simulation=worker` 做对照。开发服和抖音容器默认单线程。运行中线程异常时保留最后可用进度，提示重新进入。
 4. [玩家构建](tools/build-lan.mjs)生成入口、模拟线程和资源版本。[Service Worker](play/runtime/game-cache.ts)完整缓存该版本所需资源后才激活。房间 API、WebSocket 和存档不进资源缓存。网页离线能力需要首次联网成功缓存，浏览器仍可回收站点数据。

@@ -1,5 +1,5 @@
-import {touchScreen} from '../../runtime/viewport.js';
-import {staged} from '../../runtime/loading-steps.js';
+import {touchScreen} from '../../runtime/viewport.ts';
+import {staged} from '../../runtime/loading-steps.ts';
 import {effects} from '../../gpu/effects.js';
 import {groundVisibility} from './terrain-visibility.js';
 import {understory} from '../forest/understory.js';

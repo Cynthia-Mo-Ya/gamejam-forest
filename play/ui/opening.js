@@ -1,4 +1,4 @@
-import {showDialog} from '../runtime/dialog.js';
+import {showDialog} from '../runtime/dialog.ts';
 import {woodWipe} from './opening-wipe.js';
 
 // Room admission is asynchronous and can outlast mobile audio activation.

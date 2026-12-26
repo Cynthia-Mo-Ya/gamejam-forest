@@ -1,12 +1,21 @@
-import {watchRenderer} from './renderer.js';
+import {watchRenderer,type Renderer} from './renderer.ts';
+
+type OnEnd=(release:()=>void)=>void;
+interface Platform {showDialog(dialog:HTMLDialogElement):void;onEnd?:OnEnd}
+interface Active {
+  audio:{pause(value:boolean):void};
+  hud:{loseFocus():void};
+  enterStudio:{abort():void};
+  loop:{resetClock():void;paused:boolean};
+}
 
 // Bind the loss handler before asynchronous asset and world creation.
-export function gameErrors(platform){
-  const warning=document.querySelector('.rg-error');
-  const retry=warning.querySelector('button');
-  const warn=(text,allowRetry=true)=>{
+export function gameErrors(platform:Platform){
+  const warning=document.querySelector<HTMLDialogElement>('.rg-error')!;
+  const retry=warning.querySelector('button')!;
+  const warn=(text:string,allowRetry=true)=>{
     retry.hidden=!allowRetry;
-    warning.querySelector('p').textContent=text;
+    warning.querySelector('p')!.textContent=text;
     warning.hidden=false;
     // The film, studio and pause menu can already be in the top layer.
     if(!warning.open)platform.showDialog(warning);
@@ -17,12 +26,13 @@ export function gameErrors(platform){
   return {warning,retry,warn};
 }
 
-export function monitorGraphics(renderer,{warning,retry,warn},title,onEnd){
-  let active,ended=false;
+export function monitorGraphics(renderer:Renderer,{warning,retry,warn}:ReturnType<typeof gameErrors>,
+  title:{cover:{suspend():void}|null},onEnd?:OnEnd){
+  let active:Active|undefined,ended=false;
   onEnd?.(()=>{
     ended=graphics.failed=true;
     renderer.dispose();
-    renderer.forceContextLoss?.();
+    if('forceContextLoss' in renderer)renderer.forceContextLoss();
   });
   const graphics=watchRenderer(renderer,{
     failed(){
@@ -49,6 +59,5 @@ export function monitorGraphics(renderer,{warning,retry,warn},title,onEnd){
       window.dispatchEvent(new Event('resize'));
     }
   });
-  graphics.attach=session=>{active=session};
-  return graphics;
+  return Object.assign(graphics,{attach(session:Active){active=session}});
 }

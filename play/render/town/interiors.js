@@ -1,4 +1,4 @@
-import {staged} from '../../runtime/loading-steps.js';
+import {staged} from '../../runtime/loading-steps.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {nameboard} from '../landscape/landmark-sign.js';
 import {shopRoom} from './shop-kit.js';

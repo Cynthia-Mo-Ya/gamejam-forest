@@ -1,4 +1,4 @@
-import {buildNow} from '../../play/runtime/loading-steps.js';
+import {buildNow} from '../../play/runtime/loading-steps.ts';
 
 // Use the cover's actual brush strokes. Bake the ink and offset edges once,
 // outside the capture loop, so that both lines can land independently.

@@ -47,7 +47,7 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
     ['play/sim-harvest.js',['play/harvest']],
     ['packages/simulation/sim-harvest.js',['play/harvest']],
     ['play/ui/opening-wipe.js',['play/opening','play/face-room']],
-    ['play/runtime/title-session.js',['play/opening','play/face-room']],
+    ['play/runtime/title-session.ts',['play/opening','play/face-room']],
     ['play/data/restore-scene.js',['play/scene-format']],
     ['packages/gameplay/casino.d.ts',['play/lan-wheel']]
   ]){
@@ -63,7 +63,7 @@ test('分层目录仍按同名和功能分组选测，共享模拟补跑第二�
     ['packages/gameplay/harvest.ts','harvest'],
     ['play/lan/lan-socket.ts','lan-pose'],
     ['packages/protocol/world-wire.ts','lan-logs'],
-    ['play/runtime/title-session.js','opening'],
+    ['play/runtime/title-session.ts','opening'],
   ]){
     const {rapier}=await plan('sync',[],[file]);
     assert.ok(rapier.includes('play/'+name+'.test.mjs'),file);

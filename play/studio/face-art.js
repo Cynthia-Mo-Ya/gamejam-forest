@@ -1,6 +1,6 @@
 import {onSessionEnd} from '../runtime/session.ts';
 import {expressionIds} from '../../packages/gameplay/face-config.ts';
-import {buildInBatches} from '../runtime/loading-steps.js';
+import {buildInBatches} from '../runtime/loading-steps.ts';
 
 // The two original sheets and the placement rules in DoudouFace/model/avatar.gd.
 // Each row is a pixel crop, then width and centre Y in units of body height.

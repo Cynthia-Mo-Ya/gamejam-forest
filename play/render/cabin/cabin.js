@@ -1,4 +1,4 @@
-import {staged} from '../../runtime/loading-steps.js';
+import {staged} from '../../runtime/loading-steps.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {batchRigid} from '../batch.js';
 import {cabinStoryProps} from './cabin-props.js';

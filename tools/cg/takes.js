@@ -5,7 +5,7 @@ import {releaseModel,meshResources} from '../../play/render/release-view.js';
 import {phone,scenery} from './props.js';
 import {preparePrograms} from '../../play/render/compile-programs.ts';
 import {shadowPrograms} from '../../play/render/world-loading.js';
-import {buildNow} from '../../play/runtime/loading-steps.js';
+import {buildNow} from '../../play/runtime/loading-steps.ts';
 import {arm} from '../../play/render/actors/arms.js';
 import {maxHp} from '../../packages/gameplay/health.ts';
 import {snuggle} from './snuggle.js';

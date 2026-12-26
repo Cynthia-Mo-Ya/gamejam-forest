@@ -1,6 +1,6 @@
-import {renderScale} from '../../runtime/viewport.js';
+import {renderScale} from '../../runtime/viewport.ts';
 import {compileView} from '../world-loading.js';
-import {yieldForLoading} from '../../runtime/loading-steps.js';
+import {yieldForLoading} from '../../runtime/loading-steps.ts';
 import {canopyLight} from './cover-light.js';
 import {coverLens} from './cover-lens.js';
 import * as T from '../../vendor/three.module.min.js';

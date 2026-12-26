@@ -1,5 +1,5 @@
 import type {CompilerRenderer,ProgramLike} from '../types.js';
-import {buildInBatches,yieldForLoading} from '../runtime/loading-steps.js';
+import {buildInBatches,yieldForLoading} from '../runtime/loading-steps.ts';
 
 // WebGL projects synchronously. Never leave an attachment or temporary
 // scene visible while the driver finishes linking in the background.

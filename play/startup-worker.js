@@ -1,6 +1,6 @@
 import {recruitPosterPixels,posterWidth,posterHeight} from './render/recruit-poster.js';
 import {field,sampleGrid} from './render/landscape/terrain-sample.js';
-import {buildNow} from './runtime/loading-steps.js';
+import {buildNow} from './runtime/loading-steps.ts';
 import {surface} from '../packages/gameplay/travel.js';
 
 // One job per worker. Transfer the original pixels and terrain buffers,

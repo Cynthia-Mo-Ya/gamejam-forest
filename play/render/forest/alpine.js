@@ -1,4 +1,4 @@
-import {touchScreen} from '../../runtime/viewport.js';
+import {touchScreen} from '../../runtime/viewport.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 // Small roadside ecosystems for the mountain climb. The plants are all

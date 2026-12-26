@@ -1,11 +1,20 @@
 // Check the age of submitted work without waiting on the main thread.
 // No timer drives the game. WebGL backends use the browser's own pacing.
-export type FrameRenderer = {
+import type {Renderer} from './renderer.ts';
+interface FrameSource {
   backend?: {isWebGPUBackend?: boolean; device?: {queue: {onSubmittedWorkDone(): Promise<unknown>}}};
-};
+}
+export type FrameRenderer = Renderer | FrameSource;
+// Three exposes the device on its native backend after init(). Its public
+// base Backend type also covers WebGL and does not declare that field.
+export function deviceQueue(renderer:FrameRenderer){
+  if(!('backend' in renderer))return;
+  const backend=renderer.backend as FrameSource['backend'];
+  if(backend?.isWebGPUBackend)return backend.device?.queue;
+}
 export function frameQueue(renderer: FrameRenderer){
-  if(!renderer.backend?.isWebGPUBackend)return null;
-  const queue=renderer.backend.device!.queue;
+  const queue=deviceQueue(renderer);
+  if(!queue)return null;
   const pending: number[]=[];
   let last=-Infinity,skipped=false;
   function completed(){pending.shift()}

@@ -1,4 +1,4 @@
-import {showDialog} from '../runtime/dialog.js';
+import {showDialog} from '../runtime/dialog.ts';
 import {bounds,defaults,shuffleFace,skinColor} from '../../packages/gameplay/face-config.ts';
 import {brightnessAt,colorHex,readColor,wheelPoint} from './skin-palette.js';
 import {createHandheldArt,visibleControl} from './handheld-art.js';

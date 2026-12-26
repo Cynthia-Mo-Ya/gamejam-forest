@@ -1,5 +1,5 @@
-import {touchScreen} from '../../runtime/viewport.js';
-import {staged} from '../../runtime/loading-steps.js';
+import {touchScreen} from '../../runtime/viewport.ts';
+import {staged} from '../../runtime/loading-steps.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {treePaint,treeGeometry,paintedBatches} from '../scene/tree-colors.js';
 import {broadCrown} from './broadleaf.js';
