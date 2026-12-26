@@ -4,14 +4,14 @@ import {activateOpening,playOpening,preloadOpening} from '../ui/opening.js';
 import {soloSave} from '../../packages/persistence/solo-save.ts';
 import {yieldForLoading} from './loading-steps.ts';
 
-import type {SoloSimulation} from '../../packages/persistence/solo-record.ts';
+import type {Simulation} from '../../packages/simulation/sim.ts';
 import type {EnginePreferences} from '../types.js';
 import {deviceQueue} from './frame-queue.ts';
 import type {gameErrors,monitorGraphics} from './game-errors.ts';
 import type {createGameLoop} from './game-loop.ts';
 import type {prepareSolo} from './solo-client.ts';
 import type {prepareFaceRoom} from '../studio/face-room.js';
-import type {createHud} from '../ui/hud.js';
+import type {createHud} from '../ui/hud.ts';
 import type {createAudio} from '../audio/audio.js';
 import type {makeWorld} from '../world.js';
 
@@ -23,11 +23,6 @@ type Network={connected:boolean;disconnect():void};
 type OpeningModule=typeof import('../../tools/cg/live.js');
 type Preparation=Awaited<ReturnType<typeof prepareSolo>>;
 type Scene=Awaited<ReturnType<typeof makeWorld>>;
-type LocalSim=SoloSimulation & Parameters<typeof prepareSolo>[0] & {
-  state:{playerSlot?:number};
-  layout:Parameters<typeof cabinMirror>[0];
-};
-
 // The embedded release can restart in the same page. The web release
 // provides worker, room and save services and starts a new document on exit.
 export interface Platform {
@@ -43,7 +38,7 @@ export interface Platform {
   saveHost?:Parameters<typeof soloSave>[1];
 }
 export interface TitleSession {
-  sim:LocalSim;
+  sim:Simulation;
   hud:ReturnType<typeof createHud>;
   draw:Scene;
   graphics:ReturnType<typeof monitorGraphics>;

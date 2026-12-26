@@ -37,6 +37,7 @@ export interface CompilerRenderer {
 export interface WorldOptions {
   cue?:ReturnType<typeof import('./audio/audio.js').createAudio>['cue'];
   faceArt?:object;
+  paperArt?:HTMLImageElement;
   poster?:Promise<ImageData|undefined>;
   createRemotePlayers?:typeof import('./lan/remote-players.js').createRemotePlayers;
 }

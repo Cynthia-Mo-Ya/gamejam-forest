@@ -1,3 +1,4 @@
+import type {GameMap} from '../../packages/simulation/state.ts';
 import type {DevChange} from '../../packages/simulation/dev-commands.ts';
 import type {SoloRecord} from '../../packages/persistence/solo-record.ts';
 import type {ViewDelta} from '../../packages/simulation/view-delta.ts';
@@ -5,7 +6,7 @@ import type {SoloInput, TickView} from '../../packages/simulation/solo-ticks.ts'
 
 export interface Setup {
   type: 'init';
-  terrain: object;
+  terrain: GameMap;
   record: SoloRecord;
   studio: boolean;
   tutorial: boolean;

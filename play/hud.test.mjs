@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {noiseReadout} from './ui/hud.js';
+import {noiseReadout} from './ui/hud-readouts.ts';
 import {stickVector} from './ui/touch-controls.ts';
 
 test('摇杆中心防抖，轻推可以慢走，越过外圈仍保留手指方向',()=>{
@@ -48,7 +48,8 @@ test('连续命中从当前读数上升，降噪同步回落，归零后重新�
 });
 
 test('移除右上角大单和林区警戒，不恢复工具、载具与时速常驻面板',()=>{
-  for(const path of ['../index.html','./ui/hud.js','./hud.css']){
+  for(const path of ['../index.html','./ui/hud.ts','./ui/hud-readouts.ts','./ui/hud-prompts.ts',
+    './ui/hud-input.ts','./ui/hud-actions.ts','./ui/hud-elements.ts','./ui/hud-settings.ts','./hud.css']){
     const source=readFileSync(new URL(path,import.meta.url),'utf8');
     const oldPanel=source.match(/\brg-(?:gear|carry|alert|favors)\b|\brefs\.gear\b|\bkm\s*\/\s*h\b|时速|大单目标|林区警戒/i);
     if(oldPanel)assert.fail(`${path} 中发现旧面板标记「${oldPanel[0]}」。请移除常驻状态条，保留按需操作提示。`);

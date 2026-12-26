@@ -1,6 +1,8 @@
+import type {GameState} from '../../packages/simulation/state.ts';
+import {element} from './hud-elements.ts';
 // Capture the just-rendered canvas before the browser can clear its buffer.
-export function savePhoto(canvas,doc=document){
-  return new Promise((resolve,reject)=>{
+export function savePhoto(canvas:HTMLCanvasElement,doc=document){
+  return new Promise<void>((resolve,reject)=>{
     canvas.toBlob(blob=>{
       if(!blob){reject(new Error('PNG encoding failed'));return}
       const link=doc.createElement('a');
@@ -18,10 +20,10 @@ export function savePhoto(canvas,doc=document){
   });
 }
 
-export function setupPhoto(root,canvas,canStart,stop,resume){
-  const button=root.querySelector('.rg-photo'),shutter=root.querySelector('.rg-shutter');
-  const pointers=new Map();
-  let active=false,requested=false,look=0,pitch=0,fov=70,hold;
+export function setupPhoto(root:HTMLElement,canvas:HTMLCanvasElement,canStart:()=>boolean,stop:()=>void,resume:()=>void){
+  const button=element<HTMLButtonElement>(root,'.rg-photo'),shutter=element<HTMLButtonElement>(root,'.rg-shutter');
+  const pointers=new Map<number,PointerEvent>();
+  let active=false,requested=false,look=0,pitch=0,fov=70,hold:ReturnType<typeof setTimeout>|undefined;
   function start(){
     if(active||!canStart())return;
     stop();
@@ -49,7 +51,7 @@ export function setupPhoto(root,canvas,canStart,stop,resume){
     hold=setTimeout(close,700);
   };
   shutter.onpointerup=shutter.onpointercancel=shutter.onlostpointercapture=()=>clearTimeout(hold);
-  const zoom=value=>{fov=Math.max(34,Math.min(92,value))};
+  const zoom=(value:number)=>{fov=Math.max(34,Math.min(92,value))};
   canvas.addEventListener('wheel',e=>{
     if(!active)return;
     e.preventDefault();
@@ -64,8 +66,8 @@ export function setupPhoto(root,canvas,canStart,stop,resume){
     const prior=pointers.get(e.pointerId);
     if(!prior)return;
     if(pointers.size===2){
-      const other=[...pointers.values()].find(p=>p!==prior);
-      const distance=p=>Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY);
+      const other=[...pointers.values()].find(p=>p!==prior)!;
+      const distance=(p:PointerEvent)=>Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY);
       zoom(fov+(distance(prior)-distance(e))*.14);
     }else{
       look+=(e.clientX-prior.clientX)*.006;
@@ -73,11 +75,11 @@ export function setupPhoto(root,canvas,canStart,stop,resume){
     }
     pointers.set(e.pointerId,e);
   });
-  for(const event of ['pointerup','pointercancel','lostpointercapture'])
+  for(const event of ['pointerup','pointercancel','lostpointercapture'] as const)
     canvas.addEventListener(event,e=>pointers.delete(e.pointerId));
   return {
     get active(){return active},
-    keydown(e){
+    keydown(e:KeyboardEvent){
       if(!active)return false;
       e.preventDefault();
       if(!e.repeat){
@@ -93,7 +95,7 @@ export function setupPhoto(root,canvas,canStart,stop,resume){
       look=pitch=0;
       return frame;
     },
-    afterFrame(s){
+    afterFrame(s:GameState){
       if(!active)return;
       if(s.defeat||s.rescue||s.rideHome||s.mapOpen){close();return}
       if(!requested)return;

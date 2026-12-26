@@ -6,7 +6,7 @@ import type {WheelBet} from './state.js';
 export const buttons = ['jump','strike','holding','holdStrike','released','snap','board','trade','pet','wood',
   'dodge','returnHome','camera','reset','cable','cancel','map','mouseLook','orbiting','touch'] as const;
 export const axes = {forward:1,right:1,run:1,look:Math.PI,turn:Math.PI,pitch:Math.PI,woodHold:60,woodRelease:60};
-type Button = typeof buttons[number];
+export type Button = typeof buttons[number];
 type Axis = keyof typeof axes;
 type Point3 = Point & {z:number};
 export type Hit = Partial<Point3> & {index:number;point?:Point3};
@@ -21,5 +21,7 @@ export type Controls<Wood = object> = Actions & {
   woodLog?: Wood | null;
   zoom?: number;
   photo?: boolean;
+  shutter?: boolean;
+  fov?: number;
   paused?: boolean;
 };

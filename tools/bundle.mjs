@@ -39,7 +39,7 @@ async function buildOffline(){
     plugins:[{name:'offline-assets', setup(build) {
       // The injected compatibility import would otherwise leave a module
       // initializer in the output even with all photo controls compiled out.
-      if(space)build.onResolve({filter:/^\.\/photo\.js$/},()=>({path:resolve('play/ui/photo.js'),sideEffects:false}));
+      if(space)build.onResolve({filter:/^\.\/photo\.ts$/},()=>({path:resolve('play/ui/photo.ts'),sideEffects:false}));
       // Never open a URL from a file:// game. The WASM image is inflated
       // lazily, only when this backend is selected.
       build.onLoad({filter:/[/\\]rapier-bytes\.ts$/},()=>({
@@ -78,7 +78,7 @@ async function buildOffline(){
   const excluded=['play/net.ts','play/dev-tools.ts','packages/simulation/dev-commands.ts',
     ...Object.keys(metafile.inputs).filter(path=>/^(play\/lan|packages\/(network|protocol))\//.test(path))];
   if(space){
-    excluded.push('play/ui/photo.js');
+    excluded.push('play/ui/photo.ts');
     const sharp=(await import('sharp')).default;
     await sharp('抖音版/src/douyin.jpg').resize(300,300).png().toFile(stage+'/icon.png');
   }

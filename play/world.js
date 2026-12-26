@@ -63,7 +63,7 @@ const {cos,sin,PI,hypot}=Math;
  * @param {import('./types.js').WorldOptions} [options]
  */
 export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options={}){
-  const {cue=()=>{},faceArt,poster,createRemotePlayers}=options;
+  const {cue=()=>{},faceArt,paperArt,poster,createRemotePlayers}=options;
   const {model,vehicles,bear:bearAsset,doudou:playerAsset,pets,tools:toolModels}=assets;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.04,620);
   const canvas=renderer.domElement;
@@ -160,7 +160,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
   await yieldForLoading();
   const grain=weathering();
   await yieldForLoading();
-  const showPaper=createPaper(scene,camera,people,layout,grain,cue,canWalk);
+  const showPaper=createPaper(scene,camera,people,layout,grain,cue,canWalk,paperArt);
   const units=s.bears.map(b=>{
     names['Animal_'+b.id].visible=false;
     const obj=guardian(b.kind,bearAsset);

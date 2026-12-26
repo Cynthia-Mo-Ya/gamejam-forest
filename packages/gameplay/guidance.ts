@@ -7,7 +7,7 @@ export function needsIntro(profile:string,customScene=false){
 interface Tutorial {tutorial:boolean;trips?:number}
 export interface GuideState extends Tutorial {
   rescueTarget?:unknown;rescue?:unknown;defeat?:unknown;passenger?:string|null;
-  target?:{stage?:number;board?:unknown};boardAction?:string;shop?:string;cableAction?:string;
+  target?:{stage?:number;board?:unknown}|null;boardAction?:string;shop?:string;cableAction?:string;
   onBed:boolean;axe:number;atMirror?:boolean;leftHome?:boolean;tradeAction?:string;
   carrying?:unknown;cargo:unknown[];driving:boolean;woodAction?:string;
   drops:{falling?:boolean}[];canCut?:boolean;skating:boolean;

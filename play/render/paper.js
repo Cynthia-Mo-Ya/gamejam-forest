@@ -136,8 +136,8 @@ export function paperMotion(camera,person,sheet,cue,canWalk){
   };
 }
 
-export function createPaper(scene,camera,person,layout,grain,cue,canWalk){
-  const art=createMapArt(layout,layout.paperArt);
+export function createPaper(scene,camera,person,layout,grain,cue,canWalk,paperArt){
+  const art=createMapArt(layout,paperArt);
   const map=new T.CanvasTexture(art.canvas);
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const pointer=new T.CanvasTexture(pointerArt());

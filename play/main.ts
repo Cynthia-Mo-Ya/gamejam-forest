@@ -3,7 +3,7 @@ import {initRenderer} from './runtime/renderer.ts';
 import {makeWorld} from './world.js';
 import {backgroundJob,buildInBatches} from './runtime/loading-steps.ts';
 import {createSim} from '../packages/simulation/sim.ts';
-import {createHud} from './ui/hud.js';
+import {createHud} from './ui/hud.ts';
 import {needsIntro} from '../packages/gameplay/guidance.ts';
 import {createAudio} from './audio/audio.js';
 import {loadFaceArt} from './studio/face-art.js';
@@ -41,7 +41,7 @@ export async function launch({devServer,profile}:Mode,
   const poster=backgroundJob('poster');
   async function loadValley(){
     const assets=await loadAssets();
-    const terrain=gameLayout({...assets.layout,paperArt:paper,fullProgress,tutorial:needsIntro(profile)});
+    const terrain=gameLayout({...assets.layout,fullProgress,tutorial:needsIntro(profile)});
     await prepareRockObstacles(terrain,buildInBatches);
     return {assets,terrain};
   }
@@ -68,7 +68,7 @@ export async function launch({devServer,profile}:Mode,
     for(const result of await media)if(result.status==='rejected')throw result.reason;
   }
   const draw=await makeWorld(renderer,sim,assets,{
-    cue:audio.cue,faceArt:art,poster,createRemotePlayers:lobby?.createRemotePlayers,
+    cue:audio.cue,faceArt:art,paperArt:paper,poster,createRemotePlayers:lobby?.createRemotePlayers,
   });
   onEnd?.(draw.dispose);
   const net=lobby?.net??{connected:false,disconnect(){},tick(){},devChange(){}};

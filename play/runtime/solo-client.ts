@@ -3,12 +3,11 @@ import type {Controls} from '../../packages/core/controls.ts';
 import type {Command, Reply} from './solo-channel.ts';
 import {viewReader, type ViewDelta} from '../../packages/simulation/view-delta.ts';
 import type {Buttons} from '../../packages/simulation/solo-ticks.ts';
-import {snapshot,type SaveSource} from '../../packages/persistence/solo-record.ts';
+import type {Simulation} from '../../packages/simulation/sim.ts';
+import {snapshot} from '../../packages/persistence/solo-record.ts';
 
 declare const __DEV_TOOLS__: boolean;
 declare const __SOLO_WORKER_URL__: string;
-type State = SaveSource & Parameters<typeof viewReader>[0] & {tutorial: boolean; thirdPerson: boolean};
-type Sim = {state: State; layout: {paperArt?: unknown}; physics: {reset(): void}};
 export type ApplyTick = (controls: Controls, update: () => void, cues: unknown[][]) => void;
 
 export interface SoloThread {
@@ -21,7 +20,7 @@ export interface SoloThread {
   stop(): void;
 }
 
-export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string) => void) {
+export function prepareSolo(sim: Simulation, studio: boolean, onCrash: (message: string) => void) {
   const {state} = sim;
   let reader: ReturnType<typeof viewReader>;
   const flight: Controls[][] = [];
@@ -107,9 +106,8 @@ export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string
           resolve(() => start(data.delta));
         } else completed.push(data);
       };
-      const {paperArt, ...terrain} = sim.layout;
       post({
-        type:'init', terrain, record:snapshot(state, 'current'), studio,
+        type:'init', terrain:sim.layout, record:snapshot(state, 'current'), studio,
         tutorial:state.tutorial, thirdPerson:state.thirdPerson
       });
     } catch (error) {fail(String(error));}

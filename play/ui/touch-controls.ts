@@ -51,7 +51,8 @@ export function bindMoveStick(pad:HTMLElement,cap:HTMLElement,enabled:()=>boolea
 // Capture on 顶开 so a slide never turns the camera or presses another action.
 // Measure the fan once, before highlighting changes the apparent button sizes.
 type Skill={button:HTMLButtonElement;x:number;y:number;radius:number};
-type PanelButton=(key:'attack'|'wood'|'woodLog'|'woodRelease',value?:number|Log|null)=>void;
+export type TouchAction = [key:'attack'|'woodRelease',value:number] | [key:'woodLog',value:Log|null] | [key:'wood'];
+type PanelButton=(...action:TouchAction)=>void;
 export function bindSkillDrag(group:HTMLElement,buttons:HTMLButtonElement[],playing:()=>boolean,pulse:PanelButton){
   const base=buttons[0];
   let press:{id:number;targets:Skill[]}|null=null,selected:HTMLButtonElement|null=null;
