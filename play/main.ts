@@ -1,6 +1,6 @@
 import {initPhysics} from './runtime/engines.ts';
 import {initRenderer} from './runtime/renderer.ts';
-import {makeWorld} from './world.js';
+import {makeWorld} from './world.ts';
 import {backgroundJob,buildInBatches} from './runtime/loading-steps.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 import {createHud} from './ui/hud.ts';

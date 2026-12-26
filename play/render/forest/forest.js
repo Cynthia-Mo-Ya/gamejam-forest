@@ -318,6 +318,7 @@ export const plantForest=staged(function*(scene,layout,names,ground) {
     // Cover the small camera turn allowed between cached shadow updates.
     return eye.intersectsBox(footprint.expandByScalar(2.5));
   }
+  /** @param {((bounds: import('three').Box3)=>boolean) | null} [openings] */
   function prepareForest(camera,reflection=false,openings=null,compact=false) {
     if(camera) {
       camera.updateMatrixWorld();

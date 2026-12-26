@@ -13,7 +13,7 @@ import type {prepareSolo} from './solo-client.ts';
 import type {prepareFaceRoom} from '../studio/face-room.js';
 import type {createHud} from '../ui/hud.ts';
 import type {createAudio} from '../audio/audio.ts';
-import type {makeWorld} from '../world.js';
+import type {makeWorld} from '../world.ts';
 
 type Slot=ReturnType<typeof soloSave>;
 type Choice=

@@ -5,7 +5,7 @@ import {aimReflection} from './render/cabin/dressing-mirror.ts';
 import {groundVisibility} from './render/landscape/terrain-visibility.js';
 import {rockVisibility} from './render/landscape/rock-visibility.js';
 import {plantForest} from './render/forest/forest.js';
-import {cabinVisibility} from './render/cabin/cabin-visibility.js';
+import {cabinVisibility} from './render/cabin/cabin-visibility.ts';
 import {bearTraces} from './render/actors/bear-traces.js';
 
 test('空脚印和远处脚印跳过绘制与上传，近处只保留最近 96 枚并支持再次出现',()=>{

@@ -1,3 +1,4 @@
+import {nodeRenderer,type Renderer} from './renderer.ts';
 // A bounded sample window. Sorting happens once per second, only with the
 // overlay open. Use wall time between frames, including shader stalls.
 export function frameWindow(){
@@ -20,19 +21,16 @@ export function frameWindow(){
 
 // Sample one whole displayed frame (mirror + main view) every 8 frames.
 // Never wait synchronously for a timestamp. Some devices expose no timer.
-type TimestampBackend = {trackTimestamp:boolean; isWebGPUBackend:boolean};
-type TimedRenderer =
-  | {isWebGPURenderer:true; backend:TimestampBackend; resolveTimestampsAsync():Promise<number>}
-  | {isWebGPURenderer?:false; getContext():WebGL2RenderingContext};
-
-export function gpuTimer(renderer:TimedRenderer){
+export function gpuTimer(renderer:Renderer){
   let ms=0,delay=0;
-  if(renderer.isWebGPURenderer){
+  if(nodeRenderer(renderer)){
     const backend=renderer.backend;
-    if(!backend.trackTimestamp||!backend.isWebGPUBackend)return null;
+    if(!('trackTimestamp' in backend)||!backend.trackTimestamp||
+       !('isWebGPUBackend' in backend)||!backend.isWebGPUBackend)return null;
     backend.trackTimestamp=false;
     let pending=false;
     return {
+      dispose(){backend.trackTimestamp=false},
       get ms(){return ms},
       start(){backend.trackTimestamp=!pending&&delay++%8===0},
       end(){
@@ -46,11 +44,17 @@ export function gpuTimer(renderer:TimedRenderer){
     };
   }
   const gl=renderer.getContext();
+  if(!('createQuery' in gl))return null;
   const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
   if(!ext)return null;
   let query:WebGLQuery|null=null;
   let started=false;
   return {
+    dispose(){
+      if(started)gl.endQuery(ext.TIME_ELAPSED_EXT);
+      if(query)gl.deleteQuery(query);
+      started=false;query=null;
+    },
     get ms(){return ms},
     start(){
       if(gl.isContextLost())return;

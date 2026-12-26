@@ -2,7 +2,7 @@ import {actorFace} from './expressions.js';
 import {loadAssets} from '../../play/assets.ts';
 import {createSim} from '../../packages/simulation/sim.ts';
 import {initRenderer} from '../../play/runtime/renderer.ts';
-import {makeWorld} from '../../play/world.js';
+import {makeWorld} from '../../play/world.ts';
 import {bindFace} from '../../play/render/actors/portrait.js';
 import {loadFaceArt} from '../../play/studio/face-art.js';
 import {faceAssets} from '../../play/data/face-assets.ts';

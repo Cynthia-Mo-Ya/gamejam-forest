@@ -4,11 +4,12 @@ import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight} from '
 // For an eye inside the cabin, every ray reaching the landscape must
 // cross the door or a window. Keep the full opening (including the trim)
 // and a small margin. Never clip a shadow caster using the viewer's rays.
-export function cabinVisibility([west,north,east,south]){
+export function cabinVisibility([west,north,east,south]:readonly number[]){
   const x0=west-96,x1=east-96,z0=north-64,z1=south-64;
   const room=new T.Box3(new T.Vector3(x0,-2,z0),new T.Vector3(x1,6,z1));
-  const openings=[],active=[];
-  function wall(x,z,nx,nz,slots){
+  interface Portal {center:T.Vector3;w:number;half:number;rotation:T.Matrix4;box:T.Box3;cone:T.Frustum}
+  const openings:Portal[]=[],active:T.Frustum[]=[];
+  function wall(x:number,z:number,nx:number,nz:number,slots:number[][]){
     // Rotate the outward normal onto camera -Z. The horizontal axis is
     // reversed when looking out from inside.
     const rotation=new T.Matrix4().makeRotationY(Math.atan2(nx,-nz));
@@ -24,12 +25,12 @@ export function cabinVisibility([west,north,east,south]){
   wall((x0+x1)/2,z1,0,1,southWindows);
 
   const eye=new T.Frustum(),view=new T.Matrix4(),projection=new T.Matrix4(),p=new T.Vector3();
-  function visible(box){
+  function visible(box:T.Box3){
     if(room.intersectsBox(box))return true;
     for(const cone of active)if(cone.intersectsBox(box))return true;
     return false;
   }
-  return camera=>{
+  return (camera:T.Camera)=>{
     const pos=camera.position;
     // The virtual eye is behind the north wall, but its near plane is
     // the glass inside. Ordinary views in a doorway can see around it.

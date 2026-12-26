@@ -9,7 +9,7 @@ import {readFileSync} from "node:fs";
 import * as T from "./vendor/three.module.min.js";
 import {sunlitValley} from "./render/landscape/valley.js";
 import {plantForest} from "./render/forest/forest.js";
-import {surface} from "./world.js";
+import {surface} from "./world.ts";
 import {guardian} from "./render/actors/bears.js";
 import {vehicleModel} from "./render/vehicle-models.ts";
 import {guardrails} from "./render/landscape/guardrails.js";
