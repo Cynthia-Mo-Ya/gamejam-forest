@@ -37,7 +37,7 @@ export function workerCount(value:unknown) {
 
 // Sockets remain on the gateway. Reserve the route before the IPC write so
 // two simultaneous creates of the same room reach the same registry.
-export async function createPool(count:number, development=false) {
+export async function createPool(count:number, development=false, spawnWorker:typeof fork=fork) {
   const leases=new Map<string,Lease>(), routes=new Map<string,Route>();
   const workers=new Set<Slot>();
   const restarting=new Set<NodeJS.Timeout>();
@@ -95,7 +95,7 @@ export async function createPool(count:number, development=false) {
   }
   function launch():Promise<void> {
     return new Promise((resolve,reject)=>{
-      const child=fork(new URL('./runner.ts',import.meta.url),development?['--dev']:[],{
+      const child=spawnWorker(new URL('./runner.ts',import.meta.url),development?['--dev']:[],{
         serialization:'advanced',execArgv:[],stdio:['ignore','inherit','inherit','ipc']
       });
       const slot:Slot={child,ready:false,clients:new Map(),rooms:[],queued:0,blocked:new Set()};

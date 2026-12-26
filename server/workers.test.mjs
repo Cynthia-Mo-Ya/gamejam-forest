@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {once} from 'node:events';
+import {fork} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createRooms} from './rooms.ts';
-import {startGameServer} from './lan-server.ts';
-import {workerCount} from './workers/pool.ts';
+import {startGameServer,startLanServer} from './lan-server.ts';
+import {workerCount,createPool} from './workers/pool.ts';
 
 test('同房只允许 32 人，空出的名额可复用，最后离开后销毁世界',()=>{
   let disposed=0;
@@ -127,4 +128,66 @@ test('进房失败后紧接着重试可正确路由，关闭连接不残留房�
   ws.close();
   for(let n=0;n<200&&(await list()).length;n++)await wait(10);
   assert.deepEqual(await list(),[]);
+});
+
+// Stop only the first child created by this test's isolated pool. A failed
+// room is temporary. Its neighbours must keep playing, and the replacement
+// worker accepts a new room of the same name without inheriting inventory.
+test('房间进程退出时只结束所属房间，补位进程可用同名房间重新开局',{timeout:20000},async t=>{
+  const children=[];
+  const started=Promise.withResolvers();
+  const registry=await createPool(2,true,(...args)=>{
+    const child=fork(...args);
+    children.push(child);
+    if(children.length===3)child.on('message',msg=>{
+      if(msg.type==='ready')started.resolve();
+    });
+    return child;
+  });
+  const sockets=[];
+  let game;
+  t.after(async()=>{
+    for(const socket of sockets)socket.close();
+    if(game)await game.close();
+    else await registry.close();
+  });
+  game=await startLanServer({host:'127.0.0.1',port:0,quiet:true,development:true,registry});
+  async function open(room){
+    const socket=new WebSocket('ws://127.0.0.1:'+game.port+'/ws');
+    sockets.push(socket);
+    await once(socket,'open');
+    const events=[];
+    socket.addEventListener('message',event=>events.push(JSON.parse(event.data)));
+    const send=packet=>socket.send(JSON.stringify(packet));
+    const expect=async type=>{
+      const limit=performance.now()+3000;
+      for(;;){
+        const packet=events.find(m=>m.type===type);
+        if(packet)return packet;
+        if(performance.now()>=limit)throw Error('未收到 '+room+' 的 '+type);
+        await wait(10);
+      }
+    };
+    send({type:'join',room,name:'伐木工',mode:'create'});
+    await expect('world_snapshot');
+    return {socket,send,expect};
+  }
+
+  const north=await open('北坡'),south=await open('南坡');
+  north.send({type:'dev_change',action:'coins',value:300});
+  south.send({type:'dev_change',action:'coins',value:16});
+  assert.equal((await north.expect('team_coins')).coins,300);
+  assert.equal((await south.expect('team_coins')).coins,16);
+  const disconnected=once(north.socket,'close');
+  children[0].kill('SIGTERM');
+  const [result]=await disconnected;
+  assert.equal(result.code,1011);
+  assert.deepEqual(registry.listRooms().map(r=>[r.code,r.coins]),[['南坡',16]]);
+  south.send({type:'clock',sent:42});
+  assert.equal((await south.expect('clock')).sent,42);
+  await started.promise;
+  const fresh=await open('北坡');
+  assert.equal((await fresh.expect('welcome')).coins,0);
+  assert.equal(children.length,3);
+  assert.deepEqual(registry.listRooms().map(r=>[r.code,r.coins]).sort(),[['北坡',0],['南坡',16]]);
 });
