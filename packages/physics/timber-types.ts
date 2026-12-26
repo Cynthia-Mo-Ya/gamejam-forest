@@ -18,7 +18,7 @@ export interface Log extends Point {
 }
 export interface Tree extends Point {
   index:number;kind:string;wood:Timber;scale:number;protected?:boolean;
-  hits:number;cut:boolean;rootOffset?:number;regrowIn?:number;fall:Fall|null;
+  hits:number;marks:(Point & {z:number;damage:number})[];cut:boolean;rootOffset?:number;regrowIn?:number;fall:Fall|null;
 }
 interface Fall {log:Log;age:number;fade:number;pose?:Log}
 interface Flight {
@@ -33,7 +33,7 @@ export interface Entry {
 }
 export type TruckBody=Body & {ride:number;target:{p:Vec3;q:Quaternion}|null};
 export interface Truck extends Vehicle {
-  speed:number;strap?:Vec3[]|null;bias?:number;topHeavy?:number;lean?:number;
+  speed:number;bounce?:number;strap?:Vec3[]|null;bias?:number;topHeavy?:number;lean?:number;
 }
 export interface CargoState {
   truck:Truck|null;driving:boolean;carrying:Log|null;cargo:Log[];drops:Log[];

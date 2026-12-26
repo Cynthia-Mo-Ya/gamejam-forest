@@ -6,7 +6,7 @@ import type {SoloThread} from './runtime/solo-client.ts';
 import type {Point} from '../packages/core/math.ts';
 interface Network {connected:boolean; devChange(action:string,value?:DevChange['value'],index?:number):void}
 interface Hud {canDebug:boolean; start():void; suspend():void}
-type Simulation=LocalSandbox & {layout:{nodes:Record<string,Point & {name:string}>}};
+type Simulation=LocalSandbox & {layout:{nodes?:Record<string,Point & {name:string}>}};
 
 // Loaded only when the development server marks the page.
 export function nearestTree(s:Point & {trees:EditableTree[];lockedTree:number}){
@@ -79,7 +79,7 @@ export function installDevTools(sim:Simulation,net:Network,hud:Hud){
   }
   const place=find<HTMLSelectElement>('[name=place]');
   for(const key of ['A','B','C','D','K','H','T','L','I','V','Y','Z','O','M','U','Q']){
-    const node=sim.layout.nodes[key];
+    const node=sim.layout.nodes?.[key];
     if(node)place.add(new Option(node.name,key));
   }
   const guard=find<HTMLInputElement>('[name=guard]'),coins=find<HTMLInputElement>('[name=coins]');
@@ -97,7 +97,8 @@ export function installDevTools(sim:Simulation,net:Network,hud:Hud){
     note('已解锁全部装备，车辆可到车行免费领取');
   };
   find('[data-go]').onclick=async()=>{
-    const node=sim.layout.nodes[place.value];
+    const node=sim.layout.nodes?.[place.value];
+    if(!node)return;
     note(await change('teleport',place.value)?'已传送至'+node.name:'请先结束当前动作，下车并放下木头');
     refresh();
   };

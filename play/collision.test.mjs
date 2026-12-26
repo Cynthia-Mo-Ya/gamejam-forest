@@ -249,7 +249,7 @@ test('高墙仍不能跳过，桥端落点不会把玩家卡住',()=>{
 
 test('同图两局共用固定墙体，树桩、车斗和倒树桥各自独立',async()=>{
   const {gameLayout}=await import('../packages/world/game-layout.ts');
-  const {startState}=await import('../packages/simulation/start-state.js');
+  const {startState}=await import('../packages/simulation/start-state.ts');
   const source=gameLayout(layout);
   function fresh(){
     const {layout:map,state}=startState(source);

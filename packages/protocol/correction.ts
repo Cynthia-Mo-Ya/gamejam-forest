@@ -27,7 +27,7 @@ interface Inventory {
 
 export interface PilotState extends Pose, Inventory {
   carrying?: {netId?: string} | null;
-  characterFace?: object;
+  characterFace?: object|null;
   hp: number;
   truck: Truck | null;
   skating: boolean;

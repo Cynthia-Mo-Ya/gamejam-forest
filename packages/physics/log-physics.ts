@@ -115,9 +115,12 @@ export function logPhysics<B extends BearBody>(
       if(gates[id])pivotGate(body,tailgate,id);
       world.addBody(body);
     }
-    player=new Body({type:Body.KINEMATIC,allowSleep:false,collisionFilterGroup:playerGroup,shape:new Cylinder(playerRadius,playerRadius,1.58,12)});
-    player.position.set(s.x,ground(s.x,s.y)+s.air+.81,s.y);
-    world.addBody(player);
+    if(!s.worldOnly){
+      player=new Body({type:Body.KINEMATIC,allowSleep:false,collisionFilterGroup:playerGroup,
+        shape:new Cylinder(playerRadius,playerRadius,1.58,12)});
+      player.position.set(s.x,ground(s.x,s.y)+s.air+.81,s.y);
+      world.addBody(player);
+    }
     trace=throwPreview(world,terrain,step,findTarget);
     return world;
   }
@@ -136,7 +139,7 @@ export function logPhysics<B extends BearBody>(
     const cx=origin(p.x,log.x,tree?.x??s.x,width),cy=origin(p.z,log.y,tree?.y??s.y,height);
     function place(x:number,y:number){
       if(x<margin||x>width-margin||y<margin||y>height-margin)return false;
-      if(!s.passenger&&hypot(x-s.x,y-s.y)<half+log.radius+playerRadius)return false;
+      if(!s.worldOnly&&!s.passenger&&hypot(x-s.x,y-s.y)<half+log.radius+playerRadius)return false;
       const h=ground(x,y);
       if(h<=waterLevel+.3||!clearForLog(x,y,margin-1))return false;
       for(const d of [-half,half]){

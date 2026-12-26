@@ -409,3 +409,39 @@ test('倒树桥按各自的行进方向触发，东岸两人同向离开不会�
   for(let i=0;i<105;i++)room.advance(now+=1000/60);
   assert.equal(bridge.phase,'open');
 });
+
+test('公共世界不在木屋模拟隐形玩家，只有实际在场的玩家阻挡树桩再生',t=>{
+  const sim=createSim({...layout,bears:[],trees:[{kind:'pine',scale:1,x:18,y:97}]});
+  const player={id:'p1',lastState:{x:18,y:97,yaw:0,hp:100},lastUpdate:Date.now(),send(){}};
+  const room=createRoomWorld(new Map([[player.id,player]]),()=>{},sim);
+  t.after(()=>room.dispose());
+  const tree=sim.state.trees[0];
+  sim.physics.markTreeCut(tree);
+  tree.regrowIn=.001;
+  let now=performance.now();
+  room.advance(now+=50);
+  assert.equal(tree.cut,true);
+  assert.equal(sim.state.passenger,null);
+  player.lastState.x+=4;
+  for(let i=0;i<23;i++)room.advance(now+=50);
+  assert.equal(tree.cut,false);
+});
+
+test('房间登记已有原木时补全重复和缺失编号，重发快照保留同一个编号',t=>{
+  const sim=createSim({...layout,bears:[],trees:[]});
+  for(const [i,netId] of [undefined,'wood_1','wood_1'].entries())
+    sim.physics.spawnRemoteLog({netId,x:40+3*i,y:84,height:.4});
+  const room=createRoomWorld(new Map(),()=>{},sim);
+  t.after(()=>room.dispose());
+  const snapshots=[];
+  const viewer={send:packet=>snapshots.push(packet)};
+  room.snapshot(viewer);
+  room.snapshot(viewer);
+  const ids=snapshots[0].logs.map(log=>log.netId);
+  assert.equal(ids.length,3);
+  assert.equal(sim.state.drops[1].netId,'wood_1');
+  assert.ok(ids.every(Boolean));
+  assert.equal(new Set(ids).size,3);
+  assert.deepEqual(snapshots[1].logs.map(log=>log.netId),ids);
+  assert.deepEqual(new Set(sim.state.drops.map(log=>log.netId)),new Set(ids));
+});

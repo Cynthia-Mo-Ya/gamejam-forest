@@ -12,14 +12,14 @@ export function regrowthDelay(kind:string,random=Math.random){
 // Stumps are low enough to jump onto. Keep the stump until the trunk
 // can return without displacing somebody or a log resting across it.
 type Neighborhood=Point & {
-  skateboard?:Point|null; truck?:Point|null;
+  worldOnly?:boolean; skateboard?:Point|null; truck?:Point|null;
   bears?:(Point & {visible?:boolean})[];
 };
 type Log=Point & {radius:number; axis:Point & {z:number}};
 
 export function occupied(tree:Point,radius:number,s:Neighborhood,logs:Iterable<Log>){
   const close=(p:Point,padding:number)=>Math.hypot(p.x-tree.x,p.y-tree.y)<radius+padding;
-  if(close(s,.4)||s.skateboard&&close(s.skateboard,.5)||s.truck&&close(s.truck,1.4))return true;
+  if(!s.worldOnly&&close(s,.4)||s.skateboard&&close(s.skateboard,.5)||s.truck&&close(s.truck,1.4))return true;
   if(s.bears?.some(b=>b.visible!==false&&close(b,.55)))return true;
   for(const log of logs){
     if(!close(log,logHalf+log.radius))continue;

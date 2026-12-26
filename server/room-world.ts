@@ -1,7 +1,6 @@
-import type {RoomClient, PoseState, WorldBearInput, WorldLog, RoomLog as Log, ThrowSpec, TruckInfo, WheelRequestMessage} from './room-types.js';
-import type {Log as TimberLog} from '../packages/physics/timber-types.ts';
+import type {RoomClient, PoseState, WorldLog, RoomLog as Log, ThrowSpec, WheelRequestMessage} from './room-types.js';
+import type {Log as TimberLog,Tree} from '../packages/physics/timber-types.ts';
 import type {Point} from '../packages/core/math.ts';
-import type {Timber} from '../packages/gameplay/catalog.ts';
 import type {WorldConstructor} from '../packages/physics/rapier.ts';
 import {deliver} from './room-delivery.ts';
 import layout from '../design/layout.json' with { type: 'json' };
@@ -14,19 +13,15 @@ import {canFell,damageByTool} from '../packages/gameplay/harvest.ts';
 import {workers} from '../packages/gameplay/pet-catalog.ts';
 import {logPrice,nearTable} from '../packages/gameplay/casino.ts';
 import {createRoomWheel} from './room-wheel.ts';
-import {createForestWorldState,type ForestState} from '../packages/gameplay/forest-sync.ts';
+import {createForestWorldState} from '../packages/gameplay/forest-sync.ts';
 import {freight} from '../packages/gameplay/routes.ts';
 import {glove} from '../packages/gameplay/snap.ts';
-import type {BridgeState} from '../packages/core/geography.ts';
 import {approachesBridge,stepTreeBridge} from '../packages/gameplay/commute.ts';
 
 export const published=gameLayout({...layout,tutorial:false});
 type Players = Map<string,RoomClient>;
 type Publish = (packet: Record<string,unknown>)=>void;
 type Mark = Point & {z:number;damage:number};
-interface Tree extends Point {
-  index:number; hits:number; cut:boolean; marks:Mark[]; wood:Timber;
-}
 interface LogPose extends Point {
   height:number;
   rotation:number[];
@@ -49,26 +44,6 @@ type WorldAction = Strike
   | ({type:'log_drop'} & Drop)
   | {type:'log_batch';logs:Drop[]};
 
-// Only the public parts of gameplay state are advanced on the room clock.
-// Other mutable fields belong to the per-player controller.
-interface SharedState extends ForestState {
-  trees:Tree[];
-  drops:Log[];
-  bears:WorldBearInput[];
-  cargo:Log[];
-  truck:(Point & Pick<TruckInfo,'ride'|'yaw'>)|null;
-  driving:boolean;
-  carrying:object|null;
-  passenger:boolean|null;
-  skateboard:Point|null;
-  deliveryChase?:boolean;
-  chase:boolean;
-  treeBridge:BridgeState;
-  onTreeRegrow?:(tree:Tree)=>void;
-  regrowthBlocked?:(tree:Tree,radius:number)=>boolean;
-  strikeCargo?:(bear:WorldBearInput, kind:string)=>boolean;
-}
-
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 function position(p:Partial<Point>|null|undefined):p is Point {
   return !!p && typeof p.x==='number' && typeof p.y==='number' && Math.abs(p.x)<1000 && Math.abs(p.y)<1000;
@@ -81,7 +56,7 @@ const validLoad=(p:LogPose)=>['cargo','near','rug'].includes(p.load??'')&&typeof
 
 // Allow the ends to overhang a rail, including during the brief airborne
 // grace period. The semi's trailer follows its own yaw around bends.
-function collectCargo(out:Log[],logs:Iterable<Log>,driver:RoomClient){
+function collectCargo(out:TimberLog[],logs:Iterable<Log>,driver:RoomClient){
   const truck=driver.lastState?.truck;
   if(!truck)return;
   const yaw=(truck.yaw||0)-(truck.ride===6?truck.bend||0:0);
@@ -103,14 +78,37 @@ export function publishedRooms(PhysicsWorld:WorldConstructor){
 // tutorial or pause loop here. Only the public world advances on this clock.
 export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(published),random=Math.random){
   const {physics,pursuit}=sim;
-  const s:SharedState=sim.state;
+  // A public world has no local avatar. A sampled driver can guide the
+  // pursuit, but can never leave a second invisible body at the cabin.
+  const s=sim.state;
+  s.worldOnly=true;
   const forest=createForestWorldState(s),{safe}=freight(sim.layout);
-  const logs=new Map(s.drops.map(log=>[log.netId,log]));
+  const logs=new Map<string,Log>();
+  let serial=0;
+  function register(wood:TimberLog){
+    let id=wood.netId;
+    if(!id||logs.has(id)){
+      do{id='wood_'+(++serial)}while(logs.has(id));
+    }
+    const log=Object.assign(wood,{netId:id});
+    logs.set(id,log);
+    return log;
+  }
+  // Preserve supplied IDs before numbering an unlabelled or duplicate
+  // drop, even when the unlabelled one appears first in a test map.
+  if(s.drops.length){
+    const pending:TimberLog[]=[];
+    for(const wood of s.drops){
+      if(wood.netId&&!logs.has(wood.netId))register(wood);
+      else pending.push(wood);
+    }
+    for(const wood of pending)register(wood);
+  }
   const sent=new Map<string,WorldLog>();
   const wheel=createRoomWheel(sim,players,broadcast,log=>{
     logs.delete(log.netId);sent.delete(log.netId);
   },random);
-  let serial=0,frame=0;
+  let frame=0;
   let target:RoomClient|null=null;
   const peers=new Map<string,{id:string;target:PoseState;lastSeen:number}>();
   const drivers:RoomClient[]=[];
@@ -188,7 +186,7 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
       if(s.cargo.length){target=driver;break}
     }
     const p=target?.lastState;
-    Object.assign(s,{x:p?.x??18,y:p?.y??97,yaw:p?.yaw||0,passenger:!p,
+    Object.assign(s,{x:p?.x??18,y:p?.y??97,yaw:p?.yaw||0,
       deliveryChase:!!p?.deliveryChase,deliveryPace:p?.deliveryPace||0});
   }
   function tick(dt:number){
@@ -204,7 +202,6 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
     pursuit.status();
     // A sampled target is not a physical avatar or a gripped log.
     s.carrying=null;
-    s.passenger=true;
     s.driving=false;
     s.truck=null;
     s.cargo.length=0;
@@ -229,8 +226,7 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
     broadcast({type:'tree_state',index,hits:tree.hits,cut:false,clearMarks:true});
   }
   function announce(tree:Tree,wood:TimberLog|null,client:RoomClient,mark:Mark|null=null,pet=false){
-    const log=wood&&Object.assign(wood,{netId:'wood_'+(++serial)});
-    if(log)logs.set(log.netId,log);
+    const log=wood&&register(wood);
     broadcast({type:'tree_state',index:tree.index,hits:tree.hits,cut:tree.cut,
       by:client.id,pet,mark,log:log?packLog(log):null});
   }

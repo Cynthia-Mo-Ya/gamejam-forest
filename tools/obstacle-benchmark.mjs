@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import source from '../design/layout.json' with {type:'json'};
 import {gameLayout} from '../packages/world/game-layout.ts';
-import {startState} from '../packages/simulation/start-state.js';
+import {startState} from '../packages/simulation/start-state.ts';
 import {collisionMap} from '../packages/physics/collision.ts';
 
 // Measure just the incremental collision fields for a full room. Hold a

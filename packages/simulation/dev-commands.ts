@@ -14,7 +14,7 @@ interface Sandbox {
     offers: Offer[];
     owned: Inventory;
   };
-  layout: {nodes: Record<string, Point>};
+  layout: {nodes?: Record<string, Point>};
   canWalk(x: number, y: number): boolean;
   homeReset(why: string): void;
 }
@@ -41,7 +41,7 @@ export function editPlayer(sim: Sandbox, action: string, value?: unknown): boole
   switch (action) {
     case 'teleport': {
       const {nodes}=sim.layout;
-      return typeof value==='string' && Object.hasOwn(nodes,value) && teleport(sim,nodes[value]);
+      return !!nodes && typeof value==='string' && Object.hasOwn(nodes,value) && teleport(sim,nodes[value]);
     }
     case 'guard':
       if (typeof value!=='boolean') return false;

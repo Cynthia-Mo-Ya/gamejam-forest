@@ -95,7 +95,8 @@ export function createPrediction(s: PilotState, send: (packet: InputBatch) => vo
   function flush() {
     if (!frames.length) return;
     const packet: InputBatch = {type:'inputs', first: sequence - frames.length + 1, frames};
-    if (s.characterFace !== face) packet.face = face = s.characterFace;
+    const currentFace=s.characterFace??undefined;
+    if (currentFace!==face) packet.face=face=currentFace;
     send(packet);
     frames = [];
   }

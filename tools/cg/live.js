@@ -1,6 +1,6 @@
 import {yieldForLoading} from '../../play/runtime/loading-steps.ts';
 import {touchScreen} from '../../play/runtime/viewport.ts';
-import {startState} from '../../packages/simulation/start-state.js';
+import {startState} from '../../packages/simulation/start-state.ts';
 import {direct} from './takes.js';
 import {actorFace} from './expressions.js';
 import {wordmarkSteps} from './wordmark.js';

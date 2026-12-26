@@ -3,7 +3,7 @@ import {worldVersion,ownerPose} from '../protocol/world-wire.ts';
 import {sameLog,packLog,withinThrowReach,maxLogBatch} from '../protocol/world-sync.ts';
 import {nearTable} from '../gameplay/casino.ts';
 import {addMark} from '../gameplay/harvest.ts';
-import {confirmPetWork} from '../simulation/pet-work.js';
+import {confirmPetWork} from '../simulation/pet-work.ts';
 
 // Each connection has a single log index. Predicted pickups, server poses,
 // tree spawns and truck exchanges must agree on object identity.

@@ -9,8 +9,8 @@ import type {Solver,Log,LogBody,Throw,Carrier} from './timber-types.ts';
 type ThrowableBear=BearBody & {launchHeight?:number};
 type Player=Point & HitStatus & {air?:number;skating?:boolean};
 export interface Targets<B extends ThrowableBear> extends Player {
-  playerId?:Carrier;bears:B[];
-  remotePeers?:ReadonlyMap<string,{id:string;lastSeen:number;target:Player}>;
+  playerId?:Carrier;worldOnly?:boolean;bears:B[];
+  remotePeers?:ReadonlyMap<string,{id:string;lastSeen:number;target:Player}>|null;
 }
 import {AABB,Body,Vec3} from './bodies.ts';
 import {logHalf} from '../gameplay/carry.ts';
@@ -60,7 +60,7 @@ export function logTarget<B extends ThrowableBear>(s:Targets<B>,ground:Ground,p:
     const along=clamp((dx*axis.x+dz*axis.z)/(axis.x**2+axis.z**2||1),lo,hi);
     return (dx-along*axis.x)**2+(dz-along*axis.z)**2<=(torsoRadius+radius)**2;
   }
-  if(s.playerId!==owner&&touches(s))return {player:s.playerId};
+  if(!s.worldOnly&&s.playerId!==owner&&touches(s))return {player:s.playerId};
   for(const peer of s.remotePeers?.values()??[]){
     if(peer.id===owner||peer.lastSeen==null||performance.now()-peer.lastSeen>1000)continue;
     if(touches(peer.target))return {player:peer.id};

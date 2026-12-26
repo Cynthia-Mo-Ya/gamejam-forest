@@ -56,6 +56,7 @@ const areas=[
   [/^(play\/(main|title-session|game-errors|hud|cover|lan-ui|opening(-wipe)?|face-room|face-studio|world(-loading)?)\.|tools\/cg\/)/,['opening','face-room','loading-steps']],
   [/^(server\/(room-trucks|lan-server|rooms|room-actions|room-pose)\.|play\/(passenger|collision|types)\.)/,['room-trucks']],
   [/^(package\.json|tools\/test-tiers\.)/,['test-tiers']],
+  [/^play\/(state|bear-state|pet-work)\./,['server-world','pet-work','solo-thread','pursuit','bear-patrol']],
   [/^play\/(sim(-[a-z]+)?|start-state)\./,['harvest','health','collision','server-world','skateboard']],
   [/^play\/(rock-collision|river-geometry|cliff-geometry|den-layout|riverbed|cliffs|cliff-batches)\./,['rock-jump','collision','shared-terrain']],
   [/^play\/denim(-geometry|-effects)?\./,['denim','release-view','remote-players']],

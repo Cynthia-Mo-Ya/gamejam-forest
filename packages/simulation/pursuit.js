@@ -1,3 +1,4 @@
+import {restingBear} from './bear-state.ts';
 import {vehicleGap,bearRadius} from '../physics/collision.ts';
 import {takeBearHit} from '../gameplay/health.ts';
 import {bearTactics,blocksBarrier,rearPoint} from '../gameplay/bear-tactics.ts';
@@ -32,17 +33,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   function settle(b) {
     patrolRoutes.delete(b);
     tactics.cancel(b);
-    Object.assign(b,{
-      visible:true, chasing:false, targetId:null, cargoChase:false, walking:false, patrolGoal:null, pause:0, legs:0,
-      stun:0, windup:0, lost:0, cooldown:0, retreat:0, safeFlee:0, hit:0, howl:0, distract:0,
-      launchHeight:0,flight:null,bracing:0,dogCalled:false,approaching:false,acquiring:false,acquireTime:0,bumps:0,ram:0,path:[],
-      repath:0, sprint:0, rest:1.6, resist:0, attack:'', windupTotal:.75, pouncing:false,
-      rise:0,rage:false,raged:false,misses:0,heavies:0,rush:0,chargeWait:0,probe:0,plan:null,
-      tutorial:false,sample:0,around:null,closing:null,noiseBurst:null,lastTrack:null,drag:null,
-      tripped:new WeakSet(),cautious:false,answerTime:0,engineTime:0,followThrough:0,
-      heartStage:0,heartTime:0,heartDamage:0,hitFlee:0,
-      denimHit:'',denimTime:0,denimDuration:0,followUp:null,gasFlee:0,gasSource:null,
-    });
+    Object.assign(b,restingBear());
     tactics.equip(b);
   }
 
@@ -116,7 +107,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   // player even without a translation. Move the bear back, never use
   // the player's landing recovery to teleport them out of a squeeze.
   function separate(b){
-    if(s.driving||s.passenger)return;
+    if(s.worldOnly||s.driving||s.passenger)return;
     let h=bearContact(b,s.x,s.y);
     if(!h)return;
     const p=point(b.x,b.y);
@@ -379,7 +370,7 @@ export function createPursuit(s, terrainBlocked, say, onDefeat, safe, cue=()=>{}
   // A null target is local (single player or host). A missing peer never
   // falls back to the host, even during a committed swing.
   const playerFor=id=>id?s.remotePeers?.get(id)?.target:s;
-  const offFoot=(p=s)=>p.passenger||p.rideHome||p.hp===0&&!!p.defeat;
+  const offFoot=(p=s)=>p===s&&s.worldOnly&&!s.driving||p.passenger||p.rideHome||p.hp===0&&!!p.defeat;
   const attackerId=source=>source===s?null:source.playerId??null;
   const searchTime=(b,source)=>Math.max(6,3+distance(b,source)/5);
   function dispatch(b,source,hauling,options,partner=false){

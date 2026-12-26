@@ -36,7 +36,7 @@ interface CollisionState extends PlayerBody {
   truck:Vehicle|null;onBed:boolean;air:number;vertical:number;onRock:boolean;
   bears:BearBody[];bearBarriers?:Barrier[];treeBridge:BridgeState;
   carrying:ShoulderLog|null;displayId?:number;displayBeds?:Record<number,DisplayBed>;
-  playerSlot:number;remotePeers?:ReadonlyMap<string,{body?:PlayerBody;target:PlayerBody;lastSeen:number;boardSlot:number}>;
+  playerSlot:number;remotePeers?:ReadonlyMap<string,{body?:PlayerBody;target:PlayerBody;lastSeen:number;boardSlot:number}>|null;
 }
 interface Query {
   height?:number;target?:Point;logHeight?:number;inside?:DisplayBed|null;

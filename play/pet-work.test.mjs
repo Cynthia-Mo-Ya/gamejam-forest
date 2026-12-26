@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.js';
 import {nextHit} from '../packages/gameplay/harvest.ts';
 import {petCatalog,petRadius} from '../packages/gameplay/pet-catalog.ts';
-import {createPetWork} from '../packages/simulation/pet-work.js';
+import {createPetWork} from '../packages/simulation/pet-work.ts';
 import {trunkFrame} from '../packages/gameplay/trunk-frame.ts';
 
 const held={holding:true},start={strike:true,...held};

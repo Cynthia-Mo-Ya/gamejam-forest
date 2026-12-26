@@ -1,3 +1,6 @@
+import type {Tree} from '../physics/timber-types.ts';
+import type {GameMap,GameState,Layout} from './state.ts';
+import {resident} from './bear-state.ts';
 import {createForest} from '../world/forest.ts';
 import {maxHp} from '../gameplay/health.ts';
 import {timber} from '../gameplay/harvest.ts';
@@ -10,22 +13,27 @@ import {newTable} from '../gameplay/casino.ts';
 
 // The opening needs its own poses, trees, bears and wardrobe. Only gameplay
 // constructs the collision map, physics, pursuit AI and network hooks.
-export function startState(terrain){
-  const layout={...terrain,treeBridge:{phase:'standing',progress:0,age:0}};
+const groves:Record<string,string>={A:'birch',B:'pine',C:'maple'};
+export function startState(terrain:GameMap){
+  const layout:Layout={...terrain,treeBridge:{phase:'standing',progress:0,age:0}};
   const nodes = layout.nodes ?? {};
   // The optional loaner starts at the loading bay, independent of the lift.
   const loanParking={x:39,y:84,yaw:0};
   const cableParking={...cableStops(layout)[1],yaw:0};
   const boardParking={x:35,y:96,yaw:.35};
   const home = { x: 18, y: 97, yaw:Math.atan2(-2,9) };
-  const trees = (layout.trees ?? []).map((tree,index)=>{
-    const kind=tree.kind??({A:"birch",B:"pine",C:"maple"}[tree.grove]||"oak");
+  const trees:Tree[] = (layout.trees ?? []).map((tree,index)=>{
+    const kind=tree.kind??(groves[tree.grove??'']||'oak');
     return {...tree,kind,index,cut:false,hits:0,marks:[],fall:null,wood:timber[kind]||timber.oak};
   });
-  const bears = (layout.bears ?? []).map(bear => ({ ...bear, homeX: bear.x, homeY: bear.y }));
+  const bears = (layout.bears ?? []).map(resident);
   const forest=createForest(trees,bears);
-  const state = {
-    dayTime:0,
+  const state:GameState = {
+    dayTime:0,playerId:null,playerSlot:0,jumpVelocity:0,shock:0,
+    petPose:null,petWork:null,petHit:null,bearTracks:[],bellTime:0,
+    bearRecoil:null,alerted:false,danger:Infinity,alarm:0,windup:0,invulnerable:0,
+    approachTime:0,approachDistance:Infinity,approachDirection:0,approachName:'',
+    deliveryChase:false,deliveryPace:0,boardAction:'',woodAction:'',cableAction:'',tradeAction:'',
     rideHome:null, hasRiddenLift:false,
     ramShake:0, ramLost:false, offers:stock(layout),bestOrder:0,orderGoal:300,owned:{L:[0],I:[],Y:[],V:[]}, crossed:"", braced:false,
     x: home.x, y: home.y, yaw: home.yaw, pitch: 0, coins: 0, hp: maxHp, defeat:null,
@@ -38,7 +46,7 @@ export function startState(terrain){
     // The same vehicle stays at its last stop when the rider steps off.
     skateboard:layout.loanTruck?null:{...boardParking},skating:false,starterBoard:null,
     passenger:null,passengerTruck:null,seatPending:false,
-    get ride(){return this.passengerTruck?.ride??(this.driving?this.truck.ride:skateboard.id)},
+    get ride(){return this.passengerTruck?.ride??(this.driving&&this.truck?this.truck.ride:skateboard.id)},
     skateSpeed:0,skateYaw:0,carve:0,trick:null,
     get riderYaw(){return this.skating&&!this.approach&&!this.swing?this.yaw+this.carve:this.yaw},
     // Match the jump arc. A repeated press in the air can't restart the flip.
