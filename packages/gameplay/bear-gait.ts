@@ -1,3 +1,11 @@
+export const howlSeconds=1.12;
+export const bearProfiles:Record<string,{speed:number;delay:number}> = {
+  ranger: {speed:7.55, delay:.24},
+  heavy:  {speed:7.2, delay:.28},
+  brush:  {speed:7.8, delay:.23},
+  river:  {speed:7.6, delay:.25},
+};
+
 // A cycle is the interval between successive contacts of the same forepaw.
 // Patrol, pursuit and the short sprint travel at different speeds. The bear
 // covers most of the difference with a longer stride, not quicker footfalls.

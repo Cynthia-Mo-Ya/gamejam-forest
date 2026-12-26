@@ -22,7 +22,7 @@ import {stepWaterShake} from '../gameplay/water-shake.ts';
 import {freight} from '../gameplay/routes.ts';
 import {createForestReceiver} from '../gameplay/forest-sync.ts';
 import {glove} from '../gameplay/snap.ts';
-import {createPursuit} from './pursuit.js';
+import {createPursuit} from './pursuit.ts';
 import {startDefeat,stepDefeat,landTime,leaveRescue,bedside} from '../gameplay/defeat.ts';
 import {rescueImpact} from '../gameplay/rescue.ts';
 import {createTable,newTable} from '../gameplay/casino.ts';

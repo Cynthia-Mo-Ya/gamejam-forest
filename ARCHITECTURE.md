@@ -46,6 +46,7 @@ flowchart TD
 - [场景投影](packages/world/layout.ts)把基础坐标、布景和实例编号转换为单人、联机共用的地图。[渲染层](play/render/scene/)负责配色、灯具与昼夜变化。自定义地图单独计算，不改写正式地图进度。
 - [碰撞索引](packages/physics/obstacle-grid.ts)按正式地图复用墙体、山石与路边设施。树木和车斗状态在实例中绑定。修改共享地形时重新创建地图对象，确保旧索引可以随地图释放。[山石数据](packages/world/cliff-geometry.ts)以相同精度生成坐标和三角形，法线、颜色和实例网格仅在[渲染层](play/render/landscape/cliff-batches.ts)构建。
 - [林场](packages/world/forest.ts)登记玩家、树、熊和原木。静态树木通过[区块索引](packages/world/chunks.ts)查找，候选按地图序号排序，确保等距选择稳定。移动原木与刚体同步登记和释放。规则可以直接读取已有状态记录，避免为渲染复制一套组件。
+- [巡逻寻路](packages/simulation/bear-navigation.ts)维护每只熊的迂回路径和巡逻路线。[追逐](packages/simulation/pursuit.ts)处理仇恨、攻击和撤退，[战术](packages/gameplay/bear-tactics.ts)记录学习结果。渲染只读取[步态参数](packages/gameplay/bear-gait.ts)和当前姿态。
 - [运行状态](packages/simulation/state.ts)分为行走与载具、采伐、战斗、商店和提示等字段组。[开局](packages/simulation/start-state.ts)为每局创建独立记录。公共世界设置 `worldOnly`，通过真实玩家位置判断树桩再生和抛掷命中。只有玩家模拟创建本人的碰撞体。
 - [时钟](packages/core/game-clock.ts)按 60 Hz 消费输入，原木物理按 90 Hz 推进。渲染跟随屏幕刷新率，[运动插值](play/render/motion.js)只改变显示。地形计算复用 Three.js 的向量和几何数据。房间不初始化画布、材质或 DOM。
 - [原木](packages/physics/log-physics.ts)从伐倒到出售始终对应同一个刚体。[肩扛](packages/physics/log-grip.ts)记录两次采样间的位移，换乘时重新定位，避免瞬间位移变成抛掷速度。[货斗](packages/physics/cargo.ts)根据接触和支撑判定装载，换车时按原木身份去重。[房间](server/room-world.ts)只发送编号和外观姿态，刚体留在各自的物理世界。

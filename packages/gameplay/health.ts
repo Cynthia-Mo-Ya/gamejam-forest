@@ -43,14 +43,15 @@ const recoils = {
   charge: {distance:2.35, travel:.25, duration:.47},
   heavy:  {distance:2.85, travel:.29, duration:.52},
 };
-export function takeBearHit(player:Health & Point, bear:Point & {attack:keyof typeof damage;yaw?:number}) {
+export function takeBearHit(player:Health & Point, bear:Point & {attack:string;yaw?:number}) {
   const yaw = bear.yaw ?? 0;
+  const attack=bear.attack==='swipe'||bear.attack==='charge'||bear.attack==='heavy'?bear.attack:'bow';
   const side = Math.abs((player.y - bear.y) * Math.cos(yaw) - (player.x - bear.x) * Math.sin(yaw));
   const reach = bear.attack === 'bow' ? .82 : bear.attack === 'swipe' ? 2.42 : 1.23;
   const glance = Math.min(1, side / reach);
-  const hit = Math.round((damage[bear.attack] ?? damage.bow) * (1 - .25 * glance));
+  const hit = Math.round(damage[attack] * (1 - .25 * glance));
   player.hp = Math.max(0, healthPoints(player.hp) - hit);
-  const profile = recoils[bear.attack] ?? recoils.bow;
+  const profile = recoils[attack];
   const dx = player.x - bear.x, dy = player.y - bear.y;
   player.bearRecoil = player.hp ? {...profile, left:profile.duration,
     yaw:Math.hypot(dx,dy) > .001 ? Math.atan2(dy,dx) : yaw} : null;

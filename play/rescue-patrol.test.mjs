@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPursuit} from '../packages/simulation/pursuit.js';
+import {createPursuit} from '../packages/simulation/pursuit.ts';
 
 test('联机房主倒地后熊收招巡逻，救起后空手安全，重新扛木才触发目击',()=>{
   const b={kind:'ranger',name:'巡林熊',x:77,y:70};

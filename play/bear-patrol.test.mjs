@@ -1,6 +1,8 @@
+import {bearNavigation} from '../packages/simulation/bear-navigation.ts';
+import {startState} from '../packages/simulation/start-state.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPursuit} from '../packages/simulation/pursuit.js';
+import {createPursuit} from '../packages/simulation/pursuit.ts';
 import {bearContact} from '../packages/gameplay/bear-body.ts';
 import {collisionMap,vehicleGap} from '../packages/physics/collision.ts';
 import {blocksBarrier} from '../packages/gameplay/bear-tactics.ts';
@@ -203,5 +205,17 @@ test('玩家挡住北桥桥心或巡逻点，岩背可绕行，东岸近处的�
     assert.ok(!b.chasing&&b.retreat);
     for(let i=0;i<120*20&&b.retreat;i++)p.tick(.05);
     assert.ok(!b.retreat&&distance(b,b.home)<.7);
+  }
+});
+
+test('公共巡逻路径不会把木屋坐标当成隐形玩家，实际本机角色仍然阻挡移动',()=>{
+  for(const worldOnly of [true,false]){
+    const {state,layout}=startState({bears:[{x:15,y:97,name:'松针',kind:'ranger',id:'r1'}]});
+    state.worldOnly=worldOnly;
+    const {slide}=bearNavigation(state,()=>false,()=>false,layout);
+    const bear=state.bears[0];
+    assert.equal(slide(bear,0,4),worldOnly);
+    if(worldOnly)assert.ok(Math.abs(bear.x-19)<1e-7);
+    else assert.ok(bear.x<state.x);
   }
 });

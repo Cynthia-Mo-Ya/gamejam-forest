@@ -71,3 +71,10 @@ test('发布入口和单人模拟线程都不引入测试求解器，线程不�
   assert.ok(thread.includes('packages/simulation/solo-ticks.ts'));
   assert.deepEqual(thread.filter(path=>/^(server|tests|packages\/(network|protocol|ui)|play\/(ui|render|lan))\//.test(path)),[]);
 });
+
+test('玩家和巡林熊模型共享步态和受击参数，不依赖巡逻寻路、追逐或刚体求解器',async()=>{
+  const graph=await dependencies(['play/render/actors/bears.js','play/render/actors/logger.js']);
+  assert.ok(graph.includes('packages/gameplay/reactions.ts'));
+  assert.ok(graph.includes('packages/gameplay/bear-gait.ts'));
+  assert.deepEqual(graph.filter(path=>/^packages\/(simulation|physics)\//.test(path)),[]);
+});

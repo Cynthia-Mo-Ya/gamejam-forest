@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPursuit} from '../packages/simulation/pursuit.js';
+import {createPursuit} from '../packages/simulation/pursuit.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 

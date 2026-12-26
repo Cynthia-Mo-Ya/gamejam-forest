@@ -7,7 +7,7 @@ type Flight={age:number;yaw:number;duration?:number;range?:number;height?:number
 type Flinch={denimHit:string;denimTime:number;denimDuration:number;denimYaw:number};
 interface Behaviour {
   visible:boolean;chasing:boolean;targetId:string|null;cargoChase:boolean;walking:boolean;
-  patrolGoal:Point|null;pause:number;legs:number;stun:number;windup:number;lost:number;
+  patrolGoal:(Point & {transit?:boolean})|null;pause:number;legs:number;stun:number;windup:number;lost:number;
   cooldown:number;retreat:boolean;safeFlee:number;hit:number;howl:number;distract:number;
   launchHeight:number;flight:Flight|null;bracing:number;dogCalled:boolean;
   approaching:boolean;acquiring:boolean;acquireTime:number;bumps:number;ram:number;path:Point[];

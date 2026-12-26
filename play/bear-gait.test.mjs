@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Texture,Vector3} from './vendor/three.module.min.js';
 import {guardian} from './render/actors/bears.js';
-import {bearProfiles,createPursuit} from '../packages/simulation/pursuit.js';
+import {createPursuit} from '../packages/simulation/pursuit.ts';
+import {bearProfiles} from '../packages/gameplay/bear-gait.ts';
 
 const {bears}=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const bytes=readFileSync(new URL('../assets/bears/ranger.glb',import.meta.url));

@@ -12,7 +12,7 @@ import type {Inventory,Offer} from '../gameplay/market.ts';
 import type {Facing} from '../gameplay/orbit.ts';
 import type {tricks} from '../gameplay/skate-tricks.ts';
 import type {DisplayBed} from '../gameplay/tailgate.ts';
-import type {Reaction} from '../physics/player-combat.ts';
+import type {Reaction} from '../gameplay/reactions.ts';
 import type {Log,Tree,Truck} from '../physics/timber-types.ts';
 import type {logPhysics} from '../physics/log-physics.ts';
 import type {Terrain,TreeSeed} from '../world/layout.ts';

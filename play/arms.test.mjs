@@ -5,7 +5,7 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Box3,Object3D,PerspectiveCamera,Scene,Vector3} from './vendor/three.module.min.js';
 import {river} from './render/landscape/weather.js';
 import {logger,poseImpact} from './render/actors/logger.js';
-import {reactions} from '../packages/physics/player-combat.ts';
+import {reactions} from '../packages/gameplay/reactions.ts';
 import {wakeTiming} from '../packages/gameplay/defeat.ts';
 import {armLength,carryTarget,gripOffset} from '../packages/gameplay/carry.ts';
 import {strokes} from '../packages/gameplay/harvest.ts';
