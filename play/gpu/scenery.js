@@ -17,8 +17,7 @@ function blendFog(fog,amount){
   return vec4(sRGBTransferEOTF(mix(lit,haze,amount)),output.a);
 }
 
-// The editor can switch presets during a run. Build the extra height and
-// sky calculations only on the first switch, then update their uniforms.
+// Share one fog graph across the day cycle and update its uniforms in place.
 export function heightFog(fog,settings){
   const ramp=uniform(settings.value);
   const start=cameraPosition.y.sub(ramp.x).mul(ramp.y);
@@ -99,7 +98,7 @@ export function paintedTree(base){
   const original=attribute('color','vec3').mul(tint.rgb);
   const tone=dot(original,vec3(.2126,.7152,.0722)).div(tint.a);
   const painted=dye.rgb.mul(tone.mul(.86).add(.14).clamp(.08,1.75));
-  // Apply the clamp before interpolation, as in the editor's baked colours.
+  // Apply the clamp before interpolation, as in the baked vertex colours.
   mat.vertexColors=false;
   mat.colorNode=materialColor.mul(vec4(varying(mix(original,painted,dye.a)),1));
   return mat;

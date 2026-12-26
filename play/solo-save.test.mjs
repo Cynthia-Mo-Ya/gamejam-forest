@@ -19,12 +19,12 @@ function browser(){
   return scope;
 }
 
-test('正式发布的编辑器地图可存档，私人试玩不读写该存档',()=>{
+test('正式地图可存档，自定义地图不读写该存档',()=>{
   const scope=browser(),published=gameLayout(layout);
   const sim=createSim(published);
   sim.state.coins=123;
   assert.ok(soloSave(sim,scope).start());
-  const preview=soloSave(createSim(gameLayout(layout,published.sceneDraft)),scope);
+  const preview=soloSave(createSim(gameLayout(layout,published.sceneData)),scope);
   assert.equal(preview.available,false);
   assert.equal(preview.start(),false);
   const resumed=createSim(gameLayout(layout));
@@ -274,7 +274,7 @@ test('坏档、地图不符、禁用存储、局域网、试玩和全解锁不�
   scope.text=good;
   const lan=createSim(layout);
   lan.setNet({playerId:1,peers:new Map()});
-  const draft=createSim({...layout,sceneDraft:{deleted:[],copies:[],edits:{},paint:{}}});
+  const draft=createSim({...layout,sceneData:{deleted:[],copies:[],edits:{},paint:{}}});
   for(const sim of [lan,draft,createSim({...layout,fullProgress:true})]){
     const save=soloSave(sim,scope);
     assert.equal(save.restore(),false);

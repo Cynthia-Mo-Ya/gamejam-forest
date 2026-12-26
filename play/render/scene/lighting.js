@@ -1,7 +1,7 @@
 // Adapted from the supplied 响木谷场景编辑器.html. Uses the game's shared Three.js runtime.
-import { Vector3, Vector2, Color, LinearToneMapping, MathUtils } from '../vendor/three.module.min.js';
-import { effects } from '../gpu/effects.js';
-import { daylight, presets } from '../../packages/gameplay/lighting-presets.js';
+import { Vector3, Vector2, Color, LinearToneMapping, MathUtils } from '../../vendor/three.module.min.js';
+import { effects } from '../../gpu/effects.js';
+import { daylight } from '../../../packages/gameplay/lighting-presets.ts';
 
 const skyFragment = `
 varying vec3 ray;
@@ -88,26 +88,26 @@ function patchHeightFog(scene, fog) {
   scene.traverse(visit);
   scene.addEventListener('childadded', ({child}) => child.traverse(visit));
 }
-function patchWater(o, e) {
-  let t = o.getObjectByName('River_Current')?.material;
-  if (!t) return;
-  let r = t.onBeforeCompile;
-  t.onBeforeCompile = function (s, a) {
-    r.call(this, s, a);
-    for (let i of ['zenith', 'sunDir', 'sunTint', 'sunlight']) s.uniforms[i] = e[i];
-    ((s.uniforms.shoreSky = e.horizon),
-      (s.fragmentShader =
-        `uniform vec3 zenith,shoreSky,sunDir,sunTint; uniform float sunlight;
-` +
-        s.fragmentShader
-          .replace('normalize(vec3(-41.,49.,32.))', 'sunDir')
-          .replace('vec3(.44,.695,.836)', 'mix(shoreSky,zenith,.58)')
-          .replace('vec3(1.,.874,.621)*shine', 'sunTint*sunlight*shine')
-          .replace('vec3(.76,.955,.935)', 'mix(shoreSky,vec3(.76,.955,.935),min(1.,sunlight))')));
+function patchWater(scene, uniforms) {
+  const material = scene.getObjectByName('River_Current')?.material;
+  if (!material) return;
+  const original = material.onBeforeCompile;
+  material.onBeforeCompile = function(shader, renderer) {
+    original.call(this,shader,renderer);
+    for (const key of ['zenith','sunDir','sunTint','sunlight']) shader.uniforms[key] = uniforms[key];
+    shader.uniforms.shoreSky = uniforms.horizon;
+    shader.fragmentShader =
+      'uniform vec3 zenith,shoreSky,sunDir,sunTint; uniform float sunlight;\n' +
+      shader.fragmentShader
+        .replace('normalize(vec3(-41.,49.,32.))', 'sunDir')
+        .replace('vec3(.44,.695,.836)', 'mix(shoreSky,zenith,.58)')
+        .replace('vec3(1.,.874,.621)*shine', 'sunTint*sunlight*shine')
+        .replace('vec3(.76,.955,.935)', 'mix(shoreSky,vec3(.76,.955,.935),min(1.,sunlight))');
   };
 }
-function sceneLighting(scene, renderer) {
-  let sky = scene.getObjectByName('SummerSky').material,
+
+export function sceneLighting(scene, renderer) {
+  const sky = scene.getObjectByName('SummerSky').material,
     sun = scene.children.find((c) => c.isDirectionalLight && c.castShadow),
     rim = scene.children.find((c) => c.isDirectionalLight && c !== sun),
     ambient = scene.children.find((c) => c.isHemisphereLight),
@@ -136,32 +136,32 @@ function sceneLighting(scene, renderer) {
   function update() {
     sun.position.copy(sun.target.position).addScaledVector(direction, 76);
   }
-  function apply(c) {
-    let h = { ...daylight, ...c },
-      d = MathUtils.degToRad(h.azimuth),
-      B = MathUtils.degToRad(h.elevation);
-    (direction.set(Math.sin(d) * Math.cos(B), Math.sin(B), -Math.cos(d) * Math.cos(B)),
-      sun.color.set(h.sunColor),
-      (sun.intensity = h.sunIntensity),
-      ambient.color.set(h.ambientColor),
-      ambient.groundColor.set(h.groundColor),
-      (ambient.intensity = h.ambientIntensity),
-      rim.color.copy(sun.color).lerp(ambient.color, 0.45),
-      (rim.intensity = h.rimIntensity),
-      (renderer.toneMappingExposure = h.exposure),
-      uniforms.zenith.value.set(h.skyColor),
-      uniforms.horizon.value.set(h.horizonColor),
-      (uniforms.cloudOpacity.value = h.cloudOpacity),
-      (uniforms.sunlight.value = Math.min(1.65, h.sunIntensity / 3.7)),
-      scene.fog.color.set(h.fogColor),
-      (scene.fog.density = h.fogEnabled ? h.fogDensity : 0),
-      fog.value.set(h.fogHeight, h.fogFalloff),
-      (sun.shadow.intensity = h.shadows ? h.shadowStrength : 0),
-      (sun.shadow.bias = h.shadowBias),
-      (sun.shadow.autoUpdate = !!h.shadows),
-      (sun.shadow.needsUpdate = !!h.shadows),
-      update());
+  function apply(settings) {
+    const azimuth = MathUtils.degToRad(settings.azimuth);
+    const elevation = MathUtils.degToRad(settings.elevation);
+    const horizontal = Math.cos(elevation);
+    direction.set(Math.sin(azimuth)*horizontal, Math.sin(elevation), -Math.cos(azimuth)*horizontal);
+    sun.color.set(settings.sunColor);
+    sun.intensity = settings.sunIntensity;
+    ambient.color.set(settings.ambientColor);
+    ambient.groundColor.set(settings.groundColor);
+    ambient.intensity = settings.ambientIntensity;
+    rim.color.copy(sun.color).lerp(ambient.color, .45);
+    rim.intensity = settings.rimIntensity;
+    renderer.toneMappingExposure = settings.exposure;
+    uniforms.zenith.value.set(settings.skyColor);
+    uniforms.horizon.value.set(settings.horizonColor);
+    uniforms.cloudOpacity.value = settings.cloudOpacity;
+    uniforms.sunlight.value = Math.min(1.65, settings.sunIntensity / 3.7);
+    scene.fog.color.set(settings.fogColor);
+    scene.fog.density = settings.fogEnabled ? settings.fogDensity : 0;
+    fog.value.set(settings.fogHeight,settings.fogFalloff);
+    sun.shadow.intensity = settings.shadows ? settings.shadowStrength : 0;
+    sun.shadow.bias = settings.shadowBias;
+    sun.shadow.autoUpdate = !!settings.shadows;
+    sun.shadow.needsUpdate = !!settings.shadows;
+    update();
   }
-  return (apply(daylight), { apply: apply, update: update });
+  apply(daylight);
+  return {apply,update};
 }
-export { daylight, presets, sceneLighting };

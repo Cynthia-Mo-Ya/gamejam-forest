@@ -6,13 +6,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {palette} from './editor/paint.js';
+import {vehiclePalette} from '../tools/vehicle-partitions.mjs';
 import {vehicleFiles} from './data/vehicle-assets.mjs';
 import {vehicleModel} from './render/vehicle-models.js';
 import {restoreScene} from './data/restore-scene.js';
 import {sceneFormat} from './data/scene-format.mjs';
 
-test('实包还原保留五款载具的全部编辑器分区，只量化法线和蒙皮权重',async t=>{
+test('实包还原保留五款载具的全部配色分区，只量化法线和蒙皮权重',async t=>{
   const stage=mkdtempSync(join(tmpdir(),'forest-scene-'));
   t.after(()=>rmSync(stage,{recursive:true,force:true}));
   execFileSync(process.execPath,['tools/pack-scene.mjs',stage],{cwd:new URL('../',import.meta.url)});
@@ -40,7 +40,7 @@ test('实包还原保留五款载具的全部编辑器分区，只量化法线�
     const id=Number(key);
     const file=readFileSync(new URL('../assets/vehicles/'+name+'.glb',import.meta.url));
     const raw=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.length),'');
-    const parts=models=>palette({category:'载具',id:id===1?'skate':'ride-'+id,object:vehicleModel(models,id)});
+    const parts=models=>vehiclePalette(id===1?'skate':'ride-'+id,vehicleModel(models,id));
     const expected=parts({[id]:raw.scene});
     assert.ok(Object.keys(expected).length>1,name);
     assert.deepEqual(parts(vehicles),expected,name);

@@ -1,7 +1,7 @@
 import {touchScreen} from '../../runtime/viewport.js';
 import {staged} from '../../runtime/loading-steps.js';
 import * as T from '../../vendor/three.module.min.js';
-import {treePaint,treeGeometry,paintedBatches} from '../../editor/tree-paint.js';
+import {treePaint,treeGeometry,paintedBatches} from '../scene/tree-colors.js';
 import {broadCrown} from './broadleaf.js';
 import {treeMaterials} from './needles.js';
 import {seeded,trunkFrame,rootDepth} from '../../../packages/gameplay/trunk-frame.ts';

@@ -1,52 +1,43 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {launchMode} from './runtime/launch.js';
+import {launchMode} from './runtime/launch.ts';
 
 const web = {protocol:'https:', hostname:'127.0.0.1', hash:''};
 const file = {protocol:'file:', hostname:'', hash:''};
+const player = {multiplayer:true, devServer:false, profile:''};
+const embedded = {...player, multiplayer:false};
 
-test('本机和局域网共用游戏大厅，只有开发端可进入编辑器', () => {
-  assert.equal(launchMode(web).multiplayer, true);
-  const guest = {...web, hostname:'192.168.1.2', hash:'#scene-editor'};
-  const mode = launchMode(guest);
-  assert.equal(mode.editor, false);
-  assert.equal(mode.multiplayer, true);
-  assert.equal(launchMode(guest, {localEditor:true}).editor, true);
-  for (const hash of ['#scene-editor', '#scene-play']) {
-    const local = launchMode({...web, hash});
-    assert.equal(local.multiplayer, false);
-    assert.equal(local.playtest, hash === '#scene-play');
-    assert.equal(local.editor, hash === '#scene-editor');
+test('本机和局域网的旧地图书签均进入正常大厅', () => {
+  for (const protocol of ['http:', 'https:']) {
+    for (const hostname of ['localhost','127.0.0.1','192.168.1.2','[::1]']) {
+      for (const hash of ['', '#scene-editor', '#scene-play']) {
+        assert.deepEqual(launchMode({protocol,hostname,hash}),player);
+      }
+    }
   }
 });
 
-test('离线包即使由服务器分发也保持单机，进度快捷方式只对本地文件生效', () => {
+test('嵌入包由服务器分发时保持单机，进度快捷方式只对本地文件生效', () => {
   for (const hash of ['#new-game', '#full-progress']) {
-    const mode = launchMode({...file, hash}, {editorBuild:false});
-    assert.equal(mode.profile, hash);
-    assert.equal(mode.multiplayer, false);
-    const hosted = launchMode({...web, hash}, {localEditor:true, editorBuild:false});
-    assert.equal(hosted.profile, '');
-    assert.equal(hosted.multiplayer, false);
-    assert.equal(hosted.canEdit, false);
+    assert.deepEqual(launchMode({...file,hash}, {embedded:true}),{...embedded,profile:hash});
+    assert.deepEqual(launchMode({...web,hash}, {embedded:true}),embedded);
+    assert.deepEqual(launchMode({...web,hash}),player);
   }
 });
 
-test('导出的场景和试玩按快照启动，返回首页可重新开局', () => {
-  const edit = launchMode(file, {editorBuild:true, snapshot:{play:false}});
-  assert.equal(edit.editor, true);
-  assert.equal(edit.multiplayer, false);
-  const play = launchMode(file, {editorBuild:true, snapshot:{play:true}});
-  assert.equal(play.editor, false);
-  assert.equal(play.playtest, true);
-  assert.equal(launchMode({...file, hash:'#home'}, {editorBuild:true, snapshot:{play:false}}).editor, false);
+test('旧快照和自定义页面片段均不能跳过正式地图启动流程', () => {
+  for (const hash of ['#scene-editor', '#scene-play', '#home', '#dev']) {
+    const stale = {snapshot:{play:true},localEditor:true,editorBuild:true};
+    assert.deepEqual(launchMode({...file,hash}, stale),embedded);
+    assert.deepEqual(launchMode({...web,hash}, stale),player);
+  }
 });
 
-test('开发服的局域网玩家可用修改器，编辑器只对本机开放', () => {
-  const guest = {...web, hostname:'192.168.1.2'};
-  const mode = launchMode(guest, {devServer:true});
-  assert.equal(mode.canEdit, false);
-  assert.equal(mode.devServer, true);
-  assert.equal(launchMode(web, {localEditor:true}).devServer, false);
-  assert.equal(launchMode(file, {editorBuild:true, devServer:true}).devServer, false);
+test('开发服和同局域网玩家仍可用修改器，网页正式包和嵌入包不开放', () => {
+  for (const hostname of [web.hostname,'192.168.1.2']) {
+    assert.deepEqual(launchMode({...web,hostname},{devServer:true}),{...player,devServer:true});
+    assert.deepEqual(launchMode({...web,hostname}),player);
+  }
+  assert.deepEqual(launchMode(file,{devServer:true}),embedded);
+  assert.deepEqual(launchMode(web,{embedded:true,devServer:true}),embedded);
 });

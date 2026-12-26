@@ -16,21 +16,21 @@ import {createGameLoop} from './runtime/game-loop.ts';
 import {showTitle} from './runtime/title-session.js';
 import {gameErrors,monitorGraphics} from './runtime/game-errors.js';
 
-export async function launch({canEdit,devServer,profile},
-  {platform,draft,embedded,loadAssets,lobby,panels,paperUrl,installDevTools,opening:loadOpening}){
+export async function launch({devServer,profile},
+  {platform,loadAssets,lobby,panels,paperUrl,installDevTools,opening:loadOpening}){
   const fullProgress=profile==='#full-progress';
   const newGame=profile==='#new-game';
   if(fullProgress)document.title='豆豆谷 · 全通关 100%';
   else if(newGame)document.title='豆豆谷 · 每次重新玩';
   const paper=document.querySelector('.rg-map-paper');
-  const {engines:options,openEditor,onEnd}=platform;
+  const {engines:options,onEnd}=platform;
   const title={cover:null};
   const errors=gameErrors(platform);
   onEnd?.(()=>title.cover?.dispose());
   const poster=backgroundJob('poster');
   async function loadValley(){
     const assets=await loadAssets();
-    const terrain=gameLayout({...assets.layout,paperArt:paper,fullProgress,tutorial:needsIntro(profile,draft)},draft);
+    const terrain=gameLayout({...assets.layout,paperArt:paper,fullProgress,tutorial:needsIntro(profile)});
     await prepareRockObstacles(terrain,buildInBatches);
     return {assets,terrain};
   }
@@ -46,15 +46,9 @@ export async function launch({canEdit,devServer,profile},
   const sim=createSim(terrain,(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
   const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,lobby?.createTeamHud,panels?.mountGuide);
   onEnd?.(()=>{hud.suspend();sim.physics.reset()});
-  if(canEdit && !draft){
-    const edit=document.createElement('button');
-    edit.type='button';edit.className='rg-editor';edit.textContent='场景编辑器';
-    edit.onclick=openEditor;
-    document.querySelector('#guide-advanced').append(edit);
-  }
   // Keep the map and the shared sample bank off the scene's download
   // path. Settle both while building the world, but surface failures
-  // before enabling the first button or entering a direct playtest.
+  // before enabling the first button.
   paper.src=paperUrl;
   const media=Promise.allSettled([audio.ready,paper.decode()]);
   async function waitForMedia(){
@@ -68,7 +62,6 @@ export async function launch({canEdit,devServer,profile},
   const devTools=installDevTools?.(sim,net,hud);
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed)return;
-  platform.followEditor?.(draft,live=>draw.previewScene(live));
   const display=setupDisplay(draw,net,canvas,devServer);
   platform.engineControls?.(options,canvas);
 
@@ -101,18 +94,6 @@ export async function launch({canEdit,devServer,profile},
     }
     if(kinds.length)idle(prepareNext);
   });
-  if(draft){
-    if(canEdit && !embedded){
-      const back=document.createElement('button');
-      back.type='button';back.textContent='返回编辑器';back.className='rg-home rg-back-edit';
-      back.onclick=openEditor;
-      document.querySelector('.rg-manual footer').append(back);
-    }
-    await waitForMedia();
-    hud.start();
-    audio.start();
-    return loop.start();
-  }
   await Promise.all([...document.querySelectorAll('.rg-inscriptions,.rg-maple')].map(image=>image.decode()));
   return showTitle({sim,hud,draw,graphics,audio,net,lanUi:lobby?.ui,enterStudio,art,loop,
     loadOpening,waitForMedia,profile,platform,errors,title});

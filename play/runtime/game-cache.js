@@ -50,7 +50,7 @@ self.addEventListener('fetch',event=>{
   if(!assets.has(path))return;
   if(path==='/'&&request.mode!=='navigate')return;
   // Prefer a current document and styles when online, including when a
-  // local developer has switched this origin to a source or editor build.
+  // local developer has switched this origin to a development build.
   if(path.startsWith('/_lan/')||!navigator.onLine)event.respondWith(fromCache(path,request));
   else event.respondWith(fetch(request).catch(()=>fromCache(path,request)));
 });

@@ -7,7 +7,7 @@ import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './rend
 import {playOpening} from './ui/opening.js';
 import {sampleGrid,gridGeometry} from './render/landscape/terrain-sample.js';
 
-test('分批构建和编辑器同步构建使用相同的地形、道路和顶点色',async()=>{
+test('分批构建和同步构建使用相同的地形、道路和顶点色',async()=>{
   const build=staged(sampleGrid);
   const layout={width:80,height:120,river_axis:[[30,0],[34,120]]};
   const sample=(x,y)=>({y:x-y,soil:new T.Color(x,y,0),center:x-10,edge:y-10});

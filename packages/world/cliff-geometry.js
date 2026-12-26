@@ -121,7 +121,7 @@ export function cliffBatches(layout,mobile=false,material) {
   function paint(items,geometry,name,flat){
     const instances=items.flatMap((rock,i)=>{
       const id='rock-'+name.slice(7)+'-'+String(i).padStart(3,'0');
-      const edits=layout.sceneDraft?sceneInstances(layout.sceneDraft,id):[{}];
+      const edits=layout.sceneData?sceneInstances(layout.sceneData,id):[{}];
       return edits.map(edit=>({rock,i,...edit}));
     });
     const mesh=new T.InstancedMesh(geometry,material,instances.length);
@@ -139,7 +139,7 @@ export function cliffBatches(layout,mobile=false,material) {
       }
       object.matrix.elements[13]+=elevation(r.x,r.y);
       if(pose){
-        // Use the same ground pivot as the editor proxies. Collision hulls
+        // Use the same ground pivot as the scenery meshes. Collision hulls
         // and jump surfaces both derive from this exact instance matrix.
         object.matrix.elements[12]=object.matrix.elements[14]=0;
         object.matrix.elements[13]-=elevation(r.x,r.y);

@@ -47,7 +47,7 @@ const areas=[
   [/^play\/(game-cache|offline)\.|^tools\/build-cache\./,['static-files','lan-loading','launch']],
   [/^content\/|^play\/(catalog|content-check|entities|chunks|forest)\./,['forest','harvest','sim','regrowth','market']],
   [/^play\/(types|casino|collision|passenger|loading-steps|rapier)\.d\.ts$/,['room-trucks','lan-wheel','lan-passenger','collision','loading-steps','rapier-world']],
-  [/^(tools\/(pack-scene|packed-scene|package)\.|play\/(scene-format|restore-scene|vehicle-assets|vehicle-models|editor\/paint)\.|assets\/vehicles\/)/,['scene-format','editor']],
+  [/^(tools\/(pack-scene|packed-scene|package)\.|play\/(scene-format|restore-scene|vehicle-assets|vehicle-models|palette|building-regions)\.|assets\/vehicles\/)/,['scene-format','map-layout']],
   [/^(play\/(main|title-session|game-errors|hud|cover|lan-ui|opening(-wipe)?|face-room|face-studio|world(-loading)?)\.|tools\/cg\/)/,['opening','face-room','loading-steps']],
   [/^(server\/(room-trucks|lan-server|rooms|room-actions|room-pose)\.|play\/(passenger|collision|types)\.)/,['room-trucks']],
   [/^(package\.json|tools\/test-tiers\.)/,['test-tiers']],
@@ -61,9 +61,10 @@ const areas=[
   [/^(play\/(hud|manual|mobile-screen|viewport|touch-controls|market|team-hud)|index\.html)/,['wood-controls','combat-icons','market']],
   [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer','opening-props','timber-views']],
   [/^(server\/|play\/(lan-|multiplayer\.|team-hud\.|net\.|(pose|world)-wire\.|.*-sync\.|remote-players))/,['server-world','room-broadcast','lan-logs','lan-wheel','lan-passenger','lan-pose']],
-  [/^(play\/(forest|harvest|felling-view|tree-|timber|editor\/tree-paint)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip','timber-views']],
+  [/^play\/(lighting|lighting-presets|scenery|palette|building-regions|tree-colors)\./,['day-cycle','forest-paint','scene-format']],
+  [/^(play\/(forest|harvest|felling-view|tree-|timber|tree-colors)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip','timber-views']],
   [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|beveled-box|dressing-mirror|sun-shadow|compile-programs)|assets\/characters\/)/,['renderer','cabin-mirror','beveled-box','release-view','forest-paint']],
-  [/^(design\/.*\.json$|play\/(editor\/|game-layout|restore-scene)|scene\/.*\.glb$)/,['editor','published-scene','navigation','shared-terrain']],
+  [/^(design\/.*\.json$|play\/(scenery|layout|game-layout|restore-scene)|scene\/.*\.glb$)/,['map-layout','published-scene','navigation','shared-terrain','day-cycle','forest-paint']],
   [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]
 ];
 const physicsChange=/^(play\/(log-|bodies|vectors|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim(-[a-z]+)?\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
@@ -83,7 +84,7 @@ export async function plan(tier,names=[],changes=[]){
     }
     for(const file of changed){
       // Suites stay at play/*.test.mjs. Match feature names independently
-      // of their source directory, keeping editor, GPU and vendor rules intact.
+      // of their source directory, keeping GPU and vendor rules intact.
       const path=file.startsWith("packages/")||/^play\/(audio|data|lan|physics|protocol|render|rules|runtime|simulation|solo|studio|terrain|ui)\//.test(file)
         ? 'play/'+posix.basename(file) : file;
       const sibling=path.endsWith('.test.mjs')?path:path.replace(/\.(m?js|tsx?|css)$/,'.test.mjs');

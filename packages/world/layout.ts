@@ -34,7 +34,7 @@ export interface MapSource {
 }
 type Projected<T, Placement> = T & Point & {paint:unknown} & Placement;
 
-// The editor uses Three.js metres. Simulation coordinates start at the
+// The scene uses Three.js metres. Simulation coordinates start at the
 // north-west corner. Keep original indices as seeds even after deletion.
 const degrees = Math.PI / 180;
 export function sceneInstances(data: SceneEdits, id: string) {
@@ -68,16 +68,16 @@ function project<T extends Point, Placement extends object>(
   });
   return originals.concat(copies);
 }
-export function playtestLayout<T extends MapSource>(layout: T, scene: SceneEdits, published?: boolean): Omit<T,'trees'|'stones'> & ReturnType<typeof projectScene>;
-export function playtestLayout<T extends MapSource>(layout: T, scene: null | undefined, published?: boolean): T;
-export function playtestLayout<T extends MapSource>(layout: T, scene: SceneEdits | null | undefined, published = false) {
+export function projectLayout<T extends MapSource>(layout: T, scene: SceneEdits, published?: boolean): Omit<T,'trees'|'stones'> & ReturnType<typeof projectScene>;
+export function projectLayout<T extends MapSource>(layout: T, scene: null | undefined, published?: boolean): T;
+export function projectLayout<T extends MapSource>(layout: T, scene: SceneEdits | null | undefined, published = false) {
   return scene ? {...layout,...projectScene(layout,scene,published)} : layout;
 }
 
 function projectScene(layout: MapSource, scene: SceneEdits, published: boolean) {
   const trees = project(layout.trees, 'tree-', layout, scene, (tree, index, scale, turn, pose, instanceId) => ({
     instanceId,
-    // Editor labels are one-based. Protect only 红枫 439 · 副本 81.
+    // Map labels are one-based. Protect only 红枫 439 · 副本 81.
     protected: instanceId === 'copy-81' && index === 438 && tree.kind === 'maple',
     heightScale: tree.scale * Math.min(4, Math.max(0.25, pose?.s[1] ?? 1)),
     depthScale: tree.scale * Math.min(4, Math.max(0.25, pose?.s[2] ?? 1)),
@@ -101,5 +101,5 @@ function projectScene(layout: MapSource, scene: SceneEdits, published: boolean) 
     rz: stone.rz * scale,
     top: pose ? pose.p[1] + stone.rx * scale : stone.top,
   }));
-  return { trees, stones, originalTrees: layout.trees, sceneDraft: scene, playtest: !published };
+  return { trees, stones, originalTrees: layout.trees, sceneData: scene, customScene: !published };
 }

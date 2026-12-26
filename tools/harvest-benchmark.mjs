@@ -29,7 +29,7 @@ async function harvest({action,frameCount}){
   const snap=action==='snap';
   const mark=action==='mark';
   // This clearing selects twelve trees on both the source map and the
-  // published map. All twelve in the published scene have editor paint.
+  // published map. All twelve in the published scene have individual palettes.
   Object.assign(s,{x:snap?105:tree.x-.93,y:snap?51.5:tree.y,axe:mark?2:6,yaw:0,pitch:0,viewYaw:0,orbitTime:0});
   for(let i=0;i<48;i++)await frameProbe.next();
   if(s.drops.length||tree.cut||s.defeat)throw Error('Unexpected initial state');

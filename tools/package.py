@@ -18,7 +18,7 @@ OUT_HTML = DIST / 'TimberValley.html'
 OUT_ZIP = DIST / 'TimberValley.zip'
 
 
-def bundle(editor: bool = False, lan: bool = False, playtest: bool = False, douyin: bool = False) -> str:
+def bundle(*, lan: bool = False, douyin: bool = False) -> str:
     node = shutil.which('node')
     if not node:
         raise RuntimeError('Node.js 22.18+ is required to build the offline page')
@@ -28,12 +28,8 @@ def bundle(editor: bool = False, lan: bool = False, playtest: bool = False, douy
             raise RuntimeError('Run npm ci before building the offline page')
         subprocess.run([npm, 'ci', '--ignore-scripts'], cwd=ROOT, check=True)
     command = [node, 'tools/bundle.mjs']
-    if editor:
-        command.append('--editor')
     if douyin:
         command.append('--douyin')
-    if playtest:
-        command.append('--playtest')
     if lan:
         command.append('--lan')
     subprocess.run(command, cwd=ROOT, check=True)
@@ -43,7 +39,7 @@ def bundle(editor: bool = False, lan: bool = False, playtest: bool = False, douy
     return (WORK / f'package-stage/{name}.bundle.js').read_text(encoding='utf-8')
 
 
-def inline_html(script: str, *, opening: bool = True) -> bytes:
+def inline_html(script: str) -> bytes:
     source = (ROOT / 'index.html').read_text(encoding='utf-8')
     source = source.replace('<link rel="manifest" href="./manifest.json">', '')
     # Cover layers use <img src> and the HUD's inline SVGs use <image href>.
@@ -77,15 +73,12 @@ def inline_html(script: str, *, opening: bool = True) -> bytes:
     if re.search(r'https?://|\b(?:fetch|eval)\s*\(|\bXMLHttpRequest\b|<script\b[^>]*\bsrc=', html, re.I):
         raise RuntimeError('Offline page contains an external reference or unsupported API')
     # The standalone player draws the 3D shots and only needs the soundtrack.
-    if not opening:
-        html = re.sub(r'<template id="opening">.*?</template>', '', html, count=1, flags=re.S)
-    else:
-        track = 'assets/cinematics/opening.m4a'
-        src = f'src="./{track}"'
-        if html.count(src) != 1 or '<video' in html:
-            raise RuntimeError('Expected a single opening soundtrack')
-        data = base64.b64encode((ROOT / track).read_bytes()).decode('ascii')
-        html = html.replace(src, f'src="data:audio/mp4;base64,{data}"')
+    track = 'assets/cinematics/opening.m4a'
+    src = f'src="./{track}"'
+    if html.count(src) != 1 or '<video' in html:
+        raise RuntimeError('Expected a single opening soundtrack')
+    data = base64.b64encode((ROOT / track).read_bytes()).decode('ascii')
+    html = html.replace(src, f'src="data:audio/mp4;base64,{data}"')
     return html.encode('utf-8')
 
 
@@ -93,21 +86,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     targets = parser.add_mutually_exclusive_group()
     targets.add_argument('--lan', action='store_true', help='Build the fast HTTP client for the LAN server')
-    targets.add_argument('--editor', action='store_true', help='Build the separate development editor')
-    targets.add_argument('--playtest', action='store_true', help='Build a separate 30 MB playtest without the opening film')
     targets.add_argument('--douyin', action='store_true', help='Build the landscape Interactive Space edition')
     args = parser.parse_args()
     if args.lan:
         bundle(lan=True)
         return
-    page = inline_html(bundle(args.editor, playtest=args.playtest, douyin=args.douyin), opening=not (args.editor or args.playtest))
-    if args.editor:
-        DIST.mkdir(parents=True, exist_ok=True)
-        target = DIST / 'TimberValley-editor.html'
-        target.write_bytes(page)
-        print('EDITOR', target)
-        return
-    output = DIST / 'playtest' if args.playtest else DIST
+    page = inline_html(bundle(douyin=args.douyin))
+    output = DIST
     if args.douyin:
         import sys
         sys.path.insert(0, str(ROOT / '抖音版' / 'src'))
@@ -133,8 +118,6 @@ def main() -> None:
         raise RuntimeError('Interactive Space package exceeds 50 MB')
     if args.douyin:
         print('INTERACTIVE SPACE', out_zip)
-    if args.playtest and max(len(page), out_zip.stat().st_size) > 30_000_000:
-        raise RuntimeError('Playtest package exceeds 30 MB')
     print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': out_zip.stat().st_size}))
 
 

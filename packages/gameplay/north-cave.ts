@@ -1,8 +1,8 @@
 // The edited passage continues across the old map edge onto the foothills.
 // Its three outer limits lie inside the surrounding sandstone.
 export const caveNorth = -16, caveWest = 44, caveEast = 92;
-export function northLimit(layout: {sceneDraft?: object}, x: number) {
-  if (!layout.sceneDraft || x <= caveWest || x >= caveEast) return 1;
+export function northLimit(layout: {sceneData?: object}, x: number) {
+  if (!layout.sceneData || x <= caveWest || x >= caveEast) return 1;
   return Math.max(caveNorth,1-Math.min(x-caveWest,caveEast-x));
 }
 

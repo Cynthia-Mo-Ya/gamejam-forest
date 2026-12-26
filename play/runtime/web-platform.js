@@ -1,12 +1,11 @@
 import {engineOptions,engineControls} from './engines.ts';
-import {switchMode,followEditor} from '../editor/session.js';
 
 export function webPlatform(devServer=false){
   const params=new URLSearchParams(location.search);
   const exposeTest=location.hostname==='127.0.0.1'&&params.has('test');
-  // The live editor and scripting harness mutate the simulation directly.
+  // The development panel and scripting harness mutate the simulation directly.
   const mode=params.get('simulation');
-  const threaded=typeof __DEV_EDITOR__==='undefined'&&typeof Worker!=='undefined'&&
+  const threaded=typeof __EMBEDDED__==='undefined'&&typeof Worker!=='undefined'&&
     location.protocol!=='file:'&&(mode==='worker'||(!devServer&&!exposeTest&&mode!=='inline'));
   return {
     prepareSolo:threaded?async(...args)=>{
@@ -15,10 +14,9 @@ export function webPlatform(devServer=false){
         return await prepareSolo(...args);
       }catch(error){console.warn('无法加载模拟线程，使用单线程模式',error);return null}
     }:null,
-    engines:engineOptions(params),engineControls,followEditor,
+    engines:engineOptions(params),engineControls,
     showDialog:dialog=>dialog.showModal(),
     exposeTest,
-    openEditor:()=>switchMode('#scene-editor'),
     bindMenu(back,slot,net){
       back.onclick=()=>{
         // A disconnected LAN game still belongs to the room, never the solo slot.

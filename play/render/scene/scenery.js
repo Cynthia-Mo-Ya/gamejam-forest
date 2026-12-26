@@ -1,11 +1,11 @@
-import * as T from '../vendor/three.module.min.js';
-import { propInstances } from '../../packages/world/props.js';
-import { paint } from './paint.js';
-import { sceneLighting } from './light.js';
-import { dayPhase, dayPhases } from '../../packages/gameplay/day-cycle.ts';
-import { staged } from '../runtime/loading-steps.js';
+import * as T from '../../vendor/three.module.min.js';
+import { propInstances } from '../../../packages/world/props.js';
+import { paint } from './palette.js';
+import { sceneLighting } from './lighting.js';
+import { dayPhase, dayPhases } from '../../../packages/gameplay/day-cycle.ts';
+import { staged } from '../../runtime/loading-steps.js';
 
-// Match the editor's grouping without reparenting live rooms, interactive
+// Apply the published palette without reparenting live rooms, interactive
 // props or camera-dependent models. Their transforms belong to the game.
 const groups = {
   cabin: ['Carpentry_Cabin', 'Cabin_Furnishings'],
@@ -93,51 +93,29 @@ function dayLighting(lighting, daytime) {
   };
 }
 
-export const sceneEffects = staged(function* (scene, renderer, draft, playtest = true) {
+export const sceneEffects = staged(function* (scene, renderer, data) {
   const lighting = sceneLighting(scene, renderer);
-  if (!draft) return { update: dayLighting(lighting) };
-  const lights = new T.Group();
-  function updateLamps(lamps) {
-    lights.traverse((object) => {
-      if (object.isLight) object.dispose();
-    });
-    lights.clear();
-    for (const lamp of lamps) {
-      if (!lamp.visible) continue;
-      const group = new T.Group(),
-        spot = lamp.kind === 'spot';
-      group.position.fromArray(lamp.p);
-      group.rotation.set(...lamp.r.map(T.MathUtils.degToRad));
-      group.scale.fromArray(lamp.s);
-      const light = spot ? new T.SpotLight() : new T.PointLight();
-      light.color.set(lamp.color);
-      light.intensity = lamp.intensity;
-      light.distance = lamp.distance;
-      if (spot) {
-        light.angle = T.MathUtils.degToRad(lamp.angle);
-        light.penumbra = lamp.penumbra;
-        light.target.position.set(0, -1, 0);
-        group.add(light.target);
-      }
-      group.add(light);
-      lights.add(group);
+  if (!data) return { update: dayLighting(lighting) };
+  yield* applyPaint(scene, data.paint);
+  for (const lamp of data.lamps) {
+    if (!lamp.visible) continue;
+    const group = new T.Group(),
+      spot = lamp.kind === 'spot';
+    group.position.fromArray(lamp.p);
+    group.rotation.set(...lamp.r.map(T.MathUtils.degToRad));
+    group.scale.fromArray(lamp.s);
+    const light = spot ? new T.SpotLight() : new T.PointLight();
+    light.color.set(lamp.color);
+    light.intensity = lamp.intensity;
+    light.distance = lamp.distance;
+    if (spot) {
+      light.angle = T.MathUtils.degToRad(lamp.angle);
+      light.penumbra = lamp.penumbra;
+      light.target.position.set(0, -1, 0);
+      group.add(light.target);
     }
+    group.add(light);
+    scene.add(group);
   }
-  yield* applyPaint(scene, draft.paint);
-  scene.add(lights);
-  updateLamps(draft.lamps);
-  // Published scenery keeps its daytime palette while sharing the room clock.
-  if (!playtest) return { update: dayLighting(lighting, draft.env) };
-  lighting.apply(draft.env);
-  return {
-    update: lighting.update,
-    preview(live) {
-      draft.env = live.env;
-      if (JSON.stringify(draft.lamps) !== JSON.stringify(live.lamps)) {
-        draft.lamps = live.lamps;
-        updateLamps(live.lamps);
-      }
-      lighting.apply(draft.env);
-    },
-  };
+  return { update: dayLighting(lighting, data.env) };
 });

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {plantForest} from './render/forest/forest.js';
-import {paint} from './editor/paint.js';
-import {placeProps} from './editor/runtime.js';
+import {paint} from './render/scene/palette.js';
+import {placeProps} from './render/scene/scenery.js';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {surface} from '../packages/gameplay/travel.js';
 import {prepareCut,stumpFrom,fallingCrown,notch} from './render/forest/timber.js';
@@ -50,7 +50,7 @@ test('发布地图的染色树和复制树按树种批量提交，保留树号�
 });
 
 test('大批不同颜色的树按树种合批，批量砍伐后矩阵、颜色与树号仍逐棵匹配',()=>{
-  // Synthetic grid independent of the published map and editor copy IDs.
+  // Synthetic grid independent of the published map and map instance IDs.
   const width=31,kinds=['pine','birch','maple','oak'];
   const data=Array.from({length:width*21},(_,i)=>({
     x:80+i%width,y:30+Math.floor(i/width),kind:kinds[i%kinds.length],scale:1,
@@ -91,8 +91,8 @@ test('大批不同颜色的树按树种合批，批量砍伐后矩阵、颜色�
   update({trees:data},null,2);prepareForest();check();
 });
 
-// Compare against the editor's independent, per-vertex CPU paint path.
-for(const mobile of [false,true])test((mobile?'触屏':'桌面')+'树冠随机色差、整体染色和分区覆盖与编辑器逐顶点一致',t=>{
+// Compare against the independent, per-vertex CPU paint path.
+for(const mobile of [false,true])test((mobile?'触屏':'桌面')+'树冠随机色差、整体染色和分区覆盖与参考算法逐顶点一致',t=>{
   const previous=globalThis.matchMedia;
   globalThis.matchMedia=()=>({matches:mobile});
   t.after(()=>{if(previous)globalThis.matchMedia=previous;else delete globalThis.matchMedia});
@@ -248,13 +248,13 @@ test('同色道具独立裁剪、显隐和移动，释放一个副本不影响�
   const pile=new T.InstancedMesh(source,material,2),straw=new T.Mesh(source,material);
   const scene=new T.Scene();
   scene.add(pile,straw);
-  const sceneDraft={edits:{},deleted:[],paint:{},copies:[]};
+  const sceneData={edits:{},deleted:[],paint:{},copies:[]};
   for(let i=1;i<=3;i++){
     const id='copy-'+i;
-    sceneDraft.copies.push({source:'hay',id,p:[i*8,1,0],r:[0,0,0],s:[1,1,1]});
-    sceneDraft.paint[id]={all:coat(i===3?'#b0b0b0':'#989490')};
+    sceneData.copies.push({source:'hay',id,p:[i*8,1,0],r:[0,0,0],s:[1,1,1]});
+    sceneData.paint[id]={all:coat(i===3?'#b0b0b0':'#989490')};
   }
-  const [plain,a,b,c]=placeProps(scene,{sceneDraft},'hay',[pile,straw]);
+  const [plain,a,b,c]=placeProps(scene,{sceneData},'hay',[pile,straw]);
   for(const i of [0,1]){
     assert.equal(plain.children[i].geometry,source);
     assert.equal(a.children[i].geometry,b.children[i].geometry);
@@ -291,4 +291,24 @@ test('同色道具独立裁剪、显隐和移动，释放一个副本不影响�
   releaseModel(scene);
   assert.equal(released.size,shared.size+2);
   for(const count of released.values())assert.equal(count,1);
+});
+
+test('宠物店展示动物保留原贴图和材质色，室内配色根据纹理明暗混合',()=>{
+  const object=new T.Group();
+  const material=new T.MeshStandardMaterial({map:new T.Texture()});
+  material.onBeforeCompile=shader=>{shader.uniforms.basePass={value:1}};
+  const animal=new T.SkinnedMesh(new T.BufferGeometry(),material);
+  object.add(animal);
+  const swatch='#bb9c7c';
+  paint({id:'pets',object,category:'建筑'},{all:coat('#96a0a2'),inside:coat(swatch,70)});
+  assert.notEqual(animal.material,material);
+  assert.equal(animal.material.map,material.map);
+  assert.equal(material.color.getHex(),0xffffff);
+  assert.equal(animal.material.color.getHex(),0xffffff);
+  const shader={uniforms:{},fragmentShader:'#include <color_fragment>'};
+  animal.material.onBeforeCompile(shader,{});
+  assert.equal(shader.uniforms.basePass.value,1);
+  assert.deepEqual(shader.uniforms.coatTint.value.toArray(),[...new T.Color(swatch).toArray(),.7]);
+  assert.match(shader.fragmentShader,/valueY = dot\(diffuseColor.rgb/);
+  assert.match(animal.material.customProgramCacheKey(),/coat-tint$/);
 });

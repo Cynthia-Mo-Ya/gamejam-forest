@@ -25,8 +25,8 @@ export function bearing(east,south,yaw,width,height,touch=false){
 }
 
 // Skipping the lesson only affects the current game.
-export function needsIntro(profile,draft){
-  return !draft&&profile!=='#full-progress';
+export function needsIntro(profile,customScene){
+  return !customScene&&profile!=='#full-progress';
 }
 
 export const inTutorial=s=>s.tutorial&&!s.trips;

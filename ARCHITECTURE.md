@@ -4,7 +4,7 @@
 
 ## 从一次操作找代码
 
-例如玩家按下砍树键。网页的 [游戏循环](play/runtime/game-loop.ts) 读出按键和准星命中的树。单人模式把输入交给本地模拟。多人模式先显示本机动作，房间按输入序号独立计算玩家位置和挥砍时机，核对树木状态，结算耐久和原木。队友在收到房间增量后更新树和地面物体。
+例如玩家按下砍树键。网页的[游戏循环](play/runtime/game-loop.ts)读出按键和准星命中的树，按[共享操作定义](packages/core/controls.ts)分发。单人模式把输入交给本地模拟。多人模式先显示本机动作，房间按输入序号独立计算玩家位置和挥砍时机，核对树木状态，结算耐久和原木。队友在收到房间增量后更新树和地面物体。
 
 | 想改什么 | 入口 | 同时检查 |
 | --- | --- | --- |
@@ -43,6 +43,7 @@ flowchart TD
 ```
 
 - [核心](packages/core/)提供固定时钟、实体和组件存储。查询期间创建、增删组件和销毁会在最外层查询结束后生效。实体编号在本局内有效。协议、存档和地图继续使用各自的稳定编号。
+- [场景投影](packages/world/layout.ts)把基础坐标、布景和实例编号转换为单人、联机共用的地图。[渲染层](play/render/scene/)负责配色、灯具与昼夜变化。自定义地图单独计算，不改写正式地图进度。
 - [林场](packages/world/forest.ts)登记玩家、树、熊和原木。静态树木通过[区块索引](packages/world/chunks.ts)查找，候选按地图序号排序，确保等距选择稳定。移动原木与刚体同步登记和释放。规则可以直接读取已有状态记录，避免为渲染复制一套组件。
 - [时钟](packages/core/game-clock.ts)按 60 Hz 消费输入，原木物理按 90 Hz 推进。渲染跟随屏幕刷新率，[运动插值](play/render/motion.js)只改变显示。地形计算复用 Three.js 的向量和几何数据。房间不初始化画布、材质或 DOM。
 - [Rapier](packages/physics/rapier-world.js)是唯一运行时求解器。初始化失败时提示 WebAssembly 错误。原 Cannon 保留在 [历史对照](tests/reference/) 中，测试加载器只在单独的 Node 进程内替换适配器。
@@ -51,7 +52,7 @@ flowchart TD
 
 1. [网页平台](play/runtime/web-platform.js)注入浏览器能力。[单人存档](packages/persistence/solo-save.ts)以 v2 独立存档键检查本机进度和标签页冲突。旧版进度留在原位置，本版从新局开始。继续游戏先校验并还原存档，进入林场再开启自动保存。
 2. 玩家版默认在开场期间准备 [Worker](play/runtime/solo-worker.ts)。主线程保留画面、输入、音频和存档。Worker 通过[有序增量](packages/simulation/view-delta.ts)返回固定步结果，同一根原木在伐倒动画、地面和押注中保持对象身份。队列最多容纳六步，暂停、打开镜子和恢复不补算暂停时间。
-3. Worker 不可用或启动失败时退回单线程。可以加 `?simulation=inline` 或 `?simulation=worker` 做对照。开发修改器、编辑器和抖音容器默认单线程。运行中线程异常时保留最后可用进度，提示重新进入。
+3. Worker 不可用或启动失败时退回单线程。可以加 `?simulation=inline` 或 `?simulation=worker` 做对照。开发服和抖音容器默认单线程。运行中线程异常时保留最后可用进度，提示重新进入。
 4. [玩家构建](tools/build-lan.mjs)生成入口、模拟线程和资源版本。[Service Worker](play/runtime/game-cache.js)完整缓存该版本所需资源后才激活。房间 API、WebSocket 和存档不进资源缓存。网页离线能力需要首次联网成功缓存，浏览器仍可回收站点数据。
 5. [抖音入口](抖音版/src/entry.js)直接使用共享启动流程，通过 [session.ts](play/runtime/session.ts)释放上一局的监听器与渲染资源。详见[嵌入包说明](抖音版/README.md)。
 

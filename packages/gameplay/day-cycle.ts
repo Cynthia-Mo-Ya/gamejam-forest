@@ -1,6 +1,6 @@
-import {daylight, presets} from './lighting-presets.js';
+import {daylight, sunset, night} from './lighting-presets.ts';
 
-// The game's original afternoon sun and fog differ from the editor's clear sky.
+// The original afternoon look is also the fallback for maps without lighting.
 const afternoon = {
   name: '默认白天',
   values: {
@@ -22,7 +22,6 @@ const afternoon = {
     shadowStrength: 1,
   },
 };
-const [, , sunset, night] = presets;
 export const dayPhases = [afternoon, sunset, night];
 export const phaseSeconds = 4 * 60;
 export const fadeSeconds = 60;

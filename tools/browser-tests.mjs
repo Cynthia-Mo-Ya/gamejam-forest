@@ -274,9 +274,11 @@ async function menu(browser,base){
     const press=selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
     const choose=(action,bean)=>bean?pressBean(page,action,mobile):press('.rg-sign button[data-action="'+action+'"]:enabled');
     assert.equal(await page.locator('.rg-fullscreen').isVisible(),mobile);
-    const editorButton=await page.locator('.rg-map-editor').boundingBox();
-    assert.ok(editorButton&&editorButton.x<50&&editorButton.y>page.viewportSize().height*.75);
-    if(mobile)assert.ok(editorButton.x+editorButton.width<(await page.locator('.rg-fullscreen').boundingBox()).x);
+    assert.equal(await page.locator('.rg-map-editor,.rg-editor,#snapshot').count(),0);
+    if(mobile){
+      const full=await page.locator('.rg-fullscreen').boundingBox();
+      assert.ok(full&&full.x<50&&full.y>page.viewportSize().height*.75);
+    }
     await shot(game,mobile?'menu-touch':'menu');
     await checkMenu(page);
     if(mobile){
@@ -872,62 +874,48 @@ async function desktop(browser,base,mode){
   console.log('PASS',mode,'movement, map, quality, mirror, studio, clothing, smoke, felling, cave, lighting, photo');
 }
 
-async function editor(browser,base,gpu){
-  const game=await openGame(browser,base+'/?test&renderer='+(gpu?'webgpu':'webgl'));
-  const {page}=game;
-  await page.locator('.rg-map-editor').click();
-  await page.locator('#play-scene').waitFor();
-  await page.locator('#loading').waitFor({state:'hidden'});
-  await shot(game,'scene-editor');
-  const published=await import('../design/default-scene.json',{with:{type:'json'}});
-  const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('doudou-valley-editor:1:/')));
-  assert.equal(draft.copies.length,published.default.copies.length);
-  // A disposable profile must never rotate the developer's real backup files.
-  const files=[];
-  await page.route('**/api/scene-backup',route=>{
-    files.push(route.request().postDataJSON());
-    return route.fulfill({status:204});
+async function publishedMap(browser,base,gpu){
+  const game=await openGame(browser,base+'/?test&renderer='+(gpu?'webgpu':'webgl')+'#scene-editor',{
+    init:()=>{
+      const key='doudou-valley-editor:1:/';
+      localStorage.setItem(key,'private map');
+      window.oldMapReads=0;
+      const get=Storage.prototype.getItem;
+      Storage.prototype.getItem=function(name){
+        if(name===key)window.oldMapReads++;
+        return get.call(this,name);
+      };
+    }
   });
-  const waitLamps=n=>page.waitForFunction(n=>
-    JSON.parse(localStorage.getItem('doudou-valley-editor:1:/')).lamps.length===n,n);
-  await page.locator('#newlight').click();
-  await page.locator('[data-cmd="add:point"]').click();
-  await waitLamps(1);
-  const resetSaved=page.waitForRequest(req=>req.url().endsWith('/api/scene-backup')&&req.postDataJSON().lamps.length===0);
-  await page.locator('#save').click();
-  await page.locator('[data-cmd=reset]').click();
-  await page.locator('#modal .primary').click();
-  await waitLamps(0);
-  await page.locator('#save').click();
-  await page.locator('[data-cmd=backups]').click();
-  await page.locator('#backup-list').waitFor();
-  await resetSaved;
-  assert.deepEqual(files.map(f=>f.lamps.length),[1,0]);
-  await page.reload();
-  await page.locator('#play-scene').waitFor();
-  await page.locator('#loading').waitFor({state:'hidden'});
-  await page.locator('#save').click();
-  await page.locator('[data-cmd=backups]').click();
-  await page.locator('#backup-list').waitFor();
-  assert.equal(await page.locator('#backup-list').evaluate(select=>select.selectedIndex),1);
-  assert.match(await page.locator('#backup-info').textContent(),/灯光 1/);
-  await page.locator('#modal .primary').click();
-  await waitLamps(1);
-  await page.keyboard.press('Control+z');
-  await waitLamps(0);
-  await page.locator('#play-scene').click();
-  await page.locator('.rg-hud.is-live').waitFor();
+  const {page}=game;
+  assert.equal(await page.locator('.rg-map-editor,.rg-editor,#snapshot,#play-scene,.rg-back-edit').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.hasAttribute('data-scene-backup')),false);
+  await enterGame(page);
   await backend(page,gpu?'WebGPU':'WebGL 2','Rapier');
-  assert.equal(await page.locator('.rg-lan').count(),0);
-  await shot(game,'scene-play');
-  await page.keyboard.press('h');
-  assert.ok(await page.locator('.rg-return-title').isHidden());
-  await page.locator('.rg-back-edit').click();
-  await page.locator('#play-scene').waitFor();
-  await page.locator('#loading').waitFor({state:'hidden'});
+  assert.deepEqual(await page.evaluate(()=>({
+    trees:testRun.state.trees.length,protected:testRun.layout.trees.filter(t=>t.protected).map(t=>t.instanceId),
+    custom:testRun.layout.customScene
+  })),{trees:573,protected:['copy-81'],custom:false});
+  await page.keyboard.press('m');
+  await page.waitForFunction(()=>testRun.state.mapOpen);
+  const openedAt=await page.evaluate(()=>testRun.state.dayTime);
+  await page.waitForFunction(t=>testRun.state.dayTime>=t+1.1,openedAt);
+  await shot(game,'published-map');
+  await page.keyboard.press('m');
+  await page.waitForFunction(()=>!testRun.state.mapOpen);
+  await page.keyboard.press('F2');
+  await page.locator('.rg-dev[open]').waitFor();
+  await page.locator('.rg-dev [data-rich]').click();
+  await page.waitForFunction(()=>testRun.state.coins===9999);
+  await page.keyboard.press('F2');
+  await page.locator('.rg-dev[open]').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>window.oldMapReads),0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('doudou-valley-editor:1:/')),'private map');
+  assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType('resource').filter(
+    r=>/\/play\/editor\/|\/api\/scene-backup/.test(r.name)).map(r=>r.name)),[]);
   await game.clean();
   await page.close();
-  console.log('PASS scene editor, local playtest and return');
+  console.log('PASS published map, retired editor links, development controls and paper map');
 }
 
 // The guest has no vehicle unlocked. Exercise the actual boarding input,
@@ -1747,7 +1735,7 @@ await withGame(async (browser,base)=>{
   if(selected('studio'))await studioRecovery(browser,base);
   if(selected('touch'))await mobile(browser,base);
   if(selected('upgrades'))for(const touch of [false,true])await upgrades(browser,base,touch);
-  if(selected('editor'))await editor(browser,base,gpu);
+  if(selected('published-map'))await publishedMap(browser,base,gpu);
   if(selected('lan')){
     await lan(browser,base,'webgl2','webgl');
     await lan(browser,base,'webgl','webgl2');

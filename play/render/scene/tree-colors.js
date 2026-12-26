@@ -1,7 +1,7 @@
-import * as T from '../vendor/three.module.min.js';
-import {effects} from '../gpu/effects.js';
+import * as T from '../../vendor/three.module.min.js';
+import {effects} from '../../gpu/effects.js';
 
-// Match paint.js's linear-light, vertex-weighted averages. Each species
+// Match the scene palette's linear-light, vertex-weighted averages. Each species
 // has one source mesh. Only the seeded leaf tint varies between trees.
 const luminance=c=>.2126*c.r+.7152*c.g+.0722*c.b;
 const white=new T.Color();

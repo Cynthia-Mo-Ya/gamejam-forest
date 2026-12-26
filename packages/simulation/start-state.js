@@ -54,7 +54,7 @@ export function startState(terrain){
     viewYaw:0, orbitTime:0, mapOpen:false,mapPaused:false,heldTree:-1,dodge:0,dodgeReady:0,dodgeYaw:0,denimReady:0,
     quiet:0, lastAlertTree:-1, roars:0, impacts:0, snorts:0,
   };
-  // A separate, in-memory playtest profile selected by the offline launcher.
+  // A separate, in-memory test profile selected by the fixture launcher.
   if(layout.fullProgress){
     for(const {shop,id} of state.offers){
       if(!state.owned[shop].includes(id))state.owned[shop].push(id);

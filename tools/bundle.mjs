@@ -5,7 +5,9 @@ import esbuild from 'esbuild';
 import {faceAssets} from '../play/data/face-assets.mjs';
 import {prepareScene,sceneInputs} from './scene-cache.mjs';
 
-const space=process.argv.includes('--douyin');
+const args=process.argv.slice(2);
+if(args.length>1 || args.some(arg=>!['--lan','--douyin'].includes(arg)))throw Error('用法：node tools/bundle.mjs [--lan | --douyin]');
+const space=args.includes('--douyin');
 // esbuild cannot lower destructuring, which the embedded JS runtime parses
 // natively. Lower newer syntax in both the startup worker and the main IIFE.
 const syntax={target:['chrome119',space?'safari13.4':'safari15'],supported:space?{destructuring:true}:undefined};
@@ -19,20 +21,19 @@ const worker=await esbuild.build({
     build.onResolve({filter:/three\.module\.min\.js$/},()=>({path:resolve('node_modules/three/src/Three.js')}));
   }}]
 });
-if(process.argv.includes('--lan')){
+if(args.includes('--lan')){
   const {buildLan}=await import('./build-lan.mjs');
   await buildLan(esbuild,sceneInputs(),worker);
-}else await buildOffline(process.argv.includes('--editor'));
+}else await buildOffline();
 
-async function buildOffline(editor){
+async function buildOffline(){
   writeFileSync(`${stage}/rapier.bin`,gzipSync(readFileSync('play/vendor/rapier.wasm'),{level:9}));
   const {metafile}=await esbuild.build({
     metafile:true,entryPoints:[space?'抖音版/src/entry.js':'play/boot.js'],
     outfile:`${stage}/${space?'douyin':'game'}.bundle.js`, inject:space?['抖音版/src/has-own.js']:[], bundle:true,
     format:'iife', platform:'browser', ...syntax, charset:'utf8',
-    define:{__DOUYIN__:String(space),__DEV_TOOLS__:'false',__DEV_EDITOR__:String(editor),
+    define:{__DOUYIN__:String(space),__DEV_TOOLS__:'false',__EMBEDDED__:'true',
       __STARTUP_WORKER__:JSON.stringify(worker.outputFiles[0].text),
-      __LIVE_OPENING__:String(!editor&&!process.argv.includes('--playtest')),
       __PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
     minify:true, legalComments:'none', loader:{'.bin':'binary','.ttf':'binary'},
     plugins:[{name:'offline-assets', setup(build) {
@@ -77,12 +78,10 @@ async function buildOffline(editor){
   const excluded=['play/net.js','play/dev-tools.js',
     ...Object.keys(metafile.inputs).filter(path=>/^(play\/lan|packages\/(network|protocol))\//.test(path))];
   if(space){
-    excluded.push('play/editor/session.js','play/ui/photo.js');
+    excluded.push('play/ui/photo.js');
     const sharp=(await import('sharp')).default;
     await sharp('抖音版/src/douyin.jpg').resize(300,300).png().toFile(stage+'/icon.png');
   }
-  if(!editor)excluded.push('play/editor/editor.js');
-  if(editor||process.argv.includes('--playtest'))excluded.push('tools/cg/live.js');
   for(const name of excluded){
     if(Object.values(metafile.outputs).some(out=>out.inputs[name]?.bytesInOutput)){
       throw Error('Unexpected module in offline export: '+name);

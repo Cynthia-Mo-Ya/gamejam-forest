@@ -52,7 +52,7 @@ test("蓄力每次只准备一棵，跳过已倒和受保护的树，收手或�
   assert.deepEqual(calls,[0,"clear",3,5,"clear"]);
 });
 
-test("编辑器抬高或埋低树根时，蓄力预制的碰撞体和直接伐倒都从实际树桩顶部起落",()=>{
+test("地图抬高或埋低树根时，蓄力预制的碰撞体和直接伐倒都从实际树桩顶部起落",()=>{
   function startHeight(rootOffset,preview){
     const {s,physics,step}=stand(6,"birch",{trees:[{x:82,y:70,kind:"birch",rootOffset}],bears:[],tutorial:false});
     try{

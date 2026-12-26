@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {dayPhases, dayPhase, phaseSeconds, fadeSeconds} from '../packages/gameplay/day-cycle.ts';
-import {sceneEffects} from './editor/runtime.js';
+import {sceneEffects} from './render/scene/scenery.js';
 
 test('从默认白天开始，依次经过落日和月夜，每段四分钟，十二分钟一轮', () => {
   assert.deepEqual(dayPhases.map(p => p.name), ['默认白天','落日','月夜']);
@@ -27,19 +27,35 @@ function lightingScene() {
   return {scene, renderer, sun, sky};
 }
 
-test('发布地图用场景光照作为白天，编辑器试玩仅跟随实时预览', () => {
-  for (const playtest of [false, true]) {
+test('场景配色只替代白天，落日、月夜和新一轮白天均由房间时钟控制', () => {
+  for (const sunIntensity of [3.5, 2]) {
     const {scene, renderer, sun} = lightingScene();
-    const draft = {env:{...dayPhases[0].values, sunIntensity:3.5}, paint:{}, lamps:[]};
-    const effects = sceneEffects(scene, renderer, draft, playtest);
-    effects.update(0);
-    assert.equal(sun.intensity, 3.5);
-    effects.update(phaseSeconds);
-    assert.equal(sun.intensity, playtest ? 3.5 : dayPhases[1].values.sunIntensity);
-    if (playtest) effects.preview({env:{...draft.env, sunIntensity:2}, lamps:[]});
-    effects.update(phaseSeconds * dayPhases.length);
-    assert.equal(sun.intensity, playtest ? 2 : 3.5);
+    const data = {env:{...dayPhases[0].values, sunIntensity}, paint:{}, lamps:[]};
+    const effects = sceneEffects(scene, renderer, data);
+    const expected = [sunIntensity, dayPhases[1].values.sunIntensity, dayPhases[2].values.sunIntensity, sunIntensity];
+    expected.forEach((intensity, i) => {
+      effects.update(phaseSeconds * i);
+      assert.equal(sun.intensity, intensity);
+    });
+    assert.equal(data.env.sunIntensity, sunIntensity);
   }
+});
+
+test('地图中可见的灯具只生成一次，关闭的灯具不参与渲染', () => {
+  const {scene, renderer} = lightingScene();
+  const lamp = {visible:true,p:[1,2,3],r:[0,0,0],s:[1,1,1],color:'#ffcc22',intensity:10,distance:8};
+  const {update} = sceneEffects(scene, renderer, {env:dayPhases[0].values,paint:{},lamps:[
+    {...lamp,kind:'point'},{...lamp,kind:'spot',angle:30,penumbra:0.5},{...lamp,visible:false}
+  ]});
+  for (const seconds of [0, 480, 721]) update(seconds);
+  const lights = [];
+  scene.traverse(o=>{ if (o.isPointLight || o.isSpotLight) lights.push(o) });
+  assert.equal(lights.length,2);
+  assert.ok(lights[0].isPointLight);
+  assert.equal(lights[0].intensity,10);
+  assert.equal(lights[1].angle,Math.PI/6);
+  assert.equal(lights[1].target.parent,lights[1].parent);
+  assert.deepEqual(lights[0].parent.position.toArray(),lamp.p);
 });
 
 test('每段最后一分钟平滑衔接下一种光照，月夜后回到默认白天', () => {

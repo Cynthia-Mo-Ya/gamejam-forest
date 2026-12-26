@@ -137,7 +137,7 @@ function* projectRocks(layout) {
   const rocks=layout.edges?cliffBatches(layout):[];
   yield;
   const {width=192,height=128}=layout;
-  const north=layout.sceneDraft?caveNorth:0;
+  const north=layout.sceneData?caveNorth:0;
   const surfaces=rockSurfaces(width,height,north);
   riverRockFaces(layout,(_,positions,index)=>surfaces.add(positions,index));
   yield;
@@ -153,7 +153,7 @@ function* projectRocks(layout) {
     // Its index stride is the number of stations around each ring.
     const count=index[1]-index[0];
     // The sandstone model omits its bottom cap. Close it when measuring
-    // vertical clearance, including on slabs flipped in the editor.
+    // vertical clearance, including on inverted slabs.
     const closed=[...index];
     for(let j=1;j<count-1;j++)closed.push(0,j,j+1);
     geometry.computeBoundingBox();

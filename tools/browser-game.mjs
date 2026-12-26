@@ -83,7 +83,6 @@ export async function benchmarkEntry(page){
 }
 
 export async function skipOpening(page,touch=false){
-  // Editor and small playtest exports deliberately omit the film.
   if(!await page.locator('template#opening').count())return;
   const film=page.locator('.rg-opening[open]');
   const skip=film.locator('.rg-skip');

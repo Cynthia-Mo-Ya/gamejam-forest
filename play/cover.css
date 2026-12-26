@@ -366,7 +366,6 @@
 .rg-cover-tools svg{width:19px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linejoin:round}
 .rg-manual .rg-fullscreen-option button{font-weight:800;color:var(--value);min-height:44px}
 
-.rg-map-editor svg{stroke-width:2;stroke-linecap:round}
 .rg-cover-tools button:focus-visible{outline:3px solid white;outline-offset:3px}
 @media(hover:hover){
   .rg-cover-tools button:hover{background:#ffda88}

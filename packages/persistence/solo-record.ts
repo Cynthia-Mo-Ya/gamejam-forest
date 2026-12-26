@@ -65,7 +65,7 @@ export interface SoloSimulation {
   };
   layout:{
     width?:number; height?:number;
-    playtest?:boolean; fullProgress?:boolean; loanTruck?:boolean; sceneDraft?:object;
+    customScene?:boolean; fullProgress?:boolean; loanTruck?:boolean; sceneData?:object;
   };
   physics:{
     markTreeCut(tree:Tree):void;

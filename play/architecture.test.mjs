@@ -19,7 +19,7 @@ test('模拟和房间服务不载入前端、着色器、编辑器或客户端�
 
 test('单人游戏和存档可独立加载，不依赖联机或开发工具',async()=>{
   const graph=await dependencies(['play/main.js','packages/persistence/solo-save.ts']);
-  assert.deepEqual(graph.filter(path=>/^play\/(lan\/|protocol\/|net\.js|dev-tools\.js|editor\/editor\.js)|^packages\/(network|protocol)\/|^server\//.test(path)),[]);
+  assert.deepEqual(graph.filter(path=>/^play\/(lan\/|protocol\/|net\.js|dev-tools\.js|editor\/)|^packages\/(network|protocol)\/|^server\//.test(path)),[]);
 });
 
 test('共享模块按声明单向依赖，不可引入平台或测试实现',async()=>{
@@ -66,7 +66,7 @@ test('共享模块按声明单向依赖，不可引入平台或测试实现',asy
 
 test('发布入口和单人模拟线程都不引入测试求解器，线程不依赖界面或房间',async()=>{
   const player=await dependencies(['play/boot.js','server/lan-server.mjs']);
-  assert.deepEqual(player.filter(path=>path.startsWith('tests/')||/cannon/i.test(path)),[]);
+  assert.deepEqual(player.filter(path=>path.startsWith('play/editor/') || path.startsWith('tests/')||/cannon/i.test(path)),[]);
   const thread=await dependencies(['play/runtime/solo-worker.ts']);
   assert.ok(thread.includes('packages/simulation/solo-ticks.ts'));
   assert.deepEqual(thread.filter(path=>/^(server|tests|packages\/(network|protocol|ui)|play\/(ui|render|lan))\//.test(path)),[]);

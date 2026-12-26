@@ -60,7 +60,7 @@ async function start(restart=false){
     }
     release=startSession();
     await yieldForLoading();
-    await launch({profile:'',devServer:false,canEdit:false},{
+    await launch({profile:'',devServer:false},{
       platform:{bindMenu,confirmNew,engines,restart,showDialog,onEnd:onSessionEnd},
       loadAssets,paperUrl:__PAPER_URL__,opening:()=>import('../../tools/cg/live.js')
     });

@@ -3,7 +3,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {gzip} from 'node:zlib';
-import {localEditor} from './scene-backups.mjs';
 import {sceneFormat} from '../play/data/scene-format.mjs';
 
 const MIME = {
@@ -189,7 +188,6 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
       const stat = await fs.stat(file);
       if (!stat.isFile()) return res.writeHead(404).end('Not Found');
       const html = name === '/index.html';
-      const backup = html && localEditor(req);
       const local = html && development && req.socket.remoteAddress === req.socket.localAddress;
       // Share concurrent lobby checks, but always recheck on the next refresh.
       const build = (html || service) && clientDir && await (checking ??= currentBuild(root, clientDir, development)
@@ -203,7 +201,7 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
       }
       const zip = !ui && stat.size > 700 && compressible.test(file) && acceptsGzip(req.headers['accept-encoding']);
       const revision = build?.version || build?.entry || build?.loader || 'src';
-      const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${revision}-${+development}-${+local}-${+backup}-${+zip}"`;
+      const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${revision}-${+development}-${+local}-${+zip}"`;
       const headers = {
         'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
@@ -237,7 +235,6 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
         if (!html) return data;
         let page = data.toString('utf8');
         if (development) page = page.replace('<html ', '<html data-dev-tools ');
-        if (backup) page = page.replace('<html ', '<html data-scene-backup ');
         if (local) page = page.replace('<html ', '<html data-development ');
         if (build?.version) page = page.replace('<html ',`<html data-offline-build="${build.version}" `);
         if (build?.preload) {

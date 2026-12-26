@@ -66,7 +66,7 @@ for(const mobile of [false,true])test((mobile?'触屏':'桌面')+'北侧山洞�
   }
 });
 
-test('发布场景和编辑器试玩均保留全部树木，只有红枫 439 的副本 81 受保护',()=>{
+test('发布场景和自定义场景均保留全部树木，只有红枫 439 的副本 81 受保护',()=>{
   for(const map of [layout,gameLayout(base,scene)]){
     assert.equal(map.trees.length,573);
     assert.deepEqual(map.trees.filter(t=>t.protected).map(t=>t.instanceId),['copy-81']);

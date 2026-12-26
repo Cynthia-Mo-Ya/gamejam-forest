@@ -8,7 +8,7 @@ import {gpuTimer} from './runtime/performance.js';
 import {releaseClone} from './render/release-view.js';
 import {timberViews} from './render/forest/timber-views.js';
 import {motionHistory} from './render/motion.js';
-import {sceneEffects,placeProps} from './editor/runtime.js';
+import {sceneEffects,placeProps} from './render/scene/scenery.js';
 import {healthColor} from '../packages/gameplay/health.ts';
 import {cameraFollow,cameraZoom,jumpView,trickLift,fallCamera,wakeCamera,clearSlope} from './render/follow-camera.js';
 import {qualityLevels} from './runtime/quality.js';
@@ -170,7 +170,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
   const light=await sunlitValley.batched(scene,layout,names,g,renderer,grain,await grid);
   await yieldForLoading();
   firewood(scene,names.Home_Firewood,log());
-  if(layout.sceneDraft)placeProps(scene,layout,'firewood',scene.children.filter(o=>o.name==='SplitFirewood'));
+  if(layout.sceneData)placeProps(scene,layout,'firewood',scene.children.filter(o=>o.name==='SplitFirewood'));
   await yieldForLoading();
   const updateBuildings=dressBuildings(scene,layout,names);
   const station=weighStation(layout);scene.add(station);
@@ -192,7 +192,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     updateRoadside.prepareView(reflection,openings);
   };
   await yieldForLoading();
-  const effects=await sceneEffects.batched(scene,renderer,layout.sceneDraft,layout.playtest);
+  const effects=await sceneEffects.batched(scene,renderer,layout.sceneData);
   const shade=document.createElement('canvas');shade.width=shade.height=96;
   const ctx=shade.getContext('2d'),gradient=ctx.createRadialGradient(48,48,0,48,48,48);
   gradient.addColorStop(0,'white');gradient.addColorStop(.4,'#ffffffcc');gradient.addColorStop(1,'#ffffff00');
@@ -248,7 +248,7 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
     phase+=dt*(s.running?15:10)*Math.min(1,speed);
     const c=cos(s.yaw),v=sin(s.yaw),truck=s.truck;
     let hit=0;
-    guide(s,dt,photo||layout.playtest||!!s.throwAim);
+    guide(s,dt,photo||!!s.throwAim);
     shadows[1].visible=!!truck;
     if(truck){
       cart.position.set(truck.x-96,truckBase(layout,truck),truck.y-64);
@@ -656,11 +656,6 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,
       resize();
       window.addEventListener('resize',resize);
     };
-  };
-  draw.previewScene=live=>{
-    effects.preview(live);
-    reflect(camera);
-    light.render(camera);
   };
   draw.aim=createTreeAim(camera,trees,s);
   let handheld;

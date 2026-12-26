@@ -485,7 +485,7 @@
 }
 .rg-manual .rg-resume:focus-visible{outline-offset:2px}
 .rg-manual .rg-resume svg{width:1em}
-.rg-manual.is-options :is(header small,footer),.rg-manual:not(.is-options) :is(.rg-editor,.rg-menu-bean){display:none}
+.rg-manual.is-options :is(header small,footer),.rg-manual:not(.is-options) .rg-menu-bean{display:none}
 .rg-manual.is-options .rg-resume svg{rotate:180deg}
 .rg-settings{
   display:grid;grid-template-columns:var(--side) minmax(0,1fr);gap:var(--gap);
@@ -597,13 +597,12 @@
 #guide-advanced fieldset{border-top:1px dashed var(--pencil);margin:8px 0 0}
 #guide-advanced legend{padding:0 10px 0 0}
 #engine-status{margin:6px 0 0}
-.rg-manual .rg-editor{align-self:flex-start;font-size:14px;color:var(--value);text-decoration:underline;text-underline-offset:4px}
 .rg-manual footer{border-top:1px solid var(--pencil);gap:14px;padding-top:10px}
 .rg-manual .rg-home{color:#ffbb98;padding-inline:4px}
 .rg-manual footer svg,.rg-manual:not(.is-options) .rg-resume svg{stroke:currentColor}
 .rg-manual #home-note{color:var(--muted);font-size:14px;text-wrap:balance}
 .rg-manual .rg-photo{margin-left:auto;padding:0 12px}
-.rg-manual :is(.rg-return-title,.rg-back-edit){color:var(--accent);padding-inline:6px}
+.rg-manual .rg-return-title{color:var(--accent);padding-inline:6px}
 @media(hover:hover){
   .rg-manual button:hover{filter:drop-shadow(0 2px 1px #70411b4d) brightness(1.05)}
   .rg-manual [role=tab]:hover svg{rotate:-7deg}

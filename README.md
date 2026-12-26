@@ -7,7 +7,7 @@
 | 用途 | 在开服电脑运行 | 表现 |
 | --- | --- | --- |
 | 普通网页 | `npm start` | 构建玩家资源并启动 HTTPS，支持单人、离线缓存和多人房间 |
-| 日常开发 | `npm run dev` | 增量编译，开放编辑器、修改器和性能面板 |
+| 日常开发 | `npm run dev` | 增量编译，开放 F2 开发修改器和性能面板 |
 | 本机多进程试跑 | `GAME_WORKERS=2 npm start` | 一个网页入口，两个房间工作进程，默认不设该变量时单进程运行 |
 | 抖音横屏单人 | `npm --prefix 抖音版 run test:release` | 构建和验证嵌入包，见[抖音版说明](抖音版/README.md) |
 
@@ -39,7 +39,7 @@
 
 1. **房主开服**　在实际开服的电脑上停止旧服务，在项目根目录运行 `npm run dev`（开发）或 `npm start`（普通联机）。自动签发需要命令行能运行 `openssl version`。终端会打印局域网 HTTPS 地址、公开根证书路径和 SHA-256 指纹。重启会清空当前房间。
 2. **首次信任**　房主通过可信渠道分享 `~/.doudou-valley/lan-ca/share/Doudou-LAN.cer`。每台使用 HTTPS 的设备先与房主核对指纹，再按下表导入。只信任自己认可的开服电脑。**不要发送 `ca.key` 或整个目录**，持有根私钥的人能签发受信任的证书。停止使用时可以移除该根证书。
-3. **开始游戏**　打开终端打印的 `https://房主局域网IP:8443/`，确认没有证书警告，再选单人或多人。多人自动连接同一地址下的 `wss://…/ws`。切换协议、地址或端口后，浏览器不会自动迁移旧地址的单人存档和编辑器草稿。
+3. **开始游戏**　打开终端打印的 `https://房主局域网IP:8443/`，确认没有证书警告，再选单人或多人。多人自动连接同一地址下的 `wss://…/ws`。切换协议、地址或端口后，浏览器不会自动迁移旧地址的单人存档。
 
 | 设备 | 如何信任房主的公开证书 |
 | --- | --- |
@@ -152,19 +152,10 @@ npm run dev
 - [游戏时钟](packages/core/game-clock.ts)按 60 Hz 推进玩法，原木求解器按 90 Hz 推进。画面按浏览器刷新率绘制，[运动插值](play/render/motion.js)只影响显示。开发压测解除的是浏览器的绘制限制。
 - [原木物理](packages/physics/log-physics.js)沿用同一根木材从倒伏、肩扛到装车的刚体句柄和交货规则。[Rapier 适配器](packages/physics/rapier-world.js)在网页、抖音和联机房间使用同一份 WASM 和求解参数。抛木、装车射线与碰撞求解共用 Rapier 世界。历史 Cannon 只保留在测试目录，用于对照回归。
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](packages/simulation/sim.js) · [商店](packages/gameplay/market.ts) · [手持工具](play/render/tools.js) · [工具模型](assets/tools/forestry.glb) · [护林熊](assets/bears/)
-
-- 在开服电脑上需要磁盘自动备份时，请打开[本机首页](https://127.0.0.1:8443/)，点击左下角的「地图编辑器」。右下角齿轮的「性能与引擎」里也保留了「场景编辑器」入口。双击 `index.html` 可查看启动指引。
+- [正式地图配置](design/default-scene.json)保存树木、石头、建筑配色和灯光。[场景投影](packages/world/layout.ts)把它与[基础坐标](design/layout.json)合成游玩地图，单人、联机和抖音共用。旧地图编辑器已经移除，网页不会读取旧草稿。已有的本地备份文件保持原样。
 - 运行 `npm run build` 可在 `.work/lan/` 生成联机加速包。首次访问首页或资源状态改变时，服务端会提示当前版本和原因。只改玩法脚本或地图配置时，刷新即可使用最新源码和缓存场景。若模型、场景格式或解码代码发生变化，服务器会改用原始模型。再次运行打包命令即可恢复完整加速，无需重启。源码版和加速包都支持在林场加载时先选房间。
-- 内部回归使用的单文件样本由 `npm run build:fixtures` 生成。编辑器调试使用 `python3 tools/package.py --editor`。这两种输出都在 `.work/dist/` 中，正式网页使用原网址离线缓存。
-
-### 场景自动备份与恢复
-
-在同一个浏览器里重新打开[本机场景编辑器](https://127.0.0.1:8443/#scene-editor)，会优先载入上次草稿，没有草稿时载入当前发布的地图。停止操作约 0.42 秒后写入草稿，持续操作时每约 2 秒写一次。突然断电仍可能丢失最后还没写入的修改。
-
-- **恢复历史版本**　点「保存场景 → 恢复自动备份」，按时间和物体数量选版本。首次修改会备份，之后有修改时约每分钟备份一次。单纯移动镜头不会增加版本。导入、重置和恢复时也会保存变更前后的场景，可按 Ctrl+Z 撤销。
-- **浏览器备份**　每份编辑器草稿在 IndexedDB 中保留最近 30 个版本。换浏览器、协议、域名、端口或离线副本后，看到的记录可能不同。清除站点数据会删除草稿和浏览器备份。
-- **磁盘备份**　用项目自带服务器在本机通过 `127.0.0.1`、`localhost` 或 `[::1]` 编辑时，还会在项目的 `.work/scene-backups/` 保留最近 30 份 JSON。点「打开」即可导入，文件名时间为 UTC。文件选择器中可按 Ctrl+H 显示隐藏目录。嵌入页面和局域网地址只保存在浏览器中。
-- **长期保留**　按 Ctrl+S 导出独立 JSON 到项目外。自动备份不会修改游戏默认地图。
+- `npm run build:fixtures` 生成的单文件样本在 `.work/dist/`，用于内部回归。普通玩家在首次缓存成功后，通过原网址离线游玩。
+- 改动地图后先运行 `npm run test:dev -- map-layout published-scene day-cycle forest-paint`。改动碰撞和巡逻路线时加上 `collision reach bear-patrol`，再用 `npm run test:browser -- published-map` 检查实际画面与操作。
 
 ### 构建与回归
 
@@ -188,7 +179,7 @@ npm run dev
 | `npm run test:physics` | 集中检查时钟、装卸、驾驶、交货和追逐 |
 | `npm run typecheck` | 严格检查所有 TypeScript、React 组件及有类型标注的 JavaScript 模块 |
 | `npm run check` | 验证分级选择规则，核对锁定依赖生成的浏览器文件，检查类型，再跑两套完整逻辑回归 |
-| `npm run test:browser` | 构建完成后，用本机 Chrome 测试 WebGL 2、WebGL 2 · TSL 和 WebGPU，覆盖菜单与拍照、编辑器试玩、手机横屏触控模拟、联机、兼容回退和离线文件 |
+| `npm run test:browser` | 构建完成后，用本机 Chrome 测试 WebGL 2、WebGL 2 · TSL 和 WebGPU，覆盖菜单与拍照、正式地图、手机横屏触控模拟、联机、兼容回退和离线文件 |
 | `npm run test:ios -- --modes player,douyin --full` | 在安装 Xcode 和 iOS 运行时的 Mac 上，用临时横屏 iPhone 的 WKWebView 检查完整开场、捏脸和进入木屋。提前构建网页和抖音版。省略 `--full` 跳过开场，`--trace` 跟踪图形驱动耗时。`--rounds 2` 在同一台模拟器上复跑。结果保存在 `.work/ios/` |
 | `npm run test:ios -- --modes player --capture` | 录制加载动画。另用 `node tools/ios-test/loading-motion.mjs .work/ios/player-loading.mov` 分析中部画面的可见变化和录屏采样间隔，分析需安装 ffmpeg 和 ffprobe |
 | `npm run bench:startup -- --modes player,dev --headed` | 用独立 Chrome 配置测试首次加载与刷新，记录菜单可操作时间、主线程最长任务和累计阻塞时间。加 `--mobile` 测手机横屏，`--mbps 20 --latency 40` 模拟 20 Mbps 和 40 毫秒延迟 |

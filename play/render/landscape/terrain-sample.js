@@ -102,7 +102,7 @@ export function* sampleGrid(layout,mobile,sample){
 }
 
 // Match PlaneGeometry's winding and Three's area-weighted normals. Accumulate
-// in index order so a transferred grid and the synchronous editor agree.
+// in index order so a transferred grid and the synchronous build agree.
 function* gridFaces(cols,rows,positions){
   const Index=cols*rows>65535?Uint32Array:Uint16Array;
   const indices=new Index((cols-1)*(rows-1)*6),normals=new Float32Array(positions.length);

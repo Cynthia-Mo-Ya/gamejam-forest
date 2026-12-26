@@ -108,7 +108,7 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
       }
       enterStudio(()=>{
         // Everyone sees the same centred preview. Take the room's assigned
-        // place only after the editor closes, before the first input frame.
+        // place only after the face studio closes, before the first input frame.
         if(mode==='multiplayer'&&mirror&&s.playerSlot){
           Object.assign(s,mirrorEntrance(mirror,s.playerSlot));
           sim.step(0);

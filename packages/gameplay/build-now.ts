@@ -1,4 +1,4 @@
-// The editor and tools need a synchronous build. The game consumes the
+// The tests and tools need a synchronous build. The game consumes the
 // same generator in batches, preserving object order and random samples.
 export function buildNow<T>(steps: Iterator<unknown,T>){
   let step;

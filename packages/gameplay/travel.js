@@ -110,7 +110,7 @@ export function trunkHeight(span,x,z){
   return .055+.32*approach*(1-.25*(z/span.halfWidth)**2);
 }
 export function surface(layout,x,y) {
-  if(y<0&&layout.sceneDraft&&x>=caveWest-4&&x<=caveEast+4)return caveFloor(layout.width,x,Math.min(-y,22));
+  if(y<0&&layout.sceneData&&x>=caveWest-4&&x<=caveEast+4)return caveFloor(layout.width,x,Math.min(-y,22));
   const bridge=deckAt(layout,x,y);
   if(bridge){
     const [id,span]=bridge;

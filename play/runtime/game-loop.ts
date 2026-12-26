@@ -5,7 +5,7 @@ import type {Controls, Hit} from '../../packages/core/controls.ts';
 import type {SoloThread} from './solo-client.ts';
 
 // The loop only needs the fields for audio, reticle, pause and motion.
-// Map editing, ownership, combat and physics stay in their own systems.
+// World state, ownership, combat and physics stay in their own systems.
 interface FrameState extends Point {
   driving: boolean;
   skating: boolean;

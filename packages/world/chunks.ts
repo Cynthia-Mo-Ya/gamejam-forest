@@ -2,7 +2,7 @@ import type {Point} from '../core/math.ts';
 import type {Entity} from '../core/entities.ts';
 
 // Sparse, unbounded coordinates. Keeping axes separate avoids collisions at
-// negative coordinates or when an editor extends the east edge of the map.
+// negative coordinates or when a larger world extends the east edge of the map.
 export class ChunkIndex {
   private readonly columns = new Map<number, Map<number, Set<Entity>>>();
   private readonly locations = new Map<Entity, {x:number; y:number}>();

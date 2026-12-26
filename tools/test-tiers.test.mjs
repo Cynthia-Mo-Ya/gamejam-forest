@@ -74,6 +74,9 @@ test('分层目录仍按同名和功能分组选测，共享模拟补跑第二�
 
 test('新工作区内容、模拟线程、网络和界面会追加对应测试',async()=>{
   for(const [file,checks] of [
+    ['design/default-scene.json',['play/map-layout','play/published-scene','play/day-cycle','play/forest-paint']],
+    ['play/render/scene/palette.js',['play/forest-paint','play/scene-format','play/map-layout']],
+    ['packages/world/layout.ts',['play/map-layout','play/shared-terrain']],
     ['content/vehicles.json',['play/garage','play/market','tests/content']],
     ['content/pets.json',['play/pet-view','play/pet-work']],
     ['content/jeans.json',['play/interiors','play/net-denim']],

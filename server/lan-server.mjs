@@ -11,7 +11,6 @@ import {playerAuthority} from './player-authority.ts';
 import {createRoomWorld,publishedRooms,published} from './room-world.ts';
 import {serverPhysics} from './server-physics.mjs';
 import {staticFiles} from './static-files.mjs';
-import {saveSceneBackup} from './scene-backups.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -58,7 +57,6 @@ export async function startLanServer({
     if (url.pathname === '/TimberValley.html') {
       return res.writeHead(302, { Location: '/' + url.search }).end();
     }
-    if (url.pathname === '/api/scene-backup') return saveSceneBackup(req, res, rootDir);
     if (url.pathname === '/api/health') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ ok: true }));

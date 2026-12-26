@@ -15,9 +15,9 @@ interface SaveHost {
 export function soloSave(sim:SoloSimulation,scope:SaveHost){
   const {layout,state:s}=sim;
   const map=`valley:${layout.width}:${layout.height}:${s.trees.length}`;
-  // Published maps also carry sceneDraft. Only editor previews are private.
-  const preview=layout.playtest??!!layout.sceneDraft;
-  const solo=()=>!disposed&&!layout.fullProgress&&!preview&&!s.remotePeers&&s.playerId==null;
+  // A custom map must never overwrite progress on the published map.
+  const custom=layout.customScene??!!layout.sceneData;
+  const solo=()=>!disposed&&!layout.fullProgress&&!custom&&!s.remotePeers&&s.playerId==null;
   let started=false,restored=false,disposed=false;
   let last:string|null|undefined;
   let timer:number|undefined;

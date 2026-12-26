@@ -77,7 +77,7 @@ function quantize(array, itemSize, normalized, name) {
     }
     return [out, true];
   }
-  // Editor paint partitions use exact vertex colours as persistent identifiers.
+  // Painted regions use exact vertex colours as persistent identifiers.
   return [array, normalized];
 }
 function store(attribute, name) {
