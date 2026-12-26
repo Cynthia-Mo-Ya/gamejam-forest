@@ -12,7 +12,7 @@ import {roofSurfaces} from '../gameplay/roofs.ts';
 import {roadsideObstacles} from '../world/roadside-collision.ts';
 import {townObstacles} from '../world/town-collision.ts';
 import {denObstacles} from '../gameplay/den-layout.ts';
-import {blocksBarrier} from '../gameplay/bear-tactics.js';
+import {blocksBarrier} from '../gameplay/bear-tactics.ts';
 import {bearContact,torsoRadius} from '../gameplay/bear-body.ts';
 import {deckHeight} from '../gameplay/fleet.ts';
 

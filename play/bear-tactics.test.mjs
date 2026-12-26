@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPursuit,bearProfiles} from '../packages/simulation/pursuit.js';
-import {blocksBarrier,rearPoint} from '../packages/gameplay/bear-tactics.js';
+import {blocksBarrier,rearPoint} from '../packages/gameplay/bear-tactics.ts';
 import {gates} from '../packages/gameplay/tailgate.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
@@ -376,4 +376,24 @@ test('直扑预警分两次刨地，第二次锁向，途中被顶开会取消�
     tick(10);
     assert.equal(calls.filter(k=>k==='scrape').length,interrupted?1:2);
   }
+});
+
+test('松针只检查玩家附近的树，等距时沿用地图顺序并排除树桩',()=>{
+  const {s,b,tick}=trial();
+  const first={x:80,y:71,index:7,cut:false},second={x:80,y:69,index:9,cut:false};
+  let requests=0;
+  s.nearbyTrees=function(range){
+    requests++;
+    assert.equal(this,s);
+    assert.equal(range,3.9);
+    return [{x:80,y:70,index:0,cut:true},first,second];
+  };
+  Object.defineProperty(s,'trees',{get(){assert.fail('不应遍历整张地图')}});
+  tick(2);
+  assert.equal(requests,1);
+  assert.equal(b.around.tree,first);
+  first.cut=true;
+  tick(3);
+  assert.equal(requests,2);
+  assert.equal(b.around.tree,second);
 });
