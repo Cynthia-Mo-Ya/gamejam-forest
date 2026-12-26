@@ -1,5 +1,4 @@
 import type {Context} from './context.ts';
-import type {Point} from '../core/math.ts';
 import type {Board,GameState,Peer} from './state.ts';
 import {clamp,d2,near} from '../core/math.ts';
 import {stopTurning} from '../gameplay/orbit.ts';
@@ -12,7 +11,7 @@ import {logPrice,lockedStake} from '../gameplay/casino.ts';
 
 
 export function createTown(ctx:Context){
-  const {layout,state,nodes,houses,boardParking,loanParking,cableParking,passengerStop,stationBoard,
+  const {layout,state,nodes,houses,boardParking,cableParking,passengerStop,stationBoard,
     collision,cue,say,views,resetToastTime}=ctx;
   const {walk,canDrive,canStand,stepAccess,truckAccess,boardingDistance,nearTruck:atTruck,obstructed,separatePlayers}=collision;
   const displays=Object.values(state.displayBeds);

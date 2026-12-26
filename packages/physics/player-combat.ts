@@ -1,6 +1,9 @@
 import {reactions,type Impact,type Reaction} from '../gameplay/reactions.ts';
 import type {Point} from '../core/math.ts';
 import type {Vehicle} from './collision.ts';
+import {bearRadius,bumperReach,vehicleGap} from './collision.ts';
+import {repelRange} from '../gameplay/jeans.ts';
+import {gasCloud,touchesGas,repelSkill} from '../gameplay/denim-action.ts';
 
 export interface HitStatus {
   hp?:number;driving?:boolean;passenger?:string|null;mapOpen?:boolean;
@@ -13,9 +16,6 @@ interface Attacker extends Target {
 }
 const positioned=<T extends Target>(p:T):p is T & Point & {air:number}=>
   Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.air);
-import {bearRadius,bumperReach,vehicleGap} from './collision.ts';
-import {repelRange} from '../gameplay/jeans.ts';
-import {gasCloud,touchesGas,repelSkill} from '../gameplay/denim-action.ts';
 
 export const meleeReach=(axe:unknown)=>axe?2.1:1.65;
 export const ramSpeed=6;

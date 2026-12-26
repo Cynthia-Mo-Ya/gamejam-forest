@@ -1,6 +1,7 @@
 import type {Point} from '../core/math.ts';
-interface Denim {jeans:number;repelTime:number;repelSkill?:number}
 import {repelRange} from './jeans.ts';
+
+interface Denim {jeans:number;repelTime:number;repelSkill?:number}
 
 // Time in seconds. Both the skinned character and the simulation sample the
 // same sweep, including the portion traversed between two rendered frames.

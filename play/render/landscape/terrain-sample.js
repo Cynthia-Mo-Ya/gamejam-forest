@@ -46,7 +46,7 @@ export function field(layout,ground){
     const cabin=x>=13&&x<=27&&y>=89&&y<=101;
     const deck=onBridge(x,y,layout);
     const buildingBase=blocks.some(b=>x>b[0]&&x<b[2]&&y>b[1]&&y<b[3]);
-    const bed=d<8.5?riverBed(d,y,layout):
+    const bed=d<8.5?riverBed(d):
       buildingBase?elevation(x,y):
       cabin||deck?0:ground(x,y)-.055;
     const wave=.25*sin(.49*x+.18*y)+.23*cos(.37*y-.15*x)+.11*sin(.86*y+.41*x)+.14*sin(1.82*x-.59*y);

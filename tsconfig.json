@@ -10,18 +10,24 @@
     "types": [
       "node"
     ],
-    "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "erasableSyntaxOnly": true,
     "jsx": "react-jsx",
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true
   },
   "include": [
     "play/**/*.ts",
     "server/**/*.ts",
     "packages/**/*.ts",
     "packages/**/*.tsx"
+  ],
+  "exclude": [
+    "play/runtime/game-cache.ts"
   ]
 }

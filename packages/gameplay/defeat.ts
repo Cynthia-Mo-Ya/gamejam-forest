@@ -1,6 +1,10 @@
 import type {Point} from '../core/math.ts';
 import type {Geography} from '../core/geography.ts';
 import type {PoseState} from '../core/state.js';
+import {smooth} from './travel.ts';
+import {rescueWindow} from './rescue.ts';
+import {fixtures} from './cabin-layout.ts';
+
 interface Bed extends Point {cx:number;cy:number;height:number;yaw:number}
 type Accessible=(x:number,y:number)=>boolean;
 export interface Fall {
@@ -12,10 +16,6 @@ interface Patient extends Point {
   air:number;vertical:number;onBed:boolean;onRock:boolean;defeat:Fall|null;
   bears:{walking:boolean;followThrough:number}[];
 }
-
-import {smooth} from './travel.ts';
-import {rescueWindow} from './rescue.ts';
-import {fixtures} from './cabin-layout.ts';
 
 export const landTime=.50;
 const homeAt=1.45,fade=.26;

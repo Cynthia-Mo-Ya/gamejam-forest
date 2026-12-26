@@ -44,7 +44,7 @@ export function riverX(layout:Geography,y:number){
   return banks.at(-1)![0];
 }
 
-export function riverBed(d:number,y:number,layout:Geography){
+export function riverBed(d:number){
   // Keep the full river bed under the deck and the fallen tree.
   return -(1-smooth((d-5.4)/2.6))*1.56;
 }
@@ -76,7 +76,7 @@ export function bridgeApproach(layout:Geography,x:number,y:number){
 
 export function waterDepth(layout:Geography,x:number,y:number){
   const d=Math.abs(x-riverX(layout,y));
-  return d>=7.2||onBridge(x,y,layout)?0:Math.max(0,waterLevel-riverBed(d,y,layout));
+  return d>=7.2||onBridge(x,y,layout)?0:Math.max(0,waterLevel-riverBed(d));
 }
 
 export const entrances:Record<string,string>={cabin:'H',tools:'L',pets:'Y',denim:'I',garage:'V',prize:'Z'};
@@ -125,7 +125,7 @@ export function surface(layout:Geography,x:number,y:number) {
   const d=Math.abs(x-riverX(layout,y));
   // The ford has a long gravel apron instead of a step at the bank.
   if(d<12){
-    return .055+riverBed(d,y,layout);
+    return .055+riverBed(d);
   }
   if((x>11&&x<29&&y>87&&y<103)||x>=(layout.nodes?.T?.x??Infinity)){
     if(!floors.has(layout))floors.set(layout,rooms(layout));

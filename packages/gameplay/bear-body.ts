@@ -1,10 +1,11 @@
 import type {Point} from '../core/math.ts';
+import {bearSize} from './bear-gait.ts';
+
 export interface BearBody extends Point {
   kind:string;yaw:number;visible:boolean;
   rise:number;howl:number;howlDuration:number;toolAction?:string;tool?:string;plan?:unknown;
   attack:string;windup:number;followThrough:number;
 }
-import {bearSize} from './bear-gait.ts';
 
 // Longitudinal limits and radii in the unscaled ranger rig, in metres.
 // The front includes the muzzle and shoulders. The rear covers the hips,

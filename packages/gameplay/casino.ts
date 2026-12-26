@@ -2,6 +2,8 @@ import type {WheelBet,RouletteLog,RouletteRound,RouletteTable,RouletteClock,Roul
 import type {Point} from '../core/math.ts';
 import type {Actions} from '../core/controls.ts';
 import type {Geography} from '../core/geography.ts';
+import {sellLog} from '../../scene/logic/timber.mjs';
+import {dividerTimes} from './roulette-motion.ts';
 
 type Stake=Pick<RouletteLog,'basePrice'|'multiplier'>;
 type Visitor=Partial<Point> & {driving?:boolean;chase?:unknown};
@@ -16,8 +18,6 @@ interface WheelPhysics {
   settledStakes():RouletteLog[];
 }
 interface WheelConnection {isClient?:boolean;onWheel?(bet:WheelBet,logs?:RouletteLog[]):void}
-import {sellLog} from '../../scene/logic/timber.mjs';
-import {dividerTimes} from './roulette-motion.ts';
 
 // Local metres from the west entrance. One shared surface for all wagers.
 export const rugU=2,rugDepth=9.94,rugWidth=4.62,rugLength=3.9,rugTop=.012;

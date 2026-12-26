@@ -6,13 +6,6 @@ import type {Peer,RescueTarget} from './state.ts';
 import type {Impact} from '../gameplay/reactions.ts';
 import type {Log,Carrier} from '../physics/timber-types.ts';
 import type {logTarget} from '../physics/log-throw.ts';
-
-type Contact=Point & {air?:number};
-type Source=Contact & {
-  playerId?:string|null;axe?:unknown;swing?:unknown;swingTool?:unknown;stroke?:unknown;
-  driving?:boolean;carryingKind?:string|null;carrying?:unknown;mapOpen?:boolean;
-  rideHome?:object|null;reaction?:unknown;dodge?:unknown;repelYaw?:number;gasLeft?:number;yaw?:number;
-};
 import {clamp,d2,near} from '../core/math.ts';
 import {face,stopTurning} from '../gameplay/orbit.ts';
 import {maxHp} from '../gameplay/health.ts';
@@ -26,6 +19,12 @@ import {surface as groundAt} from '../gameplay/travel.ts';
 import {defeatTime} from '../gameplay/defeat.ts';
 import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from '../gameplay/rescue.ts';
 
+type Contact=Point & {air?:number};
+type Source=Contact & {
+  playerId?:string|null;axe?:unknown;swing?:unknown;swingTool?:unknown;stroke?:unknown;
+  driving?:boolean;carryingKind?:string|null;carrying?:unknown;mapOpen?:boolean;
+  rideHome?:object|null;reaction?:unknown;dodge?:unknown;repelYaw?:number;gasLeft?:number;yaw?:number;
+};
 
 export function createCombat(ctx:Context){
   const {layout,state,bears,roads,collision,cue,say,views}=ctx;

@@ -177,7 +177,7 @@ npm run dev
 | `npm run test:release` | 串行运行完整逻辑检查、网页和测试样本构建及全套浏览器回归 |
 | `npm test` / `npm run test:cannon` | 运行 Rapier 主测试与历史 Cannon 对照测试。玩家端、房间端都只使用 Rapier |
 | `npm run test:physics` | 集中检查时钟、装卸、驾驶、交货和追逐 |
-| `npm run typecheck` | 严格检查所有 TypeScript、React 组件及有类型标注的 JavaScript 模块 |
+| `npm run typecheck` | 严格检查 TypeScript、React 组件与类型声明，离线缓存脚本单独按 Service Worker 环境检查 |
 | `npm run check` | 验证分级选择规则，核对锁定依赖生成的浏览器文件，检查类型，再跑两套完整逻辑回归 |
 | `npm run test:browser` | 构建完成后，用本机 Chrome 测试 WebGL 2、WebGL 2 · TSL 和 WebGPU，覆盖菜单与拍照、正式地图、手机横屏触控模拟、联机、兼容回退和离线文件 |
 | `npm run test:ios -- --modes player,douyin --full` | 在安装 Xcode 和 iOS 运行时的 Mac 上，用临时横屏 iPhone 的 WKWebView 检查完整开场、捏脸和进入木屋。提前构建网页和抖音版。省略 `--full` 跳过开场，`--trace` 跟踪图形驱动耗时。`--rounds 2` 在同一台模拟器上复跑。结果保存在 `.work/ios/` |

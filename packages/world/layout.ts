@@ -108,7 +108,7 @@ function projectScene(layout: MapSource, scene: SceneEdits, published: boolean) 
     const offset = pose.p[1] - surface(layout, tree.x, tree.y);
     if (offset >= -.25 && offset + .055 <= rootDepth * trunkFrame(tree).height) tree.rootOffset = offset;
   }
-  const stones = project(layout.stones ?? [], 'river-rock-', layout, scene, (stone, index, scale, turn, pose) => ({
+  const stones = project(layout.stones ?? [], 'river-rock-', layout, scene, (stone, _index, scale, turn, pose) => ({
     angle: stone.angle - turn,
     rx: stone.rx * scale,
     rz: stone.rz * scale,

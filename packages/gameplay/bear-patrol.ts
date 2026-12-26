@@ -1,5 +1,6 @@
 import type {Geography,BridgeSpan} from '../core/geography.ts';
 import type {Point} from '../core/math.ts';
+import {crossings,passable,riverX} from './travel.ts';
 
 type Blocked=(x:number,y:number)=>boolean;
 type Inside=(p:Point)=>boolean;
@@ -17,7 +18,6 @@ interface PatrolField {
   reached(start:Point,goal:Point,radius:number):boolean;
 }
 interface Cell extends Point {key:number;prev?:Cell}
-import {crossings,passable,riverX} from './travel.ts';
 
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 

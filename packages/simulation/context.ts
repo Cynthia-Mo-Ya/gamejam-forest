@@ -1,4 +1,3 @@
-import type {Point} from '../core/math.ts';
 import type {WheelBet,RouletteLog} from '../core/state.js';
 import type {createTable} from '../gameplay/casino.ts';
 import type {freight} from '../gameplay/routes.ts';

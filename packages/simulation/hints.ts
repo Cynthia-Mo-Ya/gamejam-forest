@@ -3,15 +3,16 @@ import type {Point} from '../core/math.ts';
 import type {createTown} from './sim-town.ts';
 import type {GameState} from './state.ts';
 import type {Tree} from '../physics/timber-types.ts';
-type Options=Pick<Context,'layout'|'learned'|'table'> &
-  Pick<ReturnType<typeof createTown>,'nearDisplay'|'scissors'> & {
-    atTruck:(distance:number)=>boolean;near:(a:Point,b:Point,r:number)=>boolean;
-  };
 import {equipped,isSaw,noiseWarning,yellowLine} from '../gameplay/harvest.ts';
 import {liftPrompt} from '../gameplay/commute.ts';
 import {inTutorial} from '../gameplay/guidance.ts';
 import {atRear} from '../gameplay/tailgate.ts';
 import {glove} from '../gameplay/snap.ts';
+
+type Options=Pick<Context,'layout'|'learned'|'table'> &
+  Pick<ReturnType<typeof createTown>,'nearDisplay'|'scissors'> & {
+    atTruck:(distance:number)=>boolean;near:(a:Point,b:Point,r:number)=>boolean;
+  };
 
 // Capture stable dependencies once. Only the current focus changes each tick.
 export function createHints({layout,learned,table,nearDisplay,atTruck,scissors,near}:Options){

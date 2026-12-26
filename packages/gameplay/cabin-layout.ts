@@ -45,7 +45,7 @@ export function cabinRoof([west,north,east,south]:number[]){
   const seam=.14+.035*Math.hypot(1,grade);
   const main={
     x,y,rx:w/2+.165,ry:d+.0825,bottom:eave-.13,
-    top(u:number,v:number){
+    top(_u:number,v:number){
       const z=Math.abs(v-y);
       // Ease over the ridge cap so the wheels don't catch its square edge.
       return ridge-grade*Math.min(d,z)+seam+(.219-seam)*Math.max(0,1-z/.25);

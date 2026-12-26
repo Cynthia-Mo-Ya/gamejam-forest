@@ -19,7 +19,7 @@ export function rowStep(y:number,mobile:boolean){
 export function bedSampler(layout:Geography,mobile:boolean):Ground{
   // Match the diagonals of the triangulated terrain, including touch's
   // coarser north/south sampling. Small gravel hugs the slope at every vertex.
-  const sample:Ground=(x,y)=>riverBed(abs(x-riverX(layout,y)),y,layout);
+  const sample:Ground=(x,y)=>riverBed(abs(x-riverX(layout,y)));
   return (x,y)=>{
     const dz=rowStep(y,mobile);
     const x0=Math.floor(x*2)*.5;

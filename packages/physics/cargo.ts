@@ -2,13 +2,14 @@ import type {Point} from '../core/math.ts';
 import type {Ground} from '../core/geography.ts';
 import type {CargoState,Entry,Log,LogBody,Solver,TruckBody} from './timber-types.ts';
 import type {Solid} from './rapier-world.ts';
+import {Body,RaycastResult,Vec3} from './bodies.ts';
+import {logHalf} from '../gameplay/carry.ts';
+import {decks,gates,scooterRack} from '../gameplay/tailgate.ts';
+
 interface Strap {
   log:Log;body:LogBody;legs:{anchor:Vec3;rest:number}[];taut:boolean;
 }
 const suspensionMass:Record<number,number>={3:9,4:32,5:58,6:125};
-import {Body,RaycastResult,Vec3} from './bodies.ts';
-import {logHalf} from '../gameplay/carry.ts';
-import {decks,gates,scooterRack} from '../gameplay/tailgate.ts';
 
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(n,b));
 const axisX=new Vec3(1,0,0);

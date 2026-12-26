@@ -5,6 +5,12 @@ import type {HitStatus} from './player-combat.ts';
 import type {XYZ} from './vectors.ts';
 import type {Solid} from './rapier-world.ts';
 import type {Solver,Log,LogBody,Throw,Carrier} from './timber-types.ts';
+import {AABB,Body,Vec3} from './bodies.ts';
+import {logHalf} from '../gameplay/carry.ts';
+import {bearContact,torsoRadius} from '../gameplay/bear-body.ts';
+import {bearSize} from '../gameplay/bear-gait.ts';
+import {deckHeight} from '../gameplay/fleet.ts';
+import {canBeHit} from './player-combat.ts';
 
 type ThrowableBear=BearBody & {launchHeight?:number};
 type Player=Point & HitStatus & {air?:number;skating?:boolean};
@@ -12,12 +18,6 @@ export interface Targets<B extends ThrowableBear> extends Player {
   playerId?:Carrier;worldOnly?:boolean;bears:B[];
   remotePeers?:ReadonlyMap<string,{id:string;lastSeen:number|null;target:Player}>|null;
 }
-import {AABB,Body,Vec3} from './bodies.ts';
-import {logHalf} from '../gameplay/carry.ts';
-import {bearContact,torsoRadius} from '../gameplay/bear-body.ts';
-import {bearSize} from '../gameplay/bear-gait.ts';
-import {deckHeight} from '../gameplay/fleet.ts';
-import {canBeHit} from './player-combat.ts';
 
 const {abs,sin,cos,min,max}=Math;
 export const throwDelay=.25;

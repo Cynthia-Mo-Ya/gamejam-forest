@@ -4,11 +4,11 @@ import {bets,pockets} from '../gameplay/casino.ts';
 import {glove} from '../gameplay/snap.ts';
 import {regrowthDelay} from '../gameplay/regrowth.ts';
 import {northLimit} from '../gameplay/north-cave.ts';
+import type {Offer,Inventory} from '../gameplay/market.ts';
 
 export const saveVersion=2;
 
 type Place = {x:number; y:number; yaw:number};
-import type {Offer,Inventory} from '../gameplay/market.ts';
 type Driver = Place & {pitch:number; viewYaw:number; hp:number; driving:boolean; skating:boolean};
 type Truck = Place & {ride:number; bend?:number; tailgate?:number; speed:number};
 type Log = {kind:string; x:number; y:number; height:number; rotation:number[]; radius:number; multiplier?:number};

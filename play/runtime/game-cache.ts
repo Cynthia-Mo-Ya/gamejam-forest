@@ -1,4 +1,3 @@
-/// <reference lib="webworker" />
 import {byteRange} from '../../packages/protocol/byte-range.ts';
 
 declare const self: ServiceWorkerGlobalScope;

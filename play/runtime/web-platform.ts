@@ -1,7 +1,8 @@
 import type {Platform} from './title-session.ts';
+import {engineOptions,engineControls} from './engines.ts';
+
 declare const __EMBEDDED__:boolean;
 type Prepare=typeof import('./solo-client.ts').prepareSolo;
-import {engineOptions,engineControls} from './engines.ts';
 
 export function webPlatform(devServer=false):Platform{
   const params=new URLSearchParams(location.search);
