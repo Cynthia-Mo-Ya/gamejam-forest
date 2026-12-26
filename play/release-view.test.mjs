@@ -106,9 +106,9 @@ test('节点渲染器在首帧用零个实例预热木屑，保留已有木屑�
 
 test('砍痕节点在同一渲染器内复用，各树的伤口和预热资源相互独立',async t=>{
   const {StandardNodeLibrary}=await import('./vendor/three.webgpu.min.js');
-  const {setLibrary}=await import('./gpu/materials.js');
+  const {setLibrary}=await import('./gpu/materials.ts');
   const {useEffects}=await import('./gpu/effects.ts');
-  const details=await import('./gpu/details.js');
+  const details=await import('./gpu/details.ts');
   setLibrary(new StandardNodeLibrary());
   useEffects({notch:details.createNotch()});
   t.after(()=>{useEffects(null);setLibrary(null)});

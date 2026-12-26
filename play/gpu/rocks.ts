@@ -1,14 +1,16 @@
+import type * as T from 'three';
+import type {Float,Vec3,Vec4} from './tsl.ts';
 // All three rocks share the valley noise texture. Cliffs sample in world
 // space. The rolling rock needs its own object-space seams to turn with it.
 import {vec2,vec3,vec4,texture,positionWorld,positionView,positionGeometry,attribute,
   normalFlat,normalViewGeometry,modelPosition,vertexColor,materialColor,
   min,max,abs,sign,dot,mix,smoothstep,select} from '../vendor/three.tsl.min.js';
-import {node} from './materials.js';
+import {node} from './materials.ts';
 
-const fade=(lo,hi,x)=>smoothstep(lo,hi,x).oneMinus();
-const stain=(tex,a,b,c)=>dot(tex.rgb.sub(.5),vec3(a,b,c));
+const fade=(lo:number,hi:number|Float,x:Float)=>smoothstep(lo,hi,x).oneMinus();
+const stain=(tex:Vec4,a:number,b:number,c:number)=>dot(tex.rgb.sub(.5),vec3(a,b,c));
 
-export function sandstone(base,grain){
+export function sandstone<M extends T.Material>(base:M,grain:T.Texture){
   const mat=node(base),p=positionWorld;
   const plane=vec2(p.x.add(p.z.mul(.73)),p.y.add(p.x.mul(.22)).sub(p.z.mul(.13)));
   const swale=texture(grain,plane.mul(.041));
@@ -26,7 +28,7 @@ export function sandstone(base,grain){
   return mat;
 }
 
-export function granite(base,grain){
+export function granite<M extends T.Material>(base:M,grain:T.Texture){
   const mat=node(base),p=positionGeometry,beds=attribute('geology','vec3');
   mat.vertexColors=false;
   const weight=p.mul(p).div(dot(p,p));
@@ -62,7 +64,7 @@ export function granite(base,grain){
   return mat;
 }
 
-export function cave(base,grain){
+export function cave<M extends T.Material>(base:M,grain:T.Texture){
   const mat=node(base),p=positionGeometry,kind=attribute('finish','float');
   mat.vertexColors=false;
   const plane=vec2(p.x.add(p.z.mul(.73)),p.y.add(p.x.mul(.16)).sub(p.z.mul(.09)));
@@ -71,7 +73,7 @@ export function cave(base,grain){
   const bounce=fade(-2.4,4.9,p.z).mul(fade(2.9,4.68,abs(p.x)));
   const chamber=bounce.mul(smoothstep(-4.8,-2.7,p.z),fade(3,4.4,p.y));
   const depth=chamber.mul(worn.g.mul(.12).add(.94));
-  const glow=(center,power)=>{
+  const glow=(center:Vec3,power:number)=>{
     const ray=p.sub(center);
     return dot(ray,ray).mul(power).add(1).reciprocal();
   };

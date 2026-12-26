@@ -1,9 +1,11 @@
+import type * as T from 'three';
+import {toLinear,materialScars,mappedColor} from './tsl.ts';
 import {MeshBasicNodeMaterial,DoubleSide,AdditiveBlending} from '../vendor/three.webgpu.min.js';
 import {vec2,vec3,vec4,attribute,positionGeometry,uv,texture,frontFacing,uniform,
-  cos,sRGBTransferEOTF,modelViewMatrix,cameraProjectionMatrix,viewportSize,
+  cos,modelViewMatrix,cameraProjectionMatrix,viewportSize,
   materialColor,normalView,positionViewDirection,output,diffuseColor,vertexColor,
-  min,max,abs,mix,sin,dot,select,smoothstep,reference,Fn,Loop,If,Break} from '../vendor/three.tsl.min.js';
-import {node,live} from './materials.js';
+  min,max,abs,mix,sin,dot,select,smoothstep,Fn,Loop,If,Break} from '../vendor/three.tsl.min.js';
+import {node,live,type Value} from './materials.ts';
 
 // One view-facing quad per lamp, matching the WebGL den's additive glow.
 export function denGlow(){
@@ -12,12 +14,12 @@ export function denGlow(){
   const center=modelViewMatrix.mul(vec4(positionGeometry,1));
   mat.vertexNode=cameraProjectionMatrix.mul(center.add(vec4(offset,.065,0)));
   const fade=uv().length().oneMinus().max(0).pow(3);
-  mat.fragmentNode=vec4(sRGBTransferEOTF(vec3(1,.53,.13)),fade.mul(.62));
+  mat.fragmentNode=vec4(toLinear(vec3(1,.53,.13)),fade.mul(.62));
   return mat;
 }
 
 // Keep the arc depth-tested but bring its endpoint in front of tall grass.
-export function throwDots(uniforms){
+export function throwDots(uniforms:{size:Value;tint:Value<T.Color>}){
   const mat=new MeshBasicNodeMaterial({transparent:true,depthWrite:false,fog:false});
   const point=attribute('guideCenter','vec4'),end=point.w;
   const clip=cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(point.xyz,1)));
@@ -27,12 +29,12 @@ export function throwDots(uniforms){
   const r=uv().mul(2).sub(1).length(),aa=r.fwidth().max(.04);
   const shape=select(end.greaterThan(.5),min(abs(r.sub(.72)).sub(.12),r.sub(.18)),r.sub(.62));
   const edge=smoothstep(aa.negate(),aa,shape.sub(.19)).oneMinus();
-  const color=mix(live(uniforms.tint),vec3(.105,.044,.01),smoothstep(aa.negate(),aa,shape));
+  const color=mix(uniform(uniforms.tint.value).onRenderUpdate(()=>uniforms.tint.value),vec3(.105,.044,.01),smoothstep(aa.negate(),aa,shape));
   mat.fragmentNode=vec4(color,edge);
   return mat;
 }
 
-export function contactShadow(base){
+export function contactShadow<M extends T.Material>(base:M){
   const mat=node(base);
   mat.maskNode=uv().sub(.5).length().lessThanEqual(.5);
   return mat;
@@ -40,7 +42,7 @@ export function contactShadow(base){
 
 // Match the WebGL route in metre-based ribbon coordinates. Every fourth
 // dash is an arrow. Fade near the actor and where the computed route ends.
-export function guide(uniforms){
+export function guide(uniforms:{offset:Value;end:Value}){
   const mat=new MeshBasicNodeMaterial({transparent:true,depthWrite:false,side:DoubleSide,fog:false});
   const path=uv(),d=path.y,end=live(uniforms.end);
   const phase=d.sub(live(uniforms.offset)).div(1.28);
@@ -55,19 +57,20 @@ export function guide(uniforms){
   const glow=cos(phase.mul(1.5708)).mul(.5).add(.5);
   const fill=select(arrow,vec3(1,.995,.84),mix(vec3(.22,.91,.85),vec3(.86,1,.95),glow));
   const tint=mix(fill,vec3(.026,.28,.26),smoothstep(aa.negate(),aa,edge));
-  mat.fragmentNode=vec4(sRGBTransferEOTF(tint),ink.mul(fade,.95));
+  mat.fragmentNode=vec4(toLinear(tint),ink.mul(fade,.95));
   return mat;
 }
 
-export function paper(base,grain,pointer,pin,width,height){
+export function paper(base:T.MeshStandardMaterial,grain:T.Texture,pointer:T.Texture<{width:number}>,pin:T.Vector4,width:number,height:number){
   const mat=node(base),p=uv(),mark=uniform(pin);
   const offset=vec2(p.x,p.y.oneMinus()).mul(vec2(width,height)).sub(mark.xy);
   const ink=vec2(dot(mark.zw,offset),mark.z.mul(offset.y).sub(mark.w.mul(offset.x)));
   const arrow=texture(pointer,ink.mul(vec2(1,-1)).div(pointer.image.width).add(.5));
   const page=select(frontFacing,mix(materialColor.rgb,arrow.rgb,arrow.a),vec3(.8,.52,.235));
   const pulp=texture(grain,p.mul(vec2(1.6,1))).rgb.sub(.5);
+  if(!base.normalMap)throw Error('地图缺少纸纹贴图');
   const fibre=texture(base.normalMap,p.mul(vec2(base.normalMap.repeat))).a.sub(.5);
-  mat.colorNode=vec4(page.mul(dot(pulp,vec3(.18,.32,.25)).add(1,fibre.mul(.52))),materialColor.a);
+  mat.colorNode=vec4(page.mul(dot(pulp,vec3(.18,.32,.25)).add(1,fibre.mul(.52))),mappedColor.a);
   const facing=dot(normalView,positionViewDirection).clamp(0,1);
   const bounce=vec3(.5,.475,.435).mul(facing.mul(.35).add(.65));
   mat.outputNode=vec4(output.rgb.mul(.49).add(diffuseColor.rgb.mul(bounce)),output.a);
@@ -77,7 +80,7 @@ export function paper(base,grain,pointer,pin,width,height){
 function cutNodes(){
   // In a shadow pass the renderer substitutes its depth material. The
   // marks still live on the trunk's own material in both passes.
-  const scars=reference('material.userData.scars','vec4');
+  const scars=materialScars();
   const cut=Fn(()=>{
     const value=vec4(materialColor.rgb.mul(vertexColor().rgb),0).toVar();
     Loop(12,({i})=>{
@@ -102,8 +105,8 @@ function cutNodes(){
 // A reference node remembers its last mesh. Share the graph only within
 // this renderer, resolving the twelve marks separately for each trunk.
 export function createNotch(){
-  let cuts;
-  return (base,marks)=>{
+  let cuts:ReturnType<typeof cutNodes>|undefined;
+  return (base:T.Material,marks:T.Vector4[])=>{
     const mat=node(base);
     mat.vertexColors=false;
     mat.userData.scars=marks;
@@ -113,7 +116,7 @@ export function createNotch(){
 
 // Keep fabric coordinates in the rest pose. The shader clips at the same
 // waistband and cuff used by the three precomputed skin masks.
-export function jeans(base,id,{waist,cuff,edge,fade}){
+export function jeans<M extends T.Material>(base:M,id:number,{waist,cuff,edge,fade}:{waist:number;cuff:number;edge:number;fade:number}){
   const mat=node(base);
   const cloth=attribute('cutPoint','vec3'),u=abs(cloth.x),y=cloth.y;
   const top=cloth.z.mul(cloth.z,-.12).add(waist).sub(y),bottom=y.sub(cuff);

@@ -1,14 +1,21 @@
+import type * as T from 'three';
+import type {SkyUniforms} from '../render/scene/lighting.ts';
+import type {Float,Vec2,Vec3} from './tsl.ts';
 // World-space coordinates match valley.js and the collision bed. Keep the
 // shore mask, level of the ford and the last three player wakes shared.
 import {vec2,vec3,vec4,texture,uv,attribute,vertexColor,positionGeometry,
   positionWorld,cameraPosition,normalViewGeometry,normalWorldGeometry,normalFlat,uniform,
   max,step,abs,mix,sin,smoothstep,dot,output,reflect,exp,float,Fn,If} from '../vendor/three.tsl.min.js';
-import {live,node} from './materials.js';
+import {live,node,type Value} from './materials.ts';
 
-const smoothBand=(lo,hi,x)=>smoothstep(lo,hi,x).oneMinus();
-const noise=(tex,p)=>texture(tex,p).rgb;
+interface Shore {
+  grain:Value<T.Texture>;shore:Value<T.Texture>;shoreRect:Value<T.Vector3>;riverTime:Value;
+}
+export interface Water extends Shore {shallow:Value<T.Vector2>}
+const smoothBand=(lo:number,hi:number,x:Float)=>smoothstep(lo,hi,x).oneMinus();
+const noise=(tex:T.Texture,p:Vec2)=>texture(tex,p).rgb;
 
-export function ground(base,water){
+export function ground<M extends T.Material>(base:M,water:Shore){
   const mat=node(base);
   mat.vertexColors=false;
   const {grain,shore,shoreRect,riverTime}=water;
@@ -45,7 +52,7 @@ export function ground(base,water){
   return mat;
 }
 
-export function cobbles(base,grain){
+export function cobbles<M extends T.Material>(base:M,grain:T.Texture){
   const mat=node(base);
   mat.vertexColors=false;
   const p=positionGeometry;
@@ -63,7 +70,7 @@ export function cobbles(base,grain){
   return mat;
 }
 
-export function current(base,water,wakes,feet){
+export function current<M extends T.Material>(base:M,water:Water,wakes:T.Vector3[],feet:Value<T.Vector2>){
   const mat=node(base);
   const t=live(water.riverTime),rect=uniform(water.shoreRect.value),shallow=uniform(water.shallow.value);
   const point=positionWorld.xz.add(vec2(96,64)),p=vec2(uv().x,point.y);
@@ -78,7 +85,7 @@ export function current(base,water,wakes,feet){
   const swash=texture(water.shore.value,coords.sub(slope.mul(.0016))).g;
   const wave=sin(dot(drift,vec2(5.2,1.4)).add(a.r.mul(5.7),b.r.mul(1.8)));
   slope=slope.add(vec2(wave.mul(.012),0));
-  let foam=float(0);
+  let foam:Float=float(0);
   const boots=uniform(feet.value);
   for(const source of wakes){
     const wake=uniform(source),age=t.sub(wake.z);
@@ -102,7 +109,7 @@ export function current(base,water,wakes,feet){
   const rim=smoothBand(.01,.075,depth.add(a.g.sub(.5).mul(.126))).mul(smoothstep(.3,.67,b.r));
   const flow=contact.mul(.29,smoothstep(.35,.65,b.g)).add(rim.mul(.24),foam.mul(.66),glitter).clamp(0,.86);
   mat.opacityNode=mix(alpha,.96,flow);
-  function surface(sky,dir,sun,foamColor){
+  function surface(sky:Vec3,dir:Vec3,sun:Vec3,foamColor:Vec3){
     const horizon=mix(vec3(.106,.178,.149),sky,smoothstep(.015,.52,refl.y));
     const shine=max(0,dot(refl,dir)).pow(128);
     const water=mix(output.rgb,horizon,fresnel.mul(.31).add(.045));
@@ -110,11 +117,11 @@ export function current(base,water,wakes,feet){
   }
   const white=vec3(.76,.955,.935);
   mat.outputNode=surface(vec3(.44,.695,.836),vec3(-41,49,32).normalize(),vec3(1,.874,.621),white);
-  mat.setLighting=u=>{
+  const setLighting=(u:SkyUniforms)=>{
     const strength=live(u.sunlight),horizon=uniform(u.horizon.value);
     mat.outputNode=surface(mix(horizon,uniform(u.zenith.value),.58),uniform(u.sunDir.value),
       uniform(u.sunTint.value).mul(strength),mix(horizon,white,strength.min(1)));
     mat.needsUpdate=true;
   };
-  return mat;
+  return Object.assign(mat,{setLighting});
 }

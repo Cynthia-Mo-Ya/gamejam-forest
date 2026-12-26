@@ -1,11 +1,11 @@
 import type {WebGPURendererParameters} from 'three/webgpu';
 import {WebGPURenderer} from '../vendor/three.webgpu.min.js';
-import * as characters from './characters.js';
-import * as rocks from './rocks.js';
-import * as river from './river.js';
-import * as details from './details.js';
-import * as scenery from './scenery.js';
-import {setLibrary} from './materials.js';
+import * as characters from './characters.ts';
+import * as rocks from './rocks.ts';
+import * as river from './river.ts';
+import * as details from './details.ts';
+import * as scenery from './scenery.ts';
+import {setLibrary} from './materials.ts';
 import {useEffects} from './effects.ts';
 import {onSessionEnd} from '../runtime/session.ts';
 

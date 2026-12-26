@@ -8,7 +8,7 @@ import type {Renderer} from '../../runtime/renderer.ts';
 import type {LightSettings} from './sky-cycle.ts';
 import {isSurface,surfacePart} from '../model.ts';
 
-interface SkyUniforms{
+export interface SkyUniforms{
   zenith:{value:Color};horizon:{value:Color};sunDir:{value:Vector3};
   sunTint:{value:Color};cloudOpacity:{value:number};sunlight:{value:number};
 }
@@ -142,7 +142,7 @@ export function sceneLighting(scene:T.Scene, renderer:Renderer) {
     sunlight: { value: 1 },
   });
   if (effects) {
-    effects.presetSky(sky, uniforms);
+    effects.presetSky(sky,uniforms,sky.uniforms.clouds.value);
     if(water)(water as Water).setLighting(uniforms);
     scene.fogNode = effects.heightFog(mist,fog);
   } else {
