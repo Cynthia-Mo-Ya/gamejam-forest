@@ -124,6 +124,9 @@ test('成员在两次发包之间换工具实击只眩晕，屁股顶中才由�
     client.step(.05,{strike:true,bearIndex:0});
     for(let i=0;i<10;i++)client.step(.05);
     await waitFor(()=>bear.stun>0,'服务器确认工具命中');
+    // The server can finish the hit before the other socket dispatches its
+    // first player sample. Observe the receiver without sending a new pose.
+    await waitFor(()=>a.peers.get(playerId)?.target?.swing>0,'房主收到这一击的姿态');
     const source=a.peers.get(playerId).target;
     assert.deepEqual([source.axe,source.x,source.y,source.yaw],[2,144,72,0]);
     assert.ok(source.swing>0&&source.swingTool===source.axe);

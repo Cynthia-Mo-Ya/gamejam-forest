@@ -1,7 +1,7 @@
 import {effects} from '../../gpu/effects.ts';
 import {repelSkill,actionJeans,denimPose} from '../../../packages/gameplay/denim-action.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {disableSkinCulling} from './copy-skin.ts';
+import {disableSkinCulling,copyBodyIndex} from './copy-skin.ts';
 
 // Coordinates in Doudou's bind pose (metres). The same surface and original
 // four skin weights per vertex are used for the wearer and the shop samples.
@@ -35,7 +35,7 @@ export function copyWearer(source){
   const geo=new T.BufferGeometry();
   // The hands reorder these triangles. The remaining bind-pose arrays
   // are read-only. denimRig supplies this actor's own masks and morphs.
-  geo.setIndex(source.index.clone());
+  geo.setIndex(copyBodyIndex(source.index));
   for(const [name,attribute] of Object.entries(source.attributes)){
     if(name==='denimInset')continue;
     geo.setAttribute(name,attribute.isInterleavedBufferAttribute?attribute.clone():view(attribute));

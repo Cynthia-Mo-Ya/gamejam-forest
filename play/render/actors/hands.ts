@@ -13,7 +13,7 @@ import type {GameState,Swing} from '../../../packages/simulation/state.ts';
 
 export type HandPose=Partial<Pick<GameState,'axe'|'swing'|'swingPoint'|'aimPoint'|'snapTime'|
   'previousPunch'|'punchSide'|'swingDuration'|'pitch'>>&{
-  stroke?:Pick<Swing,'hit'|'ending'|'frozen'|'tool'|'duration'|'landed'|'cutTime'|'contact'>|null;
+  stroke?:Pick<Swing,'saw'|'hit'|'ending'|'frozen'|'tool'|'duration'|'landed'|'cutTime'|'contact'>|null;
 };
 type Frame=T.Object3D&{aspect:number};
 type Equipment={item:T.Group;left:T.Object3D;right?:T.Object3D;cuff?:T.Object3D};

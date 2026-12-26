@@ -1,7 +1,7 @@
 import type {Point} from '../core/math.ts';
 import {repelRange} from './jeans.ts';
 
-interface Denim {jeans:number;repelTime:number;repelSkill?:number}
+interface Denim {jeans?:number;repelTime?:number;repelSkill?:number}
 
 // Time in seconds. Both the skinned character and the simulation sample the
 // same sweep, including the portion traversed between two rendered frames.
@@ -41,22 +41,24 @@ export function touchesGas(cloud:Point & {radius:number},b:Point,slack=0){
   // Allow the bear's nose to reach the puff before its centre does.
   return cloud.radius>0&&Math.hypot(cloud.x-b.x,cloud.y-b.y)<=cloud.radius+.4+slack;
 }
-// Older peers only send the worn outfit with their animation timer.
+// A pose without an active skill only needs the worn garment.
 export function repelSkill(s:Denim){
   if(s.repelSkill!=null&&s.repelSkill>=1&&s.repelSkill<=4)return s.repelSkill;
-  return s.repelTime>0?(s.jeans>=2&&s.jeans<=4?s.jeans:1):0;
+  const {jeans=0,repelTime=0}=s;
+  return repelTime>0?(jeans>=2&&jeans<=4?jeans:1):0;
 }
 // A player with no trousers borrows the unlocked garment for its animation.
 export function actionJeans(s:Denim){
-  if(s.jeans||s.repelTime<=0)return s.jeans||0;
+  if(s.jeans||!s.repelTime||s.repelTime<0)return s.jeans||0;
   const skill=repelSkill(s);
   return skill>=2?skill:0;
 }
-export function denimPose(s:Denim & {yaw:number;repelYaw:number}){
-  const id=repelSkill(s),t=duration[id]-s.repelTime;
-  const start=ease(t,0,.19),finish=ease(s.repelTime,0,.24);
+export function denimPose(s:Denim & {yaw:number;repelYaw?:number}){
+  const {repelTime=0}=s;
+  const id=repelSkill(s),t=duration[id]-repelTime;
+  const start=ease(t,0,.19),finish=ease(repelTime,0,.24);
   const bend=start*finish;
-  const rear=s.yaw+Math.PI,aim=turn(s.repelYaw-rear);
+  const rear=s.yaw+Math.PI,aim=turn((s.repelYaw??s.yaw)-rear);
   const rotation=id===3?swept(t):0;
   const yaw=rear+aim*ease(t,0,.16)*finish+rotation;
   const reach=id===2?ease(t,.12,.37)*(1-ease(t,.68,.92)):

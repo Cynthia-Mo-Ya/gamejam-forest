@@ -4,7 +4,7 @@ import {createSim} from '../packages/simulation/sim.ts';
 import {createPursuit} from '../packages/simulation/pursuit.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {bearContact,leanRoom} from '../packages/gameplay/bear-body.ts';
-import {viewLean} from './render/actors/arms.js';
+import {viewLean} from './render/actors/arms.ts';
 import {bearSize} from '../packages/gameplay/bear-gait.ts';
 
 const map=await loadValleyLayout();

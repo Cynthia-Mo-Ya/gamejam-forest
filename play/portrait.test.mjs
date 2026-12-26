@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {ShaderLib} from './vendor/three.module.min.js';
-import {logger} from './render/actors/logger.js';
-import {createArms} from './render/actors/arms.js';
+import {logger} from './render/actors/logger.ts';
+import {createArms} from './render/actors/arms.ts';
 import {bindFace} from './render/actors/portrait.js';
 import {defaults,skins} from '../packages/gameplay/face-config.ts';
 

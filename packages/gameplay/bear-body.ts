@@ -55,7 +55,7 @@ export function bearTravel(b:BearBody,x:number,y:number,dx:number,dy:number,r=to
 
 // Feet can stop while a dodge or the first-person camera still leans
 // forward. Limit that offset only in the direction of an actual contact.
-export function leanRoom(s:Point & {bears:BearBody[];driving:boolean},yaw:number,reach:number,r:number){
+export function leanRoom(s:Point & {bears?:readonly BearBody[];driving?:boolean},yaw:number,reach:number,r:number){
   if(!reach||!s?.bears?.length||s.driving)return 1;
   const dx=reach*Math.cos(yaw),dy=reach*Math.sin(yaw);
   let fraction=1;

@@ -11,8 +11,8 @@ import {copySkin} from '../render/actors/copy-skin.ts';
 import {denimGeometry} from '../render/actors/denim-geometry.ts';
 import {copyWearer} from '../render/actors/denim.js';
 import {meshResources,releaseClone,releaseModel} from '../render/release-view.ts';
-import {logger,poseImpact,poseDefeat,poseRescue} from '../render/actors/logger.js';
-import {createArms,seatRider} from '../render/actors/arms.js';
+import {logger,poseImpact,poseDefeat,poseRescue} from '../render/actors/logger.ts';
+import {createArms,seatRider} from '../render/actors/arms.ts';
 import {riderBoard,vehicleModel} from '../render/vehicle-models.ts';
 import {board,deckHeight} from '../../packages/gameplay/fleet.ts';
 import {truckBase,truckPitch} from '../../packages/gameplay/tailgate.ts';
@@ -266,14 +266,12 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
       const deck=v.showBoard(st,v.root,dt,viewer,boards);
       if(deck&&st.trick&&!reducedMotion.matches)v.trail??=skateTrails(scene,camera,reducedMotion);
       v.trail?.(st,deck,st.paused?0:dt,true);
-      const action=st.repelTime&&!st.flip?{
-        jeans:st.jeans??0,yaw:st.yaw,repelTime:st.repelTime,repelSkill:st.repelSkill,repelYaw:st.repelYaw??st.yaw
-      }:null;
-      const special=action&&repelSkill(action)>=2?denimPose(action):null;
+      const repelTime=st.flip?0:st.repelTime;
+      const special=repelTime&&repelSkill(st)>=2?denimPose(st):null;
       if(special)v.root.rotation.y=PI/2-special.yaw+PI;
-      else if(action){
+      else if(repelTime){
         v.root.rotation.y=PI/2-(st.repelYaw??st.yaw)+PI;
-        v.root.position.y+=.22*sin(PI*(1-action.repelTime/.72));
+        v.root.position.y+=.22*sin(PI*(1-repelTime/.72));
       }
 
       poseImpact(v.root,st.reaction);

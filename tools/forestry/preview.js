@@ -1,7 +1,7 @@
 import * as T from '../../play/vendor/three.module.min.js';
 import {GLTFLoader} from '../../play/vendor/GLTFLoader.js';
-import {createArms,viewLean} from '../../play/render/actors/arms.js';
-import {logger} from '../../play/render/actors/logger.js';
+import {createArms,viewLean} from '../../play/render/actors/arms.ts';
+import {logger} from '../../play/render/actors/logger.ts';
 import playerData from '../../assets/characters/doudou.glb';
 import {tool} from '../../play/render/equipment/tools.ts';
 import {strokes,sawReleaseTime} from '../../packages/gameplay/harvest.ts';

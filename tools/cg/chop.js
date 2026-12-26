@@ -2,7 +2,7 @@ import * as T from '../../play/vendor/three.module.min.js';
 import {trunkFrame} from '../../packages/gameplay/trunk-frame.ts';
 import {stumpHeight} from '../../packages/gameplay/harvest.ts';
 import {notch} from '../../play/render/forest/chop-effects.ts';
-import {arm} from '../../play/render/actors/arms.js';
+import {arm} from '../../play/render/actors/arm-rig.ts';
 
 const strikes=[16.42,17.32,18.18],index=23;
 const {cos,sin,abs,PI}=Math;

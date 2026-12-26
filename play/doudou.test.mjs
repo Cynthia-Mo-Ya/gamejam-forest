@@ -1,5 +1,5 @@
 import {test} from 'node:test';
-import {logger} from './render/actors/logger.js';
+import {logger} from './render/actors/logger.ts';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {AnimationMixer,Box3,Vector3} from './vendor/three.module.min.js';

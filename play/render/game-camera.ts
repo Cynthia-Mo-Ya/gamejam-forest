@@ -9,7 +9,7 @@ import * as T from '../vendor/three.module.min.js';
 import {cameraFollow,cameraZoom,jumpView,trickLift,fallCamera,wakeCamera,clearSlope} from './follow-camera.ts';
 import {rescueApex,rescueImpact} from '../../packages/gameplay/rescue.ts';
 import {smooth} from '../../packages/gameplay/travel.ts';
-import {viewLean} from './actors/arms.js';
+import {viewLean} from './actors/arms.ts';
 import {shopCamera} from './town/shop-camera.ts';
 import {deckHeight} from '../../packages/gameplay/fleet.ts';
 import {displayDistance} from '../../packages/gameplay/tailgate.ts';

@@ -1,3 +1,4 @@
+import type {Skin} from '../model.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 // A pose can extend outside its bind-pose bounds. For rigs with culling off
@@ -31,4 +32,48 @@ export function copySkin<Model extends T.Object3D>(root:Model) {
     disableSkinCulling(mesh);
   }
   return copy;
+}
+
+// The first assembled body sorts its hand triangles to the end of the
+// index. A copy needs its own draw range, but the split point is unchanged.
+const cuffs=new WeakMap<T.BufferAttribute,number>();
+export function copyBodyIndex(source:T.BufferAttribute){
+  const index=source.clone();
+  const cuff=cuffs.get(source);
+  if(cuff!==undefined)cuffs.set(index,cuff);
+  return index;
+}
+
+// The native mittens are fully weighted to the hand bones. While gripping
+// something, render the matching articulated hand shapes in their place.
+// Cull back faces so the camera can sit inside the head without losing shadows.
+export function bodyRanges(body:Skin){
+  const geo=body.geometry;
+  if(!geo.index)throw Error('角色身体缺少三角形索引');
+  const index=geo.index;
+  const cuff=cuffs.get(index)??splitHands(body,index);
+  body.material.side=T.FrontSide;
+  return (posed:boolean)=>geo.setDrawRange(0,posed?cuff:index.count);
+}
+
+function splitHands(body:Skin,index:T.BufferAttribute){
+  const geo=body.geometry,indices=index.array;
+  const {skinIndex,skinWeight}=geo.attributes;
+  const hand=body.skeleton.bones.map(b=>b.name.endsWith('Hand'));
+  const palms:number[]=[];
+  let cuff=0;
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i];
+    if(hand[skinIndex.getX(a)]&&skinWeight.getX(a)===1){
+      palms.push(a,indices[i+1],indices[i+2]);
+    }else{
+      indices[cuff++]=a;
+      indices[cuff++]=indices[i+1];
+      indices[cuff++]=indices[i+2];
+    }
+  }
+  indices.set(palms,cuff);
+  index.needsUpdate=true;
+  cuffs.set(index,cuff);
+  return cuff;
 }

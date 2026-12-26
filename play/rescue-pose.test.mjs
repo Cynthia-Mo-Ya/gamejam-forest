@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Object3D,Vector3} from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {logger,poseDefeat,poseRescue} from './render/actors/logger.js';
-import {createArms} from './render/actors/arms.js';
+import {logger,poseDefeat,poseRescue} from './render/actors/logger.ts';
+import {createArms} from './render/actors/arms.ts';
 import {rescueApex,rescueDive,rescueImpact,rescueDuration} from '../packages/gameplay/rescue.ts';
 
 function load(path){

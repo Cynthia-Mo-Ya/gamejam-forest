@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {footShadows} from './render/foot-shadow.ts';
-import {poseDefeat} from './render/actors/logger.js';
+import {poseDefeat} from './render/actors/logger.ts';
 
 function fixture(){
   // Uneven spacing like the transition between grass and the road on mobile.

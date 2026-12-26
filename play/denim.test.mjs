@@ -4,12 +4,41 @@ import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {denimDye,denimRig,denimSample,copyWearer} from './render/actors/denim.js';
-import {copySkin} from './render/actors/copy-skin.ts';
+import {copySkin,bodyRanges} from './render/actors/copy-skin.ts';
 import {followCloud} from './render/actors/denim-effects.js';
 import {gasLife,duration} from '../packages/gameplay/denim-action.ts';
-import {logger} from './render/actors/logger.js';
+import {logger} from './render/actors/logger.ts';
 
 async function realDoudou(){const f=readFileSync(new URL('../assets/characters/doudou.glb',import.meta.url));return new GLTFLoader().parseAsync(f.buffer.slice(f.byteOffset,f.byteOffset+f.byteLength),'');}
+test('队友复制手掌分界后保留独立的三角形和可见范围',async()=>{
+  const {scene}=await realDoudou(),peer=copySkin(scene);
+  const source=scene.getObjectByName('DoudouBody'),copy=peer.getObjectByName('DoudouBody');
+  const {index,attributes:{skinIndex,skinWeight}}=source.geometry;
+  const torso=[],hands=[];
+  for(let i=0;i<index.count;i+=3){
+    const vertex=index.getX(i);
+    const joint=source.skeleton.bones[skinIndex.getX(vertex)];
+    const section=joint.name.endsWith('Hand')&&skinWeight.getX(vertex)===1?hands:torso;
+    section.push(index.getX(i),index.getX(i+1),index.getX(i+2));
+  }
+  assert.ok(hands.length>0&&torso.length>hands.length);
+  const local=bodyRanges(source);
+  assert.deepEqual([...index.array],torso.concat(hands));
+  copy.geometry=copyWearer(source.geometry);
+  copy.material=source.material.clone();
+  const version=copy.geometry.index.version;
+  const remote=bodyRanges(copy);
+  assert.equal(copy.geometry.index.version,version);
+  assert.notEqual(index.array,copy.geometry.index.array);
+  assert.deepEqual(index.array,copy.geometry.index.array);
+  for(const armed of [true,false,true]){
+    local(armed);
+    remote(!armed);
+    assert.equal(source.geometry.drawRange.count,armed?torso.length:index.count);
+    assert.equal(copy.geometry.drawRange.count,armed?index.count:torso.length);
+  }
+});
+
 test('队友入场复用店内和本地裁片，手、换装遮罩和动作权重分别控制',async()=>{
   const {scene}=await realDoudou(),peer=copySkin(scene);
   const body=scene.getObjectByName('DoudouBody'),other=peer.getObjectByName('DoudouBody');

@@ -5,8 +5,8 @@ import {Vector3} from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {vehicleFiles} from './data/vehicle-assets.ts';
 import {vehicleModel} from './render/vehicle-models.ts';
-import {logger} from './render/actors/logger.js';
-import {createArms,seatRider} from './render/actors/arms.js';
+import {logger} from './render/actors/logger.ts';
+import {createArms,seatRider} from './render/actors/arms.ts';
 import {scooterRack} from '../packages/gameplay/tailgate.ts';
 
 function load(file){

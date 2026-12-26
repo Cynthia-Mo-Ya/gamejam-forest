@@ -6,7 +6,7 @@ import {phone,scenery} from './props.js';
 import {preparePrograms} from '../../play/render/compile-programs.ts';
 import {shadowPrograms} from '../../play/render/world-loading.ts';
 import {buildNow} from '../../play/runtime/loading-steps.ts';
-import {arm} from '../../play/render/actors/arms.js';
+import {arm} from '../../play/render/actors/arm-rig.ts';
 import {maxHp} from '../../packages/gameplay/health.ts';
 import {snuggle} from './snuggle.js';
 import {rangerDoor} from './ranger-door.js';
