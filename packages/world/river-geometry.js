@@ -1,5 +1,5 @@
 import * as T from '../../play/vendor/three.module.min.js';
-import {riverX,riverBed,smooth} from '../gameplay/travel.js';
+import {riverX,riverBed,smooth} from '../gameplay/travel.ts';
 
 const {cos,sin,PI,abs,min,max}=Math;
 export const rng=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);

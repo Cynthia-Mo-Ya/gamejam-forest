@@ -1,5 +1,5 @@
-import {crossings,passable} from '../../packages/gameplay/travel.js';
-import {cableStops} from '../../packages/gameplay/cable-plan.js';
+import {crossings,passable} from '../../packages/gameplay/travel.ts';
+import {cableStops} from '../../packages/gameplay/cable-plan.ts';
 import {drawLogs,drawVehicles,paperMarkers} from './paper-markers.js';
 
 // Pixel coordinates in the supplied illustration. Only the pins move.

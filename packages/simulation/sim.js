@@ -9,17 +9,17 @@ import {logPhysics} from '../physics/log-physics.js';
 import {throwDelay,throwSpec} from '../physics/log-throw.js';
 import {createPetWork} from './pet-work.js';
 import {moveLevel} from '../gameplay/jeans.ts';
-import {passBridge,nearLift,boardLift,rideStep,stepTreeBridge} from '../gameplay/commute.js';
+import {approachesBridge,passBridge,nearLift,boardLift,rideStep,stepTreeBridge} from '../gameplay/commute.ts';
 import {deliveryRun,chasingPlayer} from '../gameplay/delivery.js';
-import {terminal} from '../gameplay/cable-plan.js';
+import {terminal} from '../gameplay/cable-plan.ts';
 import {deckHeight} from '../gameplay/fleet.ts';
 import {hasPassenger} from '../gameplay/passenger.ts';
 import {collisionMap} from '../physics/collision.js';
 import {meleeReach} from '../physics/player-combat.js';
 import {cabinMirror,facingMirror} from '../gameplay/cabin-mirror.ts';
-import {rooms,waterDepth} from '../gameplay/travel.js';
+import {rooms,waterDepth} from '../gameplay/travel.ts';
 import {stepWaterShake} from '../gameplay/water-shake.ts';
-import {freight} from '../gameplay/routes.js';
+import {freight} from '../gameplay/routes.ts';
 import {createForestReceiver} from '../gameplay/forest-sync.js';
 import {glove} from '../gameplay/snap.ts';
 import {createPursuit} from './pursuit.js';
@@ -44,6 +44,7 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
   const views={walk:!!state.skateboard,drive:true,passenger:true,shop:false};
   const houses=rooms(layout);
   const roads=freight(layout);
+  const bridgeApproach={};
   const collision=collisionMap(layout,trees,state,terrain);
   const {walk,separatePlayers,canDrive,canStand,clearForLog,canStrikeTree,stepAccess,obstructed,bearBlocked}=collision;
 
@@ -295,7 +296,11 @@ export function createSim(terrain,cue=()=>{},random=Math.random,PhysicsWorld){
     state.toolIdle=usingTool?0:Math.min(3,state.toolIdle+dt);
     lastTool=state.axe;
     state.ramShake=Math.max(0,(state.ramShake||0)-dt);
-    if(!net?.isClient)stepTreeBridge(layout,state,dt,say,cue);
+    if(!net?.isClient){
+      const bridge=state.treeBridge;
+      const trigger=bridge.phase==='standing'&&approachesBridge(layout,state,bridgeApproach);
+      stepTreeBridge(bridge,dt,trigger,say,cue);
+    }
     const beforeX=state.driving?state.truck.x:state.x,beforeY=state.driving?state.truck.y:state.y;
     // A pickup press never becomes a throw. A lost grip, pause or new
     // piece of wood invalidates the original press before it can fire.

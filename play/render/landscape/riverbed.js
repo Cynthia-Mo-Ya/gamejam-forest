@@ -1,6 +1,6 @@
 import {effects} from '../../gpu/effects.js';
 import * as T from '../../vendor/three.module.min.js';
-import {riverX,waterLevel,smooth,crossings} from '../../../packages/gameplay/travel.js';
+import {riverX,waterLevel,smooth,crossings} from '../../../packages/gameplay/travel.ts';
 
 const {cos,sin,PI,abs,min,max}=Math;
 import {rng,riverBounds,bedSampler,stoneBuilder} from '../../../packages/world/river-geometry.js';

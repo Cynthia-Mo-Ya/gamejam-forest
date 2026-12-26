@@ -1,4 +1,4 @@
-import {smooth} from '../../../packages/gameplay/travel.js';
+import {smooth} from '../../../packages/gameplay/travel.ts';
 import {landTime,wakeTiming} from '../../../packages/gameplay/defeat.js';
 
 // Each shot starts on a readable face. Only animate while the camera

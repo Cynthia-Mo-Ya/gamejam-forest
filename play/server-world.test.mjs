@@ -387,3 +387,25 @@ test('服务器房间的护林熊锁定伐木成员，房主不会收到追击�
   assert.equal(host.state.chase,false);
   assert.equal(guest.state.chase,true);
 });
+
+test('倒树桥按各自的行进方向触发，东岸两人同向离开不会误落桥',t=>{
+  const sim=createSim(gameLayout({...layout,tutorial:false}));
+  const bridge=sim.state.treeBridge,bank=sim.layout.nodes.M;
+  const player=(id,offset)=>({id,lastState:{x:bank.x+offset,y:bank.y,yaw:0,hp:100},lastUpdate:Date.now(),send(){}});
+  const far=player('p1',60),near=player('p2',25);
+  const room=createRoomWorld(new Map([[far.id,far],[near.id,near]]),()=>{},sim);
+  t.after(()=>room.dispose());
+  let now=performance.now();
+  for(let i=0;i<5;i++){
+    far.lastState.x+=.15;
+    near.lastState.x+=.15;
+    room.advance(now+=1000/60);
+    assert.equal(bridge.phase,'standing');
+  }
+  near.lastState.x-=.2;
+  room.advance(now+=1000/60);
+  assert.equal(bridge.phase,'falling');
+  assert.equal(bridge.age,1/60);
+  for(let i=0;i<105;i++)room.advance(now+=1000/60);
+  assert.equal(bridge.phase,'open');
+});

@@ -1,5 +1,5 @@
 import {timber} from '../packages/gameplay/harvest.ts';
-import {decks,scooterRack,truckBase,truckPitch} from '../packages/gameplay/tailgate.js';
+import {decks,scooterRack,truckBase,truckPitch} from '../packages/gameplay/tailgate.ts';
 
 // Fixture for route and impact tests. Harvest isolated trees, then use
 // real shoulder bodies and gravity to drop a layer onto its supports.

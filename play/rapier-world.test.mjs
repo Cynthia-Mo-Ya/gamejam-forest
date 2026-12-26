@@ -7,8 +7,8 @@ import {AABB,Body,Box,Vec3,Quaternion,RaycastResult,Cylinder} from '../packages/
 import {World as CannonWorld} from '../tests/reference/cannon-es.min.js';
 import {rapierWorld} from '../packages/physics/rapier-world.ts';
 import {logPhysics} from '../packages/physics/log-physics.js';
-import {surface} from '../packages/gameplay/travel.js';
-import {truckBase} from '../packages/gameplay/tailgate.js';
+import {surface} from '../packages/gameplay/travel.ts';
+import {truckBase} from '../packages/gameplay/tailgate.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 
 await R.init(await readFile(new URL('./vendor/rapier.wasm',import.meta.url)));

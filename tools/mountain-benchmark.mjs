@@ -9,7 +9,7 @@ import layout from '../design/layout.json' with {type:'json'};
 const revision=process.argv[2];
 if(!/^[a-f0-9]{7,40}$/i.test(revision??''))throw Error('请提供要对照的提交哈希，例如 51627ef');
 const before=execFileSync('git',['show',revision+':play/mountain.js'],{encoding:'utf8'});
-const after=readFileSync(new URL('../packages/gameplay/mountain.js',import.meta.url),'utf8');
+const after=readFileSync(new URL('../packages/gameplay/mountain.ts',import.meta.url),'utf8');
 const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'});
 try{
   const page=await browser.newPage({viewport:{width:1280,height:720}});

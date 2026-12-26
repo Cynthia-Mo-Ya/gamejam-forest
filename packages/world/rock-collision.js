@@ -3,7 +3,7 @@ import * as T from '../../play/vendor/three.module.min.js';
 import {cliffBatches} from './cliff-geometry.js';
 import {riverRockFaces} from './river-geometry.js';
 import {buildNow} from '../gameplay/build-now.ts';
-import {surface,waterLevel} from '../gameplay/travel.js';
+import {surface,waterLevel} from '../gameplay/travel.ts';
 
 // Clip each sandstone block to body height above the local terrain. The
 // projection of a clipped triangle has only original vertices and edge cuts.

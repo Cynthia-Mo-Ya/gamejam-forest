@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {rooms} from '../packages/gameplay/travel.js';
+import {rooms} from '../packages/gameplay/travel.ts';
 import {lookAtStock,equippedItem,transact,verb,cost,priceLabel,prerequisite} from '../packages/gameplay/market.ts';
 import {economyRuns} from '../tools/economy-probe.mjs';
 import {equipped,timber} from '../packages/gameplay/harvest.ts';

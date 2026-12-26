@@ -5,7 +5,7 @@ import {plantForest} from './render/forest/forest.js';
 import {paint} from './render/scene/palette.js';
 import {placeProps} from './render/scene/scenery.js';
 import {gameLayout} from '../packages/world/game-layout.ts';
-import {surface} from '../packages/gameplay/travel.js';
+import {surface} from '../packages/gameplay/travel.ts';
 import {prepareCut,stumpFrom,fallingCrown,notch} from './render/forest/timber.js';
 import {fellingPreview,stumpHeight} from '../packages/gameplay/harvest.ts';
 import {meshResources,releaseClone,releaseModel} from './render/release-view.js';

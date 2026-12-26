@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {cliffs} from './render/landscape/cliffs.js';
 import {riverbed} from './render/landscape/riverbed.js';
-import {surface} from '../packages/gameplay/travel.js';
+import {surface} from '../packages/gameplay/travel.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {collisionMap} from '../packages/physics/collision.js';
 import {prepareRockObstacles,rockObstacles} from '../packages/world/rock-collision.js';

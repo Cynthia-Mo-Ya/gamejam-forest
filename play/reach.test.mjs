@@ -4,7 +4,7 @@ import {loadValleyLayout} from "./test-layout.mjs";
 import { createSim } from "../packages/simulation/sim.js";
 import {PerspectiveCamera,Scene} from "./vendor/three.module.min.js";
 import {plantForest} from "./render/forest/forest.js";
-import {surface} from "../packages/gameplay/travel.js";
+import {surface} from "../packages/gameplay/travel.ts";
 import {createTreeAim} from "./render/forest/tree-aim.js";
 import {strokes,damageByTool} from "../packages/gameplay/harvest.ts";
 

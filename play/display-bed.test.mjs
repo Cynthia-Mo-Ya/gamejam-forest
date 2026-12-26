@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {decks,displayBeds,gates} from '../packages/gameplay/tailgate.js';
+import {decks,displayBeds,gates} from '../packages/gameplay/tailgate.ts';
 import {logHalf,shoulderSide} from '../packages/gameplay/carry.ts';
 
 const layout={...await loadValleyLayout(),bears:[],trees:[]};

@@ -1,4 +1,4 @@
-import {entrances,smooth} from '../../../packages/gameplay/travel.js';
+import {entrances,smooth} from '../../../packages/gameplay/travel.ts';
 import {shopFixtures,shopWindows} from '../../../packages/world/town-collision.js';
 
 const {abs,min,max}=Math;

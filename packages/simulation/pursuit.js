@@ -4,8 +4,8 @@ import {bearTactics,blocksBarrier,rearPoint} from '../gameplay/bear-tactics.js';
 import {advanceGait} from '../gameplay/bear-gait.ts';
 import {patrolRounds,patrolBypass} from '../gameplay/bear-patrol.js';
 import {bearContact,bearTravel,faceDistance,torsoRadius} from '../gameplay/bear-body.js';
-import {gates} from '../gameplay/tailgate.js';
-import {crossings,riverX,surface} from '../gameplay/travel.js';
+import {gates} from '../gameplay/tailgate.ts';
+import {crossings,riverX,surface} from '../gameplay/travel.ts';
 import {hasTimber} from '../gameplay/delivery.js';
 
 // Sound changes the behaviour of a resident ranger, never its position.

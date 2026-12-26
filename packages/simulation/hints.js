@@ -1,7 +1,7 @@
 import {equipped,isSaw,noiseWarning,yellowLine} from '../gameplay/harvest.ts';
-import {liftPrompt} from '../gameplay/commute.js';
+import {liftPrompt} from '../gameplay/commute.ts';
 import {inTutorial} from '../gameplay/guidance.js';
-import {atRear} from '../gameplay/tailgate.js';
+import {atRear} from '../gameplay/tailgate.ts';
 import {glove} from '../gameplay/snap.ts';
 
 // Capture stable dependencies once. Only the current focus changes each tick.

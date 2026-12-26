@@ -1,5 +1,5 @@
 import {effects} from '../../gpu/effects.js';
-import {waterLevel} from '../../../packages/gameplay/travel.js';
+import {waterLevel} from '../../../packages/gameplay/travel.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 // One tile of periodic, band-limited noise shared by stone and soil.

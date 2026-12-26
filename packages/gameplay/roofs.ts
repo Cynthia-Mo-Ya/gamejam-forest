@@ -1,21 +1,22 @@
-import {cabinRoof} from './cabin-layout.js';
-import {cableStops,stationRoof} from './cable-plan.js';
+import type {Geography,RoofPanel,Ground} from '../core/geography.ts';
+import {cabinRoof} from './cabin-layout.ts';
+import {cableStops,stationRoof} from './cable-plan.ts';
 
 // Suspended surfaces have free space below them. Keep them out of the
 // ground obstacle grid, where every box also makes a solid wall for logs.
-export function roofSurfaces(layout,ground,sole=.15,clearance=.10){
+export function roofSurfaces(layout:Geography,ground:Ground,sole=.15,clearance=.10){
   const bounds=layout.buildings_minxy_maxxy?.cabin;
   const cabin=bounds&&cabinRoof(bounds);
   const home=layout.cable&&cableStops(layout)[1];
   const station=home&&stationRoof(home,ground(home.x,home.y));
-  const layers=cabin?[cabin.main,cabin.porch,cabin.chimney]:[];
+  const layers:RoofPanel[]=cabin?[cabin.main,cabin.porch,cabin.chimney]:[];
   if(station)layers.push(station);
-  function near(x,y){
+  function near(x:number,y:number){
     return (cabin&&Math.abs(x-cabin.x)<cabin.w/2+3&&Math.abs(y-cabin.y)<cabin.d+1)||
       (station&&Math.abs(x-station.x)<station.rx+1&&Math.abs(y-station.y)<station.ry+1);
   }
   // One horizontal substep climbs up to .091 m at the cabin's ridge cap.
-  function panelAt(x,y,feet){
+  function panelAt(x:number,y:number,feet:number){
     if(!near(x,y))return;
     let panel,high=-Infinity;
     for(const layer of layers){
@@ -27,7 +28,7 @@ export function roofSurfaces(layout,ground,sole=.15,clearance=.10){
     }
     return panel;
   }
-  function contact(hit,x,y,r,feet,head){
+  function contact(hit:{depth:number;label:string;nx:number;ny:number},x:number,y:number,r:number,feet:number,head:number){
     for(const layer of layers){
       if(head<=layer.bottom)continue;
       const u=x-layer.x,v=y-layer.y;
@@ -45,7 +46,7 @@ export function roofSurfaces(layout,ground,sole=.15,clearance=.10){
       }
     }
   }
-  function ceiling(x,y,feet){
+  function ceiling(x:number,y:number,feet:number){
     let limit=Infinity;
     for(const layer of layers){
       if(Math.abs(x-layer.x)>layer.rx||Math.abs(y-layer.y)>layer.ry)continue;

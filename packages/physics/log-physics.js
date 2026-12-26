@@ -9,8 +9,8 @@ import {Body,Box,Material,Cylinder,Heightfield,Quaternion,Vec3} from './bodies.t
 import {World} from './solver.ts';
 import {canFell,fellingPreview,stumpTop} from '../gameplay/harvest.ts';
 import {occupied,regrowthDelay} from '../gameplay/regrowth.ts';
-import {surface,waterLevel} from '../gameplay/travel.js';
-import {atRear,gates,gateAngle,gateStep,decks,scooterRails,truckPitch,truckBase} from '../gameplay/tailgate.js';
+import {surface,waterLevel} from '../gameplay/travel.ts';
+import {atRear,gates,gateAngle,gateStep,decks,scooterRails,truckPitch,truckBase} from '../gameplay/tailgate.ts';
 
 const {sin,cos,PI,abs,hypot}=Math;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));

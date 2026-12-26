@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {logPhysics} from '../packages/physics/log-physics.js';
-import {gates,truckBase,truckPitch,truckDeck} from '../packages/gameplay/tailgate.js';
+import {gates,truckBase,truckPitch,truckDeck} from '../packages/gameplay/tailgate.ts';
 
 const layout={width:192,height:128},rear=gates[5].x;
 function parked({x=39,y=84,yaw=0,fps=60,blocked=false}={}){

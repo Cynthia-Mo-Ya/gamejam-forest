@@ -6,7 +6,7 @@ import {moves,moveLevel,repelMode,repelRange} from '../gameplay/jeans.ts';
 import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from '../gameplay/denim-action.js';
 import {bearContact} from '../gameplay/bear-body.js';
 import {canBeHit,playerImpact,ramSpeed,reactions} from '../physics/player-combat.js';
-import {surface as groundAt} from '../gameplay/travel.js';
+import {surface as groundAt} from '../gameplay/travel.ts';
 import {defeatTime} from '../gameplay/defeat.js';
 import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from '../gameplay/rescue.ts';
 

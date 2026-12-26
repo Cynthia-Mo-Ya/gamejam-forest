@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPursuit,bearProfiles} from '../packages/simulation/pursuit.js';
 import {blocksBarrier,rearPoint} from '../packages/gameplay/bear-tactics.js';
-import {gates} from '../packages/gameplay/tailgate.js';
+import {gates} from '../packages/gameplay/tailgate.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
 import {collisionMap} from '../packages/physics/collision.js';
-import {freight} from '../packages/gameplay/routes.js';
+import {freight} from '../packages/gameplay/routes.ts';
 
 const layout=await loadValleyLayout();
 

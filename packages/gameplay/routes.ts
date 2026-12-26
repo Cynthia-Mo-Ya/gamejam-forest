@@ -1,9 +1,11 @@
-import {crossings,passable} from './travel.js';
+import type {Point} from '../core/math.ts';
+import type {Geography,Landmark,Road} from '../core/geography.ts';
+import {crossings,passable} from './travel.ts';
 // Project onto a continuous polyline, then look ahead by metres instead of
 // vertices. The curve samples are closer together on the tighter bends.
-const clamp = t => Math.min(1,Math.max(0,t));
-function lane(edges,ids) {
-  const segments=[];
+const clamp = (t:number) => Math.min(1,Math.max(0,t));
+function lane(edges:Record<string,Road>,ids:string[]) {
+  const segments:(Point & {dx:number;dy:number;m:number;start:number;width:number})[]=[];
   let length=0;
   for(const id of ids){
     const edge=edges[id];
@@ -16,7 +18,7 @@ function lane(edges,ids) {
       length+=m;
     }
   }
-  return (p,lookAhead)=>{
+  return (p:Point,lookAhead:number)=>{
     let d2=Infinity,at=0,half=0;
     for(const s of segments){
       const x=p.x-s.x,y=p.y-s.y;
@@ -31,7 +33,9 @@ function lane(edges,ids) {
     return {x:s.x+t*s.dx,y:s.y+t*s.dy,edge:Math.sqrt(d2)-half,remaining:length-at,at,dx:s.dx/s.m,dy:s.dy/s.m};
   };
 }
-export function freight(layout){
+type Projection=NonNullable<ReturnType<ReturnType<typeof lane>>>;
+type Traveller=Point & {cargo?:unknown[];driving?:boolean;lastShop?:string};
+export function freight(layout:Geography){
   const {edges={},nodes={}}=layout;
   const junction=nodes[0];
   const north=lane(edges,junction?['N0','0U','UF','FT']:['NU','UF','FT']);
@@ -41,9 +45,9 @@ export function freight(layout){
   const uphill=lane(edges,['FT']);
   // The two road strips overlap at the X. Keep the incoming route through
   // that overlap, then follow whichever exit the player actually takes.
-  const approach=new WeakMap();
-  const nearJunction=p=>junction&&Math.abs(p.x-junction.x)<=18&&Math.abs(p.y-junction.y)<=20;
-  function branch(p,a,b){
+  const approach=new WeakMap<Point,"N"|"Q">();
+  const nearJunction=(p:Point)=>junction&&Math.abs(p.x-junction.x)<=18&&Math.abs(p.y-junction.y)<=20;
+  function branch(p:Point,a:Projection,b:Projection){
     const nearest=a.edge<=b.edge?a:b;
     if(!nearJunction(p)){approach.delete(p);return nearest}
     if(a.edge<=0&&b.edge<=0&&approach.has(p))return approach.get(p)==='N'?a:b;
@@ -53,15 +57,15 @@ export function freight(layout){
   const shopStops=['L','V','Y','I','Z'];
   const stops=nodes.F?shopStops.map((key,i)=>{
     const pullout=nodes[String(i+1)];
-    return {key,door:nodes[key],pullout,at:village(pullout,0).at};
+    return {key,door:nodes[key],pullout,at:village(pullout,0)!.at};
   }):[];
   // Along the climb use the circular bell radius. The protected shop road
   // starts beyond the mill, so the outside of the last bend stays in play.
-  const safe=p=>!!nodes.F&&!!nodes.T&&(Math.hypot(p.x-nodes.T.x,p.y-nodes.T.y)<13||
+  const safe=(p:Point)=>!!nodes.F&&!!nodes.T&&(Math.hypot(p.x-nodes.T.x,p.y-nodes.T.y)<13||
     (p.x>nodes.T.x-11&&p.y<=nodes.T.y)||p.x>nodes.T.x+24);
   // Project actual displacement onto the road's heading. At the start of
   // the hairpin the road runs *away* from the mill for more than 40 m.
-  function towardTown(p,dx,dy){
+  function towardTown(p:Point,dx:number,dy:number){
     if(!nodes.T)return 0;
     // Both through routes run east, even though the bends at the crossing
     // turn in opposite directions. Switching arms is also valid progress.
@@ -83,7 +87,7 @@ export function freight(layout){
     const x=goal.x-p.x,y=goal.y-p.y;
     return (x*dx+y*dy)/Math.max(1,Math.hypot(x,y));
   }
-  function guide(p){
+  function guide(p:Traveller){
     // Aim closer through the last S bend and across the freight bridge.
     // A distant marker cuts the bend and turns the cab into the end rails.
     const nearBridge=nodes.U&&Math.abs(p.x-nodes.U.x)<42;
@@ -95,7 +99,7 @@ export function freight(layout){
     const off=p.x>nodes.N.x&&Math.min(route.edge,street?.edge??Infinity)>1;
     const climbing=p.x>=nodes.F.x-3;
     if(p.x>nodes.F.x&&street&&street.edge<route.edge-1&&p.cargo?.length){
-      const back=village(p,-14);
+      const back=village(p,-14)!;
       return {...back,off,label:'沿山路下行交货',remaining:street.at};
     }
     const label=route.remaining<24?'收木场交货':off?'返回车道':
@@ -103,15 +107,15 @@ export function freight(layout){
       route===a?'北石桥 · 平稳护货':'倒树桥 · 对准树干过河';
     return {...route,off,label};
   }
-  function stores(p){
+  function stores(p:Traveller){
     const travel=village(p,14);
     if(!travel||!stops.length)return null;
-    const next=stops.find(k=>k.at>=travel.at-6&&p.lastShop!==k.key)||stops.at(-1);
+    const next=stops.find(k=>k.at>=travel.at-6&&p.lastShop!==k.key)||stops.at(-1)!;
     const remaining=Math.max(0,next.at-travel.at);
     if(remaining<13)return p.driving?{...next.pullout,destination:next.door,label:next.door.name+' · 停稳下车'}:{...next.door,destination:next.door,label:next.door.name+' · 到门口进店'};
     return {...travel,destination:next.door,remaining,label:'沿山路去'+next.door.name};
   }
-  function walking(p){
+  function walking(p:Point){
     const a=north(p,10),b=middle(p,10);
     if(!b)return null;
     const travel=a&&junction?branch(p,a,b):b;
@@ -119,15 +123,15 @@ export function freight(layout){
     return {...travel,label};
   }
   const spans=Object.entries(crossings(layout));
-  const crossing=(y,vehicle)=>spans.some(([id,span])=>nodes[id]&&passable(layout,id)&&
+  const crossing=(y:number,vehicle:boolean)=>spans.some(([id,span])=>nodes[id]&&passable(layout,id)&&
     Math.abs(y-span.y)<=span.halfWidth-(vehicle?1.1:.48)+1e-8);
   return {guide,crossing,safe,stores,walking,towardTown};
 }
 
 // Both rendered beams and vehicle contacts follow the same gaps at pullouts.
-export function railLayout(layout){
-  const posts=[],rails=[];
-  const pullouts=Array.from("12345T",k=>layout.nodes?.[k]).filter(Boolean);
+export function railLayout(layout:Geography){
+  const posts:number[][]=[],rails:[number[],number[]][]=[];
+  const pullouts=Array.from("12345T",k=>layout.nodes?.[k]).filter((p):p is Landmark=>!!p);
   const upper=['FT','T1','12','23','34','45'];
   for(const key of upper){
     const edge=layout.edges?.[key];if(!edge)continue;
@@ -143,7 +147,7 @@ export function railLayout(layout){
       }
       next-=len;
     }
-    line.push({x:path.at(-1)[0],y:path.at(-1)[1]});
+    line.push({x:path.at(-1)![0],y:path.at(-1)![1]});
     for(const side of [-1,1]){
       let last=null;
       for(let i=1;i<line.length-1;i++){

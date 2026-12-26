@@ -1,7 +1,7 @@
 // Shared by the scene, collision and landing checks. Metres relative to the
 // cabin centre: x, z, width, depth, walkable height (0 = solid), Three.js yaw.
 const turn=Math.PI/2;
-export const fixtures={
+export const fixtures:Record<string,number[]>={
   Bed:[-4.52,-3.88,2.68,3.25,.745,turn],
   Headboard:[-6.11,-3.88,2.86,.16,0,turn],
   Nightstand:[-5.76,-1.96,.58,.56,0,turn],
@@ -39,13 +39,13 @@ export const windowHalfHeight=.68;
 
 // World-space heights. The floor steps up at the walls, but the roof is
 // continuous across them. Keep the narrow standing seams as a single plane.
-export function cabinRoof([west,north,east,south]){
+export function cabinRoof([west,north,east,south]:number[]){
   const x=(west+east)/2,y=(north+south)/2,w=east-west+.95,d=(south-north+.95)/2;
   const eave=3.35,ridge=5.7,grade=(ridge-eave)/d;
   const seam=.14+.035*Math.hypot(1,grade);
   const main={
     x,y,rx:w/2+.165,ry:d+.0825,bottom:eave-.13,
-    top(u,v){
+    top(u:number,v:number){
       const z=Math.abs(v-y);
       // Ease over the ridge cap so the wheels don't catch its square edge.
       return ridge-grade*Math.min(d,z)+seam+(.219-seam)*Math.max(0,1-z/.25);
@@ -53,7 +53,7 @@ export function cabinRoof([west,north,east,south]){
   };
   const porch={
     x:east+.96,y,rx:.96,ry:2.425,bottom:2.97,
-    top:u=>3.377+.033/Math.cos(.167)-Math.tan(.167)*(u-east-.819)
+    top:(u:number)=>3.377+.033/Math.cos(.167)-Math.tan(.167)*(u-east-.819)
   };
   const chimney={x:east-1.9,y:y+2.8,rx:.655,ry:.696,bottom:4.13,top:()=>7.866};
   return {x,y,w,d,eave,ridge,main,porch,chimney};

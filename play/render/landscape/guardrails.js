@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {railLayout} from '../../../packages/gameplay/routes.js';
+import {railLayout} from '../../../packages/gameplay/routes.ts';
 import {railWood,pole,trunk,cut,sign} from './rail-wood.js';
 
 const {sin,cos,PI}=Math;

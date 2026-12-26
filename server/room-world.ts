@@ -8,15 +8,16 @@ import {gameLayout} from '../packages/world/game-layout.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {gameClock} from '../packages/core/game-clock.ts';
 import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../packages/protocol/world-sync.ts';
-import {displayDistance,gates} from '../packages/gameplay/tailgate.js';
+import {displayDistance,gates} from '../packages/gameplay/tailgate.ts';
 import {canFell,damageByTool} from '../packages/gameplay/harvest.ts';
 import {workers} from '../packages/gameplay/pet-catalog.ts';
 import {logPrice,nearTable} from '../packages/gameplay/casino.js';
 import {createRoomWheel} from './room-wheel.ts';
 import {createForestWorldState} from '../packages/gameplay/forest-sync.js';
-import {freight} from '../packages/gameplay/routes.js';
+import {freight} from '../packages/gameplay/routes.ts';
 import {glove} from '../packages/gameplay/snap.ts';
-import {stepTreeBridge} from '../packages/gameplay/commute.js';
+import type {BridgeState} from '../packages/core/geography.ts';
+import {approachesBridge,stepTreeBridge} from '../packages/gameplay/commute.ts';
 
 export const published=gameLayout({...layout,tutorial:false});
 type Players = Map<string,RoomClient>;
@@ -68,7 +69,7 @@ interface SharedState {
   chase:boolean;
   trips?:number;
   bellTime?:number;
-  treeBridge:{phase:string};
+  treeBridge:BridgeState;
   onTreeRegrow?:(tree:Tree)=>void;
   regrowthBlocked?:(tree:Tree,radius:number)=>boolean;
   strikeCargo?:(bear:WorldBearInput, kind:string)=>boolean;
@@ -91,7 +92,7 @@ function collectCargo(out:Log[],logs:Iterable<Log>,driver:RoomClient){
   if(!truck)return;
   const yaw=(truck.yaw||0)-(truck.ride===6?truck.bend||0:0);
   const bed={id:truck.ride,x:truck.x,y:truck.y,c:Math.cos(yaw),v:Math.sin(yaw)};
-  const reach=(truck.ride===4||truck.ride===5||truck.ride===6?gates[truck.ride].width:.9)+1.7;
+  const reach=(gates[truck.ride]?.width??.9)+1.7;
   for(const log of logs){
     if(log.ownerId!==driver.id)continue;
     if(!driver.logBatch||(log.load==='cargo'&&displayDistance(log,bed)<=reach))out.push(log);
@@ -119,6 +120,17 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
   let target:RoomClient|null=null;
   const peers=new Map<string,{id:string;target:PoseState;lastSeen:number}>();
   const drivers:RoomClient[]=[];
+  const previousPositions=new WeakMap<RoomClient,Point>();
+  function approachingBridge(){
+    for(const player of players.values()){
+      const p=player.lastState;
+      if(!position(p))continue;
+      let previous=previousPositions.get(player);
+      if(!previous)previousPositions.set(player,previous={x:p.x,y:p.y});
+      if(approachesBridge(sim.layout,p,previous))return true;
+    }
+    return false;
+  }
   // Use the same peer targets and projectile contacts as the LAN simulation.
   // No local avatar participates in the room's collision detection.
   sim.setNet({peers,onLogHit(id:string,by:string,yaw:number){
@@ -203,13 +215,8 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
     s.truck=null;
     s.cargo.length=0;
     physics.tick(dt);
-    if(s.treeBridge.phase==='standing'){
-      for(const {lastState:p} of players.values()){
-        if(!position(p))continue;
-        stepTreeBridge(sim.layout,{...p,treeBridge:s.treeBridge},dt,noop,noop);
-        if(s.treeBridge.phase!=='standing')break;
-      }
-    }else stepTreeBridge(sim.layout,s,dt,noop,noop);
+    const trigger=s.treeBridge.phase==='standing'&&approachingBridge();
+    stepTreeBridge(s.treeBridge,dt,trigger,noop,noop);
     const settled=wheel.tick(dt);
     if(++ticks%4===0||settled)publish();
   }

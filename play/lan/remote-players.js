@@ -7,7 +7,7 @@ import {logger,poseImpact,poseDefeat,poseRescue} from '../render/actors/logger.j
 import {createArms,seatRider} from '../render/actors/arms.js';
 import {riderBoard,vehicleModel} from '../render/vehicle-models.js';
 import {board,deckHeight} from '../../packages/gameplay/fleet.ts';
-import {truckBase,truckPitch} from '../../packages/gameplay/tailgate.js';
+import {truckBase,truckPitch} from '../../packages/gameplay/tailgate.ts';
 import {carryTarget} from '../../packages/gameplay/carry.ts';
 import {bindFace} from '../render/actors/portrait.js';
 import {normalizeFace} from '../../packages/gameplay/face-config.ts';

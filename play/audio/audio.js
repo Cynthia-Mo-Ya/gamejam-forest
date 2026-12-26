@@ -1,6 +1,6 @@
 import {createMixer} from './mixer.js';
 import {createCoverAudio} from './cover-audio.js';
-import {rooms,riverX,waterDepth,onBridge,distances,smooth} from '../../packages/gameplay/travel.js';
+import {rooms,riverX,waterDepth,onBridge,distances,smooth} from '../../packages/gameplay/travel.ts';
 import {shakeDuration,firstBeat,beatInterval,beats} from '../../packages/gameplay/water-shake.ts';
 
 const {min,max,sin,cos,abs,hypot,random}=Math;

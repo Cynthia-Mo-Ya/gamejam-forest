@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
-import {riverX,riverBed,distances,onBridge} from '../../../packages/gameplay/travel.js';
-import {elevation} from '../../../packages/gameplay/mountain.js';
-import {cableStops,terminal} from '../../../packages/gameplay/cable-plan.js';
+import {riverX,riverBed,distances,onBridge} from '../../../packages/gameplay/travel.ts';
+import {elevation} from '../../../packages/gameplay/mountain.ts';
+import {cableStops,terminal} from '../../../packages/gameplay/cable-plan.ts';
 import {riverBounds,rowStep} from '../../../packages/world/river-geometry.js';
 
 const {sin,cos,abs,min,max}=Math;

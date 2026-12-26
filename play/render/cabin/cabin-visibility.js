@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight} from '../../../packages/gameplay/cabin-layout.js';
+import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight} from '../../../packages/gameplay/cabin-layout.ts';
 
 // For an eye inside the cabin, every ray reaching the landscape must
 // cross the door or a window. Keep the full opening (including the trim)

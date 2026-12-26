@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createSim} from '../packages/simulation/sim.js';
 import {AABB,Heightfield,Vec3} from '../packages/physics/bodies.ts';
 import {isSaw,stumpHeight,timber} from '../packages/gameplay/harvest.ts';
-import {surface} from '../packages/gameplay/travel.js';
+import {surface} from '../packages/gameplay/travel.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const tree={kind:'birch',x:36.9,y:79.6,scale:1};

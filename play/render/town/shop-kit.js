@@ -2,7 +2,7 @@ import {touchScreen} from '../../runtime/viewport.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {beveledBox} from '../beveled-box.js';
 import {batchRigid} from '../batch.js';
-import {entrances} from '../../../packages/gameplay/travel.js';
+import {entrances} from '../../../packages/gameplay/travel.ts';
 
 const mobile=touchScreen();
 const box=new T.BoxGeometry(),sphere=mobile?new T.SphereGeometry(1,8,5):new T.SphereGeometry(1,10,6);

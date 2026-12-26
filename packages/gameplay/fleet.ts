@@ -1,6 +1,7 @@
+import type {Geography} from '../core/geography.ts';
 import vehicles from '../../content/vehicles.json' with {type:'json'};
 import {check,series,positive,label} from './content-check.ts';
-import {surface} from './travel.js';
+import {surface} from './travel.ts';
 
 // The starter board uses the same model IDs but has no showroom slot.
 export const board={id:1,name:'滑板',note:'肩扛原木',speed:9,launch:16,scale:1.24};
@@ -30,8 +31,9 @@ export const fleet=vehicleCatalog.map(({price,...spec})=>spec);
 export const rides=Object.fromEntries([board,...fleet].map(v=>[v.id,v]));
 
 
-export function showroom(layout:{nodes:{V:{x:number;y:number}}}){
-  const door=layout.nodes.V;
+export function showroom(layout:Geography){
+  const door=layout.nodes?.V;
+  if(!door)return [];
   // Keep a walkable approach point on the open side of each bay.
   return displays.map(({tagSide,...d})=>{
     const x=door.x+d.dx,y=door.y+d.dy,yaw=d.degrees*Math.PI/180;

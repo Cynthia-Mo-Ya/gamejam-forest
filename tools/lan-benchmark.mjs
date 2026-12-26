@@ -10,7 +10,7 @@ import {decodePose} from '../packages/protocol/pose-wire.ts';
 import {createLanNet} from '../play/net.js';
 import {createSim} from '../packages/simulation/sim.js';
 import {defaults} from '../packages/gameplay/face-config.ts';
-import {rideStep} from '../packages/gameplay/commute.js';
+import {rideStep} from '../packages/gameplay/commute.ts';
 import layout from '../design/layout.json' with {type:'json'};
 
 const count = Number(process.argv[2] ?? 8);

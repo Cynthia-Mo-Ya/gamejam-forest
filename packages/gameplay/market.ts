@@ -110,7 +110,7 @@ export function stock(layout:ShopLayout){
   if(Y)petCatalog.forEach(({id,name,note,price},i)=>{
     add('Y',id,name,note,price,Y.x+4.5-3*i,Y.y+11);
   });
-  if(layout.nodes?.V)for(const d of showroom(layout as Parameters<typeof showroom>[0])){
+  if(layout.nodes?.V)for(const d of showroom(layout)){
     const v=vehiclesById.get(d.id)!;
     add('V',v.id,v.name,v.note,v.price,d.tagX,d.tagY,d);
   }

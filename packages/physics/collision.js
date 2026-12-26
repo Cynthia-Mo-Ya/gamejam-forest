@@ -1,17 +1,17 @@
 import {northLimit} from '../gameplay/north-cave.ts';
 import {stumpTop} from '../gameplay/harvest.ts';
 import {logHalf} from '../gameplay/carry.ts';
-import {gates,gateAngle,truckBase,truckPitch,decks} from '../gameplay/tailgate.js';
-import {freight,railLayout} from '../gameplay/routes.js';
+import {gates,gateAngle,truckBase,truckPitch,decks} from '../gameplay/tailgate.ts';
+import {freight,railLayout} from '../gameplay/routes.ts';
 // Horizontal footprints in map metres. A clear lane, bridge deck or cave
 // floor has no solid volume.
-import {surface,entrances,riverX,crossings,trunkHeight} from '../gameplay/travel.js';
+import {surface,entrances,riverX,crossings,trunkHeight} from '../gameplay/travel.ts';
 import {rockObstacles} from '../world/rock-collision.js';
 import {cabinObstacles} from '../world/cabin-collision.js';
-import {roofSurfaces} from '../gameplay/roofs.js';
+import {roofSurfaces} from '../gameplay/roofs.ts';
 import {roadsideObstacles} from '../world/roadside-collision.js';
 import {townObstacles} from '../world/town-collision.js';
-import {denObstacles} from '../gameplay/den-layout.js';
+import {denObstacles} from '../gameplay/den-layout.ts';
 import {blocksBarrier} from '../gameplay/bear-tactics.js';
 import {bearContact,torsoRadius} from '../gameplay/bear-body.js';
 import {deckHeight} from '../gameplay/fleet.ts';

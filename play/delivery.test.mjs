@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
 import {preload} from './test-cargo.mjs';
-import {freight} from '../packages/gameplay/routes.js';
+import {freight} from '../packages/gameplay/routes.ts';
 import {deliveryRun} from '../packages/gameplay/delivery.js';
 
 const layout=await loadValleyLayout();

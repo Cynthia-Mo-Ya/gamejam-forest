@@ -1,5 +1,5 @@
 import {sceneInstances} from './layout.ts';
-import {elevation} from '../gameplay/mountain.js';
+import {elevation} from '../gameplay/mountain.ts';
 import * as T from '../../play/vendor/three.module.min.js';
 
 // The renderer and the collision hulls use the same seeded rock instances.

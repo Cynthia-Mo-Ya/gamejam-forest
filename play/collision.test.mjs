@@ -4,9 +4,9 @@ import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
 import {collisionMap} from '../packages/physics/collision.js';
 import {showroom} from '../packages/gameplay/fleet.ts';
-import {riverX} from '../packages/gameplay/travel.js';
-import {elevation} from '../packages/gameplay/mountain.js';
-import {railLayout} from '../packages/gameplay/routes.js';
+import {riverX} from '../packages/gameplay/travel.ts';
+import {elevation} from '../packages/gameplay/mountain.ts';
+import {railLayout} from '../packages/gameplay/routes.ts';
 import {millSite} from '../packages/world/town-collision.js';
 
 const layout=await loadValleyLayout();

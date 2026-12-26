@@ -2,8 +2,8 @@
 // This is intentionally arithmetic-only: valley.js samples it about 260,000
 // times while building terrain, so no object allocation is allowed here.
 const {abs,cos,hypot,max,min,sin,PI}=Math;
-const clamp=(v,a=0,b=1)=>max(a,min(b,v));
-const smooth=t=>(t=clamp(t),t*t*(3-2*t));
+const clamp=(v:number,a=0,b=1)=>max(a,min(b,v));
+const smooth=(t:number)=>(t=clamp(t),t*t*(3-2*t));
 
 // Dense samples round each switchback. Every adjacent pair has a continuous
 // height. The route passes F, the R12 bend, R18 bend, T, and five shop pads.
@@ -43,7 +43,7 @@ const roadCells=Array.from({length:columns*rows},(_,index)=>{
   return seg.filter((_,i)=>distances[i]<=limit);
 });
 
-function measureRoad(x,y){
+function measureRoad(x:number,y:number){
   const i=Math.floor((x-west)/cell),j=Math.floor(y/cell);
   const candidates=i>=0&&i<columns&&j>=0&&j<rows?roadCells[j*columns+i]:seg;
   let nearest=Infinity,road=0;
@@ -57,13 +57,13 @@ function measureRoad(x,y){
 
 // First southbound straight. The eastern/left wheel track has real terrain
 // ripples, while the western/right wheel track is a little smoother.
-export function roadBump(x,y){
+export function roadBump(x:number,y:number){
   const along=smooth((y-84)/4)*(1-smooth((y-107)/4));
   const left=smooth((x-238.5)/5.9),centre=smooth((x-236.5)/2.2)*(1-smooth((x-244.4)/2.2));
   return along*centre*left*(.28*sin((y-85)*PI/3.1)+.075*sin((y-85)*PI*.82));
 }
 
-export function elevation(x,y){
+export function elevation(x:number,y:number){
   if(x<=218)return 0;
   measureRoad(x,y);
   const distance=metricDistance,road=metricRoad,blend=metricBlend;
@@ -84,14 +84,14 @@ export function elevation(x,y){
   return h*smooth((x-218)/12);
 }
 
-export function slope(x,y){
+export function slope(x:number,y:number){
   const d=.5;
   return hypot(elevation(x+d,y)-elevation(x-d,y),elevation(x,y+d)-elevation(x,y-d))/(2*d);
 }
 
 // Curvature and bump are available to the vehicle suspension and cargo code.
 // Curvature is an unsigned local second derivative in m/m².
-export function roadRoughness(x,y){
+export function roadRoughness(x:number,y:number){
   const d=.45;measureRoad(x,y);const distance=metricDistance,h=elevation(x,y);
   const xx=abs(elevation(x+d,y)-2*h+elevation(x-d,y))/(d*d);
   const yy=abs(elevation(x,y+d)-2*h+elevation(x,y-d))/(d*d);

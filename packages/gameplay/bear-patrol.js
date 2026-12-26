@@ -1,4 +1,4 @@
-import {crossings,passable,riverX} from './travel.js';
+import {crossings,passable,riverX} from './travel.ts';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 

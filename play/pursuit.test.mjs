@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
 import {createSim} from "../packages/simulation/sim.js";
 import {createPursuit} from "../packages/simulation/pursuit.js";
-import {freight} from "../packages/gameplay/routes.js";
+import {freight} from "../packages/gameplay/routes.ts";
 import {preload} from "./test-cargo.mjs";
 import {logPrice} from "../packages/gameplay/casino.js";
 import {timber} from "../packages/gameplay/harvest.ts";

@@ -3,7 +3,7 @@ import {orbit,face} from '../gameplay/orbit.js';
 import {deckHeight,rides} from '../gameplay/fleet.ts';
 import {trickPicker} from '../gameplay/skate-tricks.ts';
 import {moveReaction} from '../physics/player-combat.js';
-import {smooth,waterDepth,surface as groundAt} from '../gameplay/travel.js';
+import {smooth,waterDepth,surface as groundAt} from '../gameplay/travel.ts';
 import {vehicleHandling} from '../../scene/logic/timber.mjs';
 
 export function createMovement({layout,state,houses,collision,learned,cue,say},home,physics,combat,town){

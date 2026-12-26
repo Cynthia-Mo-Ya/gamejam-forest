@@ -1,6 +1,6 @@
-import {smooth} from './travel.js';
+import {smooth} from './travel.ts';
 import {rescueWindow} from './rescue.ts';
-import {fixtures} from './cabin-layout.js';
+import {fixtures} from './cabin-layout.ts';
 
 export const landTime=.50;
 const homeAt=1.45,fade=.26;

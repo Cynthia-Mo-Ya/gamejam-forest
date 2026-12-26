@@ -1,6 +1,6 @@
 import {Body,RaycastResult,Vec3} from './bodies.ts';
 import {logHalf} from '../gameplay/carry.ts';
-import {decks,gates,scooterRack} from '../gameplay/tailgate.js';
+import {decks,gates,scooterRack} from '../gameplay/tailgate.ts';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 const axisX=new Vec3(1,0,0);

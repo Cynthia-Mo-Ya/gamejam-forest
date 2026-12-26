@@ -6,7 +6,7 @@ import {createAudio} from './audio/audio.js';
 import {createScore} from './audio/music.js';
 import {turnCues} from './render/paper.js';
 import {clips,sampleRate} from './sound-bank.js';
-import {gates} from '../packages/gameplay/tailgate.js';
+import {gates} from '../packages/gameplay/tailgate.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 function probe(options){

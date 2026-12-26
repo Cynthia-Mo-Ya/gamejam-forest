@@ -1,7 +1,7 @@
 import {effects} from '../gpu/effects.js';
 import * as T from '../vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {atRear,gateAngle,gateStep,gates} from '../../packages/gameplay/tailgate.js';
+import {atRear,gateAngle,gateStep,gates} from '../../packages/gameplay/tailgate.ts';
 import {scooterCarrier} from './town/scooter-rack.js';
 import {board,deckHeight} from '../../packages/gameplay/fleet.ts';
 

@@ -1,4 +1,4 @@
-"""Compact continuous mountain road profile. Match packages/gameplay/mountain.js exactly."""
+"""Compact continuous mountain road profile. Match packages/gameplay/mountain.ts exactly."""
 from math import sin, cos, hypot, pi
 
 

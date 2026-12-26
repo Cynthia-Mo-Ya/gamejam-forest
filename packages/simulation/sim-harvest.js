@@ -3,7 +3,7 @@ import {face} from '../gameplay/orbit.js';
 import {canFell,treeDurability,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from '../gameplay/harvest.ts';
 import {throwDelay,throwSpec} from '../physics/log-throw.js';
 import {deckHeight} from '../gameplay/fleet.ts';
-import {waterDepth,surface as groundAt} from '../gameplay/travel.js';
+import {waterDepth,surface as groundAt} from '../gameplay/travel.ts';
 import {glove,snapTrees} from '../gameplay/snap.ts';
 
 

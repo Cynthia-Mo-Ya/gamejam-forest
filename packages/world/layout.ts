@@ -1,5 +1,5 @@
 import type {Point} from '../core/math.ts';
-import {surface} from '../gameplay/travel.js';
+import {surface} from '../gameplay/travel.ts';
 import {trunkFrame,rootDepth} from '../gameplay/trunk-frame.ts';
 
 interface Transform {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {stumpHeight} from '../packages/gameplay/harvest.ts';
-import {waterDepth} from '../packages/gameplay/travel.js';
+import {waterDepth} from '../packages/gameplay/travel.ts';
 import {bridgePlan} from '../packages/world/town-collision.js';
 
 const layout={...await loadValleyLayout(),bears:[]};

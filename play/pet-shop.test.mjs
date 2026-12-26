@@ -8,7 +8,7 @@ import {petCatalog} from '../packages/gameplay/pet-catalog.ts';
 import {petStalls} from './render/town/pet-display.js';
 import {companion} from './render/actors/stock-view.js';
 import {dressShops} from './render/town/interiors.js';
-import {entrances,rooms,surface} from '../packages/gameplay/travel.js';
+import {entrances,rooms,surface} from '../packages/gameplay/travel.ts';
 
 test('宠物店只卖四只伙伴，四个实物与价签一一对应',()=>{
   const offers=stock({nodes:{Y:{}}});

@@ -1,6 +1,6 @@
 import {propInstances} from './props.js';
 import {Matrix3,Vector3} from '../../play/vendor/three.module.min.js';
-import {surface} from '../gameplay/travel.js';
+import {surface} from '../gameplay/travel.ts';
 
 // The remaining markers authored in scene/src/land.py are in the west.
 // The two new freight lanes have reflector pairs instead of isolated flags.

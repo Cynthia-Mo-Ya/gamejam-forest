@@ -1,4 +1,4 @@
-import {fixtures,southWindows} from '../gameplay/cabin-layout.js';
+import {fixtures,southWindows} from '../gameplay/cabin-layout.ts';
 import {cabinMirror} from '../gameplay/cabin-mirror.ts';
 
 // Match the local axes in cabin.js. The rug is part of the floor. Books,

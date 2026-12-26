@@ -4,7 +4,7 @@ import {beveledBox} from '../beveled-box.js';
 import {batchRigid} from '../batch.js';
 import {effects} from '../../gpu/effects.js';
 
-import {nightstands} from '../../../packages/gameplay/den-layout.js';
+import {nightstands} from '../../../packages/gameplay/den-layout.ts';
 const {PI,sin,cos,abs}=Math;
 const group=(parent,name,x=0,y=0,z=0)=>{
   const g=new T.Group();

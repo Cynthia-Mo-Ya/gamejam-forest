@@ -1,9 +1,21 @@
+import type {Point} from '../core/math.ts';
+import type {Geography} from '../core/geography.ts';
 import {showroom} from './fleet.ts';
-import {bridgeApproach,smooth,surface} from './travel.js';
+import {bridgeApproach,smooth,surface} from './travel.ts';
 
 // GLB hinge in vehicle space (+X forward), panel length and half width.
 // The semi's coordinates belong to the trailer, not the tractor.
-export const gates={
+interface Gate {x:number;length:number;width:number}
+interface Deck {
+  top:number;front:number;rear?:number;width?:number;
+  seatTop?:number;seatFront?:number;rail?:number;lip?:number;hinge?:number;
+}
+type Chassis=Point & {yaw:number;bend?:number;speed?:number};
+export type DisplayBed=ReturnType<typeof showroom>[number] & {
+  c:number;v:number;up:number;rise:number;tailgate:number;
+};
+type GridCache=WeakMap<Geography,Map<number,number>>;
+export const gates:Partial<Record<number,Gate>>={
   4:{x:-2.83,length:.627,width:.69},
   5:{x:-2.117,length:1.037,width:.87},
   6:{x:-7.872,length:1.416,width:1.25}
@@ -15,7 +27,7 @@ export const scooterRack={
   x:-.42,side:.56,top:.43,length:1.78,rail:1.52,halfWidth:.354,
   rim:.725,innerRim:.66,stepTop:.68,stop:1.28,stopTop:.65,supports:[-.92,.08],
 };
-export const scooterRails=[];
+export const scooterRails:number[][]=[];
 for(const sign of [-1,1]){
   const {x,side,top,length,rail,halfWidth,rim,innerRim,stop,stopTop,supports}=scooterRack;
   // The planks are close enough to support the smallest log as one bed.
@@ -33,16 +45,16 @@ for(const sign of [-1,1]){
 export const truckDeck={top:.805,front:.795,rail:1.84,lip:.89,hinge:.803};
 // In vehicle space: top is the supporting surface, lip the inner face
 // of the folded panel. The scooter has a raised pillion but no gate.
-export const decks={
+export const decks:Record<number,Deck>={
   3:{top:.926,front:-.41,rear:-.85,width:.18,seatTop:.812,seatFront:.10},
   4:{top:.536,front:-.173,rail:1.162,lip:.581,hinge:.536},
   5:truckDeck,
   6:{top:1.4715,front:1.443,rail:2.884,lip:1.526,hinge:1.47}
 };
 
-export function displayBeds(layout){
+export function displayBeds(layout:Geography):Record<number,DisplayBed>{
   if(!layout.buildings_minxy_maxxy?.garage||!layout.nodes?.V)return {};
-  const beds={};
+  const beds:Record<number,DisplayBed>={};
   for(const stand of showroom(layout)){
     if(!decks[stand.id])continue;
     beds[stand.id]={...stand,c:Math.cos(stand.yaw),v:Math.sin(stand.yaw),
@@ -53,14 +65,14 @@ export function displayBeds(layout){
 
 // Distance to the middle line of the actual loading area. A semi's
 // tailgate is almost eight metres behind its origin at the fifth wheel.
-export function displayDistance(player,stand){
+export function displayDistance(player:Point,stand:Pick<DisplayBed,"id"|"x"|"y"|"c"|"v">){
   const {id,c,v}=stand,dx=player.x-stand.x,dy=player.y-stand.y;
   const a=dx*c+dy*v,deck=decks[id],gate=gates[id];
-  const rear=gate?gate.x-gate.length:deck.rear;
+  const rear=gate?gate.x-gate.length:deck.rear!;
   return Math.hypot(dy*c-dx*v,Math.max(0,rear-a,a-deck.front));
 }
 
-export function truckPitch(layout,t){
+export function truckPitch(layout:Geography,t:Chassis & {ride:number}){
   const {x,y,yaw}=t;
   const rear=t.ride===6?6:1,back=yaw-(t.ride===6?t.bend||0:0);
   const a=truckBase(layout,{x:x+Math.cos(yaw),y:y+Math.sin(yaw)});
@@ -68,7 +80,7 @@ export function truckPitch(layout,t){
   return Math.atan2(a-b,1+rear);
 }
 
-function roadHeight(layout,x,y){
+function roadHeight(layout:Geography,x:number,y:number){
   return surface(layout,x,y)-.035*(1-bridgeApproach(layout,x,y))*(1-smooth((x-216)/4));
 }
 
@@ -76,8 +88,8 @@ function roadHeight(layout,x,y){
 // speed even a few centimetres launch the load. A quadratic B-spline has
 // continuous slope and models the wheel footprint without delaying steering.
 // Only sample static ground. The moving tree bridge must stay live.
-const mountains=new WeakMap(),ramps=new WeakMap();
-function supportedHeight(layout,x,y,spacing,tables){
+const mountains:GridCache=new WeakMap(),ramps:GridCache=new WeakMap();
+function supportedHeight(layout:Geography,x:number,y:number,spacing:number,tables:GridCache){
   let grid=tables.get(layout);
   if(!grid)tables.set(layout,grid=new Map());
   const u=x/spacing,v=y/spacing,i=Math.round(u),j=Math.round(v);
@@ -99,7 +111,7 @@ function supportedHeight(layout,x,y,spacing,tables){
   return height;
 }
 
-export function truckBase(layout,{x,y}){
+export function truckBase(layout:Geography,{x,y}:Point){
   // The switchbacks use the mesh's half-metre grid. The sharp takeoff on
   // the southern road shares the weight across the length of the chassis.
   if(x>=218)return supportedHeight(layout,x,y,.5,mountains);
@@ -115,7 +127,7 @@ export function truckBase(layout,{x,y}){
   return roadHeight(layout,x,y);
 }
 
-export function atRear(player,vehicle,id){
+export function atRear(player:Point & {driving:boolean},vehicle:Chassis,id:number){
   const gate=gates[id];
   if(!gate||player.driving||Math.abs(vehicle.speed||0)>.05)return false;
   const yaw=vehicle.yaw-(id===6?vehicle.bend||0:0);
@@ -127,10 +139,10 @@ export function atRear(player,vehicle,id){
   return back>-.75&&back<3.65&&Math.abs(side)<gate.width+1.25;
 }
 
-export function gateStep(progress,open,dt){
+export function gateStep(progress:number,open:boolean,dt:number){
   return open?Math.min(1,progress+dt/.36):Math.max(0,progress-dt/.32);
 }
 
-export function gateAngle(progress){
+export function gateAngle(progress:number){
   return Math.PI/2*progress*progress*(3-2*progress);
 }

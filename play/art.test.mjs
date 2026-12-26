@@ -13,7 +13,7 @@ import {surface} from "./world.js";
 import {guardian} from "./render/actors/bears.js";
 import {vehicleModel} from "./render/vehicle-models.js";
 import {guardrails} from "./render/landscape/guardrails.js";
-import {railLayout} from "../packages/gameplay/routes.js";
+import {railLayout} from "../packages/gameplay/routes.ts";
 import {weighStation} from "./render/town/mill.js";
 import {millSite} from "../packages/world/town-collision.js";
 import {GLTFLoader} from "./vendor/GLTFLoader.js";

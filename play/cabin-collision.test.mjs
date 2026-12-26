@@ -6,7 +6,7 @@ import {createSim} from '../packages/simulation/sim.js';
 import {collisionMap} from '../packages/physics/collision.js';
 import {cabinMirror} from '../packages/gameplay/cabin-mirror.ts';
 import {furnishCabin} from './render/cabin/cabin.js';
-import {surface} from '../packages/gameplay/travel.js';
+import {surface} from '../packages/gameplay/travel.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {motionHistory} from './render/motion.js';
 

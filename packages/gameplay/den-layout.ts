@@ -1,4 +1,5 @@
-import {surface as groundHeight} from './travel.js';
+import type {Geography,Ground} from '../core/geography.ts';
+import {surface as groundHeight} from './travel.ts';
 const {cos,sin}=Math;
 // [centre x, centre z, width, depth, tabletop height] in den-local metres.
 // The two cabinets flank the walkable bedroll.
@@ -7,7 +8,7 @@ export const nightstands=[
   [2.14,-.43,1.11,.92,.89]
 ];
 
-export const origin=layout=>layout.nodes?.D??{x:70,y:15};
+export const origin=(layout:Geography)=>layout.nodes?.D??{x:70,y:15};
 
 // Local coordinates are [east, south, half width, half depth, yaw, bottom,
 // top]. These interlocking buttresses support the vault on three sides.
@@ -32,10 +33,10 @@ export const walls=[
 // The convex outer course is both a rendered ring and the collision contour.
 export const rim=[[1,.31],[.68,.88],[.14,1],[-.57,.94],[-.96,.52],[-1,-.37],
   [-.68,-.88],[-.09,-1],[.64,-.89],[.97,-.46]];
-export function outline([x,z,w,d,yaw]){
+export function outline([x,z,w,d,yaw]:number[]){
   return rim.map(([u,v])=>[x+w*u*cos(yaw)-d*v*sin(yaw),z+w*u*sin(yaw)+d*v*cos(yaw)]);
 }
-export function denObstacles(layout,add){
+export function denObstacles(layout:Geography,add:{polygon(points:number[][],label:string):{hop?:number;profile?:Ground}}){
   const {x,y}=origin(layout);
   const base=groundHeight(layout,x,y)-.055;
   for(const [u,v,w,d,h] of nightstands){

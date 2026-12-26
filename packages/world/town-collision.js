@@ -1,9 +1,9 @@
-import {gates} from '../gameplay/tailgate.js';
+import {gates} from '../gameplay/tailgate.ts';
 import {jeanStands} from '../gameplay/jeans.ts';
 import {wheelU,wheelDepth,wheelRadius,wheelHeight} from '../gameplay/casino.js';
-import {entrances,crossings} from '../gameplay/travel.js';
+import {entrances,crossings} from '../gameplay/travel.ts';
 import {showroom} from '../gameplay/fleet.ts';
-import {cableStops,cableTowers,stationPosts,terminal,towerFoot} from '../gameplay/cable-plan.js';
+import {cableStops,cableTowers,stationPosts,terminal,towerFoot} from '../gameplay/cable-plan.ts';
 
 // Metres along each storefront, relative to its door. Shared with the renderer.
 export const shopWindows={
