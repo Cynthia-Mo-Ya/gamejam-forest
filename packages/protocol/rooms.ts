@@ -20,3 +20,27 @@ export interface RoomListing {
   coins: number;
   bestOrder: number;
 }
+
+export interface RoomInfo {
+  connected:boolean;serverWorld:boolean;room:string;playerId:string|null;hostId:string|null;
+  name:string;isHost:boolean;color:number;coins:number;
+  players:{id:string;name:string;color:number;isHost:boolean;self:boolean}[];
+}
+
+// A proxy error page or an interrupted list must not replace the last
+// usable roster. The lobby can retry the request without being remounted.
+export function readListing(data:unknown){
+  if(!data||typeof data!=='object'||!('rooms' in data)||!Array.isArray(data.rooms))return;
+  const rooms:RoomListing[]=[];
+  const seen=new Set<string>();
+  for(const room of data.rooms){
+    const code=roomKey(room?.code);
+    if(!code||seen.has(code)||!cleanLabel(room.hostName)||!Number.isSafeInteger(room.count)||
+       room.count<1||room.count>roomCapacity||!Number.isSafeInteger(room.coins)||!Number.isSafeInteger(room.bestOrder))return;
+    rooms.push(room);
+    seen.add(code);
+  }
+  const lanUrls='lanUrls' in data?data.lanUrls:[];
+  if(!Array.isArray(lanUrls)||!lanUrls.every(url=>typeof url==='string'))return;
+  return {rooms,lanUrls};
+}

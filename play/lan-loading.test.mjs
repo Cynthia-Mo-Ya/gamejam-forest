@@ -4,7 +4,7 @@ import {mkdtemp, mkdir, copyFile, writeFile, rm, stat, utimes} from 'node:fs/pro
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startLanServer} from '../server/lan-server.ts';
-import {invitationBase} from './lan/lan-ui.js';
+import {invitationBase} from './lan/lan-ui.ts';
 import {sceneFormat} from './data/scene-format.mjs';
 import {gzipSync} from 'node:zlib';
 import {unpack,unpackResponse} from '../tools/unpack.mjs';
@@ -187,4 +187,45 @@ test('脚本失效时复用场景，模型、解码器、格式或分包失效�
   await check('scene');
   await rm(join(clientDir,preload[1]));
   await check('source');
+});
+
+test('标题尚未就绪时撤回建房，旧对话框的完成与取消都不能干扰下一次进房',async t=>{
+  const {createLanUi}=await import('./lan/lan-ui.ts');
+  const dialogs=[],events=[];
+  const load={querySelector:()=>dialogs.find(d=>d.open)};
+  const hud={querySelector:q=>q==='.rg-load'?load:{}};
+  for(const [key,value] of Object.entries({document:{querySelector:()=>hud},location:new URL('https://localhost/')})){
+    const before=Object.getOwnPropertyDescriptor(globalThis,key);
+    t.after(()=>{if(before)Object.defineProperty(globalThis,key,before);else delete globalThis[key]});
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+  }
+  const ui=createLanUi({
+    mountLobby(parent,options){
+      const dialog={open:true,options};
+      dialogs.push(dialog);
+      return dialog;
+    },
+    mountRoomPanel(){return {update(){},dispose(){}}}
+  },{async connect({room}){events.push(room)},disconnect(){events.push('cancel')}});
+  ui.open(true);
+  const first=dialogs[0].options.join({room:'林场一'});
+  dialogs[0].open=false;
+  dialogs[0].options.cancel();
+  ui.open(false);
+  const second=dialogs[1].options.join({room:'林场二'});
+  ui.ready(()=>{},()=>{});
+  await Promise.all([first,second]);
+  dialogs[0].options.cancel();
+  assert.deepEqual(events,['cancel','林场二']);
+});
+
+test('残缺或重复的房间列表可以重试，空列表与满房仍是正常状态',async()=>{
+  const {readListing,roomCapacity}=await import('../packages/protocol/rooms.ts');
+  const full={code:'林场A',hostName:'小林',count:roomCapacity,coins:50,bestOrder:9};
+  assert.deepEqual(readListing({rooms:[]}),{rooms:[],lanUrls:[]});
+  assert.deepEqual(readListing({rooms:[full]}).rooms,[full]);
+  for(const data of [{},null,{rooms:[null]},{rooms:[full],lanUrls:[null]},
+    {rooms:[full,{...full,code:'林场a'}]},{rooms:[{...full,count:0}]},{rooms:[{...full,count:roomCapacity+1}]}]){
+    assert.equal(readListing(data),undefined);
+  }
 });

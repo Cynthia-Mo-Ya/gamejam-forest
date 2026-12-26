@@ -31,7 +31,7 @@ async function boot() {
   const [{launch}, {loadAssets}, multiplayer, tools, {webPlatform}] = await Promise.all([
     import('./main.ts'), assets,
     typeof __EMBEDDED__ === 'undefined' && mode.multiplayer
-      ? import('./lan/multiplayer.js') : null,
+      ? import('./lan/multiplayer.ts') : null,
     (typeof __DEV_TOOLS__ === 'undefined' || __DEV_TOOLS__) && mode.devServer
       ? import('./dev-tools.ts') : null,
     import('./runtime/web-platform.ts'),

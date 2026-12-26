@@ -53,3 +53,18 @@ export const Star = () => (
   <path fill="#ffbf3f" stroke="#784318" strokeWidth="2" d="M12 1 15 9 23 9 17 14 19 22 12 18 4 22 7 14 1 8 9 8Z"/>
 </svg>
 );
+
+export const Cabin = () => (
+<svg className="rg-lan-cabin" aria-hidden="true" viewBox="0 0 80 68" fill="none" stroke="#452b19" strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round">
+  <path fill="#ffd36c" stroke="none" d="M15 35C9 1 64-8 63 29L58 55 23 57Z"/>
+  <path fill="#34745a" d="M18 6 6 26 11 25 2 40 9 39 1 53 31 52 27 37 32 39 24 25 28 26Z"/>
+  <path d="M16 52V60M10 34 15 28M12 46 18 39" stroke="#503621"/>
+  <path fill="#c78346" d="M55 23 55 10 63 11 64 26M21 39 44 22 69 38 69 58 21 60Z"/>
+  <path fill="#f7c979" d="M23 38 41 20 58 38 58 60 23 60Z"/>
+  <path fill="#d76431" d="M14 39 38 13 59 15 76 40 57 41 40 23 20 44Z"/>
+  <path stroke="#ffba68" d="M24 34 39 18 48 19"/>
+  <path d="M31 59 31 43 42 42 43 60" fill="#7c4327"/>
+  <path d="M47 45 54 44 53 51 46 52Z" fill="#fff1af"/>
+  <path d="M6 61 32 60 48 61 75 59M26 65 56 64M62 47H68M62 53H67"/>
+</svg>
+);

@@ -163,4 +163,5 @@ export function mountLobby(parent:HTMLElement,options:Lobby){
   // Open and focus in the activation task so mobile audio can be unlocked.
   flushSync(()=>root.render(<RoomForm options={options} dialog={dialog}/>));
   if(!options.touch)dialog.querySelector<HTMLInputElement>(options.creating?'.rg-lan-room':'.rg-lan-name')?.focus();
+  return dialog;
 }

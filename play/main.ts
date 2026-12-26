@@ -21,7 +21,7 @@ interface Services {
   platform:Platform;
   loadAssets:typeof import('./assets.js').loadAssets;
   loadPanels?:()=>Promise<Panels>;
-  openLobby?:typeof import('./lan/multiplayer.js').openLobby;
+  openLobby?:typeof import('./lan/multiplayer.ts').openLobby;
   paperUrl:string;
   installDevTools?:typeof import('./dev-tools.ts').installDevTools;
   opening?:TitleSession['loadOpening'];
@@ -56,7 +56,7 @@ export async function launch({devServer,profile}:Mode,
   canvas.dataset.physics='Rapier';
   const sim=createSim(terrain,(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
   const audio=createAudio(sim.layout);
-  const lobby=openLobby?.(panels,sim,audio.peerTreeHit);
+  const lobby=panels&&openLobby?.(panels,sim,audio.peerTreeHit);
   const hud=createHud(canvas,audio,art,lobby?.createTeamHud,panels?.mountGuide);
   onEnd?.(()=>{hud.suspend();sim.physics.reset()});
   // Keep the map and the shared sample bank off the scene's download

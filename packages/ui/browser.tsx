@@ -1,3 +1,3 @@
 export {mountLobby} from './lobby.tsx';
-export {mountRoster} from './roster.tsx';
+export {mountRoomPanel} from './room-panel.tsx';
 export {mountGuide} from './guide.tsx';

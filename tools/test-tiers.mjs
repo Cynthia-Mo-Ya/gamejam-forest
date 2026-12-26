@@ -48,7 +48,7 @@ const areas=[
   [/^content\/pets\.|^play\/pet-catalog\./,['pet-shop','pet-work','pet-follow','pet-view']],
   [/^play\/(solo-client|solo-worker|solo-channel|view-delta|solo-ticks)\./,['solo-thread','solo-save','game-loop']],
   [/^play\/(input|prediction|correction|participant|peers|events|read-events)\.|^server\/(workers\/|websocket\.|player-authority\.|input-clock\.)/,['workers','authority','websocket','lan-pose','lan']],
-  [/^play\/(lobby|roster|guide|room-art|browser)\./,['cover','hud','lan','touch-controls']],
+  [/^play\/(lobby|roster|guide|room-art|room-panel|browser)\./,['cover','hud','lan','touch-controls']],
   [/^play\/(game-cache|offline|byte-range)\.|^tools\/build-cache\./,['static-files','lan-loading','lan-video','launch']],
   [/^content\/|^play\/(catalog|content-check|entities|chunks|forest)\./,['forest','harvest','sim','regrowth','market']],
   [/^play\/(types|casino|collision|passenger|loading-steps|rapier)\.d\.ts$/,['room-trucks','lan-wheel','lan-passenger','collision','loading-steps','rapier-world']],

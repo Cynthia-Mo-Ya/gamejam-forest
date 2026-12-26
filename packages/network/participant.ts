@@ -1,7 +1,7 @@
 import type {PoseState} from '../core/state.js';
-import type {Member,Receive,RoomEvent,Snapshot,TruckExchange} from '../protocol/events.js';
+import type {Receive,RoomEvent,Snapshot,TruckExchange} from '../protocol/events.js';
 import type {PoseMessage,PoseTuple} from '../protocol/types.js';
-import type {Admission} from '../protocol/rooms.ts';
+import type {Admission,RoomInfo} from '../protocol/rooms.ts';
 import type {Simulation} from '../simulation/sim.ts';
 import type {Connection} from '../simulation/context.ts';
 import type {TreeHit} from './lan-world.ts';
@@ -15,11 +15,6 @@ import {syncBears} from './bear-sync.ts';
 import {tickForestTracks} from '../gameplay/forest-sync.ts';
 import {createRoomClock} from './player-sync.ts';
 
-export interface RoomInfo {
-  connected:boolean;serverWorld:boolean;room:string;playerId:string|null;hostId:string|null;
-  name:string;isHost:boolean;color:number;coins:number;
-  players:(Pick<Member,'id'|'name'> & {color:number;isHost:boolean;self:boolean})[];
-}
 interface Link {
   local?:boolean;inputsOnly?:boolean;bufferedAmount:number;nextInput?:number;confirmedInput?:number;
   send(message:PoseMessage|PoseTuple|{type:string;[key:string]:unknown}):void;
@@ -36,7 +31,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
   const s = sim.state;
   const physics = sim.physics;
   const socket=makeTransport(handleServerMessage,leaveRoom,getInfo);
-  const {send,connect,disconnect,traffic}=socket;
+  const {send}=socket;
   // A server pilot is already on the room clock and uses the latest pose.
   // Only a rendered client needs interpolation, clock probes and UI changes.
   const local=socket.local===true;
@@ -471,17 +466,17 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
   }
 
   return {
-    input:socket.input,
+    get input():T['input']{return socket.input;},
     get confirmedInput(){return socket.confirmedInput ?? 0;},
-    connect,
-    disconnect,
+    get connect():T['connect']{return socket.connect;},
+    get disconnect():T['disconnect']{return socket.disconnect;},
     devChange(action:string, value?:number|string|boolean, index?:number) {
       if (!connected) return;
       socket.flush?.();
       send({type:'dev_change', action, value, index});
     },
     tick,
-    traffic,
+    get traffic():T['traffic']{return socket.traffic;},
     peers,
     getInfo,
     get connected() { return connected; },

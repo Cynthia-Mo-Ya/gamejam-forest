@@ -49,7 +49,7 @@ export interface TitleSession {
   graphics:ReturnType<typeof monitorGraphics>;
   audio:ReturnType<typeof createAudio>;
   net:Network;
-  lanUi?:{ready(net:Network,enter:()=>void,activate:()=>void):void};
+  lanUi?:ReturnType<typeof import('../lan/multiplayer.ts').openLobby>['ui'];
   enterStudio:ReturnType<typeof prepareFaceRoom>;
   art:object;
   loop:ReturnType<typeof createGameLoop>;
@@ -206,7 +206,7 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
   if(graphics.failed){cover.suspend();return}
   await finishLoadingTrip(cover);
   if(graphics.failed)return;
-  lanUi?.ready(net,()=>enter({mode:'multiplayer',showStudio:true}),()=>activateOpening(preparedFilm));
+  lanUi?.ready(()=>enter({mode:'multiplayer',showStudio:true}),()=>activateOpening(preparedFilm));
   const detail=fullProgress?'9999 金币 · 全装备与招式已解锁 · 不影响普通开局':
     newGame?'零金币新局 · 保留你的捏脸偏好':'';
   hud.ready(detail);
