@@ -1,6 +1,6 @@
 import * as T from '../../play/vendor/three.module.min.js';
 import {preparePrograms} from '../../play/render/compile-programs.ts';
-import {shadowPrograms} from '../../play/render/world-loading.js';
+import {shadowPrograms} from '../../play/render/world-loading.ts';
 import {RoundedBoxGeometry} from '../../play/vendor/RoundedBoxGeometry.js';
 
 // This reverse shot is enclosed by the den. The phone adds a second

@@ -4,7 +4,7 @@ import * as T from '../../play/vendor/three.module.min.js';
 import {releaseModel,meshResources} from '../../play/render/release-view.ts';
 import {phone,scenery} from './props.js';
 import {preparePrograms} from '../../play/render/compile-programs.ts';
-import {shadowPrograms} from '../../play/render/world-loading.js';
+import {shadowPrograms} from '../../play/render/world-loading.ts';
 import {buildNow} from '../../play/runtime/loading-steps.ts';
 import {arm} from '../../play/render/actors/arms.js';
 import {maxHp} from '../../packages/gameplay/health.ts';

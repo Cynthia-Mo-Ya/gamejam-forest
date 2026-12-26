@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {staged,backgroundJob} from './runtime/loading-steps.ts';
 import {preparePrograms} from './render/compile-programs.ts';
-import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './render/world-loading.js';
+import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './render/world-loading.ts';
 import {playOpening} from './ui/opening.ts';
 import {terrainInput,requireValley} from './data/valley.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';

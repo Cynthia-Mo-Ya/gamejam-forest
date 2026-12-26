@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {aimReflection} from './render/cabin/dressing-mirror.js';
+import {aimReflection} from './render/cabin/dressing-mirror.ts';
 import {groundVisibility} from './render/landscape/terrain-visibility.js';
 import {rockVisibility} from './render/landscape/rock-visibility.js';
 import {plantForest} from './render/forest/forest.js';

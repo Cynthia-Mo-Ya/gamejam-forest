@@ -93,6 +93,25 @@ async function douyin(browser){
       assert.equal(await page.locator('.rg-wagers').count(),1);
       assert.equal(await page.locator('#view').count(),1);
       assert.ok(await saved());
+      // A host can reopen the same document in compatibility mode. Use
+      // the normal error dialog and retry button, keeping the saved slot.
+      const firstEngine=await page.locator('#view').getAttribute('data-renderer');
+      const before=await saved();
+      await page.evaluate(()=>window.dispatchEvent(new ErrorEvent('error',{message:'模拟兼容重试'})));
+      await page.waitForFunction(()=>!document.pointerLockElement);
+      assert.equal(await menu.count(),0);
+      await click('.rg-error[open] button');
+      await page.waitForFunction(()=>document.querySelector('#view')?.dataset.renderer==='WebGL 2');
+      await page.locator('.rg-load.ready .rg-enter:enabled,.rg-error[open]').first().waitFor({timeout:30000});
+      await clean();
+      assert.equal(await saved(),before);
+      await action('solo');
+      await action('continue');
+      await skipOpening(page);
+      await finishEntry(page,true);
+      assert.equal(await page.locator('#view').count(),1);
+      assert.equal(await page.locator('.rg-wagers').count(),1);
+      console.log('PASS Interactive Space compatibility retry',firstEngine,'→ WebGL 2 and resume');
     }
     await clean();
     await page.close();

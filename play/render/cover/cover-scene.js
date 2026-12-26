@@ -1,8 +1,8 @@
 import {renderScale} from '../../runtime/viewport.ts';
-import {compileView} from '../world-loading.js';
+import {compileView} from '../world-loading.ts';
 import {yieldForLoading} from '../../runtime/loading-steps.ts';
 import {canopyLight} from './cover-light.js';
-import {coverLens} from './cover-lens.js';
+import {coverLens} from './cover-lens.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {coverBeans} from './cover-beans.js';
 import {coverSign} from './cover-sign.js';

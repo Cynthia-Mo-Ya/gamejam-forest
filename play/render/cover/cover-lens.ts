@@ -1,3 +1,5 @@
+import {nodeRenderer,type Renderer} from '../../runtime/renderer.ts';
+import {renderTarget,setTarget} from '../render-target.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {effects} from '../../gpu/effects.ts';
 import {releaseModel} from '../release-view.ts';
@@ -5,7 +7,7 @@ import {preparePrograms} from '../compile-programs.ts';
 
 // The sign and nearby hands stay on the focal plane. Sample the colour
 // pyramid progressively farther out of focus, especially in the foreground.
-function lensMaterial(target,params,sun){
+function lensMaterial(target:T.RenderTarget,params:T.Vector4,sun:T.Vector3){
   return new T.ShaderMaterial({
     depthWrite:false,depthTest:false,
     uniforms:{frame:{value:target.texture},depth:{value:target.depthTexture},params:{value:params},sun:{value:sun}},
@@ -36,11 +38,10 @@ function lensMaterial(target,params,sun){
 
 // No second world or screenshot. One depth-aware pass on the live view.
 // Lower quality and devices without the required buffers render directly.
-export function coverLens(renderer,camera){
-  const full=effects||renderer.extensions.has('EXT_color_buffer_float');
+export function coverLens(renderer:Renderer,camera:T.PerspectiveCamera){
+  const full=effects||!nodeRenderer(renderer)&&renderer.extensions.has('EXT_color_buffer_float');
   if(!full)return null;
-  const Target=effects?T.RenderTarget:T.WebGLRenderTarget;
-  const target=new Target(1,1,{
+  const target=renderTarget(renderer,1,1,{
     type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1),
     minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true,samples:0
   });
@@ -59,7 +60,7 @@ export function coverLens(renderer,camera){
     target.setSize(size.x,size.y);
     return target;
   }
-  function render(scene,focus,key){
+  function render(scene:T.Scene,focus:number,key:T.Vector3){
     resize();
     params.z=focus;
     params.w=T.MathUtils.clamp(1.85+Math.log2(size.y/900),.95,2.5);
@@ -67,10 +68,10 @@ export function coverLens(renderer,camera){
     sun.z=camera.aspect;
     const previous=renderer.getRenderTarget();
     try{
-      renderer.setRenderTarget(target);
+      setTarget(renderer,target);
       renderer.render(scene,camera);
     }finally{
-      renderer.setRenderTarget(previous);
+      setTarget(renderer,previous);
     }
     renderer.render(screen,ortho);
   }

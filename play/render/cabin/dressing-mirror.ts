@@ -1,4 +1,8 @@
-import {compileView} from '../world-loading.js';
+import {renderTarget,setTarget} from '../render-target.ts';
+import {glRenderer,nodeRenderer,type Renderer} from '../../runtime/renderer.ts';
+import type {Ground} from '../../../packages/core/geography.ts';
+import type {Valley} from '../../data/valley.ts';
+import {compileView} from '../world-loading.ts';
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {cabinMirror} from '../../../packages/gameplay/cabin-mirror.ts';
@@ -9,7 +13,7 @@ const width=2.12,height=2.35;
 // North-wall glass faces +Z. Reflect the viewer across it, then use the
 // four glass edges as an off-axis near plane. Nothing behind the wall can
 // get between the virtual eye and the reflected room.
-export function aimReflection(camera,eye,center){
+export function aimReflection(camera:T.PerspectiveCamera,eye:T.Vector3,center:T.Vector3){
   const d=eye.z-center.z;
   if(d<.03)return false;
   const x=eye.x-center.x,y=center.y-eye.y;
@@ -22,15 +26,14 @@ export function aimReflection(camera,eye,center){
   return true;
 }
 
-export function dressingMirror(scene,layout,ground,renderer,mobile){
+export function dressingMirror(scene:T.Scene,layout:Valley,ground:Ground,renderer:Renderer,mobile:boolean){
   const site=cabinMirror(layout);
   if(!site)return ()=>{};
   const frame=makeMirrorFrame();
   frame.position.set(site.x-96,ground(site.x,site.y)-.035,site.y-64);
   scene.add(frame);
   const pixels=mobile?320:576;
-  const Target=effects?T.RenderTarget:T.WebGLRenderTarget;
-  const target=new Target(pixels,Math.round(pixels*height/width));
+  const target=renderTarget(renderer,pixels,Math.round(pixels*height/width));
   const material=effects?effects.mirror(target.texture):new T.ShaderMaterial({
     uniforms:{reflection:{value:target.texture}},
     vertexShader:`
@@ -65,11 +68,11 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
   // Three r187 keys WebGL light state and draw lists by scene identity.
   // Share the live graph (including the day/night fog and visibility hook)
   // while isolating the reflected light list from the next sun pass.
-  const view=renderer.isWebGLRenderer?Object.create(scene):scene;
+  const view:T.Scene=glRenderer(renderer)?Object.create(scene):scene;
   // The menu lens and the mirror both render to linear textures. Match
   // the menu's three directional slots only in the reflected view so the
   // driver can reuse its lit programs without changing the room lighting.
-  if(renderer.isWebGLRenderer){
+  if(glRenderer(renderer)){
     const spare=new T.DirectionalLight(0xffffff,0);
     spare.layers.set(1);
     reflected.layers.enable(1);
@@ -79,10 +82,10 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
   const clear=new T.Color();
   // WebGPU updates shadows per light, WebGL per renderer. The reflection
   // and main camera can reuse the same sun map.
-  let sunShadow;
+  let sunShadow:{autoUpdate:boolean;needsUpdate:boolean}|undefined;
   const previousEye=new T.Vector3();
   let skip=0,last=-Infinity;
-  return (camera,interval=1,time,prepare=false)=>{
+  return (camera:T.PerspectiveCamera,interval=1,time?:number,prepare=false)=>{
     const distance=camera.position.distanceToSquared(center);
     if(distance>15*15){skip=0;last=-Infinity;return}
     camera.updateMatrixWorld();
@@ -100,10 +103,10 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
     last=time??-Infinity;
     previousEye.copy(camera.position);
     skip=interval-1;
-    if(renderer.isWebGPURenderer)sunShadow??=scene.children.find(o=>o.isDirectionalLight&&o.castShadow)?.shadow;
+    if(nodeRenderer(renderer))sunShadow??=scene.children.find((o):o is T.DirectionalLight=>o instanceof T.DirectionalLight&&o.castShadow)?.shadow;
     else sunShadow=renderer.shadowMap;
     const previous=renderer.getRenderTarget();
-    const autoUpdate=sunShadow?.autoUpdate,needsUpdate=sunShadow?.needsUpdate;
+    const autoUpdate=!!sunShadow?.autoUpdate,needsUpdate=!!sunShadow?.needsUpdate;
     const alpha=renderer.getClearAlpha();
     renderer.getClearColor(clear);
     try{
@@ -112,7 +115,7 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
       if(sunShadow)sunShadow.autoUpdate=sunShadow.needsUpdate=false;
       frame.visible=false;
       if(prepare)return compileView(renderer,view,reflected,target);
-      renderer.setRenderTarget(target);
+      setTarget(renderer,target);
       renderer.setClearColor(0xc4e6f1,1);
       renderer.render(view,reflected);
       return true;
@@ -122,7 +125,7 @@ export function dressingMirror(scene,layout,ground,renderer,mobile){
         sunShadow.needsUpdate=needsUpdate;
       }
       frame.visible=true;
-      renderer.setRenderTarget(previous);
+      setTarget(renderer,previous);
       renderer.setClearColor(clear,alpha);
     }
   };

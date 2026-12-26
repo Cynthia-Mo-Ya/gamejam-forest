@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {cutLog,scarredBark} from './render/forest/timber.js';
-import {renderCover} from './render/world-loading.js';
+import {renderCover} from './render/world-loading.ts';
 import {meshResources,releaseClone} from './render/release-view.ts';
 import {createRemotePlayers} from './lan/remote-players.ts';
 import {createSim} from '../packages/simulation/sim.ts';

@@ -3,6 +3,18 @@ import type {RendererMode} from '../types.js';
 import {WebGLRenderer} from '../vendor/three.module.min.js';
 
 export type Renderer=WebGLRenderer|WebGPURenderer;
+
+// Three can run its node renderer on either backend. Shader paths use the
+// renderer type, while device queues and timestamps require native WebGPU.
+export function nodeRenderer(renderer:Renderer):renderer is WebGPURenderer{
+  return 'isWebGPURenderer' in renderer&&renderer.isWebGPURenderer;
+}
+export function glRenderer(renderer:Renderer):renderer is WebGLRenderer{
+  return 'isWebGLRenderer' in renderer&&!!renderer.isWebGLRenderer;
+}
+export function nativeGPU(renderer:Renderer){
+  return nodeRenderer(renderer)&&'isWebGPUBackend' in renderer.backend&&!!renderer.backend.isWebGPUBackend;
+}
 interface Recovery {failed():void;interrupted():void;restored():void}
 interface Status {renderer:Renderer; failed:boolean; restoring:Promise<void>|null}
 
@@ -10,25 +22,28 @@ interface Status {renderer:Renderer; failed:boolean; restoring:Promise<void>|nul
 // WebGL fallback as terminal. Only WebGLRenderer rebuilds a restored context.
 export function watchRenderer(renderer:Renderer,{failed,interrupted,restored}:Recovery){
   const state:Status={renderer,failed:false,restoring:null};
-  if('isWebGPURenderer' in renderer&&renderer.isWebGPURenderer){
+  let detach:()=>void;
+  if(nodeRenderer(renderer)){
     const report=renderer.onDeviceLost;
-    renderer.onDeviceLost=info=>{
+    const lost:typeof report=info=>{
       if(state.failed)return;
       state.failed=true;
       report.call(renderer,info);
       failed();
     };
+    renderer.onDeviceLost=lost;
+    detach=()=>{if(renderer.onDeviceLost===lost)renderer.onDeviceLost=report};
   }else{
     const canvas=renderer.domElement;
     let resume:()=>void,redraw:ReturnType<typeof setTimeout>;
-    canvas.addEventListener('webglcontextlost',event=>{
+    const lose=(event:Event)=>{
       event.preventDefault();
       clearTimeout(redraw);
       if(state.restoring)return;
       state.restoring=new Promise(resolve=>{resume=resolve});
       interrupted();
-    });
-    canvas.addEventListener('webglcontextrestored',()=>{
+    };
+    const restore=()=>{
       if(!state.restoring)return;
       // A native event can run promise callbacks between its listeners.
       // Wait for the world to renew timer extensions before any draw.
@@ -38,9 +53,23 @@ export function watchRenderer(renderer:Renderer,{failed,interrupted,restored}:Re
         resume();
         restored();
       },0);
-    });
+    };
+    canvas.addEventListener('webglcontextlost',lose);
+    canvas.addEventListener('webglcontextrestored',restore);
+    detach=()=>{
+      canvas.removeEventListener('webglcontextlost',lose);
+      canvas.removeEventListener('webglcontextrestored',restore);
+      clearTimeout(redraw);
+      if(state.restoring){
+        state.restoring=null;
+        resume();
+      }
+    };
   }
-  return state;
+  return Object.assign(state,{dispose(){
+    state.failed=true;
+    detach();
+  }});
 }
 
 // Resolve the backend before creating HUD listeners or any materials. When
@@ -54,10 +83,10 @@ export async function initRenderer(canvas:HTMLCanvasElement,mode:RendererMode):P
   }else if(mode==='webgl2'||mode==='webgpu'){
     const candidate=canvas.cloneNode(false) as HTMLCanvasElement;
     try{
-      const {createRenderer}=await import('../gpu/backend.js');
+      const {createRenderer}=await import('../gpu/backend.ts');
       const renderer=await createRenderer({...options,canvas:candidate,forceWebGL:mode==='webgl2',trackTimestamp:mode==='webgpu'});
       if(renderer){
-        candidate.dataset.renderer='isWebGPUBackend' in renderer.backend&&renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2 · TSL';
+        candidate.dataset.renderer=nativeGPU(renderer)?'WebGPU':'WebGL 2 · TSL';
         canvas.replaceWith(candidate);
         return renderer;
       }
