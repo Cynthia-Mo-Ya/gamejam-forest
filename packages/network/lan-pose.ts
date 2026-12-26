@@ -1,5 +1,8 @@
+import type {PoseMessage,PoseState,PoseTuple} from '../protocol/types.js';
+import type {GameState} from '../simulation/state.ts';
+import type {createRoomClock} from './player-sync.ts';
 import {poseVersion,encodePose} from '../protocol/pose-wire.ts';
-import {packSelfState,actionKey} from './player-sync.js';
+import {packSelfState,actionKey} from './player-sync.ts';
 
 const STATE_INTERVAL = 0.05;   // 20 Hz 玩家状态同步
 export const keyframeInterval = 40;     // Full pose every ~2 s, sooner during action bursts.
@@ -7,18 +10,25 @@ export const keyframeInterval = 40;     // Full pose every ~2 s, sooner during a
 // for actions and ownership updates instead of queuing obsolete transforms.
 const backlogBytes = 8192;
 // Advance the baseline only when a sample goes onto this connection.
-export function createPoseSender(s,socket){
+interface Transport {
+  send(msg:PoseMessage|PoseTuple):void;
+  bufferedAmount:number;
+  inputsOnly?:boolean;
+}
+type Clock=ReturnType<typeof createRoomClock>;
+type Negotiation={poseDelta?:boolean;poseVersion?:number};
+export function createPoseSender(s:GameState,socket:Transport){
   const {send}=socket;
-  let clock,lastAction,lastPaused,sampleTicks;
+  let clock:Clock,lastAction:string,lastPaused:boolean,sampleTicks=0;
   let stateTimer = 0, suspended = false;
-  let prevX, prevY, speed = 0;
+  let prevX:number, prevY:number, speed = 0;
 
-  let lastFace;
-  let poseBaseline, poseFullIn, compactPose;
-  function reset(msg,roomClock){
+  let lastFace:PoseState['face'];
+  let poseBaseline:Record<string,unknown>|null, poseFullIn=0, compactPose=false;
+  function reset(msg:Negotiation,roomClock:Clock){
     clock=roomClock;
     poseBaseline=msg.poseDelta===true?Object.create(null):null;
-    compactPose=poseBaseline&&msg.poseVersion===poseVersion;
+    compactPose=!!poseBaseline&&msg.poseVersion===poseVersion;
     poseFullIn=0;
     lastFace=undefined;
     suspended=false;
@@ -28,19 +38,19 @@ export function createPoseSender(s,socket){
     sendPose();
   }
 
-  function sendPose(action) {
+  function sendPose(action?:string) {
     if(socket.inputsOnly)return;
     action ??= actionKey(s);
     lastAction = action;
     const state = packSelfState(s, speed, suspended);
-    lastPaused = state.paused;
+    lastPaused = !!state.paused;
     const at = clock.now(performance.now());
     if (poseBaseline) {
       // WebSockets preserve order. An empty patch still timestamps a sample
       // for interpolation, contact checks and the room's liveness timeout.
       const full = poseFullIn === 0;
       poseFullIn = full ? keyframeInterval - 1 : poseFullIn - 1;
-      const fields = full ? state : {};
+      const fields:PoseState = full ? state : {};
       for (const key in state) {
         // A removed optional field must survive JSON as an explicit clear.
         // Rescue, reaction and other nested objects can change in place.
@@ -51,7 +61,7 @@ export function createPoseSender(s,socket){
           poseBaseline[key] = signature;
         }
       }
-      const msg = { type: full ? 'state' : 'state_delta', at, state: fields };
+      const msg:PoseMessage = { type: full ? 'state' : 'state_delta', at, state: fields };
       send(compactPose ? encodePose(msg) : msg);
       return;
     }
@@ -61,7 +71,7 @@ export function createPoseSender(s,socket){
     send({ type: 'state', at, state });
   }
 
-  function tick(dt,paused,frameDt,now,world){
+  function tick(dt:number,paused:boolean,frameDt:number,now:number,world:{flush(now:number,congested:boolean):void}){
     suspended=paused;
     // A display-only frame must not consume local movement or send a pose.
     if (dt === 0 && frameDt > 0) return;

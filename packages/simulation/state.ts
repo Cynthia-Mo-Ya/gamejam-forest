@@ -1,7 +1,7 @@
 import type {Point} from '../core/math.ts';
 import type {Hit} from '../core/controls.ts';
 import type {BridgeState,Landmark} from '../core/geography.ts';
-import type {PoseState,RideHomeInfo,TruckInfo} from '../core/state.js';
+import type {Recoil,PoseState,RideHomeInfo,TruckInfo} from '../core/state.js';
 import type {Stroke} from '../gameplay/catalog.ts';
 import type {newTable} from '../gameplay/casino.ts';
 import type {Fall} from '../gameplay/defeat.ts';
@@ -30,7 +30,7 @@ export type Layout=GameMap & {treeBridge:BridgeState};
 export type Physics=ReturnType<typeof logPhysics<Bear>>;
 export type PeerPose=PoseState & Point & {yaw:number;air:number};
 export interface Peer {
-  id:string;name:string;truckSlot?:string|null;boardSlot:number;lastSeen:number;
+  id:string;name:string;truckSlot?:string|null;boardSlot:number;lastSeen:number|null;
   target:PeerPose;current:PeerPose;body?:PeerPose;
 }
 export type Task={tool:number;hit:Hit;distance:number;stuck:number};
@@ -42,7 +42,7 @@ export type RescueTarget=Point & {id:string;near:boolean;ready:boolean};
 export type Destination=Point & {
   key?:string;label:string;stage?:number;scissors?:boolean;board?:boolean;
 };
-export type Recoil={distance:number;travel:number;duration:number;left:number;yaw:number};
+export type {Recoil} from '../core/state.js';
 
 // These are the live records shared by gameplay systems in one simulation.
 // Saved progress, rendered frames and wire poses each expose a smaller view.

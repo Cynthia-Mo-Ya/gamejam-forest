@@ -81,7 +81,7 @@ export function packBear(b: WorldBearInput, driverId?: string | null): WorldBear
   };
 }
 
-export function withinThrowReach(p: PoseState & {x:number,y:number,air:number}, log: {x:number,y:number,height:number}, ground: (x:number,y:number)=>number): boolean {
+export function withinThrowReach(p: {x:number,y:number,air:number}, log: {x:number,y:number,height:number}, ground: (x:number,y:number)=>number): boolean {
   // The pickup can catch a tip 2.35 m away. During the initial lift the
   // centre may still trail a retreating player when the hold threshold fires.
   return Math.hypot(log.x - p.x, log.y - p.y) <= 5 &&

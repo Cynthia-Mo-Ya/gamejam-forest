@@ -1,32 +1,46 @@
-import {keyframeInterval} from './lan-pose.js';
+import type {TruckInfo,WorldLog} from '../core/state.js';
+import type {Log,Tree,Throw} from '../physics/timber-types.ts';
+import type {Simulation} from '../simulation/sim.ts';
+import type {GameState,Peer} from '../simulation/state.ts';
+import type {Snapshot,Welcome,WorldEvent,WorldBroadcast} from '../protocol/events.js';
+import type {OwnerLogPose,LogBatchRow} from '../protocol/types.js';
+import type {syncBears} from './bear-sync.ts';
+import {keyframeInterval} from './lan-pose.ts';
 import {worldVersion,ownerPose} from '../protocol/world-wire.ts';
 import {sameLog,packLog,withinThrowReach,maxLogBatch} from '../protocol/world-sync.ts';
 import {nearTable} from '../gameplay/casino.ts';
 import {addMark} from '../gameplay/harvest.ts';
 import {confirmPetWork} from '../simulation/pet-work.ts';
 
+type KnownLog=Log & {netId:string};
+type Attachment={until:number;last?:WorldLog & {load:string;loose:boolean}};
+type WorldSample=Snapshot|Extract<WorldBroadcast,{type:'world_tick'|'world_delta'}>;
+export type TreeHit=(state:GameState,tree:Tree,peer:Peer,pet?:boolean)=>void;
+
+const identified=(log:Log):log is KnownLog=>!!log.netId;
 // Each connection has a single log index. Predicted pickups, server poses,
 // tree spawns and truck exchanges must agree on object identity.
-export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
+export function createWorldReplica(sim:Simulation,peers:ReadonlyMap<string,Peer>,bears:ReturnType<typeof syncBears>,
+  send:(event:{type:string;[key:string]:unknown})=>void,sendPose:()=>void,onPeerTreeHit?:TreeHit){
   const {state:s,physics}=sim;
-  let playerId;
+  let playerId:string|undefined;
   // 全局原木索引: netId -> log object
-  const logsById = new Map();
-  const lastPose = new WeakMap();
+  const logsById = new Map<string,Log>();
+  const lastPose = new WeakMap<Log,WorldLog>();
   // Only the owner's solver has their moving truck.
-  const attached = new Map();
+  const attached = new Map<Log,Attachment>();
   let logBatch = false, compactWorld = false, refreshIn = 0;
-  function attachment(log) {
+  function attachment(log:Log) {
     if (s.cargo.includes(log)) return 'cargo';
     return 'near';
   }
 
-  function syncAttachments(now, congested) {
+  function syncAttachments(now:number, congested:boolean) {
     const full = refreshIn === 0;
     refreshIn = full ? keyframeInterval - 1 : refreshIn - 1;
-    const logs = [];
+    const logs:(LogBatchRow|OwnerLogPose)[] = [];
     for (const [log, entry] of attached) {
-      if (log === s.carrying) { attached.delete(log); continue; }
+      if (!identified(log) || log === s.carrying) { attached.delete(log); continue; }
       const load = attachment(log);
       if (load !== 'cargo' && !s.drops.includes(log)) {
         // Keep live bodies indexed so the next world update reuses them.
@@ -45,9 +59,7 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
       const loose = load === 'cargo' && !!log.loose;
       const prev = entry.last;
       if (!full && prev?.load === load && prev.loose === loose && (congested || sameLog(log, prev))) continue;
-      const pose = entry.last = packLog(log);
-      pose.load = load;
-      pose.loose = loose;
+      const pose = entry.last = Object.assign(packLog(log), {load,loose});
       // Absolute transforms let the room apply each item independently.
       const {netId:logId,x,y,height,rotation} = pose;
       logs.push(compactWorld?ownerPose(pose):{logId,x,y,height,rotation,load,loose});
@@ -58,8 +70,8 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
     }
     if (logs.length) send({type:'log_batch',logs,wire:compactWorld?worldVersion:undefined});
   }
-  const seen = new Set();
-  function reset(welcome){
+  const seen = new Set<string>();
+  function reset(welcome?:Welcome){
     playerId=welcome?.playerId;
     logBatch=welcome?.logBatch===true;
     compactWorld=welcome?.worldVersion===worldVersion;
@@ -69,7 +81,7 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
     seen.clear();
   }
 
-  function applyWorldSnapshot(msg) {
+  function applyWorldSnapshot(msg:Snapshot) {
     for (const item of msg.trees || []) {
       const tree = s.trees[item.index];
       if (!tree || tree.protected) continue;
@@ -83,7 +95,7 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
     applyWorldTick(msg, true);
   }
 
-  function applyWorldTick(msg, snapshot = false) {
+  function applyWorldTick(msg:WorldSample, snapshot = false) {
     if (msg.bridge) Object.assign(s.treeBridge, msg.bridge);
     const delta = msg.type === 'world_delta';
     if (!delta) seen.clear();
@@ -91,6 +103,12 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
       if (!spec.netId) continue;
       if (!delta) seen.add(spec.netId);
       let log = logsById.get(spec.netId);
+      // A stake may receive a multiplier-only patch. It cannot spawn,
+      // reposition or clear ownership of a body on its own.
+      if (delta && spec.x===undefined) {
+        if (log && spec.multiplier>(log.multiplier??1)) log.multiplier=spec.multiplier;
+        continue;
+      }
       if(log && s.carrying===log)lastPose.set(log,spec);
       // A delayed acknowledgment of our pickup must not pull the predicted
       // throw back underground before the server processes its release.
@@ -124,16 +142,16 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
     if (msg.forest) sim.receiveForest(msg.forest,snapshot);
   }
 
-  function receive(msg){
+  function receive(msg:WorldEvent){
     switch(msg.type){
       case 'tree_state': {
         const tree = s.trees[msg.index];
         if (!tree || tree.protected) return;
-        const source = peers.get(msg.by);
+        const source = msg.by && peers.get(msg.by);
         const damage = msg.hits - tree.hits;
         const contact = source && !tree.cut && damage > 0;
         if (msg.clearMarks) tree.marks.length = 0;
-        addMark(tree, msg.mark, damage);
+        addMark(tree, msg.mark??null, damage);
         tree.hits = msg.hits;
         if (msg.cut && !tree.cut) {
           physics.markTreeCut(tree);
@@ -190,7 +208,7 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
     }
   }
 
-  function reconcileCarry(id) {
+  function reconcileCarry(id:string|null) {
     const current=s.carrying;
     if(current?.netId===id)return;
     if(current) {
@@ -210,7 +228,7 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
     physics.pick(next);
   }
 
-  function changeTruck(truck,cargo){
+  function changeTruck(truck:TruckInfo|null|undefined,cargo:WorldLog[]){
     for (const log of s.cargo) attached.delete(log);
     const load = cargo.map(pose => {
       let log = logsById.get(pose.netId);
@@ -221,27 +239,27 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
       attached.set(log, {until:performance.now()+2000});
       return {log, pose};
     });
-    physics.changeTruck(truck, load);
+    physics.changeTruck(truck??null, load);
   }
 
-  function flush(now,congested=false){
+  function flush(now:number,congested=false){
     if(attached.size)syncAttachments(now,congested);
   }
   return {
     reset,changeTruck,reconcileCarry,flush,receive,applyWorldSnapshot,applyWorldTick,
-    onLogPick(log) {
+    onLogPick(log:Log) {
       sendPose();
+      if (!identified(log)) return;
       const id = log.netId;
-      if (!id) return;
       logsById.set(id, log);
       attached.delete(log);
       lastPose.set(log,packLog(log));
       log.carrierId = playerId;
       send({ type: 'log_pick', logId: id });
     },
-    onLogDrop(log, throwSpec) {
+    onLogDrop(log:Log, throwSpec?:Throw) {
+      if (!identified(log)) return;
       const id = log.netId;
-      if (!id) return;
       logsById.set(id, log);
       log.carrierId = null;
       // A grip snagged far behind the player can still be released normally.
@@ -266,8 +284,8 @@ export function createWorldReplica(sim,peers,bears,send,sendPose,onPeerTreeHit){
         rotation: log.rotation,
       });
     },
-    onSell(logs) {
-      const logIds = logs.map(l => l.netId).filter(Boolean);
+    onSell(logs:Log[]) {
+      const logIds = logs.map(l => l.netId).filter(id => id !== undefined);
       for (const log of logs) attached.delete(log);
       for (const id of logIds) logsById.delete(id);
       send({

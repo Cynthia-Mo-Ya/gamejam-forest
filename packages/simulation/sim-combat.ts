@@ -173,7 +173,7 @@ export function createCombat(ctx:Context){
   function rescuerFor(id:string,fall:number){
     for(const peer of ctx.net?.peers?.values()??[]){
       const r=peer.target.rescue;
-      if(r&&r.targetId===id&&r.defeatId===fall&&performance.now()-peer.lastSeen<1000)return peer;
+      if(r&&r.targetId===id&&r.defeatId===fall&&peer.lastSeen!=null&&performance.now()-peer.lastSeen<1000)return peer;
     }
   }
   function rescueTarget(targets?:RescueTarget[]){
@@ -214,7 +214,7 @@ export function createCombat(ctx:Context){
     const peer=net.peers.get(r.targetId),p=peer?.target;
     // Simultaneous helpers agree on one actor before either lands.
     const other=rescuerFor(r.targetId,r.defeatId);
-    if(!p||p.defeat?.id!==r.defeatId||performance.now()-peer.lastSeen>1000||
+    if(!p||p.defeat?.id!==r.defeatId||peer.lastSeen==null||performance.now()-peer.lastSeen>1000||
         (other&&other.id<net.playerId)||!canRescue(state,p)||!clearReach(p,3.1)){
       state.rescue=null;
       return;

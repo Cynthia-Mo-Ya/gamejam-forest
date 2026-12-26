@@ -7,7 +7,7 @@ import {saveBenchmark} from './benchmark-report.mjs';
 import {startGameServer} from '../server/lan-server.ts';
 import {encodeWorld,decodeWorld} from '../packages/protocol/world-wire.ts';
 import {decodePose} from '../packages/protocol/pose-wire.ts';
-import {createLanNet} from '../play/net.js';
+import {createLanNet} from '../play/net.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 import {defaults} from '../packages/gameplay/face-config.ts';
 import {rideStep} from '../packages/gameplay/commute.ts';

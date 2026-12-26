@@ -1,3 +1,4 @@
+import type {RoomEvent, PlayerUpdate} from '../packages/protocol/events.js';
 import type {BroadcastRoom, PoseMessage, PoseTuple, RoomClient, WorldMessage} from './room-types.js';
 import {encodePose} from '../packages/protocol/pose-wire.ts';
 import {encodeWorld} from '../packages/protocol/world-wire.ts';
@@ -61,7 +62,7 @@ export function flushMovement(peer: RoomClient) {
   peer.pendingMoves.clear();
 }
 
-export function broadcast(room: BroadcastRoom, msg: PoseMessage | WorldMessage | Record<string, unknown>, excludeId: string | null = null, posePatch?: PoseMessage) {
+export function broadcast(room: BroadcastRoom, msg: RoomEvent, excludeId: string | null = null, posePatch?: PlayerUpdate) {
   // Encode once per format, even in rooms with older clients.
   let frame: unknown;
   let patchFrame: unknown;
@@ -89,7 +90,7 @@ export function broadcast(room: BroadcastRoom, msg: PoseMessage | WorldMessage |
     // player poses and must keep all changes to the room and its logs.
     if (!world && (peer.poseQueue || peer.pendingMoves?.size)) flushMovement(peer);
     if (pose && peer.compactPose) {
-      compact ??= encodePose(posePatch ?? (msg as PoseMessage));
+      compact ??= encodePose(posePatch ?? msg);
       compactFrame = peer.send(compact, compactFrame);
     } else if (world && peer.compactWorld) {
       compact ??= encodeWorld((msg as WorldMessage));

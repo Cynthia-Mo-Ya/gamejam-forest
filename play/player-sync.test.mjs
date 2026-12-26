@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoomClock, queuePose, samplePose, renderPeer, packSelfState, actionKey} from '../packages/network/player-sync.js';
+import {createRoomClock, queuePose, samplePose, renderPeer, packSelfState, actionKey} from '../packages/network/player-sync.ts';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual-expected)<1e-6, actual+' vs '+expected);
 
@@ -292,4 +292,19 @@ test('近处平行走动不锁到每个网络包，实际接触仍立即对齐',
   const contact=renderPeer(peer,self,350,.01);
   close(contact.x,.85);
   close(contact.y,0);
+});
+
+test('换座后清掉插值帧仍保留时序，拒绝过期及非有限时间，允许同刻补丁', () => {
+  const peer={frames:[]};
+  const walking={x:31,y:45,passenger:null};
+  const seated={...walking,passenger:'driver'};
+  assert.equal(queuePose(peer,120,walking),true);
+  peer.frames.length=0;
+  for (const t of [119,NaN,Infinity,-Infinity]) assert.equal(queuePose(peer,t,walking),false);
+  assert.equal(peer.frames.length,0);
+  assert.equal(queuePose(peer,120,seated),true);
+  assert.equal(queuePose(peer,120,{...seated,x:32}),true);
+  assert.equal(peer.frames.length,1);
+  assert.equal(samplePose(peer.frames,120).x,32);
+  assert.equal(samplePose(peer.frames,120).passenger,'driver');
 });

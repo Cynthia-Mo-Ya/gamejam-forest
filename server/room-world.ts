@@ -1,3 +1,4 @@
+import type {WorldBroadcast} from '../packages/protocol/events.js';
 import type {Peer,PeerPose} from '../packages/simulation/state.ts';
 import type {RoomClient, PoseState, WorldLog, RoomLog as Log, ThrowSpec, WheelRequestMessage} from './room-types.js';
 import type {Log as TimberLog,Tree} from '../packages/physics/timber-types.ts';
@@ -21,7 +22,7 @@ import {approachesBridge,stepTreeBridge} from '../packages/gameplay/commute.ts';
 
 export const published=gameLayout({...layout,tutorial:false});
 type Players = Map<string,RoomClient>;
-type Publish = (packet: Record<string,unknown>)=>void;
+type Publish = (packet: WorldBroadcast)=>void;
 type Mark = Point & {z:number;damage:number};
 interface LogPose extends Point {
   height:number;

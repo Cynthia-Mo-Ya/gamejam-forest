@@ -1,4 +1,5 @@
-import type {PoseMessage,PoseTuple,PoseState,RouletteTable} from '../packages/protocol/types.js';
+import type {RoomEvent} from '../packages/protocol/events.js';
+import type {PoseMessage,PoseTuple,PoseState,RouletteTable,WorldLog} from '../packages/protocol/types.js';
 import type {Log} from '../packages/physics/timber-types.ts';
 export type * from '../packages/protocol/types.js';
 
@@ -10,7 +11,7 @@ export interface RoomSocket {
 }
 
 export interface Controller {
-  receive(packet: object): void;
+  receive(packet: RoomEvent): void;
   accept(packet: unknown): void;
   edit(action: string, value: unknown): void;
   advance(now: number): void;
@@ -64,7 +65,7 @@ export interface RoomWorld {
   snapshot(client: RoomClient): void;
   leave(client: RoomClient): void;
   dispose(): void;
-  swapCargo(a: RoomClient, b: RoomClient): Record<string, unknown[]>;
+  swapCargo(a: RoomClient, b: RoomClient): Record<string, WorldLog[]>;
 }
 
 export interface BroadcastRoom {

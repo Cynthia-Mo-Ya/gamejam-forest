@@ -38,6 +38,7 @@ import {createTown} from './sim-town.ts';
 const timers=['dodge','dodgeReady','denimReady','toolTime'] as const;
 
 // The client and the room server construct the same simulation.
+export type Simulation=ReturnType<typeof createSim>;
 export function createSim(terrain:GameMap,cue:Cue=()=>{},random=Math.random,PhysicsWorld?:WorldConstructor){
   const {layout,state,home,boardParking,loanParking,cableParking,treeRadius,forest}=startState(terrain);
   const {trees,bears}=state;

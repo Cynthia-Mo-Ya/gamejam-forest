@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { startLanServer } from '../server/lan-server.ts';
 import { createSim } from '../packages/simulation/sim.ts';
-import { createLanNet } from './net.js';
+import { createLanNet } from './net.ts';
 import { playerSpacing } from '../packages/physics/collision.ts';
 import {blocksBarrier} from '../packages/gameplay/bear-tactics.ts';
 import { rescueImpact, rescueDuration } from '../packages/gameplay/rescue.ts';

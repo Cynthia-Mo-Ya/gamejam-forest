@@ -1,4 +1,4 @@
-import type {WheelBet,RouletteLog,RouletteRound,RouletteTable,RouletteClock,RouletteState,WorldLog} from '../core/state.js';
+import type {WheelBet,RouletteLog,RouletteRound,RouletteTable,RouletteClock,RouletteState} from '../core/state.js';
 import type {Point} from '../core/math.ts';
 import type {Actions} from '../core/controls.ts';
 import type {Geography} from '../core/geography.ts';
@@ -141,7 +141,7 @@ export function createTable(layout:Geography,s:WheelPlayer,physics:WheelPhysics,
   }
   // In a room only the server can change the stake list or settle a round.
   // Preserve round identity so that the renderer does not restart the wheel.
-  function receive(packet:RouletteState|RouletteClock,logsById:ReadonlyMap<string,WorldLog>,snapshot=false){
+  function receive(packet:RouletteState|RouletteClock,logsById:ReadonlyMap<string,RouletteLog>,snapshot=false){
     if('clock' in packet){
       const r=table.round;
       if(r?.rolling&&r.id===packet.clock){

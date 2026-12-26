@@ -1,7 +1,8 @@
+import type {RoomEvent,Receive,Welcome} from '../packages/protocol/events.js';
 import {editPlayer} from '../packages/simulation/dev-commands.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 import {inputClock} from './input-clock.ts';
-import {createParticipant} from '../packages/network/participant.js';
+import {createParticipant} from '../packages/network/participant.ts';
 import {normalizeFace} from '../packages/gameplay/face-config.ts';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {InputBuffer,batchSize} from '../packages/protocol/input.ts';
@@ -10,7 +11,6 @@ import type {WorldConstructor} from '../packages/physics/rapier.ts';
 import type {RoomClient} from './room-types.js';
 
 type Controller = NonNullable<RoomClient['controller']>;
-type Receive = (message:object, world?:object)=>void;
 type Action = {type:string};
 // Rules are shared with the offline simulation. Only this private transport
 // can dispatch outcomes to the room. A socket can enqueue controls only.
@@ -22,19 +22,21 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
     const outgoing:Action[]=[];
     const edits:{action:string;value:unknown;after:number}[]=[];
     let receive:Receive;
-    let welcome:object|null=null;
+    let welcome:Welcome|null=null;
     let started=false,steps=0,inventory='';
     let currentInput=0,checkInventory=false;
     const participant=createParticipant(sim,(listener:Receive)=>{
       receive=listener;
       return {
         local:true, bufferedAmount:0, get nextInput(){return currentInput;},
-        send(packet:Action){outgoing.push(structuredClone(packet));}
+        send(packet){
+          // A pilot in this process negotiates named actions only.
+          if('type' in packet)outgoing.push(structuredClone(packet));
+        }
       };
     });
 
-    function deliver(packet:object) {
-      if(!('type' in packet))return;
+    function deliver(packet:RoomEvent) {
       if(packet.type==='welcome'){
         welcome={...packet,poseVersion:undefined,worldVersion:undefined};
       }else if(packet.type==='world_snapshot'&&welcome){

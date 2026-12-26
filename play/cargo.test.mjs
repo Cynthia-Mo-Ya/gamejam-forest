@@ -7,7 +7,7 @@ import {truckBase} from '../packages/gameplay/tailgate.ts';
 import {crossings} from '../packages/gameplay/travel.ts';
 import {preload,preloadLayer} from './test-cargo.mjs';
 import {collisionMap} from '../packages/physics/collision.ts';
-import {packSelfState,samplePose,actionKey} from '../packages/network/player-sync.js';
+import {packSelfState,samplePose,actionKey} from '../packages/network/player-sync.ts';
 
 const layout={width:378,height:176};
 function fixture(ride=5){

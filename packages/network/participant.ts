@@ -1,14 +1,38 @@
+import type {PoseState} from '../core/state.js';
+import type {Member,Receive,RoomEvent,Snapshot,TruckExchange} from '../protocol/events.js';
+import type {PoseMessage,PoseTuple} from '../protocol/types.js';
+import type {Admission} from '../protocol/rooms.ts';
+import type {Simulation} from '../simulation/sim.ts';
+import type {Connection} from '../simulation/context.ts';
+import type {TreeHit} from './lan-world.ts';
+import type {createPrediction} from './prediction.ts';
 // Every LAN player consumes the same server world, including the room creator.
-import {createWorldReplica} from './lan-world.js';
-import {createPoseSender} from './lan-pose.js';
+import {createWorldReplica} from './lan-world.ts';
+import {createPoseSender} from './lan-pose.ts';
 import {newTable} from '../gameplay/casino.ts';
-import {peerBody} from '../physics/collision.ts';
-import {maxHp} from '../gameplay/health.ts';
-import {syncBears} from './bear-sync.js';
+import {createPeers} from './peers.ts';
+import {syncBears} from './bear-sync.ts';
 import {tickForestTracks} from '../gameplay/forest-sync.ts';
-import {createRoomClock,queuePose,renderPeer} from './player-sync.js';
+import {createRoomClock} from './player-sync.ts';
 
-export function createParticipant(sim, makeTransport, onChange = () => {}, onPeerTreeHit) {
+export interface RoomInfo {
+  connected:boolean;serverWorld:boolean;room:string;playerId:string|null;hostId:string|null;
+  name:string;isHost:boolean;color:number;coins:number;
+  players:(Pick<Member,'id'|'name'> & {color:number;isHost:boolean;self:boolean})[];
+}
+interface Link {
+  local?:boolean;inputsOnly?:boolean;bufferedAmount:number;nextInput?:number;confirmedInput?:number;
+  send(message:PoseMessage|PoseTuple|{type:string;[key:string]:unknown}):void;
+  connect?(attempt:Admission):Promise<RoomInfo>;
+  disconnect?():void;
+  traffic?:{sent:number;received:number;enabled:boolean};
+  input?:ReturnType<typeof createPrediction>['record'];
+  flush?():void;
+}
+type Transport<T extends Link>=(receive:Receive,leave:(unexpected:boolean)=>void,getInfo:()=>RoomInfo)=>T;
+
+export function createParticipant<T extends Link>(sim:Simulation,makeTransport:Transport<T>,
+  onChange:(info:RoomInfo)=>void=()=>{},onPeerTreeHit?:TreeHit) {
   const s = sim.state;
   const physics = sim.physics;
   const socket=makeTransport(handleServerMessage,leaveRoom,getInfo);
@@ -17,22 +41,18 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
   // Only a rendered client needs interpolation, clock probes and UI changes.
   const local=socket.local===true;
   let connected = false;
-  let playerId = null;
+  let playerId:string|null = null;
   let roomCode = '';
-  let hostId = null;
+  let hostId:string|null = null;
   let isHost = false;
   let dayOrigin = 0;
   let myName = '';
   let myColor = 0xffde34;
   let spendSeq = 1;
-  let pendingPurchase = null;
-  // 远程玩家表: id -> { id, name, color, isHost, target, current }
-  const peers = new Map();
-  // Show seats immediately. Clients promising an initial pose become
-  // interactive only when their position and parked deck arrive. Older
-  // clients can wait for a room event before sending their first pose.
-  const roster = new Map();
-  let clock,nextProbe;
+  let pendingPurchase:{reqId:number;itemName:string;equip:()=>void}|null = null;
+  const group=createPeers(sim,local);
+  const {peers,roster}=group;
+  let clock:ReturnType<typeof createRoomClock>,nextProbe:number;
   const bears = syncBears(sim);
   const poses=createPoseSender(s,socket);
   const {sendPose}=poses;
@@ -42,7 +62,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     if(!local)onChange(getInfo());
   }
 
-  function getInfo() {
+  function getInfo():RoomInfo {
     return {
       connected, serverWorld:connected,
       playerId,
@@ -53,60 +73,24 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
       color: myColor,
       coins: s.coins,
       players: [
-        ...(connected ? [{ id: playerId, name: myName, color: myColor, isHost, self: true }] : []),
+        ...(connected && playerId ? [{ id: playerId, name: myName, color: myColor, isHost, self: true }] : []),
         ...[...roster.values()].map(p => ({ id: p.id, name: p.name, color: p.color, isHost: p.isHost, self: false })),
       ],
     };
   }
 
-  function createPeerEntry(info) {
-    const base = {
-      x: 18, y: 97, yaw: 0, pitch: 0, air: 0, vertical: 0, riderYaw: 0,
-      skating: false, driving: false, passenger: null, running: false, hp: maxHp, defeat: null, rescue: null,
-      axe: 0, jeans: 1, swing: 0, swingTool: -1, snapTime: 0,
-      repelTime: 0, repelSkill: 0, repelYaw: 0, dodge: 0, dodgeYaw: 0,
-      shakeTime: 0,
-      clampReach: 2.25, springReach: 1.45, gasLeft: 0,
-      carryingKind: null, carryingRadius: 0.21,
-      face: null,
-      truck: null, skateboard: null, speed: 0,
-    };
-    const st = info.state ? { ...base, ...info.state } : base;
-    const peer = {
-      frames: [],
-      playAt: -Infinity,
-      id: info.id,
-      boardSlot: info.boardSlot,
-      truckSlot: info.truckSlot,
-      name: info.name || '伐木工',
-      color: info.color ?? 0x58c4ff,
-      isHost: !!info.isHost,
-      target: { ...st },
-      current: { ...st },
-      lastSeen: info.state ? performance.now() : null,
-    };
-    if (info.state&&!local) queuePose(peer, info.at ?? clock.now(performance.now()), peer.target);
-    return peer;
-  }
-
-  function registerPeer(info) {
-    const peer=createPeerEntry(info);
-    roster.set(info.id,peer);
-    if(info.state||!info.awaitingPose)peers.set(info.id,peer);
-  }
-
-  function probeClock(now) {
+  function probeClock(now:number) {
     send({ type: 'clock', sent: now });
     nextProbe = now + 3000;
   }
 
-  function leaveRoom(unexpected) {
+  function leaveRoom(unexpected:boolean) {
     const notify=unexpected&&connected;
     if (connected) {
       bears.leave();
       // The room sends the barrier's owner but not the bear's drag plan.
       // Mirror bearTactics.cancel so local AI can clear it once the road is safe.
-      for (const barrier of s.bearBarriers) {
+      for (const barrier of s.bearBarriers??[]) {
         if (barrier.owner == null) continue;
         barrier.owner = null;
         barrier.ttl = 9;
@@ -126,13 +110,12 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     world.reset();
     pendingPurchase = null;
     sim.setNet(null);
-    peers.clear();
-    roster.clear();
+    group.clear();
     if(notify)sim.say('已与局域网房间断开连接，切换回本地游玩', 3);
     emitChange();
   }
 
-  function changeTrucks(msg) {
+  function changeTrucks(msg:TruckExchange) {
     let revision = msg.revision;
     for (const {id, slot, truck, cargo, revision: next} of msg.changes || []) {
       if (id === playerId) {
@@ -145,7 +128,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
         peer.truckSlot = slot;
         const driving = id === msg.driverId;
         const patch = {truck, driving, loaded:driving && cargo.length > 0, strap:null};
-        if (driving) Object.assign(patch, {x:truck.x, y:truck.y, yaw:truck.yaw});
+        if (driving && truck) Object.assign(patch, {x:truck.x, y:truck.y, yaw:truck.yaw});
         peer.target = {...peer.target, ...patch};
         Object.assign(peer.current, patch);
         peer.body = peer.target;
@@ -172,7 +155,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     }
   }
 
-  function handleServerMessage(msg, initialWorld) {
+  function handleServerMessage(msg:RoomEvent, initialWorld?:Snapshot) {
     switch (msg.type) {
       case 'clock':
         clock?.observe(msg.sent, performance.now(), msg.serverTime);
@@ -200,10 +183,9 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
         if (!s.characterFace) s.characterColor = myColor;
         if (typeof msg.coins === 'number') s.coins = msg.coins;
         s.bestOrder = msg.bestOrder ?? 0;
-        peers.clear();
-        roster.clear();
+        group.clear();
         for (const p of msg.players || []) {
-          if (p.id !== playerId) registerPeer(p);
+          if (p.id !== playerId) group.register(p,clock);
         }
         hooks.sharedTrucks = msg.sharedTrucks === true;
         hooks.truckSlot = playerId;
@@ -219,7 +201,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
       case 'player_join': {
         const p = msg.player;
         if (!p || p.id === playerId) return;
-        registerPeer(p);
+        group.register(p,clock);
         sim.say(`${p.name} 加入了林场`, 2.4);
         emitChange();
         break;
@@ -227,8 +209,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
       case 'player_leave': {
         const p = roster.get(msg.playerId);
         if (s.passenger === msg.playerId) sim.setPassenger(null);
-        peers.delete(msg.playerId);
-        roster.delete(msg.playerId);
+        group.remove(msg.playerId);
         if (p) sim.say(`${p.name} 离开了林场`, 2.2);
         emitChange();
         break;
@@ -251,42 +232,15 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
         break;
       }
       case 'player_state_delta':
-      case 'player_state': {
-        const peer = roster.get(msg.id);
-        if (!peer || !msg.state) return;
-        if(local){
-          const previous=peer.lastSeen==null?null:peer.target;
-          peer.target=peer.current={...msg.state};
-          if(msg.state.defeat)peer.current.defeat={...msg.state.defeat};
-          peer.body=peerBody(s,previous,peer.target);
-          peer.lastSeen=performance.now();
-          if(!previous)peers.set(msg.id,peer);
-          return;
-        }
-        const previous = peer.lastSeen == null ? null : peer.target;
-        if (!previous && msg.type === 'player_state_delta') return;
-        const now = performance.now();
-        const target = { ...peer.target, ...msg.state };
-        const received = clock.now(now);
-        const at = msg.at ?? received;
-        if (!queuePose(peer, at, target, received)) return;
-        if(!previous)peers.set(msg.id,peer);
-        // The attacker has already played contact locally. Other observers
-        // see both the swing and its result on the normal buffered timeline.
-        if (!previous?.reaction && target.reaction?.by === playerId) {
-          peer.playAt = Math.max(peer.playAt, at);
-          // Wait for the victim's confirmation in case they dodged during transit.
-          if (target.reaction.kind === 'log') sim.confirmLogHit(peer.name);
-        }
-        peer.target = target;
-        peer.body = peerBody(s, previous, target);
-        peer.lastSeen = now;
+      case 'player_state':
+        group.update(msg,clock);
+        break;
+      case 'truck_slot': {
+        const peer=peers.get(msg.id);
+        if (msg.id === playerId) hooks.truckSlot = msg.slot;
+        else if (peer) peer.truckSlot = msg.slot;
         break;
       }
-      case 'truck_slot':
-        if (msg.id === playerId) hooks.truckSlot = msg.slot;
-        else if (peers.has(msg.id)) peers.get(msg.id).truckSlot = msg.slot;
-        break;
       case 'truck_change':
         changeTrucks(msg);
         break;
@@ -319,7 +273,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
           // A late reply must not pull the player back after a timeout.
           if (msg.driverId && (!s.seatPending || s.defeat || s.reaction)) {
             s.seatPending = false;
-            hooks.requestPassenger(null, true);
+            hooks.requestPassenger?.(null, true);
             break;
           }
           sim.setPassenger(msg.driverId);
@@ -373,8 +327,8 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
         break;
       case 'bear_vehicle':
         if (s.driving && s.bears[msg.index]) {
-          s.strikeCargo(s.bears[msg.index],msg.kind);
-          if (msg.kind === 'ram') {s.truck.speed *= .57;s.ramShake = .5;}
+          s.strikeCargo?.(s.bears[msg.index],msg.kind);
+          if (msg.kind === 'ram' && s.truck) {s.truck.speed *= .57;s.ramShake = .5;}
         }
         break;
       case 'tree_state':
@@ -386,7 +340,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
       case 'log_sold':
         return world.receive(msg);
       case 'team_coins': {
-        if (Number.isSafeInteger(msg.trips)) s.trips=msg.trips;
+        if (msg.trips!==undefined && Number.isSafeInteger(msg.trips)) s.trips=msg.trips;
         if (msg.dev) sim.say(msg.byName + ' 将团队金币设为 ' + msg.coins);
         if (typeof msg.coins === 'number') s.coins = msg.coins;
         if (typeof msg.bestOrder === 'number') s.bestOrder = Math.max(s.bestOrder, msg.bestOrder);
@@ -419,7 +373,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     }
   }
 
-  const hooks = {
+  const hooks:Connection = {
     peers,
     get playerId() { return playerId; },
     isClient: true,
@@ -431,7 +385,8 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     requestTruck(peer) {
       sendPose();
       world.flush(performance.now());
-      send({type:'truck_request', slot:peer?.truckSlot ?? hooks.truckSlot, ride:(peer?.target ?? s).truck.ride});
+      const truck=(peer?.target??s).truck;
+      if(truck)send({type:'truck_request', slot:peer?.truckSlot ?? hooks.truckSlot, ride:truck.ride});
     },
     requestBoard(starter) {
       sendPose();
@@ -472,7 +427,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     get purchasePending() { return !!pendingPurchase; },
     onSpend(cost, itemName, equip) {
       const reqId = socket.nextInput ?? spendSeq++;
-      if (equip) pendingPurchase = { reqId, itemName, equip };
+      pendingPurchase = { reqId, itemName, equip };
       send({
         type: 'coins_spend',
         cost,
@@ -487,7 +442,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     tickClientBears: bears.tick,
   };
 
-  function tick(dt, paused = false, frameDt = dt) {
+  function tick(dt:number, paused = false, frameDt = dt) {
     if (!connected) return;
     if(paused)socket.flush?.();
     const now = performance.now();
@@ -498,9 +453,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     s.dayTime = (roomTime - dayOrigin) / 1000;
     s.bellTime = Math.max(0,s.bellTime-dt);
     tickForestTracks(s,dt);
-    if(!local)for (const peer of peers.values()) {
-      if (peer.frames.length) peer.current = renderPeer(peer, s, roomTime, frameDt);
-    }
+    group.render(roomTime,frameDt);
     if (s.passenger) sim.syncPassenger();
     // The helper and the body must use the exact same sampled impact time.
     attachRescue(s.rescue);
@@ -509,7 +462,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     poses.tick(dt,paused,frameDt,now,world);
   }
 
-  function attachRescue(r) {
+  function attachRescue(r:PoseState['rescue']) {
     if (!r) return;
     const fall = peers.get(r.targetId)?.current.defeat;
     if (fall && fall.id === r.defeatId) fall.rescuer = r;
@@ -520,7 +473,7 @@ export function createParticipant(sim, makeTransport, onChange = () => {}, onPee
     get confirmedInput(){return socket.confirmedInput ?? 0;},
     connect,
     disconnect,
-    devChange(action, value, index) {
+    devChange(action:string, value?:number|string|boolean, index?:number) {
       if (!connected) return;
       socket.flush?.();
       send({type:'dev_change', action, value, index});

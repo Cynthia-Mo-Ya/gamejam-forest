@@ -111,3 +111,39 @@ test('请求在欢迎前被拒绝时不接纳迟到的快照，下次握手仍�
   assert.deepEqual(socket.sent.map(m=>m.type),['join','inputs']);
   assert.equal(messages.at(-1)[0].type,'input_confirmed');
 });
+
+test('欢迎和初始世界必须完整有效，损坏的原木、树或重复标识不能提交半个房间',async t=>{
+  const {channel,connections,messages}=setup(t);
+  const tree={index:5,hits:30,cut:false,marks:[{x:2,y:3,z:4,damage:30}]};
+  const log={netId:'oak',kind:'oak',basePrice:12,multiplier:1,radius:.3,x:1,y:2,height:1,
+    rotation:[0,0,0,1],falling:false,inFlight:false,carrierId:null};
+  const full={...snapshot,trees:[tree],logs:[log],bears:[]};
+  for(const bad of [
+    {...full,logs:[log,null]},
+    {...full,logs:[log,{...log,x:8}]},
+    {...full,logs:[{...log,rotation:[0,1]}]},
+    {...full,trees:[tree,{...tree,index:-1}]},
+    {...full,trees:[{...tree,marks:[null]}]},
+    {...full,bears:[{x:5,y:8,yaw:'x'}]},
+    {...full,wheel:{stakes:[null]}},
+  ]){
+    const pending=channel.connect(room);
+    await Promise.resolve();
+    const next=connections.at(-1);
+    next.receive(welcome);
+    next.receive(bad);
+    await assert.rejects(pending,/世界数据/);
+    assert.equal(next.readyState,3);
+    assert.deepEqual(messages,[]);
+  }
+  const pending=channel.connect(room);
+  await Promise.resolve();
+  const live=connections.at(-1);
+  live.receive(welcome);
+  live.receive(full);
+  await pending;
+  live.receive({...full,type:'world_tick',logs:[null]});
+  live.receive({...full,type:'world_tick',logs:undefined});
+  live.receive({type:'player_state',id:'p2',state:{x:'a',y:8}});
+  assert.deepEqual(messages,[[welcome,full]]);
+});

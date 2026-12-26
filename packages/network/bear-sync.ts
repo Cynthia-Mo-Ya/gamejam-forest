@@ -1,11 +1,13 @@
+import type {WorldBear} from '../core/state.js';
+import type {Simulation} from '../simulation/sim.ts';
 import {takeBearHit} from '../gameplay/health.ts';
 import {hasTimber} from '../gameplay/delivery.ts';
 
-function lerp(a, b, t) {
+function lerp(a:number, b:number, t:number) {
   return a + (b - a) * t;
 }
 
-function lerpAngle(a, b, t) {
+function lerpAngle(a:number, b:number, t:number) {
   let d = b - a;
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
@@ -13,13 +15,13 @@ function lerpAngle(a, b, t) {
 }
 
 // Consume the server's impacts once, independently of visual interpolation.
-export function syncBears(sim) {
+export function syncBears(sim:Simulation) {
   const s = sim.state;
-  const bearTargets = [];
-  const pendingHits = new Set();
+  const bearTargets:WorldBear[] = [];
+  const pendingHits = new Set<number>();
   let clientHitCooldown = 0;
 
-  function receive(data, i, snapshot = false) {
+  function receive(data:WorldBear, i:number, snapshot = false) {
     const bear = s.bears[i], prev = bearTargets[i];
     if (!bear || !data) return;
     data.cargoChase = !!data.cargoChase;
@@ -57,7 +59,7 @@ export function syncBears(sim) {
     pendingHits.clear();
   }
 
-  function tick(dt) {
+  function tick(dt:number) {
     clientHitCooldown = Math.max(0, clientHitCooldown - dt);
     s.invulnerable = Math.max(0, s.invulnerable - dt);
     const alpha = Math.min(1, dt * 12);
@@ -78,7 +80,7 @@ export function syncBears(sim) {
         const moved = Math.hypot(b.x - prevX, b.y - prevY);
         b.visible = target.visible;
         b.chasing = target.chasing;
-        b.targetId = target.targetId;
+        b.targetId = target.targetId ?? null;
         b.cargoChase = target.cargoChase;
         b.walking = target.walking || moved > dt * 0.25;
         b.legs = target.legs;
@@ -111,7 +113,7 @@ export function syncBears(sim) {
         b.denimDuration = target.denimDuration;
         b.denimYaw = target.denimYaw;
         if (target.followUp && (target.followUp.denimTime -= dt) <= 0) target.followUp = null;
-        b.followUp = target.followUp;
+        b.followUp = target.followUp ?? null;
         b.flight = target.flight || null;
         b.launchHeight = lerp(b.launchHeight || 0, target.launchHeight || 0, alpha);
         b.gasFlee = target.gasFlee;

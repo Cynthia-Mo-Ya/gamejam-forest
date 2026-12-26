@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {testRoom} from './test-room.mjs';
 import {createSim} from '../packages/simulation/sim.ts';
-import {createLanNet} from './net.js';
+import {createLanNet} from './net.ts';
 
 const layout=JSON.parse(await readFile(new URL('../design/layout.json',import.meta.url),'utf8'));
 async function until(check){

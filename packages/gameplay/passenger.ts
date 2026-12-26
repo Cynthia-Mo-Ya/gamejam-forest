@@ -4,7 +4,7 @@ import type {Point} from '../core/math.ts';
 type Cab=Pick<TruckInfo,'x'|'y'|'yaw'|'ride'>;
 type Visitor=Pick<PoseState,'x'|'y'|'hp'|'defeat'|'driving'|'passenger'|'skating'|'carryingKind'|
   'reaction'|'rescue'|'rideHome'|'mapOpen'|'dodge'|'repelTime'|'snapTime'|'vertical'> & {carrying?:unknown};
-type Peer = {id: string; target: PoseState; lastSeen?: number};
+type Peer = {id: string; target: PoseState; lastSeen?: number|null};
 type Obstructed = (a: Point, b: Point) => boolean;
 
 // Metres along the vehicle's +X axis. A semi's origin is the fifth wheel,

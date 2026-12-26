@@ -119,7 +119,7 @@ export function handleAction(client: RoomClient, packet: object, development=fal
       break;
     }
     case 'player_hit': {
-      if (typeof msg.targetId!=='string') return;
+      if (typeof msg.targetId!=='string'||typeof msg.action!=='string') return;
       const target = room.players.get(msg.targetId);
       const now = Date.now();
       if (!target || target === client || now - target.lastImpact < 200 ||
@@ -144,16 +144,18 @@ export function handleAction(client: RoomClient, packet: object, development=fal
         trips, delta,
         byId: client.id,
         byName: client.name,
-        reason: msg.reason || '交货',
+        reason: typeof msg.reason==='string' && msg.reason || '交货',
       });
       break;
     }
     case 'coins_spend': {
-      const cost = Math.max(0, Math.floor(Number(msg.cost) || 0));
-      const reqId = msg.reqId;
+      const {cost,reqId,itemName}=msg;
+      if(typeof reqId!=='number'||!Number.isSafeInteger(reqId)||reqId<0||
+         typeof cost!=='number'||!Number.isSafeInteger(cost)||cost<0||
+         itemName!=null&&typeof itemName!=='string')return;
       if (room.coins >= cost) {
         room.coins -= cost;
-        deliver(client,{ type: 'spend_result', reqId, ok: true, coins: room.coins, itemName: msg.itemName });
+        deliver(client,{ type: 'spend_result', reqId, ok: true, coins: room.coins, itemName: itemName??undefined });
         broadcast(room, {
           type: 'team_coins',
           coins: room.coins,
@@ -161,7 +163,7 @@ export function handleAction(client: RoomClient, packet: object, development=fal
           delta: -cost,
           byId: client.id,
           byName: client.name,
-          reason: msg.itemName ? `购买 ${msg.itemName}` : '商店消费',
+          reason: itemName ? `购买 ${itemName}` : '商店消费',
         });
       } else {
         deliver(client,{ type: 'spend_result', reqId, ok: false, coins: room.coins });
@@ -169,6 +171,7 @@ export function handleAction(client: RoomClient, packet: object, development=fal
       break;
     }
     case 'ping_loc': {
+      if(typeof msg.x!=='number'||typeof msg.y!=='number'||!Number.isFinite(msg.x)||!Number.isFinite(msg.y))return;
       broadcast(room, {
         type: 'ping_loc',
         x: msg.x,

@@ -286,7 +286,7 @@ export function createTown(ctx:Context){
     if(state.passenger){
       if(!net?.requestPassenger||!state.passengerTruck)return;
       const peer=net.peers.get(state.passenger);
-      if(peer&&performance.now()-peer.lastSeen<1000&&!passengerStopped(peer.target.truck)){
+      if(peer&&peer.lastSeen!=null&&performance.now()-peer.lastSeen<1000&&!passengerStopped(peer.target.truck)){
         cue('deny');say('等车停稳再下车',1.4);return;
       }
       if(!passengerExit(state.passengerTruck,canStand,obstructed)){

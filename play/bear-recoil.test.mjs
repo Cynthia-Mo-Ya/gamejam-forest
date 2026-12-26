@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.ts';
 import {loadValleyLayout} from './test-layout.mjs';
-import {samplePose} from '../packages/network/player-sync.js';
+import {samplePose} from '../packages/network/player-sync.ts';
 
 const layout=await loadValleyLayout();
 function clash(attack,trees=[]){

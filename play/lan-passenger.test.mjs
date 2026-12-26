@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startLanServer } from '../server/lan-server.ts';
 import { createSim } from '../packages/simulation/sim.ts';
-import { createLanNet } from './net.js';
+import { createLanNet } from './net.ts';
 
 const walking = { x: 1, y: 1, hp: 3 };
 const driving = { x: 0, y: 0, hp: 3, driving: true, truck: { ride: 5, x: 0, y: 0, yaw: 0, speed: 0 } };

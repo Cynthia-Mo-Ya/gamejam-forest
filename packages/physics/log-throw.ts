@@ -10,7 +10,7 @@ type ThrowableBear=BearBody & {launchHeight?:number};
 type Player=Point & HitStatus & {air?:number;skating?:boolean};
 export interface Targets<B extends ThrowableBear> extends Player {
   playerId?:Carrier;worldOnly?:boolean;bears:B[];
-  remotePeers?:ReadonlyMap<string,{id:string;lastSeen:number;target:Player}>|null;
+  remotePeers?:ReadonlyMap<string,{id:string;lastSeen:number|null;target:Player}>|null;
 }
 import {AABB,Body,Vec3} from './bodies.ts';
 import {logHalf} from '../gameplay/carry.ts';

@@ -1,10 +1,9 @@
+import type {Flight,Flinch} from '../core/state.js';
 import type {Point} from '../core/math.ts';
 import type {BearBody} from '../gameplay/bear-body.ts';
 import {freshMemory,type TacticalBear} from '../gameplay/bear-tactics.ts';
 
 export interface BearSeed extends Point {id:string;name:string;kind:string;variant?:number}
-type Flight={age:number;yaw:number;duration?:number;range?:number;height?:number};
-type Flinch={denimHit:string;denimTime:number;denimDuration:number;denimYaw:number};
 interface Behaviour {
   visible:boolean;chasing:boolean;targetId:string|null;cargoChase:boolean;walking:boolean;
   patrolGoal:(Point & {transit?:boolean})|null;pause:number;legs:number;stun:number;windup:number;lost:number;

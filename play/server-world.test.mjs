@@ -4,7 +4,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import layout from '../design/layout.json' with {type:'json'};
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {createSim} from '../packages/simulation/sim.ts';
-import {createLanNet} from './net.js';
+import {createLanNet} from './net.ts';
 import {createAudio} from './audio/audio.js';
 import {startLanServer} from '../server/lan-server.ts';
 import {createRoomWorld} from '../server/room-world.ts';

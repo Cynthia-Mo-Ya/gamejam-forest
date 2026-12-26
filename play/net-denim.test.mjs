@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {testRoom} from './test-room.mjs';
 import {createSim} from '../packages/simulation/sim.ts';
-import {createLanNet} from './net.js';
+import {createLanNet} from './net.ts';
 
 const layout=JSON.parse(await fs.readFile(new URL('../design/layout.json',import.meta.url),'utf8'));
 const waitFor=(check,label,limit=2500)=>new Promise((resolve,reject)=>{

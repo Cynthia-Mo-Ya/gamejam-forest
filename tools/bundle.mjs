@@ -75,7 +75,7 @@ async function buildOffline(){
     }}]
   });
   // Check whole module trees, including new network features.
-  const excluded=['play/net.js','play/dev-tools.ts','packages/simulation/dev-commands.ts',
+  const excluded=['play/net.ts','play/dev-tools.ts','packages/simulation/dev-commands.ts',
     ...Object.keys(metafile.inputs).filter(path=>/^(play\/lan|packages\/(network|protocol))\//.test(path))];
   if(space){
     excluded.push('play/ui/photo.js');

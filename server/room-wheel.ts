@@ -1,3 +1,4 @@
+import type {WorldEvent} from '../packages/protocol/events.js';
 import type {RoomClient, RoomWheelSim, RoomRouletteRound, RouletteTable, RouletteClock, RouletteState, WheelRequestMessage, RoomLog} from './room-types.js';
 import {deliver} from './room-delivery.ts';
 import {drawSpin,canStakeAll,lockedStake,nearTable,onRug,stepSpin} from '../packages/gameplay/casino.ts';
@@ -12,7 +13,7 @@ function claimTable(table: RouletteTable): asserts table is RouletteTable<LiveRo
 
 // The room simulates a release by the mat all the way to rest. Only the
 // depositor may stake it. A spin owns its logs even if that player leaves.
-export function createRoomWheel(sim: RoomWheelSim,players: Map<string, RoomClient>,broadcast: (msg: Record<string, unknown>) => void,remove: (log: RoomLog) => void,random: () => number=Math.random){
+export function createRoomWheel(sim: RoomWheelSim,players: Map<string, RoomClient>,broadcast: (msg: WorldEvent) => void,remove: (log: RoomLog) => void,random: () => number=Math.random){
   const {state:s,physics}=sim,door=sim.layout.nodes?.Z;
   claimTable(s.roulette);
   const table=s.roulette;
@@ -56,6 +57,8 @@ export function createRoomWheel(sim: RoomWheelSim,players: Map<string, RoomClien
       rolling:r.rolling,ids:r.ids};
     return {stakes,waiting:[...waiting],by:table.by,bet:table.bet,round};
   }
+  function pack(full:true, snapshot?:boolean):RouletteState;
+  function pack(full?:boolean, snapshot?:boolean):RouletteState | RouletteClock | undefined;
   function pack(full: boolean=false,snapshot: boolean=false): RouletteState | RouletteClock | undefined{
     if(!full&&!deposits.size&&!table.round?.rolling&&!last)return;
     const state=inspect();

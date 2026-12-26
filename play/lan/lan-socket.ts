@@ -1,3 +1,5 @@
+import type {Receive,Welcome,Snapshot} from '../../packages/protocol/events.js';
+import {isWelcome,isSnapshot,isRoomEvent} from '../../packages/protocol/read-events.ts';
 import {leaveFrame, type Admission} from '../../packages/protocol/rooms.ts';
 import {inputVersion} from '../../packages/protocol/input.ts';
 import {createPrediction} from '../../packages/network/prediction.ts';
@@ -19,7 +21,6 @@ interface ConnectionOptions extends Omit<Admission,'mode'> {
   logBatch?:boolean;
   compact?:boolean;
 }
-type Receive=(packet:object,snapshot?:object)=>void;
 type Outgoing={type:string}|readonly unknown[];
 type Packet=Record<string,unknown>&{type:string};
 function named(value:unknown):value is Packet{
@@ -50,7 +51,7 @@ export function createRoomSocket<T>(receive:Receive,leave:(unexpected:boolean)=>
       const socket=new WebSocket(url);
       ws=socket;
       let joined=false,compactPose=false,compactWorld=false;
-      let welcome:Packet|undefined;
+      let welcome:Welcome|undefined;
       const timer=setTimeout(()=>fail('进房超时，请检查网络后重试。'),admissionTimeout);
       function retire(){
         clearTimeout(timer);
@@ -74,7 +75,7 @@ export function createRoomSocket<T>(receive:Receive,leave:(unexpected:boolean)=>
           worldVersion:compact?worldVersion:undefined});
       });
 
-      function admit(msg:Packet,snapshot?:Packet){
+      function admit(msg:Welcome,snapshot?:Snapshot){
         if(msg.inputVersion===inputVersion)prediction=createPrediction(sim.state,send);
         compactPose=msg.poseDelta===true&&msg.poseVersion===poseVersion;
         compactWorld=msg.worldVersion===worldVersion;
@@ -89,9 +90,12 @@ export function createRoomSocket<T>(receive:Receive,leave:(unexpected:boolean)=>
         if(msg.type==='room_error'){
           fail(typeof msg.message==='string'?msg.message:'无法进入房间，请重试。');
         }else if(welcome){
-          if(msg.type==='world_snapshot')admit(welcome,msg);
+          if(msg.type==='world_snapshot'){
+            if(!isSnapshot(msg))return fail('房间世界数据不完整，请重新加入。');
+            admit(welcome,msg);
+          }
         }else if(msg.type==='welcome'){
-          if(!msg.serverWorld||msg.inputVersion!==undefined&&msg.inputVersion!==inputVersion){
+          if(!isWelcome(msg)||msg.inputVersion!==undefined&&msg.inputVersion!==inputVersion){
             fail('游戏版本与联机服务不一致，请刷新后重试。');
           }else if(msg.snapshotFollows===true){
             // Publish the session only when the initial trees and logs
@@ -111,7 +115,7 @@ export function createRoomSocket<T>(receive:Receive,leave:(unexpected:boolean)=>
           const rows=Array.isArray(msg[0])?msg:[msg];
           for(const row of rows){
             const pose=Array.isArray(row)&&decodePose(row,true);
-            if(pose)receive(pose);
+            if(isRoomEvent(pose))receive(pose);
           }
           return;
         }
@@ -125,8 +129,8 @@ export function createRoomSocket<T>(receive:Receive,leave:(unexpected:boolean)=>
         }else if(msg.wire!==undefined&&(msg.type==='world_tick'||msg.type==='world_delta')){
           if(!compactWorld)return;
           const world=decodeWorld(msg as WorldWireMessage);
-          if(world)receive(world);
-        }else receive(msg);
+          if(isRoomEvent(world))receive(world);
+        }else if(isRoomEvent(msg))receive(msg);
       });
 
       socket.addEventListener('error',()=>fail('无法连接到联机服务器'));

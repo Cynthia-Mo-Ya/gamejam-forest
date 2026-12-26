@@ -1,3 +1,4 @@
+import type {PlayerUpdate} from '../packages/protocol/events.js';
 import type {PoseMessage,PoseState,RoomClient} from './room-types.js';
 import {broadcast} from './room-broadcast.ts';
 import {returnTruck} from './room-trucks.ts';
@@ -64,7 +65,7 @@ export function acceptPose(client: RoomClient, msg: Pick<PoseMessage,'type' | 's
   if (payload.face !== undefined) client.face = payload.face;
   client.lastState = payload;
   client.lastUpdate = Date.now();
-  const sample: PoseMessage = { type: 'player_state', id: client.id, at: client.sampleAt, state: payload };
+  const sample: PlayerUpdate = { type: 'player_state', id: client.id, at: client.sampleAt, state: payload };
   broadcast(room, sample, client.id, delta ?
     { type: 'player_state_delta', id: client.id, at: client.sampleAt, state: fields } : undefined);
   if (wasDriving && !payload.driving && !payload.rideHome) returnTruck(client);

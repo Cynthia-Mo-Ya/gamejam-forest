@@ -1,6 +1,6 @@
 import {once} from 'node:events';
 import {Worker,parentPort,workerData} from 'node:worker_threads';
-import {createLanNet} from '../play/net.js';
+import {createLanNet} from '../play/net.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 import {defaults} from '../packages/gameplay/face-config.ts';
 import layout from '../design/layout.json' with {type:'json'};

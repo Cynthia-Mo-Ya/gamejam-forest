@@ -3,7 +3,7 @@
 // Use a normal refresh rate so time-based traffic and playback stay realistic.
 import assert from 'node:assert/strict';
 import {parseArgs} from 'node:util';
-import {playbackDelay} from '../packages/network/player-sync.js';
+import {playbackDelay} from '../packages/network/player-sync.ts';
 import {benchmarkEntry,enterGame,openGame,withGame} from './browser-game.mjs';
 import {frameStats,installFrameProbe} from './frame-probe.mjs';
 import {saveBenchmark} from './benchmark-report.mjs';

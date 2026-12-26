@@ -1,3 +1,4 @@
+import type {WorldBroadcast} from '../packages/protocol/events.js';
 import type {BroadcastRoom, Connection, Controller, RoomClient, RoomWorld} from './room-types.js';
 import type {RoomListing} from '../packages/protocol/rooms.ts';
 import {deliver} from './room-delivery.ts';
@@ -22,7 +23,7 @@ const PALETTE = [
 ];
 
 // Each server owns its own registry and a single clock while rooms exist.
-type CreateWorld = (players: Map<string, RoomClient>, publish: (msg: Record<string, unknown>)=>void)=>RoomWorld;
+type CreateWorld = (players: Map<string, RoomClient>, publish: (msg: WorldBroadcast)=>void)=>RoomWorld;
 type CreatePlayer = (client: RoomClient, dispatch: (msg: {type:string})=>void)=>Controller;
 type Request = Record<string,unknown>;
 

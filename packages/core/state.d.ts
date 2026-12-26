@@ -31,6 +31,17 @@ export interface RideHomeInfo {
   progress: number;
 }
 
+export type Impact={kind:'stun'|'log'|'push'|'down'|'launch';yaw:number};
+export type Recoil={distance:number;travel:number;duration:number;left:number;yaw:number};
+export interface Recovery {
+  targetId: string; defeatId: number; x: number; y: number;
+  yaw: number; air: number; elapsed: number;
+}
+export interface StrokePose {
+  tool:number; duration:number; contact:number; saw:boolean; landed:boolean;
+  cutTime?:number; ending:boolean; frozen?:number;
+}
+
 export interface PoseState {
   x?: number;
   y?: number;
@@ -41,30 +52,27 @@ export interface PoseState {
   speed?: number;
   hp?: number;
   paused?: boolean;
-  defeat?: { id: number; elapsed: number; returning?: boolean } | { wake: number; id?: never } | null;
-  rescue?: {
-    targetId: string; defeatId: number; x: number; y: number;
-    yaw: number; air: number; elapsed: number;
-  } | null;
+  defeat?: { id: number; elapsed: number; returning?: boolean; rescuer?: Recovery | null; wake?: number } | { wake: number; id?: never } | null;
+  rescue?: Recovery | null;
   jumpVelocity?: number;
   onBed?: boolean;
   onRock?: boolean;
-  trick?: unknown;
+  trick?: {id:string} | null;
   flip?: number;
   carve?: number;
-  impacts?: unknown;
+  impacts?: number;
   swingId?: number;
   previousPunch?: number;
-  swingPoint?: unknown;
+  swingPoint?: {x:number;y:number;z:number} | null;
   toolTime?: number;
   toolIdle?: number;
-  approach?: unknown;
-  heldTree?: unknown;
-  stopCut?: unknown;
-  stroke?: unknown;
-  reaction?: unknown;
-  bearRecoil?: unknown;
-  playerGuard?: unknown;
+  approach?: boolean;
+  heldTree?: number;
+  stopCut?: boolean;
+  stroke?: StrokePose | null;
+  reaction?: (Impact & {by:string;left:number}) | null;
+  bearRecoil?: Recoil | null;
+  playerGuard?: boolean;
   rideHome?: RideHomeInfo | null;
   mapOpen?: boolean;
   riderYaw?: number;
@@ -74,32 +82,32 @@ export interface PoseState {
   driving?: boolean;
   loaded?: boolean;
   running?: boolean;
-  axe?: unknown;
-  pet?: unknown;
-  deliveryChase?: unknown;
-  deliveryPace?: unknown;
+  axe?: number;
+  pet?: string;
+  deliveryChase?: boolean;
+  deliveryPace?: number;
   petPose?: PetPoseInfo | null;
   petWork?: PetWorkInfo | null;
-  jeans?: unknown;
-  swing?: unknown;
-  swingTool?: unknown;
+  jeans?: number;
+  swing?: number;
+  swingTool?: number;
   swingDuration?: number;
-  punchSide?: unknown;
+  punchSide?: number;
   snapTime?: number;
-  repelSkill?: unknown;
+  repelSkill?: number;
   repelTime?: number;
   repelYaw?: number;
   shakeTime?: number;
   clampReach?: number;
   springReach?: number;
   gasLeft?: number;
-  dodge?: unknown;
+  dodge?: number;
   dodgeYaw?: number;
   carryingKind?: string | null;
   throwTime?: number;
   carryingRadius?: number;
   face?: unknown;
-  strap?: unknown;
+  strap?: number[] | null;
   truck?: TruckInfo | null;
   skateboard?: {x:number; y:number; yaw:number; starter?:string} | null;
   passenger?: string | null;
@@ -152,6 +160,9 @@ export type WorldLogTuple = [
   carrierId: string | null,
 ];
 
+export type Flight={age:number;yaw:number;duration?:number;range?:number;height?:number};
+export type Flinch={denimHit:string;denimTime:number;denimDuration:number;denimYaw:number};
+
 export interface WorldBearInput {
   x?: number;
   y?: number;
@@ -181,9 +192,9 @@ export interface WorldBearInput {
   denimTime?: number;
   denimDuration?: number;
   denimYaw?: number;
-  followUp?: unknown;
+  followUp?: Flinch | null;
   launchHeight?: number;
-  flight?: unknown;
+  flight?: Flight | null;
   gasFlee?: number;
   resist?: number;
   hitFlee?: number;
@@ -227,9 +238,9 @@ export interface WorldBear {
   denimTime: number;
   denimDuration: number;
   denimYaw: number;
-  followUp?: unknown;
+  followUp?: Flinch | null;
   launchHeight: number;
-  flight: unknown;
+  flight: Flight | null;
   gasFlee: number;
   resist: number;
   hitFlee: number;
