@@ -56,7 +56,7 @@ flowchart TD
 
 1. [网页平台](play/runtime/web-platform.ts)注入浏览器能力。[单人存档](packages/persistence/solo-save.ts)以 v2 独立存档键检查本机进度和标签页冲突。旧版进度留在原位置，本版从新局开始。继续游戏先校验并还原存档，进入林场再开启自动保存。
 2. 玩家版默认在开场期间准备 [Worker](play/runtime/solo-worker.ts)。主线程保留画面、输入、音频和存档。Worker 通过[有序增量](packages/simulation/view-delta.ts)返回固定步结果，同一根原木在伐倒动画、地面和押注中保持对象身份。队列最多容纳六步，暂停、打开镜子和恢复不补算暂停时间。
-3. Worker 不可用或启动失败时退回单线程。可以加 `?simulation=inline` 或 `?simulation=worker` 做对照。开发服和抖音容器默认单线程。运行中线程异常时保留最后可用进度，提示重新进入。
+3. Worker 不可用或启动失败时退回单线程。可以加 `?simulation=inline` 或 `?simulation=worker` 做对照。开发服和普通网页默认使用独立线程，F2 修改会交给当前模拟实例处理。抖音容器和本机脚本测试默认单线程。运行中线程异常时保留最后可用进度，提示重新进入。
 4. [玩家构建](tools/build-lan.mjs)生成入口、模拟线程和资源版本。[Service Worker](play/runtime/game-cache.ts)完整缓存该版本所需资源后才激活。房间 API、WebSocket 和存档不进资源缓存。网页离线能力需要首次联网成功缓存，浏览器仍可回收站点数据。
 5. [抖音入口](抖音版/src/entry.ts)直接使用共享启动流程，通过 [session.ts](play/runtime/session.ts)释放上一局的监听器与渲染资源。详见[嵌入包说明](抖音版/README.md)。
 

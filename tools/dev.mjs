@@ -11,7 +11,9 @@ import {staticFiles} from '../server/static-files.ts';
 export async function startDevServer(options={}){
   const outdir='.work/dev', serve=staticFiles(outdir);
   const bundle=await context({
-    entryPoints:['play/boot.ts'],outdir,bundle:true,splitting:true,format:'esm',
+    entryPoints:{boot:'play/boot.ts','dev/solo-worker':'play/runtime/solo-worker.ts'},
+    outdir,bundle:true,splitting:true,format:'esm',
+    define:{__SOLO_WORKER_URL__:JSON.stringify('/play/dev/solo-worker.js')},
     chunkNames:'dev/[name]-[hash]',sourcemap:'linked',charset:'utf8',
     target:['chrome119','safari15'],
     plugins:[{name:'dev-assets',setup(build){

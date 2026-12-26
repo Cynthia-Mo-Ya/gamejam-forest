@@ -45,7 +45,7 @@ async function boot() {
   // Inline modules share the parsing task with the embedded assets.
   // Give the paper animation a paint before starting the renderer.
   if(location.protocol==='file:')await yieldForLoading();
-  await launch(mode, {platform:webPlatform(mode.devServer),loadAssets, openLobby:multiplayer?.openLobby, loadPanels, paperUrl,
+  await launch(mode, {platform:webPlatform(),loadAssets, openLobby:multiplayer?.openLobby, loadPanels, paperUrl,
     installDevTools:tools?.installDevTools, opening});
   if(typeof __EMBEDDED__==='undefined'&&root.dataset.offlineBuild){
     void import('./runtime/offline.ts').then(m=>m.installOffline(root))

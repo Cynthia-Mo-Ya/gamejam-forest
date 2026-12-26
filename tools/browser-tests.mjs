@@ -1715,6 +1715,10 @@ async function mobile(browser,base){
 
 await withGame(async (browser,base)=>{
   const gpu=process.env.SKIP_WEBGPU!=='1';
+  if(selected('default-worker')){
+    const {defaultSimulation}=await import('./browser-release.mjs');
+    await defaultSimulation(browser,base,true);
+  }
   if(selected('menu'))await menu(browser,base);
   if(selected('fullscreen'))await fullscreen(browser,base);
   if(selected('opening'))await opening(browser,base);
@@ -1750,9 +1754,10 @@ await withGame(async (browser,base)=>{
   }
 },process.cwd(),true);
 
-if(selected('offline-web')||selected('inline')){
-  const {offlineWeb,inlineFallback}=await import('./browser-release.mjs');
+if(selected('offline-web')||selected('inline')||selected('default-worker')){
+  const {offlineWeb,inlineFallback,defaultSimulation}=await import('./browser-release.mjs');
   await withGame(async(browser,base)=>{
+    if(selected('default-worker'))await defaultSimulation(browser,base,false);
     if(selected('offline-web'))await offlineWeb(browser,base);
     if(selected('inline'))await inlineFallback(browser,base);
   });

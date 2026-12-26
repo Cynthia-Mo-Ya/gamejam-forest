@@ -4,13 +4,14 @@ import {engineOptions,engineControls} from './engines.ts';
 declare const __EMBEDDED__:boolean;
 type Prepare=typeof import('./solo-client.ts').prepareSolo;
 
-export function webPlatform(devServer=false):Platform{
+export function webPlatform():Platform{
   const params=new URLSearchParams(location.search);
   const exposeTest=location.hostname==='127.0.0.1'&&params.has('test');
-  // The development panel and scripting harness mutate the simulation directly.
+  // F2 sends commands to the simulation owner. Only scripted test cases
+  // still mutate a local simulation directly unless they opt into a worker.
   const mode=params.get('simulation');
   const threaded=typeof __EMBEDDED__==='undefined'&&typeof Worker!=='undefined'&&
-    location.protocol!=='file:'&&(mode==='worker'||(!devServer&&!exposeTest&&mode!=='inline'));
+    location.protocol!=='file:'&&(mode==='worker'||(!exposeTest&&mode!=='inline'));
   return {
     prepareSolo:threaded?async(...args:Parameters<Prepare>)=>{
       try{

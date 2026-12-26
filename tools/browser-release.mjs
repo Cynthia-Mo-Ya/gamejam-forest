@@ -213,6 +213,35 @@ export async function roomChoices(browser,base) {
   console.log('PASS full room, escaped names, room refresh and removed selection');
 }
 
+// Exercise actual player URLs. The test harness normally opts out of
+// threading because many other scenes drive the simulation directly.
+export async function defaultSimulation(browser,base,dev){
+  const {page,clean}=await openGame(browser,base+'/?renderer=webgl');
+  try{
+    await enterGame(page);
+    assert.equal(await simulation(page),'worker');
+    assert.equal(await page.evaluate(()=>typeof window.testRun),'undefined');
+    const workers=page.workers().map(worker=>new URL(worker.url()).pathname);
+    assert.ok(workers.some(path=>path.includes('solo-worker')),workers.join(', '));
+    await page.keyboard.press('F2');
+    if(dev){
+      assert.ok(workers.includes('/play/dev/solo-worker.js'));
+      const panel=page.locator('.rg-dev[open]');
+      await panel.locator('[data-rich]').click();
+      await panel.locator('output',{hasText:'已设置本局金币'}).waitFor();
+      await page.keyboard.press('F2');
+      await panel.waitFor({state:'hidden'});
+      await page.locator('.rg-coin[data-amount="9999"]').waitFor();
+    }else{
+      assert.equal(await page.locator('.rg-dev,.rg-dev-open').count(),0);
+    }
+    await clean();
+    console.log('PASS default solo worker',dev?'development F2':'player without dev tools');
+  }finally{
+    await page.close();
+  }
+}
+
 async function threadedDevTools(page) {
   await page.keyboard.press('F2');
   const panel=page.locator('.rg-dev[open]');
