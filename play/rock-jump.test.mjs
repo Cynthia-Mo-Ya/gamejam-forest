@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {cliffs} from './render/landscape/cliffs.js';
 import {riverbed} from './render/landscape/riverbed.js';
-import {surface} from './rules/travel.js';
+import {surface} from '../packages/gameplay/travel.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {collisionMap} from './physics/collision.js';
-import {prepareRockObstacles,rockObstacles} from './terrain/rock-collision.js';
-import {createSim} from './sim.js';
+import {collisionMap} from '../packages/physics/collision.js';
+import {prepareRockObstacles,rockObstacles} from '../packages/world/rock-collision.js';
+import {createSim} from '../packages/simulation/sim.js';
 
 const layout=await loadValleyLayout();
 

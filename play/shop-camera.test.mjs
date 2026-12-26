@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Vector3} from './vendor/three.module.min.js';
-import {entrances,surface} from './rules/travel.js';
-import {shopFixtures,shopWindows} from './terrain/town-collision.js';
+import {entrances,surface} from '../packages/gameplay/travel.js';
+import {shopFixtures,shopWindows} from '../packages/world/town-collision.js';
 import {shopCamera} from './render/town/shop-camera.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));

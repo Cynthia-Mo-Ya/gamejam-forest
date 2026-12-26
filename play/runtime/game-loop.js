@@ -1,4 +1,4 @@
-import {gameClock,tickSeconds} from '../rules/game-clock.js';
+import {gameClock,tickSeconds} from '../../packages/core/game-clock.ts';
 import {frameQueue} from './frame-queue.js';
 
 // One loop per run. Stopping during the mirror, recovery or a queued
@@ -7,7 +7,7 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
   {schedule=requestAnimationFrame,now=()=>performance.now(),page=document}={}){
   const {state:s}=sim;
   const {renderer}=graphics;
-  let stopped=false,started=false;
+  let stopped=false,started=false,thread;
   const reticle={x:0,y:0};
   let last,paused=false,controls={},resetView=false,zoomDelta=0;
   const clock=gameClock(tick);
@@ -22,13 +22,24 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
     draw.motion.reset();
     display.reset();
   }
-  function tick(dt){
-    const c=controls=hud.read();
+  function applyTick(c,apply,cues,dt=tickSeconds){
     const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
+    draw.motion.capture();
+    apply();
+    if(cues)for(const args of cues)audio.cue(...args);
+    if(net.connected)net.input?.(c);
+    if(s.openMirror)return false;
+    // Ignore entering/exiting the vehicle, respawns and other teleports.
+    const distance=Math.hypot(s.x-x,s.y-y);
+    const movement=s.passenger?Math.abs(s.passengerTruck.speed)*dt:driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
+    audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
+  }
+  function tick(dt){
+    if(thread&&!thread.ready)return false;
+    const c=controls=hud.read();
     resetView ||= !!c.reset;
     // Deliver each wheel event once, even if this frame has several ticks.
     zoomDelta+=c.zoom||0;
-    draw.motion.capture();
     if(!s.defeat&&!s.rescue&&!s.mapOpen&&!c.map&&!s.driving&&!s.passenger&&!s.carrying){
       const center=draw.aim();
       c.lock=center?.index??-1;
@@ -41,16 +52,13 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
         }
       }
     }else c.lock=-1;
-    sim.step(dt,c);
-    if(s.openMirror)return false;
-    // Ignore entering/exiting the vehicle, respawns and other teleports.
-    const distance=Math.hypot(s.x-x,s.y-y);
-    const movement=s.passenger?Math.abs(s.passengerTruck.speed)*dt:driving===s.driving&&skating===s.skating&&!c.reset&&distance<=dt*(driving?16:s.skating?12:8.1)+.01?distance:0;
-    audio.update(s,c,dt,s.air>0&&!s.onRock&&!s.onBed?0:movement);
+    if(thread)return thread.tick(c);
+    return applyTick(c,()=>sim.step(dt,c),null,dt);
   }
   function resume(){
     if(stopped||graphics.failed)return;
     if(graphics.restoring){graphics.restoring.then(resume);return}
+    thread?.resume();
     hud.start();
     audio.pause(false);
     resetClock();
@@ -70,7 +78,9 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
     }
     if(!paused&&!page.hidden&&warning.hidden){
       const before=draw.monitor?performance.now():0;
-      const steps=clock.advance(dt);
+      thread?.receive(applyTick);
+      const steps=s.openMirror?0:clock.advance(dt);
+      thread?.flush();
       // Interpolate peers even on a high-refresh frame between physics ticks.
       if(net.connected)net.tick(steps*tickSeconds,false,dt);
       if(s.openMirror){
@@ -104,12 +114,14 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
   return {
     animate,resetClock,
     get paused(){return paused},
-    start(){
+    get threaded(){return !!thread},
+    start(simulation){
       if(stopped||started)return;
       started=true;
+      thread=simulation;
       resetClock();
       schedule(animate);
     },
-    stop(){stopped=true},
+    stop(){stopped=true;thread?.stop()},
   };
 }

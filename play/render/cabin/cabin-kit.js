@@ -1,4 +1,4 @@
-import {fixtures} from '../../rules/cabin-layout.js';
+import {fixtures} from '../../../packages/gameplay/cabin-layout.js';
 import * as T from '../../vendor/three.module.min.js';
 import {beveledBox} from '../beveled-box.js';
 import {woodAtlas} from '../town/carpentry.js';

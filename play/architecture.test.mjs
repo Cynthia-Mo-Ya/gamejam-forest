@@ -11,13 +11,63 @@ async function dependencies(entryPoints){
 }
 
 test('模拟和房间服务不载入前端、着色器、编辑器或客户端联机代码',async()=>{
-  const graph=await dependencies(['server/lan-server.mjs','play/sim.js']);
-  assert.ok(graph.includes('play/physics/log-physics.js'));
+  const graph=await dependencies(['server/lan-server.mjs','packages/simulation/sim.js']);
+  assert.ok(graph.includes('packages/physics/log-physics.js'));
   assert.deepEqual(graph.filter(path=>/^play\//.test(path)&&
-    !/^play\/(sim\.js$|data\/scene-format\.mjs$|(rules|simulation|physics|terrain|protocol|vendor)\/)/.test(path)),[]);
+    !/^play\/(data\/scene-format\.mjs$|vendor\/)/.test(path)),[]);
 });
 
 test('单人游戏和存档可独立加载，不依赖联机或开发工具',async()=>{
-  const graph=await dependencies(['play/main.js','play/solo/solo-save.js']);
-  assert.deepEqual(graph.filter(path=>/^play\/(lan\/|protocol\/|net\.js|dev-tools\.js|editor\/editor\.js)|^server\//.test(path)),[]);
+  const graph=await dependencies(['play/main.js','packages/persistence/solo-save.ts']);
+  assert.deepEqual(graph.filter(path=>/^play\/(lan\/|protocol\/|net\.js|dev-tools\.js|editor\/editor\.js)|^packages\/(network|protocol)\/|^server\//.test(path)),[]);
+});
+
+test('共享模块按声明单向依赖，不可引入平台或测试实现',async()=>{
+  const {globSync,readFileSync}=await import('node:fs');
+  const packages=new Map();
+  for(const file of globSync('packages/*/package.json')){
+    const {name,dependencies}=JSON.parse(readFileSync(file,'utf8'));
+    const dir=file.split('/')[1];
+    assert.equal(name,'@valley/'+dir);
+    packages.set(dir,new Set(Object.keys(dependencies??{})));
+  }
+  function visit(dir,parents){
+    assert.ok(!parents.includes(dir),'工作区循环依赖 '+[...parents,dir].join(' → '));
+    for(const dep of packages.get(dir)){
+      if(!dep.startsWith('@valley/'))continue;
+      const target=dep.slice('@valley/'.length);
+      assert.ok(packages.has(target),dep);
+      visit(target,[...parents,dir]);
+    }
+  }
+  for(const dir of packages.keys())visit(dir,[]);
+  const files=globSync('packages/**/*.{js,ts,mjs,tsx}').filter(file=>!file.endsWith('.d.ts'));
+  const {metafile}=await build({
+    entryPoints:files,bundle:true,write:false,metafile:true,outdir:'.work/boundaries',
+    format:'esm',platform:'browser',packages:'external'
+  });
+  for(const [source,{imports}] of Object.entries(metafile.inputs)){
+    if(!source.startsWith('packages/'))continue;
+    const owner=source.split('/')[1];
+    for(const {path,external} of imports){
+      if(/^(content|design)\/.*\.json$|^play\/vendor\/(three\.module|rapier)\.min\.js$|^scene\/logic\/timber\.mjs$/.test(path)) continue;
+      let dep;
+      if(external)dep=path.split('/')[0];
+      else{
+        assert.ok(path.startsWith('packages/'),source+' → '+path);
+        const target=path.split('/')[1];
+        if(target===owner)continue;
+        dep='@valley/'+target;
+      }
+      assert.ok(packages.get(owner).has(dep),source+' 未声明依赖 '+dep);
+    }
+  }
+});
+
+test('发布入口和单人模拟线程都不引入测试求解器，线程不依赖界面或房间',async()=>{
+  const player=await dependencies(['play/boot.js','server/lan-server.mjs']);
+  assert.deepEqual(player.filter(path=>path.startsWith('tests/')||/cannon/i.test(path)),[]);
+  const thread=await dependencies(['play/runtime/solo-worker.ts']);
+  assert.ok(thread.includes('packages/simulation/solo-ticks.ts'));
+  assert.deepEqual(thread.filter(path=>/^(server|tests|packages\/(network|protocol|ui)|play\/(ui|render|lan))\//.test(path)),[]);
 });

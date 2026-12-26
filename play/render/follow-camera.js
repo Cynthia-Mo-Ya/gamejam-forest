@@ -1,5 +1,5 @@
-import {landTime,wakeTiming} from '../rules/defeat.js';
-import {smooth} from '../rules/travel.js';
+import {landTime,wakeTiming} from '../../packages/gameplay/defeat.js';
+import {smooth} from '../../packages/gameplay/travel.js';
 
 // Look from the feet toward the crown. As the bean tips back, follow the
 // face overhead so the eyes stay upright and clear of the bear's paw.

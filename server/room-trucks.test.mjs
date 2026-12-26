@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {requestTruck} from './room-trucks.mjs';
+import {requestTruck} from './room-trucks.ts';
 
 test('原点附近上车必须有完整、有限的玩家坐标',()=>{
   const sent=[];

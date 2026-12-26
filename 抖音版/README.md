@@ -4,7 +4,7 @@
 
 ## 构建和验证
 
-在仓库根目录安装一次依赖（已有 `node_modules` 可跳过），需要 Node.js 22.18+、Python 3、Git 和支持符号链接的文件系统。
+在仓库根目录安装一次依赖（已有 `node_modules` 可跳过），需要 Node.js 22.18+、npm 和 Python 3。
 
 ```sh
 npm ci
@@ -26,20 +26,9 @@ npm --prefix 抖音版 run test:browser
 
 ## 维护
 
-[抖音版入口](src/tools/douyin/entry.js)通过 `platform` 把引擎选择、弹窗、返回标题、重新开局和单局清理交给[共用启动流程](../play/main.js)。启动、游戏循环、场景销毁和单人自动保存直接复用共享实现。改动其余适配时，补丁和 `src/` 内的导入路径按[主项目目录](../ARCHITECTURE.md)组织。
+[平台入口](src/entry.js)把弹窗、返回标题、重新开局和单局清理交给[共用启动流程](../play/main.js)。横屏容器使用单线程模拟，游戏规则、Rapier、角色制作、渲染和单人存档与网页共用。多人大厅和服务器连接没有打入抖音包。
 
-- 新增文件放在 `src/` 下，路径对应主项目目录。入口、样式、兼容代码、图标原图和页面处理在 `src/tools/douyin/`，弹窗和单局资源清理在 `src/play/`。
-- 共享文件上的差异保存在 `patches/`。构建只对临时副本应用 `play.patch` 和 `build.patch`。iOS 测试和启动基准分别只使用 `ios.patch` 和 `startup.patch`。
-- 更新主项目后重新构建即可。若主项目改到了相同代码，构建会停止并标出冲突文件，保留上一次的成品。
-
-要改共享文件的抖音版逻辑，进入本目录，在副本中编辑。下面以 `play` 为例，也可以换成 `build`、`ios` 或 `startup`。
-
-```sh
-cd 抖音版
-python3 edit.py play
-# 修改 .work/edit-play/b/play/ 下的对应源码
-python3 edit.py play --save
-npm run build
-```
-
-若出现冲突，参照 `.rej` 把仍需保留的逻辑合进同名源码，处理完删除对应的 `.rej`，再执行保存。保存会核对主项目和原补丁是否变化，验证新补丁后才替换。构建读取已保存的补丁。编辑期间请保留 `.work/edit-play/`。
+- 容器 DOM 兼容性改 [compat.js](src/compat.js) 和 [space.css](src/space.css)。生命周期清理见 [session.ts](../play/runtime/session.ts)。
+- 构建从 [run.py](run.py) 调用根目录的 [package.py](../tools/package.py)，通过 `--douyin` 选择平台入口与[页面打包](src/package_space.py)。构建成功后才更新本目录的预览和 ZIP。
+- 修改玩法时直接编辑 [packages](../packages/) 下的共享模块。修改网页专属能力时保持在 [web-platform.js](../play/runtime/web-platform.js)。后续适配平台联机时可从入口注入平台连接方式，复用输入协议和房间规则。
+- 同时改到共用启动、UI 或渲染时，分别运行根目录和抖音版的发布回归，检查连续重开、存储受限、触控与画面恢复。

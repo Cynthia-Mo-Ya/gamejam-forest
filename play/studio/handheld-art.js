@@ -1,6 +1,6 @@
 // Logical pixels from DoudouFace/studio.gd. A single set of rectangles drives
 // both the artwork and the hit targets on the two perspective displays.
-import {bounds,expressionIds,skinColor,skins} from './face-config.js';
+import {bounds,expressionIds,skinColor,skins} from '../../packages/gameplay/face-config.js';
 import {colorHex,inset} from './skin-palette.js';
 
 const ink='#312b26',soft='#80786a',red='#f36748',gold='#ffcb4a',paper='#fffdf5';

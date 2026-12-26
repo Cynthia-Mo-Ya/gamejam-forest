@@ -74,3 +74,16 @@ test('局域网压缩模型和 WASM，支持条件请求和 HEAD，同名资源�
   assert.deepEqual(await health.json(), {ok:true});
   assert.equal((await get('/missing.glb')).status, 404);
 });
+
+test('游戏 HTTP 入口不公开测试物理引擎、服务端、依赖与构建目录',async t=>{
+  const server=await startLanServer({host:'127.0.0.1',port:0,quiet:true});
+  t.after(()=>server.close());
+  const status=async path=>(await fetch('http://127.0.0.1:'+server.port+path,{method:'HEAD'})).status;
+  for(const path of ['/tests/reference/cannon-es.min.js','/server/rooms.ts','/SERVER/player-authority.ts',
+    '/node_modules/three/package.json','/tools/bundle.mjs','/play/sim.test.mjs','/AGENTS.md','/package-lock.json']){
+    assert.equal(await status(path),403,path);
+  }
+  for(const path of ['/tools/cg/live.js','/packages/core/entities.ts','/play/vendor/rapier.wasm']){
+    assert.equal(await status(path),200,path);
+  }
+});

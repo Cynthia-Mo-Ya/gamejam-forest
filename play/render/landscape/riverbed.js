@@ -1,9 +1,9 @@
 import {effects} from '../../gpu/effects.js';
 import * as T from '../../vendor/three.module.min.js';
-import {riverX,waterLevel,smooth,crossings} from '../../rules/travel.js';
+import {riverX,waterLevel,smooth,crossings} from '../../../packages/gameplay/travel.js';
 
 const {cos,sin,PI,abs,min,max}=Math;
-import {rng,riverBounds,bedSampler,stoneBuilder} from '../../terrain/river-geometry.js';
+import {rng,riverBounds,bedSampler,stoneBuilder} from '../../../packages/world/river-geometry.js';
 
 // Bake a shoreline mask once, shared by all stones. Red darkens the contact
 // on the riverbed, green ripples where a rock sticks through the surface.

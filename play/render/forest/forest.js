@@ -4,7 +4,7 @@ import * as T from '../../vendor/three.module.min.js';
 import {treePaint,treeGeometry,paintedBatches} from '../../editor/tree-paint.js';
 import {broadCrown} from './broadleaf.js';
 import {treeMaterials} from './needles.js';
-import {seeded,trunkFrame,rootDepth} from '../../rules/trunk-frame.js';
+import {seeded,trunkFrame,rootDepth} from '../../../packages/gameplay/trunk-frame.js';
 
 const specs = {
   pine:  {height:9.65, radius:.36, bark:'#985730', leaves:['#477f3e','#5e923c','#729d39','#428347']},

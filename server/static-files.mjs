@@ -8,6 +8,8 @@ import {sceneFormat} from '../play/data/scene-format.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
+  '.tsx': 'text/javascript; charset=utf-8',
+  '.ts': 'text/javascript; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -38,8 +40,14 @@ const budget = 32 * 1024 * 1024;
 // never publish the server's private credentials or a hidden workspace.
 function privatePath(root, file) {
   const name = path.relative(root, file);
+  const [first,second]=name.toLowerCase().split(path.sep);
+  // Raw development loads the opening from tools/cg, but never needs the
+  // host service, test solvers, build utilities or dependency directories.
   return path.isAbsolute(name) || name.split(path.sep).some(part => part.startsWith('.')) ||
-    /\.(?:pem|key|p12|pfx|jks|crt|cer)$/i.test(name);
+    ['tests','server','node_modules','artifacts','抖音版'].includes(first) ||
+    (first==='tools' && second!=='cg') ||
+    /^(?:package(?:-lock)?\.json|tsconfig(?:\..*)?\.json|.*\.md)$/i.test(path.basename(name)) ||
+    /\.(?:test\.[cm]?[jt]s|pem|key|p12|pfx|jks|crt|cer)$/i.test(name);
 }
 
 // A specific refusal takes precedence over the wildcard.
@@ -91,7 +99,7 @@ function serveMedia(req, res, filePath, size, headers) {
 async function currentBuild(project, dir, development) {
   const raw = reason => ({mode:'source',reason});
   try {
-    const {audience,entry,preload,sources,scene,files={}} = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
+    const {version,audience,entry,preload,sources,scene,files={}} = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
     if (scene && scene.format !== sceneFormat) return raw('场景格式已变化');
     const outputs = new Set([entry,...preload,...Object.keys(files)]);
     if (scene) {
@@ -99,6 +107,7 @@ async function currentBuild(project, dir, development) {
       for (const file of scene.files) outputs.add(file);
     }
     for (const name of outputs) {
+      if (name==='valley-sw.js' && /^[a-f0-9]{20}$/.test(version)) continue;
       if (typeof name !== 'string' || !packFile.test('/_lan/'+name)) return raw('资源文件名无效');
     }
     const changed = new Set(), missing = new Set();
@@ -126,7 +135,7 @@ async function currentBuild(project, dir, development) {
     }
     const input = Object.keys(sources).find(name=>changed.has(name));
     const absent = Array.from(outputs).find(name=>missing.has(name));
-    if (!input && !absent) return {mode:'bundle',entry,preload,reason:entry};
+    if (!input && !absent) return {mode:'bundle',entry,preload,version,reason:entry};
     const reason = input ? '脚本或配置已变化 '+input : '构建文件缺失或不完整 '+absent;
     return scene ? {mode:'scene',loader:scene.loader,preload,reason} : raw(reason);
   } catch (error) {
@@ -170,10 +179,12 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
     try {
       const name = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
       const asset = clientDir && name.match(packFile);
-      const target = asset ? path.join(clientDir, asset[1]) : path.resolve(root, '.' + name);
-      if (!asset && privatePath(root, target)) return res.writeHead(403).end('Forbidden');
+      const ui = name==='/packages/ui/browser.tsx';
+      const service = name === '/valley-sw.js' && clientDir && !development;
+      const target = service ? path.join(clientDir,'valley-sw.js') : asset ? path.join(clientDir, asset[1]) : path.resolve(root, '.' + name);
+      if (!asset && !service && privatePath(root, target)) return res.writeHead(403).end('Forbidden');
       const file = await fs.realpath(target);
-      const base = asset ? (realClientDir ??= await fs.realpath(clientDir)) : (realRoot ??= await fs.realpath(root));
+      const base = asset || service ? (realClientDir ??= await fs.realpath(clientDir)) : (realRoot ??= await fs.realpath(root));
       if (privatePath(base, file)) return res.writeHead(403).end('Forbidden');
       const stat = await fs.stat(file);
       if (!stat.isFile()) return res.writeHead(404).end('Not Found');
@@ -181,37 +192,54 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
       const backup = html && localEditor(req);
       const local = html && development && req.socket.remoteAddress === req.socket.localAddress;
       // Share concurrent lobby checks, but always recheck on the next refresh.
-      const build = html && clientDir && await (checking ??= currentBuild(root, clientDir, development)
+      const build = (html || service) && clientDir && await (checking ??= currentBuild(root, clientDir, development)
         .finally(()=>{checking=null}));
+      if (service && !build?.version) return res.writeHead(404).end('No player build');
       if (build && !quiet) {
         const mode = {bundle:'完整加速包',scene:'最新源码和缓存场景',source:'源码和原始模型'}[build.mode];
         const status = '[联机资源] '+mode+'（'+build.reason+'）';
         if (status !== lastStatus) console.log(status);
         lastStatus = status;
       }
-      const zip = stat.size > 700 && compressible.test(file) && acceptsGzip(req.headers['accept-encoding']);
-      const revision = build?.entry || build?.loader || 'src';
+      const zip = !ui && stat.size > 700 && compressible.test(file) && acceptsGzip(req.headers['accept-encoding']);
+      const revision = build?.version || build?.entry || build?.loader || 'src';
       const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${revision}-${+development}-${+local}-${+backup}-${+zip}"`;
       const headers = {
         'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
         'Vary':'Accept-Encoding', 'ETag':etag,
       };
+      if (build?.version) headers['X-Valley-Build'] = build.version;
       if (zip) headers['Content-Encoding'] = 'gzip';
       const tags = req.headers['if-none-match']?.split(',').map(s=>s.trim());
-      if (tags?.includes(etag) || tags?.includes('*')) return res.writeHead(304,headers).end();
+      if(ui){
+        delete headers.ETag;
+        headers['Cache-Control']='no-store';
+      }
+      if (!ui && (tags?.includes(etag) || tags?.includes('*'))) return res.writeHead(304,headers).end();
 
       if (headers['Content-Type'] === 'audio/mp4' || headers['Content-Type'] === 'video/mp4') {
         return serveMedia(req, res, file, stat.size, headers);
       }
 
       async function read() {
+        if (ui) {
+          const {build} = await import('esbuild');
+          const {outputFiles} = await build({entryPoints:[file],write:false,bundle:true,minify:true,format:'esm',
+            target:['chrome119','safari15'],platform:'browser'});
+          return outputFiles[0].contents;
+        }
         const data = await fs.readFile(file);
+        if (file.endsWith('.ts')) {
+          const {stripTypeScriptTypes} = await import('node:module');
+          return Buffer.from(stripTypeScriptTypes(data.toString('utf8')));
+        }
         if (!html) return data;
         let page = data.toString('utf8');
         if (development) page = page.replace('<html ', '<html data-dev-tools ');
         if (backup) page = page.replace('<html ', '<html data-scene-backup ');
         if (local) page = page.replace('<html ', '<html data-development ');
+        if (build?.version) page = page.replace('<html ',`<html data-offline-build="${build.version}" `);
         if (build?.preload) {
           const links = build.preload.map(asset=>
             `<link rel="preload" as="fetch" crossorigin href="/_lan/${asset}">`).join('\n');
@@ -222,7 +250,7 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
         return Buffer.from(page);
       }
       const head = req.method === 'HEAD';
-      const data = zip ? await packed(file,etag,read) : head && !html ? null : await read();
+      const data = ui ? await read() : zip ? await packed(file,etag,read) : head && !html && !file.endsWith('.ts') ? null : await read();
       headers['Content-Length'] = data?.length ?? stat.size;
       res.writeHead(200,headers).end(head ? undefined : data);
     } catch (err) {

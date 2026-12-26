@@ -78,7 +78,8 @@ export async function runEntries(args,measure){
             ...window.startup,renderer:document.querySelector('#view').dataset.renderer,
             physics:document.querySelector('#view').dataset.physics,
             cheats:!!document.querySelector('.rg-dev-open'),
-            monitor:document.querySelector('#show-performance').checked,
+            monitor:document.querySelector('.rg-sign [data-action=help]')?
+              !document.querySelector('.rg-performance').hidden:document.querySelector('#show-performance').checked,
             lobby:!!document.querySelector('.rg-lan-badge')
           }));
           assert.ok(data.ready>0,'Menu did not become interactive');

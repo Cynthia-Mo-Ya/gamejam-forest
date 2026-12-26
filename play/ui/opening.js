@@ -1,3 +1,4 @@
+import {showDialog} from '../runtime/dialog.js';
 import {woodWipe} from './opening-wipe.js';
 
 // Room admission is asynchronous and can outlast mobile audio activation.
@@ -214,7 +215,7 @@ export function playOpening(next, preparation = [], graphics, opening, prepared,
   media.onended = () => finish('ended');
   media.onerror = continueSilently;
   document.body.append(dialog);
-  dialog.showModal();
+  showDialog(dialog);
   try {
     stage = opening(dialog.querySelector('.rg-film'));
   } catch (error) {

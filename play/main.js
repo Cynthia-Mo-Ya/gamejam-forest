@@ -1,15 +1,15 @@
-import {initPhysics} from './runtime/engines.js';
+import {initPhysics} from './runtime/engines.ts';
 import {initRenderer} from './runtime/renderer.js';
 import {makeWorld} from './world.js';
 import {backgroundJob,buildInBatches} from './runtime/loading-steps.js';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {createHud} from './ui/hud.js';
-import {needsIntro} from './rules/guidance.js';
+import {needsIntro} from '../packages/gameplay/guidance.js';
 import {createAudio} from './audio/audio.js';
 import {loadFaceArt} from './studio/face-art.js';
 import {prepareFaceRoom} from './studio/face-room.js';
-import {gameLayout} from './terrain/game-layout.js';
-import {prepareRockObstacles} from './terrain/rock-collision.js';
+import {gameLayout} from '../packages/world/game-layout.js';
+import {prepareRockObstacles} from '../packages/world/rock-collision.js';
 import {setupDisplay} from './runtime/quality.js';
 import {faceAssets} from './data/face-assets.mjs';
 import {createGameLoop} from './runtime/game-loop.js';
@@ -17,7 +17,7 @@ import {showTitle} from './runtime/title-session.js';
 import {gameErrors,monitorGraphics} from './runtime/game-errors.js';
 
 export async function launch({canEdit,devServer,profile},
-  {platform,draft,embedded,loadAssets,lobby,paperUrl,installDevTools,opening:loadOpening}){
+  {platform,draft,embedded,loadAssets,lobby,panels,paperUrl,installDevTools,opening:loadOpening}){
   const fullProgress=profile==='#full-progress';
   const newGame=profile==='#new-game';
   if(fullProgress)document.title='豆豆谷 · 全通关 100%';
@@ -36,15 +36,15 @@ export async function launch({canEdit,devServer,profile},
   }
   const [{terrain,assets},art,graphics,PhysicsWorld]=await Promise.all([
     loadValley(),loadFaceArt(faceAssets),
-    initRenderer(document.querySelector('#view'),options.renderer).then(renderer=>monitorGraphics(renderer,errors,title,onEnd)),initPhysics(options.physics)
+    initRenderer(document.querySelector('#view'),options.renderer).then(renderer=>monitorGraphics(renderer,errors,title,onEnd)),initPhysics()
   ]);
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed)return;
   const {renderer}=graphics;
   const canvas=renderer.domElement;
-  canvas.dataset.physics=PhysicsWorld?'Rapier':'Cannon';
+  canvas.dataset.physics='Rapier';
   const sim=createSim(terrain,(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
-  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,lobby?.createTeamHud);
+  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,lobby?.createTeamHud,panels?.mountGuide);
   onEnd?.(()=>{hud.suspend();sim.physics.reset()});
   if(canEdit && !draft){
     const edit=document.createElement('button');
@@ -93,7 +93,7 @@ export async function launch({canEdit,devServer,profile},
   const idle=window.requestIdleCallback?.bind(window)??(task=>setTimeout(task,16));
   idle(()=>{
     if(graphics.failed)return;
-    sim.physics.prepare();
+    if(!loop.threaded)sim.physics.prepare();
     function prepareNext(){
       if(graphics.failed||graphics.restoring)return;
       draw.prepareLog(kinds.shift());

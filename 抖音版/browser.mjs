@@ -65,7 +65,7 @@ async function douyin(browser){
     await page.screenshot({path:dir+'.work/browser/douyin-question-'+(mobile?'mobile':'desktop')+'.png'});
     await ask(false);
     await menu.waitFor();
-    const key='timber-valley.solo.v1';
+    const key='timber-valley.solo.v2';
     const saved=()=>page.evaluate(k=>localStorage.getItem(k),key);
     assert.ok(await saved());
     if(mobile){

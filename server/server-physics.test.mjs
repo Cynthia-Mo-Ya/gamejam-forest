@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {serverPhysics,physicsLoader} from './server-physics.mjs';
 import layout from '../design/layout.json' with {type:'json'};
-import {publishedRooms} from './room-world.mjs';
+import {publishedRooms} from './room-world.ts';
 
 test('联机入口并发初始化一次，使用客户端同版 Rapier，各房间单独释放',async()=>{
   const a=serverPhysics(),b=serverPhysics();
@@ -47,10 +47,10 @@ test('联机入口并发初始化一次，使用客户端同版 Rapier，各房�
   assert.equal(live.size,0);
 });
 
-test('WASM 缺失时房间沿用原有备用引擎，不在每次建房时重试',async t=>{
-  const warn=t.mock.method(console,'warn',()=>{});
-  const load=physicsLoader(async()=>{throw Error('missing WASM')});
-  assert.equal(await load(),undefined);
-  assert.equal(await load(),undefined);
-  assert.equal(warn.mock.callCount(),1);
+test('WASM 缺失时明确阻止房间启动，并发请求不会反复初始化',async()=>{
+  let calls=0;
+  const load=physicsLoader(async()=>{calls++; throw Error('missing WASM')});
+  await assert.rejects(load(),/missing WASM/);
+  await assert.rejects(load(),/missing WASM/);
+  assert.equal(calls,1);
 });

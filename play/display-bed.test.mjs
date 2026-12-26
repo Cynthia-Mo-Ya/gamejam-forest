@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {decks,displayBeds,gates} from './rules/tailgate.js';
-import {logHalf,shoulderSide} from './rules/carry.js';
+import {decks,displayBeds,gates} from '../packages/gameplay/tailgate.js';
+import {logHalf,shoulderSide} from '../packages/gameplay/carry.js';
 
 const layout={...await loadValleyLayout(),bears:[],trees:[]};
 function fixture(id,wood=false,fps=60){

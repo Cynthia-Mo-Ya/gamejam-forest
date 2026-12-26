@@ -15,7 +15,7 @@ const {values:args}=parseArgs({options:{
 const rounds=Number(args.rounds),frameCount=Number(args.frames),actions=args.actions.split(',');
 if(!Number.isInteger(rounds)||rounds<1||!['webgpu','webgl'].includes(args.renderer)
   ||!Number.isInteger(frameCount)||frameCount<240||actions.some(a=>!['mark','chop','snap'].includes(a))
-  ||!['rapier','cannon'].includes(args.physics)||!/^[-\w]+$/.test(args.label))throw Error('Invalid arguments');
+  ||args.physics!=='rapier'||!/^[-\w]+$/.test(args.label))throw Error('Invalid arguments');
 
 // createSim captures Math.random at launch. Fix only the target selection
 // tick, leaving Three.js identifiers and every other frame alone.

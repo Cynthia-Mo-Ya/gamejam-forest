@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import layout from '../design/layout.json' with {type:'json'};
-import {gameLayout} from './terrain/game-layout.js';
-import {createSim} from './sim.js';
+import {gameLayout} from '../packages/world/game-layout.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
 import {createAudio} from './audio/audio.js';
 import {startLanServer} from '../server/lan-server.mjs';
-import {createRoomWorld} from '../server/room-world.mjs';
+import {createRoomWorld} from '../server/room-world.ts';
 import {teleport,nearestTree} from './dev-tools.js';
 
 async function until(check,label){

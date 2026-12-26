@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {preload} from './test-cargo.mjs';
-import {freight} from './rules/routes.js';
-import {deliveryRun} from './rules/delivery.js';
+import {freight} from '../packages/gameplay/routes.js';
+import {deliveryRun} from '../packages/gameplay/delivery.js';
 
 const layout=await loadValleyLayout();
 const step=(sim,count,controls)=>{for(let i=0;i<count;i++)sim.step(.05,controls)};

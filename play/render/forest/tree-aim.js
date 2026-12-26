@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {canFell,lockRange} from '../../rules/harvest.js';
+import {canFell,lockRange} from '../../../packages/gameplay/harvest.ts';
 
 // Use the on-screen ray for both the reticle and direct taps. A narrow
 // lateral miss may re-cast through the same stem at the original height.

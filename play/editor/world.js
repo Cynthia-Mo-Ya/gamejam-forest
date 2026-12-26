@@ -12,10 +12,10 @@ import {
   MathUtils,
 } from '../vendor/three.module.min.js';
 
-import { elevation } from '../rules/mountain.js';
+import { elevation } from '../../packages/gameplay/mountain.js';
 import riverStones from '../../design/river-stones.json' with {type:'json'};
-import { riverRockFaces } from '../terrain/river-geometry.js';
-import { surface } from '../rules/travel.js';
+import { riverRockFaces } from '../../packages/world/river-geometry.js';
+import { surface } from '../../packages/gameplay/travel.js';
 import { sunlitValley } from '../render/landscape/valley.js';
 import { plantForest } from '../render/forest/forest.js';
 import { furnishCabin } from '../render/cabin/cabin.js';
@@ -25,10 +25,10 @@ import { dressBuildings } from '../render/town/carpentry.js';
 import { roadside } from '../render/landscape/roadside.js';
 import { firewood, cutLog } from '../render/forest/timber.js';
 import { weighStation } from '../render/town/mill.js';
-import { showroom, rides, board } from '../rules/fleet.js';
+import { showroom, rides, board } from '../../packages/gameplay/fleet.ts';
 import { vehicleModel } from '../render/vehicle-models.js';
-import { propPivots } from '../terrain/props.js';
-import { rackAnchor } from '../terrain/roadside-collision.js';
+import { propPivots } from '../../packages/world/props.js';
+import { rackAnchor } from '../../packages/world/roadside-collision.js';
 import { guardian } from '../render/actors/bears.js';
 import { fallenTree } from '../render/forest/fallen-tree.js';
 var numberKey = (o) => String(o).padStart(3, '0'),

@@ -1,0 +1,8 @@
+{
+  "name": "@valley/persistence",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@valley/gameplay": "*"
+  }
+}

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
-import {createSim} from './sim.js';
-import {crossings,passable,riverX} from './rules/travel.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {crossings,passable,riverX} from '../packages/gameplay/travel.js';
 import {groundRoute} from './render/ground-route.js';
 
 const layout=await loadValleyLayout();

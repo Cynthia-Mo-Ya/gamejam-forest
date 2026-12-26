@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import layout from '../design/layout.json' with {type:'json'};
 import {testRoom} from './test-room.mjs';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
-import {rugDepth,rugU,spinSeconds} from './rules/casino.js';
+import {rugDepth,rugU,spinSeconds} from '../packages/gameplay/casino.js';
 
 const {Z,T}=layout.nodes,x=Z.x+rugDepth,y=Z.y+rugU;
 async function until(check,label){

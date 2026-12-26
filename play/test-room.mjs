@@ -1,7 +1,7 @@
 // Real sockets and production room logic, with a clock controlled by each test.
 import {startLanServer} from '../server/lan-server.mjs';
-import {createRoomWorld} from '../server/room-world.mjs';
-import {createSim} from './sim.js';
+import {createRoomWorld} from '../server/room-world.ts';
+import {createSim} from '../packages/simulation/sim.js';
 
 export async function testRoom(t,layout,random){
   const sim=createSim(layout);

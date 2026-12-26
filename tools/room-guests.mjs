@@ -1,8 +1,8 @@
 import {once} from 'node:events';
 import {Worker,parentPort,workerData} from 'node:worker_threads';
 import {createLanNet} from '../play/net.js';
-import {createSim} from '../play/sim.js';
-import {defaults} from '../play/studio/face-config.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {defaults} from '../packages/gameplay/face-config.js';
 import layout from '../design/layout.json' with {type:'json'};
 
 export const column=i=>Math.floor(i/7)*2;

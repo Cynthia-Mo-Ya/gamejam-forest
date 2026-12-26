@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createSim} from './sim.js';
-import {riverX,surface,waterDepth} from './rules/travel.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {riverX,surface,waterDepth} from '../packages/gameplay/travel.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 function setup(){

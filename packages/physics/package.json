@@ -1,0 +1,10 @@
+{
+  "name": "@valley/physics",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@valley/core": "*",
+    "@valley/world": "*",
+    "@valley/gameplay": "*"
+  }
+}

@@ -7,7 +7,7 @@ import {vehicleFiles} from './data/vehicle-assets.mjs';
 import {vehicleModel} from './render/vehicle-models.js';
 import {logger} from './render/actors/logger.js';
 import {createArms,seatRider} from './render/actors/arms.js';
-import {scooterRack} from './rules/tailgate.js';
+import {scooterRack} from '../packages/gameplay/tailgate.js';
 
 function load(file){
   const glb=readFileSync(new URL('../assets/'+file+'.glb',import.meta.url));

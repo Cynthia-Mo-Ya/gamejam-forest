@@ -2,10 +2,10 @@
 // connections. Only count routine owner-to-room log JSON, excluding setup.
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
-import {decodeBatch} from '../play/protocol/world-wire.js';
+import {decodeBatch} from '../packages/protocol/world-wire.ts';
 import {startGameServer} from '../server/lan-server.mjs';
 import {saveBenchmark} from './benchmark-report.mjs';
-import {createSim} from '../play/sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from '../play/net.js';
 import {preloadSemi} from '../play/test-cargo.mjs';
 import layout from '../design/layout.json' with {type:'json'};
@@ -47,7 +47,7 @@ function matches(log,pose){
     log.rotation.every((v,i)=>Math.abs(v-pose.rotation[i])<=.000051);
 }
 async function replay(runs,logBatch,compact=false){
-  const server=await startGameServer({host:'127.0.0.1',port:0,quiet:true,development:true});
+  const server=await startGameServer({scriptedClients:true,host:'127.0.0.1',port:0,quiet:true,development:true});
   const opts={wsUrl:`ws://127.0.0.1:${server.port}/ws`,room:'运木',logBatch,compact};
   const sim=createSim({...layout,tutorial:false}),s=sim.state,observer=createSim(layout);
   let hooks,meter;

@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {board,fleet} from './rules/fleet.js';
+import {board,fleet} from '../packages/gameplay/fleet.ts';
 import {paperProjection} from './render/paper-art.js';
 import {paperMarkers} from './render/paper-markers.js';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const project=paperProjection(layout);

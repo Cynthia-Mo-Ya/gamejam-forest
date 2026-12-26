@@ -1,13 +1,13 @@
 import * as T from '../../vendor/three.module.min.js';
-import {sawReleaseTime} from '../../rules/harvest.js';
-import {glove} from '../../rules/snap.js';
+import {sawReleaseTime} from '../../../packages/gameplay/harvest.ts';
+import {glove} from '../../../packages/gameplay/snap.ts';
 import {denimRig} from './denim.js';
-import {landTime,wakeTiming} from '../../rules/defeat.js';
-import {rescueApex,rescueDive,rescueDuration,rescueImpact,rescueSquash} from '../../rules/rescue.js';
+import {landTime,wakeTiming} from '../../../packages/gameplay/defeat.js';
+import {rescueApex,rescueDive,rescueDuration,rescueImpact,rescueSquash} from '../../../packages/gameplay/rescue.js';
 import {rescueSoul} from './rescue-soul.js';
 import {denimEffects} from './denim-effects.js';
-import {repelSkill,denimPose} from '../../rules/denim-action.js';
-import {reactions} from '../../physics/player-combat.js';
+import {repelSkill,denimPose} from '../../../packages/gameplay/denim-action.js';
+import {reactions} from '../../../packages/physics/player-combat.js';
 import {waterShakeRig} from './water-shake-view.js';
 import {disableSkinCulling} from './copy-skin.js';
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRooms} from './rooms.mjs';
+import {createRooms} from './rooms.ts';
 
 test('每个服务独立管理同名房间，关服只释放一次世界，断线回调可重复',()=>{
   const disposed=[];

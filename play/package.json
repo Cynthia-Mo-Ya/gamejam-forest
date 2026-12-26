@@ -1,0 +1,16 @@
+{
+  "name": "@valley/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@valley/core": "*",
+    "@valley/simulation": "*",
+    "@valley/gameplay": "*",
+    "@valley/physics": "*",
+    "@valley/world": "*",
+    "@valley/protocol": "*",
+    "@valley/persistence": "*",
+    "@valley/ui": "*",
+    "@valley/network": "*"
+  }
+}

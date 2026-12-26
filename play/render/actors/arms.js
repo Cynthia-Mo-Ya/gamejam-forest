@@ -1,8 +1,8 @@
 import * as T from '../../vendor/three.module.min.js';
 import {createHandPoses} from './hands.js';
-import {palmPoint,shoulderSide,gripOffset} from '../../rules/carry.js';
-import {glove} from '../../rules/snap.js';
-import {leanRoom} from '../../rules/bear-body.js';
+import {palmPoint,shoulderSide,gripOffset} from '../../../packages/gameplay/carry.js';
+import {glove} from '../../../packages/gameplay/snap.ts';
+import {leanRoom} from '../../../packages/gameplay/bear-body.js';
 
 const Y=new T.Vector3(0,1,0);
 

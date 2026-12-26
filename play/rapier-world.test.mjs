@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as R from './vendor/rapier.min.js';
-import {AABB,Body,Box,Vec3,Quaternion,RaycastResult,World as CannonWorld} from './vendor/cannon-es.min.js';
-import {World as CannonAdapter} from './physics/cannon-fallback.js';
-import {rapierWorld} from './physics/rapier-world.js';
-import {logPhysics} from './physics/log-physics.js';
-import {surface} from './rules/travel.js';
-import {truckBase} from './rules/tailgate.js';
+import {AABB,Body,Box,Vec3,Quaternion,RaycastResult,Cylinder} from '../packages/physics/bodies.ts';
+import {World as CannonWorld} from '../tests/reference/cannon-es.min.js';
+import {rapierWorld} from '../packages/physics/rapier-world.js';
+import {logPhysics} from '../packages/physics/log-physics.js';
+import {surface} from '../packages/gameplay/travel.js';
+import {truckBase} from '../packages/gameplay/tailgate.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
 await R.init(await readFile(new URL('./vendor/rapier.wasm',import.meta.url)));
@@ -280,7 +280,8 @@ test('静态墙、树和斜原木只保留固定碰撞体，边界、射线距�
   }
   for(const option of options){
     const spec={...option,position,quaternion:q};
-    const old=CannonAdapter.obstacle(spec);
+    const shape=spec.box?new Box(spec.box):new Cylinder(spec.radius,spec.radius,spec.height,spec.sides);
+    const old=new Body({shape,position,quaternion:q});
     const fixed=World.obstacle(spec);
     assert.ok(!(fixed instanceof Body));
     assert.deepEqual(cast(fixed),cast(old));

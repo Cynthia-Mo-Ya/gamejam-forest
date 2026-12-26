@@ -2,7 +2,7 @@
 // extraction, loading terrain along the road, and game cargo classification.
 import {parseArgs} from 'node:util';
 const {values:{engine,runs,rides,fps,throttle,diameter}}=parseArgs({options:{
-  engine:{type:'string',default:'cannon'},runs:{type:'string',default:'10'},
+  engine:{type:'string',default:'game'},runs:{type:'string',default:'10'},
   throttle:{type:'string',default:'.67'},diameter:{type:'string',default:'.55'},
   rides:{type:'string',default:'3,4,5,6'},fps:{type:'string',default:'60'}
 }});
@@ -11,7 +11,8 @@ if(!['cannon','rapier','round','rapier8','tuned','game'].includes(engine)||ids.s
   ||!(+throttle>0&&+throttle<=1&&+diameter>=.3&&+diameter<=.64)
   ||!Number.isInteger(+runs)||+runs<1||![20,60,120].includes(+fps))throw Error('Invalid arguments');
 let release=()=>{};
-if(engine!=='cannon'){
+if(engine==='cannon')await import('../../tests/reference/register.mjs');
+else{
   process.env.LOG_SHAPE=engine==='round'?'round':'hull';
   process.env.SOLVER_ITERS=engine==='tuned'?'1':engine==='rapier8'?'8':'4';
   process.env.PGS_ITERS=engine==='tuned'?'16':'1';

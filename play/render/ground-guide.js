@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import {effects} from '../gpu/effects.js';
 import {groundRoute} from './ground-route.js';
-import {inTutorial} from '../rules/guidance.js';
+import {inTutorial} from '../../packages/gameplay/guidance.js';
 
 // One terrain-following ribbon. Its UVs are in metres so dashes keep the
 // same length around bends and the animation never needs a new texture.

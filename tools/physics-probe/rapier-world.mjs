@@ -1,8 +1,9 @@
 // Reuse the production bridge, with alternate settings for controlled replays.
-import R from '@dimforge/rapier3d-compat';
-import {rapierWorld} from '../../play/physics/rapier-world.js';
-export * from '../../play/vendor/cannon-es.min.js';
-await R.init();
+import * as R from '../../play/vendor/rapier.min.js';
+import {readFile} from 'node:fs/promises';
+import {rapierWorld} from '../../packages/physics/rapier-world.js';
+export * from '../../packages/physics/bodies.ts';
+await R.init(await readFile(new URL('../../play/vendor/rapier.wasm',import.meta.url)));
 
 const round=process.env.LOG_SHAPE==='round';
 const iterations=Number(process.env.SOLVER_ITERS||4);

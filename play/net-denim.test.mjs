@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {testRoom} from './test-room.mjs';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
 
 const layout=JSON.parse(await fs.readFile(new URL('../design/layout.json',import.meta.url),'utf8'));

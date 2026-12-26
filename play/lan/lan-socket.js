@@ -1,5 +1,8 @@
-import {poseVersion,decodePose} from '../protocol/pose-wire.js';
-import {worldVersion,decodeWorld} from '../protocol/world-wire.js';
+import {leaveFrame} from '../../packages/protocol/rooms.ts';
+import {inputVersion} from '../../packages/protocol/input.ts';
+import {createPrediction} from '../../packages/network/prediction.ts';
+import {poseVersion,decodePose} from '../../packages/protocol/pose-wire.ts';
+import {worldVersion,decodeWorld} from '../../packages/protocol/world-wire.ts';
 
 const encoder = new TextEncoder();
 function byteLength(text) {
@@ -8,10 +11,12 @@ function byteLength(text) {
 
 // A socket owns its handshake and compression flags. A stale close or
 // delayed snapshot must never replace a newer room.
-export function createRoomSocket(receive,leave,getInfo){
+export function createRoomSocket(receive,leave,getInfo,sim){
+  let prediction;
   let ws=null;
   const traffic = { sent: 0, received: 0, enabled: false };
   function send(msg) {
+    if(prediction && msg.type!=='clock' && msg.type!=='inputs' && msg.type!=='ping_loc' && msg.type!=='dev_change')return;
     if (ws && ws.readyState === WebSocket.OPEN) {
       const text = JSON.stringify(msg);
       ws.send(text);
@@ -55,6 +60,14 @@ export function createRoomSocket(receive,leave,getInfo){
           msg = decodeWorld(msg);
         }
         if (!msg) return;
+        if(msg.type==='correction'){
+          const result=prediction?.apply(msg);
+          if(result)receive({type:'input_confirmed',...result});
+          return;
+        }
+        if(!settled && msg.type==='welcome' && msg.inputVersion===inputVersion){
+          prediction=createPrediction(sim.state,send);
+        }
         if (!settled && (msg.type === 'room_error' || (msg.type === 'welcome' && !msg.serverWorld))) {
           settled = true;
           socket.close();
@@ -96,6 +109,7 @@ export function createRoomSocket(receive,leave,getInfo){
           return;
         }
         ws = null;
+        prediction=undefined;
         leave(true);
         if (!settled) {
           settled = true;
@@ -106,13 +120,24 @@ export function createRoomSocket(receive,leave,getInfo){
   }
 
   function disconnect() {
+    prediction=undefined;
     if (ws) {
       const prev = ws;
       ws = null;
+      if (prev.readyState === WebSocket.OPEN) {
+        try {prev.send(leaveFrame);} catch {}
+      }
       try { prev.close(1000); } catch {}
     }
     leave(false);
   }
 
-  return {connect,disconnect,send,traffic,get bufferedAmount(){return ws?.bufferedAmount??0}};
+  return {
+    connect,disconnect,send,traffic,
+    input:c=>prediction?.record(c),flush:()=>prediction?.flush(),
+    get inputsOnly(){return !!prediction;},
+    get nextInput(){return prediction?.nextInput;},
+    get confirmedInput(){return prediction?.confirmed;},
+    get bufferedAmount(){return ws?.bufferedAmount??0;}
+  };
 }

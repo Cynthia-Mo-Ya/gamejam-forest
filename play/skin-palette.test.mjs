@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {skins} from './studio/face-config.js';
+import {skins} from '../packages/gameplay/face-config.js';
 import {brightnessAt,colorHex,inset,readColor,wheelPoint} from './studio/skin-palette.js';
 import {visibleControl} from './studio/handheld-art.js';
 

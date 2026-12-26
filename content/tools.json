@@ -1,0 +1,112 @@
+[
+  {
+    "id": 0,
+    "name": "空手",
+    "detail": "工具忘带了？拳头还在，慢慢捶吧。",
+    "price": 0,
+    "damage": 1,
+    "noise": 1,
+    "action": "出拳",
+    "tapInterval": 0.1
+  },
+  {
+    "id": 1,
+    "name": "剪刀",
+    "detail": "给树修刘海，咔嚓咔嚓，动静小。",
+    "price": 30,
+    "damage": 3,
+    "noise": 0.85,
+    "action": "合剪",
+    "tapInterval": 0.12
+  },
+  {
+    "id": 2,
+    "name": "短柄斧",
+    "detail": "告别修刘海，抡圆了直接给树剃光头。",
+    "price": 140,
+    "damage": 9,
+    "noise": 1,
+    "action": "劈砍",
+    "tapInterval": 0.28,
+    "stroke": {
+      "duration": 0.44,
+      "contact": 0.43,
+      "reach": 0.86
+    }
+  },
+  {
+    "id": 3,
+    "name": "手锯",
+    "detail": "按住来回拉，锯得起劲，熊还在打呼噜。",
+    "price": 270,
+    "damage": 15,
+    "noise": 0.7,
+    "action": "推拉",
+    "stroke": {
+      "saw": true,
+      "duration": 0.42,
+      "contact": 0.39,
+      "reach": 0.87
+    }
+  },
+  {
+    "id": 7,
+    "name": "电锯",
+    "detail": "按住别松手，锯子干活，你负责扶稳。",
+    "price": 460,
+    "damage": 20,
+    "noise": 1,
+    "action": "连锯",
+    "stroke": {
+      "saw": true,
+      "duration": 0.38,
+      "contact": 0.41,
+      "reach": 0.96
+    }
+  },
+  {
+    "id": 4,
+    "name": "油锯",
+    "detail": "下嘴快，嗓门大，隔壁的熊都听见了。",
+    "price": 660,
+    "damage": 32,
+    "noise": 1.25,
+    "action": "连锯",
+    "stroke": {
+      "saw": true,
+      "duration": 0.42,
+      "contact": 0.41,
+      "reach": 1.02
+    }
+  },
+  {
+    "id": 5,
+    "name": "机械臂",
+    "detail": "铁拳落下，白桦当场躺平。",
+    "price": 950,
+    "damage": 52,
+    "noise": 1.1,
+    "action": "冲压",
+    "tapInterval": 0.22,
+    "stroke": {
+      "duration": 0.35,
+      "contact": 0.42,
+      "reach": 0.82
+    }
+  },
+  {
+    "id": 6,
+    "name": "有限手套",
+    "detail": "打个响指，附近的树集体请病假。",
+    "price": 1450,
+    "damage": 65,
+    "noise": 1.1,
+    "action": "出拳",
+    "tapInterval": 0.23,
+    "stroke": {
+      "duration": 0.36,
+      "contact": 0.43,
+      "reach": 0.72
+    }
+  }
+]

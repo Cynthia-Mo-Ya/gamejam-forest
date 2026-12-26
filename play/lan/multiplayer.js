@@ -3,8 +3,8 @@ import {createLanNet} from '../net.js';
 import {createTeamHud} from './team-hud.js';
 import {createRemotePlayers} from './remote-players.js';
 
-export function openLobby() {
-  const ui = createLanUi();
+export function openLobby(panels) {
+  const ui = createLanUi(panels);
   return {
     ui, createTeamHud, createRemotePlayers,
     connect(sim, peerTreeHit) {

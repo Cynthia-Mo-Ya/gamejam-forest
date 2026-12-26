@@ -37,12 +37,22 @@ function inkKey(label){
   </svg>`.replace(/>\s+</g,'><');
 }
 
+// Only the local pen strokes above and below enter this parser. Reuse
+// a detached SVG for repeated labels instead of parsing on each HUD update.
+const stamps=new Map();
+function stamp(id,markup){
+  if(!stamps.has(id)){
+    const sheet=new DOMParser().parseFromString(markup(),'text/html');
+    stamps.set(id,sheet.body.firstElementChild);
+  }
+  return stamps.get(id).cloneNode(true);
+}
 export function keycap(label){
   const key=document.createElement('kbd');
   key.textContent=label; // Keep the real key name for assistive technology.
   if(letters[label]||words[label])key.className='rg-letter';
   if(label.length>1)key.classList.add('rg-wide');
-  key.insertAdjacentHTML('beforeend',inkKey(label));
+  key.append(stamp(label,()=>inkKey(label)));
   return key;
 }
 
@@ -94,7 +104,7 @@ export function heartOverlays(root){
       if(el.dataset.stage!==String(b.heartStage)){
         el.dataset.stage=String(b.heartStage);
         el.setAttribute('aria-label',b.name+['','的心出现裂口','的心裂纹加深','的心碎开，正在逃跑'][b.heartStage]);
-        el.innerHTML=brokenHeart(b.heartStage);
+        el.replaceChildren(stamp(b.heartStage,()=>brokenHeart(b.heartStage)));
       }
       const t=1-b.heartTime/1.1;
       el.style.setProperty('--pin-x',100*p.x+'%');el.style.setProperty('--pin-y',100*p.y+'%');

@@ -1,8 +1,8 @@
 import {buriedTrees} from "./render/landscape/cliffs.js";
 import {qualityLevels} from "./runtime/quality.js";
-import {stumpHeight} from "./rules/harvest.js";
+import {stumpHeight} from "../packages/gameplay/harvest.ts";
 import {stumpFrom,fallingCrown,cutLog} from "./render/forest/timber.js";
-import {createSim} from "./sim.js";
+import {createSim} from "../packages/simulation/sim.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -13,13 +13,13 @@ import {surface} from "./world.js";
 import {guardian} from "./render/actors/bears.js";
 import {vehicleModel} from "./render/vehicle-models.js";
 import {guardrails} from "./render/landscape/guardrails.js";
-import {railLayout} from "./rules/routes.js";
+import {railLayout} from "../packages/gameplay/routes.js";
 import {weighStation} from "./render/town/mill.js";
-import {millSite} from "./terrain/town-collision.js";
+import {millSite} from "../packages/world/town-collision.js";
 import {GLTFLoader} from "./vendor/GLTFLoader.js";
 import {tool} from "./render/props.js";
 import {createHandPoses} from './render/actors/hands.js';
-import {glove,snapPose} from './rules/snap.js';
+import {glove,snapPose} from '../packages/gameplay/snap.ts';
 
 const toolBytes=readFileSync(new URL('../assets/tools/forestry.glb',import.meta.url));
 const {scene:toolModels}=await new GLTFLoader().parseAsync(

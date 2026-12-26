@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {rugDepth,rugU,rugTop,rugLength,rugWidth,wheelU,wheelDepth,wheelHeight,wheelRadius} from '../../rules/casino.js';
+import {rugDepth,rugU,rugTop,rugLength,rugWidth,wheelU,wheelDepth,wheelHeight,wheelRadius} from '../../../packages/gameplay/casino.js';
 
 const oak=0x96593c,walnut=0x613427,edge=0x3b211c,brass=0xbd9054;
 

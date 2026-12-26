@@ -1,4 +1,5 @@
-import {expressionIds} from './face-config.js';
+import {onSessionEnd} from '../runtime/session.ts';
+import {expressionIds} from '../../packages/gameplay/face-config.js';
 import {buildInBatches} from '../runtime/loading-steps.js';
 
 // The two original sheets and the placement rules in DoudouFace/model/avatar.gd.
@@ -209,6 +210,7 @@ export async function loadFaceArt(assets) {
   const source=typeof assets.font==='string'?`url("${assets.font}")`:assets.font;
   const font = new FontFace('DoudouKuaile',source);
   document.fonts.add(font);
+  onSessionEnd(()=>document.fonts.delete(font));
   const [base,extra,caseImage,coinImage] = await Promise.all([
     loadSheet(assets.expressions),loadSheet(assets.extra),loadSheet(assets.handheld),loadSheet(assets.coin),font.load()
   ]);

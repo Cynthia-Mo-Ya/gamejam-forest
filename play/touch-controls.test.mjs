@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bindMoveStick,bindSkillDrag} from './ui/touch-controls.js';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-6,actual+' ≠ '+expected);
 

@@ -1,20 +1,22 @@
+import {showDialog} from '../runtime/dialog.js';
+import {listen} from '../runtime/session.ts';
 import {touchScreen} from '../runtime/viewport.js';
 import {updateHealth} from './health-meter.js';
-import {criticalHealth} from '../rules/health.js';
-import {chasingPlayer} from '../rules/delivery.js';
+import {criticalHealth} from '../../packages/gameplay/health.ts';
+import {chasingPlayer} from '../../packages/gameplay/delivery.js';
 import {coinSign,drawDigits} from './ink-digits.js';
 import {setupManual} from './manual.js';
-import {landTime} from '../rules/defeat.js';
-import {rescueWindow} from '../rules/rescue.js';
+import {landTime} from '../../packages/gameplay/defeat.js';
+import {rescueWindow} from '../../packages/gameplay/rescue.js';
 import {mouseLook} from './mouse-look.js';
 import {heartOverlays,keycap} from './combat-icons.js';
-import {guidance} from '../rules/guidance.js';
+import {guidance} from '../../packages/gameplay/guidance.js';
 import {setupPhoto} from './photo.js';
-import {equipped,isSaw,treeDurability,yellowLine,redLine} from '../rules/harvest.js';
-import {bets} from '../rules/casino.js';
-import {priceLabel,prerequisite} from '../rules/market.js';
-import {moveLevel,moves} from '../rules/jeans.js';
-import {glove} from '../rules/snap.js';
+import {equipped,isSaw,treeDurability,yellowLine,redLine} from '../../packages/gameplay/harvest.ts';
+import {bets} from '../../packages/gameplay/casino.js';
+import {priceLabel,prerequisite} from '../../packages/gameplay/market.ts';
+import {moveLevel,moves} from '../../packages/gameplay/jeans.ts';
+import {glove} from '../../packages/gameplay/snap.ts';
 import {bindMoveStick,bindSkillDrag,bindWoodControl,showAction,touchTransport} from './touch-controls.js';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
@@ -44,7 +46,7 @@ export function noiseReadout(){
   };
 }
 
-export function createHud(canvas, audio, faceArt, createTeamHud) {
+export function createHud(canvas, audio, faceArt, createTeamHud, mountGuide) {
   const root = document.querySelector(".rg-hud");
   // Projected log prices live beside the canvas, outside the main HUD.
   const touch = touchScreen();
@@ -59,8 +61,10 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
   const wait=document.createElement('div');
   wait.className='rg-rescue-wait';
   wait.hidden=true;
-  wait.innerHTML='<strong></strong><span><b></b> 秒后回木屋复活</span>';
-  const timer=wait.querySelector('b'),returnButton=document.createElement('button');
+  const countdown=document.createElement('span');
+  const timer=document.createElement('b'),returnButton=document.createElement('button');
+  countdown.append(timer,' 秒后回木屋复活');
+  wait.append(document.createElement('strong'),countdown);
   returnButton.type='button';
   returnButton.hidden=true;
   returnButton.setAttribute('aria-keyshortcuts','R');
@@ -163,7 +167,7 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
       }else node.append(document.createTextNode(token));
     }
   }
-  const {openManual,openSettings}=setupManual(manual,touch,caption,audio.page);
+  const {openManual,openSettings}=setupManual(manual,touch,caption,audio.page,mountGuide);
   let deliveryStep,unlocked=0;
   let lastHint,lastHintLevel,touchHint;
   let reading=false,walkingMap=false,defeated=false,rescuing=false;
@@ -179,7 +183,9 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
     resume();pulse("reset");
   };
   manual.addEventListener("close",()=>{if(live){toggle.blur();captureMouse()}});
-  const photo=setupPhoto(root,canvas,()=>live&&!defeated&&!reading&&!welcome.open&&!rescuing&&ride.hidden,
+  const photo=typeof __DOUYIN__!=='undefined'&&__DOUYIN__
+    ? {active:false,keydown:()=>false,afterFrame:()=>{}}
+    : setupPhoto(root,canvas,()=>live&&!defeated&&!reading&&!welcome.open&&!rescuing&&ride.hidden,
     ()=>{if(manual.open)resume();loseFocus()},
     ()=>{stopInput();captureMouse()});
   let live = false, toastUntil = 0, lookId = null, lookAt = null, mouseStart = null, mouseMoved = false;
@@ -234,9 +240,9 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
   const releaseTool=event=>{
     if(event.pointerId===toolPointer){toolPointer=null;pulse("released")}
   };
-  window.addEventListener("pointerup",releaseTool);
-  window.addEventListener("pointercancel",releaseTool);
-  window.addEventListener("lostpointercapture",releaseTool);
+  listen(window,"pointerup",releaseTool);
+  listen(window,"pointercancel",releaseTool);
+  listen(window,"lostpointercapture",releaseTool);
   function stopInput(keepMovement=false){
     mouseHeld=false;
     wood.cancel();
@@ -249,9 +255,9 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
   }
   function loseFocus(){releaseMouse();stopInput()}
   rotate?.addEventListener("suspendgame",loseFocus);
-  window.addEventListener("blur",loseFocus);
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)loseFocus()});
-  window.addEventListener("keydown", event => {
+  listen(window,"blur",loseFocus);
+  listen(document,"visibilitychange",()=>{if(document.hidden)loseFocus()});
+  listen(window,"keydown", event => {
     if (!live||welcome.open||rotate?.open||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey||event.isComposing)return;
     if(!manual.open&&!reading&&photo.keydown(event))return;
     if(event.code==='Space'&&(quick.contains(event.target)||mapToggle.contains(event.target)))return;
@@ -304,7 +310,7 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
     const action=keys[event.code];
     if(action&&!event.repeat)pulse(action);
   });
-  window.addEventListener("keyup", event => held.delete(event.code));
+  listen(window,"keyup", event => held.delete(event.code));
   const playing=()=>live&&!photo.active&&!welcome.open&&!defeated&&!reading&&!manual.open;
   function dragView(dx,dy,finger=true){
     const turn=dx*(finger?.008:.006);
@@ -312,7 +318,7 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
     else{result.look+=turn;result.pitch-=dy*.004}
   }
   const wood=bindWoodControl(canvas,actions.wood,playing,pulse,dragView);
-  window.addEventListener("wheel",event=>{
+  listen(window,"wheel",event=>{
     if(!playing()||rescuing||!ride.hidden||event.metaKey||event.ctrlKey||!event.deltaY)return;
     event.preventDefault();
     const unit=event.deltaMode===1?32:event.deltaMode===2?240:1;
@@ -355,7 +361,7 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
     if(!document.pointerLockElement)mouse.enter();
     mouseHeld=true;pulse("strike");
   });
-  window.addEventListener("mouseup",event=>{
+  listen(window,"mouseup",event=>{
     if(event.button===0&&mouseHeld){mouseHeld=false;pulse("released")}
   });
   // Touch gestures distinguish a tap on the trunk from a look drag.
@@ -425,9 +431,10 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
     pulse(button.dataset.action); }));
 
   return {
+    openHelp:()=>openSettings(true),
     ready(detail) {
       const options=load.querySelector('.rg-options');
-      options.onclick=openSettings;
+      options.onclick=()=>openSettings();
       options.disabled=false;
       refs.loadcopy.textContent = detail;
       load.classList.add("ready");
@@ -450,7 +457,7 @@ export function createHud(canvas, audio, faceArt, createTeamHud) {
         welcome.querySelector('.rg-welcome-skip').onclick=()=>{initial.tutorial=false;welcome.close()};
         welcome.querySelector('.rg-welcome-start').onclick=()=>welcome.close();
         root.classList.add('is-welcoming');
-        welcome.showModal();
+        showDialog(welcome);
         return;
       }
       // The studio just moved the canvas out of its modal dialog. Let the

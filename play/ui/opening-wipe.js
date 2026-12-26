@@ -9,7 +9,7 @@ export async function woodWipe(dialog, next, quick) {
   if (!c) return next();
   dialog.append(canvas);
   // Keep zooming on the compositor during the studio's first shader compile.
-  canvas.animate({transform:['scale(1)', 'scale(1.3)']}, {
+  canvas.animate?.({transform:['scale(1)', 'scale(1.3)']}, {
     duration:quick ? 570 : 920, easing:'ease-in-out', fill:'forwards'
   });
 

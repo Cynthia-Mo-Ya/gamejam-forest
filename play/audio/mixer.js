@@ -1,3 +1,4 @@
+import {listen,onSessionEnd} from '../runtime/session.ts';
 import {createScore} from './music.js';
 
 // One context per page, created on the first playable user gesture. Decode
@@ -10,6 +11,10 @@ export function createMixer(){
   });
   const buffers=new Map(),loops=new Map(),shots=new Set(),notes=new Set(),bus={};
   let ctx,master,echo,frame=0,enabled=true,blocked=false,started=false;
+  onSessionEnd(()=>{
+    blocked=true;
+    if(ctx)ctx.close().catch(()=>{});
+  });
   function sample(name){
     if(!buffers.has(name)){
       // Procedural one-shots are cached and routed like bank samples.
@@ -56,11 +61,11 @@ export function createMixer(){
     if(started)return;
     started=true;wake();
     // Some mobile WebViews interrupt a context during an app switch.
-    window.addEventListener('pointerdown',wake,true);
-    window.addEventListener('keydown',wake,true);
-    document.addEventListener('visibilitychange',sync);
-    window.addEventListener('pagehide',()=>pause(true));
-    window.addEventListener('pageshow',()=>pause(false));
+    listen(window,'pointerdown',wake,true);
+    listen(window,'keydown',wake,true);
+    listen(document,'visibilitychange',sync);
+    listen(window,'pagehide',()=>pause(true));
+    listen(window,'pageshow',()=>pause(false));
   }
   function fade(v,instant){
     const t=ctx.currentTime;

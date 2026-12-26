@@ -1,7 +1,7 @@
 import {createMixer} from './mixer.js';
 import {createCoverAudio} from './cover-audio.js';
-import {rooms,riverX,waterDepth,onBridge,distances,smooth} from '../rules/travel.js';
-import {shakeDuration,firstBeat,beatInterval,beats} from '../rules/water-shake.js';
+import {rooms,riverX,waterDepth,onBridge,distances,smooth} from '../../packages/gameplay/travel.js';
+import {shakeDuration,firstBeat,beatInterval,beats} from '../../packages/gameplay/water-shake.js';
 
 const {min,max,sin,cos,abs,hypot,random}=Math;
 const musicGain=.10;

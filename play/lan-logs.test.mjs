@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import layout from '../design/layout.json' with {type:'json'};
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
-import {maxLogBatch} from './protocol/world-sync.js';
-import {rugDepth,rugU} from './rules/casino.js';
-import {createRoomWorld} from '../server/room-world.mjs';
+import {maxLogBatch} from '../packages/protocol/world-sync.ts';
+import {rugDepth,rugU} from '../packages/gameplay/casino.js';
+import {createRoomWorld} from '../server/room-world.ts';
 
 // Drive the production serializer without waiting for wall-clock refreshes.
 async function client(t,logBatch,poseDelta=false){

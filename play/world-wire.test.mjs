@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {packLog,packBear,maxLogBatch} from './protocol/world-sync.js';
-import {encodeWorld,decodeWorld,worldVersion,ownerPose,decodeBatch} from './protocol/world-wire.js';
+import {packLog,packBear,maxLogBatch} from '../packages/protocol/world-sync.ts';
+import {encodeWorld,decodeWorld,worldVersion,ownerPose,decodeBatch} from '../packages/protocol/world-wire.ts';
 
 const wire=data=>JSON.parse(JSON.stringify(data));
 const wood=packLog({netId:'wood_1',kind:'birch',radius:.2713,basePrice:10,multiplier:3,

@@ -3,7 +3,7 @@ import {woodAtlas} from '../town/carpentry.js';
 import {sheet} from '../town/shop-surfaces.js';
 import {nameboard} from './landmark-sign.js';
 import {batchRigid} from '../batch.js';
-import {stationPosts,terminal,valleyCanopy,stationRoof} from '../../rules/cable-plan.js';
+import {stationPosts,terminal,valleyCanopy,stationRoof} from '../../../packages/gameplay/cable-plan.js';
 
 const {PI,hypot,cos,sin}=Math;
 const wood=0xbb6a3a,oak=0xe5a25a,edge=0x7f4225,iron=0x263a39,steel=0x597374;

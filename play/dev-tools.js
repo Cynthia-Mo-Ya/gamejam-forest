@@ -1,5 +1,7 @@
-import {canFell} from './rules/harvest.js';
-import {maxHp} from './rules/health.js';
+import {editPlayer} from '../packages/simulation/dev-commands.ts';
+export {teleport} from '../packages/simulation/dev-commands.ts';
+import {canFell} from '../packages/gameplay/harvest.ts';
+import {maxHp} from '../packages/gameplay/health.ts';
 // Loaded only when the development server marks the page.
 export function nearestTree(s){
   const selected=s.trees[s.lockedTree];
@@ -10,21 +12,6 @@ export function nearestTree(s){
     if(canFell(tree)&&d<range){range=d;result=tree}
   }
   return result;
-}
-
-export function teleport(sim,node){
-  const s=sim.state;
-  if(s.passenger||s.driving||s.rideHome||s.carrying||s.defeat||s.rescue||s.reaction)return false;
-  // Search outwards from the map marker, which can be inside a trunk or wall.
-  for(let r=0;r<=8;r+=.5)for(let i=0;i<16;i++){
-    const x=node.x+r*Math.cos(i*Math.PI/8),y=node.y+r*Math.sin(i*Math.PI/8);
-    if(!sim.canWalk(x,y))continue;
-    Object.assign(s,{x,y,air:0,vertical:0,skateSpeed:0,onBed:false,onRock:false,lockedTree:-1,
-      approach:null,stroke:null,petWork:null,sawHold:null,heldTree:-1,autoMoving:false});
-    if(s.skating)Object.assign(s.skateboard,{x,y});
-    return true;
-  }
-  return false;
 }
 
 export function installDevTools(sim,net,hud){
@@ -63,6 +50,11 @@ export function installDevTools(sim,net,hud){
   const find=selector=>panel.querySelector(selector);
   const note=text=>{find('output').textContent=text};
   const gear=[];
+  function change(action,value){
+    if(!editPlayer(sim,action,value))return false;
+    if(net.connected)net.devChange(action,value);
+    return true;
+  }
   for(const [shop,label,slot] of [['L','工具','axe'],['I','裤子','jeans'],['Y','宠物','pet']]){
     const field=document.createElement('label'),select=document.createElement('select');
     const items=s.offers.filter(item=>item.shop===shop);
@@ -71,9 +63,7 @@ export function installDevTools(sim,net,hud){
     for(const item of items)select.add(new Option(item.name,item.id));
     select.onchange=()=>{
       const {id,name}=items[select.selectedIndex];
-      if(id&&!s.owned[shop].includes(id))s.owned[shop].push(id);
-      s[slot]=id;
-      if(shop==='Y')s.petWork=null;
+      change(slot,id);
       note('已切换为'+name);
     };
     gear.push(()=>{select.value=s[slot]});
@@ -85,23 +75,22 @@ export function installDevTools(sim,net,hud){
     if(node)place.add(new Option(node.name,key));
   }
   const guard=find('[name=guard]'),coins=find('[name=coins]');
-  guard.onchange=()=>{s.devInvincible=guard.checked;note(guard.checked?'已免疫护林熊伤害':'已关闭无敌')};
+  guard.onchange=()=>{change('guard',guard.checked);note(guard.checked?'已免疫护林熊伤害':'已关闭无敌')};
   find('[data-heal]').onclick=()=>{
-    if(s.defeat)sim.homeReset('已回木屋复活');
-    s.hp=maxHp;s.regenWait=null;note('体力已回满');
+    change('heal');
+    note('体力已回满');
   };
   find('[data-cool]').onclick=()=>{
-    s.snapCooldown=s.dodgeReady=s.denimReady=0;
-    if(net.connected)net.devChange('cooldown');
+    change('cooldown');
     note('已清空响指、闪避和裤子招式冷却');
   };
   find('[data-unlock]').onclick=()=>{
-    for(const {shop,id} of s.offers)if(!s.owned[shop].includes(id))s.owned[shop].push(id);
+    change('unlock');
     note('已解锁全部装备，车辆可到车行免费领取');
   };
   find('[data-go]').onclick=()=>{
     const node=sim.layout.nodes[place.value];
-    note(teleport(sim,node)?'已传送至'+node.name:'请先结束当前动作，下车并放下木头');
+    note(change('teleport',place.value)?'已传送至'+node.name:'请先结束当前动作，下车并放下木头');
     refresh();
   };
   function setCoins(value){

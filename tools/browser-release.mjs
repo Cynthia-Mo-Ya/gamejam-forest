@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import {openGame,enterGame,finishEntry,skipOpening} from './browser-game.mjs';
+
+const simulation=page=>page.locator('#view').getAttribute('data-simulation');
+const pose=page=>page.evaluate(()=>{
+  const {x,y,dayTime}=testRun.state;
+  return {x,y,dayTime};
+});
+
+// Reload the URL with Chrome offline, bypassing the normal network entirely.
+// Room APIs must remain unavailable even though the whole solo game still runs.
+export async function offlineWeb(browser,base) {
+  const {page,clean}=await openGame(browser,base+'/?test&simulation=worker&renderer=webgl');
+  await page.waitForFunction(()=>document.documentElement.dataset.offline==='ready',{},{timeout:30000});
+  await enterGame(page);
+  assert.equal(await simulation(page),'worker');
+  const before=await pose(page);
+  await page.keyboard.down('KeyS');
+  await page.waitForFunction(()=>testRun.state.dayTime>.8);
+  await page.keyboard.up('KeyS');
+  await page.keyboard.press('Escape');
+  await page.locator('.rg-manual[open] .rg-return-title').waitFor();
+  const saved=await pose(page);
+  assert.ok(Math.hypot(saved.x-before.x,saved.y-before.y)>1);
+  await clean();
+  await page.context().setOffline(true);
+  await page.locator('.rg-return-title').click();
+  await page.locator('.rg-sign button[data-action=solo]:enabled').waitFor({timeout:30000});
+  assert.equal(await page.evaluate(()=>navigator.onLine),false);
+  const checks=await page.evaluate(async()=>{
+    const data=await fetch('/assets/cinematics/opening.m4a',{headers:{Range:'bytes=2-9'}});
+    const keys=await caches.keys();
+    const entries=(await Promise.all(keys.map(async key=>(await caches.open(key)).keys()))).flat();
+    return {code:data.status,length:(await data.arrayBuffer()).byteLength,
+      cached:entries.map(r=>new URL(r.url).pathname)};
+  });
+  assert.equal(checks.code,206);
+  assert.equal(checks.length,8);
+  assert.equal(checks.cached.some(p=>p.startsWith('/api/')||p==='/ws'),false);
+  assert.ok(checks.cached.includes('/play/vendor/rapier.wasm'));
+  await page.locator('.rg-sign button[data-action=party]').click();
+  await page.locator('.rg-sign button[data-action=join]').click();
+  await page.locator('.rg-offline[open]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.rg-offline[open]').waitFor({state:'hidden'});
+  await page.keyboard.press('Escape');
+  await page.locator('.rg-sign button[data-action=solo]').click();
+  await page.locator('.rg-sign button[data-action=continue]').click();
+  await skipOpening(page);
+  await finishEntry(page,true);
+  assert.equal(await simulation(page),'worker');
+  const after=await pose(page);
+  assert.ok(Math.hypot(after.x-saved.x,after.y-saved.y)<.01);
+  await page.waitForFunction(()=>testRun.state.dayTime>.25);
+  await clean();
+  await page.close();
+  console.log('PASS web cache, offline reload, audio range, worker movement and save/restore');
+}
+
+export async function inlineFallback(browser,base){
+  const {page,clean}=await openGame(browser,base+'/?test&simulation=worker&renderer=webgl2',{
+    init:()=>{
+      const RealWorker=window.Worker;
+      window.Worker=class extends RealWorker {
+        constructor(url,options){
+          if(options?.name==='valley-solo')throw new DOMException('模拟禁用独立线程','SecurityError');
+          super(url,options);
+        }
+      };
+    }
+  });
+  await enterGame(page);
+  assert.equal(await simulation(page),'inline');
+  await page.waitForFunction(()=>testRun.state.dayTime>.3);
+  await clean();
+  await page.close();
+  console.log('PASS single-thread fallback on denied Worker');
+}
+
+// Use the real worker pool and a normal player's WebSocket. No test command
+// moves the authoritative avatar or grants inventory on this server.
+export async function authority(browser,base) {
+  const game=await openGame(browser,base+'/?test&renderer=webgl');
+  const {page:a}=game;
+  const sent=new Set();
+  let acknowledged=0;
+  a.on('websocket',socket=>{
+    socket.on('framesent',({payload})=>sent.add(JSON.parse(payload).type));
+    socket.on('framereceived',({payload})=>{
+      const msg=JSON.parse(payload);
+      if(msg.type==='correction')acknowledged=msg.seq;
+    });
+  });
+  const room='满林春色';
+  await enterGame(a,{name:'林木',create:room});
+  const guest=await openGame(browser,base+'/?test&renderer=webgl2&room='+encodeURIComponent(room),{mobile:true});
+  const b=guest.page;
+  await enterGame(b,{name:'谷雨'});
+  for(const page of [a,b])await page.waitForFunction(()=>testRun.state.remotePeers?.size===1);
+  await a.bringToFront();
+  await a.keyboard.press('Tab');
+  await a.waitForFunction(()=>!document.pointerLockElement);
+  await a.locator('.rg-lan-badge').click();
+  assert.deepEqual(await a.locator('.rg-lan-roster li b').allTextContents(),['林木','谷雨']);
+  await a.locator('.rg-lan-d-close').click();
+  await a.locator('#view').focus();
+  const start=await pose(a);
+  await a.keyboard.down('KeyS');
+  try{
+    await a.waitForFunction(y=>testRun.state.y>y+.9,start.y);
+  }finally{await a.keyboard.up('KeyS');}
+  await b.waitForFunction(y=>[...testRun.state.remotePeers.values()][0].target.y>y+.55,start.y);
+  const anchor=await pose(a);
+  const confirmation=acknowledged;
+  // Simulate drift in the *local* preview. The correction must undo it.
+  await a.evaluate(()=>{testRun.state.x+=9;testRun.state.hp=1;});
+  await a.waitForFunction(x=>Math.abs(testRun.state.x-x)<.55&&testRun.state.hp>1,anchor.x);
+  assert.ok(acknowledged>confirmation);
+  assert.ok(sent.has('inputs'));
+  assert.deepEqual([...sent].filter(type=>!['join','inputs','clock'].includes(type)),[]);
+  for(const page of [a,b])assert.equal(await page.evaluate(()=>localStorage.getItem('timber-valley.solo.v2')),null);
+  await game.clean();
+  await a.close();
+  await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-star:not([hidden])'));
+  await guest.clean();
+  await b.close();
+  for(let i=0;i<50;i++){
+    const {rooms}=await (await fetch(base+'/api/rooms')).json();
+    if(!rooms.length)break;
+    await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.deepEqual((await (await fetch(base+'/api/rooms')).json()).rooms,[]);
+  console.log('PASS authoritative WebSockets, movement, correction, host migration and room deletion');
+}
+
+export async function roomChoices(browser,base) {
+  const game=await openGame(browser,base+'/?test&renderer=webgl');
+  const {page}=game;
+  let rooms=[{code:'大树',hostName:'<i>林场</i>',count:32},{code:'山谷',hostName:'山民',count:1}];
+  await page.route('**/api/rooms',route=>route.fulfill({json:{rooms}}));
+  await page.locator('[data-action=party]').click();
+  await page.locator('[data-action=join]').click();
+  const full=page.locator('.rg-lan-rooms input').first(),slot=page.locator('.rg-lan-rooms input').last();
+  await full.waitFor({state:'attached'});
+  assert.ok(await full.isDisabled());
+  assert.equal(await page.locator('.rg-lan-rooms small').first().innerText(),'房主 · <i>林场</i>');
+  assert.equal(await page.locator('.rg-lan-rooms i').count(),0);
+  const submit=page.locator('.rg-lan-join');
+  assert.ok(await submit.isDisabled());
+  await slot.check();
+  assert.ok(await submit.isEnabled());
+  rooms[1].count=2;
+  await page.locator('.rg-lan-refresh').click();
+  await page.locator('.rg-lan-rooms span',{hasText:'2 人'}).waitFor();
+  assert.ok(await slot.isChecked());
+  rooms=rooms.slice(0,1);
+  await page.locator('.rg-lan-refresh').click();
+  await page.locator('.rg-lan-status',{hasText:'已关闭'}).waitFor();
+  assert.ok(await submit.isDisabled());
+  await page.keyboard.press('Escape');
+  await game.clean();
+  await page.close();
+  console.log('PASS full room, escaped names, room refresh and removed selection');
+}
+
+// Keep the unbundled development path working as TS and React modules move.
+// Running one real worker also checks relative imports, JSON and WASM URLs.
+export async function rawSource(browser,base) {
+  const {page,clean}=await openGame(browser,base+'/?test&simulation=worker&renderer=webgl2');
+  try {
+    const loaded=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname));
+    assert.ok(loaded.includes('/play/boot.js'));
+    assert.ok(loaded.includes('/packages/ui/browser.tsx'));
+    assert.ok(loaded.includes('/packages/core/game-clock.ts'));
+    await enterGame(page);
+    assert.equal(await simulation(page),'worker');
+    await page.waitForFunction(()=>testRun.state.dayTime>.3);
+    await page.keyboard.press('Escape');
+    await page.locator('#tab-help').click();
+    await page.locator('#guide-basics').waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.dataset.offline),undefined);
+    await clean();
+    console.log('PASS raw TypeScript modules, React help and simulation worker');
+  }finally{
+    await page.close();
+  }
+}

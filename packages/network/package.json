@@ -1,0 +1,12 @@
+{
+  "name": "@valley/network",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@valley/core": "*",
+    "@valley/physics": "*",
+    "@valley/gameplay": "*",
+    "@valley/simulation": "*",
+    "@valley/protocol": "*"
+  }
+}

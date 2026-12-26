@@ -1,6 +1,6 @@
 import {effects} from '../../gpu/effects.js';
 import * as T from '../../vendor/three.module.min.js';
-import {rescueImpact} from '../../rules/rescue.js';
+import {rescueImpact} from '../../../packages/gameplay/rescue.js';
 
 const {sin,cos,PI}=Math;
 const smooth=T.MathUtils.smoothstep;

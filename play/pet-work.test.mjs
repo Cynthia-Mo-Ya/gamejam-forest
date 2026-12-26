@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSim} from './sim.js';
-import {nextHit} from './rules/harvest.js';
-import {petCatalog,petRadius} from './rules/pet-catalog.mjs';
-import {createPetWork} from './simulation/pet-work.js';
-import {trunkFrame} from './rules/trunk-frame.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {nextHit} from '../packages/gameplay/harvest.ts';
+import {petCatalog,petRadius} from '../packages/gameplay/pet-catalog.ts';
+import {createPetWork} from '../packages/simulation/pet-work.js';
+import {trunkFrame} from '../packages/gameplay/trunk-frame.js';
 
 const held={holding:true},start={strike:true,...held};
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' ≠ '+b);

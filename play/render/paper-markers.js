@@ -1,4 +1,4 @@
-import {board} from '../rules/fleet.js';
+import {board} from '../../packages/gameplay/fleet.ts';
 
 const paper='#ffecbc',ink='#482f24',blue='#17498a',navy='#152942';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);

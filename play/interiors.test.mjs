@@ -6,11 +6,11 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {shopRoom} from './render/town/shop-kit.js';
 import {toolShop} from './render/town/tool-decor.js';
 import {shopDetails} from './render/town/shop-details.js';
-import {entrances,surface} from './rules/travel.js';
-import {elevation} from './rules/mountain.js';
-import {shopFixtures,shopWindows} from './terrain/town-collision.js';
-import {createSim} from './sim.js';
-import {stock,lookAtStock} from './rules/market.js';
+import {entrances,surface} from '../packages/gameplay/travel.js';
+import {elevation} from '../packages/gameplay/mountain.js';
+import {shopFixtures,shopWindows} from '../packages/world/town-collision.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {stock,lookAtStock} from '../packages/gameplay/market.ts';
 import {dressShops} from './render/town/interiors.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
@@ -145,7 +145,7 @@ test('五家店的门牌朝向街道，在室内展品隐藏后仍可辨认且�
 test('牛仔裤店只保留三个裤架，每架的款名、实物、叠放布料和碰撞位置一致',async()=>{
   const {denimShop}=await import('./render/town/denim-decor.js');
   const {denimDye}=await import('./render/actors/denim.js');
-  const {jeans,jeanStands}=await import('./rules/jeans.js');
+  const {jeans,jeanStands}=await import('../packages/gameplay/jeans.ts');
   const scene=await loadScene('characters/doudou.glb');
   const r=shopRoom(layout,'denim',ground),labels=[];
   r.sign=(text,u)=>labels.push([text,u]);
@@ -172,8 +172,8 @@ test('牛仔裤店只保留三个裤架，每架的款名、实物、叠放布�
 });
 
 test('整张放木地毯能走过，左侧轮盘仍有碰撞，中间可走到后窗',async()=>{
-  const {wheelU,wheelRadius,wheelDepth,rugU,rugDepth,rugWidth,rugLength,rugTop}=await import('./rules/casino.js');
-  const {logHalf}=await import('./rules/carry.js');
+  const {wheelU,wheelRadius,wheelDepth,rugU,rugDepth,rugWidth,rugLength,rugTop}=await import('../packages/gameplay/casino.js');
+  const {logHalf}=await import('../packages/gameplay/carry.js');
   const {x,y}=layout.nodes.Z,sim=createSim(layout);
   const left=rugU-rugWidth/2,right=wheelU+wheelRadius;
   assert.ok(left-right>.9);

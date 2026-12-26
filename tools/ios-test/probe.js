@@ -113,8 +113,9 @@ async function check(mode,url,playback,profile){
     report('menu',{...info(),safe:[safe.left,safe.top,safe.right,safe.bottom]});
     check(innerWidth>innerHeight&&matchMedia('(pointer:coarse)').matches,'Expected landscape touch');
     check(!!get('.rg-dev-open')===(mode==='dev'),'Developer tool mismatch');
-    check(get('#show-performance').checked===(mode==='dev'),'Frame panel mismatch');
-    check(!!get('.rg-lan-badge')===(mode!=='offline'),'Lobby mismatch');
+    if(mode==='douyin')check(!get('#show-performance,.rg-fullscreen,[data-action=party]'),'Unexpected controls');
+    else check(get('#show-performance').checked===(mode==='dev'),'Frame panel mismatch');
+    check(!!get('.rg-lan-badge')===(mode!=='offline'&&mode!=='douyin'),'Lobby mismatch');
     check(view.dataset.physics==='Rapier','Unexpected fallback '+view.dataset.physics);
     function inside(selector){
       const el=get(selector),rect=el.getBoundingClientRect();
@@ -126,7 +127,7 @@ async function check(mode,url,playback,profile){
       return el;
     }
     const fullscreen=get('.rg-fullscreen');
-    if(!fullscreen.hidden){
+    if(mode!=='douyin'&&!fullscreen.hidden){
       inside('.rg-fullscreen').click();
       // WKWebView does not grant activation to synthetic clicks.
       const gate=await until('.rg-rotate[open]');
@@ -169,7 +170,7 @@ async function check(mode,url,playback,profile){
     const error=get('.rg-error[open]');
     check(!error,error?.textContent);
     check(samples.spawn.length>1,'Spawn did not render');
-    if(mode==='offline'){
+    if(mode==='offline'||mode==='douyin'){
       check(!performance.getEntriesByType('resource').some(r=>/^(https?|wss?):/.test(r.name)),'External request');
     }
     if(profile==='trace')report('driver',{timeline,gpuJobs});

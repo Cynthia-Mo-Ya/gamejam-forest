@@ -26,7 +26,7 @@ test('同步包含改动测试、直接导入和地图慢测，物理变更单�
 });
 
 test('共享模拟小改动不会自动触发全林遍历，直接修改慢测仍会执行',async()=>{
-  const changes=['play/sim.js','play/harvest.js'];
+  const changes=['packages/simulation/sim.js','play/harvest.js'];
   const {rapier}=await plan('sync',[],changes);
   assert.ok(rapier.includes('play/harvest.test.mjs'));
   assert.ok(!rapier.includes('play/reach.test.mjs'));
@@ -45,11 +45,11 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
     ['play/opening-wipe.js',['play/opening','play/face-room']],
     ['server/lan-server.mjs',['server/room-trucks']],
     ['play/sim-harvest.js',['play/harvest']],
-    ['play/simulation/sim-harvest.js',['play/harvest']],
+    ['packages/simulation/sim-harvest.js',['play/harvest']],
     ['play/ui/opening-wipe.js',['play/opening','play/face-room']],
     ['play/runtime/title-session.js',['play/opening','play/face-room']],
     ['play/data/restore-scene.js',['play/scene-format']],
-    ['play/rules/casino.d.ts',['play/lan-wheel']]
+    ['packages/gameplay/casino.d.ts',['play/lan-wheel']]
   ]){
     const {rapier}=await plan('sync',[],[path]);
     for(const name of tests)assert.ok(rapier.includes(name+'.test.mjs'),path+' → '+name);
@@ -58,16 +58,31 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
 
 test('分层目录仍按同名和功能分组选测，共享模拟补跑第二物理引擎',async()=>{
   for(const [file,name] of [
-    ['play/terrain/cliff-geometry.js','rock-jump'],
+    ['packages/world/cliff-geometry.js','rock-jump'],
     ['play/render/forest/felling-view.js','timber-views'],
-    ['play/rules/harvest.js','harvest'],
+    ['packages/gameplay/harvest.ts','harvest'],
     ['play/lan/lan-socket.js','lan-pose'],
-    ['play/protocol/world-wire.js','lan-logs'],
+    ['packages/protocol/world-wire.ts','lan-logs'],
     ['play/runtime/title-session.js','opening'],
   ]){
     const {rapier}=await plan('sync',[],[file]);
     assert.ok(rapier.includes('play/'+name+'.test.mjs'),file);
   }
-  const {cannon}=await plan('sync',[],['play/simulation/sim-movement.js']);
+  const {cannon}=await plan('sync',[],['packages/simulation/sim-movement.js']);
   assert.ok(cannon.includes('play/log-physics.test.mjs'));
+});
+
+test('新工作区内容、模拟线程、网络和界面会追加对应测试',async()=>{
+  for(const [file,checks] of [
+    ['content/vehicles.json',['play/garage','play/market','tests/content']],
+    ['content/pets.json',['play/pet-view','play/pet-work']],
+    ['content/jeans.json',['play/interiors','play/net-denim']],
+    ['packages/simulation/view-delta.ts',['tests/solo-thread','play/game-loop']],
+    ['packages/ui/lobby.tsx',['play/cover','play/touch-controls']],
+    ['packages/protocol/input.ts',['server/authority','server/websocket','play/lan-pose']],
+    ['server/workers/pool.ts',['server/workers','server/authority','play/lan-pose']]
+  ]){
+    const {rapier}=await plan('sync',[],[file]);
+    for(const name of checks)assert.ok(rapier.includes(name+'.test.mjs'),file+' → '+name);
+  }
 });

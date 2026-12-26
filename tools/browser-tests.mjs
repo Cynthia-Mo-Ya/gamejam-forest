@@ -5,9 +5,9 @@ import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
 import {checkCabinImage} from './cabin-image.mjs';
 import {openGame,enterGame,skipOpening,joinRoom,finishEntry,withGame} from './browser-game.mjs';
-import {maxHp} from '../play/rules/health.js';
-import {dayPhases, phaseSeconds, fadeSeconds} from '../play/rules/day-cycle.js';
-import {Body} from '../play/vendor/cannon-es.min.js';
+import {maxHp} from '../packages/gameplay/health.ts';
+import {dayPhases, phaseSeconds, fadeSeconds} from '../packages/gameplay/day-cycle.js';
+import {Body} from '../packages/physics/bodies.ts';
 
 const file=pathToFileURL('.work/dist/TimberValley.html').href;
 const only=process.argv.slice(2);
@@ -453,7 +453,7 @@ async function continueSolo(browser,base){
   await pressBean(page,'new',false);
   await page.waitForFunction(()=>document.querySelector('.rg-opening audio')?.currentTime>0);
   assert.equal(await page.locator('.rg-hud.is-live').count(),0);
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('timber-valley.solo.v1')).coins),123);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('timber-valley.solo.v2')).coins),123);
   await page.locator('.rg-opening audio').evaluate(audio=>{audio.currentTime=audio.duration-.7});
   await page.locator('.rg-hud.is-live').waitFor();
   await page.locator('.rg-wood-wipe').waitFor({state:'detached'});
@@ -728,11 +728,11 @@ async function checkFirstTree(page,touch){
 
 async function desktop(browser,base,mode){
   const native=mode==='webgpu';
-  const physics=mode==='webgl'?'cannon':'rapier';
+  const physics='rapier';
   const game=await openGame(browser,base+'/?test&renderer='+mode+'&physics='+physics,
     {init:native?undefined:watchMorphTextures});
   const {page,clean}=game;
-  await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2',physics==='cannon'?'Cannon':'Rapier');
+  await backend(page,native?'WebGPU':mode==='webgl2'?'WebGL 2 · TSL':'WebGL 2','Rapier');
   await enterGame(page);
   await page.waitForFunction(()=>testRun.state.atMirror);
   if(!native){
@@ -960,14 +960,14 @@ async function shareTruck(a,b,touch){
   }
 }
 
-async function lan(browser,base,hostPhysics,guestPhysics){
-  const join=async(physics,name,create)=>{
-    const game=await openGame(browser,base+'/?test&physics='+physics+(create?'':'&room=REPLAY'));
+async function lan(browser,base,hostRenderer,guestRenderer){
+  const join=async(renderer,name,create)=>{
+    const game=await openGame(browser,base+'/?test&renderer='+renderer+(create?'':'&room=REPLAY'));
     await enterGame(game.page,{name,create});
     return game;
   };
-  const host=await join(hostPhysics,'大树','REPLAY');
-  const guest=await join(guestPhysics,'小木');
+  const host=await join(hostRenderer,'大树','REPLAY');
+  const guest=await join(guestRenderer,'小木');
   const a=host.page,b=guest.page;
   for(const page of [a,b])await page.waitForFunction(()=>testRun.state.remotePeers?.size===1);
   for(const page of [a,b]){
@@ -999,7 +999,7 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   await b.keyboard.press('e');
   await b.waitForFunction(()=>testRun.state.rescue?.elapsed>1.42);
   assert.equal(await b.locator('.rg-bearing:visible').count(),0);
-  await b.screenshot({path:'.work/browser/qa-rescue-'+hostPhysics+'.png'});
+  await b.screenshot({path:'.work/browser/qa-rescue-'+hostRenderer+'.png'});
   await a.waitForFunction(full=>testRun.state.hp===full&&!testRun.state.defeat,maxHp);
   await b.waitForFunction(()=>!testRun.state.rescue);
   // Hold the owner's clock at the first contact. The guest should see
@@ -1023,7 +1023,7 @@ async function lan(browser,base,hostPhysics,guestPhysics){
     return p.paused&&p.pet==='Naiwa'&&p.petWork?.index===index&&p.petWork.elapsed===.567&&
       Math.hypot(p.petPose.x-x,p.petPose.y-y)<1&&p.x<x-5&&testRun.state.trees[index].hits===40;
   },tree);
-  await shot(guest,'lan-pet-'+hostPhysics);
+  await shot(guest,'lan-pet-'+hostRenderer);
   await a.evaluate(()=>{
     testRun.step(1/60,{map:true});
     testRun.step(1/60,{pet:true});
@@ -1065,10 +1065,10 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   assert.equal(await b.evaluate(()=>testRun.state.carrying?.netId),id);
   await handleWood();
   await a.waitForFunction(()=>testRun.state.drops[0]?.height>0&&!testRun.state.drops[0].carrierId);
-  await shot(guest,'lan-'+hostPhysics);
+  await shot(guest,'lan-'+hostRenderer);
   await shareTruck(a,b,false);
   await returnToTitle(a);
-  assert.equal(await a.evaluate(()=>localStorage.getItem('timber-valley.solo.v1')),null);
+  assert.equal(await a.evaluate(()=>localStorage.getItem('timber-valley.solo.v2')),null);
   await b.waitForFunction(()=>testRun.state.remotePeers?.size===0&&document.querySelector('.rg-lan-badge .rg-lan-star:not([hidden])'));
   await host.clean();
   await a.close();
@@ -1089,7 +1089,7 @@ async function lan(browser,base,hostPhysics,guestPhysics){
   assert.ok(Number.isFinite(after.height)&&after.height>0);
   await guest.clean();
   await b.close();
-  console.log('PASS LAN',hostPhysics,'→',guestPhysics,'rescue, pets, felling, picking, dropping, shared driving and host migration');
+  console.log('PASS LAN',hostRenderer,'→',guestRenderer,'rescue, pets, felling, picking, dropping, shared driving and host migration');
 }
 
 async function lanOpening(browser,base){
@@ -1133,7 +1133,7 @@ async function lanOpening(browser,base){
   await shareTruck(a,b,true);
   for(const game of [host,guest]){
     await game.page.waitForFunction(()=>testRun.state.serverWorld&&testRun.state.remotePeers.size===1);
-    assert.equal(await game.page.evaluate(()=>localStorage.getItem('timber-valley.solo.v1')),null);
+    assert.equal(await game.page.evaluate(()=>localStorage.getItem('timber-valley.solo.v2')),null);
     await game.clean();
   }
   assert.ok(requests.length>=2&&requests.every(path=>path==='/assets/cinematics/opening.m4a'));
@@ -1147,7 +1147,7 @@ async function liveOpening(browser){
   const {page}=game;
   const film=page.locator('.rg-opening[open]');
   const audio=film.locator('audio');
-  const slot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('timber-valley.solo.v1')));
+  const slot=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('timber-valley.solo.v2')));
   async function start(action){
     await page.evaluate(()=>{
       const proto=HTMLMediaElement.prototype,load=proto.load;
@@ -1222,7 +1222,7 @@ async function offline(browser,gpu){
     localStorage.setItem('doudou:first-trip:v1','seen');
   }});
   const page=game.page;
-  await backend(page,gpu?'WebGPU':'WebGL 2',gpu?'Rapier':'Cannon');
+  await backend(page,gpu?'WebGPU':'WebGL 2','Rapier');
   assert.equal(await page.locator('.rg-lan').count(),0);
   assert.match(await page.title(),gpu?/100%/:/重新玩/);
   await page.locator('.rg-multi').click();
@@ -1245,30 +1245,36 @@ async function offline(browser,gpu){
 }
 
 async function fallback(browser,base){
+  const unavailable=await browser.newPage();
+  await unavailable.addInitScript(()=>Object.defineProperty(window,'WebAssembly',{value:undefined}));
+  await unavailable.goto(base+'/?test');
+  await unavailable.locator('.rg-error[open]').waitFor();
+  assert.match(await unavailable.locator('.rg-error p').innerText(),/WebAssembly/);
+  assert.equal(await unavailable.locator('.rg-enter:enabled').count(),0);
+  await unavailable.close();
   const game=await openGame(browser,base+'/?test&renderer=webgpu&physics=rapier',{init:()=>{
     // A saved preference from the ordinary server must not disable the dev HUD.
     localStorage.setItem('tv_display_v1',JSON.stringify({mode:'high',monitor:false}));
     Object.defineProperty(navigator,'gpu',{value:undefined});
-    Object.defineProperty(window,'WebAssembly',{value:undefined});
   }});
   const {page,clean}=game;
-  await backend(page,'WebGL 2','Cannon');
+  await backend(page,'WebGL 2','Rapier');
   await enterGame(page);
   const meter=page.locator('.rg-performance');
   await meter.waitFor();
-  assert.match(await meter.innerText(),/API WebGL 2 · Three\.js r\d+\n物理 Cannon · \d+×\d+/);
+  assert.match(await meter.innerText(),/API WebGL 2 · Three\.js r\d+\n物理 Rapier · \d+×\d+/);
   await page.keyboard.press('h');
   await page.locator('#tab-advanced').click();
   assert.ok(await page.locator('.rg-editor').isHidden());
-  assert.match(await page.locator('#engine-status').innerText(),/回退。浏览器未提供 WebGPU 接口。Rapier WASM 不可用/);
+  assert.match(await page.locator('#engine-status').innerText(),/回退。浏览器未提供 WebGPU 接口。/);
   await page.locator('#show-performance').uncheck();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tv_display_v1')).devMonitor),false);
-  await page.locator('#use-rapier').uncheck();
+  assert.equal(await page.locator('#use-rapier').count(),0);
   await page.locator('#use-webgpu').uncheck();
   assert.equal(new URL(page.url()).search,'?test=');
   await page.goto(base+'/?test');
   await page.waitForSelector('.rg-enter:enabled');
-  await backend(page,'WebGL 2','Cannon');
+  await backend(page,'WebGL 2','Rapier');
   await clean();
   await page.close();
   console.log('PASS missing GPU and WASM, stored compatibility settings');
@@ -1422,7 +1428,7 @@ async function studioRecovery(browser,base){
   assert.match(errors.shift(),/Device Lost/i);
   await Promise.all([page.waitForURL(url=>url.searchParams.get('renderer')==='webgl'),retry.click()]);
   await page.locator('.rg-enter:enabled').waitFor();
-  await backend(page,'WebGL 2','Cannon');
+  await backend(page,'WebGL 2','Rapier');
   await clean();
   await page.close();
   console.log('PASS detached preview restoration, interrupted studio and compatibility restart');
@@ -1440,10 +1446,10 @@ async function defaults(browser,base){
   await frames(page,15);
   await page.keyboard.up('w');
   assert.deepEqual(await page.evaluate(()=>[testRun.state.x,testRun.state.y]),before);
-  await page.locator('#use-rapier').uncheck();
+  assert.equal(await page.locator('#use-rapier').count(),0);
   await page.reload();
   await page.waitForSelector('.rg-enter:enabled');
-  await backend(page,'WebGPU','Cannon');
+  await backend(page,'WebGPU','Rapier');
   await page.locator('.rg-enter').click();
   await page.locator('.rg-sign [data-action=new]').click();
   await page.locator('.rg-opening[open]').waitFor();
@@ -1453,7 +1459,7 @@ async function defaults(browser,base){
   assert.equal(await page.locator('.face-studio[open],.rg-hud.is-live').count(),0);
   await page.locator('.rg-error button').click();
   await page.waitForSelector('.rg-enter:enabled');
-  await backend(page,'WebGL 2','Cannon');
+  await backend(page,'WebGL 2','Rapier');
   await clean();
   await page.close();
   console.log('PASS native defaults, pause, independent preferences and compatibility restart');
@@ -1743,8 +1749,8 @@ await withGame(async (browser,base)=>{
   if(selected('upgrades'))for(const touch of [false,true])await upgrades(browser,base,touch);
   if(selected('editor'))await editor(browser,base,gpu);
   if(selected('lan')){
-    await lan(browser,base,'rapier','cannon');
-    await lan(browser,base,'cannon','rapier');
+    await lan(browser,base,'webgl2','webgl');
+    await lan(browser,base,'webgl','webgl2');
   }
   if(selected('lan-opening'))await lanOpening(browser,base);
   if(selected('live-opening'))await liveOpening(browser);
@@ -1753,3 +1759,24 @@ await withGame(async (browser,base)=>{
     if(gpu)await offline(browser,true);
   }
 },process.cwd(),true);
+
+if(selected('offline-web')||selected('inline')){
+  const {offlineWeb,inlineFallback}=await import('./browser-release.mjs');
+  await withGame(async(browser,base)=>{
+    if(selected('offline-web'))await offlineWeb(browser,base);
+    if(selected('inline'))await inlineFallback(browser,base);
+  });
+}
+
+if(selected('authority')||selected('room-choices')){
+  const {authority,roomChoices}=await import('./browser-release.mjs');
+  await withGame(async(browser,base)=>{
+    if(selected('authority'))await authority(browser,base);
+    if(selected('room-choices'))await roomChoices(browser,base);
+  },process.cwd(),false,{workers:2});
+}
+
+if(selected('raw')){
+  const {rawSource}=await import('./browser-release.mjs');
+  await withGame(rawSource,process.cwd(),false,{raw:true});
+}

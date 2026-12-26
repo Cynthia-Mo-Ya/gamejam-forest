@@ -5,7 +5,7 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {PerspectiveCamera,Scene,Texture,Vector3} from './vendor/three.module.min.js';
 import {guardian} from './render/actors/bears.js';
 import {bearImpact} from './render/actors/hit-effects.js';
-import {createPursuit} from './simulation/pursuit.js';
+import {createPursuit} from '../packages/simulation/pursuit.js';
 
 const bytes=readFileSync(new URL('../assets/bears/ranger.glb',import.meta.url));
 const loader=new GLTFLoader().register(()=>({name:'TestCoat',loadTexture:async()=>new Texture()}));

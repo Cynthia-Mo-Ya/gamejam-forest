@@ -1,4 +1,4 @@
-import {crossings,passable,riverX} from '../rules/travel.js';
+import {crossings,passable,riverX} from '../../packages/gameplay/travel.js';
 
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
 const point=({x,y})=>({x,y});

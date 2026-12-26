@@ -1,9 +1,9 @@
 import {effects} from '../gpu/effects.js';
 import * as T from '../vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
-import {atRear,gateAngle,gateStep,gates} from '../rules/tailgate.js';
+import {atRear,gateAngle,gateStep,gates} from '../../packages/gameplay/tailgate.js';
 import {scooterCarrier} from './town/scooter-rack.js';
-import {board,deckHeight} from '../rules/fleet.js';
+import {board,deckHeight} from '../../packages/gameplay/fleet.ts';
 
 const {PI,cos,sin}=Math;
 const smooth=T.MathUtils.smoothstep;

@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {petStalls} from './pet-display.js';
-import {petCatalog} from '../../rules/pet-catalog.mjs';
+import {petCatalog} from '../../../packages/gameplay/pet-catalog.ts';
 
 const walnut=0x875539,oak=0xb77b4c,base=0x553321,brass=0xe5ac62;
 const linen=0xf7e7c7,sage=0x799784,moss=0x4b6c60,clay=0xbb7357;

@@ -7,7 +7,7 @@ import {preparePrograms} from '../../play/render/compile-programs.js';
 import {shadowPrograms} from '../../play/render/world-loading.js';
 import {buildNow} from '../../play/runtime/loading-steps.js';
 import {arm} from '../../play/render/actors/arms.js';
-import {maxHp} from '../../play/rules/health.js';
+import {maxHp} from '../../packages/gameplay/health.ts';
 import {snuggle} from './snuggle.js';
 import {rangerDoor} from './ranger-door.js';
 import {recovery} from './recovery.js';

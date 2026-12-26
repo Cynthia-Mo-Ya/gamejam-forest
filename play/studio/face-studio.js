@@ -1,4 +1,5 @@
-import {bounds,defaults,shuffleFace,skinColor} from './face-config.js';
+import {showDialog} from '../runtime/dialog.js';
+import {bounds,defaults,shuffleFace,skinColor} from '../../packages/gameplay/face-config.js';
 import {brightnessAt,colorHex,readColor,wheelPoint} from './skin-palette.js';
 import {createHandheldArt,visibleControl} from './handheld-art.js';
 import {createHandheld,panelTransform} from './handheld-renderer.js';
@@ -28,7 +29,14 @@ export function createFaceStudio({view,primed,backdrop,assets,initial,fromMirror
   root.className='face-studio';
   root.classList.toggle('fs-opening',!!onPreview);
   root.setAttribute('aria-label','豆豆表情屋');
-  root.innerHTML='<div class="fs-space"><div class="fs-machine"><div class="fs-top"></div><div class="fs-bottom"></div><div class="fs-keys"></div><div class="fs-boot"></div></div></div>';
+  function part(parent,name){
+    const node=document.createElement('div');
+    node.className='fs-'+name;
+    parent.append(node);
+    return node;
+  }
+  const panel=part(part(root,'space'),'machine');
+  for(const name of ['top','bottom','keys','boot'])part(panel,name);
   const get=key=>root.querySelector('.fs-'+key);
   const machine=get('machine'),space=get('space'),boot=get('boot'),top=get('top');
   for(const [layer,map] of Object.entries(layerMaps))get(layer).style.setProperty('--projection',map.css);
@@ -40,7 +48,7 @@ export function createFaceStudio({view,primed,backdrop,assets,initial,fromMirror
   root.prepend(backdrop);
   space.prepend(canvas);
   document.body.append(root);
-  root.showModal();
+  showDialog(root);
   root.focus();
 
   const nodes={},tweens=new Map();

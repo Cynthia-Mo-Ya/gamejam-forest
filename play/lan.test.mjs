@@ -3,11 +3,11 @@ import {testRoom} from './test-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { startLanServer } from '../server/lan-server.mjs';
-import { createSim } from './sim.js';
+import { createSim } from '../packages/simulation/sim.js';
 import { createLanNet } from './net.js';
-import { playerSpacing } from './physics/collision.js';
-import {blocksBarrier} from './rules/bear-tactics.js';
-import { rescueImpact, rescueDuration } from './rules/rescue.js';
+import { playerSpacing } from '../packages/physics/collision.js';
+import {blocksBarrier} from '../packages/gameplay/bear-tactics.js';
+import { rescueImpact, rescueDuration } from '../packages/gameplay/rescue.js';
 
 const layout = JSON.parse(await fs.readFile(new URL('../design/layout.json', import.meta.url), 'utf8'));
 

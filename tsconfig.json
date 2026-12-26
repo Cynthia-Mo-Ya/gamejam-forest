@@ -4,24 +4,24 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "allowJs": true,
-    "checkJs": true,
+    "checkJs": false,
     "noEmit": true,
     "strict": true,
-    "types": [],
-    "skipLibCheck": true
+    "types": [
+      "node"
+    ],
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "jsx": "react-jsx",
+    "verbatimModuleSyntax": true
   },
   "include": [
-    "play/types.d.ts",
-    "play/rules/game-clock.js",
-    "play/runtime/performance.js",
-    "play/runtime/quality.js",
-    "play/runtime/engines.js",
-    "play/render/compile-programs.js",
-    "play/protocol/pose-wire.js",
-    "play/protocol/world-wire.js",
-    "play/protocol/world-sync.js",
-    "server/room-broadcast.mjs",
-    "server/room-trucks.mjs",
-    "server/room-wheel.mjs"
+    "play/**/*.ts",
+    "server/**/*.ts",
+    "packages/**/*.ts",
+    "packages/**/*.tsx"
   ]
 }

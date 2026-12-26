@@ -1,7 +1,7 @@
-import {cabinMirror,mirrorEntrance} from '../rules/cabin-mirror.js';
+import {cabinMirror,mirrorEntrance} from '../../packages/gameplay/cabin-mirror.js';
 import {bindCover,finishLoadingTrip} from '../ui/cover.js';
 import {activateOpening,playOpening,preloadOpening} from '../ui/opening.js';
-import {soloSave} from '../solo/solo-save.js';
+import {soloSave} from '../../packages/persistence/solo-save.ts';
 import {yieldForLoading} from './loading-steps.js';
 
 // Capture the selected mode at admission. Losing the socket during the
@@ -12,11 +12,14 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
   const {state:s}=sim;
   const {renderer}=graphics;
   const fullProgress=profile==='#full-progress',newGame=profile==='#new-game';
-  const save=fullProgress||newGame?null:soloSave(sim);
+  const save=fullProgress||newGame?null:soloSave(sim,platform.saveHost??window);
   platform.onEnd?.(()=>save?.dispose());
+  let startSimulation;
   function begin(slot){
     if(graphics.failed)return;
     if(graphics.restoring){graphics.restoring.then(()=>begin(slot)).catch(entryFailed);return}
+    const simulation=startSimulation?.();
+    renderer.domElement.dataset.simulation=simulation?'worker':'inline';
     draw.paused=false;
     hud.update(s,draw.heading);
     hud.start(s,net.connected);
@@ -26,7 +29,7 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
     platform.bindMenu(back,slot,net);
     audio.start();
     draw.warmBackground?.();
-    loop.start();
+    loop.start(simulation);
   }
   function continueSolo(){
     if(!save?.restore())return false;
@@ -49,6 +52,14 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
   }
   async function startEntry({mode,slot,showStudio}){
     if(mode==='solo')activateOpening(preparedFilm);
+    const preparing=mode==='solo'&&platform.prepareSolo?.(sim,showStudio,message=>{
+      console.error('模拟线程已停止',message);
+      slot?.flush();
+      const url=new URL(location.href);
+      url.searchParams.set('simulation','inline');
+      history.replaceState(history.state,'',url);
+      warn('模拟线程已停止，请用单线程模式重新进入游戏。');
+    });
     hud.entering();
     // The live opening needs the gameplay scene and drawing buffer.
     closeCover();
@@ -83,6 +94,7 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
         draw.paused=true;
       });
     }
+    if(preparing)preparation.push(async()=>{startSimulation=await preparing});
     await playOpening(()=>{
       // A terminal error may have opened a retry dialog during playback.
       if(!warning.hidden&&!retry.hidden)return;
@@ -94,7 +106,15 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
         Object.assign(s,mirrorEntrance(mirror));
         sim.step(0);
       }
-      enterStudio(()=>begin(slot),false,room);
+      enterStudio(()=>{
+        // Everyone sees the same centred preview. Take the room's assigned
+        // place only after the editor closes, before the first input frame.
+        if(mode==='multiplayer'&&mirror&&s.playerSlot){
+          Object.assign(s,mirrorEntrance(mirror,s.playerSlot));
+          sim.step(0);
+        }
+        begin(slot);
+      },false,room);
     },preparation,graphics,opening,preparedFilm,showStudio?enterStudio.compile:undefined);
     preparedFilm=opening=openingModule=undefined;
   }

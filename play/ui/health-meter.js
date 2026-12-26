@@ -1,4 +1,4 @@
-import {maxHp,healthPoints,healthColor,isLowHealth} from '../rules/health.js';
+import {maxHp,healthPoints,healthColor,isLowHealth} from '../../packages/gameplay/health.ts';
 import {drawDigits} from './ink-digits.js';
 
 export function updateHealth(meter, state) {

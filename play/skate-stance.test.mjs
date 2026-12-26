@@ -5,9 +5,9 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Scene,Box3,Vector3,Raycaster} from './vendor/three.module.min.js';
 import {logger} from './render/actors/logger.js';
 import {createArms} from './render/actors/arms.js';
-import {shoulderSide} from './rules/carry.js';
+import {shoulderSide} from '../packages/gameplay/carry.js';
 import {riderBoard} from './render/vehicle-models.js';
-import {tricks} from './rules/skate-tricks.js';
+import {tricks} from '../packages/gameplay/skate-tricks.js';
 import {skateTrails} from './render/actors/skate-trails.js';
 
 async function load(path){

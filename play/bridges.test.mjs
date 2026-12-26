@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
-import {crossings,distances,onBridge,surface,waterDepth} from './rules/travel.js';
-import {freight} from './rules/routes.js';
-import {createSim} from './sim.js';
-import {collisionMap} from './physics/collision.js';
+import {crossings,distances,onBridge,surface,waterDepth} from '../packages/gameplay/travel.js';
+import {freight} from '../packages/gameplay/routes.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {collisionMap} from '../packages/physics/collision.js';
 import {preload} from './test-cargo.mjs';
 
 const layout=await loadValleyLayout();

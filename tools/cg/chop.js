@@ -1,6 +1,6 @@
 import * as T from '../../play/vendor/three.module.min.js';
-import {trunkFrame} from '../../play/rules/trunk-frame.js';
-import {stumpHeight} from '../../play/rules/harvest.js';
+import {trunkFrame} from '../../packages/gameplay/trunk-frame.js';
+import {stumpHeight} from '../../packages/gameplay/harvest.ts';
 import {notch} from '../../play/render/forest/timber.js';
 import {arm} from '../../play/render/actors/arms.js';
 

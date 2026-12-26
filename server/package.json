@@ -1,0 +1,15 @@
+{
+  "name": "@valley/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@valley/core": "*",
+    "@valley/gameplay": "*",
+    "@valley/network": "*",
+    "@valley/physics": "*",
+    "@valley/protocol": "*",
+    "@valley/simulation": "*",
+    "@valley/world": "*",
+    "ws": "8.23.4"
+  }
+}

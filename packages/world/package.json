@@ -1,0 +1,9 @@
+{
+  "name": "@valley/world",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@valley/core": "*",
+    "@valley/gameplay": "*"
+  }
+}

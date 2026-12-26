@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {stumpHeight} from './rules/harvest.js';
+import {stumpHeight} from '../packages/gameplay/harvest.ts';
 import {prepareCut,stumpFrom,fallingCrown} from './render/forest/timber.js';
 
 // The first two triangles share an edge crossing y=1. The branch at

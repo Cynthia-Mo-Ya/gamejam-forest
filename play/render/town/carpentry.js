@@ -1,9 +1,9 @@
 import {effects} from '../../gpu/effects.js';
-import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight,cabinRoof as roofLayout} from '../../rules/cabin-layout.js';
+import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight,cabinRoof as roofLayout} from '../../../packages/gameplay/cabin-layout.js';
 import * as T from '../../vendor/three.module.min.js';
-import {bridgePlan,shopWindows} from '../../terrain/town-collision.js';
-import {elevation} from '../../rules/mountain.js';
-import {shopEaves} from '../../rules/travel.js';
+import {bridgePlan,shopWindows} from '../../../packages/world/town-collision.js';
+import {elevation} from '../../../packages/gameplay/mountain.js';
+import {shopEaves} from '../../../packages/gameplay/travel.js';
 import {shopTiles,roofSkin,relief,sheet,shutter,flowerBox} from './shop-surfaces.js';
 
 // Map metres, with each facade drawn in its own right / up / outward frame.

@@ -18,7 +18,7 @@ const {values}=parseArgs({options:{
 const modes=values.modes.split(',');
 const rounds=Number(values.rounds);
 assert.ok(Number.isSafeInteger(rounds)&&rounds>0,'Expected a positive round count');
-assert.ok(modes.every(m=>['dev','player','offline'].includes(m)));
+assert.ok(modes.every(m=>['dev','player','offline','douyin'].includes(m)));
 assert.equal(new Set(modes).size,modes.length,'Choose each edition only once');
 const out=resolve('.work/ios'),app=out+'/ValleyScreenCheck.app',bundle='org.local.valley.screenqa';
 const run=(tool,...args)=>execFileSync(tool,args,{encoding:'utf8',timeout:240000}).trim();
@@ -45,6 +45,7 @@ assert.ok(runtime,'Install an iOS 17 or later simulator runtime in Xcode');
 mkdirSync(app,{recursive:true});
 for(const file of ['Info.plist','probe.js'])copyFileSync('tools/ios-test/'+file,app+'/'+file);
 if(modes.includes('offline'))copyFileSync('.work/dist/TimberValley.html',app+'/TimberValley.html');
+if(modes.includes('douyin'))copyFileSync('抖音版/TimberValley.html',app+'/Douyin.html');
 const sdk=run('xcrun','--sdk','iphonesimulator','--show-sdk-path');
 run('xcrun','--sdk','iphonesimulator','swiftc','-sdk',sdk,'-target',
   (process.arch==='arm64'?'arm64':'x86_64')+'-apple-ios17.0-simulator','-parse-as-library',
@@ -63,7 +64,7 @@ try{
   for(let round=1;round<=rounds;round++)for(const mode of modes){
     const label=rounds===1?mode:mode+'-'+round;
     const options={host:'127.0.0.1',port:0,quiet:true};
-    const server=mode==='offline'?null:await (mode==='dev'?startDevServer:startGameServer)(options);
+    const server=['offline','douyin'].includes(mode)?null:await (mode==='dev'?startDevServer:startGameServer)(options);
     let stop;
     try{
       const url=server?'http://127.0.0.1:'+server.port+'/':'file:';

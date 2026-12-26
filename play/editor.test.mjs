@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
-import {createSim} from './sim.js';
-import {playtestLayout} from './terrain/layout.js';
-import {trunkFrame} from './rules/trunk-frame.js';
-import {healthColor} from './rules/health.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {playtestLayout} from '../packages/world/layout.js';
+import {trunkFrame} from '../packages/gameplay/trunk-frame.js';
+import {healthColor} from '../packages/gameplay/health.ts';
 import {cliffs} from './render/landscape/cliffs.js';
 import * as T from './vendor/three.module.min.js';
 

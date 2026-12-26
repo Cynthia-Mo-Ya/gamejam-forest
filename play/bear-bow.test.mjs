@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPursuit,bearProfiles} from './simulation/pursuit.js';
-import {bearSize} from './rules/bear-gait.js';
-import {torsoRadius} from './rules/bear-body.js';
-import {createSim} from './sim.js';
+import {createPursuit,bearProfiles} from '../packages/simulation/pursuit.js';
+import {bearSize} from '../packages/gameplay/bear-gait.js';
+import {torsoRadius} from '../packages/gameplay/bear-body.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
 function encounter({kind='ranger',hz=60,blocked=()=>false,tool=false,rage=false,walk}={}){

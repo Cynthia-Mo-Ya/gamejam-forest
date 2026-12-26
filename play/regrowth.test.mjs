@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createSim} from './sim.js';
-import {glove} from './rules/snap.js';
-import {regrowthDelay,occupied} from './rules/regrowth.js';
-import {logPhysics} from './physics/log-physics.js';
-import {timber} from './rules/harvest.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {glove} from '../packages/gameplay/snap.ts';
+import {regrowthDelay,occupied} from '../packages/gameplay/regrowth.ts';
+import {logPhysics} from '../packages/physics/log-physics.js';
+import {timber} from '../packages/gameplay/harvest.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const bounds={birch:[20,30],oak:[30,40],pine:[40,50],maple:[50,70]};

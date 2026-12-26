@@ -6,27 +6,27 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "prestart": "node --test play/hud.test.mjs",
+    "prestart": "node --test play/hud.test.mjs && npm run build",
     "start": "node server/lan-server.mjs",
     "predev": "node --test play/hud.test.mjs",
     "dev": "node tools/dev.mjs",
     "predev:raw": "node --test play/hud.test.mjs",
     "dev:raw": "node server/lan-server.mjs --raw",
-    "build": "python3 tools/package.py",
+    "build": "node tools/bundle.mjs --lan",
     "vendor": "node tools/vendor.mjs",
     "test": "npm run test:rapier",
     "test:dev": "node tools/test-tiers.mjs dev",
     "test:commit": "node tools/test-tiers.mjs commit",
     "test:sync": "node tools/test-tiers.mjs sync",
-    "test:rapier": "node --import ./tools/physics-probe/game.mjs --test --test-concurrency=6 play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs",
+    "test:rapier": "node --import ./tools/physics-probe/game.mjs --test --test-concurrency=6 play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs tests/*.test.mjs",
     "test:ios": "node tools/ios-test/run.mjs",
     "test:browser": "node tools/browser-tests.mjs",
     "test:physics": "node --import ./tools/physics-probe/game.mjs --test --test-concurrency=6 play/log-physics.test.mjs play/cargo.test.mjs play/commute.test.mjs play/delivery.test.mjs play/pursuit.test.mjs play/skateboard.test.mjs play/game-clock.test.mjs play/rapier-world.test.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.checked-js.json",
     "bench": "node tools/benchmark.mjs",
-    "test:cannon": "node --test --test-concurrency=6 play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs",
+    "test:cannon": "node --import ./tests/reference/register.mjs --test --test-concurrency=6 play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs",
     "check": "node --test tools/test-tiers.test.mjs && npm run vendor -- --check && npm run typecheck && npm test && npm run test:cannon",
-    "test:release": "npm run check && npm run build && npm run test:browser",
+    "test:release": "npm run check && npm run build && npm run build:fixtures && npm run test:browser",
     "bench:journey": "node tools/journey-benchmark.mjs",
     "bench:views": "node tools/view-benchmark.mjs",
     "bench:startup": "node tools/startup-benchmark.mjs",
@@ -37,15 +37,28 @@
     "bench:logs": "node --import ./tools/physics-probe/game.mjs tools/log-benchmark.mjs",
     "bench:aim": "node tools/physics-probe/aim.mjs",
     "bench:allocation": "node --expose-gc tools/scene-allocation.mjs",
-    "bench:physics": "node tools/physics-probe/compare.mjs"
+    "bench:physics": "node tools/physics-probe/compare.mjs",
+    "build:fixtures": "python3 tools/package.py",
+    "bench:authority": "node tools/authority-load.mjs",
+    "check:content": "node --test tests/content.test.mjs"
   },
   "devDependencies": {
     "@dimforge/rapier3d": "0.21.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
     "esbuild": "0.28.2",
     "fflate": "0.8.4",
     "playwright-core": "1.66.1",
     "sharp": "0.35.6",
     "three": "0.187.0",
     "typescript": "7.1.2"
-  }
+  },
+  "workspaces": [
+    "packages/*",
+    "play",
+    "server",
+    "抖音版"
+  ]
 }

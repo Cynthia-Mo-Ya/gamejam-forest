@@ -1,5 +1,5 @@
 // Browser development entry. The offline build supplies an embedded implementation.
-import {petCatalog} from './rules/pet-catalog.mjs';
+import {petCatalog} from '../packages/gameplay/pet-catalog.ts';
 import {vehicleFiles} from './data/vehicle-assets.mjs';
 import {studioModel,studioShaders} from './data/face-assets.mjs';
 import {cleanValleyModel} from './data/valley-model.mjs';

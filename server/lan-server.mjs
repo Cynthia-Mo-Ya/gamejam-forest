@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-import {createRooms} from './rooms.mjs';
-import {acceptWebSocket} from './websocket.mjs';
+import {createPool,workerCount} from './workers/pool.ts';
+import {createRooms} from './rooms.ts';
+import {acceptWebSocket} from './websocket.ts';
 import http from 'node:http';
 import https from 'node:https';
 import {json} from 'node:stream/consumers';
 import {once} from 'node:events';
 import {defaultPort, getLanAddresses, serverOptions} from './lan-tls.mjs';
-import {createRoomWorld,publishedRooms} from './room-world.mjs';
+import {playerAuthority} from './player-authority.ts';
+import {createRoomWorld,publishedRooms,published} from './room-world.ts';
 import {serverPhysics} from './server-physics.mjs';
 import {staticFiles} from './static-files.mjs';
 import {saveSceneBackup} from './scene-backups.mjs';
@@ -21,14 +23,21 @@ const DEFAULT_ROOT = path.resolve(__dirname, '..');
 // Keep the socket server injectable for clock-controlled and fallback tests.
 export async function startGameServer(options={}){
   if(options.createWorld)return startLanServer(options);
+  const scripted=options.scriptedClients===true && options.port===0 && options.host==='127.0.0.1';
+  const count=workerCount(options.workers??process.env.GAME_WORKERS);
+  if(count){
+    const registry=await createPool(count,!!options.development);
+    try{return await startLanServer({...options,registry})}
+    catch(error){await registry.close();throw error}
+  }
   const World=await serverPhysics();
-  if(!options.quiet)console.log('[联机物理] '+(World?'Rapier':'Cannon'));
-  return startLanServer({...options,createWorld:publishedRooms(World)});
+  if(!options.quiet)console.log('[联机物理] Rapier');
+  return startLanServer({...options,createWorld:publishedRooms(World),authority:scripted?undefined:playerAuthority(published,World)});
 }
 
 export async function startLanServer({
   port = defaultPort, host = '0.0.0.0', tls, rootDir = DEFAULT_ROOT, quiet = false, development = false, serveBuild,
-  createWorld = createRoomWorld,
+  createWorld = createRoomWorld, registry, authority,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 } = {}) {
   // macOS and Windows can allow a wildcard listener alongside a loopback
@@ -40,7 +49,7 @@ export async function startLanServer({
   const serve = staticFiles(rootDir,{clientDir,development,quiet});
   const clients = new Set();
   let nextClientId = 1;
-  const rooms = createRooms(createWorld, development);
+  const rooms = registry ?? createRooms(createWorld, development, authority);
 
   async function handleRequest(req, res) {
     const url = URL.parse(req.url || '/', 'http://localhost');
@@ -68,25 +77,14 @@ export async function startLanServer({
     await serve(req, res, url.pathname);
   }
 
-  function handleUpgrade(req, socket) {
-    const client = acceptWebSocket(req, socket);
-    if (!client) return;
-    client.id = `p${nextClientId++}`;
-    client.room = client.driver = client.rider = null;
-    clients.add(client);
-
-    const cleanup = () => {
-      if (!clients.has(client)) return;
-      clients.delete(client);
-      rooms.leaveRoom(client);
-    };
-
-    socket.on('data', chunk => {
-      client.alive = true;
-      client.feed(chunk, raw => rooms.handleMessage(client, raw), cleanup);
+  function handleUpgrade(req,socket,head) {
+    acceptWebSocket(req,socket,head,client=>{
+      client.id = `p${nextClientId++}`;
+      clients.add(client);
+      client.listen(raw=>rooms.handleMessage(client,raw),()=>{
+        if (clients.delete(client)) rooms.leaveRoom(client);
+      });
     });
-    socket.on('close', cleanup);
-    socket.on('error', cleanup);
   }
 
   // Only test and benchmark servers use a temporary HTTP loopback port.
@@ -123,10 +121,11 @@ export async function startLanServer({
   return {
     server, port:actualPort,
     async close() {
-      rooms.close();
       clearInterval(heartbeat);
+      const stopped = new Promise(resolve => server.close(resolve));
       for (const c of clients) c.close(1001);
-      await new Promise(resolve => server.close(resolve));
+      clients.clear();
+      await Promise.all([rooms.close(),stopped]);
     },
   };
 }

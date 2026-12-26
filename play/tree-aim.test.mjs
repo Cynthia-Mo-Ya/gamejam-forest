@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {createTreeAim} from './render/forest/tree-aim.js';
 import {plantForest} from './render/forest/forest.js';
-import {damageByTool,strokes} from './rules/harvest.js';
+import {damageByTool,strokes} from '../packages/gameplay/harvest.ts';
 
 function clearing(coords=[[84,70]],options){
   const events=[];

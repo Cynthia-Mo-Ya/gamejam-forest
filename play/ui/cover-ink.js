@@ -92,7 +92,13 @@ export function plankInk(row){
   const ctx=canvas.getContext('2d');
   ctx.setTransform(1,0,0,1,648,164);
   ctx.rotate(-.024);
-  drawLine(ctx,row?'party':'solo',714);
+  if(row&&typeof __DOUYIN__!=='undefined'&&__DOUYIN__){
+    ctx.font='174px DoudouKuaile, sans-serif';
+    ctx.fillStyle='#432513';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText('玩法帮助',0,3,714);
+  }else drawLine(ctx,row?'party':'solo',714);
   return canvas;
 }
 

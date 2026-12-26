@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createForestWorldState,createForestReceiver,packForestState,tickForestTracks} from './rules/forest-sync.js';
+import {createForestWorldState,createForestReceiver,packForestState,tickForestTracks} from '../packages/gameplay/forest-sync.js';
 
 function state(){
   return {trips:0,bellTime:0,bearTracks:[],bearBarriers:[

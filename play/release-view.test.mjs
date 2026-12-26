@@ -7,7 +7,7 @@ import {cutLog,scarredBark} from './render/forest/timber.js';
 import {renderCover} from './render/world-loading.js';
 import {meshResources,releaseClone} from './render/release-view.js';
 import {createRemotePlayers} from './lan/remote-players.js';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 
 function disposals(resource){
   let count=0;

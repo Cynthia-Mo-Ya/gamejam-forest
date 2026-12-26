@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSim} from './sim.js';
-import {gameLayout} from './terrain/game-layout.js';
-import {soloSave} from './solo/solo-save.js';
-import {inTutorial} from './rules/guidance.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {gameLayout} from '../packages/world/game-layout.js';
+import {soloSave} from '../packages/persistence/solo-save.ts';
+import {inTutorial} from '../packages/gameplay/guidance.js';
 import {preload} from './test-cargo.mjs';
 import {loadValleyLayout} from './test-layout.mjs';
 
@@ -305,4 +305,29 @@ test('单局结束后解绑自动保存，旧回调不能覆盖下一局',()=>{
   assert.equal(save.start(),false);
   assert.equal(save.flush(),false);
   assert.equal(scope.text,before);
+});
+
+test('新旧版本分槽，忽略上一版存档且不会覆盖它，未知版本也不能载入',()=>{
+  const scope=browser(),files=new Map();
+  const old='timber-valley.solo.v1',key='timber-valley.solo.v2';
+  scope.localStorage={getItem:k=>files.get(k)??null,setItem:(k,text)=>files.set(k,text)};
+  const sim=createSim(layout),slot=soloSave(sim,scope);
+  assert.ok(slot.start());
+  const text=files.get(key);
+  assert.equal(JSON.parse(text).version,2);
+  files.set(old,text);
+  files.delete(key);
+  const fresh=createSim(layout),next=soloSave(fresh,scope);
+  assert.equal(next.available,false);
+  fresh.state.coins=71;
+  assert.ok(next.start());
+  assert.equal(files.get(old),text);
+  const data=JSON.parse(files.get(key));
+  assert.equal(data.coins,71);
+  for(const version of [1,3,'2',null,undefined]){
+    files.set(key,JSON.stringify({...data,version}));
+    const reader=soloSave(createSim(layout),scope);
+    assert.equal(reader.available,false);
+    assert.equal(reader.restore(),false);
+  }
 });

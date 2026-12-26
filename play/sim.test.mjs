@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSim } from "./sim.js";
-import {startState} from './simulation/start-state.js';
-import {glove,snapTrees} from "./rules/snap.js";
+import { createSim } from "../packages/simulation/sim.js";
+import {startState} from '../packages/simulation/start-state.js';
+import {glove,snapTrees} from "../packages/gameplay/snap.ts";
 
 const layout = {
   width: 192, height: 128,

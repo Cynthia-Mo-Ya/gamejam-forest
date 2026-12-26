@@ -1,4 +1,5 @@
-import {throwDelay} from '../physics/log-throw.js';
+import {listen} from '../runtime/session.ts';
+import {throwDelay} from '../../packages/physics/log-throw.js';
 
 // Ignore thumb jitter at rest. Clamp the distance, not each axis separately,
 // so a long diagonal drag keeps its heading outside the stick.
@@ -137,7 +138,7 @@ export function bindWoodControl(canvas,button,playing,pulse,aim){
   canvas.addEventListener("mousedown",event=>{
     if(event.button===2){event.preventDefault();begin("mouse")}
   });
-  win.addEventListener("mouseup",event=>{if(event.button===2)end("mouse")});
+  listen(win,"mouseup",event=>{if(event.button===2)end("mouse")});
   button.addEventListener("contextmenu",event=>event.preventDefault());
   button.addEventListener("pointerdown",event=>{
     event.preventDefault();
@@ -153,8 +154,8 @@ export function bindWoodControl(canvas,button,playing,pulse,aim){
     press.point=event;
     if(elapsed()>=throwDelay)aim?.(event.clientX-prior.clientX,event.clientY-prior.clientY);
   });
-  win.addEventListener("pointerup",event=>end(event.pointerId));
-  win.addEventListener("pointercancel",event=>{
+  listen(win,"pointerup",event=>end(event.pointerId));
+  listen(win,"pointercancel",event=>{
     if(press?.id===event.pointerId||event.pointerType==="mouse"&&press?.id==="mouse")press=null;
   });
   button.addEventListener("lostpointercapture",event=>{if(press?.id===event.pointerId)press=null});

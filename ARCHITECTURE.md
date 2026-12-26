@@ -1,49 +1,77 @@
 # 豆豆谷代码地图
 
-## 从入口找代码
+网页玩家和抖音玩家进入同一套林场。单人游戏在设备上计算，联网房间在 Node.js 进程中计算。网页负责读取输入、预测本机操作和绘制画面。
 
-开发服、玩家服和离线网页从 [boot.js](play/boot.js) 启动。[launchMode](play/runtime/launch.js) 判断是否进编辑器、是否试玩、是否允许联机。浏览器按需加载大厅和开发工具，离线构建移除这些依赖。抖音横屏版有[独立入口](抖音版/src/tools/douyin/entry.js)。
+## 从一次操作找代码
 
-各入口向 [launch](play/main.js) 传入平台能力、资源加载器，以及可选的大厅和开场。启动时并行准备地形、捏脸素材、图形和物理。图形设备一旦可用就安装[中断和恢复处理](play/runtime/game-errors.js)。
+例如玩家按下砍树键。网页的 [游戏循环](play/runtime/game-loop.js) 读出按键和准星命中的树。单人模式把输入交给本地模拟。多人模式先显示本机动作，房间按输入序号独立计算玩家位置和挥砍时机，核对树木状态，结算耐久和原木。队友在收到房间增量后更新树和地面物体。
 
-| 要改的内容 | 从这里开始 | 影响范围 |
+| 想改什么 | 入口 | 同时检查 |
 | --- | --- | --- |
-| 网页偏好、编辑器入口、返回标题 | [web-platform.js](play/runtime/web-platform.js) | 网页入口 |
-| 继续游戏、新开局、多人入场、开场交接 | [title-session.js](play/runtime/title-session.js) | 玩家进入林场前 |
-| 暂停、换装、高刷插值、跳帧 | [game-loop.js](play/runtime/game-loop.js) | 客户端每帧 |
-| 采伐、战斗、商店、行走与驾驶、交互提示 | [sim.js](play/sim.js) 和 [simulation](play/simulation/) | 单人、多人及共享房间模拟 |
-| 数值、计时、判定和装备目录 | [rules](play/rules/) | 多端复用 |
-| 场景实例、岩壁、河石、建筑轮廓 | [terrain](play/terrain/) | 渲染、碰撞、场景编辑 |
-| 移动碰撞、原木、货物、物理引擎 | [physics](play/physics/) | 客户端和房间 |
-| 场景渲染和模型 | [world.js](play/world.js) 和 [render](play/render/) | 角色、森林、木屋、城镇、地形和封面 |
-| HUD、横屏触控、捏脸、声音 | [ui](play/ui/)、[studio](play/studio/)、[audio](play/audio/) | 电脑和手机横屏 |
-| 场景压缩与恢复 | [pack-scene.mjs](tools/pack-scene.mjs)、[data](play/data/)、[scene-cache.mjs](tools/scene-cache.mjs) | 离线打包和在线加速包 |
+| 树的耐久、价格、再生时间，工具售价、伤害、动作时长 | [树种](content/trees.json)、[工具](content/tools.json)、[目录校验](packages/gameplay/catalog.ts) | 商店顺序、砍伐节奏、树木再生、原木价值 |
+| 车价、操控、装备、伙伴和展示位置 | [玩法配置说明](content/README.md)、[车辆](content/vehicles.json)、[伙伴](content/pets.json)、[服装](content/jeans.json) | 配置校验、解锁顺序、动作、交接和装卸 |
+| 采伐、战斗、驾驶、交易、交互优先级 | [模拟入口](packages/simulation/sim.js)、[玩法规则](packages/gameplay/) | 单人、房间、断线、手柄与触控操作 |
+| 地图、地形、碰撞和物理 | [世界](packages/world/)、[物理](packages/physics/)、[地图资源](design/) | 导航可达性、行走边界、熊巡逻、原木装卸 |
+| 角色外观、树木、城镇和车辆模型 | [场景组装](play/world.js)、[绘制](play/render/)、[材质](play/gpu/) | WebGPU、WebGL 2、电脑与手机横屏 |
+| 房间选择、队员和帮助 | [React 界面](packages/ui/)、[联机适配](play/lan/) | 申请中、失败、房间刷新、满员和离开 |
+| 实时 HUD、触控、世界标记、捏脸和声音 | [UI](play/ui/)、[掌机](play/studio/)、[音频](play/audio/) | 每帧开销、暂停和恢复、重复开局清理 |
+| 进入游戏、存档、回到首页 | [标题交接](play/runtime/title-session.js)、[存档](packages/persistence/) | 新局、继续、换装、退出、自定义场景 |
+| 新的平台接入 | [网页入口](play/boot.js)、[抖音入口](抖音版/src/entry.js)、[启动流程](play/main.js) | 平台提供资源加载、设置、对话框和生命周期 |
 
-## 一局游戏的状态
+## 模块关系
 
-[createSim](play/sim.js) 为每局创建独立状态。移动、采伐、战斗和城镇交互共用同一份状态。规则模块可以供模拟、界面和房间共同读取。界面从模拟读取结果，声音经回调触发。地形层使用 Three.js 的几何和矩阵，碰撞计算与渲染共用岩壁实例和河石顶点。客户端注入分批构建方法，服务端同步构建轮廓，各房间独立计算桥面高度。
+这是一个 npm 工作区。共享模块通过相对路径导入，保留浏览器直接加载源码的开发方式。新增模块使用严格 TypeScript，Node 直接运行可擦除类型语法。现有美术、渲染和部分玩法模块仍使用 JavaScript，按职责拆分和测试。添加跨包依赖时同时声明在对应的 `package.json`。
 
-游戏循环按 60 Hz 消费输入，原木求解器按 90 Hz 步进，绘制频率跟随显示设备。遇到 GPU 积压时，仍然推进模拟和联机，保留累计的缩放和镜头重置，等下一次绘制消费。高刷下没有物理步的帧仍会插值队友。换装期间暂停这条动画链，返回时重置时钟。
+```mermaid
+flowchart TD
+  Web[标准网页] --> View[Three.js、React 与实时 HUD]
+  Embed[抖音横屏单人] --> View
+  Web --> Local[本地模拟线程或主线程]
+  Embed --> Local
+  Local --> Save[浏览器单人存档]
+  Local --> Sim[共享游戏模拟]
+  Web --> Net[本机预测和队友插值]
+  Net <-->|输入、校正、快照与增量| Gateway[HTTP 与 WebSocket 网关]
+  Gateway --> Rooms[房间注册表]
+  Rooms --> Player[服务端玩家模拟]
+  Rooms --> Shared[共享世界与结算]
+  Player --> Sim
+  Shared --> Sim
+  Sim --> Rules[规则和内容目录]
+  Sim --> Physics[碰撞与 Rapier]
+  Sim --> Core[实体、区块与时钟]
+```
 
-### 单人
+- [核心](packages/core/)提供固定时钟、实体和组件存储。查询期间创建、增删组件和销毁会在最外层查询结束后生效。实体编号在本局内有效。协议、存档和地图继续使用各自的稳定编号。
+- [林场](packages/world/forest.ts)登记玩家、树、熊和原木。静态树木通过[区块索引](packages/world/chunks.ts)查找，候选按地图序号排序，确保等距选择稳定。移动原木与刚体同步登记和释放。规则可以直接读取已有状态记录，避免为渲染复制一套组件。
+- [时钟](packages/core/game-clock.ts)按 60 Hz 消费输入，原木物理按 90 Hz 推进。渲染跟随屏幕刷新率，[运动插值](play/render/motion.js)只改变显示。地形计算复用 Three.js 的向量和几何数据。房间不初始化画布、材质或 DOM。
+- [Rapier](packages/physics/rapier-world.js)是唯一运行时求解器。初始化失败时提示 WebAssembly 错误。原 Cannon 保留在 [历史对照](tests/reference/) 中，测试加载器只在单独的 Node 进程内替换适配器。
 
-[solo-record.js](play/solo/solo-record.js) 定义快照、完整校验和还原。[solo-save.js](play/solo/solo-save.js) 处理本地存储、跨标签页冲突和自动保存。继续游戏先还原，再播放开场，直到正式进入林场才启动定时保存。试玩和特殊进度不写普通存档。嵌入式平台结束一局时调用清理回调，移除上一局的时钟、监听器和图形资源。
+## 一次单人会话
 
-### 多人
+1. [网页平台](play/runtime/web-platform.js)注入浏览器能力。[单人存档](packages/persistence/solo-save.ts)以 v2 独立存档键检查本机进度和标签页冲突。旧版进度留在原位置，本版从新局开始。继续游戏先校验并还原存档，进入林场再开启自动保存。
+2. 玩家版默认在开场期间准备 [Worker](play/runtime/solo-worker.ts)。主线程保留画面、输入、音频和存档。Worker 通过[有序增量](packages/simulation/view-delta.ts)返回固定步结果，同一根原木在伐倒动画、地面和押注中保持对象身份。队列最多容纳六步，暂停、打开镜子和恢复不补算暂停时间。
+3. Worker 不可用或启动失败时退回单线程。可以加 `?simulation=inline` 或 `?simulation=worker` 做对照。开发修改器、编辑器和抖音容器默认单线程。运行中线程异常时保留最后可用进度，提示重新进入。
+4. [玩家构建](tools/build-lan.mjs)生成入口、模拟线程和资源版本。[Service Worker](play/runtime/game-cache.js)完整缓存该版本所需资源后才激活。房间 API、WebSocket 和存档不进资源缓存。网页离线能力需要首次联网成功缓存，浏览器仍可回收站点数据。
+5. [抖音入口](抖音版/src/entry.js)直接使用共享启动流程，通过 [session.ts](play/runtime/session.ts)释放上一局的监听器与渲染资源。详见[嵌入包说明](抖音版/README.md)。
 
-[net.js](play/net.js) 负责本地房间状态、队员和玩法事件，向模拟注入回调。多人入口没有单人存档句柄。断线后可以在本地继续活动，单人进度保持独立。
+## 一间多人房
 
-| 数据流 | 客户端 | 服务端 |
-| --- | --- | --- |
-| 创建、加入、退出、房主迁移 | [lan-socket.js](play/lan/lan-socket.js) 管理连接和入房握手 | [lan-server.mjs](server/lan-server.mjs) 管理传输，[rooms.mjs](server/rooms.mjs) 管理房间和时钟 |
-| 角色位置、动作、座位 | [lan-pose.js](play/lan/lan-pose.js) 发送姿态，[player-sync.js](play/lan/player-sync.js) 插值 | [room-pose.mjs](server/room-pose.mjs) 还原增量，[room-broadcast.mjs](server/room-broadcast.mjs) 广播 |
-| 树、原木、货物和共享世界 | [lan-world.js](play/lan/lan-world.js) 按原木编号复用本地物体 | [room-world.mjs](server/room-world.mjs) 推进物理并发送快照和增量 |
-| 交互、救援、换车、消费 | [net.js](play/net.js) 提交动作并处理回包 | [room-actions.mjs](server/room-actions.mjs)、[room-trucks.mjs](server/room-trucks.mjs)、[room-wheel.mjs](server/room-wheel.mjs) |
+[启动器](server/lan-server.mjs)默认让网关和房间处于同一进程。设置 `GAME_WORKERS=2` 时，[调度器](server/workers/pool.ts)按房名分配进程，同名并发创建进入同一注册表。已建立的房间在生命周期内固定归属一个进程。网关使用 [WebSocket 适配器](server/websocket.ts)管理连接和心跳，工作进程保存房间、玩家和物理状态。
 
-[protocol](play/protocol/) 集中维护双方共用的姿态和世界编码。改字段时检查序列化、快照、增量清除和晚加入。用 `npm run bench:lan` 比较三种编码还原的状态和流量。
+| 阶段 | 约束与实现 |
+| --- | --- |
+| 进入 | [房间注册表](server/rooms.ts)校验名字和容量。每房上限 32，欢迎消息后紧跟世界快照。加入失败的重试重新路由。出生、滑板与载具席位独立于房主身份。 |
+| 上行 | [输入协议](packages/protocol/input.ts)只接收白名单控制量，批次带递增序号，服务端限制范围和排队长度。普通服不接受客户端上传的姿态、余额、伤害和消费结果。 |
+| 模拟 | [玩家控制器](server/player-authority.ts)按服务器时间运行共享规则，内部事件交给[房间结算](server/room-actions.ts)。[房间世界](server/room-world.ts)负责树木、原木、熊、公共时钟、轮盘和其他共享状态。 |
+| 下行 | [预测器](packages/network/prediction.ts)保存最近 180 步的本机姿态，按[确认回包](packages/protocol/correction.ts)修正误差。购买回执和按键使用同一序号。拿放原木、上车、倒地和救援各自处理状态切换，校正不重复执行交易和攻击。队友使用[插值](packages/network/player-sync.js)。[广播](server/room-broadcast.ts)优先交付内部事件，慢连接只合并连续移动。 |
+| 退出 | 房主离开由仍在房间的玩家接任。最后一人离开时释放物理世界、定时器和路由。进程退出会丢失所属房间。工作进程恢复后只承接新房间。 |
+| 测试 | 旧姿态回放用于独立逻辑测试和编码基准。真实浏览器场景 `authority` 和 `bench:authority` 走正式输入协议，覆盖脚本回放无法验证的部分。 |
 
-## 增加玩法时
+当前扩展范围是单台主机的多进程分房。公网部署的跨主机调度、认证、容量规划和故障策略需结合实测单独设计。临时房间没有持久化恢复。组队、交易、建造和新地图玩法留待后续需求确定。
 
-例如新增伐木工具，先改 [harvest.js](play/rules/harvest.js) 和 [market.js](play/rules/market.js) 的目录及规则，再改 [sim-harvest.js](play/simulation/sim-harvest.js) 的命中行为。检查 [room-world.mjs](server/room-world.mjs) 是否也要识别该工具。模型、砍痕和血条分别在 [tools.js](play/render/tools.js)、[felling-view.js](play/render/forest/felling-view.js) 和 [hud.js](play/ui/hud.js)。新增可保存状态还需更新单人快照校验。
+## 修改后如何验收
 
-逻辑测试仍集中在 `play/*.test.mjs` 和 `server/*.test.mjs`，可按短名运行。比如 `npm run test:dev -- harvest tree-aim server-world`。[架构测试](play/architecture.test.mjs) 从入口追踪依赖，检查房间服务没有带入客户端表现层、普通单人入口没有依赖联机模块。新增目录时检查[分级选测](tools/test-tiers.mjs)和[离线打包](tools/bundle.mjs)是否识别它，再按[项目测试约定](AGENTS.md)验收。
+按[项目约定](AGENTS.md)选择测试。小改动可用 `npm run test:dev -- harvest tree-aim server-world`。涉及共享玩法时检查单人和多人两个路径。改动状态字段时一起检查模拟线程增量、存档、晚加入快照、增量清除和确认回包。改动渲染时对比同一场景、同一浏览器、同一刷新设置。
+
+测试分布在 `tests/`、`play/`、`server/` 和 `scene/logic/`。新增测试保持在全量入口中。关注[模块边界测试](play/architecture.test.mjs)与[分级选测](tools/test-tiers.mjs)。日常启动、回归和基准命令见 [README](README.md)。

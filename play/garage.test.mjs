@@ -1,16 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createSim} from './sim.js';
-import {collisionMap} from './physics/collision.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {collisionMap} from '../packages/physics/collision.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {fleet,rides,showroom} from './rules/fleet.js';
+import {fleet,rides,showroom} from '../packages/gameplay/fleet.ts';
 import {vehicleFiles} from './data/vehicle-assets.mjs';
 import {vehicleModel,displayFleet} from './render/vehicle-models.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Scene,Box3} from './vendor/three.module.min.js';
-import {surface} from './rules/travel.js';
-import {displayBeds,gates} from './rules/tailgate.js';
+import {surface} from '../packages/gameplay/travel.js';
+import {displayBeds,gates} from '../packages/gameplay/tailgate.js';
 
 const layout=await loadValleyLayout();
 function press(sim,key){

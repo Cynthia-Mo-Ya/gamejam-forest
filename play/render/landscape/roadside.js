@@ -2,7 +2,7 @@ import * as T from '../../vendor/three.module.min.js';
 import {cutLog} from '../forest/timber.js';
 import {roadFlag} from './road-flag.js';
 import {placeProps} from '../../editor/runtime.js';
-import {baleCenters,baleRise,rackAnchor,bendReflectors,roadFlags,slopeSigns} from '../../terrain/roadside-collision.js';
+import {baleCenters,baleRise,rackAnchor,bendReflectors,roadFlags,slopeSigns} from '../../../packages/world/roadside-collision.js';
 
 const {sin,cos,PI,abs}=Math, tau=2*PI;
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);

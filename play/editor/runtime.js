@@ -1,8 +1,8 @@
 import * as T from '../vendor/three.module.min.js';
-import { propInstances } from '../terrain/props.js';
+import { propInstances } from '../../packages/world/props.js';
 import { paint } from './paint.js';
 import { sceneLighting } from './light.js';
-import { dayPhase, dayPhases } from '../rules/day-cycle.js';
+import { dayPhase, dayPhases } from '../../packages/gameplay/day-cycle.js';
 import { staged } from '../runtime/loading-steps.js';
 
 // Match the editor's grouping without reparenting live rooms, interactive

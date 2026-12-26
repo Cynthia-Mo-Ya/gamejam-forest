@@ -1,4 +1,4 @@
-import {rides,showroom} from '../../rules/fleet.js';
+import {rides,showroom} from '../../../packages/gameplay/fleet.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 const sage=0x394e49,linen=0xefe9d8,brass=0x998769;

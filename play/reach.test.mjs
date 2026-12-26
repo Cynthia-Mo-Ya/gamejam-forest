@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
-import { createSim } from "./sim.js";
+import { createSim } from "../packages/simulation/sim.js";
 import {PerspectiveCamera,Scene} from "./vendor/three.module.min.js";
 import {plantForest} from "./render/forest/forest.js";
-import {surface} from "./rules/travel.js";
+import {surface} from "../packages/gameplay/travel.js";
 import {createTreeAim} from "./render/forest/tree-aim.js";
-import {strokes,damageByTool} from "./rules/harvest.js";
+import {strokes,damageByTool} from "../packages/gameplay/harvest.ts";
 
 const layout=await loadValleyLayout();
 const quietLayout = { ...layout, bears: [] };

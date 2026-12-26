@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import layout from '../design/layout.json' with {type:'json'};
 import {startLanServer} from '../server/lan-server.mjs';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
-import {worldVersion,decodeWorld} from './protocol/world-wire.js';
-import {poseVersion,decodePose,encodePose} from './protocol/pose-wire.js';
+import {worldVersion,decodeWorld} from '../packages/protocol/world-wire.ts';
+import {poseVersion,decodePose,encodePose} from '../packages/protocol/pose-wire.ts';
 
 async function until(check) {
   const start = performance.now();

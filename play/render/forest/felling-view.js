@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {releaseClone} from '../release-view.js';
-import {fellingPreview,stumpHeight} from '../../rules/harvest.js';
+import {fellingPreview,stumpHeight} from '../../../packages/gameplay/harvest.ts';
 import {prepareCut,stumpFrom,fallingCrown,notch,woodChips} from './timber.js';
 
 // The film and gameplay share meshes, but their live tree objects differ.

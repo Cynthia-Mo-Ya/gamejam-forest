@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import {batchRigid} from '../batch.js';
-import {millSite,bellSite} from '../../terrain/town-collision.js';
-import {elevation} from '../../rules/mountain.js';
+import {millSite,bellSite} from '../../../packages/world/town-collision.js';
+import {elevation} from '../../../packages/gameplay/mountain.js';
 
 // The roadside bell faces the last uphill straight. Its three strokes share
 // the refuge timer with the audible strikes, including when sound is muted.

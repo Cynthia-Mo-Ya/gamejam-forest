@@ -1,10 +1,11 @@
+import './physics-probe/game-world.mjs';
 // Run with node tools/economy-probe.mjs. These are delivered loads and
 // round-trip observations, not limits on physics or timers in the game.
 import {pathToFileURL} from 'node:url';
-import {createSim} from '../play/sim.js';
-import {timber} from '../play/rules/harvest.js';
-import {logPrice} from '../play/rules/casino.js';
-import {cost,equippedItem,transact} from '../play/rules/market.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {timber} from '../packages/gameplay/harvest.ts';
+import {logPrice} from '../packages/gameplay/casino.js';
+import {cost,equippedItem,transact} from '../packages/gameplay/market.ts';
 import {loadValleyLayout} from '../play/test-layout.mjs';
 
 const transport={

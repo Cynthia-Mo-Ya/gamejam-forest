@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {strokes,sawReleaseTime} from '../../rules/harvest.js';
+import {strokes,sawReleaseTime} from '../../../packages/gameplay/harvest.ts';
 
 // In the grip frame the axe and wrist blade run up +Y. All three saws
 // extend along -X. Each edge is a point on the working part of the tool.

@@ -5,12 +5,16 @@ import esbuild from 'esbuild';
 import {faceAssets} from '../play/data/face-assets.mjs';
 import {prepareScene,sceneInputs} from './scene-cache.mjs';
 
+const space=process.argv.includes('--douyin');
+// esbuild cannot lower destructuring, which the embedded JS runtime parses
+// natively. Lower newer syntax in both the startup worker and the main IIFE.
+const syntax={target:['chrome119',space?'safari13.4':'safari15'],supported:space?{destructuring:true}:undefined};
 const stage='.work/package-stage';
 await prepareScene(stage);
 const worker=await esbuild.build({
   entryPoints:['play/startup-worker.js'],bundle:true,write:false,metafile:true,
   outdir:stage,entryNames:'[name]-[hash]',format:'iife',
-  minify:true,legalComments:'none',target:['chrome119','safari15'],
+  minify:true,legalComments:'none',...syntax,
   plugins:[{name:'worker-math',setup(build){
     build.onResolve({filter:/three\.module\.min\.js$/},()=>({path:resolve('node_modules/three/src/Three.js')}));
   }}]
@@ -23,14 +27,18 @@ if(process.argv.includes('--lan')){
 async function buildOffline(editor){
   writeFileSync(`${stage}/rapier.bin`,gzipSync(readFileSync('play/vendor/rapier.wasm'),{level:9}));
   const {metafile}=await esbuild.build({
-    metafile:true,entryPoints:['play/boot.js'], outfile:`${stage}/game.bundle.js`, bundle:true,
-    format:'iife', platform:'browser', target:['chrome119','safari15'], charset:'utf8',
-    define:{__DEV_TOOLS__:'false',__DEV_EDITOR__:String(editor),
+    metafile:true,entryPoints:[space?'抖音版/src/entry.js':'play/boot.js'],
+    outfile:`${stage}/${space?'douyin':'game'}.bundle.js`, inject:space?['抖音版/src/has-own.js']:[], bundle:true,
+    format:'iife', platform:'browser', ...syntax, charset:'utf8',
+    define:{__DOUYIN__:String(space),__DEV_TOOLS__:'false',__DEV_EDITOR__:String(editor),
       __STARTUP_WORKER__:JSON.stringify(worker.outputFiles[0].text),
       __LIVE_OPENING__:String(!editor&&!process.argv.includes('--playtest')),
       __PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
     minify:true, legalComments:'none', loader:{'.bin':'binary','.ttf':'binary'},
     plugins:[{name:'offline-assets', setup(build) {
+      // The injected compatibility import would otherwise leave a module
+      // initializer in the output even with all photo controls compiled out.
+      if(space)build.onResolve({filter:/^\.\/photo\.js$/},()=>({path:resolve('play/ui/photo.js'),sideEffects:false}));
       // Never open a URL from a file:// game. The WASM image is inflated
       // lazily, only when this backend is selected.
       build.onLoad({filter:/[/\\]rapier-bytes\.js$/},()=>({
@@ -67,7 +75,12 @@ async function buildOffline(editor){
   });
   // Check whole module trees, including new network features.
   const excluded=['play/net.js','play/dev-tools.js',
-    ...Object.keys(metafile.inputs).filter(path=>/^play\/(lan|protocol)\//.test(path))];
+    ...Object.keys(metafile.inputs).filter(path=>/^(play\/lan|packages\/(network|protocol))\//.test(path))];
+  if(space){
+    excluded.push('play/editor/session.js','play/ui/photo.js');
+    const sharp=(await import('sharp')).default;
+    await sharp('抖音版/src/douyin.jpg').resize(300,300).png().toFile(stage+'/icon.png');
+  }
   if(!editor)excluded.push('play/editor/editor.js');
   if(editor||process.argv.includes('--playtest'))excluded.push('tools/cg/live.js');
   for(const name of excluded){

@@ -6,10 +6,10 @@ import {posix,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 
-const files=globSync(['play/*.test.mjs','server/*.test.mjs','scene/logic/*.test.mjs','tools/test-tiers.test.mjs'])
+const files=globSync(['tests/*.test.mjs','play/*.test.mjs','server/*.test.mjs','scene/logic/*.test.mjs','tools/test-tiers.test.mjs'])
   .map(path=>path.replaceAll('\\','/')).sort();
 const smoke=['hud','touch-controls','launch','engines'];
-const core=[...smoke,'game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
+const core=[...smoke,'forest','content','solo-thread','authority','workers','websocket','architecture','game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
 const physics=['log-physics','cargo','delivery','lan-logs'];
 
 function testFile(name){
@@ -32,12 +32,20 @@ async function directTests(changed){
   return files.filter(file=>changed.has(file)||inputs[file].imports.some(({path})=>{
     if(!path.startsWith('.'))return false;
     const source=posix.join(posix.dirname(file),path);
-    return source!=='play/sim.js'&&!source.startsWith('play/vendor/')&&changed.has(source);
+    return source!=='packages/simulation/sim.js'&&!source.startsWith('play/vendor/')&&changed.has(source);
   }));
 }
 
 // Entry points, assets read from disk and integration paths also need coverage.
 const areas=[
+  [/^content\/vehicles\.|^play\/fleet\./,['garage','vehicle-collision','skateboard']],
+  [/^content\/jeans\.|^play\/jeans\./,['denim','interiors','net-denim']],
+  [/^content\/pets\.|^play\/pet-catalog\./,['pet-shop','pet-work','pet-follow','pet-view']],
+  [/^play\/(solo-client|solo-worker|solo-channel|view-delta|solo-ticks)\./,['solo-thread','solo-save','game-loop']],
+  [/^play\/(input|prediction|correction|participant)\.|^server\/(workers\/|websocket\.|player-authority\.)/,['workers','authority','websocket','lan-pose','lan']],
+  [/^play\/(lobby|roster|guide|room-art|browser)\./,['cover','hud','lan','touch-controls']],
+  [/^play\/(game-cache|offline)\.|^tools\/build-cache\./,['static-files','lan-loading','launch']],
+  [/^content\/|^play\/(catalog|content-check|entities|chunks|forest)\./,['forest','harvest','sim','regrowth','market']],
   [/^play\/(types|casino|collision|passenger|loading-steps|rapier)\.d\.ts$/,['room-trucks','lan-wheel','lan-passenger','collision','loading-steps','rapier-world']],
   [/^(tools\/(pack-scene|packed-scene|package)\.|play\/(scene-format|restore-scene|vehicle-assets|vehicle-models|editor\/paint)\.|assets\/vehicles\/)/,['scene-format','editor']],
   [/^(play\/(main|title-session|game-errors|hud|cover|lan-ui|opening(-wipe)?|face-room|face-studio|world(-loading)?)\.|tools\/cg\/)/,['opening','face-room','loading-steps']],
@@ -48,7 +56,7 @@ const areas=[
   [/^play\/denim(-geometry|-effects)?\./,['denim','release-view','remote-players']],
   [/^play\/vendor\/three/,['renderer','release-view','timber-clip','forest-paint']],
   [/^play\/(travel|navigation|game-layout|ground-route)\.|^design\/layout\.json$/,['reach','journey','bear-patrol']],
-  [/^play\/(log-physics|cannon-fallback|rapier-world|rapier-shapes|carry|tailgate|cargo)\./,['display-bed','log-recovery','log-throw']],
+  [/^play\/(log-physics|bodies|vectors|cannon-fallback|rapier-world|rapier-shapes|carry|tailgate|cargo)\./,['display-bed','log-recovery','log-throw']],
   [/^(index\.html|manifest\.json|play\/(main|boot|assets|launch|web-platform|game-loop|game-errors|title-session|viewport|startup-worker|world-loading)\.|tools\/(bundle|build-lan|package|dev|pack-scene|packed-scene|unpack|lan-scene|web-assets|lan-assets|offline-assets)\.)/,['lan-loading','static-files','renderer']],
   [/^(play\/(hud|manual|mobile-screen|viewport|touch-controls|market|team-hud)|index\.html)/,['wood-controls','combat-icons','market']],
   [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer','opening-props','timber-views']],
@@ -58,7 +66,7 @@ const areas=[
   [/^(design\/.*\.json$|play\/(editor\/|game-layout|restore-scene)|scene\/.*\.glb$)/,['editor','published-scene','navigation','shared-terrain']],
   [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]
 ];
-const physicsChange=/^(play\/(log-|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim(-[a-z]+)?\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
+const physicsChange=/^(play\/(log-|bodies|vectors|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim(-[a-z]+)?\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
 
 export async function plan(tier,names=[],changes=[]){
   if(!['dev','commit','sync'].includes(tier))throw new Error('未知测试级别 '+tier);
@@ -76,9 +84,9 @@ export async function plan(tier,names=[],changes=[]){
     for(const file of changed){
       // Suites stay at play/*.test.mjs. Match feature names independently
       // of their source directory, keeping editor, GPU and vendor rules intact.
-      const path=/^play\/(audio|data|lan|physics|protocol|render|rules|runtime|simulation|solo|studio|terrain|ui)\//.test(file)
+      const path=file.startsWith("packages/")||/^play\/(audio|data|lan|physics|protocol|render|rules|runtime|simulation|solo|studio|terrain|ui)\//.test(file)
         ? 'play/'+posix.basename(file) : file;
-      const sibling=path.endsWith('.test.mjs')?path:path.replace(/\.(m?js|css)$/,'.test.mjs');
+      const sibling=path.endsWith('.test.mjs')?path:path.replace(/\.(m?js|tsx?|css)$/,'.test.mjs');
       if(files.includes(sibling))selected.add(sibling);
       for(const [pattern,tests] of areas){
         if(pattern.test(path))for(const name of tests)selected.add(testFile(name));
@@ -116,12 +124,12 @@ async function main(){
     options:{base:{type:'string'},list:{type:'boolean'}}});
   if(values.base!==undefined&&tier!=='sync')throw new Error('--base 仅用于 test:sync');
   const tests=await plan(tier,names,tier==='sync'?changesSince(values.base):[]);
-  if(tier!=='dev'&&!values.list)run(['node_modules/typescript/bin/tsc','--noEmit']);
+  if(tier!=='dev'&&!values.list)for(const project of ['tsconfig.json','tsconfig.checked-js.json'])run(['node_modules/typescript/bin/tsc','--noEmit','-p',project]);
   for(const [engine,paths] of Object.entries(tests)){
     if(!paths.length)continue;
     console.log(engine,paths.length+' 个测试文件');
     if(values.list){console.log(paths.join('\n'));continue}
-    const preload=engine==='rapier'?['--import','./tools/physics-probe/game.mjs']:[];
+    const preload=engine==='rapier'?['--import','./tools/physics-probe/game.mjs']:['--import','./tests/reference/register.mjs'];
     run([...preload,'--test','--test-concurrency=6',...paths]);
   }
 }

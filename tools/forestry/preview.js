@@ -4,8 +4,8 @@ import {createArms,viewLean} from '../../play/render/actors/arms.js';
 import {logger} from '../../play/render/actors/logger.js';
 import playerData from '../../assets/characters/doudou.glb';
 import {tool} from '../../play/render/tools.js';
-import {strokes,sawReleaseTime} from '../../play/rules/harvest.js';
-import {glove,snapPose} from '../../play/rules/snap.js';
+import {strokes,sawReleaseTime} from '../../packages/gameplay/harvest.ts';
+import {glove,snapPose} from '../../packages/gameplay/snap.ts';
 import {batchRigid} from '../../play/render/batch.js';
 import modelData from '../../assets/tools/forestry.glb';
 

@@ -2,7 +2,7 @@ import {roomInk,speechInk} from './cover-ink.js';
 
 // The same accessible buttons move from the planks to the two speakers.
 const pages={
-  home:[['solo','孤腚伐木'],['party','群腚伐木']],
+  home:[['solo','孤腚伐木'],typeof __DOUYIN__!=='undefined'&&__DOUYIN__?['help','玩法帮助']:['party','群腚伐木']],
   solo:[['continue','继续伐木'],['new','新的存档']],
   party:[['create','新建房间'],['join','加入房间']]
 };
@@ -14,12 +14,12 @@ export async function finishLoadingTrip(cover){
   // Freeze the last visible pose, as soon as the first menu frame is ready.
   // Keep the sign disabled until the entire paper layer has faded away.
   load.classList.add('is-revealing');
-  const fade=load.querySelector('.rg-loading-note').getAnimations()[0];
+  const fade=load.querySelector('.rg-loading-note').getAnimations?.()[0];
   if(fade)await fade.finished.catch(()=>{}); // Reduced motion can change mid-fade.
   load.classList.remove('is-revealing');
 }
 
-export function bindCover({resume,begin,lanUi,save,sound,preload}){
+export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confirmNew}){
   const load=document.querySelector('.rg-load');
   const sign=load.querySelector('.rg-sign');
   const buttons=[...sign.querySelectorAll('button')];
@@ -45,7 +45,7 @@ export function bindCover({resume,begin,lanUi,save,sound,preload}){
     page=next;
     choices=page==='solo'&&!save?.available?[pages.solo[1]]:pages[page];
     load.classList.toggle('is-closer',closer);
-    sign.setAttribute('aria-label',next==='home'?'游戏主菜单':next==='solo'?'孤腚伐木':'群腚伐木');
+    sign.setAttribute('aria-label',next==='home'?'游戏主菜单':pages.home[next==='solo'?0:1][1]);
     back.hidden=!closer;
     buttons.forEach((button,i)=>{
       planks[i].hidden=!closer;
@@ -61,7 +61,8 @@ export function bindCover({resume,begin,lanUi,save,sound,preload}){
       const [id,label]=choices[i];
       button.dataset.action=id;
       button.setAttribute('aria-label',label);
-      button.setAttribute('aria-description',closer?(i?'蓝豆豆':'红豆豆'):(i?'多人游戏':'单人游戏'));
+      const description=typeof __DOUYIN__!=='undefined'&&__DOUYIN__?'查看操作说明':'多人游戏';
+      button.setAttribute('aria-description',closer?(i?'蓝豆豆':'红豆豆'):(i?description:'单人游戏'));
       if(closer){
         if(ink[i]!==id){
           speechInk(lines[i],id,i);
@@ -103,21 +104,23 @@ export function bindCover({resume,begin,lanUi,save,sound,preload}){
     }
   }
   function select(action,i,keyboard){
+    if(action==='help'){sound.play('gear');openHelp();return}
     if(action==='solo'||action==='party')return show(action,keyboard);
     sound.play('choose',i);
     if(action==='continue'){
       if(!resume())syncSlot();
     }else if(action==='new'){
-      begin();
-    }else if(lanUi){
+      if(confirmNew&&save?.available)confirmNew(begin);
+      else begin();
+    }else if(lanUi&&globalThis.navigator?.onLine!==false){
       lanUi.open(action==='create');
-    }else{
+    }else if(typeof __DOUYIN__==='undefined'||!__DOUYIN__){
       const host=action==='create';
       offline.dataset.mode=action;
       const heading=offline.querySelector('h2');
       heading.textContent=choices[i][1];
       roomInk(heading,action);
-      offline.querySelector('p').textContent=host?'离线版只能单人游玩。请在电脑上启动联机服务，用浏览器打开游戏地址，再新建房间。':
+      offline.querySelector('p').textContent=lanUi?'当前没有网络连接。可以继续单人游戏，联网后再进入房间。':host?'离线版只能单人游玩。请在电脑上启动联机服务，用浏览器打开游戏地址，再新建房间。':
         '离线版无法查找在线房间。连接房主所在的 Wi-Fi，打开房主分享的邀请链接即可加入。';
       offline.showModal();
     }
@@ -144,7 +147,8 @@ export function bindCover({resume,begin,lanUi,save,sound,preload}){
     plank.type='button';
     plank.className='rg-plank';
     plank.setAttribute('aria-label',pages.home[i][1]);
-    plank.onclick=e=>show(selected===i?'home':pages.home[i][0],e.detail===0);
+    const action=pages.home[i][0];
+    plank.onclick=e=>action==='help'?select(action,i):show(selected===i?'home':action,e.detail===0);
     plank.onpointerenter=button.onpointerenter;
     load.insertBefore(plank,back);
     planks.push(plank);

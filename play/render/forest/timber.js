@@ -1,7 +1,7 @@
 import {effects} from '../../gpu/effects.js';
 import * as T from '../../vendor/three.module.min.js';
 import {releaseClone} from '../release-view.js';
-import {stumpHeight} from '../../rules/harvest.js';
+import {stumpHeight} from '../../../packages/gameplay/harvest.ts';
 import {barkTexture} from './needles.js';
 
 const {sin,cos,PI}=Math, tau=PI*2;

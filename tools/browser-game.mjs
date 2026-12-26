@@ -5,7 +5,7 @@ import {mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {startGameServer} from '../server/lan-server.mjs';
 
-export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=false}={}){
+export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=false,scriptedClients=dev,workers=0,raw=false}={}){
   const root=resolve(rootDir);
   // esbuild and the development scene cache both resolve inputs from cwd.
   if(dev&&root!==process.cwd())throw Error('Run --dev from the target directory to build its scripts and scene together');
@@ -18,8 +18,8 @@ export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=fal
     const start=dev?(await import('./dev.mjs')).startDevServer:startGameServer;
     // A custom root otherwise disables the LAN bundle, skewing comparisons
     // between the checkout running the benchmark and a second worktree.
-    server=await start({host:'127.0.0.1',port:0,quiet:true,rootDir:root,
-      ...(dev?{}:{clientDir:resolve(root,'.work/lan')})});
+    server=await start({scriptedClients,workers,host:'127.0.0.1',port:0,quiet:true,rootDir:root,
+      ...(raw?{clientDir:null,development:true}:dev?{}:{clientDir:resolve(root,'.work/lan')})});
     console.log('Chrome',browser.version());
     await mkdir('.work/browser',{recursive:true});
     return await run(browser,'http://127.0.0.1:'+server.port);

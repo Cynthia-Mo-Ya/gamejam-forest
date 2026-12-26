@@ -3,7 +3,7 @@
 // Use a normal refresh rate so time-based traffic and playback stay realistic.
 import assert from 'node:assert/strict';
 import {parseArgs} from 'node:util';
-import {playbackDelay} from '../play/lan/player-sync.js';
+import {playbackDelay} from '../packages/network/player-sync.js';
 import {benchmarkEntry,enterGame,openGame,withGame} from './browser-game.mjs';
 import {frameStats,installFrameProbe} from './frame-probe.mjs';
 import {saveBenchmark} from './benchmark-report.mjs';
@@ -17,7 +17,7 @@ const {values}=parseArgs({options:{mobile:{type:'boolean'},label:{type:'string'}
 const engines={webgl:'WebGL 2',webgpu:'WebGPU'};
 const renderers=values.renderer==='both'?Object.keys(engines):[values.renderer];
 const mobile=!!values.mobile,rounds=Number(values.rounds),room='FRAME',guests=Number(values.players)-1;
-assert.ok(Number.isInteger(guests)&&guests>=1&&guests<=99,'Use 2 to 100 players');
+assert.ok(Number.isInteger(guests)&&guests>=1&&guests<=31,'Use 2 to 32 players');
 // Large synthetic rooms would otherwise spend the server's entire event
 // loop sampling every other player on behalf of every simulated guest.
 const groups=guests<=31?1:Math.min(Math.ceil(guests/12),Math.max(1,availableParallelism()-2));
@@ -152,7 +152,7 @@ async function run(renderer,round){
     await page.waitForFunction(()=>testRun.state.remotePeers.size===0);
     await clean();
     return {chrome:browser.version(),entry,renderer,round,rows};
-  },values.root);
+  },values.root,false,{scriptedClients:true});
 }
 
 const results=[];

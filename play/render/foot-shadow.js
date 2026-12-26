@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.min.js';
 import {effects} from '../gpu/effects.js';
 import {terrainGrid} from './forest/understory.js';
-import {deckAt,trunkHeight} from '../rules/travel.js';
+import {deckAt,trunkHeight} from '../../packages/gameplay/travel.js';
 
 // A cell plus two neighbours on each side covers the whole disc even
 // where the terrain uses its finest (half-metre) spacing.

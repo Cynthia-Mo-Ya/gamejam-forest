@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {petCatalog} from './rules/pet-catalog.mjs';
+import {petCatalog} from '../packages/gameplay/pet-catalog.ts';
 import {createPetView} from './render/actors/stock-view.js';
 
 test('联机宠物的活动范围覆盖展翅、转向和工作，主视图、镜面和投影可独立裁剪',async()=>{

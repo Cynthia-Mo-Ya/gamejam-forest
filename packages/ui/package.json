@@ -1,0 +1,11 @@
+{
+  "name": "@valley/ui",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@valley/gameplay": "*",
+    "@valley/protocol": "*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

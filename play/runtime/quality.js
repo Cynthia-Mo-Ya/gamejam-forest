@@ -44,7 +44,7 @@ export function adaptiveQuality(){
 export function setupDisplay(draw,net,canvas,devServer){
   const panel=/** @type {HTMLElement} */(document.querySelector('.rg-settings'));
   const overlay=/** @type {HTMLElement} */(document.querySelector('.rg-performance'));
-  const toggle=/** @type {HTMLInputElement} */(panel.querySelector('#show-performance'));
+  const toggle=/** @type {HTMLInputElement|null} */(panel.querySelector('#show-performance'));
   const options=/** @type {NodeListOf<HTMLInputElement>} */(panel.querySelectorAll('input[name=quality]'));
   /** @type {{mode?:Quality|"auto",monitor?:boolean,devMonitor?:boolean}} */
   let saved={};
@@ -64,13 +64,13 @@ export function setupDisplay(draw,net,canvas,devServer){
   }
   function apply(){
     draw.setQuality(current());
-    draw.monitor=toggle.checked;
+    draw.monitor=toggle?.checked??false;
     if(net.traffic)net.traffic.enabled=draw.monitor;
     reset();
   }
   // Ordinary and development servers can share the same origin and storage.
   const monitorKey=devServer?'devMonitor':'monitor';
-  toggle.checked=typeof saved[monitorKey]==='boolean'?saved[monitorKey]:devServer;
+  if(toggle)toggle.checked=typeof saved[monitorKey]==='boolean'?saved[monitorKey]:devServer;
   for(const input of options)input.checked=input.value===mode;
   apply();
   panel.addEventListener('change',event=>{

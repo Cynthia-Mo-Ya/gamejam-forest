@@ -4,9 +4,9 @@ import {beveledBox} from '../beveled-box.js';
 import {staged} from '../../runtime/loading-steps.js';
 import {batchRigid} from '../batch.js';
 import {buildTerminal} from './cable-station.js';
-import {cablePoint,cableStops,cableTowers,terminal,towerFoot} from '../../rules/cable-plan.js';
+import {cablePoint,cableStops,cableTowers,terminal,towerFoot} from '../../../packages/gameplay/cable-plan.js';
 import {releaseClone} from '../release-view.js';
-export {cablePoint} from '../../rules/cable-plan.js';
+export {cablePoint} from '../../../packages/gameplay/cable-plan.js';
 
 const {max,min,PI}=Math;
 const clamp=v=>max(0,min(1,v));

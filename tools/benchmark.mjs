@@ -5,8 +5,8 @@ import {writeFile} from 'node:fs/promises';
 import {benchmarkBuilds,checkPlayerBuild} from './benchmark-report.mjs';
 import {benchmarkEntry,openGame,enterGame,withGame} from './browser-game.mjs';
 import {installFrameProbe,installUploadProbe,probeRefresh,frameStats} from './frame-probe.mjs';
-import {cabinMirror,mirrorEntrance} from '../play/rules/cabin-mirror.js';
-import {mountainRoad} from '../play/rules/mountain.js';
+import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.js';
+import {mountainRoad} from '../packages/gameplay/mountain.js';
 const {values:args}=parseArgs({options:{
   root:{type:'string',default:'.'},reference:{type:'string'},frames:{type:'string',default:'1200'},
   label:{type:'string',default:'current'},renderer:{type:'string',default:'webgl'},
@@ -22,7 +22,7 @@ const [width,height]=args.resolution?.split('x').map(Number)??[];
 if(args.resolution&&(!/^\d+x\d+$/.test(args.resolution)||width<320||height<200||width>7680||height>4320)){
   throw Error('Use --resolution 1920x1080 or similar');
 }
-if(!Number.isInteger(rounds)||rounds<1||!['webgpu','webgl','webgl2','both'].includes(args.renderer)||args.physics&&!['cannon','rapier'].includes(args.physics)
+if(!Number.isInteger(rounds)||rounds<1||!['webgpu','webgl','webgl2','both'].includes(args.renderer)||args.physics&&args.physics!=='rapier'
   ||!['1','1.5','2','3'].includes(args.dpr)||!['low','medium','high','auto'].includes(args.quality)
   ||!Number.isInteger(frames)||frames<20||!/^[a-z0-9_-]+$/i.test(args.label))throw Error('Invalid arguments');
 const views=[

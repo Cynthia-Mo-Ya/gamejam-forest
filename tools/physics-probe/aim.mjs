@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {saveBenchmark} from '../benchmark-report.mjs';
-import {createSim} from '../../play/sim.js';
+import {createSim} from '../../packages/simulation/sim.js';
 import {World} from './game-world.mjs';
 
 const layout=JSON.parse(await readFile(new URL('../../design/layout.json',import.meta.url)));

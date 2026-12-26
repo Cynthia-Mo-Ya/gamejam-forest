@@ -2,9 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter,once} from 'node:events';
 import {createServer} from 'node:http';
-import {acceptWebSocket} from './websocket.mjs';
-import {broadcast,flushMovement} from './room-broadcast.mjs';
-import {decodePose} from '../play/protocol/pose-wire.js';
+import {acceptWebSocket} from './websocket.ts';
+import {broadcast,flushMovement} from './room-broadcast.ts';
+import {decodePose} from '../packages/protocol/pose-wire.ts';
 
 function receiver(id,{blocked=true,delta=true,compact=true}={}){
   const socket=new EventEmitter(),frames=[],packets=[];
@@ -34,8 +34,10 @@ test('真实 WebSocket 写队列解除积压后按顺序接收世界帧、七名
       client?.close();
       server.close();
     });
-    server.on('upgrade',(req,socket)=>{
-      peer=Object.assign(acceptWebSocket(req,socket),{id:'slow',poseDelta:true,compactPose:true});
+    server.on('upgrade',(req,socket,head)=>{
+      acceptWebSocket(req,socket,head,client=>{
+        peer=Object.assign(client,{id:'slow',poseDelta:true,compactPose:true});
+      });
     });
     server.listen(0,'127.0.0.1');
     await once(server,'listening');
@@ -159,4 +161,22 @@ test('大房间只给协商端合发，逐样本保留顺序，弱网折叠和�
   assert.deepEqual(fast.packets.slice(6).map(p=>p.at),[8,9]);
   assert.deepEqual(slow.packets.slice(5).map(p=>p.at),[7,8,9]);
   assert.equal(room.poseTimer,null);
+});
+
+test('慢连接合并移动时，服务端依然逐次收到完整姿态且不受 drain 回放影响',()=>{
+  const peer=receiver('slow');
+  const received=[];
+  peer.controller={receive:msg=>received.push(msg)};
+  const room={players:new Set([peer])};
+  for(let tick=0;tick<20;tick++)write(room,'other',tick*50,{x:tick});
+  assert.equal(peer.packets.length,0);
+  assert.equal(received.length,20);
+  for(const [tick,msg] of received.entries()){
+    assert.equal(msg.type,'player_state');
+    assert.deepEqual(msg.state,{x:tick,hp:5});
+  }
+  peer.socket.emit('drain');
+  assert.equal(peer.packets.length,1);
+  assert.equal(peer.packets[0].state.x,19);
+  assert.equal(received.length,20);
 });

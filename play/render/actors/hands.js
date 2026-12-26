@@ -3,8 +3,8 @@ import {batchRigid} from '../batch.js';
 import {tool,toolMaterials} from '../tools.js';
 import {meshResources,releaseModel} from '../release-view.js';
 import {sideCut} from '../landscape/side-cut.js';
-import {strokes} from '../../rules/harvest.js';
-import {glove,snapPose} from '../../rules/snap.js';
+import {strokes} from '../../../packages/gameplay/harvest.ts';
+import {glove,snapPose} from '../../../packages/gameplay/snap.ts';
 
 function subdivide(points,faces){
   const vertices=points.map(()=>new T.Vector3()),counts=new Uint8Array(points.length);

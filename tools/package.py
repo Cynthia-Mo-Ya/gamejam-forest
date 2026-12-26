@@ -18,7 +18,7 @@ OUT_HTML = DIST / 'TimberValley.html'
 OUT_ZIP = DIST / 'TimberValley.zip'
 
 
-def bundle(editor: bool = False, lan: bool = False, playtest: bool = False) -> str:
+def bundle(editor: bool = False, lan: bool = False, playtest: bool = False, douyin: bool = False) -> str:
     node = shutil.which('node')
     if not node:
         raise RuntimeError('Node.js 22.18+ is required to build the offline page')
@@ -30,6 +30,8 @@ def bundle(editor: bool = False, lan: bool = False, playtest: bool = False) -> s
     command = [node, 'tools/bundle.mjs']
     if editor:
         command.append('--editor')
+    if douyin:
+        command.append('--douyin')
     if playtest:
         command.append('--playtest')
     if lan:
@@ -37,7 +39,8 @@ def bundle(editor: bool = False, lan: bool = False, playtest: bool = False) -> s
     subprocess.run(command, cwd=ROOT, check=True)
     if lan:
         return ''
-    return (WORK / 'package-stage/game.bundle.js').read_text(encoding='utf-8')
+    name = 'douyin' if douyin else 'game'
+    return (WORK / f'package-stage/{name}.bundle.js').read_text(encoding='utf-8')
 
 
 def inline_html(script: str, *, opening: bool = True) -> bytes:
@@ -63,7 +66,7 @@ def inline_html(script: str, *, opening: bool = True) -> bytes:
         raise RuntimeError('Unexpected script tag in the entry page or browser bundle')
     tag = entries[0]
     license_text = '\n'.join((ROOT / 'play/vendor' / name).read_text(encoding='utf-8')
-                             for name in ('LICENSE', 'LICENSE.cannon-es'))
+                             for name in ('LICENSE',))
     license_text += '\n' + (ROOT / 'node_modules/fflate/LICENSE').read_text(encoding='utf-8')
     rapier = (ROOT / 'play/vendor/LICENSE.rapier').read_text(encoding='utf-8')
     license_text += '\nRapier 3D · Dimforge\n' + rapier.replace('http://', '')
@@ -92,11 +95,12 @@ def main() -> None:
     targets.add_argument('--lan', action='store_true', help='Build the fast HTTP client for the LAN server')
     targets.add_argument('--editor', action='store_true', help='Build the separate development editor')
     targets.add_argument('--playtest', action='store_true', help='Build a separate 30 MB playtest without the opening film')
+    targets.add_argument('--douyin', action='store_true', help='Build the landscape Interactive Space edition')
     args = parser.parse_args()
     if args.lan:
         bundle(lan=True)
         return
-    page = inline_html(bundle(args.editor, playtest=args.playtest), opening=not (args.editor or args.playtest))
+    page = inline_html(bundle(args.editor, playtest=args.playtest, douyin=args.douyin), opening=not (args.editor or args.playtest))
     if args.editor:
         DIST.mkdir(parents=True, exist_ok=True)
         target = DIST / 'TimberValley-editor.html'
@@ -104,6 +108,14 @@ def main() -> None:
         print('EDITOR', target)
         return
     output = DIST / 'playtest' if args.playtest else DIST
+    if args.douyin:
+        import sys
+        sys.path.insert(0, str(ROOT / '抖音版' / 'src'))
+        from package_space import prepare_page
+        output = DIST / 'douyin'
+        page = prepare_page(page)
+        output.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(WORK / 'package-stage/icon.png', output / 'icon.png')
     offline = output / 'offline'
     out_html, out_zip = output / OUT_HTML.name, output / OUT_ZIP.name
     offline.mkdir(parents=True, exist_ok=True)
@@ -117,6 +129,10 @@ def main() -> None:
     with zipfile.ZipFile(out_zip) as archive:
         if archive.namelist() != ['index.html'] or archive.read('index.html') != page:
             raise RuntimeError('ZIP did not round-trip the single offline page')
+    if args.douyin and max(len(page), out_zip.stat().st_size) > 50_000_000:
+        raise RuntimeError('Interactive Space package exceeds 50 MB')
+    if args.douyin:
+        print('INTERACTIVE SPACE', out_zip)
     if args.playtest and max(len(page), out_zip.stat().st_size) > 30_000_000:
         raise RuntimeError('Playtest package exceeds 30 MB')
     print('PACKAGE ' + json.dumps({'html_bytes': len(page), 'zip_bytes': out_zip.stat().st_size}))

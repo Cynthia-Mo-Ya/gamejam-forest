@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRoomClock, queuePose, samplePose, renderPeer, packSelfState, actionKey} from './lan/player-sync.js';
+import {createRoomClock, queuePose, samplePose, renderPeer, packSelfState, actionKey} from '../packages/network/player-sync.js';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual-expected)<1e-6, actual+' vs '+expected);
 

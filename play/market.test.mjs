@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSim} from './sim.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {rooms} from './rules/travel.js';
-import {lookAtStock,equippedItem,transact,verb,cost,priceLabel,prerequisite} from './rules/market.js';
+import {rooms} from '../packages/gameplay/travel.js';
+import {lookAtStock,equippedItem,transact,verb,cost,priceLabel,prerequisite} from '../packages/gameplay/market.ts';
 import {economyRuns} from '../tools/economy-probe.mjs';
-import {equipped,timber} from './rules/harvest.js';
-import {glove} from './rules/snap.js';
+import {equipped,timber} from '../packages/gameplay/harvest.ts';
+import {glove} from '../packages/gameplay/snap.ts';
 
 const layout=await loadValleyLayout();
 

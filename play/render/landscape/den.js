@@ -1,7 +1,7 @@
 import {effects} from '../../gpu/effects.js';
-import {surface as groundHeight} from '../../rules/travel.js';
+import {surface as groundHeight} from '../../../packages/gameplay/travel.js';
 import * as T from '../../vendor/three.module.min.js';
-import {origin,walls,rim,outline} from '../../rules/den-layout.js';
+import {origin,walls,rim,outline} from '../../../packages/gameplay/den-layout.js';
 import {furnishDen} from './den-props.js';
 const {PI,sin,cos,abs,min,max,hypot}=Math,TAU=2*PI;
 const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);

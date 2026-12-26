@@ -1,0 +1,50 @@
+[
+  {
+    "id": "birch",
+    "name": "白桦",
+    "value": 10,
+    "noise": 0.36,
+    "hp": 50,
+    "radius": 0.235,
+    "regrowthMinutes": [
+      20,
+      30
+    ]
+  },
+  {
+    "id": "oak",
+    "name": "橡树",
+    "value": 16,
+    "noise": 0.44,
+    "hp": 100,
+    "radius": 0.272,
+    "regrowthMinutes": [
+      30,
+      40
+    ]
+  },
+  {
+    "id": "pine",
+    "name": "云杉",
+    "value": 24,
+    "noise": 0.52,
+    "hp": 160,
+    "radius": 0.302,
+    "regrowthMinutes": [
+      40,
+      50
+    ]
+  },
+  {
+    "id": "maple",
+    "name": "红枫",
+    "value": 36,
+    "noise": 0.69,
+    "hp": 250,
+    "radius": 0.28,
+    "regrowthMinutes": [
+      50,
+      70
+    ]
+  }
+]

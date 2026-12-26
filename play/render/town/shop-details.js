@@ -1,4 +1,4 @@
-import {wheelU,wheelDepth,rugU,rugDepth} from '../../rules/casino.js';
+import {wheelU,wheelDepth,rugU,rugDepth} from '../../../packages/gameplay/casino.js';
 import * as T from '../../vendor/three.module.min.js';
 
 const iron=0x474745,linen=0xeee3cb,brass=0x997c52;

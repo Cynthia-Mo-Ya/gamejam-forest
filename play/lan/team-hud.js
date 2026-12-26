@@ -1,7 +1,7 @@
 import {keycap} from '../ui/combat-icons.js';
-import {healthPoints,isLowHealth,maxHp} from '../rules/health.js';
-import {normalizeFace,skinColor} from '../studio/face-config.js';
-import {rescueWindow} from '../rules/rescue.js';
+import {healthPoints,isLowHealth,maxHp} from '../../packages/gameplay/health.ts';
+import {normalizeFace,skinColor} from '../../packages/gameplay/face-config.js';
+import {rescueWindow} from '../../packages/gameplay/rescue.js';
 
 const maxPerPage=4;
 

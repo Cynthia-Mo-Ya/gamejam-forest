@@ -2,8 +2,8 @@ import {preload} from './test-cargo.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import {loadValleyLayout} from "./test-layout.mjs";
-import {createSim} from "./sim.js";
-import {collisionMap} from "./physics/collision.js";
+import {createSim} from "../packages/simulation/sim.js";
+import {collisionMap} from "../packages/physics/collision.js";
 
 const layout=await loadValleyLayout();
 const log={basePrice:10,kind:"birch"};

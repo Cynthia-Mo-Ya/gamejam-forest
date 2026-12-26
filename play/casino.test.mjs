@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {newTable,createTable,canStake,logPrice,pockets,beginSpin,stepSpin,spinSeconds,rugDepth,onRug,rugLength,bets,wheelDepth,wheelU} from './rules/casino.js';
-import {createSim} from './sim.js';
+import {newTable,createTable,canStake,logPrice,pockets,beginSpin,stepSpin,spinSeconds,rugDepth,onRug,rugLength,bets,wheelDepth,wheelU} from '../packages/gameplay/casino.js';
+import {createSim} from '../packages/simulation/sim.js';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const {Z,T}=layout.nodes;

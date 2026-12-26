@@ -72,8 +72,8 @@ final class Probe: UIViewController, WKScriptMessageHandler, WKNavigationDelegat
         guard !started, view.window != nil, view.bounds.width > view.bounds.height else { return }
         started = true
         record(["name": "start", "size": String(describing: view.bounds)])
-        if mode == "offline" {
-            let file = Bundle.main.url(forResource: "TimberValley", withExtension: "html")!
+        if mode == "offline" || mode == "douyin" {
+            let file = Bundle.main.url(forResource: mode == "douyin" ? "Douyin" : "TimberValley", withExtension: "html")!
             web.loadFileURL(file, allowingReadAccessTo: file)
         } else {
             web.load(URLRequest(url: URL(string: CommandLine.arguments[2])!))

@@ -13,7 +13,7 @@ warning.onkeydown = event => event.stopPropagation();
 warning.querySelector('button').addEventListener('click', () => {
   const url = new URL(location.href);
   url.searchParams.set('renderer', 'webgl');
-  url.searchParams.set('physics', 'cannon');
+  url.searchParams.delete('physics');
   location.replace(url.href);
 });
 
@@ -48,21 +48,26 @@ async function boot() {
     typeof __PAPER_URL__ === 'undefined' ? './assets/paper-map.png' : __PAPER_URL__;
 
   const draft = snapshot?.play ? snapshot.data : (mode.canEdit ? readPlaytest() : null);
-  const [{launch}, {loadAssets}, lobby, tools, {webPlatform}] = await Promise.all([
+  const [{launch}, {loadAssets}, multiplayer, tools, {webPlatform}, panels] = await Promise.all([
     import('./main.js'), assets,
     typeof __DEV_EDITOR__ === 'undefined' && mode.multiplayer
-      ? import('./lan/multiplayer.js').then(m => m.openLobby()) : null,
+      ? import('./lan/multiplayer.js') : null,
     (typeof __DEV_TOOLS__ === 'undefined' || __DEV_TOOLS__) && mode.devServer && !draft
       ? import('./dev-tools.js') : null,
     import('./runtime/web-platform.js'),
+    typeof __DEV_EDITOR__==='undefined' ? import('../packages/ui/browser.tsx') : null,
   ]);
   const opening = typeof __LIVE_OPENING__ === 'undefined' || __LIVE_OPENING__
     ? () => import('../tools/cg/live.js') : null;
   // Inline modules share the parsing task with the embedded assets.
   // Give the paper animation a paint before starting the renderer.
   if(location.protocol==='file:')await yieldForLoading();
-  await launch(mode, {platform:webPlatform(),draft, embedded:snapshot?.play, loadAssets, lobby, paperUrl,
+  await launch(mode, {platform:webPlatform(mode.devServer),draft, embedded:snapshot?.play, loadAssets, lobby:multiplayer?.openLobby(panels), panels, paperUrl,
     installDevTools:tools?.installDevTools, opening});
+  if(typeof __DEV_EDITOR__==='undefined'&&root.dataset.offlineBuild&&!draft){
+    void import('./runtime/offline.ts').then(m=>m.installOffline(root))
+      .catch(error=>console.warn('离线缓存未启用',error));
+  }
 }
 
 boot().catch(error => {
@@ -84,7 +89,7 @@ boot().catch(error => {
   } else {
     const retry = warning.querySelector('button');
     if (retry) retry.hidden = false;
-    text.textContent = '林场载入失败，请重新打开，或换用支持三维图形的浏览器。';
+    text.textContent = typeof WebAssembly==='undefined' ? '游戏需要 WebAssembly，请使用支持该功能的浏览器。' : '林场载入失败，请重新打开，或换用支持三维图形的浏览器。';
   }
   if (!warning.open) warning.showModal();
 });

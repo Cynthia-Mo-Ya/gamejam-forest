@@ -1,9 +1,10 @@
+import './physics-probe/game-world.mjs';
 // Run from any directory with node tools/haul-probe.mjs --runs 10
 // Per-vehicle filters are useful for splitting the full matrix across jobs.
 // Example: node tools/haul-probe.mjs --ride 6 --diameter .55 --runs 2
 import {parseArgs} from 'node:util';
 import {trial} from './haul-trial.mjs';
-import {rides} from '../play/rules/fleet.js';
+import {rides} from '../packages/gameplay/fleet.ts';
 
 const {values}=parseArgs({options:{
   runs:{type:'string',default:'1'},ride:{type:'string'},diameter:{type:'string'},

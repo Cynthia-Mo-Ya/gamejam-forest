@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {denimDye,denimSample} from '../actors/denim.js';
-import {jeans,jeanStands} from '../../rules/jeans.js';
+import {jeans,jeanStands} from '../../../packages/gameplay/jeans.ts';
 import {woodwork} from './tool-decor.js';
 
 const walnut=0x583b2d,oak=0x916245,top=0xb8895f,iron=0x363534,hide=0x965633;

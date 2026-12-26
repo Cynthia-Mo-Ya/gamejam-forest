@@ -1,6 +1,6 @@
 import {touchScreen} from '../../runtime/viewport.js';
 import * as T from '../../vendor/three.module.min.js';
-import {surface,smooth,crossings,trunkHeight} from '../../rules/travel.js';
+import {surface,smooth,crossings,trunkHeight} from '../../../packages/gameplay/travel.js';
 import {forestPineParts} from './forest.js';
 
 const {PI,sin,cos,abs,max,min}=Math;

@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {petCatalog,petSize} from '../../rules/pet-catalog.mjs';
+import {petCatalog,petSize} from '../../../packages/gameplay/pet-catalog.ts';
 
 // Shared with the upholstery. Keep the full idle pose below each card.
 // The bird's idle animation already includes its hovering height.

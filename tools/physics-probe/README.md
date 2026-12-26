@@ -56,10 +56,12 @@ Apple M5，Chrome 159，离线运行。表内单位为每个模拟帧的平均�
 
 [适配器](rapier-world.mjs)仅在测试进程中替换物理世界的推进步骤。Rapier 负责碰撞检测、接触求解和积分，保留游戏的刚体数据结构、射线检测、滚动阻力、门板驱动和交货判定。主试验沿用 14 边原木凸包、质量、转动惯量和车辆碰撞盒，地形取原采样点与三角剖分。接触转换使用求解接触或 2 毫米内的几何接触。材料混合、休眠和接触判定仍有差异，测试衡量的是现有玩法的迁移成本。未测试手机真机、完整多人对局或 WASM 启动耗时。
 
-在仓库根目录运行，实测使用 Node.js 24.22.1 和已安装的 Chrome。测试依赖只装在此子目录中。
+在仓库根目录运行，实测使用 Node.js 24.22.1 和已安装的 Chrome。当前版本的依赖统一安装在仓库根目录。使用 `game` 测试当前 Rapier 参数，`cannon` 只加载历史对照实现。
 
 ```sh
-npm ci --prefix tools/physics-probe --ignore-scripts
+npm ci
+npm run bench:physics
+node tools/physics-probe/run.mjs --engine game --rides 3 --runs 1
 node tools/physics-probe/browser.mjs
 for engine in cannon rapier tuned; do
   node tools/physics-probe/run.mjs --engine "$engine" --rides 6,5,4,3 --runs 10
@@ -71,7 +73,7 @@ done
 
 ```sh
 cases=(play/{log-physics,cargo,gate-push,display-bed,truck-bed,shoulder,regrowth,casino,cable,bridges,cabin-collision,controls,delivery,commute,lan,skateboard,pursuit}.test.mjs)
-node --test --test-concurrency=2 "${cases[@]}"
+node --import ./tests/reference/register.mjs --test --test-concurrency=2 "${cases[@]}"
 node --import ./tools/physics-probe/register.mjs --test --test-concurrency=2 "${cases[@]}"
 SOLVER_ITERS=1 PGS_ITERS=16 node --import ./tools/physics-probe/register.mjs --test --test-concurrency=2 "${cases[@]}"
 ```

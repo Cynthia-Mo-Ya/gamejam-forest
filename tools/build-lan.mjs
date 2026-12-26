@@ -1,5 +1,6 @@
 import {basename, resolve} from 'node:path';
 import {statSync, writeFileSync, renameSync} from 'node:fs';
+import {buildCache} from './build-cache.mjs';
 import {sceneFormat} from '../play/data/scene-format.mjs';
 
 // esbuild may move a shared decompressor into a separate chunk. Follow
@@ -16,11 +17,19 @@ function dependencies(graph,entry){
 export async function buildLan(esbuild, assets, worker) {
   const outdir = '.work/lan';
   const script = worker.outputFiles[0], workerName = basename(script.path);
+  const solo=await esbuild.build({
+    entryPoints:['play/runtime/solo-worker.ts'],outdir,bundle:true,metafile:true,
+    format:'esm',target:['chrome119','safari15'],minify:true,entryNames:'[name]-[hash]',
+    plugins:[{name:'simulation-math',setup(build){
+      build.onResolve({filter:/three\.module\.min\.js$/},()=>({path:resolve('node_modules/three/src/Three.js')}));
+    }}]
+  });
+  const [soloPath]=Object.keys(solo.metafile.outputs);
   const {metafile} = await esbuild.build({
     entryPoints:['play/boot.js','tools/lan-scene.mjs'], outdir, bundle:true, splitting:true, metafile:true,
     target:['chrome119','safari15'], format:'esm', platform:'browser', charset:'utf8',
     minify:true, publicPath:'/_lan/', entryNames:'[name]-[hash]', chunkNames:'[name]-[hash]',
-    define:{__DEV_TOOLS__:'false',__STARTUP_WORKER_URL__:JSON.stringify('/_lan/'+workerName)},
+    define:{__DEV_TOOLS__:'false',__SOLO_WORKER_URL__:JSON.stringify('/_lan/'+basename(soloPath)),__STARTUP_WORKER_URL__:JSON.stringify('/_lan/'+workerName)},
     loader:{'.bin':'file'}, legalComments:'eof',
     plugins:[{name:'packed-scene', setup(build) {
       build.onResolve({filter:/^\.\/assets\.js$/}, args => {
@@ -33,7 +42,8 @@ export async function buildLan(esbuild, assets, worker) {
     }}],
   });
   const outputs = Object.entries(metafile.outputs);
-  if(outputs.some(([,out])=>out.inputs['play/dev-tools.js']?.bytesInOutput)){
+  if(outputs.some(([,out])=>out.inputs['play/dev-tools.js']?.bytesInOutput ||
+      out.inputs['packages/simulation/dev-commands.ts']?.bytesInOutput)){
     throw Error('Unexpected developer tools in player build');
   }
   const output = name => outputs.find(([,data])=>data.entryPoint===name)[0];
@@ -47,14 +57,18 @@ export async function buildLan(esbuild, assets, worker) {
     sources:[...assets,'tools/scene-cache.mjs','play/data/restore-scene.js',
       ...dependencies(metafile.inputs,'tools/lan-scene.mjs').filter(source)],
   };
-  const inputs = new Set([...Object.keys(metafile.inputs).filter(source),...scene.sources,
+  const inputs = new Set([...Object.keys(metafile.inputs).filter(source),...Object.keys(solo.metafile.inputs).filter(source),...scene.sources,
     ...Object.keys(worker.metafile.inputs).filter(name=>name.startsWith('play/')),
     'tools/build-lan.mjs','tools/bundle.mjs','play/assets.js','package.json']);
-  const sources = Object.fromEntries(Array.from(inputs,name=>[name,statSync(name).mtimeMs]));
   const files = Object.fromEntries(outputs.map(([name,data])=>[basename(name),data.bytes]));
+  files[basename(soloPath)]=solo.metafile.outputs[soloPath].bytes;
   writeFileSync(resolve(outdir,workerName),script.contents);
   files[workerName]=script.contents.byteLength;
-  const manifest = JSON.stringify({audience:'player',entry,preload,sources,files,scene});
+  const {dependencies:resources,version}=await buildCache(esbuild,outdir,files);
+  for (const resource of resources) inputs.add(resource);
+  files['valley-sw.js']=statSync(resolve(outdir,'valley-sw.js')).size;
+  const sources = Object.fromEntries(Array.from(inputs,name=>[name,statSync(name).mtimeMs]));
+  const manifest = JSON.stringify({version,audience:'player',entry,preload,sources,files,scene});
   writeFileSync(outdir+'/manifest.tmp',manifest);
   renameSync(outdir+'/manifest.tmp',outdir+'/manifest.json');
   console.log('LAN',outdir,entry);

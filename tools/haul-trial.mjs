@@ -1,10 +1,10 @@
 // Shared by the delivery check and the isolated physics comparison.
-import {createSim} from '../play/sim.js';
-import {freight} from '../play/rules/routes.js';
+import {createSim} from '../packages/simulation/sim.js';
+import {freight} from '../packages/gameplay/routes.js';
 import {loadValleyLayout} from '../play/test-layout.mjs';
 import {preloadLayer} from '../play/test-cargo.mjs';
-import {Quaternion,Vec3} from '../play/vendor/cannon-es.min.js';
-import {truckBase,truckPitch} from '../play/rules/tailgate.js';
+import {Quaternion,Vec3} from '../packages/physics/bodies.ts';
+import {truckBase,truckPitch} from '../packages/gameplay/tailgate.js';
 
 const layout={...await loadValleyLayout(),loanTruck:true,bears:[]},roads=freight(layout);
 const target=layout.nodes.T;

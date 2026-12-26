@@ -1,0 +1,11 @@
+{
+  "name": "@valley/simulation",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@valley/gameplay": "*",
+    "@valley/physics": "*",
+    "@valley/world": "*",
+    "@valley/core": "*"
+  }
+}

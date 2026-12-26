@@ -1,7 +1,7 @@
 // In the browser, keep the same number of logs on the bed for every tick.
 // No routing, scene render or dropped-load advantage. Geometry and gravity
 // come from the game's actual logPhysics and preloadLayer.
-import {logPhysics} from '../../play/physics/log-physics.js';
+import {logPhysics} from '../../packages/physics/log-physics.js';
 import {preloadLayer} from '../../play/test-cargo.mjs';
 
 export function fixedLoad(count){

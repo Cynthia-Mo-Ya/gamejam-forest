@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bearing,objective,needsIntro} from './rules/guidance.js';
+import {bearing,objective,needsIntro} from '../packages/gameplay/guidance.js';
 import {cameraFollow,cameraZoom,jumpView,trickLift,clearSlope,fallCamera,wakeCamera} from './render/follow-camera.js';
-import {wakeTiming} from './rules/defeat.js';
+import {wakeTiming} from '../packages/gameplay/defeat.js';
 import {Scene,Vector3} from './vendor/three.module.min.js';
 import {groundGuide} from './render/ground-guide.js';
-import {cabinMirror,mirrorEntrance} from './rules/cabin-mirror.js';
-import {surface} from './rules/travel.js';
-import {createSim} from './sim.js';
+import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.js';
+import {surface} from '../packages/gameplay/travel.js';
+import {createSim} from '../packages/simulation/sim.js';
 import {loadValleyLayout} from './test-layout.mjs';
 
 const layout=await loadValleyLayout();

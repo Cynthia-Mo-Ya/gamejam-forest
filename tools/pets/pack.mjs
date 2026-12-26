@@ -1,7 +1,7 @@
 // Build time only. Keep the original GLBs intact for editing and development.
 import {ok} from 'node:assert/strict';
 import sharp from 'sharp';
-import {petCatalog} from '../../play/rules/pet-catalog.mjs';
+import {petCatalog} from '../../packages/gameplay/pet-catalog.ts';
 import {packCoatedRig} from '../bears/pack.mjs';
 
 async function petJPEG(bytes,mimeType){
