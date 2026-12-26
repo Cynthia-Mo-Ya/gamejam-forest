@@ -29,8 +29,8 @@ if(args.includes('--lan')){
 async function buildOffline(){
   writeFileSync(`${stage}/rapier.bin`,gzipSync(readFileSync('play/vendor/rapier.wasm'),{level:9}));
   const {metafile}=await esbuild.build({
-    metafile:true,entryPoints:[space?'抖音版/src/entry.js':'play/boot.ts'],
-    outfile:`${stage}/${space?'douyin':'game'}.bundle.js`, inject:space?['抖音版/src/has-own.js']:[], bundle:true,
+    metafile:true,entryPoints:[space?'抖音版/src/entry.ts':'play/boot.ts'],
+    outfile:`${stage}/${space?'douyin':'game'}.bundle.js`, inject:space?['抖音版/src/has-own.ts']:[], bundle:true,
     format:'iife', platform:'browser', ...syntax, charset:'utf8',
     define:{__DOUYIN__:String(space),__DEV_TOOLS__:'false',__EMBEDDED__:'true',
       __STARTUP_WORKER__:JSON.stringify(worker.outputFiles[0].text),
