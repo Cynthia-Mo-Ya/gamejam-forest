@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import {releaseModel} from '../release-view.js';
 import {bearSize} from '../../../packages/gameplay/bear-gait.ts';
-import {reactions} from '../../../packages/physics/player-combat.js';
+import {reactions} from '../../../packages/physics/player-combat.ts';
 
 const amber=new T.Color(0xff841f),gold=new T.Color(0xffda48),ivory=new T.Color(0xfffbd9);
 const white=new T.Color(0xffffff);

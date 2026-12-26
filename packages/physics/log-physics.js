@@ -1,141 +1,32 @@
+import {logTerrain} from './log-terrain.ts';
+import {truckBody,closeGate,pivotGate,slidingWood,physicsStep as step} from './truck-body.ts';
 import {createForest} from '../world/forest.ts';
 import {northLimit} from '../gameplay/north-cave.ts';
 import {carryTarget,logHalf as half} from '../gameplay/carry.ts';
-import {flightLimit,logTarget,throwPreview,throwVelocity} from './log-throw.js';
-import {cargoPhysics,woodMass} from './cargo.js';
+import {flightLimit,logTarget,throwPreview,throwVelocity} from './log-throw.ts';
+import {cargoPhysics,woodMass} from './cargo.ts';
 import {onRug,lockedStake} from '../gameplay/casino.ts';
 import {deckHeight} from '../gameplay/fleet.ts';
-import {Body,Box,Material,Cylinder,Heightfield,Quaternion,Vec3} from './bodies.ts';
+import {Body,Cylinder,Heightfield,Quaternion,Vec3} from './bodies.ts';
 import {World} from './solver.ts';
-import {canFell,fellingPreview,stumpTop} from '../gameplay/harvest.ts';
+import {canFell} from '../gameplay/harvest.ts';
 import {occupied,regrowthDelay} from '../gameplay/regrowth.ts';
 import {surface,waterLevel} from '../gameplay/travel.ts';
-import {atRear,gates,gateAngle,gateStep,decks,scooterRails,truckPitch,truckBase} from '../gameplay/tailgate.ts';
+import {atRear,gates,gateStep,truckPitch,truckBase} from '../gameplay/tailgate.ts';
 
 const {sin,cos,PI,abs,hypot}=Math;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const X=new Vec3(1,0,0),Y=new Vec3(0,1,0),Z=new Vec3(0,0,1);
-const deckSurface=new Material({friction:0}),slidingWood=new Material({friction:1});
 const sideways=new Quaternion().setFromAxisAngle(Z,-PI/2);
-const step=1/90,playerGroup=2,playerRadius=.28,edgePadding=.07;
+const playerGroup=2,playerRadius=.28;
 export const fadeSeconds=1.65;
-
-// All ground tiles use unit samples and the same -90° rotation about X.
-// A stock Heightfield reports infinite bounds, so every previously visited
-// tile used to be tested against every step of a throw, even across the map.
-class GroundTile extends Heightfield{
-  calculateWorldAABB(p,_rotation,lower,upper){
-    // Cover both the Rapier triangles and Cannon's pillars below them.
-    // Keep seam points inside both tiles after f32 conversion.
-    const pad=.001;
-    lower.set(p.x-pad,p.y+Math.min(0,2*this.minValue)-1-pad,p.z-(this.data[0].length-1)-pad);
-    upper.set(p.x+this.data.length-1+pad,p.y+this.maxValue+pad,p.z+pad);
-  }
-}
-
-// Same local axes and dimensions as the GLBs in tools/vehicles.
-// +X is the front of the truck. The deck, tailgate and rails have open air above them.
-function truckBody(id=5){
-  const body=new Body({type:Body.KINEMATIC,allowSleep:false});
-  body.material=deckSurface;
-  function box(x,y,z,w,h,d){
-    body.addShape(new Box(new Vec3(w/2,h/2,d/2)),new Vec3(x,y,z));
-  }
-  const deck=decks[id],gate=gates[id];
-  if(id===3){
-    // Seat and pillion are separate from the tall handlebar and headlamp.
-    box((deck.front+deck.rear)/2,deck.top-.2,0,deck.front-deck.rear,.4,deck.width*2);
-    box((deck.front+deck.seatFront)/2,deck.seatTop-.23,0,deck.seatFront-deck.front,.46,deck.width*2);
-    box(.51,.65,0,.48,1.18,.42);
-    for(const shape of scooterRails)box(...shape);
-    return body;
-  }
-  if(id===5){
-    box(-.62,deck.top-.315,0,2.97,.63,1.81);
-    box(1.39,1.07,0,1.08,1.86,1.8);
-  }else{
-    const first=deck.front,last=gate.x;
-    box((first+last)/2,deck.top-.16,0,first-last,.32,gate.width*2);
-    if(id===6)box(2.84,1.65,0,2.62,3.1,2.46);
-    else box(.43,.52,0,1.06,1,.66);
-  }
-  const span=deck.front-gate.x,mid=gate.x+span/2,wall=deck.rail-deck.top;
-  for(const side of [-1,1])box(mid,deck.top+wall/2,side*gate.width,span+.11,wall,.09);
-  box(deck.front+.045,deck.top+wall/2,0,.09,wall,gate.width*2);
-  // Always last so the same hinge updates both the shelf and the gate.
-  box(0,0,0,.08,gate.length,gate.width*2-.06);
-  return body;
-}
-
-function pivotGate(truck,progress,id=5){
-  const gate=gates[id],deck=decks[id],offset=deck.lip-deck.hinge-.04,mid=gate.length/2;
-  const i=truck.shapes.length-1,a=gateAngle(progress),c=cos(a),v=sin(a);
-  truck.shapeOrientations[i].setFromAxisAngle(Z,a);
-  truck.shapeOffsets[i].set(gate.x+offset*c-mid*v,deck.hinge+offset*v+mid*c,0);
-  truck.updateBoundingRadius?.();
-  truck.aabbNeedsUpdate=true;
-}
-
-// Measure the cylinder against the rotating inside face, in bed space.
-// The gate is one shape of a kinematic truck: changing its angle alone
-// neither wakes sleeping logs nor gives them a closing velocity.
-function closeGate(truck,bodies,held,progress,id=5){
-  let next=gateStep(progress,false,step);
-  const gate=gates[id],hinge=gate.x,deck=decks[id],hingeHeight=deck.hinge,gateFace=deck.lip-hingeHeight;
-  const inward=truck.quaternion.vmult(X);
-  for(const [log,{body}] of bodies){
-    if(body.position.distanceSquared(truck.position)>(3-hinge)**2)continue;
-    const p=truck.pointToLocalFrame(body.position);
-    const axis=truck.vectorToLocalFrame(body.quaternion.vmult(X));
-    const support=d=>half*abs(d)+log.radius*Math.sqrt(Math.max(0,1-d*d));
-    const length=support(axis.x),exposed=hinge+gateFace-(p.x-length);
-    if(exposed<=0||p.x+length<=hinge||abs(p.z)>gate.width||
-      p.y<deck.top||p.y-support(axis.y)>deck.rail)continue;
-    function clearance(t){
-      const a=gateAngle(t),c=cos(a),v=sin(a);
-      const x=p.x-hinge,y=p.y-hingeHeight;
-      const normal=axis.x*c+axis.y*v,tangent=axis.y*c-axis.x*v;
-      // Only the portion over the panel can stop its rotation. A log
-      // resting across the lip slopes down onto the lower bed beyond it.
-      const along=y*c-x*v,margin=log.radius*Math.sqrt(Math.max(0,1-tangent*tangent));
-      let end=normal>0?-half:half;
-      if(abs(tangent)>1e-6){
-        const lo=(-margin-along)/tangent,hi=(gate.length+margin-along)/tangent;
-        end=clamp(end,Math.min(lo,hi),Math.max(lo,hi));
-        if(abs(end)>half)return Infinity;
-      }else if(along < -margin || along > gate.length+margin)return Infinity;
-      return x*c+y*v-gateFace+end*normal-log.radius*Math.sqrt(Math.max(0,1-normal*normal));
-    }
-    const gap=clearance(next);
-    if(gap>.01)continue;
-    if(log===held){next=progress;continue}
-    // Override static friction only for the sliding wood/deck pair, for
-    // this solver step. Without slip the panel flips a long log upright.
-    body.wakeUp();body.material=slidingWood;
-    // Allow only a small compression per physics step. A blocked log
-    // stalls the motor rather than letting the door sweep through it.
-    if(gap<-.024){
-      const before=clearance(progress);
-      next=!Number.isFinite(before)||before<=-.024?progress:progress+(next-progress)*(before+.024)/(before-gap);
-    }
-    // Keep the panel low under a long overhang, then let the hinge rise
-    // as the cut end clears. Only push along the truck's actual heading.
-    next=Math.max(next,Math.min(progress,.86*Math.min(1,exposed/.32)));
-    const deckVelocity=truck.getVelocityAtWorldPoint(body.position,new Vec3());
-    const speed=body.velocity.dot(inward)-deckVelocity.dot(inward);
-    const push=clamp(40*(Math.min(2.5,9*(exposed+.01))-speed),0,25);
-    body.applyForce(inward.scale(body.mass*push));
-  }
-  return next;
-}
 
 export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,clearForLog=()=>true,lifecycle){
   const ground=(x,y)=>surface(layout,x,y);
   const width=layout.width??192,height=layout.height??128;
-  const bodies=new Map(),tiles=new Map(),solids=new Map();
+  const bodies=new Map();
   // Standalone physics fixtures use the same component lifecycle as a game.
   lifecycle??=createForest(s.trees??[],s.bears??[]).lifecycle;
-  let deckReady=s.treeBridge?.phase==='open';
   let world,truck,player,accumulator=0,grip,trace;
   const casinoDoor=layout.nodes?.Z;
   const cargo=cargoPhysics(s,bodies,ground,cue);
@@ -202,82 +93,11 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     trace=throwPreview(world,terrain,step,findTarget);
   }
 
-  // Only build terrain and obstacles in the neighbourhood of moving wood.
-  // During a wind-up these bodies stay outside the world. At impact recheck
-  // live obstacles and register them in the usual order (including in LAN).
-  const floors=new Map(),partsByItem=new Map(),cutShapes=new Map();
-  function shapesFor(tree){
-    const radius=clamp((tree.scale||1)*tree.wood.radius,.19,.32),height=stumpTop(tree);
-    return {radius,height,log:new Cylinder(radius,radius,2*half,14),
-      stump:new Cylinder(radius*1.13,radius*1.35,height,14)};
-  }
-  const previewTerrain=fellingPreview(tree=>{
-    cutShapes.set(tree,shapesFor(tree));
-    terrain({x:tree.x,z:tree.y},2,true);
-  },()=>{
-    floors.clear();partsByItem.clear();cutShapes.clear();
+  const field=logTerrain(layout,ground,obstacles,PhysicsWorld,()=>{
+    if(!world)throw new Error('地形接入前需要启动物理世界');
+    return world;
   });
-  function floorBody(x,z){
-    const data=Array.from({length:17},(_,i)=>Array.from({length:17},(_,j)=>ground(x+i,z+16-j)));
-    const shape=new GroundTile(data,{elementSize:1});
-    return new Body({shape,position:new Vec3(x,0,z+16),quaternion:new Quaternion().setFromAxisAngle(X,-PI/2)});
-  }
-  function tile(x,z,preview=false){
-    const id=x+','+z;
-    if(tiles.has(id)||preview&&floors.has(id))return;
-    const floor=floors.get(id)??floorBody(x,z);
-    if(preview)floors.set(id,floor);
-    else{
-      floors.delete(id);
-      tiles.set(id,{x,z,floor});
-      world.addBody(floor);
-    }
-    for(let a=x;a<x+16;a+=4)for(let b=z;b<z+16;b+=4){
-      for(const item of obstacles(a,b))addSolid(item,preview);
-    }
-  }
-  function addSolid(item,preview=false){
-    if(item.stand||solids.has(item)||item.tree?.cut||item.label==='NoParking'||
-      item.label==='Standing_Cedar'&&deckReady)return;
-    const parts=partsByItem.get(item)??makeParts(item);
-    if(preview){partsByItem.set(item,parts);return}
-    partsByItem.delete(item);
-    for(const body of parts)world.addBody(body);
-    solids.set(item,parts);
-  }
-  function makeParts(item){
-    // A timber dropped across a tabletop needs the full top surface, not
-    // four narrow strips around the perimeter. These fixtures are axis-aligned.
-    if((item.axisAligned||item.cylinder)&&Number.isFinite(item.hop)){
-      const {x0,x1,y0,y1,hop}=item,x=(x0+x1)/2,y=(y0+y1)/2;
-      const roll=item.cylinder;
-      const body=roll?PhysicsWorld.obstacle({
-        radius:roll.radius,height:2*roll.length,sides:24,
-        position:new Vec3(x,roll.center,y),
-        quaternion:new Quaternion().setFromAxisAngle(Y,-roll.yaw).mult(
-          new Quaternion().setFromAxisAngle(X,PI/2-Math.atan(roll.rise)))
-      }):PhysicsWorld.obstacle({
-        box:new Vec3((x1-x0)/2,hop/2,(y1-y0)/2),
-        position:new Vec3(x,ground(x,y)+hop/2,y)
-      });
-      return [body];
-    }
-    const parts=[];
-    for(const line of item.edges||[item]){
-      const {ax,ay,dx,dy,r}=line;
-      const cx=ax+dx/2,cz=ay+dy/2,len=hypot(dx,dy);
-      const radius=item.tree?r*.83:Math.max(edgePadding,r);
-      const height=item.tree?6:Number.isFinite(item.hop)?item.hop:(item.edges||item.label==='Wall')?3:1.1;
-      const shape=len?{box:new Vec3(len/2+radius,height/2+.15,radius)}:{radius,height:height+.3,sides:10};
-      const body=PhysicsWorld.obstacle({...shape,position:new Vec3(cx,ground(cx,cz)+height/2-.15,cz),
-        quaternion:new Quaternion().setFromAxisAngle(Y,-Math.atan2(dy,dx))});
-      parts.push(body);
-    }
-    return parts;
-  }
-  function terrain(p,reach=2,preview=false){
-    for(const x of [p.x-reach,p.x+reach])for(const z of [p.z-reach,p.z+reach])tile(16*Math.floor(x/16),16*Math.floor(z/16),preview);
-  }
+  const {terrain}=field;
   // Search outwards from the impact, leaving room to walk up to the log
   // and keeping both ends off steep banks. Reuse the same body and ID.
   function recover(entry){
@@ -346,11 +166,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     tree.cut=true;
     tree.hits=tree.wood.hp;
     tree.fall=null;
-    for(const item of obstacles(tree.x,tree.y))if(item.tree===tree){
-      for(const body of solids.get(item)||[])world.removeBody(body);
-      solids.delete(item);
-    }
-    const shapes=cutShapes.get(tree)??shapesFor(tree);
+    const shapes=field.cut(tree);
     const soil=ground(tree.x,tree.y);
     const stump=new Body({shape:shapes.stump,position:new Vec3(tree.x,soil+shapes.height/2,tree.y)});
     world.addBody(stump);
@@ -396,7 +212,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     // collider immediately even if the last log has already been sold.
     if(world){
       item??=obstacles(tree.x,tree.y).find(o=>o.tree===tree);
-      if(item)addSolid(item);
+      if(item)field.addSolid(item);
     }
   }
   function spawnRemoteLog(spec,tree=null){
@@ -754,23 +570,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     if(s.carrying)moveGrip();
   }
   function tick(dt){
-    if(!deckReady&&s.treeBridge?.phase==='open'){
-      previewTerrain(null);
-      deckReady=true;
-      const m=layout.nodes.M;
-      // A log carried to the river may already have cached the bare bed.
-      for(const [item,parts] of solids)if(item.label==='Standing_Cedar'){
-        for(const body of parts)world.removeBody(body);
-        solids.delete(item);
-      }
-      for(const [id,{x,z,floor}] of [...tiles]){
-        if(x>m.x+11||x+16<m.x-11||Math.abs(z+8-m.y)>11)continue;
-        world.removeBody(floor);
-        tiles.delete(id);
-        tile(x,z);
-      }
-    }
-    previewTerrain(s);
+    field.tick(s);
     growTrees(dt);
     if(world)syncVehicle();
     const id=s.truck?.ride??5;
@@ -922,11 +722,11 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     return scraped;
   }
   function reset(){
-    previewTerrain(null);
+    field.clear();
     world?.dispose?.();
     cargo.reset();
     lifecycle.clear();
-    bodies.clear();tiles.clear();solids.clear();world=truck=player=grip=trace=null;accumulator=0;
+    bodies.clear();world=truck=player=grip=trace=null;accumulator=0;
     for(const d of displays){d.body=null;d.stand.tailgate=0}
     if(s.truck)s.truck.tailgate=0;
     s.drops.length=s.cargo.length=0;s.carrying=s.throwAim=null;

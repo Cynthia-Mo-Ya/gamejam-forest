@@ -5,7 +5,7 @@ import {strokes} from '../gameplay/harvest.ts';
 import {moves,moveLevel,repelMode,repelRange} from '../gameplay/jeans.ts';
 import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from '../gameplay/denim-action.ts';
 import {bearContact} from '../gameplay/bear-body.ts';
-import {canBeHit,playerImpact,ramSpeed,reactions} from '../physics/player-combat.js';
+import {canBeHit,playerImpact,ramSpeed,reactions} from '../physics/player-combat.ts';
 import {surface as groundAt} from '../gameplay/travel.ts';
 import {defeatTime} from '../gameplay/defeat.ts';
 import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from '../gameplay/rescue.ts';

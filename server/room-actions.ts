@@ -1,7 +1,7 @@
 import type {RoomClient, PoseState} from './room-types.js';
 import {deliver} from './room-delivery.ts';
 import {broadcast,flushMovement} from './room-broadcast.ts';
-import { playerImpact } from '../packages/physics/player-combat.js';
+import { playerImpact } from '../packages/physics/player-combat.ts';
 import { canRescue, rescueDuration, rescueWindow } from '../packages/gameplay/rescue.ts';
 import { canBoardPassenger, passengerStopped } from '../packages/gameplay/passenger.ts';
 import {requestTruck} from './room-trucks.ts';

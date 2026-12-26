@@ -7,7 +7,7 @@ import {rescueApex,rescueDive,rescueDuration,rescueImpact,rescueSquash} from '..
 import {rescueSoul} from './rescue-soul.js';
 import {denimEffects} from './denim-effects.js';
 import {repelSkill,denimPose} from '../../../packages/gameplay/denim-action.ts';
-import {reactions} from '../../../packages/physics/player-combat.js';
+import {reactions} from '../../../packages/physics/player-combat.ts';
 import {waterShakeRig} from './water-shake-view.js';
 import {disableSkinCulling} from './copy-skin.js';
 

@@ -1,5 +1,5 @@
 import {listen} from '../runtime/session.ts';
-import {throwDelay} from '../../packages/physics/log-throw.js';
+import {throwDelay} from '../../packages/physics/log-throw.ts';
 
 // Ignore thumb jitter at rest. Clamp the distance, not each axis separately,
 // so a long diagonal drag keeps its heading outside the stick.

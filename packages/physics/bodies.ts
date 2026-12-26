@@ -1,3 +1,4 @@
+import type {Log} from './timber-types.ts';
 import {Vec3, Quaternion, type XYZ} from './vectors.ts';
 export {Vec3, Quaternion};
 
@@ -114,7 +115,7 @@ export class Body {
   // These are attached on demand. Avoid allocating log or vehicle fields
   // on terrain, player colliders and other bodies that never use them.
   declare world?: object | null;
-  declare wood?: object;
+  declare wood?: Log;
   declare material?: Material | null;
   declare ride?: number;
   declare updateInertiaWorld?: () => void;

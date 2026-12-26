@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.js';
-import {playerImpact} from '../packages/physics/player-combat.js';
+import {playerImpact} from '../packages/physics/player-combat.ts';
 import {peerBody,playerSpacing,vehicleGap,bearRadius} from '../packages/physics/collision.ts';
 
 function field(pose={}){

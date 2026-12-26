@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {logPhysics} from '../packages/physics/log-physics.js';
-import {woodMass} from '../packages/physics/cargo.js';
+import {woodMass} from '../packages/physics/cargo.ts';
 import {truckBase} from '../packages/gameplay/tailgate.ts';
 import {crossings} from '../packages/gameplay/travel.ts';
 import {preload,preloadLayer} from './test-cargo.mjs';

@@ -26,7 +26,7 @@ async function fixture(engine){
     plugins:historical?[{name:'baseline-only',setup(api){
       const reference=name=>resolve(import.meta.dirname,'../../tests/reference',name);
       api.onResolve({filter:/\/solver\.ts$/},()=>({path:reference('world.mjs')}));
-      api.onResolve({filter:/\/bodies\.ts$/},()=>({path:reference('cannon-es.min.js')}));
+      api.onResolve({filter:/\/bodies\.ts$/},()=>({path:reference('bodies.mjs')}));
     }}]:[]
   });
   return '<!doctype html><meta charset="utf-8"><script type="module">'+bundle.text+'</script>';

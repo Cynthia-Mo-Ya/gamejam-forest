@@ -7,7 +7,7 @@ import type {XYZ, Rotation} from './vectors.ts';
 import type {Collider, RigidBody, Shape, World, TempContactManifold} from '@dimforge/rapier3d';
 
 type Engine = typeof import('../../play/vendor/rapier.min.js');
-type Solid = Body | FixedObstacle;
+export type Solid = Body | FixedObstacle;
 interface Probe {
   shape: ReturnType<Shape['intoRaw']>;
   position: ReturnType<Engine['VectorOps']['intoRaw']>;

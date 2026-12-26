@@ -228,3 +228,30 @@ test('地面查询覆盖接缝两边，已访问的远处地块不会进入抛�
     physics.tick(1/60);
   }
 });
+
+test('树桥落稳时替换已加载的河床，保留远处地块和原木身份',t=>{
+  const {physics,state,ground}=createSim({...layout,bears:[],trees:[]});
+  t.after(()=>physics.reset());
+  const {x,y}=layout.nodes.M;
+  const add=(x,y)=>physics.spawnRemoteLog({x,y,height:ground(x,y)+3,radius:.23,kinematic:true});
+  const log=add(x,y),original=physics.getLogBody(log),world=original.world;
+  add(88,72);
+  function tile(x,y){
+    const nearby=[];
+    world.nearby(new AABB({lowerBound:new Vec3(x,-40,y),upperBound:new Vec3(x,40,y)}),nearby);
+    const matches=nearby.filter(b=>b.shapes[0] instanceof Heightfield);
+    assert.equal(matches.length,1);
+    return matches[0];
+  }
+  const river=tile(x,y),distant=tile(88,72),low=ground(x,y);
+  Object.assign(state.treeBridge,{phase:'open',progress:1,age:4});
+  physics.tick(1/60);
+  const deck=tile(x,y);
+  assert.notEqual(deck,river);
+  assert.equal(tile(88,72),distant);
+  assert.ok(ground(x,y)>low);
+  assert.equal(deck.shapes[0].data[x-deck.position.x][deck.position.z-y],ground(x,y));
+  assert.equal(physics.getLogBody(log),original);
+  physics.tick(1/60);
+  assert.equal(tile(x,y),deck);
+});

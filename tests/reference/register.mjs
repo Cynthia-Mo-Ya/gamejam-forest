@@ -6,7 +6,7 @@ registerHooks({
     if (result.url.endsWith('/packages/physics/solver.ts'))
       return {shortCircuit:true,url:new URL('./world.mjs',import.meta.url).href};
     if (result.url.endsWith('/packages/physics/bodies.ts'))
-      return {shortCircuit:true,url:new URL('./cannon-es.min.js',import.meta.url).href};
+      return {shortCircuit:true,url:new URL('./bodies.mjs',import.meta.url).href};
     return result;
   }
 });

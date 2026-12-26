@@ -3,7 +3,7 @@ export {timber, catalog, strokes} from './catalog.ts';
 
 type Trunk = {cut?: boolean; protected?: boolean; index?: number; rootOffset?: number};
 type Target = Trunk & {index: number; wood: Timber; hits: number};
-type Swing = {axe: number; noise: number; pet?: string; petWork?: {index: number; id: string}};
+type Swing = {axe: number; noise: number; pet?: string; petWork?: {index: number; id: string|number}|null};
 type Mark = {x: number; y: number; z: number};
 
 export const damageByTool=toolsById.map(t=>t.damage);
@@ -55,9 +55,10 @@ export function nextHit(s: Swing,tree: Target,petDamage?: number){
 // Prepare at most one tree per update. The solver and the renderer run at
 // different rates, so each advances independently through the same selection.
 // Call after processing contact so the final update can still use the buffers.
+export type PreviewState<T>=Swing & {trees:T[];pendingSnap?:T[]|null;stroke?:{landed:boolean;treeIndex:number}|null};
 export function fellingPreview<T extends Target>(prepare: (tree: T) => void, clear: () => void){
   let current: object | null=null,cursor=0;
-  return (state: Swing & {trees: T[]; pendingSnap?: T[]; stroke?: {landed: boolean; treeIndex: number}})=>{
+  return (state:PreviewState<T>|null)=>{
     const snap=state?.pendingSnap,stroke=state?.stroke;
     const action=snap??(stroke&&!stroke.landed?stroke:null);
     if(current!==action){
@@ -68,7 +69,7 @@ export function fellingPreview<T extends Target>(prepare: (tree: T) => void, cle
     if(snap){
       while(cursor<snap.length&&!canFell(snap[cursor]))cursor++;
       if(cursor<snap.length)prepare(snap[cursor++]);
-    }else if(stroke&&!cursor){
+    }else if(state&&stroke&&!cursor){
       const tree=state.trees[stroke.treeIndex];
       if(canFell(tree)&&nextHit(state,tree).hits>=tree.wood.hp){
         cursor++;

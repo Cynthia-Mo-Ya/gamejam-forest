@@ -20,6 +20,7 @@ function template(geometry:Geometry){
 
 const templates=new Map<number, Vec3[]>();
 export class FixedObstacle {
+  declare readonly wood?:never;
   readonly type=Body.STATIC;
   readonly collisionFilterGroup=1;
   readonly collisionFilterMask=-1;

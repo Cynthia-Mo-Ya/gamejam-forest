@@ -1,25 +1,33 @@
+import type {Point} from '../core/math.ts';
+import type {Ground} from '../core/geography.ts';
+import type {CargoState,Entry,Log,LogBody,Solver,TruckBody} from './timber-types.ts';
+import type {Solid} from './rapier-world.ts';
+interface Strap {
+  log:Log;body:LogBody;legs:{anchor:Vec3;rest:number}[];taut:boolean;
+}
+const suspensionMass:Record<number,number>={3:9,4:32,5:58,6:125};
 import {Body,RaycastResult,Vec3} from './bodies.ts';
 import {logHalf} from '../gameplay/carry.ts';
 import {decks,gates,scooterRack} from '../gameplay/tailgate.ts';
 
-const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
+const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(n,b));
 const axisX=new Vec3(1,0,0);
 // Equal-length cylinders. A half-metre diameter log weighs 21 kg.
-export const woodMass=r=>21*(r/.25)**2;
+export const woodMass=(r:number)=>21*(r/.25)**2;
 
 // Membership is an observation, never a constraint on where a log sits.
 // A log that briefly lifts off on a bump can still contribute to handling,
 // but only a continuous resting contact can count towards a sale.
-export function cargoPhysics(s,bodies,ground,cue){
-  let strap=null,snapped=false,reinforced=0;
-  const supported=new Set(),grounded=new Set(),links=new Map();
+export function cargoPhysics(s:CargoState,bodies:ReadonlyMap<Log,Entry>,ground:Ground,cue:(name:string)=>void){
+  let strap:Strap|null=null,snapped=false,reinforced=0;
+  const supported=new Set<Solid>(),grounded=new Set<Solid>(),links=new Map<Solid,Solid[]>();
   const frameVelocity=new Vec3();
   function reset(){
     strap=null;snapped=false;reinforced=0;
     if(s.truck)Object.assign(s.truck,{strap:null,bias:0,topHeavy:0,lean:0});
     supported.clear();grounded.clear();links.clear();
   }
-  function detach(log){
+  function detach(log:Log){
     if(strap?.log===log){strap=null;if(s.truck)s.truck.strap=null}
     const entry=bodies.get(log);
     if(entry){
@@ -40,7 +48,7 @@ export function cargoPhysics(s,bodies,ground,cue){
       height+=m*(bodies.get(log)?.aboveDeck||0);
     }
     const width=gates[t.ride]?.width??.68;
-    const weight=mass/(mass+({3:9,4:32,5:58,6:125}[t.ride]??58));
+    const weight=mass/(mass+(suspensionMass[t.ride]??58));
     t.bias=clamp(side/(mass||1)/width,-1,1)*weight;
     t.topHeavy=clamp((height/(mass||1)-.3)/.65,0,1)*weight;
     return mass;
@@ -48,16 +56,16 @@ export function cargoPhysics(s,bodies,ground,cue){
   function saleCargo(){
     return s.cargo.filter(log=>{
       const e=bodies.get(log);
-      return e?.supported&&e.still>=.12;
+      return e?.supported&&(e.still??0)>=.12;
     });
   }
 
   // The contact normal points from bi to bj. Build upward support links,
   // removing logs resting partly on the world before traversing the stack.
-  function classify(world,truck,dt){
+  function classify(world:Solver,truck:TruckBody|null,dt:number){
     if(!truck)return;
     supported.clear();grounded.clear();links.clear();
-    const held=bodies.get(s.carrying)?.body;
+    const held=s.carrying&&bodies.get(s.carrying)?.body;
     for(const contact of world.contacts){
       const y=contact.ni.y;
       if(Math.abs(y)<.075)continue;
@@ -67,7 +75,7 @@ export function cargoPhysics(s,bodies,ground,cue){
         if(Math.abs(y)>.38)supported.add(upper);
       }else if(lower.wood&&lower!==held&&!lower.wood.falling){
         if(!links.has(lower))links.set(lower,[]);
-        links.get(lower).push(upper);
+        links.get(lower)!.push(upper);
       }else if(lower.type===Body.STATIC)grounded.add(upper);
     }
     if(strap?.taut)supported.add(strap.body);
@@ -112,7 +120,7 @@ export function cargoPhysics(s,bodies,ground,cue){
 
   // Two elastic legs share a moving saddle on a single exposed log. Their
   // rest lengths come from its actual pose. They can stretch and break.
-  function fasten(truck){
+  function fasten(truck:TruckBody){
     if(!s.driving||snapped||strap||!s.cargo.length)return;
     if(s.pet!=='Raccoon'&&s.pet!=='raccoon')return;
     let best=-Infinity;
@@ -125,7 +133,7 @@ export function cargoPhysics(s,bodies,ground,cue){
       best=score;
       const gate=gates[truck.ride],deck=decks[truck.ride];
       // Fasten the strap to the timber slats, below the open side rails.
-      const x=gate?clamp(p.x,gate.x,deck.front):clamp(p.x,...scooterRack.supports);
+      const x=gate?clamp(p.x,gate.x,deck.front):clamp(p.x,scooterRack.supports[0],scooterRack.supports[1]);
       const z=gate?0:Math.sign(p.z)*scooterRack.side;
       const legs=[-1,1].map(side=>{
         const anchor=new Vec3(x,gate?deck.top+.05:scooterRack.top,z+side*(gate?.width??.27));
@@ -140,12 +148,12 @@ export function cargoPhysics(s,bodies,ground,cue){
     s.braced=false;reinforced=.56;cue('equip');
     return true;
   }
-  function step(truck,dt){
-    if(!truck)return;
+  function step(truck:TruckBody|null,dt:number){
+    if(!truck||!s.truck)return;
     if(!s.driving)snapped=false;
     if(strap&&!s.cargo.includes(strap.log))detach(strap.log);
     fasten(truck);
-    if(s.braced&&s.driving&&s.cargo.length&&s.shock>1.4)brace();
+    if(s.braced&&s.driving&&s.cargo.length&&(s.shock??0)>1.4)brace();
     if(reinforced>0){
       reinforced-=dt;
       for(const log of s.cargo){
@@ -185,7 +193,7 @@ export function cargoPhysics(s,bodies,ground,cue){
 
   // Test the sweep from the paw against the actual exposed end or side.
   // The cab, gate, bank and other logs can get in the way.
-  function strike(world,truck,bear,kind){
+  function strike(world:Solver|undefined,truck:TruckBody|null,bear:Point,kind:string){
     if(!world||!truck||!s.cargo.length||!bear)return false;
     const here=new Vec3(bear.x,ground(bear.x,bear.y)+(kind==='cargo'?2.34:1.53),bear.y);
     const hit=new RaycastResult();
@@ -210,7 +218,7 @@ export function cargoPhysics(s,bodies,ground,cue){
     const impulse=(kind==='cargo'?93:65)*(brace()?.19:1);
     away.y=kind==='cargo'?1.22:.74;
     b.applyImpulse(away.scale(impulse),point.vsub(b.position));
-    bodies.get(log).still=0;log.loose=true;
+    bodies.get(log)!.still=0;log.loose=true;
     return true;
   }
   return {step,classify,detach,reset,saleCargo,cargoLoad,strike};

@@ -1,25 +1,40 @@
+import type {Point} from '../core/math.ts';
+import type {Ground} from '../core/geography.ts';
+import type {BearBody} from '../gameplay/bear-body.ts';
+import type {HitStatus} from './player-combat.ts';
+import type {XYZ} from './vectors.ts';
+import type {Solid} from './rapier-world.ts';
+import type {Solver,Log,LogBody,Throw,Carrier} from './timber-types.ts';
+
+type ThrowableBear=BearBody & {launchHeight?:number};
+type Player=Point & HitStatus & {air?:number;skating?:boolean};
+export interface Targets<B extends ThrowableBear> extends Player {
+  playerId?:Carrier;bears:B[];
+  remotePeers?:ReadonlyMap<string,{id:string;lastSeen:number;target:Player}>;
+}
 import {AABB,Body,Vec3} from './bodies.ts';
 import {logHalf} from '../gameplay/carry.ts';
 import {bearContact,torsoRadius} from '../gameplay/bear-body.ts';
 import {bearSize} from '../gameplay/bear-gait.ts';
 import {deckHeight} from '../gameplay/fleet.ts';
-import {canBeHit} from './player-combat.js';
+import {canBeHit} from './player-combat.ts';
 
 const {abs,sin,cos,min,max}=Math;
 export const throwDelay=.25;
 export const flightLimit=3;
-const clamp=(x,a,b)=>max(a,min(b,x));
+const clamp=(x:number,a:number,b:number)=>max(a,min(b,x));
 
-export function throwSpec(s,seconds){
+export function throwSpec(s:Point & {yaw:number;viewYaw:number;pitch:number;carrying:Point|null},seconds:number):Throw{
   const charge=clamp((seconds-throwDelay)/.8,0,1);
   const view=s.yaw+s.viewYaw,log=s.carrying;
+  if(!log)throw new Error('预览抛掷时需要正在搬运的原木');
   // Converge from the actual shoulder towards the centre of the view.
   const distance=5+4*charge;
   const yaw=Math.atan2(s.y+distance*sin(view)-log.y,s.x+distance*cos(view)-log.x);
   return {yaw,pitch:s.pitch,charge};
 }
 
-export function throwVelocity({yaw,pitch,charge},out){
+export function throwVelocity({yaw,pitch,charge}:Throw,out:Vec3){
   const angle=.23+clamp(pitch,-1.25,.75)*.78;
   const speed=8+7*charge,forward=speed*cos(angle);
   out.set(cos(yaw)*forward,speed*sin(angle),sin(yaw)*forward);
@@ -27,8 +42,8 @@ export function throwVelocity({yaw,pitch,charge},out){
 
 // Test the whole cylinder at each 90 Hz substep. Even at full charge the
 // centre travels less than the smallest log radius per step on level ground.
-export function logTarget(s,ground,p,axis,radius,owner){
-  function touches(player){
+export function logTarget<B extends ThrowableBear>(s:Targets<B>,ground:Ground,p:XYZ,axis:XYZ,radius:number,owner:Carrier){
+  function touches(player:Player){
     const dx=player.x-p.x,dz=player.y-p.z;
     if(abs(dx)>2||abs(dz)>2||!canBeHit(player))return false;
     const foot=ground(player.x,player.y)+(player.air||0)+(player.skating?deckHeight:0);
@@ -66,14 +81,18 @@ export function logTarget(s,ground,p,axis,radius,owner){
 // Trace a second, unregistered cylinder. Sharing the held body's shapes
 // preserves the bark radius and the actual tilt without stepping the live
 // world, waking cargo or disturbing the contact cache used by the truck.
-export function throwPreview(world,terrain,step,findTarget){
-  const probe=new Body({mass:1}),bounds=new AABB(),local=new AABB(),nearby=[];
+export function throwPreview<T>(world:Solver,terrain:(p:Vec3,reach:number)=>void,step:number,
+  findTarget:(log:Log,p:Vec3,axis:Vec3)=>T){
+  const probe=new Body({mass:1}),bounds=new AABB(),local=new AABB(),nearby:Solid[]=[];
   const points=Array.from({length:1+Math.ceil(flightLimit/step)},()=>new Vec3());
-  return (body,spec)=>{
+  return (body:LogBody,spec:Throw)=>{
     const {position:p,velocity:v}=probe;
-    probe.shapes=body.shapes;
-    probe.shapeOffsets=body.shapeOffsets;
-    probe.shapeOrientations=body.shapeOrientations;
+    // No writes to the held body's arrays. Reuse the probe when aim moves.
+    if(probe.shapeOffsets[0]!==body.shapeOffsets[0]){
+      probe.shapes.splice(0,probe.shapes.length,...body.shapes);
+      probe.shapeOffsets.splice(0,probe.shapeOffsets.length,...body.shapeOffsets);
+      probe.shapeOrientations.splice(0,probe.shapeOrientations.length,...body.shapeOrientations);
+    }
     probe.quaternion.copy(body.quaternion);
     // A released log has zero spin. Rotate the hull once for the whole
     // prediction, then translate its bounds for each free-flight sample.
