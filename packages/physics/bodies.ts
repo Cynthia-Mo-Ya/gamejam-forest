@@ -96,7 +96,7 @@ export class RaycastResult {
   distance=-1;
   reset() { this.body=null; this.distance=-1; this.hitPointWorld.setZero(); }
 }
-type Shape = Box|Cylinder|Heightfield;
+export type Shape = Box|Cylinder|Heightfield;
 type Options = {
   type?:number; mass?:number; position?:Vec3; quaternion?:Quaternion; shape?:Shape;
   collisionFilterGroup?:number; collisionFilterMask?:number;
@@ -111,6 +111,13 @@ export class Body {
   static readonly AWAKE=0;
   static readonly SLEEPING=2;
   readonly id=nextId++;
+  // These are attached on demand. Avoid allocating log or vehicle fields
+  // on terrain, player colliders and other bodies that never use them.
+  declare world?: object | null;
+  declare wood?: object;
+  declare material?: Material | null;
+  declare ride?: number;
+  declare updateInertiaWorld?: () => void;
   readonly shapes:Shape[]=[];
   readonly shapeOffsets:Vec3[]=[];
   readonly shapeOrientations:Quaternion[]=[];

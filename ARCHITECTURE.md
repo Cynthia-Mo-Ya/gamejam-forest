@@ -46,7 +46,7 @@ flowchart TD
 - [场景投影](packages/world/layout.ts)把基础坐标、布景和实例编号转换为单人、联机共用的地图。[渲染层](play/render/scene/)负责配色、灯具与昼夜变化。自定义地图单独计算，不改写正式地图进度。
 - [林场](packages/world/forest.ts)登记玩家、树、熊和原木。静态树木通过[区块索引](packages/world/chunks.ts)查找，候选按地图序号排序，确保等距选择稳定。移动原木与刚体同步登记和释放。规则可以直接读取已有状态记录，避免为渲染复制一套组件。
 - [时钟](packages/core/game-clock.ts)按 60 Hz 消费输入，原木物理按 90 Hz 推进。渲染跟随屏幕刷新率，[运动插值](play/render/motion.js)只改变显示。地形计算复用 Three.js 的向量和几何数据。房间不初始化画布、材质或 DOM。
-- [Rapier](packages/physics/rapier-world.js)是唯一运行时求解器。初始化失败时提示 WebAssembly 错误。原 Cannon 保留在 [历史对照](tests/reference/) 中，测试加载器只在单独的 Node 进程内替换适配器。
+- [Rapier](packages/physics/rapier-world.ts)是唯一运行时求解器。初始化失败时提示 WebAssembly 错误。原 Cannon 保留在 [历史对照](tests/reference/) 中，测试加载器只在单独的 Node 进程内替换适配器。
 
 ## 一次单人会话
 

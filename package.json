@@ -22,7 +22,7 @@
     "test:ios": "node tools/ios-test/run.mjs",
     "test:browser": "node tools/browser-tests.mjs",
     "test:physics": "node --import ./tools/physics-probe/game.mjs --test --test-concurrency=6 play/log-physics.test.mjs play/cargo.test.mjs play/commute.test.mjs play/delivery.test.mjs play/pursuit.test.mjs play/skateboard.test.mjs play/game-clock.test.mjs play/rapier-world.test.mjs",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.checked-js.json",
+    "typecheck": "tsc --noEmit",
     "bench": "node tools/benchmark.mjs",
     "test:cannon": "node --import ./tests/reference/register.mjs --test --test-concurrency=6 play/*.test.mjs server/*.test.mjs scene/logic/timber.test.mjs",
     "check": "node --test tools/test-tiers.test.mjs && npm run vendor -- --check && npm run typecheck && npm test && npm run test:cannon",

@@ -6,7 +6,7 @@ import {cargoPhysics,woodMass} from './cargo.js';
 import {onRug,lockedStake} from '../gameplay/casino.js';
 import {deckHeight} from '../gameplay/fleet.ts';
 import {Body,Box,Material,Cylinder,Heightfield,Quaternion,Vec3} from './bodies.ts';
-import {World} from './solver.js';
+import {World} from './solver.ts';
 import {canFell,fellingPreview,stumpTop} from '../gameplay/harvest.ts';
 import {occupied,regrowthDelay} from '../gameplay/regrowth.ts';
 import {surface,waterLevel} from '../gameplay/travel.js';

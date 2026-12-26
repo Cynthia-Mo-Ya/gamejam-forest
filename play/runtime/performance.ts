@@ -5,8 +5,7 @@ export function frameWindow(){
   let count=0,cpu=0,sim=0;
   return {
     reset(){count=cpu=sim=0},
-    /** @param {number} gap @param {number} simMs @param {number} cpuMs */
-    add(gap,simMs,cpuMs){
+    add(gap:number,simMs:number,cpuMs:number){
       gaps[count++%gaps.length]=gap;
       cpu+=cpuMs;
       sim+=simMs;
@@ -21,12 +20,12 @@ export function frameWindow(){
 
 // Sample one whole displayed frame (mirror + main view) every 8 frames.
 // Never wait synchronously for a timestamp. Some devices expose no timer.
-/**
- * @typedef {{trackTimestamp:boolean, isWebGPUBackend:boolean}} TimestampBackend
- * @param {{isWebGPURenderer:true,backend:TimestampBackend,resolveTimestampsAsync:()=>Promise<number>}
- * |{isWebGPURenderer?:false,getContext:()=>WebGL2RenderingContext}} renderer
- */
-export function gpuTimer(renderer){
+type TimestampBackend = {trackTimestamp:boolean; isWebGPUBackend:boolean};
+type TimedRenderer =
+  | {isWebGPURenderer:true; backend:TimestampBackend; resolveTimestampsAsync():Promise<number>}
+  | {isWebGPURenderer?:false; getContext():WebGL2RenderingContext};
+
+export function gpuTimer(renderer:TimedRenderer){
   let ms=0,delay=0;
   if(renderer.isWebGPURenderer){
     const backend=renderer.backend;
@@ -49,8 +48,7 @@ export function gpuTimer(renderer){
   const gl=renderer.getContext();
   const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
   if(!ext)return null;
-  /** @type {WebGLQuery|null} */
-  let query=null;
+  let query:WebGLQuery|null=null;
   let started=false;
   return {
     get ms(){return ms},

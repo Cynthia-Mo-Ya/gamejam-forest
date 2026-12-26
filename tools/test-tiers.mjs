@@ -125,7 +125,7 @@ async function main(){
     options:{base:{type:'string'},list:{type:'boolean'}}});
   if(values.base!==undefined&&tier!=='sync')throw new Error('--base 仅用于 test:sync');
   const tests=await plan(tier,names,tier==='sync'?changesSince(values.base):[]);
-  if(tier!=='dev'&&!values.list)for(const project of ['tsconfig.json','tsconfig.checked-js.json'])run(['node_modules/typescript/bin/tsc','--noEmit','-p',project]);
+  if(tier!=='dev'&&!values.list)run(['node_modules/typescript/bin/tsc','--noEmit']);
   for(const [engine,paths] of Object.entries(tests)){
     if(!paths.length)continue;
     console.log(engine,paths.length+' 个测试文件');

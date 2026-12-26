@@ -1,7 +1,7 @@
 // Reuse the production bridge, with alternate settings for controlled replays.
 import * as R from '../../play/vendor/rapier.min.js';
 import {readFile} from 'node:fs/promises';
-import {rapierWorld} from '../../packages/physics/rapier-world.js';
+import {rapierWorld} from '../../packages/physics/rapier-world.ts';
 export * from '../../packages/physics/bodies.ts';
 await R.init(await readFile(new URL('../../play/vendor/rapier.wasm',import.meta.url)));
 

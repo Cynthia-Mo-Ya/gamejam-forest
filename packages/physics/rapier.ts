@@ -1,9 +1,11 @@
 import * as R from '../../play/vendor/rapier.min.js';
-import {rapierWorld} from './rapier-world.js';
-import {rapierBytes} from './rapier-bytes.js';
+import {rapierWorld} from './rapier-world.ts';
+import {rapierBytes} from './rapier-bytes.ts';
 import {logPhysics} from './log-physics.js';
 
-export async function initRapier(loadBytes=rapierBytes){
+export type WorldConstructor = ReturnType<typeof rapierWorld>;
+type LoadWasm = () => Promise<Uint8Array | ArrayBuffer>;
+export async function initRapier(loadBytes:LoadWasm=rapierBytes){
   await R.init(await loadBytes());
   const World=rapierWorld(R);
   // Compiling the first convex body, terrain mesh and solver step can stall

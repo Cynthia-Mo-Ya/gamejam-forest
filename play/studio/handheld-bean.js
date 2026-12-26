@@ -1,4 +1,4 @@
-import {preparePrograms} from '../render/compile-programs.js';
+import {preparePrograms} from '../render/compile-programs.ts';
 import * as T from '../vendor/three.module.min.js';
 import {expressionIds,skinColor} from '../../packages/gameplay/face-config.ts';
 

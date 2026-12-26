@@ -42,7 +42,7 @@ async function buildOffline(){
       if(space)build.onResolve({filter:/^\.\/photo\.js$/},()=>({path:resolve('play/ui/photo.js'),sideEffects:false}));
       // Never open a URL from a file:// game. The WASM image is inflated
       // lazily, only when this backend is selected.
-      build.onLoad({filter:/[/\\]rapier-bytes\.js$/},()=>({
+      build.onLoad({filter:/[/\\]rapier-bytes\.ts$/},()=>({
         resolveDir:resolve('tools'),
         contents:`import packed from '../.work/package-stage/rapier.bin';
           import {unpack} from './unpack.mjs';

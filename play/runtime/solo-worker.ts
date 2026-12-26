@@ -1,4 +1,4 @@
-import {initRapier} from '../../packages/physics/rapier.js';
+import {initRapier} from '../../packages/physics/rapier.ts';
 import {createSim} from '../../packages/simulation/sim.js';
 import {soloTicks} from '../../packages/simulation/solo-ticks.ts';
 import {apply} from '../../packages/persistence/solo-record.ts';

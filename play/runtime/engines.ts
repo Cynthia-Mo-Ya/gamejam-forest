@@ -15,7 +15,7 @@ export function engineOptions(params:URLSearchParams, saved=preferences()):Engin
 
 export async function initPhysics() {
   if (typeof WebAssembly==='undefined') throw new Error('当前浏览器不支持 WebAssembly，无法启动 Rapier 物理模拟。');
-  const {initRapier}=await import('../../packages/physics/rapier.js');
+  const {initRapier}=await import('../../packages/physics/rapier.ts');
   return initRapier();
 }
 

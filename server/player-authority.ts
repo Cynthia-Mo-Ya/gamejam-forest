@@ -6,7 +6,7 @@ import {normalizeFace} from '../packages/gameplay/face-config.ts';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {InputBuffer,batchSize} from '../packages/protocol/input.ts';
 import {correction} from '../packages/protocol/correction.ts';
-import type {WorldConstructor} from '../packages/physics/rapier.js';
+import type {WorldConstructor} from '../packages/physics/rapier.ts';
 import type {RoomClient} from './room-types.js';
 
 type Controller = NonNullable<RoomClient['controller']>;

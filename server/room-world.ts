@@ -1,7 +1,7 @@
 import type {RoomClient, PoseState, WorldBearInput, WorldLog, ThrowSpec, TruckInfo, WheelRequestMessage} from './room-types.js';
 import type {Point} from '../packages/core/math.ts';
 import type {Timber} from '../packages/gameplay/catalog.ts';
-import type {WorldConstructor} from '../packages/physics/rapier.js';
+import type {WorldConstructor} from '../packages/physics/rapier.ts';
 import {deliver} from './room-delivery.ts';
 import layout from '../design/layout.json' with { type: 'json' };
 import {gameLayout} from '../packages/world/game-layout.ts';

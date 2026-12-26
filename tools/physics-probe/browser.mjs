@@ -15,7 +15,7 @@ async function fixture(engine){
     "import {World} from '../../tests/reference/world.mjs';":
     `import * as R from '../../play/vendor/rapier.min.js';
      import bytes from '../../play/vendor/rapier.wasm';
-     import {rapierWorld} from '../../packages/physics/rapier-world.js';
+     import {rapierWorld} from '../../packages/physics/rapier-world.ts';
      await R.init(bytes);
      const World=rapierWorld(R,${JSON.stringify(settings)});`;
   const {outputFiles:[bundle]}=await build({
@@ -25,7 +25,7 @@ async function fixture(engine){
     bundle:true,minify:true,format:'esm',write:false,loader:{'.wasm':'binary'},
     plugins:historical?[{name:'baseline-only',setup(api){
       const reference=name=>resolve(import.meta.dirname,'../../tests/reference',name);
-      api.onResolve({filter:/\/solver\.js$/},()=>({path:reference('world.mjs')}));
+      api.onResolve({filter:/\/solver\.ts$/},()=>({path:reference('world.mjs')}));
       api.onResolve({filter:/\/bodies\.ts$/},()=>({path:reference('cannon-es.min.js')}));
     }}]:[]
   });

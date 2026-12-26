@@ -1,16 +1,9 @@
+import type {CompilerRenderer,ProgramLike} from '../types.js';
 import {buildInBatches,yieldForLoading} from '../runtime/loading-steps.js';
 
 // WebGL projects synchronously. Never leave an attachment or temporary
 // scene visible while the driver finishes linking in the background.
-/**
- * @param {import('../types.js').CompilerRenderer} renderer
- * @param {unknown} objects
- * @param {unknown} camera
- * @param {unknown} [scene]
- * @param {unknown} [target]
- * @returns {Promise<void>}
- */
-export async function preparePrograms(renderer,objects,camera,scene=objects,target){
+export async function preparePrograms(renderer:CompilerRenderer,objects:unknown,camera:unknown,scene=objects,target?:unknown){
   if(!renderer.compileAsync)return;
   const programs=renderer.info?.programs;
   const first=programs?.length;
@@ -29,10 +22,10 @@ export async function preparePrograms(renderer,objects,camera,scene=objects,targ
     // Capture the new programs now. Another view may start compiling on
     // this context while we wait for KHR_parallel_shader_compile.
     const created=programs?.slice(first);
-    if(trackPrograms){
+    if(trackPrograms&&created){
       // Submission alone can exhaust a frame. Let the driver start work
       // while the loading paper gets a turn, even without the KHR extension.
-      const batch=/** @type {import('../types.js').ProgramLike[]} */(created);
+      const batch=created;
       if(batch.length&&performance.now()-start>=12){
         renderer.getContext?.().flush?.();
         await yieldForLoading();
@@ -51,12 +44,7 @@ export async function preparePrograms(renderer,objects,camera,scene=objects,targ
 // each distinct program in submission order, waiting on just one pending
 // link at a time. Three's per-material poll misses earlier variants and
 // repeatedly queries the same program for every material that shares it.
-/**
- * @param {import('../types.js').ProgramLike[]} programs
- * @param {import('../types.js').CompilerRenderer} renderer
- * @param {import('../types.js').ProgramLike[]} cache
- */
-async function finishPrograms(programs,renderer,cache){
+async function finishPrograms(programs:ProgramLike[],renderer:CompilerRenderer,cache:ProgramLike[]){
   let start=performance.now();
   // Prewarming is optional. A stuck KHR status query must not strand the
   // loading screen. Restoring a context also replaces Three's entire cache.
@@ -94,11 +82,7 @@ async function finishPrograms(programs,renderer,cache){
 
 // Three r187 defers the location queries to the first draw. A material
 // with multiple variants only tracks the readiness of its latest program.
-/**
- * @param {import('../types.js').ProgramLike[]} programs
- * @returns {Generator<void, void, unknown>}
- */
-export function* linkPrograms(programs){
+export function* linkPrograms(programs:ProgramLike[]){
   for(const program of programs){
     if(program.isReady?.()!==false)program.getUniforms?.();
     yield;

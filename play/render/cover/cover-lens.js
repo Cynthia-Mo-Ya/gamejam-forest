@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import {effects} from '../../gpu/effects.js';
 import {releaseModel} from '../release-view.js';
-import {preparePrograms} from '../compile-programs.js';
+import {preparePrograms} from '../compile-programs.ts';
 
 // The sign and nearby hands stay on the focal plane. Sample the colour
 // pyramid progressively farther out of focus, especially in the foreground.

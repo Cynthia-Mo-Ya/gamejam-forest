@@ -1,7 +1,6 @@
-import {frameWindow} from './performance.js';
+import {frameWindow} from './performance.ts';
 // High preserves the original device limits. Lower levels never raise them.
-/** @param {boolean} mobile */
-export function qualityLevels(mobile){
+export function qualityLevels(mobile:boolean){
   return {
     high:{pixels:mobile?1180000:8400000,shadow:mobile?1024:4096,grass:1,mirrorFrames:1},
     medium:{pixels:mobile?900000:2100000,shadow:mobile?1024:2048,grass:.7,mirrorFrames:2},
@@ -9,9 +8,9 @@ export function qualityLevels(mobile){
   };
 }
 
-/** @typedef {'low'|'medium'|'high'} Quality */
-/** @type {Quality[]} */
-const levels=['low','medium','high'];
+const levels=['low','medium','high'] as const;
+export type Quality = typeof levels[number];
+type Mode = Quality | 'auto';
 const labels={low:'流畅',medium:'均衡',high:'高清'};
 const storageKey='tv_display_v1';
 
@@ -20,8 +19,7 @@ export function adaptiveQuality(){
   return {
     get current(){return levels[level]},
     reset(){slow=fast=0},
-    /** @param {number} fps */
-    sample(fps){
+    sample(fps:number){
       // One sample per second. A single shader compilation or pause shouldn't
       // change the picture. Recovery takes longer to avoid rapid toggling.
       slow=fps<45?slow+1:0;
@@ -35,26 +33,30 @@ export function adaptiveQuality(){
   };
 }
 
-/**
- * @param {{monitor:boolean,engine:string,gpuMs?:number,calls:number,setQuality:(level:Quality)=>void}} draw
- * @param {{connected:boolean,traffic?:{enabled:boolean,sent:number,received:number}}} net
- * @param {HTMLCanvasElement} canvas
- * @param {boolean} devServer
- */
-export function setupDisplay(draw,net,canvas,devServer){
-  const panel=/** @type {HTMLElement} */(document.querySelector('.rg-settings'));
-  const overlay=/** @type {HTMLElement} */(document.querySelector('.rg-performance'));
-  const toggle=/** @type {HTMLInputElement|null} */(panel.querySelector('#show-performance'));
-  const options=/** @type {NodeListOf<HTMLInputElement>} */(panel.querySelectorAll('input[name=quality]'));
-  /** @type {{mode?:Quality|"auto",monitor?:boolean,devMonitor?:boolean}} */
-  let saved={};
+interface Display {
+  monitor:boolean;
+  engine:string;
+  gpuMs?:number;
+  calls:number;
+  setQuality(level:Quality):void;
+}
+interface Connection {
+  connected:boolean;
+  traffic?:{enabled:boolean;sent:number;received:number};
+}
+interface DisplaySettings {mode?:Mode; monitor?:boolean; devMonitor?:boolean}
+
+export function setupDisplay(draw:Display,net:Connection,canvas:HTMLCanvasElement,devServer:boolean){
+  const panel=document.querySelector<HTMLElement>('.rg-settings')!;
+  const overlay=document.querySelector<HTMLElement>('.rg-performance')!;
+  const toggle=panel.querySelector<HTMLInputElement>('#show-performance');
+  const options=panel.querySelectorAll<HTMLInputElement>('input[name=quality]');
+  let saved:DisplaySettings={};
   try{saved=JSON.parse(localStorage.getItem(storageKey)??'null')??{}}catch{}
-  /** @type {Quality|'auto'} */
-  let mode=levels.find(level=>level===saved.mode)??'auto';
+  let mode:Mode=levels.find(level=>level===saved.mode)??'auto';
   const auto=adaptiveQuality();
   const samples=frameWindow();
-  /** @type {number|null} */
-  let start=null;
+  let start:number|null=null;
   let previous=0,frames=0,sent=0,received=0;
   const current=()=>mode==='auto'?auto.current:mode;
   function reset(){
@@ -81,8 +83,7 @@ export function setupDisplay(draw,net,canvas,devServer){
     apply();
     try{localStorage.setItem(storageKey,JSON.stringify({...saved,mode,[monitorKey]:draw.monitor}))}catch{}
   });
-  /** @param {number} now @param {number} simMs @param {number} cpuMs */
-  function frame(now,simMs,cpuMs){
+  function frame(now:number,simMs:number,cpuMs:number){
     if(!draw.monitor&&mode!=='auto')return;
     const traffic=net.traffic;
     if(start===null){
@@ -101,7 +102,7 @@ export function setupDisplay(draw,net,canvas,devServer){
     if(seconds<1)return;
     const fps=frames/seconds;
     if(draw.monitor){
-      const rate=/** @param {number} bytes */bytes=>(bytes/seconds/1000).toFixed(1);
+      const rate=(bytes:number)=>(bytes/seconds/1000).toFixed(1);
       const network=traffic&&net.connected?
         '↑ '+rate(traffic.sent-sent)+'  ↓ '+rate(traffic.received-received)+' KB/s':'单机';
       const {p95,cpu,sim}=samples.read();

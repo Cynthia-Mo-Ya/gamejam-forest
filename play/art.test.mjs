@@ -1,5 +1,5 @@
 import {buriedTrees} from "./render/landscape/cliffs.js";
-import {qualityLevels} from "./runtime/quality.js";
+import {qualityLevels} from "./runtime/quality.ts";
 import {stumpHeight} from "../packages/gameplay/harvest.ts";
 import {stumpFrom,fallingCrown,cutLog} from "./render/forest/timber.js";
 import {createSim} from "../packages/simulation/sim.js";

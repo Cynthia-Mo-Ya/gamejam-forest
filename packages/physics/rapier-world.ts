@@ -1,31 +1,83 @@
 // Moving objects keep the shared gameplay body, shape and vector records.
 // There is only one live world, solver, contact set and body registry.
-import {FixedObstacle,collider} from './rapier-shapes.js';
-import {AABB,Body,Vec3,Quaternion} from './bodies.ts';
+import {FixedObstacle,collider, type Obstacle} from './rapier-shapes.ts';
+import {AABB,Body,Vec3,Quaternion,type RaycastResult} from './bodies.ts';
 
-function rotated(a,b){
+import type {XYZ, Rotation} from './vectors.ts';
+import type {Collider, RigidBody, Shape, World, TempContactManifold} from '@dimforge/rapier3d';
+
+type Engine = typeof import('../../play/vendor/rapier.min.js');
+type Solid = Body | FixedObstacle;
+interface Probe {
+  shape: ReturnType<Shape['intoRaw']>;
+  position: ReturnType<Engine['VectorOps']['intoRaw']>;
+  turn?: ReturnType<Engine['RotationOps']['intoRaw']>;
+}
+interface Contact {bi:Solid; bj:Solid; ni:Vec3}
+interface Part {c:Collider}
+interface MovingPart extends Part {p:Vec3; q:Quaternion}
+interface FixedEntry {
+  fixed:true;
+  b:Solid;
+  rb?:RigidBody;
+  parts:Part[];
+  seen?:number;
+}
+interface MovingEntry {
+  fixed:false;
+  b:Body;
+  rb:RigidBody;
+  parts:MovingPart[];
+  type:number;
+  mask:number;
+  force:boolean;
+  torque:boolean;
+  p:Vec3;
+  q:Quaternion;
+  v:Vec3;
+  w:Vec3;
+  preview?:Probe;
+  seen?:number;
+  asleep?:boolean;
+  sliding?:boolean;
+}
+type Entry = FixedEntry | MovingEntry;
+interface Contacts {
+  owners:Map<number,Solid>;
+  moving:Set<MovingEntry>;
+  contacts:Contact[];
+}
+
+class Ray {
+  origin:Vec3;
+  dir:Vec3;
+  constructor(origin:Vec3,dir:Vec3){this.origin=origin;this.dir=dir}
+  pointAt(t:number){return this.origin.addScaledVector(t,this.dir)}
+}
+
+function rotated(a:Rotation,b:Rotation){
   return a.x!==b.x||a.y!==b.y||a.z!==b.z||a.w!==b.w;
 }
 
 // The solver owns each manifold only for the duration of its callback.
 // Keep the public contact list valid for one step, reusing its normals
 // and visitor functions across the 90 Hz substeps of a loaded truck.
-function contactReader({raw,owners,moving,contacts}){
+function contactReader(raw:World,{owners,moving,contacts}:Contacts){
   const {narrowPhase,bodies}=raw;
-  let first,second,handle,count;
-  function manifold(m,flipped){
+  let first:Body|null=null,second:Solid|null=null,handle:number,count:number;
+  function manifold(m:TempContactManifold,flipped:boolean){
     // A mesh contact can outlive the solver's work list.
     let touching=m.numSolverContacts()>0;
     for(let i=0;!touching&&i<m.numContacts();i++)touching=m.contactDist(i)<=.002;
-    if(!touching)return;
-    const pair=contacts[count++]??={bi:null,bj:null,ni:new Vec3()};
+    if(!touching||!first||!second)return;
+    const pair=contacts[count++]??={bi:first,bj:second,ni:new Vec3()};
     pair.bi=flipped?second:first;
     pair.bj=flipped?first:second;
     m.normal(pair.ni);
   }
-  function visit(other){
-    second=owners.get(other);
-    if(second.wood&&second.id<first.id)return;
+  function visit(other:number){
+    second=owners.get(other)??null;
+    if(!second || !first || (second instanceof Body && second.wood && second.id<first.id))return;
     narrowPhase.contactPair(handle,other,bodies,manifold);
   }
   return ()=>{
@@ -44,24 +96,26 @@ function contactReader({raw,owners,moving,contacts}){
 // A network pose or a tailgate can move between fixed steps. Transform
 // the query into the collider's last integrated frame. Moving the real
 // collider for a preview would disturb contacts and wake sleeping cargo.
-function queryFrame({b,p,q,parts,type},i){
-  if(type===Body.STATIC)return;
+function queryFrame(entry:Entry,i:number){
+  if(entry.fixed)return;
+  const {b,p,q,parts}=entry;
   const part=parts[i],offset=b.shapeOffsets[i],orientation=b.shapeOrientations[i];
   if(!rotated(q,b.quaternion)&&!rotated(part.q,orientation)&&
       !p.distanceSquared(b.position)&&!part.p.distanceSquared(offset))return;
   const oldCenter=q.vmult(part.p).vadd(p),center=b.quaternion.vmult(offset).vadd(b.position);
   const turn=q.mult(part.q).mult(b.quaternion.mult(orientation).inverse());
-  return {turn,point:v=>turn.vmult(v.vsub(center)).vadd(oldCenter)};
+  return {turn,point:(v:Vec3)=>turn.vmult(v.vsub(center)).vadd(oldCenter)};
 }
 
-export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=false}={}){
+export function rapierWorld(R:Engine,{round=false,iterations=4,pgs=1,legacyMaterials=false}={}){
   const {ColliderDesc:Shape,RigidBodyDesc:Rigid}=R;
-  const groups=b=>((b.collisionFilterGroup<<16)|(b.collisionFilterMask&0xffff))>>>0;
-  const damping=d=>-Math.log(1-d);
+  const groups=(b:Solid)=>((b.collisionFilterGroup<<16)|(b.collisionFilterMask&0xffff))>>>0;
+  const damping=(d:number)=>-Math.log(1-d);
   const vec=new Vec3(),identity=new Quaternion();
   const center=new Vec3(),half=new Vec3();
-  function detach({b,preview}){
-    b.world=null;
+  function detach(entry:Entry){
+    entry.b.world=null;
+    const preview=!entry.fixed && entry.preview;
     if(preview){
       preview.shape.free();
       preview.position.free();
@@ -69,77 +123,90 @@ export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=fa
     }
   }
   return class RapierWorld{
-    static obstacle(options){return new FixedObstacle(Shape,options)}
-    constructor({gravity}){
+    static obstacle(options:Obstacle){return new FixedObstacle(Shape,options)}
+    readonly gravity:XYZ;
+    time=0;
+    readonly contacts:Contact[]=[];
+    readonly predictiveContacts=true;
+    raw:World|null;
+    readonly entries=new Map<Solid,Entry>();
+    readonly moving=new Set<MovingEntry>();
+    readonly newStatic=new Set<FixedEntry>();
+    readonly owners=new Map<number,Solid>();
+    private query=0;
+    private readContacts:(()=>void)|null;
+
+    constructor({gravity}:{gravity:XYZ;allowSleep?:boolean}){
       this.gravity=gravity;
-      this.time=0;
-      this.contacts=[];
-      this.predictiveContacts=true;
       this.raw=new R.World(gravity);
       this.raw.numSolverIterations=iterations;
       this.raw.numInternalPgsIterations=pgs;
-      this.entries=new Map();
-      this.moving=new Set();
-      this.newStatic=new Set();
-      this.query=0;
-      this.owners=new Map();
-      this.readContacts=contactReader(this);
+      this.readContacts=contactReader(this.raw,this);
     }
-    addBody(b){
+    private get active(){
+      if(!this.raw)throw new Error('物理世界已释放。');
+      return this.raw;
+    }
+    addBody(b:Solid){
       if(this.entries.has(b))return;
-      const fixed=b.type===Body.STATIC;
-      const fixture=b instanceof FixedObstacle;
+      const world=this.active;
       const {x,y,z}=b.position;
-      // A standalone collider already has a fixed world pose. Keep a
-      // rigid body for moving and compound objects with local offsets.
-      let rb;
-      if(!fixture){
+      const fixed=b.type===Body.STATIC;
+      const deck=!legacyMaterials && b instanceof Body && b.type===Body.KINEMATIC && b.material;
+      const mask=groups(b);
+      // Fixed fixtures have no rigid body. Moving colliders keep their
+      // local offset so we can compare them with the next gameplay pose.
+      const create=(description:InstanceType<typeof Shape>,body?:RigidBody)=>{
+        description.setCollisionGroups(mask).setFriction(deck ? .56 : .62)
+          .setRestitution(legacyMaterials ? .04 : deck ? .08 : 0).setDensity(0);
+        const c=world.createCollider(description,body);
+        this.owners.set(c.handle,b);
+        return c;
+      };
+      let entry:Entry;
+      if(b instanceof FixedObstacle){
+        const parts=b.shapes.map(shape=>({
+          c:create(new Shape(shape).setTranslation(x,y,z).setRotation(b.quaternion))
+        }));
+        entry={fixed:true,b,parts};
+      }else{
         const desc=fixed?Rigid.fixed():b.type===Body.KINEMATIC?Rigid.kinematicVelocityBased():Rigid.dynamic();
         desc.setTranslation(x,y,z).setRotation(b.quaternion);
         if(b.wood){
           desc.setAdditionalMassProperties(b.mass,vec,b.inertia,identity);
           desc.setLinearDamping(damping(b.linearDamping)).setAngularDamping(damping(b.angularDamping));
         }
-        rb=this.raw.createRigidBody(desc);
+        const rb=world.createRigidBody(desc);
+        const attach=(i:number)=>{
+          const p=b.shapeOffsets[i],q=b.shapeOrientations[i];
+          const cd=collider(Shape,b.shapes[i],!!b.wood&&round);
+          return create(cd.setTranslation(p.x,p.y,p.z).setRotation(q),rb);
+        };
+        if(fixed){
+          entry={fixed:true,b,rb,parts:b.shapes.map((_,i)=>({c:attach(i)}))};
+        }else{
+          b.timeLastSleepy=this.time;
+          // Newly created bodies start at rest. The first tick still needs
+          // to submit the falling tree's initial velocity and spin.
+          entry={fixed:false,b,rb,type:b.type,force:false,torque:false,mask:b.collisionFilterMask,
+            p:b.position.clone(),q:b.quaternion.clone(),v:new Vec3(),w:new Vec3(),
+            parts:b.shapes.map((_,i)=>({c:attach(i),p:b.shapeOffsets[i].clone(),q:b.shapeOrientations[i].clone()}))};
+        }
+        b.aabbNeedsUpdate=true;
       }
-      // Bark and dirt absorb the impact. For the steel bed Rapier averages
-      // the pair, giving restitution .04 and sliding friction .59.
-      const deck=!legacyMaterials&&b.type===Body.KINEMATIC&&b.material;
-      const parts=b.shapes.map((shape,i)=>{
-        const p=b.shapeOffsets?.[i],q=b.shapeOrientations?.[i];
-        const cd=fixture?new Shape(shape).setTranslation(x,y,z).setRotation(b.quaternion):
-          collider(Shape,shape,b.wood&&round).setTranslation(p.x,p.y,p.z).setRotation(q);
-        cd.setCollisionGroups(groups(b)).setFriction(deck?.56:.62)
-          .setRestitution(legacyMaterials?.04:deck?.08:0).setDensity(0);
-        const c=this.raw.createCollider(cd,rb);
-        this.owners.set(c.handle,b);
-        return fixed?{c}:{c,p:p.clone(),q:q.clone()};
-      });
-      const entry={b,rb,parts,type:b.type};
+      if(entry.fixed)this.newStatic.add(entry);
+      else this.moving.add(entry);
       this.entries.set(b,entry);
       b.world=this;
-      b.aabbNeedsUpdate=!fixture;
-      if(!fixed){
-        b.timeLastSleepy=this.time;
-        entry.force=entry.torque=false;
-        entry.mask=b.collisionFilterMask;
-        entry.p=b.position.clone();
-        entry.q=b.quaternion.clone();
-        // New rigid bodies start at rest even when gameplay already
-        // assigned an impulse (e.g. a tree falling on the first tick).
-        entry.v=new Vec3();
-        entry.w=new Vec3();
-        this.moving.add(entry);
-      }else this.newStatic.add(entry);
     }
-    removeBody(b){
+    removeBody(b:Solid){
       const e=this.entries.get(b);
       if(e){
         for(const {c} of e.parts)this.owners.delete(c.handle);
-        if(e.rb)this.raw.removeRigidBody(e.rb);
-        else for(const {c} of e.parts)this.raw.removeCollider(c,true);
-        this.moving.delete(e);
-        this.newStatic.delete(e);
+        if(e.rb)this.active.removeRigidBody(e.rb);
+        else for(const {c} of e.parts)this.active.removeCollider(c,true);
+        if(e.fixed)this.newStatic.delete(e);
+        else this.moving.delete(e);
         this.entries.delete(b);
         detach(e);
       }
@@ -147,13 +214,13 @@ export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=fa
     // A preview can build a new terrain tile or move a gate between
     // physics ticks. Query committed fixed shapes through Rapier and
     // check only the new and moving bodies against their live bounds.
-    nearby(bounds,result){
+    nearby(bounds:AABB,result:Solid[]){
       const query=++this.query;
-      const collect=entry=>{
+      const collect=(entry:Entry)=>{
         if(entry.seen===query)return;
         entry.seen=query;
         const {b}=entry;
-        if(b.aabbNeedsUpdate)b.updateAABB();
+        if(b instanceof Body && b.aabbNeedsUpdate)b.updateAABB();
         if(b.aabb.overlaps(bounds))result.push(b);
       };
       const {lowerBound:a,upperBound:b}=bounds;
@@ -162,21 +229,21 @@ export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=fa
       // Expand the f32 broad-phase query slightly at exact seams. The
       // overlap check above still uses the original double-precision box.
       half.x+=.001;half.y+=.001;half.z+=.001;
-      this.raw.collidersWithAabbIntersectingAabb(center,half,c=>{
+      this.active.collidersWithAabbIntersectingAabb(center,half,c=>{
         const owner=this.owners.get(c?.handle);
-        if(owner?.type===Body.STATIC)collect(this.entries.get(owner));
+        if(owner?.type===Body.STATIC)collect(this.entries.get(owner)!);
         return true;
       });
       for(const entry of this.newStatic)collect(entry);
       for(const entry of this.moving)collect(entry);
     }
     // Rapier advances in f32 substeps and applies damping once at the end.
-    freeFlight(body,step){
-      const f=Math.fround,n=this.raw.numSolverIterations,dt=f(f(step)/n);
+    freeFlight(body:Body,step:number){
+      const f=Math.fround,n=this.active.numSolverIterations,dt=f(f(step)/n);
       const gravity=f(f(this.gravity.y)*dt);
       const damping=f(-Math.log(1-body.linearDamping));
       const drag=f(1/f(1+f(damping*f(step))));
-      return (p,v)=>{
+      return (p:Vec3,v:Vec3)=>{
         const x=f(v.x),z=f(v.z),dx=f(dt*x),dz=f(dt*z);
         let y=f(v.y);
         for(let i=0;i<n;i++){
@@ -186,21 +253,23 @@ export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=fa
         v.set(f(x*drag),f(y*drag),f(z*drag));
       };
     }
-    flightTest(body,probe){
+    flightTest(body:Body,probe:{position:Vec3}){
       // Collider.intersectsShape converts the hull to a WASM shape for
       // every candidate at every 90 Hz sample. A log's shape is immutable.
       // Keep the unregistered hull with its owner and free it in detach().
       const entry=this.entries.get(body);
-      const preview=entry.preview??={
+      if(!entry||entry.fixed)throw new Error('无法预测未登记的原木。');
+      const preview:Probe=entry.preview??={
         shape:entry.parts[0].c.shape.intoRaw(),position:R.VectorOps.intoRaw(vec)
       };
       const {shape,position}=preview;
       preview.turn?.free();
       const orientation=body.quaternion.mult(body.shapeOrientations[0]);
       const turn=preview.turn=R.RotationOps.intoRaw(orientation);
-      const colliders=this.raw.colliders.raw;
-      return other=>{
+      const colliders=this.active.colliders.raw;
+      return (other:Solid)=>{
         const obstacle=this.entries.get(other);
+        if(!obstacle)return false;
         for(let i=0;i<obstacle.parts.length;i++){
           const frame=queryFrame(obstacle,i);
           const p=frame?frame.point(probe.position):probe.position;
@@ -213,20 +282,20 @@ export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=fa
         return false;
       };
     }
-    raycastClosest(from,to,{collisionFilterMask},hit){
+    raycastClosest(from:Vec3,to:Vec3,{collisionFilterMask}:{collisionFilterMask:number},hit:RaycastResult){
       hit.reset();
       const dir=to.vsub(from),length=dir.normalize();
       if(!length)return false;
-      const bounds=new AABB(),ray={origin:from,dir},nearby=[];
+      const bounds=new AABB(),ray=new Ray(from,dir),nearby:Solid[]=[];
       bounds.setFromPoints([from,to]);
       this.nearby(bounds,nearby);
       let distance=length;
       for(const body of nearby){
         if(!(body.collisionFilterGroup&collisionFilterMask)||!body.collisionResponse)continue;
-        const entry=this.entries.get(body);
+        const entry=this.entries.get(body)!;
         for(let i=0;i<entry.parts.length;i++){
           const frame=queryFrame(entry,i);
-          const local=frame?{origin:frame.point(from),dir:frame.turn.vmult(dir)}:ray;
+          const local=frame?new Ray(frame.point(from),frame.turn.vmult(dir)):ray;
           const t=entry.parts[i].c.castRay(local,distance,false);
           if(t<0)continue;
           hit.body=body;
@@ -238,8 +307,8 @@ export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=fa
       from.addScaledVector(distance,dir,hit.hitPointWorld);
       return true;
     }
-    step(dt){
-      const world=this.raw;
+    step(dt:number){
+      const world=this.active;
       world.timestep=dt;
       for(const e of this.moving){
         const {b,rb,parts,p,q}=e;
@@ -258,7 +327,7 @@ export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=fa
         if(rotated(r,q))rb.setRotation(r,true);
         if(b.wood){
           if(e.asleep&&(b.sleepState!==Body.SLEEPING||!b.allowSleep))rb.wakeUp();
-          // Cannon clears these after one step, Rapier keeps them until
+          // The game clears forces after one step. Rapier keeps them until
           // reset. Clear the previous contribution exactly once, including
           // the first tick after release, without two WASM calls per idle log.
           if(e.force)rb.resetForces(false);
@@ -314,7 +383,7 @@ export function rapierWorld(R,{round=false,iterations=4,pgs=1,legacyMaterials=fa
           }
         }
       }
-      this.readContacts();
+      this.readContacts!();
       this.time+=dt;
     }
     dispose(){

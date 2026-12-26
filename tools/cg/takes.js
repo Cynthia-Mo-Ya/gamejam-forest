@@ -3,7 +3,7 @@ import * as T from '../../play/vendor/three.module.min.js';
 // with the gameplay pose and adds only the movement needed by this camera.
 import {releaseModel,meshResources} from '../../play/render/release-view.js';
 import {phone,scenery} from './props.js';
-import {preparePrograms} from '../../play/render/compile-programs.js';
+import {preparePrograms} from '../../play/render/compile-programs.ts';
 import {shadowPrograms} from '../../play/render/world-loading.js';
 import {buildNow} from '../../play/runtime/loading-steps.js';
 import {arm} from '../../play/render/actors/arms.js';

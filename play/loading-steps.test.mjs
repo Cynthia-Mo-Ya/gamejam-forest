@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {staged,backgroundJob} from './runtime/loading-steps.js';
-import {preparePrograms} from './render/compile-programs.js';
+import {preparePrograms} from './render/compile-programs.ts';
 import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './render/world-loading.js';
 import {playOpening} from './ui/opening.js';
 import {sampleGrid,gridGeometry} from './render/landscape/terrain-sample.js';
