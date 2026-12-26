@@ -1,4 +1,4 @@
-import {landTime,wakeTiming} from '../../packages/gameplay/defeat.js';
+import {landTime,wakeTiming} from '../../packages/gameplay/defeat.ts';
 import {smooth} from '../../packages/gameplay/travel.ts';
 
 // Look from the feet toward the crown. As the bean tips back, follow the

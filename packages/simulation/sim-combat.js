@@ -1,13 +1,13 @@
 import {clamp,d2,near} from '../core/math.ts';
-import {face,stopTurning} from '../gameplay/orbit.js';
+import {face,stopTurning} from '../gameplay/orbit.ts';
 import {maxHp} from '../gameplay/health.ts';
 import {strokes} from '../gameplay/harvest.ts';
 import {moves,moveLevel,repelMode,repelRange} from '../gameplay/jeans.ts';
-import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from '../gameplay/denim-action.js';
-import {bearContact} from '../gameplay/bear-body.js';
+import {duration,squeeze,spinStart,crosses,gasCloud,touchesGas,gasLife} from '../gameplay/denim-action.ts';
+import {bearContact} from '../gameplay/bear-body.ts';
 import {canBeHit,playerImpact,ramSpeed,reactions} from '../physics/player-combat.js';
 import {surface as groundAt} from '../gameplay/travel.ts';
-import {defeatTime} from '../gameplay/defeat.js';
+import {defeatTime} from '../gameplay/defeat.ts';
 import {awaitingRescue,canRescue,rescueWindow,rescueDuration,rescueImpact} from '../gameplay/rescue.ts';
 
 

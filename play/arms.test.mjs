@@ -6,7 +6,7 @@ import {Box3,Object3D,PerspectiveCamera,Scene,Vector3} from './vendor/three.modu
 import {river} from './render/landscape/weather.js';
 import {logger,poseImpact} from './render/actors/logger.js';
 import {reactions} from '../packages/physics/player-combat.js';
-import {wakeTiming} from '../packages/gameplay/defeat.js';
+import {wakeTiming} from '../packages/gameplay/defeat.ts';
 import {armLength,carryTarget,gripOffset} from '../packages/gameplay/carry.ts';
 import {strokes} from '../packages/gameplay/harvest.ts';
 import {createArms,viewLean} from './render/actors/arms.js';

@@ -172,7 +172,7 @@ test('牛仔裤店只保留三个裤架，每架的款名、实物、叠放布�
 });
 
 test('整张放木地毯能走过，左侧轮盘仍有碰撞，中间可走到后窗',async()=>{
-  const {wheelU,wheelRadius,wheelDepth,rugU,rugDepth,rugWidth,rugLength,rugTop}=await import('../packages/gameplay/casino.js');
+  const {wheelU,wheelRadius,wheelDepth,rugU,rugDepth,rugWidth,rugLength,rugTop}=await import('../packages/gameplay/casino.ts');
   const {logHalf}=await import('../packages/gameplay/carry.ts');
   const {x,y}=layout.nodes.Z,sim=createSim(layout);
   const left=rugU-rugWidth/2,right=wheelU+wheelRadius;

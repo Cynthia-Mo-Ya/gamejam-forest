@@ -2,7 +2,7 @@ import type {Geography} from '../core/geography.ts';
 import type {Valley,ObstacleBuilder} from './obstacles.ts';
 import {gates} from '../gameplay/tailgate.ts';
 import {jeanStands} from '../gameplay/jeans.ts';
-import {wheelU,wheelDepth,wheelRadius,wheelHeight} from '../gameplay/casino.js';
+import {wheelU,wheelDepth,wheelRadius,wheelHeight} from '../gameplay/casino.ts';
 import {entrances,crossings} from '../gameplay/travel.ts';
 import {showroom} from '../gameplay/fleet.ts';
 import {cableStops,cableTowers,stationPosts,terminal,towerFoot} from '../gameplay/cable-plan.ts';

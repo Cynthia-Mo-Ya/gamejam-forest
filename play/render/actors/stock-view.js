@@ -1,5 +1,5 @@
 import {petScale,petSize,petRadius,showCompanion} from '../../../packages/gameplay/pet-catalog.ts';
-import {createPetFollow} from '../../../packages/gameplay/pet-follow.js';
+import {createPetFollow} from '../../../packages/gameplay/pet-follow.ts';
 import {createPetStride} from './pet-stride.js';
 import * as T from '../../vendor/three.module.min.js';
 import {createPetFlight} from './pet-flight.js';

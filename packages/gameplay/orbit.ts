@@ -1,10 +1,16 @@
-const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+import type {Actions} from '../core/controls.ts';
+export interface Facing {
+  yaw:number;viewYaw:number;orbitTime:number;thirdPerson:boolean;
+  turnGoal?:number|null;turnRate?:number;passenger?:string|null;
+  driving:boolean;moveBasis?:number|null;mapOpen:boolean;
+}
+const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 const delay=2.4;
-export function stopTurning(s){
+export function stopTurning(s:Facing){
   s.turnGoal=null;
   s.turnRate=0;
 }
-export function face(s,heading){
+export function face(s:Facing,heading:number){
   stopTurning(s);
   if(s.thirdPerson&&!s.driving&&!s.passenger){
     s.viewYaw=wrap(s.viewYaw+s.yaw-heading);
@@ -15,11 +21,11 @@ export function face(s,heading){
 
 // Exact critically damped spring on the shortest arc. Feet respond to the
 // keys immediately, while the body and anything in its hands turn together.
-function turnBody(s,dt){
+function turnBody(s:Facing,dt:number){
   if(s.turnGoal==null)return;
   const error=wrap(s.turnGoal-s.yaw);
   const omega=30;
-  const rate=(s.turnRate||0)*error>0?s.turnRate:0;
+  const rate=(s.turnRate||0)*error>0?(s.turnRate??0):0;
   const residual=(error+(omega*error-rate)*dt)*Math.exp(-omega*dt);
   if(Math.abs(residual)<.001||residual*error<=0){
     s.yaw+=error;
@@ -30,7 +36,7 @@ function turnBody(s,dt){
   s.turnRate=(rate+omega*(omega*error-rate)*dt)*Math.exp(-omega*dt);
 }
 
-export function orbit(s,controls,forward,dt){
+export function orbit(s:Facing,controls:Actions,forward:number,dt:number){
   const seated=s.driving||s.passenger;
   const look=Number(controls.look)||0,turn=Number(controls.turn)||0;
   const right=Number(controls.right)||0;

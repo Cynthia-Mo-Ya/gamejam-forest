@@ -5,7 +5,7 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {petCatalog} from '../packages/gameplay/pet-catalog.ts';
 import {companion} from './render/actors/stock-view.js';
-import {createPetFollow} from '../packages/gameplay/pet-follow.js';
+import {createPetFollow} from '../packages/gameplay/pet-follow.ts';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 

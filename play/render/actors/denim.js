@@ -1,5 +1,5 @@
 import {effects} from '../../gpu/effects.js';
-import {repelSkill,actionJeans,denimPose} from '../../../packages/gameplay/denim-action.js';
+import {repelSkill,actionJeans,denimPose} from '../../../packages/gameplay/denim-action.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {disableSkinCulling} from './copy-skin.js';
 

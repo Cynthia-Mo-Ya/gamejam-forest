@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createSim} from "../packages/simulation/sim.js";
 import {equipped,fellingPreview,nextHit} from "../packages/gameplay/harvest.ts";
-import {objective} from "../packages/gameplay/guidance.js";
+import {objective} from "../packages/gameplay/guidance.ts";
 import {loadValleyLayout} from "./test-layout.mjs";
 
 const layout=await loadValleyLayout();

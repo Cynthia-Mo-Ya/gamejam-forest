@@ -1,3 +1,18 @@
+import type {Point} from '../core/math.ts';
+import type {Geography} from '../core/geography.ts';
+import type {PoseState} from '../core/state.js';
+interface Bed extends Point {cx:number;cy:number;height:number;yaw:number}
+type Accessible=(x:number,y:number)=>boolean;
+export interface Fall {
+  id:number;elapsed:number;black:number;started:number;homeAt:number;multiplayer:boolean;
+  wake?:number;thirdPerson?:boolean;returning?:boolean;bed?:Bed;rescuer?:PoseState['rescue'];
+}
+interface Patient extends Point {
+  yaw:number;viewYaw:number;thirdPerson:boolean;carrying?:unknown;hp:number;
+  air:number;vertical:number;onBed:boolean;onRock:boolean;defeat:Fall|null;
+  bears:{walking:boolean;followThrough:number}[];
+}
+
 import {smooth} from './travel.ts';
 import {rescueWindow} from './rescue.ts';
 import {fixtures} from './cabin-layout.ts';
@@ -8,7 +23,7 @@ const homeAt=1.45,fade=.26;
 // before pushing off, but keep the drop from the mattress short.
 export const wakeTiming={rise:.38,seated:1.22,push:1.38,land:1.77,ready:1.95};
 
-export function startDefeat(s,bear,stepAccess,obstructed,id){
+export function startDefeat(s:Patient,bear:Point,stepAccess:Accessible,obstructed:(a:Point,b:Point)=>boolean,id:number){
   // Fall away from the hit. Near a trunk, use a free patch to either side.
   const toward=Math.atan2(bear.y-s.y,bear.x-s.x);
   const turn=[0,.72,-.72,1.38,-1.38].find(a=>
@@ -25,12 +40,12 @@ export function startDefeat(s,bear,stepAccess,obstructed,id){
 
 // Rendering caps long frames for physics. Don't stretch a minute of waiting
 // into several minutes on slow phones or after switching tabs.
-export function defeatTime(d){
+export function defeatTime(d:Fall){
   return d.multiplayer?Math.max(d.elapsed,(performance.now()-d.started)/1000):d.elapsed;
 }
 
 // Losing the connection ends the wait. Keep the remaining fall and fade.
-export function leaveRescue(d){
+export function leaveRescue(d:Fall){
   d.multiplayer=false;
   d.rescuer=null;
   d.homeAt=homeAt;
@@ -39,9 +54,9 @@ export function leaveRescue(d){
 
 // The headboard is on the west wall. Swing out over the south rail,
 // avoiding the nightstand at the head and the chest at the foot.
-export function bedside(layout,canStand,slot=0){
+export function bedside(layout:Geography,canStand:Accessible,slot=0):Bed|undefined{
   const cabin=layout.buildings_minxy_maxxy?.cabin;
-  if(!cabin)return;
+  if(!cabin||!layout.nodes?.H)return;
   const [west,north,east,south]=cabin,[dx,dy,width,,height]=fixtures.Bed;
   const cx=(west+east)/2+dx,cy=(north+south)/2+dy;
   const offsets=[.57,1.56,-.42];
@@ -51,10 +66,10 @@ export function bedside(layout,canStand,slot=0){
   }
 }
 
-function wake(s,d,t){
-  const {cx,cy,x,y,yaw,height}=d.bed;
+function wake(s:Patient,d:Fall,t:number,bed:Bed){
+  const {cx,cy,x,y,yaw,height}=bed;
   const {rise,seated,push,land}=wakeTiming;
-  const ease=(from,to)=>smooth((t-from)/(to-from));
+  const ease=(from:number,to:number)=>smooth((t-from)/(to-from));
   const sit=ease(rise,seated),turn=ease(rise+.10,seated-.05);
   const hop=ease(push-.04,land-.03),faceDoor=ease(push+.03,land-.03);
   const flight=Math.max(0,Math.min(1,(t-push)/(land-push)));
@@ -66,8 +81,11 @@ function wake(s,d,t){
   d.wake=t;
 }
 
-export function stepDefeat(s,dt,physics,cue,home,returnHome){
-  const d=s.defeat,previous=d.elapsed;
+export function stepDefeat(s:Patient,dt:number,physics:{tick(dt:number):void},cue:(sound:string)=>void,
+  home:(message?:string)=>void,returnHome=false){
+  const d=s.defeat;
+  if(!d)return;
+  const previous=d.elapsed;
   if(returnHome&&d.multiplayer&&!s.hp&&!d.returning&&!d.rescuer&&previous>=landTime){
     d.returning=true;
     d.homeAt=Math.min(rescueWindow,previous+fade);
@@ -97,11 +115,11 @@ export function stepDefeat(s,dt,physics,cue,home,returnHome){
   if(d.bed){
     s.thirdPerson=true;
     const before=d.wake??0;
-    wake(s,d,Math.max(0,t));
+    wake(s,d,Math.max(0,t),d.bed);
     if(before<wakeTiming.land&&t>=wakeTiming.land)cue('bedLanding');
   }
   if(t>=(d.bed?wakeTiming.ready:fade)-1e-8){
-    s.thirdPerson=d.thirdPerson;
+    s.thirdPerson=d.thirdPerson??s.thirdPerson;
     s.defeat=null;
   }
 }

@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {ease} from '../../../packages/gameplay/denim-action.js';
+import {ease} from '../../../packages/gameplay/denim-action.ts';
 
 const {sin,cos,PI}=Math;
 

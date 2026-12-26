@@ -1,6 +1,6 @@
 import {AABB,Body,Vec3} from './bodies.ts';
 import {logHalf} from '../gameplay/carry.ts';
-import {bearContact,torsoRadius} from '../gameplay/bear-body.js';
+import {bearContact,torsoRadius} from '../gameplay/bear-body.ts';
 import {bearSize} from '../gameplay/bear-gait.ts';
 import {deckHeight} from '../gameplay/fleet.ts';
 import {canBeHit} from './player-combat.js';

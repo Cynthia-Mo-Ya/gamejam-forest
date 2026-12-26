@@ -1,6 +1,6 @@
 import {equipped,isSaw,noiseWarning,yellowLine} from '../gameplay/harvest.ts';
 import {liftPrompt} from '../gameplay/commute.ts';
-import {inTutorial} from '../gameplay/guidance.js';
+import {inTutorial} from '../gameplay/guidance.ts';
 import {atRear} from '../gameplay/tailgate.ts';
 import {glove} from '../gameplay/snap.ts';
 

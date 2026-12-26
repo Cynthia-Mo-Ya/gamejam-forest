@@ -1,7 +1,7 @@
 import {canFell,isSaw,lockRange} from '../gameplay/harvest.ts';
 import {workers,petScale,petSize,petRadius,showCompanion} from '../gameplay/pet-catalog.ts';
 import {trunkFrame} from '../gameplay/trunk-frame.ts';
-import {createPetFollow} from '../gameplay/pet-follow.js';
+import {createPetFollow} from '../gameplay/pet-follow.ts';
 
 const {sin,cos,atan2,hypot,sqrt}=Math;
 const workRadius=15,tapLimit=.25;

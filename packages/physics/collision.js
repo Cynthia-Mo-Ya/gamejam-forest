@@ -13,7 +13,7 @@ import {roadsideObstacles} from '../world/roadside-collision.ts';
 import {townObstacles} from '../world/town-collision.ts';
 import {denObstacles} from '../gameplay/den-layout.ts';
 import {blocksBarrier} from '../gameplay/bear-tactics.js';
-import {bearContact,torsoRadius} from '../gameplay/bear-body.js';
+import {bearContact,torsoRadius} from '../gameplay/bear-body.ts';
 import {deckHeight} from '../gameplay/fleet.ts';
 
 const {abs,cos,sin,min,max,sqrt,ceil,hypot,floor}=Math;

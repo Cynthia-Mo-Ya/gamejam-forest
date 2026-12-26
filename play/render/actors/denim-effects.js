@@ -3,7 +3,7 @@ import * as T from '../../vendor/three.module.min.js';
 import {releaseModel} from '../release-view.js';
 import {denimGeometry} from './denim-geometry.js';
 import {denimDye} from './denim.js';
-import {repelSkill,actionJeans,denimPose,gasCloud,ease,gasLife,spinEnd,spinStart,duration,squeeze} from '../../../packages/gameplay/denim-action.js';
+import {repelSkill,actionJeans,denimPose,gasCloud,ease,gasLife,spinEnd,spinStart,duration,squeeze} from '../../../packages/gameplay/denim-action.ts';
 
 const {sin,cos,PI}=Math;
 

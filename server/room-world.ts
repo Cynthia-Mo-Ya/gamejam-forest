@@ -11,7 +11,7 @@ import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../packages/proto
 import {displayDistance,gates} from '../packages/gameplay/tailgate.ts';
 import {canFell,damageByTool} from '../packages/gameplay/harvest.ts';
 import {workers} from '../packages/gameplay/pet-catalog.ts';
-import {logPrice,nearTable} from '../packages/gameplay/casino.js';
+import {logPrice,nearTable} from '../packages/gameplay/casino.ts';
 import {createRoomWheel} from './room-wheel.ts';
 import {createForestWorldState} from '../packages/gameplay/forest-sync.js';
 import {freight} from '../packages/gameplay/routes.ts';

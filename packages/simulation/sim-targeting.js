@@ -6,7 +6,7 @@ import {createHints} from './hints.js';
 import {rides} from '../gameplay/fleet.ts';
 import {findPassengerSeat,passengerStopped} from '../gameplay/passenger.ts';
 import {facingMirror} from '../gameplay/cabin-mirror.ts';
-import {canStakeAll} from '../gameplay/casino.js';
+import {canStakeAll} from '../gameplay/casino.ts';
 
 export function createTargeting({layout,state,nodes,trees,roads,learned,collision},harvest,combat,town,table,mirror){
   const {obstructed,nearTruck:atTruck}=collision;

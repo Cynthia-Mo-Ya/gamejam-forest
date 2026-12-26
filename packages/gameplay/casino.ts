@@ -1,55 +1,81 @@
+import type {WheelBet,RouletteLog,RouletteRound,RouletteTable,RouletteClock,RouletteState,WorldLog} from '../core/state.js';
+import type {Point} from '../core/math.ts';
+import type {Actions} from '../core/controls.ts';
+import type {Geography} from '../core/geography.ts';
+
+type Stake=Pick<RouletteLog,'basePrice'|'multiplier'>;
+type Visitor=Partial<Point> & {driving?:boolean;chase?:unknown};
+type VisibleRound=RouletteRound & {id?:number;by?:string;confirmed?:number};
+interface WheelPlayer extends Visitor {
+  roulette:RouletteTable<VisibleRound>;playerId:string|null;air:number;carrying?:Point|null;
+  drops:RouletteLog[];woodAction?:string;toast:string;serverWorld?:boolean;
+}
+interface WheelPhysics {
+  lockStake(log:RouletteLog):void;
+  resolveStake(log:RouletteLog,won:boolean):void;
+  settledStakes():RouletteLog[];
+}
+interface WheelConnection {isClient?:boolean;onWheel?(bet:WheelBet,logs?:RouletteLog[]):void}
 import {sellLog} from '../../scene/logic/timber.mjs';
-import {dividerTimes} from './roulette-motion.js';
+import {dividerTimes} from './roulette-motion.ts';
 
 // Local metres from the west entrance. One shared surface for all wagers.
 export const rugU=2,rugDepth=9.94,rugWidth=4.62,rugLength=3.9,rugTop=.012;
-export function onRug(door,x,y){
+export function onRug(door:Point|undefined,x:number,y:number){
   return !!door&&Math.abs(x-door.x-rugDepth)<=rugLength/2&&Math.abs(y-door.y-rugU)<=rugWidth/2;
 }
 export const wheelU=-2.75,wheelDepth=9.63,wheelRadius=1.51,wheelHeight=.68;
-export function nearTable(door,p,hasLogs=false){
-  if(!door||p.driving||p.chase)return false;
+export function nearTable(door:Point|undefined,p:Visitor,hasLogs=false){
+  if(!door||p.x==null||p.y==null||p.driving||p.chase)return false;
   const u=p.y-door.y,v=p.x-door.x;
   const dx=Math.max(0,Math.abs(u-rugU)-rugWidth/2);
   const dy=Math.max(0,Math.abs(v-rugDepth)-rugLength/2);
   return Math.hypot(dx,dy)<=2.6||hasLogs&&Math.hypot(u-wheelU,v-wheelDepth)<wheelRadius+2.65;
 }
 export const spinSeconds=8.5;
-export const bets={
+export const bets:Record<WheelBet,{name:string;factor:number;color:string}>={
   red:{name:'红',factor:2,color:'#a73738'},
   black:{name:'黑',factor:2,color:'#1c2430'},
   green:{name:'绿',factor:35,color:'#197052'}
 };
-export const pockets=['green',...Array.from({length:36},(_,i)=>i%2?'black':'red')];
+export const pockets:WheelBet[]=['green',...Array.from({length:36},(_,i):WheelBet=>i%2?'black':'red')];
 
-export function logPrice(log){
+export function logPrice(log:Stake|null|undefined){
   return log?sellLog(log.basePrice)*(log.multiplier??1):0;
 }
-export function canStake(log,bet){
-  return Object.hasOwn(bets,bet)&&logPrice(log)>0&&
+export function canStake(log:Stake,bet:string|null):bet is WheelBet{
+  return isBet(bet)&&logPrice(log)>0&&
     Number.isSafeInteger(log.basePrice*(log.multiplier??1)*bets[bet].factor);
 }
 
-const stakeValue=logs=>logs.reduce((sum,log)=>sum+logPrice(log),0);
-export function canStakeAll(logs,bet){
-  return logs.length>0&&logs.every(log=>canStake(log,bet))&&
+const isBet=(value:string|null):value is WheelBet=>value!==null&&Object.hasOwn(bets,value);
+const stakeValue=(logs:Stake[])=>logs.reduce((sum,log)=>sum+logPrice(log),0);
+export function canStakeAll(logs:Stake[],bet:string|null):bet is WheelBet{
+  return logs.length>0&&isBet(bet)&&logs.every(log=>canStake(log,bet))&&
     Number.isSafeInteger(stakeValue(logs)*bets[bet].factor);
 }
-export const lockedStake=(table,log)=>table?.round?.rolling&&table.round.logs.includes(log);
+export const lockedStake=(table:RouletteTable|undefined,log:RouletteLog)=>table?.round?.rolling&&table.round.logs.includes(log);
 
-export function newTable(){
+export function newTable():RouletteTable<VisibleRound>{
   return {logs:[],mine:null,by:null,settling:false,bet:null,round:null,near:false,unavailable:false};
 }
 
 // Freeze the membership once. A late arrival stays on the rug for the next spin.
-export function beginSpin(table,random=Math.random){
-  if(table.round?.rolling||table.settling||!canStakeAll(table.logs,table.bet))return false;
+export function drawSpin<L extends RouletteLog>(
+  table:Pick<RouletteTable,'round'|'settling'|'bet'> & {logs:L[]},random=Math.random
+){
+  if(table.round?.rolling||table.settling||!canStakeAll(table.logs,table.bet))return null;
   const draw=random()*pockets.length,index=Math.floor(draw);
-  table.round={index,offset:(draw-index-.5)*.65,bet:table.bet,elapsed:0,rolling:true,logs:table.logs.slice()};
+  return {index,offset:(draw-index-.5)*.65,bet:table.bet,elapsed:0,rolling:true,logs:table.logs.slice()};
+}
+export function beginSpin(table:RouletteTable,random=Math.random){
+  const round=drawSpin(table,random);
+  if(!round)return false;
+  table.round=round;
   return true;
 }
 
-export function stepSpin(table,dt){
+export function stepSpin(table:RouletteTable,dt:number){
   const round=table.round;
   if(!round?.rolling)return;
   round.elapsed=Math.min(spinSeconds,round.elapsed+dt);
@@ -66,19 +92,20 @@ export function stepSpin(table,dt){
   return {color,won,value:won?stakeValue(round.logs):0};
 }
 
-export function createTable(layout,s,physics,say,cue,random){
+export function createTable(layout:Geography,s:WheelPlayer,physics:WheelPhysics,
+  say:(message:string)=>void,cue:(name:string,pitch?:number)=>void,random=Math.random){
   const door=layout.nodes?.Z;
   const table=s.roulette;
   const near=()=>nearTable(door,s,table.logs.length>0);
   let tickAt=0,nextDivider=0;
   // A room clock can stall or jump. Consume each divider once, even when
   // out of earshot, and play at most one impact per simulation step.
-  function crossDividers(t){
+  function crossDividers(t:number){
     const first=nextDivider;
     while(nextDivider<dividerTimes.length&&t>=dividerTimes[nextDivider])nextDivider++;
     return nextDivider!==first;
   }
-  function interact(c,net){
+  function interact(c:Actions,net?:WheelConnection|null){
     // Wood always goes through the same release and pickup as truck cargo.
     if(c.wood||!(c.trade||c.bet)||s.air||!near())return false;
     if(table.round?.rolling)return true;
@@ -96,15 +123,15 @@ export function createTable(layout,s,physics,say,cue,random){
       }
     }else if(c.trade){
       if(!table.bet||table.by!==s.playerId)say('先选红、黑或绿');
-      else if(net?.isClient)net.onWheel(table.bet,stakes);
-      else if(beginSpin(table,random)){
+      else if(net?.isClient)net.onWheel?.(table.bet,stakes);
+      else if(beginSpin(table,random)&&table.round){
         for(const log of table.round.logs)physics.lockStake(log);
         tickAt=nextDivider=0;s.toast='';
       }else say('这批木头不能再押这个倍率了');
     }
     return true;
   }
-  function announce(color,won,count,own=true){
+  function announce(color:WheelBet,won:boolean,count:number,own=true){
     // The last lost log may already have left the mat in this packet.
     const watching=nearTable(door,s,true);
     if(!watching&&!own)return;
@@ -114,8 +141,8 @@ export function createTable(layout,s,physics,say,cue,random){
   }
   // In a room only the server can change the stake list or settle a round.
   // Preserve round identity so that the renderer does not restart the wheel.
-  function receive(packet,logsById,snapshot){
-    if(packet.clock!=null){
+  function receive(packet:RouletteState|RouletteClock,logsById:ReadonlyMap<string,WorldLog>,snapshot=false){
+    if('clock' in packet){
       const r=table.round;
       if(r?.rolling&&r.id===packet.clock){
         r.confirmed=packet.elapsed;
@@ -132,7 +159,7 @@ export function createTable(layout,s,physics,say,cue,random){
       if(owner===s.playerId)mine.push(log);
     }
     if(!snapshot&&table.near&&mine.some(log=>!table.logs.includes(log)))cue('load');
-    Object.assign(table,{logs:all,mine,by,bet,settling:packet.waiting.includes(s.playerId)});
+    Object.assign(table,{logs:all,mine,by,bet,settling:s.playerId!=null&&packet.waiting.includes(s.playerId)});
     table.near=near();
     if(!round){table.round=null;return}
     const previous=table.round;
@@ -141,17 +168,18 @@ export function createTable(layout,s,physics,say,cue,random){
       tickAt=round.elapsed;
       nextDivider=0;
       crossDividers(round.elapsed/spinSeconds);
-      table.round={};
     }
     const ended=same&&previous.rolling&&!round.rolling;
     const elapsed=same?Math.max(previous.elapsed,round.elapsed):round.elapsed;
-    Object.assign(table.round,round,{elapsed,confirmed:round.elapsed,logs:round.ids.map(id=>logsById.get(id)).filter(Boolean)});
+    const visible={...round,elapsed,confirmed:round.elapsed,logs:round.ids.map(id=>logsById.get(id)).filter(log=>log!==undefined)};
+    if(same)Object.assign(previous,visible);
+    else table.round=visible;
     if(ended&&!snapshot){
       const color=pockets[round.index];
       announce(color,color===round.bet,round.ids.length,round.by===s.playerId);
     }
   }
-  function tick(dt){
+  function tick(dt:number){
     const r=table.round;
     if(!s.serverWorld){
       const settled=physics.settledStakes();
@@ -163,7 +191,7 @@ export function createTable(layout,s,physics,say,cue,random){
       if(added&&table.near)cue('load');
     }else table.near=near();
     if(!r?.rolling)return;
-    if(s.serverWorld)r.elapsed=Math.min(spinSeconds,r.confirmed+.1,r.elapsed+dt);
+    if(s.serverWorld)r.elapsed=Math.min(spinSeconds,(r.confirmed??r.elapsed)+.1,r.elapsed+dt);
     else{
       const result=stepSpin(table,dt);
       if(result){
@@ -179,7 +207,7 @@ export function createTable(layout,s,physics,say,cue,random){
     }
     if(crossDividers(t)&&table.near)cue('wheel',1.25-.62*t);
   }
-  const onMat=log=>onRug(door,log.x,log.y);
+  const onMat=(log:Point)=>onRug(door,log.x,log.y);
   function hint(){
     const {round,logs,bet}=table;
     if(table.unavailable)return '请更新联机服务后再抽奖';

@@ -1,24 +1,24 @@
 // Measure the final descent in moving pockets. A half-integer is a brass
 // divider, so the motion and sound agree on contact even when a frame drops.
 const enter=.535,seat=.96,count=10,drag=1.42;
-const slots=t=>count*(Math.max(0,seat-t)/(seat-enter))**drag;
+const slots=(t:number)=>count*(Math.max(0,seat-t)/(seat-enter))**drag;
 export const dividerTimes=Array.from({length:count},(_,i)=>
   seat-(seat-enter)*((count-i-.5)/count)**(1/drag));
 
 const {PI,sin}=Math,tau=2*PI;
-const clamp=t=>Math.min(1,Math.max(0,t));
-const smooth=t=>t*t*(3-2*t);
+const clamp=(t:number)=>Math.min(1,Math.max(0,t));
+const smooth=(t:number)=>t*t*(3-2*t);
 const track=1.201,bank=.201,cup=.821;
 const ramp=.06,run=enter-ramp/2,drift=2.3,coast=drift/(1-ramp/2)**2;
-const elapsed=t=>t<ramp?t*t/(2*ramp):t-ramp/2;
+const elapsed=(t:number)=>t<ramp?t*t/(2*ramp):t-ramp/2;
 
 // Sample from absolute time so pausing, changing view and dropping frames
 // never alter the landing. Rotor and pearl phase use the same positive axis.
-export function wheelMotion(step,bed){
+export function wheelMotion(step:number,bed:number){
   const entrySpeed=step*count*drag/(seat-enter)-2*coast*(1-enter);
   const pose={angle:PI,rotor:0,radius:track,bottom:bank};
-  let start,travel,landing,entryAngle,arc,launchRadius,launchHeight;
-  function begin(index,offset=0){
+  let start:number|undefined,travel:number,landing:number,entryAngle:number,arc:number,launchRadius:number,launchHeight:number;
+  function begin(index:number,offset=0){
     start=pose.rotor;
     // Keep both bodies in their last poses, including the rotor's full turns.
     const remainder=(PI+offset-index*step-start-1.5*tau)%tau;
@@ -29,7 +29,7 @@ export function wheelMotion(step,bed){
     launchRadius=pose.radius;
     launchHeight=pose.bottom;
   }
-  function roll(progress){
+  function roll(progress:number){
     if(start===undefined)return pose;
     const t=clamp(progress),time=elapsed(t),q=Math.max(0,1-time/run);
     const tail=coast*(1-ramp/2-time)**2;
@@ -48,7 +48,7 @@ export function wheelMotion(step,bed){
     }
     // A short arc over each rib. Lose energy at each touch, then rock
     // radially inside the final cup with the wheel still coasting.
-    const left=slots(t),phase=left%1,last=dividerTimes.at(-1);
+    const left=slots(t),phase=left%1,last=dividerTimes[count-1];
     const settle=smooth(clamp((t-last)/(1-last)));
     const wobble=.035*sin(4*PI*settle)*(1-settle)**2;
     pose.angle=landing+step*left-tail;

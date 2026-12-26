@@ -1,5 +1,5 @@
 import {takeBearHit} from '../gameplay/health.ts';
-import {hasTimber} from '../gameplay/delivery.js';
+import {hasTimber} from '../gameplay/delivery.ts';
 
 function lerp(a, b, t) {
   return a + (b - a) * t;

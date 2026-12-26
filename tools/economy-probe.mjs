@@ -4,7 +4,7 @@ import './physics-probe/game-world.mjs';
 import {pathToFileURL} from 'node:url';
 import {createSim} from '../packages/simulation/sim.js';
 import {timber} from '../packages/gameplay/harvest.ts';
-import {logPrice} from '../packages/gameplay/casino.js';
+import {logPrice} from '../packages/gameplay/casino.ts';
 import {cost,equippedItem,transact} from '../packages/gameplay/market.ts';
 import {loadValleyLayout} from '../play/test-layout.mjs';
 

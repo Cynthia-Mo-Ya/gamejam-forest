@@ -1,6 +1,6 @@
 import type {RoomClient, RoomWheelSim, RoomRouletteRound, RouletteTable, RouletteClock, RouletteState, WheelRequestMessage, WorldLog} from './room-types.js';
 import {deliver} from './room-delivery.ts';
-import {beginSpin,canStakeAll,lockedStake,nearTable,onRug,stepSpin} from '../packages/gameplay/casino.js';
+import {drawSpin,canStakeAll,lockedStake,nearTable,onRug,stepSpin} from '../packages/gameplay/casino.ts';
 
 // The shared initializer supplies an empty table. From here on all stakes
 // have room log IDs, and every round is tagged before it can be published.
@@ -87,8 +87,9 @@ export function createRoomWheel(sim: RoomWheelSim,players: Map<string, RoomClien
         return deny('原木或选色已变化，请重新确认');
       }
       table.logs=mine;
-      if(!beginSpin(table,random))return deny('请重新选色');
-      if(table.round)Object.assign(table.round,{id:++serial,by:client.id,ids:mine.map(log=>log.netId)});
+      const round=drawSpin(table,random);
+      if(!round)return deny('请重新选色');
+      table.round={...round,id:++serial,by:client.id,ids:mine.map(log=>log.netId)};
       for(const log of mine)physics.lockStake(log);
     }else{
       table.by=client.id;

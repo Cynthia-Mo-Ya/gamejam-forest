@@ -1,7 +1,7 @@
 // Every LAN player consumes the same server world, including the room creator.
 import {createWorldReplica} from './lan-world.js';
 import {createPoseSender} from './lan-pose.js';
-import {newTable} from '../gameplay/casino.js';
+import {newTable} from '../gameplay/casino.ts';
 import {peerBody} from '../physics/collision.js';
 import {maxHp} from '../gameplay/health.ts';
 import {syncBears} from './bear-sync.js';

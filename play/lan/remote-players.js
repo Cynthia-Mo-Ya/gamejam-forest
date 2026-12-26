@@ -11,7 +11,7 @@ import {truckBase,truckPitch} from '../../packages/gameplay/tailgate.ts';
 import {carryTarget} from '../../packages/gameplay/carry.ts';
 import {bindFace} from '../render/actors/portrait.js';
 import {normalizeFace} from '../../packages/gameplay/face-config.ts';
-import {denimPose,repelSkill} from '../../packages/gameplay/denim-action.js';
+import {denimPose,repelSkill} from '../../packages/gameplay/denim-action.ts';
 import {followCloud} from '../render/actors/denim-effects.js';
 import {playerHitEffect} from '../render/actors/hit-effects.js';
 import {createPetView} from '../render/actors/stock-view.js';

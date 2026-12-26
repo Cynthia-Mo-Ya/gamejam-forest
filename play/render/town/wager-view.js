@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {releaseClone} from '../release-view.js';
-import {logPrice,rugTop,lockedStake} from '../../../packages/gameplay/casino.js';
+import {logPrice,rugTop,lockedStake} from '../../../packages/gameplay/casino.ts';
 import {coinSign} from '../../ui/ink-digits.js';
 
 // Place the nearest labels first. Lift a label only where the projected

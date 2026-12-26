@@ -1,6 +1,6 @@
 import {timber} from '../gameplay/harvest.ts';
 import {maxHp} from '../gameplay/health.ts';
-import {bets,pockets} from '../gameplay/casino.js';
+import {bets,pockets} from '../gameplay/casino.ts';
 import {glove} from '../gameplay/snap.ts';
 import {regrowthDelay} from '../gameplay/regrowth.ts';
 import {northLimit} from '../gameplay/north-cave.ts';

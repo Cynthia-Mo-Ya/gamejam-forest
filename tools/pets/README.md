@@ -4,7 +4,7 @@
 
 `packages/gameplay/pet-catalog.ts` 定义四只伙伴的价格与伐木动作，`play/render/town/pet-display.js` 负责店内展位。展位只播放待机，走远后暂停。开发版保留 GLB 原图，单文件版将基色贴图缩至 768 像素，保留骨架和动作。
 
-带出店的伙伴使用独立骨架。`packages/gameplay/pet-follow.js` 根据玩家走过的路线跟随，落后时加速追赶，原地转镜头不会带着伙伴转圈。`play/render/actors/stock-view.js` 按宠物脚下的地面高度和坡度摆放模型。
+带出店的伙伴使用独立骨架。`packages/gameplay/pet-follow.ts` 根据玩家走过的路线跟随，落后时加速追赶，原地转镜头不会带着伙伴转圈。`play/render/actors/stock-view.js` 按宠物脚下的地面高度和坡度摆放模型。
 
 - `play/render/actors/pet-stride.js` 按实际移动速度和转向调整步幅、落脚和重心。耄耋四爪交替，小浣熊反向摆臂，奶蛙从左右迈步过渡到双腿蹬跳。支撑腿用两段式逆向运动学调整膝弯，摆动腿抬脚向前送。
 - `play/render/actors/pet-flight.js` 让啄木鸟追赶时低飞，交替振翅和滑翔。减速时平滑升回原地悬停，保持 Idle 的振翅和轻微起伏，身体不随坡面倾斜。

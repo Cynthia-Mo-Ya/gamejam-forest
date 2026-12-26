@@ -3,10 +3,10 @@ import {takeBearHit} from '../gameplay/health.ts';
 import {bearTactics,blocksBarrier,rearPoint} from '../gameplay/bear-tactics.js';
 import {advanceGait} from '../gameplay/bear-gait.ts';
 import {patrolRounds,patrolBypass} from '../gameplay/bear-patrol.js';
-import {bearContact,bearTravel,faceDistance,torsoRadius} from '../gameplay/bear-body.js';
+import {bearContact,bearTravel,faceDistance,torsoRadius} from '../gameplay/bear-body.ts';
 import {gates} from '../gameplay/tailgate.ts';
 import {crossings,riverX,surface} from '../gameplay/travel.ts';
-import {hasTimber} from '../gameplay/delivery.js';
+import {hasTimber} from '../gameplay/delivery.ts';
 
 // Sound changes the behaviour of a resident ranger, never its position.
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);

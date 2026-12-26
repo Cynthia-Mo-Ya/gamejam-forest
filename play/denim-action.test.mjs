@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
-import {denimPose,turn,cloudRadius,gasCloud,gasLife,touchesGas,crosses,spinStart,spinEnd} from '../packages/gameplay/denim-action.js';
+import {denimPose,turn,cloudRadius,gasCloud,gasLife,touchesGas,crosses,spinStart,spinEnd} from '../packages/gameplay/denim-action.ts';
 
 const layout=await loadValleyLayout();
 function encounter(jeans){

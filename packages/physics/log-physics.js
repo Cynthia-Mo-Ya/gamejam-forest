@@ -3,7 +3,7 @@ import {northLimit} from '../gameplay/north-cave.ts';
 import {carryTarget,logHalf as half} from '../gameplay/carry.ts';
 import {flightLimit,logTarget,throwPreview,throwVelocity} from './log-throw.js';
 import {cargoPhysics,woodMass} from './cargo.js';
-import {onRug,lockedStake} from '../gameplay/casino.js';
+import {onRug,lockedStake} from '../gameplay/casino.ts';
 import {deckHeight} from '../gameplay/fleet.ts';
 import {Body,Box,Material,Cylinder,Heightfield,Quaternion,Vec3} from './bodies.ts';
 import {World} from './solver.ts';

@@ -5,7 +5,7 @@ import {createSim} from "../packages/simulation/sim.js";
 import {createPursuit} from "../packages/simulation/pursuit.js";
 import {freight} from "../packages/gameplay/routes.ts";
 import {preload} from "./test-cargo.mjs";
-import {logPrice} from "../packages/gameplay/casino.js";
+import {logPrice} from "../packages/gameplay/casino.ts";
 import {timber} from "../packages/gameplay/harvest.ts";
 const layout=await loadValleyLayout();
 const wait=(sim,seconds)=>{for(let i=0;i<Math.round(seconds*20);i++)sim.step(.05)};

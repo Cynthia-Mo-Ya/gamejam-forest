@@ -1,5 +1,5 @@
 import {clamp,d2,near} from '../core/math.ts';
-import {face} from '../gameplay/orbit.js';
+import {face} from '../gameplay/orbit.ts';
 import {canFell,treeDurability,equipped,nextHit,addMark,quietDelay,cooling,alarmThreshold,yellowLine,lockRange,strokes,isSaw,sawHoldTime,sawReleaseTime} from '../gameplay/harvest.ts';
 import {throwDelay,throwSpec} from '../physics/log-throw.js';
 import {deckHeight} from '../gameplay/fleet.ts';

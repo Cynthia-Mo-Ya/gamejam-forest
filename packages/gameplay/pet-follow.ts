@@ -1,16 +1,19 @@
+import type {Point} from '../core/math.ts';
+type Leader=Point & {yaw:number};
+export interface PetJob extends Leader {travel?:number;elapsed:number;length?:number;via?:Point|null}
 // Map metres, independent of the camera, player pose and animation clock.
 const {atan2,cos,sin,hypot,min,max,PI}=Math;
-const gap=(a,b)=>hypot(b.x-a.x,b.y-a.y);
-const clamp=(v,limit)=>max(-limit,min(limit,v));
-const angle=a=>atan2(sin(a),cos(a));
+const gap=(a:Point,b:Point)=>hypot(b.x-a.x,b.y-a.y);
+const clamp=(v:number,limit:number)=>max(-limit,min(limit,v));
+const angle=(a:number)=>atan2(sin(a),cos(a));
 
-export function createPetFollow(canWalk=()=>true){
+export function createPetFollow(canWalk:(x:number,y:number)=>boolean=()=>true){
   const pet={x:0,y:0,yaw:0,speed:0};
-  const trail=[],target={};
-  let lastX,lastY,heading,side,stuck,order;
-  const start={};
+  const trail:Point[]=[],target={x:0,y:0};
+  let lastX:number|null=null,lastY=0,heading=0,side=1,stuck=0,order:PetJob|null=null;
+  const start={x:0,y:0};
 
-  function clear(from,to){
+  function clear(from:Point,to:Point){
     const n=Math.ceil(gap(from,to)/.22);
     for(let i=1;i<=n;i++){
       if(!canWalk(from.x+(to.x-from.x)*i/n,from.y+(to.y-from.y)*i/n))return false;
@@ -18,7 +21,7 @@ export function createPetFollow(canWalk=()=>true){
     return true;
   }
 
-  function spawn(s){
+  function spawn(s:Leader){
     lastX=s.x;lastY=s.y;heading=s.yaw||0;
     stuck=pet.speed=0;order=null;trail.length=0;
     // Pick an open spot beside the player just once, including after travel.
@@ -32,8 +35,8 @@ export function createPetFollow(canWalk=()=>true){
     pet.yaw=atan2(s.y-pet.y,s.x-pet.x);
   }
 
-  function step(dt,s,job){
-    const dx=s.x-lastX,dy=s.y-lastY,moved=hypot(dx,dy);
+  function step(dt:number,s:Leader,job?:PetJob|null){
+    const dx=s.x-(lastX??s.x),dy=s.y-lastY,moved=hypot(dx,dy);
     if(lastX==null||moved>5)spawn(s);
     else if(dt<=0)return pet;
     else if(moved>.0001){
@@ -43,7 +46,7 @@ export function createPetFollow(canWalk=()=>true){
       if(side*across<-.4)side=-side;
       lastX=s.x;lastY=s.y;
     }
-    if(!trail.length||gap(trail.at(-1),s)>.24){
+    if(!trail.length||gap(trail[trail.length-1],s)>.24){
       trail.push({x:s.x,y:s.y});
       if(trail.length>72)trail.shift();
     }
@@ -57,7 +60,7 @@ export function createPetFollow(canWalk=()=>true){
       const t=min(1,max(0,1-remaining/travel)),u=t*t*(3-2*t);
       const length=job.length??gap(start,job),along=length*u;
       const bend=job.via?gap(start,job.via):0;
-      const a=along<bend?start:job.via??start,b=along<bend?job.via:job;
+      const a=along<bend?start:job.via??start,b=along<bend&&job.via?job.via:job;
       const k=along<bend?along/bend:(along-bend)/max(.00001,length-bend);
       pet.x=t===1?job.x:a.x+(b.x-a.x)*k;
       pet.y=t===1?job.y:a.y+(b.y-a.y)*k;
@@ -81,7 +84,7 @@ export function createPetFollow(canWalk=()=>true){
     }
     // A little slack lets a stopped companion wait through short steps.
     const wait=!pet.speed&&distance>.72&&distance<1.32;
-    let next=target,stop=.055;
+    let next:Point|null=target,stop=.055;
     if(!wait){
       const c=cos(heading),v=sin(heading);
       target.x=s.x-v*side*1.08-c*.04;

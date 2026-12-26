@@ -1,7 +1,7 @@
 import {keyframeInterval} from './lan-pose.js';
 import {worldVersion,ownerPose} from '../protocol/world-wire.ts';
 import {sameLog,packLog,withinThrowReach,maxLogBatch} from '../protocol/world-sync.ts';
-import {nearTable} from '../gameplay/casino.js';
+import {nearTable} from '../gameplay/casino.ts';
 import {addMark} from '../gameplay/harvest.ts';
 import {confirmPetWork} from '../simulation/pet-work.js';
 

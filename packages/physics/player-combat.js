@@ -1,6 +1,6 @@
 import {bearRadius,bumperReach,vehicleGap} from './collision.js';
 import {repelRange} from '../gameplay/jeans.ts';
-import {gasCloud,touchesGas,repelSkill} from '../gameplay/denim-action.js';
+import {gasCloud,touchesGas,repelSkill} from '../gameplay/denim-action.ts';
 
 // Only these reactions cross the gameplay boundary. Bear damage, inventory
 // and respawn are independent of player contact.

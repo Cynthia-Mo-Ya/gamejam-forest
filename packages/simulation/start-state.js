@@ -6,7 +6,7 @@ import {cableStops} from '../gameplay/cable-plan.ts';
 import {displayBeds} from '../gameplay/tailgate.ts';
 import {board as skateboard} from '../gameplay/fleet.ts';
 import {glove} from '../gameplay/snap.ts';
-import {newTable} from '../gameplay/casino.js';
+import {newTable} from '../gameplay/casino.ts';
 
 // The opening needs its own poses, trees, bears and wardrobe. Only gameplay
 // constructs the collision map, physics, pursuit AI and network hooks.

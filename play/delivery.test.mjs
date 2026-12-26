@@ -4,7 +4,7 @@ import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
 import {preload} from './test-cargo.mjs';
 import {freight} from '../packages/gameplay/routes.ts';
-import {deliveryRun} from '../packages/gameplay/delivery.js';
+import {deliveryRun} from '../packages/gameplay/delivery.ts';
 
 const layout=await loadValleyLayout();
 const step=(sim,count,controls)=>{for(let i=0;i<count;i++)sim.step(.05,controls)};

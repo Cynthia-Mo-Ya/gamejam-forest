@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createSim} from '../packages/simulation/sim.js';
 import {createPursuit} from '../packages/simulation/pursuit.js';
 import {loadValleyLayout} from './test-layout.mjs';
-import {bearContact,leanRoom} from '../packages/gameplay/bear-body.js';
+import {bearContact,leanRoom} from '../packages/gameplay/bear-body.ts';
 import {viewLean} from './render/actors/arms.js';
 import {bearSize} from '../packages/gameplay/bear-gait.ts';
 

@@ -1,11 +1,11 @@
 import {clamp,d2,near} from '../core/math.ts';
-import {stopTurning} from '../gameplay/orbit.js';
+import {stopTurning} from '../gameplay/orbit.ts';
 import {lookAtStock,transact} from '../gameplay/market.ts';
 import {atRear,displayDistance} from '../gameplay/tailgate.ts';
 import {board as skateboard,rides} from '../gameplay/fleet.ts';
 import {findPassengerSeat,passengerExit,passengerStopped} from '../gameplay/passenger.ts';
 import {waterDepth} from '../gameplay/travel.ts';
-import {logPrice,lockedStake} from '../gameplay/casino.js';
+import {logPrice,lockedStake} from '../gameplay/casino.ts';
 
 
 export function createTown(ctx){

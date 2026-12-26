@@ -4,7 +4,7 @@ import layout from '../design/layout.json' with {type:'json'};
 import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
 import {maxLogBatch} from '../packages/protocol/world-sync.ts';
-import {rugDepth,rugU} from '../packages/gameplay/casino.js';
+import {rugDepth,rugU} from '../packages/gameplay/casino.ts';
 import {createRoomWorld} from '../server/room-world.ts';
 
 // Drive the production serializer without waiting for wall-clock refreshes.

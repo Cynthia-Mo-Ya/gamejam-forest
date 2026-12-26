@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,Raycaster,Vector3} from './vendor/three.module.min.js';
 import {createRoulette} from './render/town/roulette.js';
-import {bets,pockets,spinSeconds,wheelDepth,wheelHeight,wheelU} from '../packages/gameplay/casino.js';
-import {dividerTimes} from '../packages/gameplay/roulette-motion.js';
+import {bets,pockets,spinSeconds,wheelDepth,wheelHeight,wheelU} from '../packages/gameplay/casino.ts';
+import {dividerTimes} from '../packages/gameplay/roulette-motion.ts';
 
 const step=2*Math.PI/pockets.length;
 function fixture(){

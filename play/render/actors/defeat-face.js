@@ -1,5 +1,5 @@
 import {smooth} from '../../../packages/gameplay/travel.ts';
-import {landTime,wakeTiming} from '../../../packages/gameplay/defeat.js';
+import {landTime,wakeTiming} from '../../../packages/gameplay/defeat.ts';
 
 // Each shot starts on a readable face. Only animate while the camera
 // is looking at it, using the same rig clocks for local and remote beans.
