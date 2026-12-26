@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright-core';
 import {startDevServer} from './dev.mjs';
-import {startGameServer} from '../server/lan-server.mjs';
+import {startGameServer} from '../server/lan-server.ts';
 import {benchmarkEntry} from './browser-game.mjs';
 
 export const entryOptions={

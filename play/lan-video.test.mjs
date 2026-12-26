@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { get } from 'node:http';
 import test from 'node:test';
-import { startLanServer } from '../server/lan-server.mjs';
+import { startLanServer } from '../server/lan-server.ts';
 
 const track = await readFile(new URL('../assets/cinematics/opening.m4a', import.meta.url));
 const size = track.length;

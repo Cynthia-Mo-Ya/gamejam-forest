@@ -6,7 +6,7 @@ import {gameLayout} from '../packages/world/game-layout.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
 import {createAudio} from './audio/audio.js';
-import {startLanServer} from '../server/lan-server.mjs';
+import {startLanServer} from '../server/lan-server.ts';
 import {createRoomWorld} from '../server/room-world.ts';
 import {teleport,nearestTree} from './dev-tools.js';
 

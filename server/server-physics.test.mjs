@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {serverPhysics,physicsLoader} from './server-physics.mjs';
+import {serverPhysics,physicsLoader} from './server-physics.ts';
 import layout from '../design/layout.json' with {type:'json'};
 import {publishedRooms} from './room-world.ts';
 

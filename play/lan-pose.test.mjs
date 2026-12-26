@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import layout from '../design/layout.json' with {type:'json'};
-import {startLanServer} from '../server/lan-server.mjs';
+import {startLanServer} from '../server/lan-server.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {createLanNet} from './net.js';
 import {worldVersion,decodeWorld} from '../packages/protocol/world-wire.ts';

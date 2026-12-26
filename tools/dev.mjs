@@ -4,9 +4,9 @@ import {context} from 'esbuild';
 import {resolve,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareScene} from './scene-cache.mjs';
-import {launchServer,startGameServer} from '../server/lan-server.mjs';
-import {serverOptions} from '../server/lan-tls.mjs';
-import {staticFiles} from '../server/static-files.mjs';
+import {launchServer,startGameServer} from '../server/lan-server.ts';
+import {serverOptions} from '../server/lan-tls.ts';
+import {staticFiles} from '../server/static-files.ts';
 
 export async function startDevServer(options={}){
   const outdir='.work/dev', serve=staticFiles(outdir);

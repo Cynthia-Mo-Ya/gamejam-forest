@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { startLanServer } from '../server/lan-server.mjs';
+import { startLanServer } from '../server/lan-server.ts';
 import { createSim } from '../packages/simulation/sim.js';
 import { createLanNet } from './net.js';
 

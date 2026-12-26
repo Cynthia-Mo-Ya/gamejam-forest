@@ -3,7 +3,7 @@ import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {startGameServer} from '../server/lan-server.mjs';
+import {startGameServer} from '../server/lan-server.ts';
 
 export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=false,scriptedClients=dev,workers=0,raw=false}={}){
   const root=resolve(rootDir);

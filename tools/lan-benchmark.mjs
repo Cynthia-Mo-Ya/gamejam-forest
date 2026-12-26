@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import {saveBenchmark} from './benchmark-report.mjs';
-import {startGameServer} from '../server/lan-server.mjs';
+import {startGameServer} from '../server/lan-server.ts';
 import {encodeWorld,decodeWorld} from '../packages/protocol/world-wire.ts';
 import {decodePose} from '../packages/protocol/pose-wire.ts';
 import {createLanNet} from '../play/net.js';

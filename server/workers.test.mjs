@@ -3,7 +3,7 @@ import test from 'node:test';
 import {once} from 'node:events';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createRooms} from './rooms.ts';
-import {startGameServer} from './lan-server.mjs';
+import {startGameServer} from './lan-server.ts';
 import {workerCount} from './workers/pool.ts';
 
 test('同房只允许 32 人，空出的名额可复用，最后离开后销毁世界',()=>{

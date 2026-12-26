@@ -1,6 +1,6 @@
 import {EventEmitter} from 'node:events';
 import {createRooms} from '../rooms.ts';
-import {serverPhysics} from '../server-physics.mjs';
+import {serverPhysics} from '../server-physics.ts';
 import {playerAuthority} from '../player-authority.ts';
 import {publishedRooms,published} from '../room-world.ts';
 import type {BroadcastRoom,Connection} from '../room-types.js';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, copyFile, writeFile, rm, stat, utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {startLanServer} from '../server/lan-server.mjs';
+import {startLanServer} from '../server/lan-server.ts';
 import {invitationBase} from './lan/lan-ui.js';
 import {sceneFormat} from './data/scene-format.mjs';
 import {gzipSync} from 'node:zlib';

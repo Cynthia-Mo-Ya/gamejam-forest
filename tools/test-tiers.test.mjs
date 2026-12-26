@@ -43,7 +43,7 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
   for(const [path,tests] of [
     ['tools/pack-scene.mjs',['play/scene-format','play/lan-loading']],
     ['play/opening-wipe.js',['play/opening','play/face-room']],
-    ['server/lan-server.mjs',['server/room-trucks']],
+    ['server/lan-server.ts',['server/room-trucks']],
     ['play/sim-harvest.js',['play/harvest']],
     ['packages/simulation/sim-harvest.js',['play/harvest']],
     ['play/ui/opening-wipe.js',['play/opening','play/face-room']],
@@ -74,6 +74,7 @@ test('分层目录仍按同名和功能分组选测，共享模拟补跑第二�
 
 test('新工作区内容、模拟线程、网络和界面会追加对应测试',async()=>{
   for(const [file,checks] of [
+    ['packages/protocol/byte-range.ts',['play/lan-video','server/static-files']],
     ['design/default-scene.json',['play/map-layout','play/published-scene','play/day-cycle','play/forest-paint']],
     ['play/render/scene/palette.js',['play/forest-paint','play/scene-format','play/map-layout']],
     ['packages/world/layout.ts',['play/map-layout','play/shared-terrain']],

@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+import type {IncomingMessage,ServerResponse} from 'node:http';
+import {Socket} from 'node:net';
+import type {Duplex} from 'node:stream';
+import type {Credentials} from './lan-tls.ts';
+import type {GameSocket} from './websocket.ts';
 import {createPool,workerCount} from './workers/pool.ts';
 import {createRooms} from './rooms.ts';
 import {acceptWebSocket} from './websocket.ts';
@@ -6,11 +11,11 @@ import http from 'node:http';
 import https from 'node:https';
 import {json} from 'node:stream/consumers';
 import {once} from 'node:events';
-import {defaultPort, getLanAddresses, serverOptions} from './lan-tls.mjs';
+import {defaultPort, getLanAddresses, serverOptions} from './lan-tls.ts';
 import {playerAuthority} from './player-authority.ts';
 import {createRoomWorld,publishedRooms,published} from './room-world.ts';
-import {serverPhysics} from './server-physics.mjs';
-import {staticFiles} from './static-files.mjs';
+import {serverPhysics} from './server-physics.ts';
+import {staticFiles} from './static-files.ts';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -18,9 +23,32 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 
+interface ServerOptions {
+  host?: string;
+  port?: number;
+  tls?: Credentials;
+  rootDir?: string;
+  clientDir?: string | null;
+  quiet?: boolean;
+  development?: boolean;
+  workers?: number;
+  scriptedClients?: boolean;
+  serveBuild?: (req: IncomingMessage, res: ServerResponse, pathname: string) => Promise<boolean>;
+  createWorld?: Parameters<typeof createRooms>[0];
+  registry?: Awaited<ReturnType<typeof createPool>>;
+  authority?: Parameters<typeof createRooms>[2];
+}
+interface Lobby {
+  rooms: unknown[];
+  lanUrls: string[];
+  development: boolean;
+  incremental: boolean;
+}
+type LaunchOptions = ServerOptions & {port: number; tls: Credentials; development: boolean};
+
 // Both public launchers and browser benchmarks use the shipping solver.
 // Keep the socket server injectable for clock-controlled and fallback tests.
-export async function startGameServer(options={}){
+export async function startGameServer(options: ServerOptions={}){
   if(options.createWorld)return startLanServer(options);
   const scripted=options.scriptedClients===true && options.port===0 && options.host==='127.0.0.1';
   const count=workerCount(options.workers??process.env.GAME_WORKERS);
@@ -38,7 +66,7 @@ export async function startLanServer({
   port = defaultPort, host = '0.0.0.0', tls, rootDir = DEFAULT_ROOT, quiet = false, development = false, serveBuild,
   createWorld = createRoomWorld, registry, authority,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
-} = {}) {
+}: ServerOptions = {}) {
   // macOS and Windows can allow a wildcard listener alongside a loopback
   // lobby on the same port. Keep local and LAN players in the same world.
   if (tls && port && (host === '0.0.0.0' || host === '127.0.0.1')) {
@@ -46,11 +74,11 @@ export async function startLanServer({
     if (lobby) throw Object.assign(new Error(`端口 ${port} 已有豆豆谷服务`), { code: 'EADDRINUSE', port, lobby });
   }
   const serve = staticFiles(rootDir,{clientDir,development,quiet});
-  const clients = new Set();
+  const clients = new Set<GameSocket>();
   let nextClientId = 1;
   const rooms = registry ?? createRooms(createWorld, development, authority);
 
-  async function handleRequest(req, res) {
+  async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const url = URL.parse(req.url || '/', 'http://localhost');
     if (!url) return res.writeHead(400).end('Bad Request');
     // Old bookmarks should open the same lobby, including room invitations.
@@ -75,7 +103,8 @@ export async function startLanServer({
     await serve(req, res, url.pathname);
   }
 
-  function handleUpgrade(req,socket,head) {
+  function handleUpgrade(req: IncomingMessage,socket: Duplex,head: Buffer) {
+    if (!(socket instanceof Socket)) return socket.destroy();
     acceptWebSocket(req,socket,head,client=>{
       client.id = `p${nextClientId++}`;
       clients.add(client);
@@ -92,7 +121,9 @@ export async function startLanServer({
   server.on('upgrade', handleUpgrade);
   server.listen(port, host);
   await once(server, 'listening');
-  const actualPort = server.address().port;
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('无法确定游戏服务的监听端口。');
+  const actualPort = address.port;
   function lobbyUrls() {
     return getLanAddresses().filter(ip => !certificate || certificate.checkIP(ip))
       .map(ip => `${tls ? 'https' : 'http'}://${ip}:${actualPort}`);
@@ -128,7 +159,7 @@ export async function startLanServer({
   };
 }
 
-function printLobby({port, tls, development}, urls, running = false) {
+function printLobby({port, tls, development}: ServerOptions, urls: string[], running = false) {
   console.log(running ? '\n🌲 豆豆谷已在运行，可直接使用现有首页。' : '\n🌲 豆豆谷 · 游戏服务已启动');
   if (development) console.log('   开发修改器已对所有玩家开放，进入林场按 F2 或点齿轮 → 修改器。仅在可信局域网使用。');
   for (const url of urls) console.log(`   电脑和手机共用：${url}/`);
@@ -144,25 +175,33 @@ function printLobby({port, tls, development}, urls, running = false) {
   console.log('   打开首页，选择「孤腚伐木」单人游玩，或「群腚伐木」联机。\n');
 }
 
-async function existingLobby({port, tls}) {
+function isLobby(value: unknown): value is Lobby {
+  return !!value && typeof value === 'object' &&
+    'rooms' in value && Array.isArray(value.rooms) &&
+    'lanUrls' in value && Array.isArray(value.lanUrls) && value.lanUrls.every(url=>typeof url==='string') &&
+    'development' in value && typeof value.development==='boolean' &&
+    'incremental' in value && typeof value.incremental==='boolean';
+}
+
+async function existingLobby({port, tls}: {port: number; tls: Credentials}) {
   try {
-    const response = await new Promise((resolve, reject) => {
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
       https.get(`https://127.0.0.1:${port}/api/rooms`, {
         ca:tls.ca ?? tls.cert, allowPartialTrustChain:true, signal:AbortSignal.timeout(1500),
       }, resolve).on('error', reject);
     });
     const data = await json(response);
-    if (response.statusCode === 200 && Array.isArray(data.rooms) && Array.isArray(data.lanUrls)) return data;
+    if (response.statusCode === 200 && isLobby(data)) return data;
   } catch {}
 }
 
 // Both launchers reuse a matching lobby without moving to another port.
-export async function launchServer(options, startDev) {
+export async function launchServer(options: LaunchOptions, startDev?: (options: ServerOptions)=>Promise<unknown>) {
   try {
     await (startDev ?? startGameServer)(options);
   } catch (error) {
-    if (error.code !== 'EADDRINUSE') throw error;
-    const lobby = error.lobby ?? await existingLobby(options);
+    if (!(error instanceof Error) || !('code' in error) || error.code !== 'EADDRINUSE') throw error;
+    const lobby = 'lobby' in error && isLobby(error.lobby) ? error.lobby : await existingLobby(options);
     if (!lobby) throw Error(`端口 ${options.port} 已被占用，请先停止该服务。`);
     if (lobby.development !== options.development) throw Error('当前服务的修改器设置不同，请在本局结束后停止旧服务再重新启动。');
     if (lobby.incremental !== !!startDev) throw Error('当前服务的增量构建设置不同，请先停止旧服务。');

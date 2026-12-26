@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {startLanServer} from './lan-server.mjs';
+import {startLanServer} from './lan-server.ts';
 
 for (const development of [false, true]) {
   test((development?'开发服':'网页服')+'移除旧场景写入接口，保留且隔离已有的本地文件', async t => {

@@ -8,7 +8,7 @@ import {parseArgs} from 'node:util';
 import assert from 'node:assert/strict';
 import {checkCabinImage} from '../cabin-image.mjs';
 import {startDevServer} from '../dev.mjs';
-import {startGameServer} from '../../server/lan-server.mjs';
+import {startGameServer} from '../../server/lan-server.ts';
 
 const {values}=parseArgs({options:{
   modes:{type:'string',default:'dev,player,offline'},full:{type:'boolean'},trace:{type:'boolean'},

@@ -29,13 +29,19 @@ export async function offlineWeb(browser,base) {
   assert.equal(await page.evaluate(()=>navigator.onLine),false);
   const checks=await page.evaluate(async()=>{
     const data=await fetch('/assets/cinematics/opening.m4a',{headers:{Range:'bytes=2-9'}});
+    const partial=await fetch('/assets/cinematics/opening.m4a',{headers:{Range:'bytes=-5'}});
+    const end=await partial.arrayBuffer();
     const keys=await caches.keys();
     const entries=(await Promise.all(keys.map(async key=>(await caches.open(key)).keys()))).flat();
     return {code:data.status,length:(await data.arrayBuffer()).byteLength,
+      suffix:[partial.status,end.byteLength,partial.headers.get('Content-Range')],
       cached:entries.map(r=>new URL(r.url).pathname)};
   });
   assert.equal(checks.code,206);
   assert.equal(checks.length,8);
+  const size=Number(checks.suffix[2].split('/')[1]);
+  assert.ok(size>512);
+  assert.deepEqual(checks.suffix,[206,5,`bytes ${size-5}-${size-1}/${size}`]);
   assert.equal(checks.cached.some(p=>p.startsWith('/api/')||p==='/ws'),false);
   assert.ok(checks.cached.includes('/play/vendor/rapier.wasm'));
   await page.locator('.rg-sign button[data-action=party]').click();
@@ -52,6 +58,22 @@ export async function offlineWeb(browser,base) {
   const after=await pose(page);
   assert.ok(Math.hypot(after.x-saved.x,after.y-saved.y)<.01);
   await page.waitForFunction(()=>testRun.state.dayTime>.25);
+  await clean();
+  // Chrome logs a console error for the expected 416. Send this deliberate
+  // failure from its own controlled document, keeping the game error-free.
+  const [probe]=await Promise.all([
+    page.waitForEvent('popup'),
+    page.evaluate(()=>{window.open('/manifest.json','_blank')})
+  ]);
+  try{
+    await probe.waitForLoadState('domcontentloaded');
+    assert.equal(await probe.evaluate(()=>navigator.onLine),false);
+    const invalid=await probe.evaluate(async()=>{
+      const data=await fetch('/assets/cinematics/opening.m4a',{headers:{Range:'bytes=20-3'}});
+      return [data.status,data.headers.get('Content-Range'),(await data.arrayBuffer()).byteLength];
+    });
+    assert.deepEqual(invalid,[416,`bytes */${size}`,0]);
+  }finally{await probe.close();}
   await clean();
   await page.close();
   console.log('PASS web cache, offline reload, audio range, worker movement and save/restore');

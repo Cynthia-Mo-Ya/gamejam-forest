@@ -7,8 +7,8 @@ import {mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises'
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import https from 'node:https';
-import {launchServer,startLanServer} from './lan-server.mjs';
-import {getLanAddresses, localCertificate, serverOptions} from './lan-tls.mjs';
+import {launchServer,startLanServer} from './lan-server.ts';
+import {getLanAddresses, localCertificate, serverOptions} from './lan-tls.ts';
 
 const skip = spawnSync('openssl', ['version']).error?.code === 'ENOENT' && '自动签发需要 OpenSSL';
 const options = {port:0, host:'127.0.0.1', quiet:true};
@@ -59,7 +59,7 @@ test('HTTPS 开发服提供修改器，普通服关闭修改器，启动时不�
     });
     assert.equal(page.includes('data-dev-tools'),development);
     const launch = (...args) => promisify(execFile)(process.execPath,
-      ['server/lan-server.mjs',String(srv.port),...args], {
+      ['server/lan-server.ts',String(srv.port),...args], {
         env:{...process.env,LAN_TLS_CERT:cert,LAN_TLS_KEY:key},timeout:5000
       });
     const normal = [], dev = ['--raw'];

@@ -7,8 +7,8 @@ async function initialize(){
   return initRapier(()=>readFile(new URL('../play/vendor/rapier.wasm',import.meta.url)));
 }
 
-export function physicsLoader(load){
-  let pending;
+export function physicsLoader<T>(load:()=>Promise<T>){
+  let pending:Promise<T>|undefined;
   // A room must never silently change solver. Keep the rejected promise so
   // concurrent starts all receive the same actionable initialization error.
   return ()=>pending??=load();

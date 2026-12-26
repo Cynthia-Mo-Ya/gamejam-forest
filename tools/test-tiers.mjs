@@ -44,7 +44,7 @@ const areas=[
   [/^play\/(solo-client|solo-worker|solo-channel|view-delta|solo-ticks)\./,['solo-thread','solo-save','game-loop']],
   [/^play\/(input|prediction|correction|participant)\.|^server\/(workers\/|websocket\.|player-authority\.)/,['workers','authority','websocket','lan-pose','lan']],
   [/^play\/(lobby|roster|guide|room-art|browser)\./,['cover','hud','lan','touch-controls']],
-  [/^play\/(game-cache|offline)\.|^tools\/build-cache\./,['static-files','lan-loading','launch']],
+  [/^play\/(game-cache|offline|byte-range)\.|^tools\/build-cache\./,['static-files','lan-loading','lan-video','launch']],
   [/^content\/|^play\/(catalog|content-check|entities|chunks|forest)\./,['forest','harvest','sim','regrowth','market']],
   [/^play\/(types|casino|collision|passenger|loading-steps|rapier)\.d\.ts$/,['room-trucks','lan-wheel','lan-passenger','collision','loading-steps','rapier-world']],
   [/^(tools\/(pack-scene|packed-scene|package)\.|play\/(scene-format|restore-scene|vehicle-assets|vehicle-models|palette|building-regions)\.|assets\/vehicles\/)/,['scene-format','map-layout']],

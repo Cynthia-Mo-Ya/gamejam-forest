@@ -1,3 +1,10 @@
+/// <reference lib="webworker" />
+import {byteRange} from '../../packages/protocol/byte-range.ts';
+
+declare const self: ServiceWorkerGlobalScope;
+declare const __VALLEY_CACHE__: string;
+declare const __VALLEY_FILES__: string[];
+
 // Published builds only. No API, room data, saves or credentials enter this cache.
 const prefix='valley-web-';
 const revision=__VALLEY_CACHE__;
@@ -24,20 +31,18 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   await self.clients.claim();
 })()));
 
-async function fromCache(path,request){
+async function fromCache(path: string,request: Request){
   const response=await caches.match(path,{cacheName:name});
   if(!response)return fetch(request);
   // The opening soundtrack is cached whole. Safari probes and seeks via 206.
   const range=request.headers.get('Range');
   if(!range||!path.endsWith('.m4a'))return response;
   const body=await response.blob();
-  const match=/^bytes=(\d*)-(\d*)$/i.exec(range);
-  const start=match?.[1]?Number(match[1]):Math.max(0,body.size-Number(match?.[2]||0));
-  const end=match?.[1]&&match[2]?Math.min(Number(match[2]),body.size-1):body.size-1;
-  if(start>end)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+body.size}});
-  return new Response(body.slice(start,end+1),{status:206,headers:{
-    'Accept-Ranges':'bytes','Content-Type':body.type,'Content-Length':String(end-start+1),
-    'Content-Range':'bytes '+start+'-'+end+'/'+body.size
+  const part=byteRange(range,body.size);
+  if(!part)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+body.size}});
+  return new Response(body.slice(part.start,part.end+1),{status:206,headers:{
+    'Accept-Ranges':'bytes','Content-Type':body.type,'Content-Length':String(part.length),
+    'Content-Range':part.contentRange
   }});
 }
 

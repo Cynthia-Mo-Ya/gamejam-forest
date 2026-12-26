@@ -13,7 +13,7 @@ import {batchSize,inputVersion} from '../packages/protocol/input.ts';
 import {roomCapacity} from '../packages/protocol/rooms.ts';
 
 if(!isMainThread){
-  const {startGameServer}=await import('../server/lan-server.mjs');
+  const {startGameServer}=await import('../server/lan-server.ts');
   const server=await startGameServer({host:'127.0.0.1',port:0,quiet:true,workers:workerData});
   const loop=monitorEventLoopDelay({resolution:10});
   parentPort.postMessage(server.port);

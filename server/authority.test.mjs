@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {setTimeout as wait} from 'node:timers/promises';
-import {startGameServer} from './lan-server.mjs';
+import {startGameServer} from './lan-server.ts';
 import {createSim} from '../packages/simulation/sim.js';
 import {published} from './room-world.ts';
 import {createLanNet} from '../play/net.js';

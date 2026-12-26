@@ -2,7 +2,7 @@ import test from 'node:test';
 import {testRoom} from './test-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { startLanServer } from '../server/lan-server.mjs';
+import { startLanServer } from '../server/lan-server.ts';
 import { createSim } from '../packages/simulation/sim.js';
 import { createLanNet } from './net.js';
 import { playerSpacing } from '../packages/physics/collision.js';

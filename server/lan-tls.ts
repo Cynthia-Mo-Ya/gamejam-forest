@@ -6,6 +6,14 @@ import {homedir, networkInterfaces} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+export interface Credentials {
+  key: Buffer;
+  cert: Buffer;
+  caFile?: string;
+  ca?: string;
+  fingerprint?: string;
+}
+
 export const defaultPort = 8443;
 const project = fileURLToPath(new URL('../', import.meta.url));
 const defaultDir = path.join(homedir(), '.doudou-valley');
@@ -14,22 +22,22 @@ const privateIP = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/;
 export function getLanAddresses() {
   return Object.values(networkInterfaces()).flat()
     .filter(info => info?.family === 'IPv4' && !info.internal)
-    .map(info => info.address)
+    .map(info => info!.address)
     .sort((a,b) => Number(privateIP.test(b)) - Number(privateIP.test(a)));
 }
 
-function openssl(cwd, ...args) {
+function openssl(cwd: string, ...args: string[]) {
   try {
     execFileSync('openssl', args, {cwd, stdio: ['ignore', 'pipe', 'pipe']});
   } catch (error) {
-    if (error.code === 'ENOENT') throw Error('生成局域网证书需要 OpenSSL。请安装 openssl 或同时指定 LAN_TLS_CERT 和 LAN_TLS_KEY。');
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') throw Error('生成局域网证书需要 OpenSSL。请安装 openssl 或同时指定 LAN_TLS_CERT 和 LAN_TLS_KEY。');
     throw error;
   }
 }
 
 // Only the local CA persists. Each launch signs a short-lived leaf for the
 // current network, so DHCP changes never require reinstalling the same CA.
-export function localCertificate(ips, dir = defaultDir) {
+export function localCertificate(ips: string[], dir = defaultDir): Credentials {
   const authority = path.join(dir, 'lan-ca');
   const publicFile = path.join('share', 'Doudou-LAN.cer');
   const caFile = path.join(authority, publicFile);
@@ -82,7 +90,7 @@ authorityKeyIdentifier = keyid
   }
 }
 
-export function serverOptions(args = process.argv.slice(2), env = process.env) {
+export function serverOptions(args = process.argv.slice(2), env = process.env): {port: number; tls: Credentials} {
   const port = Number(args.find(arg => !arg.startsWith('--')) ?? env.HTTPS_PORT ?? defaultPort);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('请指定有效的 HTTPS_PORT。');
   const {LAN_TLS_CERT:certFile, LAN_TLS_KEY:keyFile} = env;

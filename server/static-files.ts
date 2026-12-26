@@ -1,3 +1,5 @@
+import {byteRange} from '../packages/protocol/byte-range.ts';
+import type {IncomingMessage, ServerResponse, OutgoingHttpHeaders} from 'node:http';
 import {createReadStream} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -5,7 +7,32 @@ import {promisify} from 'node:util';
 import {gzip} from 'node:zlib';
 import {sceneFormat} from '../play/data/scene-format.mjs';
 
-const MIME = {
+interface AssetOptions {
+  clientDir?: string | null;
+  development?: boolean;
+  quiet?: boolean;
+}
+
+interface Manifest {
+  version?: string;
+  audience?: string;
+  entry: string;
+  preload: string[];
+  sources: Record<string,number>;
+  files?: Record<string,number>;
+  scene?: {format: number; loader: string; sources: string[]; files: string[]};
+}
+
+interface ClientBuild {
+  mode: 'source' | 'scene' | 'bundle';
+  reason: string;
+  preload?: string[];
+  version?: string;
+  entry?: string;
+  loader?: string;
+}
+
+const MIME: Record<string,string> = {
   '.html': 'text/html; charset=utf-8',
   '.tsx': 'text/javascript; charset=utf-8',
   '.ts': 'text/javascript; charset=utf-8',
@@ -31,13 +58,13 @@ const MIME = {
 
 const compress = promisify(gzip);
 const packFile = /^\/_lan\/([\w-]+-[A-Z0-9]{8}\.(?:js|bin|json))$/;
-const compressible = /\.(?:js|mjs|html|css|json|glb|gltf|ttf|svg|wasm|wav|gdshader|gdshaderinc)$/i;
+const compressible = /\.(?:js|ts|mjs|html|css|json|glb|gltf|ttf|svg|wasm|wav|gdshader|gdshaderinc)$/i;
 
 const budget = 32 * 1024 * 1024;
 
 // Check both the URL and the resolved target. A symlink in the project must
 // never publish the server's private credentials or a hidden workspace.
-function privatePath(root, file) {
+function privatePath(root: string, file: string) {
   const name = path.relative(root, file);
   const [first,second]=name.toLowerCase().split(path.sep);
   // Raw development loads the opening from tools/cg, but never needs the
@@ -63,26 +90,21 @@ function acceptsGzip(header = '') {
 
 // Safari probes the first bytes before it requests the opening soundtrack.
 // Read just the requested interval, and stop disk I/O when the player skips.
-function serveMedia(req, res, filePath, size, headers) {
+function serveMedia(req: IncomingMessage, res: ServerResponse, filePath: string, size: number, headers: OutgoingHttpHeaders) {
   if (res.destroyed) return;
   headers['Accept-Ranges'] = 'bytes';
   let start = 0, end = size - 1;
-  const partial = req.method === 'GET' && req.headers.range !== undefined;
+  const header = req.headers.range;
+  const partial = req.method === 'GET' && header !== undefined;
   if (partial) {
-    const range = /^bytes=(\d*)-(\d*)$/i.exec(req.headers.range);
-    if (range?.[1]) {
-      start = Number(range[1]);
-      if (range[2]) end = Math.min(end, Number(range[2]));
-    } else if (range?.[2]) {
-      start = Math.max(0, size - Number(range[2]));
-    } else {
-      start = size;
-    }
-    if (start > end) {
+    const range = byteRange(header, size);
+    if (!range) {
       res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}`, 'Content-Length': 0 });
       return res.end();
     }
-    headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
+    start = range.start;
+    end = range.end;
+    headers['Content-Range'] = range.contentRange;
   }
   headers['Content-Length'] = end - start + 1;
   res.writeHead(partial ? 206 : 200, headers);
@@ -95,10 +117,10 @@ function serveMedia(req, res, filePath, size, headers) {
 
 // A gameplay edit requires a fresh entry but can keep the converted models.
 // Old manifests have just one validity check and cannot safely split the two.
-async function currentBuild(project, dir, development) {
-  const raw = reason => ({mode:'source',reason});
+async function currentBuild(project: string, dir: string, development: boolean): Promise<ClientBuild> {
+  const raw = (reason: string): ClientBuild => ({mode:'source',reason});
   try {
-    const {version,audience,entry,preload,sources,scene,files={}} = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
+    const {version,audience,entry,preload,sources,scene,files={}}: Manifest = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
     if (scene && scene.format !== sceneFormat) return raw('场景格式已变化');
     const outputs = new Set([entry,...preload,...Object.keys(files)]);
     if (scene) {
@@ -106,10 +128,10 @@ async function currentBuild(project, dir, development) {
       for (const file of scene.files) outputs.add(file);
     }
     for (const name of outputs) {
-      if (name==='valley-sw.js' && /^[a-f0-9]{20}$/.test(version)) continue;
+      if (name==='valley-sw.js' && /^[a-f0-9]{20}$/.test(version ?? '')) continue;
       if (typeof name !== 'string' || !packFile.test('/_lan/'+name)) return raw('资源文件名无效');
     }
-    const changed = new Set(), missing = new Set();
+    const changed = new Set<string>(), missing = new Set<string>();
     await Promise.all([
       ...Object.entries(sources).map(async ([name,mtime])=>{
         const stat = await fs.stat(path.resolve(project,name)).catch(()=>null);
@@ -138,32 +160,32 @@ async function currentBuild(project, dir, development) {
     const reason = input ? '脚本或配置已变化 '+input : '构建文件缺失或不完整 '+absent;
     return scene ? {mode:'scene',loader:scene.loader,preload,reason} : raw(reason);
   } catch (error) {
-    return raw(error.code==='ENOENT'?'未生成联机包':'联机包清单无效');
+    return raw(error instanceof Error && 'code' in error && error.code==='ENOENT'?'未生成联机包':'联机包清单无效');
   }
 }
 
-export function staticFiles(directory,{clientDir=null,development=false,quiet=false}={}) {
+export function staticFiles(directory: string,{clientDir=null,development=false,quiet=false}: AssetOptions={}) {
   const root = path.resolve(directory);
-  let realRoot, realClientDir;
-  const cache = new Map(), pending = new Map();
-  let size = 0, lastStatus, checking;
+  let realRoot: string | undefined, realClientDir: string | undefined;
+  const cache = new Map<string,Buffer>(), pending = new Map<string,Promise<Buffer>>();
+  let size = 0, lastStatus: string | undefined, checking: Promise<ClientBuild> | null = null;
 
   // Reuse only finished, compressed assets. Players entering a new room
   // together share one read and one compression job per asset revision.
-  function packed(file, tag, read) {
+  function packed(file: string, tag: string, read: ()=>Promise<Uint8Array>) {
     const key = file + tag;
     if (cache.has(key)) {
-      const bytes = cache.get(key);
+      const bytes = cache.get(key)!;
       cache.delete(key);
       cache.set(key, bytes);
       return bytes;
     }
-    if (pending.has(key)) return pending.get(key);
+    if (pending.has(key)) return pending.get(key)!;
     const job = read().then(bytes => compress(bytes, {level: 5})).then(bytes => {
       if (bytes.length > budget) return bytes;
       while (size + bytes.length > budget) {
-        const oldest = cache.keys().next().value;
-        size -= cache.get(oldest).length;
+        const oldest = cache.keys().next().value!;
+        size -= cache.get(oldest)!.length;
         cache.delete(oldest);
       }
       cache.set(key, bytes);
@@ -174,24 +196,24 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
     return job;
   }
 
-  return async function serve(req, res, pathname) {
+  return async function serve(req: IncomingMessage, res: ServerResponse, pathname: string) {
     try {
       const name = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
       const asset = clientDir && name.match(packFile);
       const ui = name==='/packages/ui/browser.tsx';
       const service = name === '/valley-sw.js' && clientDir && !development;
-      const target = service ? path.join(clientDir,'valley-sw.js') : asset ? path.join(clientDir, asset[1]) : path.resolve(root, '.' + name);
+      const target = service ? path.join(clientDir!,'valley-sw.js') : asset ? path.join(clientDir!, asset[1]) : path.resolve(root, '.' + name);
       if (!asset && !service && privatePath(root, target)) return res.writeHead(403).end('Forbidden');
       const file = await fs.realpath(target);
-      const base = asset || service ? (realClientDir ??= await fs.realpath(clientDir)) : (realRoot ??= await fs.realpath(root));
+      const base = asset || service ? (realClientDir ??= await fs.realpath(clientDir!)) : (realRoot ??= await fs.realpath(root));
       if (privatePath(base, file)) return res.writeHead(403).end('Forbidden');
       const stat = await fs.stat(file);
       if (!stat.isFile()) return res.writeHead(404).end('Not Found');
       const html = name === '/index.html';
       const local = html && development && req.socket.remoteAddress === req.socket.localAddress;
       // Share concurrent lobby checks, but always recheck on the next refresh.
-      const build = (html || service) && clientDir && await (checking ??= currentBuild(root, clientDir, development)
-        .finally(()=>{checking=null}));
+      const build = (html || service) && clientDir ? await (checking ??= currentBuild(root, clientDir, development)
+        .finally(()=>{checking=null})) : null;
       if (service && !build?.version) return res.writeHead(404).end('No player build');
       if (build && !quiet) {
         const mode = {bundle:'完整加速包',scene:'最新源码和缓存场景',source:'源码和原始模型'}[build.mode];
@@ -202,7 +224,7 @@ export function staticFiles(directory,{clientDir=null,development=false,quiet=fa
       const zip = !ui && stat.size > 700 && compressible.test(file) && acceptsGzip(req.headers['accept-encoding']);
       const revision = build?.version || build?.entry || build?.loader || 'src';
       const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${revision}-${+development}-${+local}-${+zip}"`;
-      const headers = {
+      const headers: OutgoingHttpHeaders = {
         'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
         'Vary':'Accept-Encoding', 'ETag':etag,

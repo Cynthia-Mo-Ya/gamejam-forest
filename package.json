@@ -7,11 +7,11 @@
   },
   "scripts": {
     "prestart": "node --test play/hud.test.mjs && npm run build",
-    "start": "node server/lan-server.mjs",
+    "start": "node server/lan-server.ts",
     "predev": "node --test play/hud.test.mjs",
     "dev": "node tools/dev.mjs",
     "predev:raw": "node --test play/hud.test.mjs",
-    "dev:raw": "node server/lan-server.mjs --raw",
+    "dev:raw": "node server/lan-server.ts --raw",
     "build": "node tools/bundle.mjs --lan",
     "vendor": "node tools/vendor.mjs",
     "test": "npm run test:rapier",

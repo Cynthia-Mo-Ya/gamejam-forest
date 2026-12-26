@@ -3,7 +3,7 @@ import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
 import {leaveFrame} from '../packages/protocol/rooms.ts';
-import {startGameServer,startLanServer} from './lan-server.mjs';
+import {startGameServer,startLanServer} from './lan-server.ts';
 import {messageLimit} from './websocket.ts';
 
 test('分片加入支持中文，期间的心跳不丢帧，关闭连接释放房间',{timeout:10000},async t=>{

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, symlink, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {startLanServer} from './lan-server.mjs';
+import {startLanServer} from './lan-server.ts';
 
 test('不公开密钥、隐藏文件和指向站点外的符号链接', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'tv-private-'));
