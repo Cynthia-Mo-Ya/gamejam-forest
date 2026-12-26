@@ -1,8 +1,20 @@
-import {logTerrain} from './log-terrain.ts';
+import type {Point} from '../core/math.ts';
+import type {BridgeState,Geography} from '../core/geography.ts';
+import type {RouletteTable} from '../core/state.js';
+import type {BearBody} from '../gameplay/bear-body.ts';
+import type {DisplayBed} from '../gameplay/tailgate.ts';
+import type {PreviewState} from '../gameplay/harvest.ts';
+import type {Solver,Tree,Log,Entry,Truck,TruckBody,CargoState,Carrier,Throw} from './timber-types.ts';
+import type {Targets} from './log-throw.ts';
+import type {Shape} from './contact-shapes.ts';
+import type {XYZ} from './vectors.ts';
+import {clamp} from '../core/math.ts';
+import {logTerrain,type Obstacles} from './log-terrain.ts';
 import {truckBody,closeGate,pivotGate,slidingWood,physicsStep as step} from './truck-body.ts';
 import {createForest} from '../world/forest.ts';
 import {northLimit} from '../gameplay/north-cave.ts';
-import {carryTarget,logHalf as half} from '../gameplay/carry.ts';
+import {shoulderGrip} from './log-grip.ts';
+import {logHalf as half} from '../gameplay/carry.ts';
 import {flightLimit,logTarget,throwPreview,throwVelocity} from './log-throw.ts';
 import {cargoPhysics,woodMass} from './cargo.ts';
 import {onRug,lockedStake} from '../gameplay/casino.ts';
@@ -15,25 +27,42 @@ import {surface,waterLevel} from '../gameplay/travel.ts';
 import {atRear,gates,gateStep,truckPitch,truckBase} from '../gameplay/tailgate.ts';
 
 const {sin,cos,PI,abs,hypot}=Math;
-const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const X=new Vec3(1,0,0),Y=new Vec3(0,1,0),Z=new Vec3(0,0,1);
 const sideways=new Quaternion().setFromAxisAngle(Z,-PI/2);
 const playerGroup=2,playerRadius=.28;
 export const fadeSeconds=1.65;
 
-export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,clearForLog=()=>true,lifecycle){
-  const ground=(x,y)=>surface(layout,x,y);
+type PhysicsState<B extends BearBody>=Targets<B> & CargoState & PreviewState<Tree> & {
+  air:number;yaw:number;riderYaw?:number;skateSpeed:number;dodge:number;onBed?:boolean;
+  treeBridge?:BridgeState;displayBeds?:Record<number,DisplayBed>;serverWorld?:boolean;
+  roulette?:RouletteTable;throwAim?:unknown;
+  regrowthBlocked?:(tree:Tree,radius:number)=>boolean;
+  onTreeRegrow?:(tree:Tree)=>void;
+};
+type ClearForLog=(x:number,y:number,radius:number,height?:number)=>boolean;
+type OnHit<B extends BearBody>=(log:Log,target:NonNullable<ReturnType<typeof logTarget<B>>>,owner:Carrier,yaw:number)=>void;
+type Lifecycle=ReturnType<typeof createForest<Tree>>['lifecycle'];
+type RemoteLog=Partial<Log> & Point & {height:number;kinematic?:boolean};
+type Grip=ReturnType<typeof shoulderGrip>;
+
+export function logPhysics<B extends BearBody>(
+  layout:Geography,s:PhysicsState<B>,obstacles:Obstacles,cue:(name:string)=>void,
+  PhysicsWorld=World,onLogHit?:OnHit<B>,clearForLog:ClearForLog=()=>true,hooks?:Lifecycle
+){
+  const ground=(x:number,y:number)=>surface(layout,x,y);
   const width=layout.width??192,height=layout.height??128;
-  const bodies=new Map();
+  const bodies=new Map<Log,Entry>();
   // Standalone physics fixtures use the same component lifecycle as a game.
-  lifecycle??=createForest(s.trees??[],s.bears??[]).lifecycle;
-  let world,truck,player,accumulator=0,grip,trace;
+  const lifecycle=hooks??createForest(s.trees??[],s.bears??[]).lifecycle;
+  let world:Solver|undefined,truck:TruckBody|null=null,player:Body|null=null;
+  let accumulator=0,grip:Grip|null=null;
+  let trace:ReturnType<typeof throwPreview<ReturnType<typeof findTarget>>>|undefined;
   const casinoDoor=layout.nodes?.Z;
   const cargo=cargoPhysics(s,bodies,ground,cue);
   // Display vehicles stay parked and never contribute to the loan
   // truck's cargo. Their panels share the same solver and render state.
-  const displays=Object.values(s.displayBeds??{}).map(stand=>({stand,body:null}));
-  function stepDisplays(dt){
+  const displays:{stand:DisplayBed;body:Body|null}[]=Object.values(s.displayBeds??{}).map(stand=>({stand,body:null}));
+  function stepDisplays(dt:number){
     for(const {stand,body} of displays){
       const {id,tailgate}=stand;
       if(!gates[id])continue;
@@ -44,30 +73,29 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       if(body)pivotGate(body,stand.tailgate,id);
     }
   }
-  function truckPose(){
-    const {x,y,yaw}=s.truck;
-    const q=new Quaternion().setFromEuler(s.truck.lean||0,-yaw,truckPitch(layout,s.truck),'YXZ');
-    if(s.truck.ride===6){
-      const bend=s.truck.bend||0;
+  function truckPose(vehicle:Truck,body:Body){
+    const {x,y,yaw}=vehicle;
+    const q=new Quaternion().setFromEuler(vehicle.lean||0,-yaw,truckPitch(layout,vehicle),'YXZ');
+    if(vehicle.ride===6){
+      const bend=vehicle.bend||0;
       q.mult(new Quaternion().setFromAxisAngle(Y,bend),q);
       // The cargo deck rotates about the kingpin. Counter-rotate just
       // the tractor collision box so it still follows the driver's cab.
-      truck.shapeOrientations[1].setFromAxisAngle(Y,-bend);
-      truck.shapeOffsets[1].set(2.84*cos(bend),1.65,2.84*sin(bend));
+      body.shapeOrientations[1].setFromAxisAngle(Y,-bend);
+      body.shapeOffsets[1].set(2.84*cos(bend),1.65,2.84*sin(bend));
     }
-    return {p:new Vec3(x,truckBase(layout,s.truck),y),q};
+    return {p:new Vec3(x,truckBase(layout,vehicle),y),q};
   }
-  function syncVehicle(){
+  function syncVehicle(world:Solver){
     const id=s.truck?.ride??5;
     if(truck?.ride===id&&s.truck)return;
     if(truck){world.removeBody(truck);truck=null;cargo.reset()}
     if(!s.truck)return;
-    truck=truckBody(id);
-    truck.ride=id;
-    if(gates[id])pivotGate(truck,s.truck.tailgate||0,id);
-    const {p,q}=truckPose();
+    const body=truckBody(id);
+    if(gates[id])pivotGate(body,s.truck.tailgate||0,id);
+    const {p,q}=truckPose(s.truck,body);
+    truck=Object.assign(body,{ride:id,target:{p,q}});
     truck.position.copy(p);truck.quaternion.copy(q);
-    truck.target={p,q};
     world.addBody(truck);
   }
   // Build the compound parking displays without starting simulation. Read
@@ -78,7 +106,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   }
   function init(){
     world=new PhysicsWorld({gravity:new Vec3(0,-9.81,0),allowSleep:true});
-    syncVehicle();
+    syncVehicle(world);
     for(const display of displays){
       const {x,y,base,yaw,id,tailgate}=display.stand;
       const body=display.body??=truckBody(id);
@@ -91,6 +119,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     player.position.set(s.x,ground(s.x,s.y)+s.air+.81,s.y);
     world.addBody(player);
     trace=throwPreview(world,terrain,step,findTarget);
+    return world;
   }
 
   const field=logTerrain(layout,ground,obstacles,PhysicsWorld,()=>{
@@ -100,12 +129,12 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   const {terrain}=field;
   // Search outwards from the impact, leaving room to walk up to the log
   // and keeping both ends off steep banks. Reuse the same body and ID.
-  function recover(entry){
+  function recover(entry:Entry){
     const {body,tree}=entry,{wood:log,position:p}=body;
     const margin=1+half+log.radius;
-    const origin=(v,last,fallback,max)=>clamp(Number.isFinite(v)?v:Number.isFinite(last)?last:fallback,margin,max-margin);
+    const origin=(v:number,last:number,fallback:number,max:number)=>clamp(Number.isFinite(v)?v:Number.isFinite(last)?last:fallback,margin,max-margin);
     const cx=origin(p.x,log.x,tree?.x??s.x,width),cy=origin(p.z,log.y,tree?.y??s.y,height);
-    function place(x,y){
+    function place(x:number,y:number){
       if(x<margin||x>width-margin||y<margin||y>height-margin)return false;
       if(!s.passenger&&hypot(x-s.x,y-s.y)<half+log.radius+playerRadius)return false;
       const h=ground(x,y);
@@ -140,7 +169,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     terrain(p);
     sync(log,body);
   }
-  function checkLanding(entry){
+  function checkLanding(entry:Entry){
     const {body}=entry,{wood:log,position:p}=body;
     // A kinematic log is a remote pose, a hidden shoulder or a live bet.
     if(body.type!==Body.DYNAMIC||log===s.carrying||s.cargo.includes(log))return;
@@ -160,8 +189,8 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
           .24,p.y+d*log.axis.y-h)))recover(entry);
     }
   }
-  function cutTree(tree){
-    if(!world)init();
+  function cutTree(tree:Tree){
+    const active=world??init();
     tree.regrowIn=regrowthDelay(tree.kind);
     tree.cut=true;
     tree.hits=tree.wood.hp;
@@ -169,21 +198,21 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     const shapes=field.cut(tree);
     const soil=ground(tree.x,tree.y);
     const stump=new Body({shape:shapes.stump,position:new Vec3(tree.x,soil+shapes.height/2,tree.y)});
-    world.addBody(stump);
+    active.addBody(stump);
     lifecycle.stump(tree,stump);
-    return {shapes,soil};
+    return {shapes,soil,active};
   }
-  function fell(tree,opts={}){
+  function fell(tree:Tree,opts:{netId?:string;from?:Point}={}){
     if(!canFell(tree))return null;
-    const {shapes,soil}=cutTree(tree);
+    const {shapes,soil,active}=cutTree(tree);
     const {radius,height}=shapes;
-    const log={kind:tree.kind,basePrice:tree.wood.value,radius,falling:true};
+    const log:Log={x:tree.x,y:tree.y,height:soil,axis:new Vec3(),rotation:[0,0,0,1],
+      kind:tree.kind,basePrice:tree.wood.value,radius,falling:true};
     if(opts.netId)log.netId=opts.netId;
     const from=opts.from||s;
     const yaw=Math.atan2(tree.y-from.y,tree.x-from.x),axis=new Vec3(sin(yaw),0,-cos(yaw));
-    const body=new Body({mass:woodMass(radius),linearDamping:.14,angularDamping:.55,
-      sleepSpeedLimit:.14,sleepTimeLimit:.6});
-    body.wood=log;
+    const body=Object.assign(new Body({mass:woodMass(radius),linearDamping:.14,angularDamping:.55,
+      sleepSpeedLimit:.14,sleepTimeLimit:.6}),{wood:log});
     body.addShape(shapes.log,new Vec3(),sideways);
     body.position.set(tree.x,soil+height+half+.018,tree.y);
     body.quaternion.setFromAxisAngle(Z,PI/2);
@@ -192,7 +221,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     // Slide the cut end over the lip as the trunk tips away.
     body.velocity.x+=.62*cos(yaw);body.velocity.z+=.62*sin(yaw);
     terrain(body.position);
-    world.addBody(body);
+    active.addBody(body);
     const fall={log,age:0,fade:0};
     tree.fall=fall;
     bodies.set(log,{body,tree,fall});
@@ -201,12 +230,12 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     sync(log,body);
     return log;
   }
-  function markTreeCut(tree){
+  function markTreeCut(tree:Tree){
     if(canFell(tree))cutTree(tree);
   }
-  function regrowTree(tree,item){
+  function regrowTree(tree:Tree,item?:Shape){
     const stump=lifecycle.releaseStump(tree);
-    if(stump&&world)world.removeBody(stump);
+    if(stump instanceof Body&&world)world.removeBody(stump);
     Object.assign(tree,{cut:false,hits:0,marks:[],fall:null,regrowIn:0});
     // Terrain tiles are cached, so the regenerated trunk needs its
     // collider immediately even if the last log has already been sold.
@@ -215,18 +244,17 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       if(item)field.addSolid(item);
     }
   }
-  function spawnRemoteLog(spec,tree=null){
-    if(!world)init();
+  function spawnRemoteLog(spec:RemoteLog,tree:Tree|null=null){
+    const active=world??init();
     const radius=spec.radius||.21;
-    const log={
-      netId:spec.netId,kind:spec.kind||'pine',
+    const log:Log={
+      axis:new Vec3(),netId:spec.netId,kind:spec.kind||'pine',
       x:spec.x,y:spec.y,height:spec.height,rotation:[0,0,0,1],
       basePrice:spec.basePrice??16,multiplier:spec.multiplier??1,
       radius,falling:!!spec.falling,inFlight:!!spec.inFlight,carrierId:spec.carrierId||null
     };
-    const body=new Body({mass:woodMass(radius),linearDamping:.14,angularDamping:.55,
-      sleepSpeedLimit:.14,sleepTimeLimit:.6});
-    body.wood=log;
+    const body=Object.assign(new Body({mass:woodMass(radius),linearDamping:.14,angularDamping:.55,
+      sleepSpeedLimit:.14,sleepTimeLimit:.6}),{wood:log});
     body.addShape(new Cylinder(radius,radius,2*half,14),new Vec3(),sideways);
     body.position.set(spec.x,spec.height,spec.y);
     if(Array.isArray(spec.rotation)&&spec.rotation.length===4){
@@ -234,7 +262,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     }
     if(spec.kinematic)body.type=Body.KINEMATIC;
     terrain(body.position);
-    world.addBody(body);
+    active.addBody(body);
     const fall=tree&&log.falling?(tree.fall={log,age:0,fade:0}):null;
     bodies.set(log,{body,tree,fall});
     lifecycle.added(log,body);
@@ -242,7 +270,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     sync(log,body);
     return log;
   }
-  function setLogPose(log,pose,kinematic=true){
+  function setLogPose(log:Log,pose:Partial<Log>,kinematic=true){
     const entry=bodies.get(log);
     if(!entry)return;
     const {body}=entry;
@@ -269,7 +297,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   }
   // A handoff can replace a truck with another of the very same model.
   // Rebuild the chassis at rest, without sweeping between the two parking spots.
-  function changeTruck(next,load){
+  function changeTruck(next:Truck|null,load:{log:Log;pose:Partial<Log>}[]){
     for(const log of s.cargo){
       cargo.detach(log);
       setLogPose(log,{},true);
@@ -277,20 +305,22 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     }
     s.cargo.length=0;
     cargo.reset();
-    if(truck){world.removeBody(truck);truck=null}
+    if(truck&&world){world.removeBody(truck);truck=null}
     s.truck=next;
-    if(world)syncVehicle();
+    if(world)syncVehicle(world);
     for(const {log,pose} of load){
+      const body=getLogBody(log);
+      if(!body||s.cargo.includes(log))continue;
       if(log===s.carrying)release();
       const index=s.drops.indexOf(log);
       if(index>=0)s.drops.splice(index,1);
       setLogPose(log,pose,false);
-      getLogBody(log).allowSleep=false;
+      body.allowSleep=false;
       log.loose=pose.loose;
       s.cargo.push(log);
     }
   }
-  function removeLog(log){
+  function removeLog(log:Log){
     const entry=bodies.get(log);
     if(entry&&world){
       if(entry.fall&&entry.tree?.fall===entry.fall)entry.tree.fall=null;
@@ -303,11 +333,11 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     const ci=s.cargo.indexOf(log);if(ci!==-1)s.cargo.splice(ci,1);
     if(s.carrying===log){s.carrying=s.throwAim=null;grip=null;}
   }
-  function getLogBody(log){return bodies.get(log)?.body||null}
-  function growTrees(dt){
+  function getLogBody(log:Log){return bodies.get(log)?.body||null}
+  function growTrees(dt:number){
     if(s.serverWorld||!lifecycle.growing||dt<=0)return;
     lifecycle.eachStump(({tree})=>{
-      tree.regrowIn-=dt;
+      tree.regrowIn=(tree.regrowIn??0)-dt;
       if(tree.regrowIn>0||tree.fall)return;
       const item=obstacles(tree.x,tree.y).find(o=>o.tree===tree);
       const radius=item?.r??tree.wood.radius;
@@ -320,7 +350,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     });
   }
   const projectedRotation=new Quaternion();
-  function sync(log,b){
+  function sync(log:Log,b:Body){
     // The truck is drawn at frame time while rigid bodies finish at the
     // last 90 Hz step. Project the log's own free motion over the remainder.
     // Never move the solver body or borrow velocity from the truck.
@@ -330,14 +360,11 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     log.height=b.position.y+dt*b.velocity.y;
     const q=b.quaternion;
     const pose=dt>0?q.integrate(b.angularVelocity,dt,b.angularFactor,projectedRotation.copy(q)).normalize():q;
-    const r=log.rotation??=[0,0,0,1];
+    const r=log.rotation;
     r[0]=pose.x;r[1]=pose.y;r[2]=pose.z;r[3]=pose.w;
     log.axis=pose.vmult(X,log.axis);
   }
-  function newGrip(origin=null){
-    return {origin,age:0,previous:null,elapsed:0};
-  }
-  function pick(log){
+  function pick(log:Log){
     if(lockedStake(s.roulette,log))return false;
     const entry=bodies.get(log);
     if(!entry||log.falling||log.inFlight||s.carrying||!(s.cargo.includes(log)||s.drops.includes(log)))return false;
@@ -357,7 +384,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     s.carrying=log;
     // Lift over the stump before drawing the log onto the right shoulder.
     // Camera pitch is independent of the grip, including at pickup.
-    grip=newGrip(body.position.clone());
+    grip=shoulderGrip(s,ground,body);
     return true;
   }
   function release(){
@@ -368,14 +395,14 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     s.drops.push(s.carrying);
     s.carrying=s.throwAim=null;grip=null;
   }
-  function findTarget(log,p,axis,owner=s.playerId){
+  function findTarget(log:Log,p:Vec3,axis:Vec3,owner:Carrier=s.playerId){
     return logTarget(s,ground,p,axis,log.radius,owner);
   }
-  function previewThrow(spec){
-    const entry=bodies.get(s.carrying);
-    return entry?trace(entry.body,spec):null;
+  function previewThrow(spec:Throw){
+    const entry=s.carrying&&bodies.get(s.carrying);
+    return entry&&trace?trace(entry.body,spec):null;
   }
-  function launchLog(log,spec,owner=s.playerId){
+  function launchLog(log:Log,spec:Throw,owner:Carrier=s.playerId){
     const entry=bodies.get(log);
     if(!entry||log.falling||!s.drops.includes(log))return false;
     const {body}=entry;
@@ -386,15 +413,16 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     throwVelocity(spec,body.velocity);
     body.angularVelocity.setZero();
     entry.flight={age:0,owner,yaw:spec.yaw};
-    if(world.predictiveContacts){
+    if(world?.predictiveContacts){
       entry.flight.free={advance:world.freeFlight(body,step),p:body.position.clone(),v:body.velocity.clone()};
     }
     log.inFlight=true;
     return true;
   }
   const flightAxis=new Vec3();
-  function stepFlight(entry){
+  function stepFlight(entry:Entry,world:Solver){
     const {body,flight}=entry,log=body.wood;
+    if(!flight)return;
     flight.age+=step;
     let blocked=flight.age>=flightLimit||world.contacts.some(c=>c.bi===body||c.bj===body);
     // Rapier may already have resolved a bounce and separated by the time
@@ -416,7 +444,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       onLogHit?.(log,target,flight.owner,flight.yaw);
     }
   }
-  function hitsObstacle(body){
+  function hitsObstacle(body:Body,world:Solver){
     for(const {bi,bj} of world.contacts){
       const other=bi===body?bj:bj===body?bi:null;
       if(other&&other!==player&&!other.wood&&!(other.shapes[0] instanceof Heightfield))return true;
@@ -424,9 +452,9 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     return false;
   }
 
-  // Count uninterrupted, quiet, upward support. Cannon stops reporting
-  // static contacts for sleeping bodies, so preserve a confirmed landing.
-  function trackRug(entry){
+  // Sleeping bodies may no longer report floor contacts. Preserve a
+  // confirmed landing but never count a log that merely crosses the rug.
+  function trackRug(entry:Entry,world:Solver){
     const {body}=entry;
     if(!casinoDoor||body.type!==Body.DYNAMIC)return;
     const {position:p,wood:log}=body;
@@ -441,19 +469,20 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     // resting on the rug. Flying past the rug never counts as a deposit.
     const supported=still&&abs(body.quaternion.vmult(X).y)<.1&&world.contacts.some(c=>{
       const lower=c.bj===body&&c.ni.y>.38?c.bi:c.bi===body&&c.ni.y<-.38?c.bj:null;
-      return lower&&(lower.shapes[0] instanceof Heightfield||bodies.get(lower.wood)?.rugTime>0);
+      return lower&&(lower.shapes[0] instanceof Heightfield||lower.wood&&(bodies.get(lower.wood)?.rugTime??0)>0);
     });
     entry.rugTime=supported?(entry.rugTime||0)+step:0;
   }
-  const isSettledStake=log=>bodies.get(log)?.rugTime>=.24;
+  const isSettledStake=(log:Log)=>(bodies.get(log)?.rugTime??0)>=.24;
   const settledStakes=()=>s.drops.filter(isSettledStake);
   // Lock only during a live spin, at the exact pose reached by the solver.
-  function lockStake(log){
-    const {body}=bodies.get(log);
+  function lockStake(log:Log){
+    const body=getLogBody(log);
+    if(!body)return;
     body.velocity.setZero();body.angularVelocity.setZero();
     body.type=Body.KINEMATIC;
   }
-  function resolveStake(log,won){
+  function resolveStake(log:Log,won:boolean){
     const entry=bodies.get(log);
     if(!entry)return;
     if(won){
@@ -465,53 +494,14 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     }
   }
 
-  function holdTarget(log){
-    const yaw=s.riderYaw??s.yaw,c=cos(yaw),v=sin(yaw);
-    const {front,right,height}=carryTarget(log.radius);
-    const target=new Vec3(s.x+c*front-v*right,ground(s.x,s.y)+s.air+height+(s.skating?deckHeight:0),s.y+v*front+c*right);
-    if(grip.origin&&grip.age<.26){
-      const t=clamp((grip.age-.10)/.16,0,1),pull=t*t*(3-2*t);
-      target.x=grip.origin.x+(target.x-grip.origin.x)*pull;
-      target.z=grip.origin.z+(target.z-grip.origin.z)*pull;
-    }
-    return target;
-  }
-  // Getting on or off changes the rider's position in one frame. Move the
-  // held body with the shoulder, without turning the step into a throw.
-  function moveGrip(position){
+  function moveGrip(position?:XYZ){
+    if(!s.carrying||!grip)return;
     const entry=bodies.get(s.carrying);
-    if(!entry||!grip)return;
-    const {body}=entry;
-    grip.origin=null;
-    grip.previous=holdTarget(s.carrying);
-    grip.elapsed=0;
-    body.position.copy(position??grip.previous);
-    body.quaternion.setFromAxisAngle(Y,-(s.riderYaw??s.yaw));
-    body.velocity.setZero();body.angularVelocity.setZero();
-    body.aabbNeedsUpdate=true;
-    body.wakeUp();
-    sync(s.carrying,body);
+    if(!entry)return;
+    grip.move(position);
+    sync(s.carrying,entry.body);
   }
-  // Match the moving target's velocity as well as its position. Apply
-  // bounded forces. The solver still resolves contacts with the world.
-  function pull(b,target,velocity){
-    const f=target.vsub(b.position).scale(300);
-    f.addScaledVector(31,velocity.vsub(b.velocity),f);
-    f.y+=9.81;
-    f.scale(b.mass*Math.min(1,95/Math.max(1,f.length())),f);
-    b.applyForce(f);
-    const angle=s.riderYaw??s.yaw;
-    const axis=b.quaternion.vmult(X),desired=new Vec3(cos(angle),0,sin(angle));
-    // The cylinder has two equivalent ends. Turn via the nearer end even
-    // if the original trunk fell directly away from the facing direction.
-    const error=axis.cross(desired);
-    const torque=error.scale(axis.dot(desired)<0?-185:185);
-    torque.addScaledVector(-23,b.angularVelocity,torque);
-    // Suppress axial spin without amplifying it through the small axial inertia.
-    torque.addScaledVector(-.91*torque.dot(axis),axis,torque);
-    torque.scale(.5*b.mass,b.torque);
-  }
-  function moveTruck(to,n){
+  function moveTruck(truck:TruckBody,to:NonNullable<TruckBody["target"]>,n:number){
     to.p.vsub(truck.position,truck.velocity);
     truck.velocity.scale(1/(n*step),truck.velocity);
     const rotation=to.q.mult(truck.quaternion.conjugate());
@@ -523,7 +513,8 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     }
     truck.aabbNeedsUpdate=true;
   }
-  function movePlayer(n){
+  function movePlayer(n:number){
+    if(!player)return;
     // Legs straddle the load on a walkable bed. The full-height walking
     // capsule would otherwise pry apart two tightly packed lower logs.
     player.collisionFilterMask=s.driving||s.passenger||s.onBed?0:-1;
@@ -540,10 +531,10 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
   // A loose log still in the airborne grace period stays at the terminal.
   function arriveHome(){
     if(!world)return;
-    syncVehicle();
-    if(truck){
+    syncVehicle(world);
+    if(truck&&s.truck){
       s.truck.lean=0;
-      const {p,q}=truckPose();
+      const {p,q}=truckPose(s.truck,truck);
       const delta=q.mult(truck.quaternion.conjugate());
       for(const log of [...s.cargo]){
         const e=bodies.get(log);
@@ -569,28 +560,26 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     movePlayer(1);
     if(s.carrying)moveGrip();
   }
-  function tick(dt){
+  function tick(dt:number){
     field.tick(s);
     growTrees(dt);
-    if(world)syncVehicle();
+    if(world)syncVehicle(world);
     const id=s.truck?.ride??5;
     const before=s.truck?.tailgate||0;
-    const open=s.truck&&atRear(s,s.truck,s.truck.ride??5);
+    const open=!!s.truck&&atRear(s,s.truck,s.truck.ride??5);
     if(s.truck)s.truck.tailgate=gates[id]?gateStep(before,open,dt):0;
-    const gateChanged=truck&&before!==s.truck.tailgate;
+    const gateChanged=truck&&s.truck&&before!==s.truck.tailgate;
     if(!world||!bodies.size)stepDisplays(dt);
     if(!world)return;
     if(!bodies.size){
-      if(gateChanged)pivotGate(truck,s.truck.tailgate,id);
+      if(gateChanged&&truck&&s.truck)pivotGate(truck,s.truck.tailgate,id);
       if(truck)truck.target=null;
       return;
     }
     const closing=!!gates[id]&&!open&&before>0;
-    if(closing)s.truck.tailgate=before;
-    const picked=bodies.get(s.carrying);
-    if(picked&&grip){
-      grip.elapsed+=dt;grip.age+=dt;
-    }
+    if(closing&&s.truck)s.truck.tailgate=before;
+    const picked=s.carrying&&bodies.get(s.carrying);
+    if(picked)grip?.advance(dt);
     // Membership describes where the wood is, never whether it was sold.
     // Only an explicit sale, lost bet or authoritative removal retires it.
     if(bodies.size>s.drops.length+s.cargo.length+(s.carrying?1:0)){
@@ -615,16 +604,16 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     // roundoff would otherwise leave a whole step for the next frame.
     const count=Math.floor(accumulator/step+1e-9);
     if(!count){
-      if(truck&&dt>0)truck.target=truckPose();
+      if(truck&&s.truck&&dt>0)truck.target=truckPose(s.truck,truck);
       if(s.driving&&dt>0)for(const log of s.cargo){
         const entry=bodies.get(log);
         if(entry)sync(log,entry.body);
       }
-      if(gateChanged)pivotGate(truck,s.truck.tailgate,id);
+      if(gateChanged&&truck&&s.truck)pivotGate(truck,s.truck.tailgate,id);
       return;
     }
     accumulator=Math.max(0,accumulator-count*step);
-    if(truck){
+    if(truck&&s.truck){
       const t=s.truck;
       const target=s.driving?(t.bias||0)*(id===3?.24:.105):0;
       t.lean=(t.lean||0)+(target-(t.lean||0))*(1-Math.exp(-count*step*5));
@@ -632,10 +621,10 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     // End at the simulated instant, not at the end of the render frame.
     // At 20 Hz a 90 Hz solver alternates 4 and 5 steps. Using the same
     // travel distance for both would shake the load even on level ground.
-    let to;
-    if(truck){
+    let to:TruckBody['target']=null;
+    if(truck&&s.truck){
       const prev=truck.target;
-      to=truck.target=truckPose();
+      to=truck.target=truckPose(s.truck,truck);
       if(prev&&accumulator>1e-8&&dt>0){
         const ratio=accumulator/dt;
         const p=new Vec3();
@@ -643,45 +632,32 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
         to={p,q:to.q.slerp(prev.q,ratio)};
       }
     }
-    let target,velocity,point,scraped=false;
-    if(picked&&grip){
-      target=holdTarget(s.carrying);
-      velocity=target.vsub(grip.previous||target).scale(1/grip.elapsed);
-      grip.previous=target;
-      grip.elapsed=0;
-      const speed=velocity.length();
-      const limit=s.skating?14:9;
-      if(speed>limit)velocity.scale(limit/speed,velocity);
-      point=new Vec3();
-    }
+    let scraped:false|Log=false;
+    if(picked)grip?.sample();
     for(let i=0;i<count;i++){
       stepDisplays(step);
-      if(truck)moveTruck(to,count-i);
-      if(closing){
+      if(truck&&to)moveTruck(truck,to,count-i);
+      if(closing&&s.truck&&truck){
         if(s.truck.tailgate>0){
           s.truck.tailgate=closeGate(truck,bodies,s.carrying,s.truck.tailgate,id);
           pivotGate(truck,s.truck.tailgate,id);
         }
-      }else if(gateChanged)pivotGate(truck,before+(s.truck.tailgate-before)*(i+1)/count,id);
+      }else if(gateChanged&&truck&&s.truck)pivotGate(truck,before+(s.truck.tailgate-before)*(i+1)/count,id);
       movePlayer(count-i);
-      if(picked&&grip){
-        // The player has already stepped to the end of this render frame.
-        target.addScaledVector(-((count-i-.5)*step+accumulator),velocity,point);
-        pull(picked.body,point,velocity);
-      }
+      if(picked)grip?.pull((count-i-.5)*step+accumulator);
       cargo.step(truck,step);
       world.step(step);
       // A tip can glance off a post and separate within one render frame.
       // Release after the impact impulse, before the next shoulder pull.
-      if(picked&&grip&&s.skating&&(s.skateSpeed>0||s.dodge>0)&&hitsObstacle(picked.body)){
-        scraped=s.carrying;
+      if(picked&&grip&&s.skating&&(s.skateSpeed>0||s.dodge>0)&&hitsObstacle(picked.body,world)){
+        scraped=picked.body.wood;
         release();
       }
       // Rolling resistance from rough bark acts only at a supporting contact.
       for(const entry of bodies.values()){
         const {body}=entry;
-        if(entry.flight)stepFlight(entry);
-        trackRug(entry);
+        if(entry.flight)stepFlight(entry,world);
+        trackRug(entry,world);
         if(body.material===slidingWood)body.material=null;
         if(body.wood===s.carrying||body.sleepState===Body.SLEEPING)continue;
         if(!world.contacts.some(pair=>(pair.bi===body||pair.bj===body)&&abs(pair.ni.y)>.5))continue;
@@ -696,7 +672,7 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
       if(log.x!==body.position.x||log.y!==body.position.z||log.height!==body.position.y)entry.checked=false;
       sync(log,body);
       if(body.sleepState!==Body.SLEEPING||!entry.checked)checkLanding(entry);
-      if(fall){
+      if(fall&&tree){
         fall.age+=count*step;
         if(log.falling&&!s.serverWorld&&fall.age>.28){
           // Test the actual contacts so an uphill trunk can land at an angle.
@@ -726,13 +702,13 @@ export function logPhysics(layout,s,obstacles,cue,PhysicsWorld=World,onLogHit,cl
     world?.dispose?.();
     cargo.reset();
     lifecycle.clear();
-    bodies.clear();world=truck=player=grip=trace=null;accumulator=0;
+    bodies.clear();world=trace=undefined;truck=player=grip=null;accumulator=0;
     for(const d of displays){d.body=null;d.stand.tailgate=0}
     if(s.truck)s.truck.tailgate=0;
     s.drops.length=s.cargo.length=0;s.carrying=s.throwAim=null;
     for(const tree of s.trees)Object.assign(tree,{cut:false,hits:0,marks:[],fall:null,regrowIn:0});
   }
-  const strikeCargo=(bear,kind)=>cargo.strike(world,truck,bear,kind);
+  const strikeCargo=(bear:Point,kind:string)=>cargo.strike(world,truck,bear,kind);
   return {prepare,fell,tick,pick,release,previewThrow,launchLog,settledStakes,isSettledStake,lockStake,resolveStake,moveGrip,reset,arriveHome,
     markTreeCut,regrowTree,spawnRemoteLog,setLogPose,changeTruck,removeLog,getLogBody,
     cargoLoad:cargo.cargoLoad,saleCargo:cargo.saleCargo,strikeCargo};

@@ -1,4 +1,5 @@
-import type {PoseMessage,PoseTuple,PoseState,WorldLog,RouletteTable} from '../packages/protocol/types.js';
+import type {PoseMessage,PoseTuple,PoseState,RouletteTable} from '../packages/protocol/types.js';
+import type {Log} from '../packages/physics/timber-types.ts';
 export type * from '../packages/protocol/types.js';
 
 // --- Server room & broadcast protocol ---
@@ -78,14 +79,21 @@ export interface BroadcastRoom {
   world: RoomWorld;
 }
 
+// Only live timber has a solver axis and an owner. Pack its public pose
+// explicitly when it crosses the wire.
+export interface RoomLog extends Log {
+  netId:string;
+  ownerId?:string|null;
+  load?:string|null;
+}
 export interface RoomWheelPhysics {
-  getLogBody: (log: WorldLog) => {
+  getLogBody: (log: RoomLog) => {
     velocity: { set: (x: number, y: number, z: number) => unknown };
     angularVelocity: { set: (x: number, y: number, z: number) => unknown };
-  };
-  isSettledStake: (log: WorldLog) => boolean;
-  lockStake: (log: WorldLog) => void;
-  resolveStake: (log: WorldLog, won: boolean) => void;
+  } | null;
+  isSettledStake: (log: RoomLog) => boolean;
+  lockStake: (log: RoomLog) => void;
+  resolveStake: (log: RoomLog, won: boolean) => void;
 }
 
 export interface RoomWheelSim {

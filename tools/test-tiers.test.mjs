@@ -51,6 +51,7 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
     ['play/data/restore-scene.js',['play/scene-format']],
     ['packages/gameplay/casino.d.ts',['play/lan-wheel']],
     ['packages/gameplay/casino.ts',['play/lan-wheel','play/roulette']],
+    ['packages/physics/log-grip.ts',['play/shoulder','play/skateboard','play/lan-logs']],
     ['packages/physics/obstacle-grid.ts',['play/rock-jump','play/bear-patrol','play/vehicle-collision']],
     ['play/ui/guidance.ts',['play/navigation','play/ground-guide']]
   ]){

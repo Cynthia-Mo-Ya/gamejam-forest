@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {logPhysics} from '../packages/physics/log-physics.js';
+import {logPhysics} from '../packages/physics/log-physics.ts';
 import {woodMass} from '../packages/physics/cargo.ts';
 import {truckBase} from '../packages/gameplay/tailgate.ts';
 import {crossings} from '../packages/gameplay/travel.ts';
@@ -174,4 +174,29 @@ test('熊拖出的路障拦车、留半幅绕行，人可以跳过',()=>{
   assert.equal(field.canStand(58,55),false);
   s.air=.85;
   assert.equal(field.canStand(58,55),true);
+});
+
+test('换车复用原木刚体，重复交接或迟到的已售原木都不改变载重',()=>{
+  const {physics,s,truck}=fixture(5);
+  const pose={x:39,y:84,height:1.4,radius:.24,netId:'load-1',rotation:[0,0,0,1]};
+  const log=physics.spawnRemoteLog(pose);
+  const retired=physics.spawnRemoteLog({...pose,netId:'sold'});
+  const original=physics.getLogBody(log);
+  physics.removeLog(retired);
+  const entry={log,pose};
+  physics.changeTruck({...truck},[entry,entry,{log:retired,pose}]);
+  assert.equal(s.cargo.length,1);
+  assert.equal(s.cargo[0],log);
+  assert.equal(physics.cargoLoad(),woodMass(pose.radius));
+  assert.equal(s.drops.length,0);
+  assert.equal(physics.getLogBody(log),original);
+  assert.equal(physics.getLogBody(retired),null);
+  physics.changeTruck({...truck},[entry]);
+  assert.equal(physics.getLogBody(log),original);
+  assert.equal(s.cargo.length,1);
+  assert.equal(s.drops.length,0);
+  physics.changeTruck(null,[]);
+  assert.equal(s.cargo.length,0);
+  assert.equal(s.drops.length,1);
+  assert.equal(s.drops[0],log);
 });

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createSim} from '../packages/simulation/sim.js';
 import {glove} from '../packages/gameplay/snap.ts';
 import {regrowthDelay,occupied} from '../packages/gameplay/regrowth.ts';
-import {logPhysics} from '../packages/physics/log-physics.js';
+import {logPhysics} from '../packages/physics/log-physics.ts';
 import {timber} from '../packages/gameplay/harvest.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));

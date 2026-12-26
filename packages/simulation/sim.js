@@ -5,7 +5,7 @@ import {startState} from './start-state.js';
 import {face,stopTurning} from '../gameplay/orbit.ts';
 import {maxHp,stepRecovery} from '../gameplay/health.ts';
 import {canFell,strokes,isSaw} from '../gameplay/harvest.ts';
-import {logPhysics} from '../physics/log-physics.js';
+import {logPhysics} from '../physics/log-physics.ts';
 import {throwDelay,throwSpec} from '../physics/log-throw.ts';
 import {createPetWork} from './pet-work.js';
 import {moveLevel} from '../gameplay/jeans.ts';

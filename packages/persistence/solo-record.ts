@@ -70,7 +70,7 @@ export interface SoloSimulation {
   physics:{
     markTreeCut(tree:Tree):void;
     spawnRemoteLog(spec:SavedLog & {basePrice:number}):Log;
-    getLogBody(log:Log):{allowSleep:boolean};
+    getLogBody(log:Log):{allowSleep:boolean}|null;
     pick(log:Log):void;
   };
   canWalk(x:number,y:number):boolean;
@@ -207,7 +207,9 @@ export function apply(sim:SoloSimulation,data:SoloRecord){
     const log=spawn(item);
     s.drops.pop(); // spawnRemoteLog appends exactly one new body to drops.
     s.cargo.push(log);
-    physics.getLogBody(log).allowSleep=false;
+    const body=physics.getLogBody(log);
+    if(!body)throw new Error('恢复货物时未创建原木刚体');
+    body.allowSleep=false;
   }
   if(data.carrying)physics.pick(spawn(data.carrying));
   sim.step(0);

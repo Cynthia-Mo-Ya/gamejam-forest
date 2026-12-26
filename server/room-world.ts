@@ -1,4 +1,5 @@
-import type {RoomClient, PoseState, WorldBearInput, WorldLog, ThrowSpec, TruckInfo, WheelRequestMessage} from './room-types.js';
+import type {RoomClient, PoseState, WorldBearInput, WorldLog, RoomLog as Log, ThrowSpec, TruckInfo, WheelRequestMessage} from './room-types.js';
+import type {Log as TimberLog} from '../packages/physics/timber-types.ts';
 import type {Point} from '../packages/core/math.ts';
 import type {Timber} from '../packages/gameplay/catalog.ts';
 import type {WorldConstructor} from '../packages/physics/rapier.ts';
@@ -25,11 +26,6 @@ type Publish = (packet: Record<string,unknown>)=>void;
 type Mark = Point & {z:number;damage:number};
 interface Tree extends Point {
   index:number; hits:number; cut:boolean; marks:Mark[]; wood:Timber;
-}
-interface Log extends WorldLog {
-  ownerId?:string|null;
-  load?:string|null;
-  loose?:boolean;
 }
 interface LogPose extends Point {
   height:number;
@@ -232,11 +228,9 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
     tree.marks.length=0;
     broadcast({type:'tree_state',index,hits:tree.hits,cut:false,clearMarks:true});
   }
-  function announce(tree:Tree,log:Log|null,client:RoomClient,mark:Mark|null=null,pet=false){
-    if(log){
-      log.netId='wood_'+(++serial);
-      logs.set(log.netId,log);
-    }
+  function announce(tree:Tree,wood:TimberLog|null,client:RoomClient,mark:Mark|null=null,pet=false){
+    const log=wood&&Object.assign(wood,{netId:'wood_'+(++serial)});
+    if(log)logs.set(log.netId,log);
     broadcast({type:'tree_state',index:tree.index,hits:tree.hits,cut:tree.cut,
       by:client.id,pet,mark,log:log?packLog(log):null});
   }
@@ -302,7 +296,7 @@ export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(
     return distance(p,msg)<=7||(truck&&distance(truck,msg)<=11);
   }
   function swapCargo(a:RoomClient,b:RoomClient){
-    const cargo:Record<string,Log[]>={[a.id]:[],[b.id]:[]};
+    const cargo:Record<string,WorldLog[]>={[a.id]:[],[b.id]:[]};
     for(const log of logs.values()){
       if(log.load!=='cargo')continue;
       const next=log.ownerId===a.id?b:log.ownerId===b.id?a:null;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {logPhysics} from '../packages/physics/log-physics.js';
+import {logPhysics} from '../packages/physics/log-physics.ts';
 import {gates,truckBase,truckPitch,truckDeck} from '../packages/gameplay/tailgate.ts';
 
 const layout={width:192,height:128},rear=gates[5].x;

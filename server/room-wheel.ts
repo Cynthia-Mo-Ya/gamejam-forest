@@ -1,33 +1,36 @@
-import type {RoomClient, RoomWheelSim, RoomRouletteRound, RouletteTable, RouletteClock, RouletteState, WheelRequestMessage, WorldLog} from './room-types.js';
+import type {RoomClient, RoomWheelSim, RoomRouletteRound, RouletteTable, RouletteClock, RouletteState, WheelRequestMessage, RoomLog} from './room-types.js';
 import {deliver} from './room-delivery.ts';
 import {drawSpin,canStakeAll,lockedStake,nearTable,onRug,stepSpin} from '../packages/gameplay/casino.ts';
 
+type LiveRound=Omit<RoomRouletteRound,'logs'> & {logs:RoomLog[]};
+
 // The shared initializer supplies an empty table. From here on all stakes
 // have room log IDs, and every round is tagged before it can be published.
-function claimTable(table: RouletteTable): asserts table is RouletteTable<RoomRouletteRound> {
+function claimTable(table: RouletteTable): asserts table is RouletteTable<LiveRound> {
   if (table.logs.length || table.mine?.length || table.round) throw new Error('新房间的轮盘必须为空');
 }
 
 // The room simulates a release by the mat all the way to rest. Only the
 // depositor may stake it. A spin owns its logs even if that player leaves.
-export function createRoomWheel(sim: RoomWheelSim,players: Map<string, RoomClient>,broadcast: (msg: Record<string, unknown>) => void,remove: (log: WorldLog) => void,random: () => number=Math.random){
+export function createRoomWheel(sim: RoomWheelSim,players: Map<string, RoomClient>,broadcast: (msg: Record<string, unknown>) => void,remove: (log: RoomLog) => void,random: () => number=Math.random){
   const {state:s,physics}=sim,door=sim.layout.nodes?.Z;
   claimTable(s.roulette);
   const table=s.roulette;
-  const deposits=new Map<WorldLog,string>();
+  const deposits=new Map<RoomLog,string>();
   let serial=0,last='';
   let lastTime: number | undefined=0;
 
-  function drop(log: WorldLog,client: RoomClient,motion: number[] | undefined){
-    deposits.set(log,client.id);
+  function drop(log: RoomLog,client: RoomClient,motion: number[] | undefined){
     const body=physics.getLogBody(log);
+    if(!body)return;
+    deposits.set(log,client.id);
     if(Array.isArray(motion)&&motion.length===6&&motion.every(Number.isFinite)&&
       Math.hypot(motion[0],motion[1],motion[2])<=18&&Math.hypot(motion[3],motion[4],motion[5])<=30){
       body.velocity.set(motion[0],motion[1],motion[2]);
       body.angularVelocity.set(motion[3],motion[4],motion[5]);
     }
   }
-  function canPick(log: WorldLog,id: string){
+  function canPick(log: RoomLog,id: string){
     if(lockedStake(table,log))return false;
     return !deposits.has(log)||deposits.get(log)===id||!onRug(door,log.x,log.y);
   }
@@ -74,7 +77,7 @@ export function createRoomWheel(sim: RoomWheelSim,players: Map<string, RoomClien
     const deny=(reason: string)=>deliver(client,{type:'wheel_state',wheel:inspect(),reason});
     if(table.round?.rolling)return deny('等弹珠停稳后再押');
     if(!p?.hp||p.air||p.carryingKind||p.passenger||!nearTable(door,p,true))return deny('请回到抽奖屋再选色');
-    const mine: WorldLog[]=[];
+    const mine: RoomLog[]=[];
     for(const [log,owner] of deposits){
       if(owner!==client.id||!onRug(door,log.x,log.y))continue;
       if(!physics.isSettledStake(log))return deny('等地毯上的原木停稳');
@@ -116,5 +119,5 @@ export function createRoomWheel(sim: RoomWheelSim,players: Map<string, RoomClien
     r.logs=table.logs=[];
     return true;
   }
-  return {drop,canPick,pick:(log: WorldLog)=>deposits.delete(log),leave,pack,request,tick};
+  return {drop,canPick,pick:(log: RoomLog)=>deposits.delete(log),leave,pack,request,tick};
 }
