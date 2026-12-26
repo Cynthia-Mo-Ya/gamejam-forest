@@ -1,28 +1,30 @@
-import * as T from '../vendor/three.module.min.js';
-import {rangerTool} from './forest/forest-tools.ts';
+import type {Bear} from '../../../packages/simulation/bear-state.ts';
+import {part} from '../model.ts';
+import * as T from '../../vendor/three.module.min.js';
+import {rangerTool} from '../forest/forest-tools.ts';
 
 const V=T.Vector3, Q=T.Quaternion, tau=2*Math.PI;
 const {smoothstep,clamp}=T.MathUtils;
 
 // Work in the unscaled bear frame. The arm planes are solved in the
 // scapula frame so the joint lengths survive both rearing and running.
-function armRig(actor,side){
-  const bones=['UpperArm','Forearm','FrontPaw','FrontClaw'].map(n=>actor.getObjectByName(n+(side>0?'_L':'_R')));
+function armRig(actor:T.Object3D,side:number){
+  const bones=['UpperArm','Forearm','FrontPaw','FrontClaw'].map(n=>part(actor,n+(side>0?'_L':'_R')));
   const base=bones.map(()=>new Q());
   const [upper,fore,paw,claw]=bones;
   const a=fore.position.length(),b=paw.position.length();
   const shoulder=new Q(),inverse=new Q(),turn=new Q(),axis=new V(),elbow=new V(),line=new V();
   const frame=new T.Matrix4(),x=new V(),z=new V();
   const grip=new Q().setFromRotationMatrix(frame.makeBasis(new V(side,0,0),new V(0,0,-side),new V(0,1,0)));
-  function point(bone,dir){
+  function point(bone:T.Object3D,dir:T.Vector3){
     axis.set(0,1,0).applyQuaternion(bone.quaternion);
     bone.quaternion.premultiply(turn.setFromUnitVectors(axis,dir.normalize()));
   }
-  function pose(root,size,wrist,across,haft,face,weight=1){
+  function pose(root:T.Group,size:number,wrist:T.Vector3,across:T.Vector3,haft:T.Vector3,face:T.Vector3,weight=1){
     for(let i=0;i<bones.length;i++)base[i].copy(bones[i].quaternion);
-    upper.parent.getWorldQuaternion(shoulder).invert().multiply(root.getWorldQuaternion(turn));
+    upper.parent!.getWorldQuaternion(shoulder).invert().multiply(root.getWorldQuaternion(turn));
     line.copy(wrist).multiplyScalar(size);
-    upper.parent.worldToLocal(root.localToWorld(line)).sub(upper.position);
+    upper.parent!.worldToLocal(root.localToWorld(line)).sub(upper.position);
     const d=clamp(line.length(),Math.abs(a-b)+.001,a+b-.002);
     line.normalize();
     const along=(a*a-b*b+d*d)/(2*d);
@@ -43,16 +45,17 @@ function armRig(actor,side){
   return {pose,restore,paw,grip};
 }
 
-export function mountTool(root,actor,size){
+export function mountTool(root:T.Group,actor:T.Object3D,size:number){
   const arms=[armRig(actor,-1),armRig(actor,1)];
   const wrist=new V(),target=new V(),haft=new V(),across=new V(),face=new V(),aim=new V(),rest=new V();
-  const models=new Map();
-  let tool,active,support,side=-1,ready=false;
-  function pose(b,dt,toothHeight){
+  const models=new Map<string,ReturnType<typeof rangerTool>>();
+  let tool:ReturnType<typeof rangerTool>|undefined,side=-1,ready=false;
+  let active:ReturnType<typeof armRig>|null=null,support:ReturnType<typeof armRig>|null=null;
+  function pose(b:Bear,dt:number,toothHeight?:number){
     if(tool)tool.visible=false;
     if(!b.tool){ready=false;return}
     if(!models.has(b.tool))models.set(b.tool,rangerTool(b.tool));
-    tool=models.get(b.tool);tool.visible=true;
+    tool=models.get(b.tool)!;tool.visible=true;
     const drag=b.toolAction==='drag',push=b.toolAction==='push';
     const search=b.tool==='branch'&&b.plan&&b.toolAction==='sweep'&&!b.windup;
     if(b.tool!=='rake')side=-1;

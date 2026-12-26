@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {mountTool} from '../ranger-tools.js';
+import {mountTool} from './ranger-tools.ts';
 import {copySkin} from './copy-skin.ts';
 import {coatMaterial} from './bear-palette.mjs';
 import {stridePose} from './bear-stride.js';

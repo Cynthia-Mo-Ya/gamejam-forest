@@ -17,8 +17,8 @@ import {railLayout} from "../packages/gameplay/routes.ts";
 import {weighStation} from "./render/town/mill.js";
 import {millSite} from "../packages/world/town-collision.ts";
 import {GLTFLoader} from "./vendor/GLTFLoader.js";
-import {tool} from "./render/props.js";
-import {createHandPoses} from './render/actors/hands.js';
+import {tool} from "./render/equipment/tools.ts";
+import {createHandPoses} from './render/actors/hands.ts';
 import {glove,snapPose} from '../packages/gameplay/snap.ts';
 
 const toolBytes=readFileSync(new URL('../assets/tools/forestry.glb',import.meta.url));
@@ -122,6 +122,43 @@ test('第一人称双手跟随角色颜色，剪刀握点随铰链运动，换�
   for(const level of [0,2,3,7,4,5,6]){pose(level);pose(level,1)}
   assert.equal(pose(1)[0],loops[0]);
   draw({axe:1},0,0,0,false);assert.equal(root.visible,false);
+});
+
+test('队友共用手套形状但独立捏指，离开房间后由源模型统一释放形状',async()=>{
+  const {scene}=await new GLTFLoader().parseAsync(
+    toolBytes.buffer.slice(toolBytes.byteOffset,toolBytes.byteOffset+toolBytes.byteLength),'');
+  function equip(time){
+    const camera=new T.PerspectiveCamera(),draw=createHandPoses(camera,new T.Color(),scene);
+    const pose=elapsed=>draw({axe:glove.level,snapTime:glove.duration-elapsed},0,0,elapsed,true);
+    pose(time);
+    const model=camera.getObjectByName('Forestry6');
+    const sockets=camera.getObjectByName('Gauntlet').children.filter(part=>part.name==='Socket');
+    return {model,sockets,pose,dispose:draw.dispose};
+  }
+  const first=equip(.17),second=equip(.30);
+  assert.deepEqual(first.model.morphTargetInfluences,[1,0,0]);
+  assert.deepEqual(second.model.morphTargetInfluences,[0,1,0]);
+  assert.notEqual(first.model.material,second.model.material);
+  assert.equal(first.model.geometry,second.model.geometry);
+  assert.equal(first.sockets.length,6);
+  for(const [index,socket] of first.sockets.entries()){
+    assert.notEqual(socket,second.sockets[index]);
+    assert.equal(socket.children[0].geometry,second.sockets[index].children[0].geometry);
+  }
+  assert.ok(first.sockets.some((socket,index)=>!socket.position.equals(second.sockets[index].position)));
+  const shapes=[first.model.geometry,...first.sockets.map(socket=>socket.children[0].geometry)];
+  const released=shapes.map(()=>0);
+  shapes.forEach((shape,index)=>shape.addEventListener('dispose',()=>released[index]++));
+  first.dispose();
+  second.pose(.17);
+  assert.deepEqual(second.model.morphTargetInfluences,[1,0,0]);
+  const next=equip(.30);
+  assert.equal(next.model.geometry,second.model.geometry);
+  second.dispose();
+  next.dispose();
+  assert.deepEqual(released,shapes.map(()=>0));
+  scene.getObjectByName('Forestry6').geometry.dispose();
+  assert.deepEqual(released,shapes.map(()=>1));
 });
 
 test('有限手套先捏指再弹开，铠甲与宝石使用哑光材质',()=>{

@@ -151,7 +151,7 @@ npm run dev
 - [玩法配置说明](content/README.md)列出树木、工具、伙伴、服装和车辆的参数入口、单位与验收方法。
 - [游戏时钟](packages/core/game-clock.ts)按 60 Hz 推进玩法，原木求解器按 90 Hz 推进。画面按浏览器刷新率绘制，[运动插值](play/render/motion.ts)只影响显示。开发压测解除的是浏览器的绘制限制。
 - [原木物理](packages/physics/log-physics.ts)沿用同一根木材从倒伏、肩扛到装车的刚体句柄和交货规则。[Rapier 适配器](packages/physics/rapier-world.ts)在网页、抖音和联机房间使用同一份 WASM 和求解参数。抛木、装车射线与碰撞求解共用 Rapier 世界。历史 Cannon 只保留在测试目录，用于对照回归。
-- [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](packages/simulation/sim.ts) · [商店](packages/gameplay/market.ts) · [手持工具](play/render/tools.js) · [工具模型](assets/tools/forestry.glb) · [护林熊](assets/bears/)
+- [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](packages/simulation/sim.ts) · [商店](packages/gameplay/market.ts) · [手持工具](play/render/equipment/tools.ts) · [工具模型](assets/tools/forestry.glb) · [护林熊](assets/bears/)
 - [正式地图配置](design/default-scene.json)保存树木、石头、建筑配色和灯光。[场景投影](packages/world/layout.ts)把它与[基础坐标](design/layout.json)合成游玩地图，单人、联机和抖音共用。旧地图编辑器已经移除，网页不会读取旧草稿。已有的本地备份文件保持原样。
 - 运行 `npm run build` 可在 `.work/lan/` 生成联机加速包。首次访问首页或资源状态改变时，服务端会提示当前版本和原因。只改玩法脚本或地图配置时，刷新即可使用最新源码和缓存场景。若模型、场景格式或解码代码发生变化，服务器会改用原始模型。再次运行打包命令即可恢复完整加速，无需重启。源码版和加速包都支持在林场加载时先选房间。
 - `npm run build:fixtures` 生成的单文件样本在 `.work/dist/`，用于内部回归。普通玩家在首次缓存成功后，通过原网址离线游玩。

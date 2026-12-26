@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {tool} from '../tools.js';
+import {tool} from '../equipment/tools.ts';
 import {catalog} from '../../../packages/gameplay/harvest.ts';
 import {toolBays} from '../../../packages/gameplay/market.ts';
 import {batchRigid} from '../batch.ts';
