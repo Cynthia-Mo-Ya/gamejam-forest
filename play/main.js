@@ -17,7 +17,7 @@ import {showTitle} from './runtime/title-session.js';
 import {gameErrors,monitorGraphics} from './runtime/game-errors.js';
 
 export async function launch({devServer,profile},
-  {platform,loadAssets,lobby,panels,paperUrl,installDevTools,opening:loadOpening}){
+  {platform,loadAssets,openLobby,loadPanels,paperUrl,installDevTools,opening:loadOpening}){
   const fullProgress=profile==='#full-progress';
   const newGame=profile==='#new-game';
   if(fullProgress)document.title='豆豆谷 · 全通关 100%';
@@ -34,9 +34,9 @@ export async function launch({devServer,profile},
     await prepareRockObstacles(terrain,buildInBatches);
     return {assets,terrain};
   }
-  const [{terrain,assets},art,graphics,PhysicsWorld]=await Promise.all([
+  const [{terrain,assets},art,graphics,PhysicsWorld,panels]=await Promise.all([
     loadValley(),loadFaceArt(faceAssets),
-    initRenderer(document.querySelector('#view'),options.renderer).then(renderer=>monitorGraphics(renderer,errors,title,onEnd)),initPhysics()
+    initRenderer(document.querySelector('#view'),options.renderer).then(renderer=>monitorGraphics(renderer,errors,title,onEnd)),initPhysics(),loadPanels?.()
   ]);
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed)return;
@@ -44,7 +44,9 @@ export async function launch({devServer,profile},
   const canvas=renderer.domElement;
   canvas.dataset.physics='Rapier';
   const sim=createSim(terrain,(...args)=>audio.cue(...args),Math.random,PhysicsWorld),s=sim.state;
-  const audio=createAudio(sim.layout),hud=createHud(canvas,audio,art,lobby?.createTeamHud,panels?.mountGuide);
+  const audio=createAudio(sim.layout);
+  const lobby=openLobby?.(panels,sim,audio.peerTreeHit);
+  const hud=createHud(canvas,audio,art,lobby?.createTeamHud,panels?.mountGuide);
   onEnd?.(()=>{hud.suspend();sim.physics.reset()});
   // Keep the map and the shared sample bank off the scene's download
   // path. Settle both while building the world, but surface failures
@@ -58,7 +60,7 @@ export async function launch({devServer,profile},
     cue:audio.cue,faceArt:art,poster,createRemotePlayers:lobby?.createRemotePlayers,
   });
   onEnd?.(draw.dispose);
-  const net=lobby?.connect(sim,audio.peerTreeHit)??{connected:false};
+  const net=lobby?.net??{connected:false};
   const devTools=installDevTools?.(sim,net,hud);
   if(graphics.restoring)await graphics.restoring;
   if(graphics.failed)return;

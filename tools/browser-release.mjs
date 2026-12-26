@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {openGame,enterGame,finishEntry,skipOpening} from './browser-game.mjs';
 
+// Service Worker population can cache every module. Check only module
+// requests initiated by the actual document.
+const roomScripts=page=>page.evaluate(()=>performance.getEntriesByType('resource')
+  .filter(entry=>entry.initiatorType==='script' && /\/room-client(?:-[A-Z0-9]+)?\.(?:js|ts)$/.test(new URL(entry.name).pathname)).length);
 const simulation=page=>page.locator('#view').getAttribute('data-simulation');
 const pose=page=>page.evaluate(()=>{
   const {x,y,dayTime}=testRun.state;
@@ -14,6 +18,7 @@ export async function offlineWeb(browser,base) {
   await page.waitForFunction(()=>document.documentElement.dataset.offline==='ready',{},{timeout:30000});
   await enterGame(page);
   assert.equal(await simulation(page),'worker');
+  assert.equal(await roomScripts(page),0);
   const before=await pose(page);
   await page.keyboard.down('KeyS');
   await page.waitForFunction(()=>testRun.state.dayTime>.8);
@@ -55,6 +60,7 @@ export async function offlineWeb(browser,base) {
   await skipOpening(page);
   await finishEntry(page,true);
   assert.equal(await simulation(page),'worker');
+  assert.equal(await roomScripts(page),0);
   const after=await pose(page);
   assert.ok(Math.hypot(after.x-saved.x,after.y-saved.y)<.01);
   await page.waitForFunction(()=>testRun.state.dayTime>.25);
@@ -113,8 +119,10 @@ export async function authority(browser,base) {
       if(msg.type==='correction')acknowledged=msg.seq;
     });
   });
+  assert.equal(await roomScripts(a),0);
   const room='满林春色';
   await enterGame(a,{name:'林木',create:room});
+  assert.equal(await roomScripts(a),1);
   const guest=await openGame(browser,base+'/?test&renderer=webgl2&room='+encodeURIComponent(room),{mobile:true});
   const b=guest.page;
   await enterGame(b,{name:'谷雨'});
@@ -188,11 +196,17 @@ export async function roomChoices(browser,base) {
 // Keep the unbundled development path working as TS and React modules move.
 // Running one real worker also checks relative imports, JSON and WASM URLs.
 export async function rawSource(browser,base) {
-  const {page,clean}=await openGame(browser,base+'/?test&simulation=worker&renderer=webgl2');
+  const {page,clean}=await openGame(browser,base+'/?test&simulation=worker&renderer=webgl2',{
+    // The unbundled graph has more than the default 250 resource entries.
+    init:()=>performance.setResourceTimingBufferSize(4096)
+  });
   try {
     const loaded=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname));
     assert.ok(loaded.includes('/play/boot.js'));
     assert.ok(loaded.includes('/packages/ui/browser.tsx'));
+    assert.ok(!loaded.includes('/play/lan/lan-socket.js'));
+    assert.ok(!loaded.includes('/play/lan/remote-players.js'));
+    assert.equal(await page.locator('#guide-basics li').count(),0);
     assert.ok(loaded.includes('/packages/core/game-clock.ts'));
     await enterGame(page);
     assert.equal(await simulation(page),'worker');
@@ -200,6 +214,8 @@ export async function rawSource(browser,base) {
     await page.keyboard.press('Escape');
     await page.locator('#tab-help').click();
     await page.locator('#guide-basics').waitFor();
+    assert.ok(await page.locator('#guide-basics li').count()>2);
+    assert.equal(await roomScripts(page),0);
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.offline),undefined);
     await clean();
     console.log('PASS raw TypeScript modules, React help and simulation worker');

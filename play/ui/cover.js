@@ -37,6 +37,7 @@ export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confir
     if(closer)selected=next==='solo'?0:1;
     focus=keyboard?(closer?0:selected):-1;
     if(next!==page)sound.play(closer?'board':'back',selected);
+    if(next==='party'&&globalThis.navigator?.onLine!==false)lanUi?.preload?.();
     // Use the board transition or room handshake to load the soundtrack.
     if(preload&&closer&&(next==='solo'||lanUi)){
       preload();

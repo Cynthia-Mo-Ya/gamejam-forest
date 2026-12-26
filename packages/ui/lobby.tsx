@@ -1,10 +1,9 @@
 import {useEffect, useLayoutEffect, useRef, useState, type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
-import {roomCapacity, type RoomListing} from '../protocol/rooms.ts';
+import {roomCapacity, type Admission, type RoomListing} from '../protocol/rooms.ts';
 import {Camp, Scout} from './room-art.tsx';
 
-interface Admission { mode:'create'|'join'; name:string; room:string }
 interface Listing { base:string; rooms:RoomListing[] }
 interface Lobby {
   creating:boolean;

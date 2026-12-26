@@ -10,7 +10,7 @@ type Caption = (element:HTMLElement, text:string)=>void;
 export function mountGuide(panels:Panels, pages:Record<string,GuideRow[]>,touch:boolean,caption:Caption){
   const root=createRoot(document.createDocumentFragment());
   const ink=(text:string)=>(element:HTMLElement|null)=>{if(element)caption(element,text);};
-  let current:number|undefined;
+  let current:number|undefined|null=null;
   function render(stage?:number){
     flushSync(()=>root.render(Object.entries(panels).map(([name,panel])=>
       createPortal(<ul>
@@ -24,7 +24,6 @@ export function mountGuide(panels:Panels, pages:Record<string,GuideRow[]>,touch:
       </ul>,panel,name)
     )));
   }
-  render();
   return (stage?:number)=>{
     if(current===stage)return;
     current=stage;

@@ -28,20 +28,20 @@ async function boot() {
   const paperUrl =
     typeof __PAPER_URL__ === 'undefined' ? './assets/paper-map.png' : __PAPER_URL__;
 
-  const [{launch}, {loadAssets}, multiplayer, tools, {webPlatform}, panels] = await Promise.all([
+  const [{launch}, {loadAssets}, multiplayer, tools, {webPlatform}] = await Promise.all([
     import('./main.js'), assets,
     typeof __EMBEDDED__ === 'undefined' && mode.multiplayer
       ? import('./lan/multiplayer.js') : null,
     (typeof __DEV_TOOLS__ === 'undefined' || __DEV_TOOLS__) && mode.devServer
       ? import('./dev-tools.js') : null,
     import('./runtime/web-platform.js'),
-    typeof __EMBEDDED__==='undefined' ? import('../packages/ui/browser.tsx') : null,
   ]);
+  const loadPanels = typeof __EMBEDDED__==='undefined' ? () => import('../packages/ui/browser.tsx') : undefined;
   const opening = () => import('../tools/cg/live.js');
   // Inline modules share the parsing task with the embedded assets.
   // Give the paper animation a paint before starting the renderer.
   if(location.protocol==='file:')await yieldForLoading();
-  await launch(mode, {platform:webPlatform(mode.devServer),loadAssets, lobby:multiplayer?.openLobby(panels), panels, paperUrl,
+  await launch(mode, {platform:webPlatform(mode.devServer),loadAssets, openLobby:multiplayer?.openLobby, loadPanels, paperUrl,
     installDevTools:tools?.installDevTools, opening});
   if(typeof __EMBEDDED__==='undefined'&&root.dataset.offlineBuild){
     void import('./runtime/offline.ts').then(m=>m.installOffline(root))

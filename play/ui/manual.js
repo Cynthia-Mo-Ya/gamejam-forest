@@ -131,7 +131,12 @@ export function setupManual(dialog,touch,caption,onPage,mountGuide){
     }
     sections[name]=panel;
   }
-  const selectStage=(mountGuide??embeddedGuide)(sections,pages,touch,caption);
+  let selectStage;
+  function showGuide(stage,level){
+    selectStage??=(mountGuide??embeddedGuide)(sections,pages,touch,caption);
+    selectStage(stage);
+    showMoves(level);
+  }
   setupTabs(topicsList,onPage);
   const categories=dialog.querySelector('.rg-categories');
   const selectGeneral=setupTabs(categories,onPage,dialog.querySelector('.rg-resume'));
@@ -142,8 +147,7 @@ export function setupManual(dialog,touch,caption,onPage,mountGuide){
   const title=dialog.querySelector('h2'),back=dialog.querySelector('.rg-resume span');
   const helpTab=dialog.querySelector('#tab-help');
   function openManual(stage,level=1){
-    showMoves(level);
-    selectStage(stage);
+    showGuide(stage,level);
     showDialog(dialog);
   }
   // The cover uses the live controls but has no session actions or help.
@@ -153,7 +157,7 @@ export function setupManual(dialog,touch,caption,onPage,mountGuide){
     back.textContent='返回';
     helpTab.hidden=!help;
     if(help){
-      showMoves(1);
+      showGuide(undefined,1);
       helpTab.click();
     }
     dialog.addEventListener('close',()=>{

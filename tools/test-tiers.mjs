@@ -9,7 +9,7 @@ import {parseArgs} from 'node:util';
 const files=globSync(['tests/*.test.mjs','play/*.test.mjs','server/*.test.mjs','scene/logic/*.test.mjs','tools/test-tiers.test.mjs'])
   .map(path=>path.replaceAll('\\','/')).sort();
 const smoke=['hud','touch-controls','launch','engines'];
-const core=[...smoke,'forest','content','solo-thread','authority','workers','websocket','architecture','game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
+const core=[...smoke,'forest','content','solo-thread','authority','deferred-room','workers','websocket','architecture','game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
 const physics=['log-physics','cargo','delivery','lan-logs'];
 
 function testFile(name){
@@ -60,7 +60,7 @@ const areas=[
   [/^(index\.html|manifest\.json|play\/(main|boot|assets|launch|web-platform|game-loop|game-errors|title-session|viewport|startup-worker|world-loading)\.|tools\/(bundle|build-lan|package|dev|pack-scene|packed-scene|unpack|lan-scene|web-assets|lan-assets|offline-assets)\.)/,['lan-loading','static-files','renderer']],
   [/^(play\/(hud|manual|mobile-screen|viewport|touch-controls|market|team-hud)|index\.html)/,['wood-controls','combat-icons','market']],
   [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer','opening-props','timber-views']],
-  [/^(server\/|play\/(lan-|multiplayer\.|team-hud\.|net\.|(pose|world)-wire\.|.*-sync\.|remote-players))/,['server-world','room-broadcast','lan-logs','lan-wheel','lan-passenger','lan-pose']],
+  [/^(server\/|play\/(lan-|deferred-room\.|room-client\.|multiplayer\.|team-hud\.|net\.|(pose|world)-wire\.|.*-sync\.|remote-players))/,['server-world','room-broadcast','lan-logs','lan-wheel','lan-passenger','lan-pose']],
   [/^play\/(lighting|lighting-presets|scenery|palette|building-regions|tree-colors)\./,['day-cycle','forest-paint','scene-format']],
   [/^(play\/(forest|harvest|felling-view|tree-|timber|tree-colors)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip','timber-views']],
   [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|beveled-box|dressing-mirror|sun-shadow|compile-programs)|assets\/characters\/)/,['renderer','cabin-mirror','beveled-box','release-view','forest-paint']],

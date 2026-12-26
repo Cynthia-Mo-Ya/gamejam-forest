@@ -133,7 +133,7 @@ function createRoomDrawer(hud, top, net, shareUrl, mountRoster) {
   const title = drawer.querySelector('h2');
   const close = drawer.querySelector('.rg-lan-d-close');
   const roster = drawer.querySelector('.rg-lan-roster');
-  const renderRoster = mountRoster(roster);
+  let renderRoster;
   const address = drawer.querySelector('input');
   const copy = drawer.querySelector('.rg-lan-copy');
   const copyText = copy.querySelector('span');
@@ -197,6 +197,7 @@ function createRoomDrawer(hud, top, net, shareUrl, mountRoster) {
     badge.setAttribute('aria-label', badge.title);
     title.textContent = '房间 ' + info.room;
     drawer.querySelector('.rg-lan-total b').replaceChildren(coinSign(),String(info.coins));
+    renderRoster??=mountRoster(roster);
     renderRoster(info.players);
     const link = shareUrl(info.room);
     if (address.value !== link) address.value = address.title = link;
