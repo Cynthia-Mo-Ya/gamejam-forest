@@ -20,6 +20,12 @@ export interface SceneEdits {
 export interface TreeSeed extends Point {
   kind?: string;
   grove?: string | null;
+  depthScale?: number;
+  heightScale?: number;
+  seedIndex?: number;
+  seedX?: number;
+  turn?: number;
+  paint?: ScenePaint;
   scale: number;
   rootOffset?: number;
 }

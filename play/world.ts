@@ -56,7 +56,7 @@ import {wagerView} from './render/town/wager-view.js';
 import {bearTraces} from './render/actors/bear-traces.js';
 import {guardian} from './render/actors/bears.js';
 import {bearImpact,playerHitEffect} from './render/actors/hit-effects.js';
-import {plantForest} from './render/forest/forest.js';
+import {plantForest} from './render/forest/forest.ts';
 import {weathering} from './render/landscape/weather.js';
 import {sunlitValley} from './render/landscape/valley.js';
 import {footShadows} from './render/foot-shadow.ts';

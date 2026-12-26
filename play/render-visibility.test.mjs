@@ -4,7 +4,7 @@ import * as T from './vendor/three.module.min.js';
 import {aimReflection} from './render/cabin/dressing-mirror.ts';
 import {groundVisibility} from './render/landscape/terrain-visibility.js';
 import {rockVisibility} from './render/landscape/rock-visibility.js';
-import {plantForest} from './render/forest/forest.js';
+import {plantForest} from './render/forest/forest.ts';
 import {cabinVisibility} from './render/cabin/cabin-visibility.ts';
 import {bearTraces} from './render/actors/bear-traces.js';
 

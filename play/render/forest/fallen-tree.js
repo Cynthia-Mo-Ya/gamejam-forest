@@ -1,7 +1,7 @@
 import {touchScreen} from '../../runtime/viewport.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {surface,smooth,crossings,trunkHeight} from '../../../packages/gameplay/travel.ts';
-import {forestPineParts} from './forest.js';
+import {forestPineParts} from './tree-model.ts';
 
 const {PI,sin,cos,abs,max,min}=Math;
 const clamp=t=>min(1,max(0,t));

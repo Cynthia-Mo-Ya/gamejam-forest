@@ -1,17 +1,19 @@
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {broadMap} from './broadleaf.js';
+import {broadMap} from './broadleaf.ts';
 
 // Small, offline cutout maps. Draw once at load, then let the GPU build mipmaps.
-function paint(size, draw) {
+type Stroke=(x:number,y:number,dx:number,dy:number,width:number,tone:number)=>void;
+type Painter=(ctx:CanvasRenderingContext2D,rand:()=>number,stroke:Stroke,gray:(level:number)=>string)=>void;
+export function paint(size:number,draw:Painter) {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const gray = level => `rgb(${level},${level},${level})`;
+  const ctx = canvas.getContext('2d')!;
+  const gray = (level:number) => `rgb(${level},${level},${level})`;
   let seed = 29;
   const rand = () => ((seed = Math.imul(seed,1664525) + 1013904223 >>> 0) / 4294967296);
-  function stroke(x,y,dx,dy,width,tone) {
+  function stroke(x:number,y:number,dx:number,dy:number,width:number,tone:number) {
     const d = width / Math.hypot(dx,dy), wx = dy*d, wy = -dx*d;
     ctx.beginPath(); ctx.moveTo(x,y);
     ctx.quadraticCurveTo(x+dx*.45+wx,y+dy*.45+wy,x+dx,y+dy);
@@ -29,7 +31,7 @@ function paint(size, draw) {
 function pineMap() {
   return paint(768,(ctx,rand,stroke,gray)=>{
     ctx.translate(384,763);ctx.scale(1.5,-1.5);
-    function dab(x,y,dx,dy,w,value) {
+    function dab(x:number,y:number,dx:number,dy:number,w:number,value:number) {
       const l=Math.hypot(dx,dy), ax=w*dy/l, ay=-w*dx/l;
       ctx.beginPath();ctx.moveTo(x,y);
       ctx.quadraticCurveTo(x+.54*dx-ax,y+.54*dy-ay,x+dx-ax*.27,y+dy-ay*.27);
@@ -64,9 +66,9 @@ function pineMap() {
   });
 }
 
-const barkMaps=new Map();
+const barkMaps=new Map<boolean,T.CanvasTexture>();
 export function barkTexture(birch=false) {
-  if(barkMaps.has(birch)) return barkMaps.get(birch);
+  if(barkMaps.has(birch)) return barkMaps.get(birch)!;
   const map = paint(512,(ctx,rand,stroke,gray)=>{
     ctx.fillStyle=gray(birch?246:213); ctx.fillRect(0,0,512,512);
     if(!birch) {
@@ -135,7 +137,7 @@ export function barkTexture(birch=false) {
 }
 
 export function treeMaterials() {
-  function leafMaterial(map) {
+  function leafMaterial(map:T.Texture|null):T.MeshLambertMaterial {
     const mat = new T.MeshLambertMaterial({map, vertexColors:true, side:T.DoubleSide, alphaTest:.36});
     // Both sides of a spray share its outward canopy normal, including the
     // underside seen from the forest floor. Inner needles are darkened in geometry.
@@ -146,8 +148,8 @@ export function treeMaterials() {
     };
     return mat;
   }
-  const wood = birch => new T.MeshLambertMaterial({map:barkTexture(birch),vertexColors:true});
-  const leaves={pine:leafMaterial(pineMap())};
-  for(const kind of ['birch','maple','oak'])leaves[kind]=leafMaterial(broadMap(kind,paint));
+  const wood = (birch:boolean) => new T.MeshLambertMaterial({map:barkTexture(birch),vertexColors:true});
+  const leaves={pine:leafMaterial(pineMap()),
+    birch:leafMaterial(broadMap('birch',paint)),maple:leafMaterial(broadMap('maple',paint)),oak:leafMaterial(broadMap('oak',paint))};
   return {leaves,birch:wood(true),wood:wood(false)};
 }

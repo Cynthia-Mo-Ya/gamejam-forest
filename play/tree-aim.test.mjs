@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {createSim} from '../packages/simulation/sim.ts';
 import {createTreeAim} from './render/forest/tree-aim.ts';
-import {plantForest} from './render/forest/forest.js';
+import {plantForest} from './render/forest/forest.ts';
 import {damageByTool,strokes} from '../packages/gameplay/harvest.ts';
 
 function clearing(coords=[[84,70]],options){

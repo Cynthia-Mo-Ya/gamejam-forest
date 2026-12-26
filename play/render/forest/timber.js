@@ -2,7 +2,7 @@ import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {releaseClone} from '../release-view.ts';
 import {stumpHeight} from '../../../packages/gameplay/harvest.ts';
-import {barkTexture} from './needles.js';
+import {barkTexture} from './needles.ts';
 
 const {sin,cos,PI}=Math, tau=PI*2;
 const surfaces=new Map();

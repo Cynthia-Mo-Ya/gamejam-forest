@@ -1,26 +1,34 @@
 import * as T from '../../vendor/three.module.min.js';
 import {effects} from '../../gpu/effects.ts';
 
+import type {ScenePaint} from '../../../packages/world/layout.ts';
+import type {TreePart,TreeBatch} from '../forest/tree-batch.ts';
+
+export interface Dye{
+  original:T.Color;mean:number;pigment:T.Color;mix:number;
+  geometry?:T.BufferGeometry;
+}
+
 // Match the scene palette's linear-light, vertex-weighted averages. Each species
 // has one source mesh. Only the seeded leaf tint varies between trees.
-const luminance=c=>.2126*c.r+.7152*c.g+.0722*c.b;
+const luminance=(c:T.Color)=>.2126*c.r+.7152*c.g+.0722*c.b;
 const white=new T.Color();
-function colorSum(part){
+function colorSum(part:TreePart){
   const {color}=part.view.geometry.attributes;
   const sum=new T.Color(0),sample=new T.Color();
   for(let i=0;i<color.count;i++)sum.add(sample.fromBufferAttribute(color,i));
   return {sum,count:color.count};
 }
 
-export function treePaint(parts,tint,colors){
+export function treePaint(parts:TreePart[],tint:T.Color,colors:ScenePaint){
   const [wood,leaves]=parts;
   const bark=wood.colors??=colorSum(wood),crown=leaves.colors??=colorSum(leaves);
   const woodLight=luminance(bark.sum),leafLight=luminance(crown.sum.clone().multiply(tint));
   const overall=(woodLight+leafLight)/(bark.count+crown.count);
-  function part(key,original,mean){
-    const own=colors[key]?.mix>0;
+  function part(key:string,original:T.Color,mean:number):Dye|null{
+    const own=(colors[key]?.mix??0)>0;
     const coat=own?colors[key]:colors.all;
-    if(!(coat?.mix>0))return null;
+    if(!coat||coat.mix<=0)return null;
     return {original,mean:Math.max(.001,own?mean:overall),pigment:new T.Color(coat.tint),mix:coat.mix/100};
   }
   return [part('bark',white,woodLight/bark.count),part('leaves',tint,leafLight/crown.count)];
@@ -28,7 +36,7 @@ export function treePaint(parts,tint,colors){
 
 // Share the original vertex/index buffers. A batch needs just two extra
 // instance attributes, and a notched tree needs just its own colour buffer.
-function sharedGeometry(source){
+function sharedGeometry(source:T.BufferGeometry){
   const geometry=new T.BufferGeometry();
   geometry.setIndex(source.index);
   for(const key in source.attributes)geometry.setAttribute(key,source.attributes[key]);
@@ -40,14 +48,14 @@ function sharedGeometry(source){
 
 // Cut previews, notches, stumps and fading crowns use regular meshes. Bake
 // the same dye only on demand so their own shaders can use vertex colours.
-export function treeGeometry(part,dye,preview=false){
+export function treeGeometry(part:TreePart,dye?:Dye|null,preview=false){
   const source=part.view.geometry;
   if(!dye)return source;
   if(dye.geometry)return dye.geometry;
   // Identical bark and copied crowns share the baked result. Keep the
   // original floating-point tint in the key so seeded variations survive.
   const key=[...dye.original.toArray(),dye.mean,...dye.pigment.toArray(),dye.mix].join(',');
-  if(part.baked?.has(key))return dye.geometry=part.baked.get(key);
+  if(part.baked?.has(key))return dye.geometry=part.baked.get(key)!;
   // During wind-up, keep only CPU buffers for this action. A real near
   // mesh adopts the same geometry. Cancellation drops the temporary map.
   const geometry=part.preview?.get(key)??bakeColors(source,dye);
@@ -59,7 +67,7 @@ export function treeGeometry(part,dye,preview=false){
   return dye.geometry=geometry;
 }
 
-function bakeColors(source,dye){
+function bakeColors(source:T.BufferGeometry,dye:Dye){
   const geometry=sharedGeometry(source),color=source.attributes.color.clone();
   const base=new T.Color(),painted=new T.Color();
   for(let i=0;i<color.count;i++){
@@ -72,7 +80,7 @@ function bakeColors(source,dye){
   return geometry;
 }
 
-function paintedMaterial(source){
+function paintedMaterial(source:T.MeshLambertMaterial):T.MeshLambertMaterial{
   const material=source.clone();
   if(effects)return effects.paintedTree(material);
   const cacheKey=source.customProgramCacheKey(),compile=source.onBeforeCompile;
@@ -91,9 +99,9 @@ function paintedMaterial(source){
 
 // Keep the plain source materials available for the menu, harvest and
 // shadow passes. Each LOD packs a different subset of the visible trees.
-export function paintedBatches(part,views){
+export function paintedBatches(part:TreePart,views:TreeBatch[]){
   const material=paintedMaterial(part.view.material);
-  function batch(source){
+  function batch(source:TreeBatch){
     const capacity=source.instanceMatrix.count,geometry=sharedGeometry(source.geometry);
     for(const key of ['treeTint','treeDye']){
       // Leave colour attributes versioned. DynamicDrawUsage forces the TSL
@@ -105,7 +113,7 @@ export function paintedBatches(part,views){
     mesh.frustumCulled=false;
     mesh.receiveShadow=true;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    source.parent.add(mesh);
+    source.parent!.add(mesh);
     views.push(mesh);
     return mesh;
   }

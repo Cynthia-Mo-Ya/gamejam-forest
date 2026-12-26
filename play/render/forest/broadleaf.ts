@@ -1,13 +1,15 @@
+import type {TreeShape,TreeSurface} from './tree-model.ts';
+import type {paint} from './needles.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 const {sin,cos,PI}=Math;
 
 // The first two quarters paint the leafy heart of a bough. The last two
 // retain sky between open sprays and the smaller, hanging branch tips.
-export function broadMap(kind,paint) {
-  return paint(512,(ctx,rand,stroke,gray)=>{
+export function broadMap(kind:string,paintTexture:typeof paint) {
+  return paintTexture(512,(ctx,rand,stroke,gray)=>{
     const maple=kind==='maple', birch=kind==='birch';
-    function leaf(x,y,angle,length,value) {
+    function leaf(x:number,y:number,angle:number,length:number,value:number) {
       ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
       ctx.scale(length*(.88+rand()*.24),length);
       // Draw the two sides separately, like two brushstrokes along a fold.
@@ -73,21 +75,21 @@ export function broadMap(kind,paint) {
   });
 }
 
-function radial(a,r,y) { return new T.Vector3(cos(a)*r,y,sin(a)*r); }
+function radial(a:number,r:number,y:number) { return new T.Vector3(cos(a)*r,y,sin(a)*r); }
 
 // Anchor each clump to a fork of the woody mesh. Spread the painted sprays
 // over an ellipsoidal volume, curving the corners back into the foliage.
-export function broadCrown(kind,spec,mesh,seeded,distant=false) {
+export function broadCrown(kind:string,spec:TreeShape,mesh:TreeSurface,seeded:(value:number)=>()=>number,distant=false) {
   const birch=kind==='birch', maple=kind==='maple', h=spec.height;
   const rand=seeded(birch?91:maple?73:306);
   const palette=spec.leaves.map(c=>new T.Color(c));
-  function clump(center,angle,size) {
+  function clump(center:T.Vector3,angle:number,size:number) {
     const radius=birch?1.25:maple?1.48:1.65;
     const stretch=new T.Vector3(radius,birch ? 1.13 : maple ? .98 : .8,radius*.95).multiplyScalar(size);
     const level=(center.y-4)/(h-4), base=palette[rand()<.45?0:1].clone();
     base.lerp(palette[2],.12+.26*level);
     const offset=angle+rand()*PI;
-    function spray(a,elevation,roll,tip) {
+    function spray(a:number,elevation:number,roll:number,tip:boolean) {
       const normal=radial(a,cos(elevation),sin(elevation));
       const across=radial(a+PI/2,1,0), vertical=radial(a,-sin(elevation),cos(elevation));
       across.applyAxisAngle(normal,roll); vertical.applyAxisAngle(normal,roll);
