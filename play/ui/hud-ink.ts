@@ -1,14 +1,14 @@
 // The same drawings scale with the translated captions. Keep pen widths in
 // CSS pixels so a long tip doesn't turn its side strokes into thick bars.
-export function installHudInk(root){
+export function installHudInk(root:HTMLElement){
   if(root.style.getPropertyValue('--ink-paper'))return;
-  const ns=root.querySelector('svg').namespaceURI;
-  const paint=(key,w,h,paths)=>{
+  const ns='http://www.w3.org/2000/svg';
+  const paint=(key:string,w:number,h:number,paths:string)=>{
     const svg=`<svg xmlns="${ns}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" fill="none"
       stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
     root.style.setProperty('--ink-'+key,`url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
   };
-  const line=(path,color,width)=>`<path d="${path}" stroke="${color}" stroke-width="${width}" vector-effect="non-scaling-stroke"/>`;
+  const line=(path:string,color:string,width:number)=>`<path d="${path}" stroke="${color}" stroke-width="${width}" vector-effect="non-scaling-stroke"/>`;
   paint('paper',300,100,`
     <path d="M4 6 L67 3 139 4 275 2 298 5 296 36 299 39 297 63 298 95 265 96 201 98 124 96 21 99 3 96 5 68 2 66 4 62 2 18Z" fill="#ffe6ae" stroke="#51351f" stroke-width="1.7" vector-effect="non-scaling-stroke"/>
     <path d="M5 8 L159 5 292 6 289 55 294 91 106 95 6 93Z" fill="#fff0c9"/>

@@ -1,36 +1,57 @@
-import {roomInk,speechInk} from './cover-ink.js';
+import {roomInk,speechInk} from './cover-ink.ts';
+
+import {element} from './hud-elements.ts';
+import type {coverFrames} from '../render/cover/cover-frames.ts';
+
+declare const __DOUYIN__:boolean;
+type Home='help'|'solo'|'party';
+type Choice='new'|'continue'|'create'|'join';
+type Page='home'|'solo'|'party';
+type Item<T>=[id:T,label:string];
+type Frames=ReturnType<typeof coverFrames>;
+type Sound='board'|'back'|'pop'|'gear'|'choose'|'hover';
+interface Options {
+  resume():boolean;
+  begin():void;
+  save?:{available:boolean}|null;
+  sound:{play(name:Sound,index?:number):void;dispose():void};
+  lanUi?:{open(host:boolean):void;preload?():void};
+  preload?():void;
+  openHelp():void;
+  confirmNew?(begin:()=>void):void;
+}
 
 // The same accessible buttons move from the planks to the two speakers.
-const pages={
+const pages:{home:Item<Home>[];solo:Item<Choice>[];party:Item<Choice>[]}={
   home:[['solo','孤腚伐木'],typeof __DOUYIN__!=='undefined'&&__DOUYIN__?['help','玩法帮助']:['party','群腚伐木']],
   solo:[['continue','继续伐木'],['new','新的存档']],
   party:[['create','新建房间'],['join','加入房间']]
 };
 
-export async function finishLoadingTrip(cover){
+export async function finishLoadingTrip(cover:{reveal():void}){
   cover.reveal();
   if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const load=document.querySelector('.rg-load');
+  const load=element(document,'.rg-load');
   // Freeze the last visible pose, as soon as the first menu frame is ready.
   // Keep the sign disabled until the entire paper layer has faded away.
   load.classList.add('is-revealing');
-  const fade=load.querySelector('.rg-loading-note').getAnimations?.()[0];
+  const fade=element(load,'.rg-loading-note').getAnimations?.()[0];
   if(fade)await fade.finished.catch(()=>{}); // Reduced motion can change mid-fade.
   load.classList.remove('is-revealing');
 }
 
-export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confirmNew}){
-  const load=document.querySelector('.rg-load');
-  const sign=load.querySelector('.rg-sign');
+export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confirmNew}:Options){
+  const load=element(document,'.rg-load');
+  const sign=element(load,'.rg-sign');
   const buttons=[...sign.querySelectorAll('button')];
-  const back=load.querySelector('.rg-back');
-  const offline=load.querySelector('.rg-offline');
-  const gear=load.querySelector('.rg-options');
-  const hits=[],lines=[],planks=[],ink=[];
-  let page='home',choices=pages.home,progress=0,selected=-1,moving=false,focus=-1;
-  let reveal=0,frames;
+  const back=element<HTMLButtonElement>(load,'.rg-back');
+  const offline=load.querySelector<HTMLDialogElement>('.rg-offline');
+  const gear=element<HTMLButtonElement>(load,'.rg-options');
+  const hits:HTMLElement[]=[],lines:HTMLCanvasElement[]=[],planks:HTMLButtonElement[]=[],ink:string[]=[];
+  let page:Page='home',choices:Item<Home|Choice>[]=pages.home,progress=0,selected=-1,moving=false,focus=-1;
+  let reveal=0,frames:Frames|null=null;
   const cues=[.34,.445],duration=.60;
-  function show(next,keyboard=false){
+  function show(next:Page,keyboard=false){
     const closer=next!=='home';
     reveal=closer&&page!=='home'?Math.min(.21,progress*duration):0;
     moving=closer||next!==page;
@@ -65,18 +86,18 @@ export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confir
       const description=typeof __DOUYIN__!=='undefined'&&__DOUYIN__?'查看操作说明':'多人游戏';
       button.setAttribute('aria-description',closer?(i?'蓝豆豆':'红豆豆'):(i?description:'单人游戏'));
       if(closer){
-        if(ink[i]!==id){
+        if(id!=='help'&&ink[i]!==id){
           speechInk(lines[i],id,i);
           ink[i]=id;
         }
-        lines[i].style.scale=0;
+        lines[i].style.scale='0';
       }
     });
     frames?.request();
   }
   // Use the camera clock for the two pops. Reversing the camera with Escape
   // cancels the remaining cues, even if the tab was hidden mid-flight.
-  function advance(dt,still){
+  function advance(dt:number,still:boolean){
     const closer=page!=='home';
     if(moving){
       const before=reveal;
@@ -86,12 +107,12 @@ export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confir
       if(closer)choices.forEach((_,i)=>{
         if(before<cues[i]&&reveal>=cues[i])sound.play('pop',i);
         const t=Math.min(1,Math.max(0,(reveal-cues[i])/.155));
-        lines[i].style.scale=1+(t-1)**2*(2.6*t-1);
+        lines[i].style.scale=String(1+(t-1)**2*(2.6*t-1));
       });
       if(closer?reveal===duration:progress===0){
         progress=closer?1:0;
         moving=false;
-        for(const button of buttons)button.disabled=button.hidden;
+        for(const button of buttons)button.disabled=!!button.hidden;
         if(focus>=0&&!document.querySelector('dialog[open]'))buttons[focus].focus({preventScroll:true});
         if(!closer)selected=-1;
       }
@@ -104,7 +125,7 @@ export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confir
       show('solo',sign.contains(document.activeElement));
     }
   }
-  function select(action,i,keyboard){
+  function select(action:Home|Choice,i:number,keyboard=false){
     if(action==='help'){sound.play('gear');openHelp();return}
     if(action==='solo'||action==='party')return show(action,keyboard);
     sound.play('choose',i);
@@ -115,18 +136,18 @@ export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confir
       else begin();
     }else if(lanUi&&globalThis.navigator?.onLine!==false){
       lanUi.open(action==='create');
-    }else if(typeof __DOUYIN__==='undefined'||!__DOUYIN__){
+    }else if(offline&&(typeof __DOUYIN__==='undefined'||!__DOUYIN__)){
       const host=action==='create';
       offline.dataset.mode=action;
-      const heading=offline.querySelector('h2');
+      const heading=element<HTMLHeadingElement>(offline,'h2');
       heading.textContent=choices[i][1];
       roomInk(heading,action);
-      offline.querySelector('p').textContent=lanUi?'当前没有网络连接。可以继续单人游戏，联网后再进入房间。':host?'离线版只能单人游玩。请在电脑上启动联机服务，用浏览器打开游戏地址，再新建房间。':
+      element(offline,'p').textContent=lanUi?'当前没有网络连接。可以继续单人游戏，联网后再进入房间。':host?'离线版只能单人游玩。请在电脑上启动联机服务，用浏览器打开游戏地址，再新建房间。':
         '离线版无法查找在线房间。连接房主所在的 Wi-Fi，打开房主分享的邀请链接即可加入。';
       offline.showModal();
     }
   }
-  function escape(e){
+  function escape(e:KeyboardEvent){
     if(e.key!=='Escape'||page==='home'||document.querySelector('dialog[open]'))return;
     e.preventDefault();
     show('home',true);
@@ -139,7 +160,7 @@ export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confir
     line.className='rg-line';hit.className='rg-bean-hit';
     button.append(line,hit);
     lines.push(line);hits.push(hit);
-    button.onclick=e=>select(button.dataset.action,i,e.detail===0);
+    button.onclick=e=>{if(choices[i])select(choices[i][0],i,e.detail===0)};
     button.onpointerenter=e=>{
       if(!moving&&e.pointerType==='mouse')sound.play('hover',i);
     };
@@ -175,6 +196,6 @@ export function bindCover({resume,begin,lanUi,save,sound,preload,openHelp,confir
     sound.dispose();
   }
   return {buttons,planks,advance,hits,dispose,suspend,
-    attach(loop){frames=loop},reveal(){frames?.start()},
+    attach(loop:Frames){frames=loop},reveal(){frames?.start()},
     get selected(){return selected},get moving(){return moving}};
 }

@@ -88,7 +88,7 @@ export async function launch({devServer,profile}:Mode,
     enterStudio.abort();
   });
   if(platform.exposeTest){
-    const host=Object.assign(window,{testRun:sim,testRender:{draw,renderer},
+    const host=Object.assign(window,{testRun:sim,testRender:{draw,renderer,preparePeers:lobby?.prepareViews},
       testMetrics:()=>({calls:draw.calls,triangles:draw.triangles,gpu:draw.gpuMs})});
     if('frameProbe' in host)(host.frameProbe as {track(callback:FrameRequestCallback):void})?.track(loop.animate);
   }

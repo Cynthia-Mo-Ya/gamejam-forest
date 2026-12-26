@@ -1,6 +1,6 @@
 import {cabinMirror,mirrorEntrance} from '../../packages/gameplay/cabin-mirror.ts';
-import {bindCover,finishLoadingTrip} from '../ui/cover.js';
-import {activateOpening,playOpening,preloadOpening} from '../ui/opening.js';
+import {bindCover,finishLoadingTrip} from '../ui/cover.ts';
+import {activateOpening,playOpening,preloadOpening} from '../ui/opening.ts';
 import {soloSave} from '../../packages/persistence/solo-save.ts';
 import {yieldForLoading} from './loading-steps.ts';
 

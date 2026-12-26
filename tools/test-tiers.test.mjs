@@ -46,7 +46,7 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
     ['server/lan-server.ts',['server/room-trucks']],
     ['play/sim-harvest.js',['play/harvest']],
     ['packages/simulation/sim-harvest.ts',['play/harvest']],
-    ['play/ui/opening-wipe.js',['play/opening','play/face-room']],
+    ['play/ui/opening-wipe.ts',['play/opening','play/face-room']],
     ['play/runtime/title-session.ts',['play/opening','play/face-room']],
     ['play/data/restore-scene.js',['play/scene-format']],
     ['packages/gameplay/casino.d.ts',['play/lan-wheel']],

@@ -1,8 +1,9 @@
 // The first scene render warms the shaders under the loading paper. Start
 // the clock only when it fades, and give the film exclusive use of the GPU.
-export function coverFrames(motion,draw,move,release,canvas){
+export function coverFrames(motion:MediaQueryList,draw:(dt:number,resized:boolean)=>void,
+  move:(event:PointerEvent)=>void,release?:()=>void,canvas?:HTMLCanvasElement){
   const events=new AbortController(),options={signal:events.signal};
-  let active=false,raf=null,previous,resized=false,lost=false;
+  let active=false,raf:number|null=null,previous=0,resized=false,lost=false;
   function request(){
     if(active&&!lost&&!document.hidden&&raf===null)raf=requestAnimationFrame(frame);
   }
@@ -15,7 +16,7 @@ export function coverFrames(motion,draw,move,release,canvas){
     previous=performance.now();
     request();
   }
-  function frame(now){
+  function frame(now:number){
     raf=null;
     if(document.hidden||!active)return;
     const dt=Math.max(0,(now-previous)/1000);

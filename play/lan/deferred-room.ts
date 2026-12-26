@@ -20,17 +20,19 @@ export function deferredRoom(create:(client:Client)=>Participant, load=()=>impor
   let attempt=0;
   const traffic={sent:0,received:0,enabled:false};
   function prepare(){
-    return pending??=load().catch(error=>{
+    return pending??=load().then(module=>client=module).catch(error=>{
       pending=undefined;
       throw new Error('联机组件加载失败，请检查网络，必要时刷新页面。',{cause:error});
     });
   }
   function ready(){
-    if(!client)throw Error('进房前无法绘制队友');
+    if(!client)throw Error('绘制队友前需要加载联机组件');
     return client;
   }
   const createRemotePlayers:Client['createRemotePlayers']=options=>ready().createRemotePlayers(options);
   return {
+    // Rendering remote actors and opening a socket have separate lifetimes.
+    async prepareViews(){await prepare();},
     preload(){void prepare().catch(()=>{});},
     createTeamHud(...args:Parameters<Client['createTeamHud']>){return ready().createTeamHud(...args);},
     createRemotePlayers,
@@ -42,8 +44,7 @@ export function deferredRoom(create:(client:Client)=>Participant, load=()=>impor
         const loaded=await prepare();
         if(epoch!==attempt)throw Error('已取消进房');
         if(!participant){
-          client=loaded;
-          participant=create(client);
+          participant=create(loaded);
           participant.traffic.enabled=traffic.enabled;
         }
         await participant.connect(options);

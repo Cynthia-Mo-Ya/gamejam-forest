@@ -1,16 +1,24 @@
 import {showDialog} from '../runtime/dialog.ts';
-import {woodWipe} from './opening-wipe.js';
+import {woodWipe} from './opening-wipe.ts';
 
 // Room admission is asynchronous and can outlast mobile audio activation.
 // Keep the face editor and gameplay clock stopped until the picture is covered.
+interface Stage {
+  frame(time:number,clock:number):void;
+  dispose():void;
+}
+interface Graphics {failed:boolean;restoring:Promise<void>|null}
+type Transition='skip'|'ended';
+type Task=()=>unknown;
+
 const holdMs = 900, duration = 46;
 
 // Import into the live document. A clone owned by the inert template
 // document does not fetch audio in WebKit until it is attached.
 export function preloadOpening() {
-  const content = document.querySelector('#opening')?.content;
-  if (!content) return;
-  const dialog = document.importNode(content.firstElementChild, true);
+  const content = document.querySelector<HTMLTemplateElement>('#opening')?.content;
+  if (!content?.firstElementChild) return;
+  const dialog = document.importNode(content.firstElementChild, true) as HTMLDialogElement;
   const audio = dialog.querySelector('audio');
   if (audio) {
     audio.preload = 'auto';
@@ -22,7 +30,7 @@ export function preloadOpening() {
 // WebKit grants activation per element. Prime the same soundtrack inside
 // the click/submit handler, before module loading or room admission yields.
 const muted = () => !!document.querySelector('.rg-menu-sound[aria-pressed=false]');
-export function activateOpening(prepared) {
+export function activateOpening(prepared?:HTMLDialogElement) {
   const media = prepared?.querySelector?.('audio');
   if (!media?.play || !media.pause || muted()) return;
   try {
@@ -35,11 +43,12 @@ export function activateOpening(prepared) {
   }
 }
 
-export function playOpening(next, preparation = [], graphics, opening, prepared, prewarm) {
+export function playOpening(next:()=>void|Promise<void>, preparation:Task[] = [], graphics?:Graphics,
+  opening?:(canvas:HTMLCanvasElement)=>Stage, prepared?:HTMLDialogElement, prewarm?:Task) {
   // The director owns the gameplay camera until the wipe covers the frame.
   // Stage the cabin and handheld only after the director releases it.
   let step = 0;
-  async function ready(batched = false) {
+  async function ready(batched = false):Promise<void> {
     while (step < preparation.length) {
       if (graphics?.failed) return;
       if (graphics?.restoring) return graphics.restoring.then(() => ready(batched));
@@ -47,28 +56,29 @@ export function playOpening(next, preparation = [], graphics, opening, prepared,
       if (graphics?.failed) return;
       if (graphics?.restoring) return graphics.restoring.then(() => ready(batched));
       if (batched && step < preparation.length && !document.hidden) {
-        await new Promise(requestAnimationFrame);
+        await new Promise<number>(resolve=>requestAnimationFrame(resolve));
       }
     }
     if (graphics?.failed) return;
     if (graphics?.restoring) return graphics.restoring.then(() => ready(batched));
     return next();
   }
-  const template = document.querySelector('#opening');
+  const template = document.querySelector<HTMLTemplateElement>('#opening');
   if (!template || !opening) return ready();
   if (document.querySelector('.rg-opening')) throw Error('开场已经在播放');
   const dialog = prepared && !prepared.querySelector('audio')?.error
-    ? prepared : template.content.firstElementChild.cloneNode(true);
-  const media = dialog.querySelector('audio');
-  if (!media) return ready();
-  let complete;
-  const completion = new Promise(resolve => { complete = resolve; });
-  let holding = null, holdTimer, finished = false;
-  let stage, raf, time = 0, silent = false, lastFrame, lastProgress;
+    ? prepared : template.content.firstElementChild!.cloneNode(true) as HTMLDialogElement;
+  const audio = dialog.querySelector('audio');
+  if (!audio) return ready();
+  const media = audio;
+  let complete!:(leaving:Promise<void>)=>void;
+  const completion = new Promise<void>(resolve => { complete = resolve; });
+  let holding:string|number|null = null, holdTimer:ReturnType<typeof setTimeout>|undefined, finished = false;
+  let stage:Stage|null=null, raf=0, time = 0, silent = false, lastFrame=0, lastProgress=0;
 
   let waiting = false;
-  function frame(stamp) {
-    if (finished || document.hidden) return;
+  function frame(stamp?:number) {
+    if (finished || document.hidden || !stage) return;
     if (graphics?.failed) return finish();
     if (graphics?.restoring) {
       if (waiting) return;
@@ -108,13 +118,13 @@ export function playOpening(next, preparation = [], graphics, opening, prepared,
     holding = null;
     dialog.classList.remove('is-holding');
   }
-  function hold(id) {
+  function hold(id:string|number) {
     if (finished || holding !== null || document.hidden) return;
     holding = id;
     dialog.classList.add('is-holding');
     holdTimer = setTimeout(() => finish('skip'), holdMs);
   }
-  function finish(reason) {
+  function finish(reason?:Transition) {
     if (finished) return;
     finished = true;
     cancelAnimationFrame(raf);
@@ -127,11 +137,11 @@ export function playOpening(next, preparation = [], graphics, opening, prepared,
     // Adopt the whole RAF/async chain so entry can surface a retry dialog.
     complete(leave(reason));
   }
-  async function leave(reason) {
+  async function leave(reason?:Transition) {
     try {
       if (!reason) return await handoff();
       if (!graphics?.failed && !graphics?.restoring) {
-        const failed = error => console.warn('预热失败，将在交接时重试', error);
+        const failed = (error:unknown) => console.warn('预热失败，将在交接时重试', error);
         try { Promise.resolve(prewarm?.()).catch(failed); } catch (error) { failed(error); }
       }
       await woodWipe(dialog, handoff, reason === 'skip');
@@ -180,7 +190,7 @@ export function playOpening(next, preparation = [], graphics, opening, prepared,
   dialog.onkeyup = event => {
     if (event.code === holding) cancelHold();
   };
-  dialog.oncancel = dialog.oncontextmenu = event => event.preventDefault();
+  dialog.oncancel = dialog.oncontextmenu = (event:Event) => event.preventDefault();
   window.addEventListener('blur', cancelHold);
 
   // The pictures can finish independently if the browser refuses playback
@@ -217,7 +227,7 @@ export function playOpening(next, preparation = [], graphics, opening, prepared,
   document.body.append(dialog);
   showDialog(dialog);
   try {
-    stage = opening(dialog.querySelector('.rg-film'));
+    stage = opening(dialog.querySelector<HTMLCanvasElement>('.rg-film')!);
   } catch (error) {
     console.error('开场准备失败，直接进入游戏', error);
     finish();

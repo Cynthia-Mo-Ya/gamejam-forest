@@ -1,11 +1,17 @@
 import {showDialog} from '../runtime/dialog.ts';
 import {listen} from '../runtime/session.ts';
 import {moves} from '../../packages/gameplay/jeans.ts';
+import {element,type Caption} from './hud-elements.ts';
+import type {mountGuide as MountGuide} from '../../packages/ui/guide.tsx';
 import {keycap} from './combat-icons.ts';
 
 import {topics} from '../../packages/ui/guide-data.ts';
 
-function setupMoves(panel,touch,caption){
+declare const __DOUYIN__:boolean;
+type Guide=typeof MountGuide;
+type PlayPageSound=(index:number)=>void;
+
+function setupMoves(panel:HTMLElement,touch:boolean,caption:Caption){
   panel.className="rg-butt-guide";
   const note=document.createElement("p"),list=document.createElement("div");
   caption(note,(touch?"轻点「顶开」使出后弹。按住滑到已学招式，松手施放，滑出范围取消。扛木时也能出招。":"扛木时也能出招，按 1 至 4 施放已学招式。")+
@@ -21,14 +27,14 @@ function setupMoves(panel,touch,caption){
     name.textContent=move.name;
     effect.textContent=effects[id];
     card.className="rg-move-card";
-    card.dataset.move=id;
+    card.dataset.move=String(id);
     card.append(button,name,effect,status);
     list.append(card);
     return {card,status};
   });
-  return level=>{
+  return (level:number)=>{
     for(let id=1;id<moves.length;id++){
-      const {card,status}=cards[id],move=moves[id];
+      const {card,status}=cards[id]!,move=moves[id]!;
       const learned=id<=level;
       card.classList.toggle("is-learned",learned);
       status.textContent=id===1?move.garment:learned?"已学会":"升到"+move.garment;
@@ -38,18 +44,18 @@ function setupMoves(panel,touch,caption){
 
 // Keep keyboard navigation local to its tab list. Sliders, radio groups and
 // the lighting selector use the same arrow keys for their own values.
-function setupTabs(list,onPage,entry){
-  const tabs=[...list.children];
+function setupTabs(list:HTMLElement,onPage:PlayPageSound,entry?:HTMLElement){
+  const tabs=[...list.querySelectorAll<HTMLButtonElement>(':scope > [role=tab]')];
   const panels=tabs.map(tab=>{
-    const panel=document.getElementById('guide-'+tab.id.slice(4));
+    const panel=element(document,'#guide-'+tab.id.slice(4));
     tab.setAttribute('aria-controls',panel.id);
     panel.setAttribute('aria-labelledby',tab.id);
     return panel;
   });
-  let selected;
-  function select(next){
+  let selected:HTMLButtonElement;
+  function select(next:HTMLButtonElement){
     if(selected===next)return;
-    if(selected&&list.closest('dialog').open)onPage(tabs.indexOf(next));
+    if(selected&&list.closest('dialog')?.open)onPage(tabs.indexOf(next));
     selected=next;
     tabs.forEach((tab,i)=>{
       const active=tab===next;
@@ -60,7 +66,7 @@ function setupTabs(list,onPage,entry){
     });
   }
   tabs.forEach(tab=>tab.onclick=()=>select(tab));
-  function navigate(event){
+  function navigate(event:KeyboardEvent){
     if(event.metaKey||event.ctrlKey||event.altKey)return;
     const visible=tabs.filter(tab=>!tab.hidden);
     const current=visible.indexOf(selected);
@@ -84,8 +90,8 @@ function setupTabs(list,onPage,entry){
 
 // The embedded player has no React DOM runtime. It shares all help content
 // with the browser and only updates the highlighted tutorial step.
-function embeddedGuide(sections,pages,touch,caption){
-  const steps=new Map();
+const embeddedGuide:Guide=(sections,pages,touch,caption)=>{
+  const steps=new Map<number,HTMLLIElement>();
   for(const [name,panel] of Object.entries(sections)){
     const list=document.createElement('ul');
     panel.append(list);
@@ -106,18 +112,18 @@ function embeddedGuide(sections,pages,touch,caption){
       else row.removeAttribute('aria-current');
     }
   };
-}
+};
 
-export function setupManual(dialog,touch,caption,onPage,mountGuide){
+export function setupManual(dialog:HTMLDialogElement,touch:boolean,caption:Caption,onPage:PlayPageSound,mountGuide?:Guide){
   const pages=topics(touch);
   if(typeof __DOUYIN__!=='undefined'&&__DOUYIN__){
     pages.basics=pages.basics.filter(([title])=>title!=='拍照');
     pages.logging=pages.logging.filter(([title])=>title!=='联机搭车');
   }
-  const help=dialog.querySelector('#guide-help');
-  const topicsList=help.querySelector('[role=tablist]');
-  const sections={};
-  let showMoves;
+  const help=element(dialog,'#guide-help');
+  const topicsList=element(help,'[role=tablist]');
+  const sections:Record<string,HTMLElement>={};
+  let showMoves:ReturnType<typeof setupMoves>;
   for(const tab of topicsList.children){
     const name=tab.id.slice(4);
     const panel=document.createElement('section');
@@ -131,22 +137,22 @@ export function setupManual(dialog,touch,caption,onPage,mountGuide){
     }
     sections[name]=panel;
   }
-  let selectStage;
-  function showGuide(stage,level){
+  let selectStage:ReturnType<Guide>|undefined;
+  function showGuide(stage:number|undefined,level:number){
     selectStage??=(mountGuide??embeddedGuide)(sections,pages,touch,caption);
     selectStage(stage);
     showMoves(level);
   }
   setupTabs(topicsList,onPage);
-  const categories=dialog.querySelector('.rg-categories');
-  const selectGeneral=setupTabs(categories,onPage,dialog.querySelector('.rg-resume'));
+  const categories=element(dialog,'.rg-categories');
+  const selectGeneral=setupTabs(categories,onPage,element(dialog,'.rg-resume'));
   const narrow=matchMedia('(max-width: 539px)');
   const orient=()=>categories.setAttribute('aria-orientation',narrow.matches?'horizontal':'vertical');
   listen(narrow,'change',orient);
   orient();
-  const title=dialog.querySelector('h2'),back=dialog.querySelector('.rg-resume span');
-  const helpTab=dialog.querySelector('#tab-help');
-  function openManual(stage,level=1){
+  const title=element(dialog,'h2'),back=element(dialog,'.rg-resume span');
+  const helpTab=element(dialog,'#tab-help');
+  function openManual(stage:number|undefined,level=1){
     showGuide(stage,level);
     showDialog(dialog);
   }

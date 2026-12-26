@@ -1,12 +1,13 @@
 // A cross-section of the fallen tree grows over the last frame. Once all four
 // corners are covered, reveal either the handheld or the playable scene.
-export async function woodWipe(dialog, next, quick) {
+export async function woodWipe(dialog:HTMLDialogElement, next:()=>Promise<void>, quick:boolean) {
   if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return next();
   const canvas = document.createElement('canvas');
   canvas.className = 'rg-wood-wipe';
   canvas.setAttribute('aria-hidden', 'true');
-  const c = canvas.getContext('2d');
-  if (!c) return next();
+  const context = canvas.getContext('2d');
+  if (!context) return next();
+  const c = context;
   dialog.append(canvas);
   // Keep zooming on the compositor during the studio's first shader compile.
   canvas.animate?.({transform:['scale(1)', 'scale(1.3)']}, {
@@ -23,14 +24,14 @@ export async function woodWipe(dialog, next, quick) {
   grain.closePath();
   const cracks = new Path2D('M-91 -25 L-71 -21 L-74 -19 L-43 -13 L-70 -19 L-68 -22 Z ' +
     'M82 44 L62 29 L61 32 L41 17 L60 35 L63 32 Z M53 -77 L43 -55 L56 -74 Z');
-  function ring(size, color) {
+  function ring(size:number, color:string) {
     c.save();
     c.scale(size, size);
     c.fillStyle = color;
     c.fill(grain);
     c.restore();
   }
-  function paint(size, hole) {
+  function paint(size:number, hole:number) {
     const scale = Math.min(devicePixelRatio, 1600 / Math.max(innerWidth, innerHeight));
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale);
     if (w !== canvas.width || h !== canvas.height) {
@@ -71,9 +72,9 @@ export async function woodWipe(dialog, next, quick) {
     c.restore();
   }
 
-  let last, elapsed = 0, revealing = false;
+  let last:number|undefined, elapsed = 0, revealing = false;
   for (;;) {
-    const now = await new Promise(requestAnimationFrame);
+    const now = await new Promise<number>(resolve=>requestAnimationFrame(resolve));
     const dt = last == null ? 0 : Math.max(0, now - last);
     last = now;
     elapsed += revealing ? Math.min(dt, 50) : dt;

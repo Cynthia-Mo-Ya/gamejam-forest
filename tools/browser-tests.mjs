@@ -530,6 +530,8 @@ async function lifecycle(browser,base,mode){
   // The title scene temporarily owns the renderer and hides the actors.
   // Measure reconnects after the opening has returned the real game view.
   await enterGame(page);
+  // This single-player fixture adds synthetic actors below without joining a room.
+  await page.evaluate(()=>testRender.preparePeers());
   const result=await page.evaluate(()=>{
     const {draw,renderer}=testRender,s=testRun.state;
     const render=()=>draw(1/60,{reset:true},.25,1);

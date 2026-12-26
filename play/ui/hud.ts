@@ -4,7 +4,7 @@ import type {mountGuide as Guide} from '../../packages/ui/guide.tsx';
 import {showDialog} from '../runtime/dialog.ts';
 import {touchScreen} from '../runtime/viewport.ts';
 import {criticalHealth} from '../../packages/gameplay/health.ts';
-import {setupManual} from './manual.js';
+import {setupManual} from './manual.ts';
 import {heartOverlays} from './combat-icons.ts';
 import {guidance} from './guidance.ts';
 import {setupPhoto} from './photo.ts';

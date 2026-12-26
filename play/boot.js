@@ -1,5 +1,5 @@
 import {yieldForLoading} from './runtime/loading-steps.ts';
-import {installHudInk} from './ui/hud-ink.js';
+import {installHudInk} from './ui/hud-ink.ts';
 import {mobileScreen} from './runtime/mobile-screen.ts';
 import {launchMode} from './runtime/launch.ts';
 

@@ -4,7 +4,7 @@ import * as T from './vendor/three.module.min.js';
 import {staged,backgroundJob} from './runtime/loading-steps.ts';
 import {preparePrograms} from './render/compile-programs.ts';
 import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './render/world-loading.js';
-import {playOpening} from './ui/opening.js';
+import {playOpening} from './ui/opening.ts';
 import {sampleGrid,gridGeometry} from './render/landscape/terrain-sample.js';
 
 test('分批构建和同步构建使用相同的地形、道路和顶点色',async()=>{

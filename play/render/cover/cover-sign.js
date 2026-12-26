@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {mergeGeometries,mergeGroups} from '../../vendor/BufferGeometryUtils.js';
-import {plankInk} from '../../ui/cover-ink.js';
+import {plankInk} from '../../ui/cover-ink.ts';
 
 const {sin,cos,PI}=Math;
 const turn=2*PI;

@@ -1,7 +1,7 @@
 import './compat.js';
 import {showDialog} from '../../play/runtime/dialog.ts';
 import {startSession,onSessionEnd} from '../../play/runtime/session.ts';
-import {installHudInk} from '../../play/ui/hud-ink.js';
+import {installHudInk} from '../../play/ui/hud-ink.ts';
 import {engineOptions} from '../../play/runtime/engines.ts';
 import {launch} from '../../play/main.ts';
 import {yieldForLoading} from '../../play/runtime/loading-steps.ts';

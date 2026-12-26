@@ -70,3 +70,19 @@ test('联机模块载入失败不创建连接，失败后能重新发起加载',
   assert.equal(tries,2);
   assert.deepEqual(calls,['created','木屋']);
 });
+
+test('按需准备队友模型可单独渲染，不建房、不连网，真正进房复用同一份资源',async()=>{
+  let loads=0;
+  const {prepareViews,net,calls,createRemotePlayers}=setup(async()=>{
+    loads++;
+    return {createRemotePlayers:({scene})=>scene};
+  });
+  assert.throws(()=>createRemotePlayers({}),/加载联机组件/);
+  await Promise.all([prepareViews(),prepareViews()]);
+  assert.equal(createRemotePlayers({scene:'试绘'}),'试绘');
+  assert.equal(net.connected,false);
+  assert.deepEqual(calls,[]);
+  await net.connect(admission);
+  assert.equal(loads,1);
+  assert.deepEqual(calls,['created','木屋']);
+});

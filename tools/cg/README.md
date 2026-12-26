@@ -30,7 +30,7 @@ sh tools/cg/export.sh
 - `chop.js` 让拳头分别落在树干的三处，树倒后将刻痕映射到原木。`expressions.js` 在游戏脸部贴图上画出惊慌的嘴和汗滴。
 - `split.js` 让森林和熊窝的两台相机拍摄同一帧。20.50 秒开始斜切分屏，21.54 秒树干断裂时岩背睁眼，22.38 秒树倒，22.625 秒切回杯子特写。补拍范围为 `START=18.875 END=22.625`。
 - `wordmark.js` 沿用首页的 `assets/cover/title.jpg` 手写原稿。`titles.js` 让两行字依次落下，最后一帧保留片名。补拍范围为 `START=43.5 END=46`。
-- 完整版每次新建、继续单人存档或连上房间都会播放开场。`play/ui/opening.js` 在播放结束或长按跳过后调用 `play/ui/opening-wipe.js`。年轮盖满画面后，首次单人开局和多人游戏进入表情屋，已有单人存档的玩家进入林场。启用减少动态效果时略过年轮。单独播放 MP4 看不到转场。运行 `node tools/browser-tests.mjs opening resume` 验证交接。
+- 完整版每次新建、继续单人存档或连上房间都会播放开场。`play/ui/opening.ts` 在播放结束或长按跳过后调用 `play/ui/opening-wipe.ts`。年轮盖满画面后，首次单人开局和多人游戏进入表情屋，已有单人存档的玩家进入林场。启用减少动态效果时略过年轮。单独播放 MP4 看不到转场。运行 `node tools/browser-tests.mjs opening resume` 验证交接。
 - `recovery.js` 控制摔倒、闭眼、金星绕头、甩头清醒和捡手机。`takes.js` 在 34.71 秒启动落地动作，单独留出 3 秒给岩背缓过神。改动镜头节奏时同步调整 `titles.js` 和 `score.py`。
 
 ## 成片时间点

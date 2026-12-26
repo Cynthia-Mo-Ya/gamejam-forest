@@ -6,7 +6,7 @@ import {coverLens} from './cover-lens.js';
 import * as T from '../../vendor/three.module.min.js';
 import {coverBeans} from './cover-beans.js';
 import {coverSign} from './cover-sign.js';
-import {coverFrames} from './cover-frames.js';
+import {coverFrames} from './cover-frames.ts';
 import {releaseClone,releaseModel} from '../release-view.js';
 
 const {sin,cos,PI,min,max}=Math;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activateOpening,playOpening} from './ui/opening.js';
+import {activateOpening,playOpening} from './ui/opening.ts';
 
 function film(t,muted=false){
   const events=[];
