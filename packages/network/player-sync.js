@@ -1,5 +1,5 @@
 import {hasTimber} from '../gameplay/delivery.ts';
-import {playerSpacing} from '../physics/collision.js';
+import {playerSpacing} from '../physics/collision.ts';
 import {rescueDuration} from '../gameplay/rescue.ts';
 import {showCompanion} from '../gameplay/pet-catalog.ts';
 

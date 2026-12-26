@@ -6,7 +6,7 @@ import {woodMass} from '../packages/physics/cargo.js';
 import {truckBase} from '../packages/gameplay/tailgate.ts';
 import {crossings} from '../packages/gameplay/travel.ts';
 import {preload,preloadLayer} from './test-cargo.mjs';
-import {collisionMap} from '../packages/physics/collision.js';
+import {collisionMap} from '../packages/physics/collision.ts';
 import {packSelfState,samplePose,actionKey} from '../packages/network/player-sync.js';
 
 const layout={width:378,height:176};

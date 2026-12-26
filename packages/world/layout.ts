@@ -33,6 +33,7 @@ export interface RiverStone extends Point {
   paint?:ScenePaint;
 }
 export interface Terrain extends Geography {
+  customScene?:boolean;
   sceneData?:SceneEdits;
   trees?:Point[];
   originalTrees?:Point[];

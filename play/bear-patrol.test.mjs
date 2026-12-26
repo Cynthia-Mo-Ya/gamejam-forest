@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPursuit} from '../packages/simulation/pursuit.js';
 import {bearContact} from '../packages/gameplay/bear-body.ts';
-import {collisionMap,vehicleGap} from '../packages/physics/collision.js';
+import {collisionMap,vehicleGap} from '../packages/physics/collision.ts';
 import {blocksBarrier} from '../packages/gameplay/bear-tactics.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {freight} from '../packages/gameplay/routes.ts';

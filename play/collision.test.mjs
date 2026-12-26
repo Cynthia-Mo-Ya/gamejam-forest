@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
-import {collisionMap} from '../packages/physics/collision.js';
+import {collisionMap} from '../packages/physics/collision.ts';
 import {showroom} from '../packages/gameplay/fleet.ts';
 import {riverX} from '../packages/gameplay/travel.ts';
 import {elevation} from '../packages/gameplay/mountain.ts';
@@ -245,4 +245,42 @@ test('高墙仍不能跳过，桥端落点不会把玩家卡住',()=>{
   field.walk(s,2.4,0);
   s.air=0;field.walk(s,0,0);
   assert.ok(field.canStand(s.x,s.y),'桥端落地不被卡住');
+});
+
+test('同图两局共用固定墙体，树桩、车斗和倒树桥各自独立',async()=>{
+  const {gameLayout}=await import('../packages/world/game-layout.ts');
+  const {startState}=await import('../packages/simulation/start-state.js');
+  const source=gameLayout(layout);
+  function fresh(){
+    const {layout:map,state}=startState(source);
+    return {state,field:collisionMap(map,state.trees,state,source)};
+  }
+  const a=fresh(),b=fresh();
+  const wall=({field})=>field.obstacles(10,81).find(s=>s.label==='Home_Fences');
+  assert.ok(wall(a));
+  assert.equal(wall(a),wall(b));
+  const tree=({field,state})=>{
+    const target=state.trees[0];
+    return field.obstacles(target.x,target.y).find(s=>s.tree===target).tree;
+  };
+  tree(a).cut=true;
+  assert.equal(tree(b).cut,false);
+  const stand=({field,state})=>{
+    const semi=state.displayBeds[6];
+    return field.obstacles(semi.x,semi.y).find(s=>s.displayId===6).stand;
+  };
+  assert.equal(stand(a),a.state.displayBeds[6]);
+  stand(a).tailgate=1;
+  assert.equal(stand(b).tailgate,0);
+  a.state.treeBridge.phase='open';
+  assert.equal(b.state.treeBridge.phase,'standing');
+  const {x,y}=source.nodes.M;
+  assert.equal(a.field.bearBlocked(x,y),false);
+  assert.equal(b.field.bearBlocked(x,y),true);
+  const c=fresh();
+  assert.equal(wall(c),wall(a));
+  assert.equal(tree(c).cut,false);
+  assert.equal(stand(c).tailgate,0);
+  const t=c.state.trees[0];
+  assert.equal(c.field.obstacles(t.x,t.y).filter(s=>s.tree?.index===0).length,1);
 });

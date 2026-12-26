@@ -4,7 +4,7 @@ import {loadValleyLayout} from './test-layout.mjs';
 import {crossings,distances,onBridge,surface,waterDepth} from '../packages/gameplay/travel.ts';
 import {freight} from '../packages/gameplay/routes.ts';
 import {createSim} from '../packages/simulation/sim.js';
-import {collisionMap} from '../packages/physics/collision.js';
+import {collisionMap} from '../packages/physics/collision.ts';
 import {preload} from './test-cargo.mjs';
 
 const layout=await loadValleyLayout();

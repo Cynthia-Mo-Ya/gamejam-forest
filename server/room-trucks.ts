@@ -1,6 +1,6 @@
 import type {RoomClient, TruckRequestMessage} from './room-types.js';
 import {deliver} from './room-delivery.ts';
-import {truckAccessPoint} from '../packages/physics/collision.js';
+import {truckAccessPoint} from '../packages/physics/collision.ts';
 import {passengerStopped} from '../packages/gameplay/passenger.ts';
 import {broadcast} from './room-broadcast.ts';
 

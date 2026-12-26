@@ -5,7 +5,7 @@ import stones from '../design/river-stones.json' with {type:'json'};
 import {extractStones} from '../tools/river-stones.mjs';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {createSim} from '../packages/simulation/sim.js';
-import {collisionMap} from '../packages/physics/collision.js';
+import {collisionMap} from '../packages/physics/collision.ts';
 import {crossings} from '../packages/gameplay/travel.ts';
 
 test('河石碰撞数据与发布模型一致',async()=>{

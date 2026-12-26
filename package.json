@@ -37,6 +37,7 @@
     "bench:logs": "node --import ./tools/physics-probe/game.mjs tools/log-benchmark.mjs",
     "bench:aim": "node tools/physics-probe/aim.mjs",
     "bench:allocation": "node --expose-gc tools/scene-allocation.mjs",
+    "bench:grid": "node --expose-gc tools/obstacle-benchmark.mjs",
     "bench:physics": "node tools/physics-probe/compare.mjs",
     "build:fixtures": "python3 tools/package.py",
     "bench:authority": "node tools/authority-load.mjs",

@@ -5,7 +5,7 @@ import {blocksBarrier,rearPoint} from '../packages/gameplay/bear-tactics.ts';
 import {gates} from '../packages/gameplay/tailgate.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
-import {collisionMap} from '../packages/physics/collision.js';
+import {collisionMap} from '../packages/physics/collision.ts';
 import {freight} from '../packages/gameplay/routes.ts';
 
 const layout=await loadValleyLayout();

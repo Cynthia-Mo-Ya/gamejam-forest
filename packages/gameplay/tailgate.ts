@@ -15,7 +15,7 @@ export type DisplayBed=ReturnType<typeof showroom>[number] & {
   c:number;v:number;up:number;rise:number;tailgate:number;
 };
 type GridCache=WeakMap<Geography,Map<number,number>>;
-export const gates:Partial<Record<number,Gate>>={
+export const gates:Partial<Record<number,Gate>>&Record<4|5|6,Gate>={
   4:{x:-2.83,length:.627,width:.69},
   5:{x:-2.117,length:1.037,width:.87},
   6:{x:-7.872,length:1.416,width:1.25}
@@ -45,7 +45,9 @@ for(const sign of [-1,1]){
 export const truckDeck={top:.805,front:.795,rail:1.84,lip:.89,hinge:.803};
 // In vehicle space: top is the supporting surface, lip the inner face
 // of the folded panel. The scooter has a raised pillion but no gate.
-export const decks:Record<number,Deck>={
+type Seat=Required<Pick<Deck,'rear'|'width'|'seatTop'|'seatFront'>>;
+type CargoDeck=Required<Pick<Deck,'rail'|'lip'|'hinge'>>;
+export const decks:Record<number,Deck>&{3:Deck&Seat}&Record<4|5|6,Deck&CargoDeck>={
   3:{top:.926,front:-.41,rear:-.85,width:.18,seatTop:.812,seatFront:.10},
   4:{top:.536,front:-.173,rail:1.162,lip:.581,hinge:.536},
   5:truckDeck,

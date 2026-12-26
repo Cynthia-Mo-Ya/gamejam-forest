@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
-import {collisionMap} from '../packages/physics/collision.js';
+import {collisionMap} from '../packages/physics/collision.ts';
 import {cabinMirror} from '../packages/gameplay/cabin-mirror.ts';
 import {furnishCabin} from './render/cabin/cabin.js';
 import {surface} from '../packages/gameplay/travel.ts';

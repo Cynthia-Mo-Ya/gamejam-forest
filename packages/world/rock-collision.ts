@@ -131,10 +131,15 @@ export async function prepareRockObstacles(layout:Terrain,buildInBatches:(steps:
   if(!contours.has(layout))contours.set(layout,await buildInBatches(projectRocks(layout)));
 }
 
-export function rockObstacles(layout:Terrain,add:{polygon(hull:number[][],label:string):void},ground:Ground):Ground {
+export function rockContours(layout:Terrain,add:{polygon(hull:number[][],label:string):void}) {
   if(!contours.has(layout))contours.set(layout,buildNow(projectRocks(layout)));
   const {polygons,rockHeight}=contours.get(layout)!;
   for(const hull of polygons) add.polygon(hull,'rock');
+  return rockHeight;
+}
+
+export function rockObstacles(layout:Terrain,add:Parameters<typeof rockContours>[1],ground:Ground):Ground {
+  const rockHeight=rockContours(layout,add);
   return (x,y)=>rockHeight(x,y,ground);
 }
 

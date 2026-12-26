@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { startLanServer } from '../server/lan-server.ts';
 import { createSim } from '../packages/simulation/sim.js';
 import { createLanNet } from './net.js';
-import { playerSpacing } from '../packages/physics/collision.js';
+import { playerSpacing } from '../packages/physics/collision.ts';
 import {blocksBarrier} from '../packages/gameplay/bear-tactics.ts';
 import { rescueImpact, rescueDuration } from '../packages/gameplay/rescue.ts';
 

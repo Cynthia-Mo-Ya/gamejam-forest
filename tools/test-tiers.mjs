@@ -38,6 +38,10 @@ async function directTests(changed){
 
 // Entry points, assets read from disk and integration paths also need coverage.
 const areas=[
+  [/^play\/(obstacles|obstacle-grid|contact-shapes|collision)\./,['collision','rock-jump','vehicle-collision','shared-terrain','bear-patrol','room-trucks','log-physics']],
+  [/^play\/(guidance|hints)\./,['navigation','ground-guide','hud','cabin-mirror']],
+  [/^play\/(casino|roulette-motion)\./,['casino','roulette','lan-wheel']],
+  [/^play\/(forest-sync|bear-tactics|bear-patrol)\./,['forest-sync','bear-tactics','bear-patrol','server-world']],
   [/^content\/vehicles\.|^play\/fleet\./,['garage','vehicle-collision','skateboard']],
   [/^content\/jeans\.|^play\/jeans\./,['denim','interiors','net-denim']],
   [/^content\/pets\.|^play\/pet-catalog\./,['pet-shop','pet-work','pet-follow','pet-view']],
@@ -52,7 +56,7 @@ const areas=[
   [/^(server\/(room-trucks|lan-server|rooms|room-actions|room-pose)\.|play\/(passenger|collision|types)\.)/,['room-trucks']],
   [/^(package\.json|tools\/test-tiers\.)/,['test-tiers']],
   [/^play\/(sim(-[a-z]+)?|start-state)\./,['harvest','health','collision','server-world','skateboard']],
-  [/^play\/(rock-collision|river-geometry|cliff-geometry|den-layout|riverbed|cliffs)\./,['rock-jump','collision','shared-terrain']],
+  [/^play\/(rock-collision|river-geometry|cliff-geometry|den-layout|riverbed|cliffs|cliff-batches)\./,['rock-jump','collision','shared-terrain']],
   [/^play\/denim(-geometry|-effects)?\./,['denim','release-view','remote-players']],
   [/^play\/vendor\/three/,['renderer','release-view','timber-clip','forest-paint']],
   [/^play\/(travel|navigation|game-layout|ground-route)\.|^design\/layout\.json$/,['reach','journey','bear-patrol']],
@@ -67,7 +71,7 @@ const areas=[
   [/^(design\/.*\.json$|play\/(scenery|layout|game-layout|restore-scene)|scene\/.*\.glb$)/,['map-layout','published-scene','navigation','shared-terrain','day-cycle','forest-paint']],
   [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]
 ];
-const physicsChange=/^(play\/(log-|bodies|vectors|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|vehicle-|truck-|sim(-[a-z]+)?\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
+const physicsChange=/^(play\/(log-|bodies|vectors|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|obstacle-grid|contact-shapes|obstacles|vehicle-|truck-|sim(-[a-z]+)?\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
 
 export async function plan(tier,names=[],changes=[]){
   if(!['dev','commit','sync'].includes(tier))throw new Error('未知测试级别 '+tier);

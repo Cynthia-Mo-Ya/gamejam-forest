@@ -49,7 +49,10 @@ test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回�
     ['play/ui/opening-wipe.js',['play/opening','play/face-room']],
     ['play/runtime/title-session.ts',['play/opening','play/face-room']],
     ['play/data/restore-scene.js',['play/scene-format']],
-    ['packages/gameplay/casino.d.ts',['play/lan-wheel']]
+    ['packages/gameplay/casino.d.ts',['play/lan-wheel']],
+    ['packages/gameplay/casino.ts',['play/lan-wheel','play/roulette']],
+    ['packages/physics/obstacle-grid.ts',['play/rock-jump','play/bear-patrol','play/vehicle-collision']],
+    ['play/ui/guidance.ts',['play/navigation','play/ground-guide']]
   ]){
     const {rapier}=await plan('sync',[],[path]);
     for(const name of tests)assert.ok(rapier.includes(name+'.test.mjs'),path+' → '+name);

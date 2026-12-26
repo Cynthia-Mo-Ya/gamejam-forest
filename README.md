@@ -199,6 +199,7 @@ npm run dev
 | `npm run test:browser -- lifecycle` | 每轮装卸 21 根原木、队友换装和离场，连续 20 轮检查渲染资源 |
 | `npm run bench:allocation` | 在 Node 中单测木屋陈设的构建耗时和几何缓冲大小，再按全图地块加载原木碰撞体，记录耗时和回收后的 V8 堆增量。用 `--root` 传对照目录，`--label` 保存不同结果 |
 | `npm run bench:aim` | 空地、树林、全图地块已访问三种条件各测试 240 个抛木角度，核对轨迹点数并测每次预览耗时 |
+| `npm run bench:grid` | 已加载正式地图，连续九次构建 32 份碰撞索引，统计耗时和新增 JS 堆内存中位数，不含完整玩家状态、网络和物理世界 |
 | `npm run bench:physics` | 比较 1、3、12、21 根原木的等载物理开销 |
 | `python3 -X utf8 design/check_layout.py` | 检查路网、地标和树林布局 |
 

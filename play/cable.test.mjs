@@ -5,7 +5,7 @@ import {createCable,cablePoint} from './render/landscape/cable.js';
 import {terminal,cableStops,stationPosts,towerFoot} from '../packages/gameplay/cable-plan.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.js';
-import {collisionMap} from '../packages/physics/collision.js';
+import {collisionMap} from '../packages/physics/collision.ts';
 import {surface} from '../packages/gameplay/travel.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
 

@@ -7,7 +7,7 @@ import {cliffs} from './render/landscape/cliffs.js';
 import {riverbed} from './render/landscape/riverbed.js';
 import {surface} from '../packages/gameplay/travel.ts';
 import {loadValleyLayout} from './test-layout.mjs';
-import {collisionMap} from '../packages/physics/collision.js';
+import {collisionMap} from '../packages/physics/collision.ts';
 import {prepareRockObstacles,rockObstacles} from '../packages/world/rock-collision.ts';
 import {createSim} from '../packages/simulation/sim.js';
 

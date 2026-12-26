@@ -1,4 +1,4 @@
-import {bearRadius,bumperReach,vehicleGap} from './collision.js';
+import {bearRadius,bumperReach,vehicleGap} from './collision.ts';
 import {repelRange} from '../gameplay/jeans.ts';
 import {gasCloud,touchesGas,repelSkill} from '../gameplay/denim-action.ts';
 

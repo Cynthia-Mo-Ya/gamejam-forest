@@ -14,7 +14,7 @@ import {deliveryRun,chasingPlayer} from '../gameplay/delivery.ts';
 import {terminal} from '../gameplay/cable-plan.ts';
 import {deckHeight} from '../gameplay/fleet.ts';
 import {hasPassenger} from '../gameplay/passenger.ts';
-import {collisionMap} from '../physics/collision.js';
+import {collisionMap} from '../physics/collision.ts';
 import {meleeReach} from '../physics/player-combat.js';
 import {cabinMirror,facingMirror} from '../gameplay/cabin-mirror.ts';
 import {rooms,waterDepth} from '../gameplay/travel.ts';

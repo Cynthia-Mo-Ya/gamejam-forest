@@ -1,4 +1,4 @@
-import {vehicleGap,bearRadius} from '../physics/collision.js';
+import {vehicleGap,bearRadius} from '../physics/collision.ts';
 import {takeBearHit} from '../gameplay/health.ts';
 import {bearTactics,blocksBarrier,rearPoint} from '../gameplay/bear-tactics.ts';
 import {advanceGait} from '../gameplay/bear-gait.ts';
