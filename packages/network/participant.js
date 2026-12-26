@@ -5,7 +5,7 @@ import {newTable} from '../gameplay/casino.ts';
 import {peerBody} from '../physics/collision.js';
 import {maxHp} from '../gameplay/health.ts';
 import {syncBears} from './bear-sync.js';
-import {tickForestTracks} from '../gameplay/forest-sync.js';
+import {tickForestTracks} from '../gameplay/forest-sync.ts';
 import {createRoomClock,queuePose,renderPeer} from './player-sync.js';
 
 export function createParticipant(sim, makeTransport, onChange = () => {}, onPeerTreeHit) {

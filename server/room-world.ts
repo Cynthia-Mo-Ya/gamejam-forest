@@ -13,7 +13,7 @@ import {canFell,damageByTool} from '../packages/gameplay/harvest.ts';
 import {workers} from '../packages/gameplay/pet-catalog.ts';
 import {logPrice,nearTable} from '../packages/gameplay/casino.ts';
 import {createRoomWheel} from './room-wheel.ts';
-import {createForestWorldState} from '../packages/gameplay/forest-sync.js';
+import {createForestWorldState,type ForestState} from '../packages/gameplay/forest-sync.ts';
 import {freight} from '../packages/gameplay/routes.ts';
 import {glove} from '../packages/gameplay/snap.ts';
 import type {BridgeState} from '../packages/core/geography.ts';
@@ -55,7 +55,7 @@ type WorldAction = Strike
 
 // Only the public parts of gameplay state are advanced on the room clock.
 // Other mutable fields belong to the per-player controller.
-interface SharedState {
+interface SharedState extends ForestState {
   trees:Tree[];
   drops:Log[];
   bears:WorldBearInput[];
@@ -67,8 +67,6 @@ interface SharedState {
   skateboard:Point|null;
   deliveryChase?:boolean;
   chase:boolean;
-  trips?:number;
-  bellTime?:number;
   treeBridge:BridgeState;
   onTreeRegrow?:(tree:Tree)=>void;
   regrowthBlocked?:(tree:Tree,radius:number)=>boolean;

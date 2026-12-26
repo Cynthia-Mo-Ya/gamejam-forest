@@ -20,7 +20,7 @@ import {cabinMirror,facingMirror} from '../gameplay/cabin-mirror.ts';
 import {rooms,waterDepth} from '../gameplay/travel.ts';
 import {stepWaterShake} from '../gameplay/water-shake.ts';
 import {freight} from '../gameplay/routes.ts';
-import {createForestReceiver} from '../gameplay/forest-sync.js';
+import {createForestReceiver} from '../gameplay/forest-sync.ts';
 import {glove} from '../gameplay/snap.ts';
 import {createPursuit} from './pursuit.js';
 import {startDefeat,stepDefeat,landTime,leaveRescue,bedside} from '../gameplay/defeat.ts';

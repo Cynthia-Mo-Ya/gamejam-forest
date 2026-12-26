@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createForestWorldState,createForestReceiver,packForestState,tickForestTracks} from '../packages/gameplay/forest-sync.js';
+import {createForestWorldState,createForestReceiver,packForestState,tickForestTracks} from '../packages/gameplay/forest-sync.ts';
 
 function state(){
   return {trips:0,bellTime:0,bearTracks:[],bearBarriers:[
@@ -117,4 +117,34 @@ test('无效森林包不改变本机世界，未知路障不能由网络创建',
   receive({forest:{trips:3,bell:{id:1,time:2},barriers:[{key:'X:log',x:0,y:0,yaw:0,length:4,radius:.2,progress:0,roll:0,ttl:0,active:false,owner:null}],tracks:[]}});
   assert.equal(s.trips,3);
   assert.equal(s.bearBarriers.length,2);
+});
+
+test('不完整的森林增量整包拒收，不能先改交货数、脚印或警钟',()=>{
+  const s=state(),before=structuredClone(s),sounds=[];
+  const receive=createForestReceiver(s,sound=>sounds.push(sound));
+  const track={id:1,x:0,y:0,yaw:0,life:16,kind:'river'};
+  for(const bad of [
+    {trips:4,tracks:[track],bell:{id:1,time:8}},
+    {trips:2,barriers:{},bell:{id:1,time:2}},
+    {trips:1,tracks:{},bell:{id:1,time:2}},
+    {trips:2,tracks:[track,{...track,life:Infinity}]},
+    {trips:2,barriers:[{key:'U:log',active:true}]},
+    {full:true,trips:5,tracks:[],barriers:[],bell:{id:-1,time:2}}
+  ]){
+    assert.doesNotThrow(()=>receive({forest:bad}));
+    assert.deepEqual(s,before);
+    assert.deepEqual(sounds,[]);
+  }
+});
+
+test('迟到的旧警钟不回退房间进度，也不会让同一次警钟再次响起',()=>{
+  const s=state(),sounds=[],receive=createForestReceiver(s,sound=>sounds.push(sound));
+  receive({trips:3,bell:{id:2,time:1.8}});
+  receive({trips:1,bell:{id:1,time:2.6}});
+  assert.equal(s.bellTime,1.8);
+  assert.equal(s.trips,3);
+  receive({bell:{id:2,time:1.3}});
+  assert.equal(s.bellTime,1.8);
+  receive({bell:{id:3,time:2.8}});
+  assert.deepEqual(sounds,['millBell','millBell']);
 });
