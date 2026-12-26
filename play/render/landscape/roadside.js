@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import {cutLog} from '../forest/timber.ts';
 import {roadFlag} from './road-flag.js';
-import {placeProps} from '../scene/scenery.js';
+import {placeProps} from '../scene/scenery.ts';
 import {baleCenters,baleRise,rackAnchor,bendReflectors,roadFlags,slopeSigns} from '../../../packages/world/roadside-collision.ts';
 
 const {sin,cos,PI,abs}=Math, tau=2*PI;

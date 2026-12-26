@@ -3,6 +3,18 @@ import { Vector3, Vector2, Color, LinearToneMapping, MathUtils } from '../../ven
 import { effects } from '../../gpu/effects.ts';
 import { daylight } from '../../../packages/gameplay/lighting-presets.ts';
 
+import type * as T from 'three';
+import type {Renderer} from '../../runtime/renderer.ts';
+import type {LightSettings} from './sky-cycle.ts';
+import {isSurface,surfacePart} from '../model.ts';
+
+interface SkyUniforms{
+  zenith:{value:Color};horizon:{value:Color};sunDir:{value:Vector3};
+  sunTint:{value:Color};cloudOpacity:{value:number};sunlight:{value:number};
+}
+type Water=T.Material&{setLighting:(uniforms:SkyUniforms)=>void};
+type Sky=T.Material&{uniforms:Record<string,T.IUniform>;fragmentShader?:string};
+
 const skyFragment = `
 varying vec3 ray;
 uniform sampler2D clouds;
@@ -54,10 +66,10 @@ void main() {
   gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,1.-exp(-depth*depth));
 }
 #endif`;
-function patchHeightFog(scene, fog) {
+function patchHeightFog(scene:T.Scene, fog:{value:Vector2}) {
   const patched = new WeakSet();
-  function patch(material) {
-    if (!material?.fog || material.isShaderMaterial || patched.has(material.onBeforeCompile)) return;
+  function patch(material?:T.Material) {
+    if (!material || !('fog' in material) || !material.fog || 'isShaderMaterial' in material || patched.has(material.onBeforeCompile)) return;
     const original = material.onBeforeCompile, key = material.customProgramCacheKey();
     material.customProgramCacheKey = () => key + '|valley-height-fog';
     material.onBeforeCompile = function (shader, renderer) {
@@ -81,20 +93,20 @@ function patchHeightFog(scene, fog) {
     patched.add(material.onBeforeCompile);
     material.needsUpdate = true;
   }
-  function visit({material}) {
+  function visit(node:T.Object3D) {
+    const {material}=node as T.Object3D&{material?:T.Material|T.Material[]};
     if (Array.isArray(material)) material.forEach(patch);
     else patch(material);
   }
   scene.traverse(visit);
   scene.addEventListener('childadded', ({child}) => child.traverse(visit));
 }
-function patchWater(scene, uniforms) {
-  const material = scene.getObjectByName('River_Current')?.material;
+function patchWater(material:T.Material|undefined, uniforms:SkyUniforms) {
   if (!material) return;
   const original = material.onBeforeCompile;
   material.onBeforeCompile = function(shader, renderer) {
     original.call(this,shader,renderer);
-    for (const key of ['zenith','sunDir','sunTint','sunlight']) shader.uniforms[key] = uniforms[key];
+    for (const key of ['zenith','sunDir','sunTint','sunlight'] as const) shader.uniforms[key] = uniforms[key];
     shader.uniforms.shoreSky = uniforms.horizon;
     shader.fragmentShader =
       'uniform vec3 zenith,shoreSky,sunDir,sunTint; uniform float sunlight;\n' +
@@ -106,15 +118,22 @@ function patchWater(scene, uniforms) {
   };
 }
 
-export function sceneLighting(scene, renderer) {
-  const sky = scene.getObjectByName('SummerSky').material,
-    sun = scene.children.find((c) => c.isDirectionalLight && c.castShadow),
-    rim = scene.children.find((c) => c.isDirectionalLight && c !== sun),
-    ambient = scene.children.find((c) => c.isHemisphereLight),
-    direction = new Vector3(),
-    fog = { value: new Vector2() },
-    uniforms = sky.uniforms;
-  Object.assign(uniforms, {
+function sceneLights(scene:T.Scene){
+  const sun=scene.children.find((c):c is T.DirectionalLight=>'isDirectionalLight' in c&&c.castShadow);
+  const rim=scene.children.find((c):c is T.DirectionalLight=>'isDirectionalLight' in c&&c!==sun);
+  const ambient=scene.children.find((c):c is T.HemisphereLight=>'isHemisphereLight' in c);
+  const mist=scene.fog;
+  if(!sun||!rim||!ambient||!mist||!('density' in mist))throw Error('林场缺少日光、环境光或高度雾');
+  const river=scene.getObjectByName('River_Current');
+  const water=river&&isSurface(river)?river.material:undefined;
+  const sky=surfacePart(scene,'SummerSky').material as Sky;
+  return {sun,rim,ambient,mist,water,sky};
+}
+
+export function sceneLighting(scene:T.Scene, renderer:Renderer) {
+  const {sun,rim,ambient,mist,water,sky}=sceneLights(scene);
+  const direction=new Vector3(),fog={value:new Vector2()};
+  const uniforms=Object.assign(sky.uniforms,{
     zenith: { value: new Color() },
     horizon: { value: new Color() },
     sunDir: { value: direction },
@@ -124,11 +143,11 @@ export function sceneLighting(scene, renderer) {
   });
   if (effects) {
     effects.presetSky(sky, uniforms);
-    scene.getObjectByName('River_Current')?.material.setLighting(uniforms);
-    scene.fogNode = effects.heightFog(scene.fog, fog);
+    if(water)(water as Water).setLighting(uniforms);
+    scene.fogNode = effects.heightFog(mist,fog);
   } else {
     sky.fragmentShader = skyFragment;
-    patchWater(scene, uniforms);
+    patchWater(water, uniforms);
     patchHeightFog(scene, fog);
   }
   sky.needsUpdate = true;
@@ -136,7 +155,7 @@ export function sceneLighting(scene, renderer) {
   function update() {
     sun.position.copy(sun.target.position).addScaledVector(direction, 76);
   }
-  function apply(settings) {
+  function apply(settings:LightSettings) {
     const azimuth = MathUtils.degToRad(settings.azimuth);
     const elevation = MathUtils.degToRad(settings.elevation);
     const horizontal = Math.cos(elevation);
@@ -153,8 +172,8 @@ export function sceneLighting(scene, renderer) {
     uniforms.horizon.value.set(settings.horizonColor);
     uniforms.cloudOpacity.value = settings.cloudOpacity;
     uniforms.sunlight.value = Math.min(1.65, settings.sunIntensity / 3.7);
-    scene.fog.color.set(settings.fogColor);
-    scene.fog.density = settings.fogEnabled ? settings.fogDensity : 0;
+    mist.color.set(settings.fogColor);
+    mist.density = settings.fogEnabled ? settings.fogDensity : 0;
     fog.value.set(settings.fogHeight,settings.fogFalloff);
     sun.shadow.intensity = settings.shadows ? settings.shadowStrength : 0;
     sun.shadow.bias = settings.shadowBias;

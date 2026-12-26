@@ -1,5 +1,5 @@
 // Packing must preserve the exact source tint of every paintable vehicle part.
-import {analyzeColors} from '../play/render/scene/palette.js';
+import {analyzeColors} from '../play/render/scene/palette.ts';
 
 const labels = {
     rideBody: '车身',

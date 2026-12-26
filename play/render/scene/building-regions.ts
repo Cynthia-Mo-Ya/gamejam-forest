@@ -1,17 +1,7 @@
 // The existing town meshes batch many wooden panels into a single draw call.
 // Resolve a panel's painted area from its source pigment and local centre.
-interface Position {
-  count:number;
-  getX(i:number):number;
-  getY(i:number):number;
-  getZ(i:number):number;
-}
-interface Mesh {
-  name:string;
-  parent:{name:string};
-  position:{x:number;z:number};
-  geometry:{attributes:{position:Position;uv:Position;color?:unknown}};
-}
+import type {Surface} from '../model.ts';
+
 interface Color {r:number;g:number;b:number;getHex():number}
 interface Center {x:number;y:number;z:number}
 type Pigment = number | undefined;
@@ -42,7 +32,7 @@ function colorKey({r,g,b}:Color){
 
 // Walk the geometry once in vertex order. A face has four vertices, a box
 // has six such faces. The first atlas patch belongs to the cabin shell.
-function panelCenters(mesh:Mesh){
+function panelCenters(mesh:Surface){
   const {position:p,uv}=mesh.geometry.attributes;
   let end=0;
   while(end<p.count&&uv.getX(end)===956/1024&&uv.getY(end)===1-980/1024)end++;
@@ -63,7 +53,7 @@ function panelCenters(mesh:Mesh){
   };
 }
 
-function cabin(mesh:Mesh,i:number,color:Pigment,center:Center|undefined){
+function cabin(mesh:Surface,i:number,color:Pigment,center:Center|undefined){
   if(!center){
     if(color===0xd9593d)return 'door';
     if(color===0xa84d3c)return 'walls';
@@ -140,8 +130,8 @@ function cable(name:string){
   return 'trim';
 }
 
-function mill(mesh:Mesh):Region{
-  if(mesh.parent.name!=='WeighStation')return ()=>'scale';
+function mill(mesh:Surface):Region{
+  if(mesh.parent?.name!=='WeighStation')return ()=>'scale';
   if(!mesh.geometry.attributes.color)return ()=>'sign';
   const p=mesh.geometry.attributes.position;
   return (i,rgb)=>{
@@ -161,9 +151,9 @@ function mill(mesh:Mesh):Region{
 
 export function buildingRegions(linear:(hex:number)=>Color){
   const colors=new Map(pigments.map(hex=>[colorKey(linear(hex)),hex]));
-  return (id:string,mesh:Mesh):Region=>{
+  return (id:string,mesh:Surface):Region=>{
     if(id==='station-valley'||id==='station-mountain'){
-      const part=cable(mesh.parent.name);
+      const part=cable(mesh.parent?.name??'');
       return ()=>part;
     }
     if(id==='mill')return mill(mesh);

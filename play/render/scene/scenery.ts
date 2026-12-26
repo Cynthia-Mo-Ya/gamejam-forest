@@ -1,13 +1,16 @@
 import * as T from '../../vendor/three.module.min.js';
 import { propInstances } from '../../../packages/world/props.ts';
-import { paint } from './palette.js';
-import { sceneLighting } from './lighting.js';
-import { dayPhase, dayPhases } from '../../../packages/gameplay/day-cycle.ts';
+import { paint } from './palette.ts';
+import { sceneLighting } from './lighting.ts';
+import {dayLighting} from './sky-cycle.ts';
+import type {Renderer} from '../../runtime/renderer.ts';
+import type {Terrain,SceneEdits,ScenePaint} from '../../../packages/world/layout.ts';
+import type {propPivots} from '../../../packages/world/props.ts';
 import { staged } from '../../runtime/loading-steps.ts';
 
 // Apply the published palette without reparenting live rooms, interactive
 // props or camera-dependent models. Their transforms belong to the game.
-const groups = {
+const groups:Record<string,string[]> = {
   cabin: ['Carpentry_Cabin', 'Cabin_Furnishings'],
   tools: ['Carpentry_ToolShop', 'Interior_tools'],
   garage: ['Carpentry_Garage', 'Interior_garage'],
@@ -25,9 +28,9 @@ const groups = {
 };
 // Bake each palette once per prop, never into the source. Clone the meshes
 // so visibility (notably loose straw) and instance matrices stay independent.
-export function placeProps(scene, layout, source, meshes) {
+export function placeProps(scene:T.Scene, layout:Terrain, source:keyof typeof propPivots, meshes:T.Object3D[]) {
   scene.remove(...meshes);
-  const palettes = new Map();
+  const palettes = new Map<string|undefined,T.Object3D[]>();
   return propInstances(layout, source).map(({id, matrix, paint: colors}) => {
     const object = new T.Group();
     object.name = id;
@@ -44,71 +47,43 @@ export function placeProps(scene, layout, source, meshes) {
   });
 }
 
-function* applyPaint(scene, colors) {
+function* applyPaint(scene:T.Scene, colors:SceneEdits['paint']) {
   // The published palette includes hundreds of trees. Resolve the building
   // groups in one traversal and preserve the palette's original paint order.
-  const byName = new Map(), buildings = [];
+  const byName = new Map<string,T.Object3D[]>();
+  const buildings:{id:string;parts:ScenePaint;roots:T.Object3D[]}[]=[];
   for (const [id, parts] of Object.entries(colors)) {
-    if (!Object.hasOwn(groups, id)) continue;
-    const roots = [];
+    if (!parts||!Object.hasOwn(groups, id)) continue;
+    const roots:T.Object3D[] = [];
     for (const name of groups[id]) byName.set(name, roots);
     buildings.push({ id, parts, roots });
   }
   if (!buildings.length) return;
   scene.traverse(node => byName.get(node.name)?.push(node));
   for (const { id, parts, roots } of buildings) {
-    const object = { userData: {}, traverse: (fn) => roots.forEach((root) => root.traverse(fn)) };
+    const object = { userData: {}, traverse: (fn:(node:T.Object3D)=>void) => roots.forEach((root) => root.traverse(fn)) };
     paint({ id, category: '建筑', object }, parts);
     yield;
   }
 }
 // Precompute linear colours. Only the transition needs to change the uniforms.
-const skyColors = values => Object.fromEntries(
-  Object.entries(values).map(([key, value]) => [key, key.endsWith('Color') ? new T.Color(value) : value])
-);
-
-function dayLighting(lighting, daytime) {
-  const skies = dayPhases.map(({values}, i) => skyColors(i === 0 && daytime ? {...values, ...daytime} : values));
-  let previous;
-  const mixed = {};
-  return seconds => {
-    const phase = dayPhase(seconds);
-    // The valley moves the sun's target with the player even under a steady sky.
-    if (phase === previous) return lighting.update();
-    previous = phase;
-    const index = Math.floor(phase), t = phase - index;
-    const a = skies[index], b = skies[(index + 1) % skies.length];
-    if (!t) return lighting.apply(a);
-    for (const key in a) {
-      if (a[key].isColor) {
-        (mixed[key] ??= new T.Color()).lerpColors(a[key], b[key], t);
-      } else if (key === 'azimuth') {
-        // Keep the sun and its shadows on the shorter arc between presets.
-        mixed[key] = a[key] + ((b[key] - a[key] + 540) % 360 - 180) * t;
-      } else {
-        mixed[key] = typeof a[key] === 'number' ? T.MathUtils.lerp(a[key], b[key], t) : a[key];
-      }
-    }
-    lighting.apply(mixed);
-  };
-}
-
-export const sceneEffects = staged(function* (scene, renderer, data) {
+export const sceneEffects = staged(function* (scene:T.Scene, renderer:Renderer, data?:SceneEdits) {
   const lighting = sceneLighting(scene, renderer);
   if (!data) return { update: dayLighting(lighting) };
   yield* applyPaint(scene, data.paint);
-  for (const lamp of data.lamps) {
+  for (const lamp of data.lamps??[]) {
     if (!lamp.visible) continue;
     const group = new T.Group(),
       spot = lamp.kind === 'spot';
     group.position.fromArray(lamp.p);
-    group.rotation.set(...lamp.r.map(T.MathUtils.degToRad));
+    const [x,y,z]=lamp.r.map(T.MathUtils.degToRad);
+    group.rotation.set(x,y,z);
     group.scale.fromArray(lamp.s);
     const light = spot ? new T.SpotLight() : new T.PointLight();
     light.color.set(lamp.color);
     light.intensity = lamp.intensity;
     light.distance = lamp.distance;
-    if (spot) {
+    if (spot && light instanceof T.SpotLight) {
       light.angle = T.MathUtils.degToRad(lamp.angle);
       light.penumbra = lamp.penumbra;
       light.target.position.set(0, -1, 0);

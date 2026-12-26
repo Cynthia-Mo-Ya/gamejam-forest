@@ -20,7 +20,7 @@ import {openForestMenu} from './render/cover/cover-scene.js';
 import {releaseClone} from './render/release-view.ts';
 import {timberViews} from './render/forest/timber-views.ts';
 import {motionHistory} from './render/motion.ts';
-import {sceneEffects,placeProps} from './render/scene/scenery.js';
+import {sceneEffects,placeProps} from './render/scene/scenery.ts';
 import {healthColor} from '../packages/gameplay/health.ts';
 import {gameCamera} from './render/game-camera.ts';
 import {leanRoom} from '../packages/gameplay/bear-body.ts';

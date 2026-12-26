@@ -11,7 +11,12 @@ export interface Transform {
 }
 export interface Swatch {tint:string | number; mix:number}
 export type ScenePaint=Record<string,Swatch | undefined>;
+type Lamp=Transform & {color:string|number;intensity:number;distance:number} & (
+  {kind:'point'} | {kind:'spot';angle:number;penumbra:number}
+);
 export interface SceneEdits {
+  env?:Partial<typeof import('../gameplay/lighting-presets.ts').daylight>;
+  lamps?:Lamp[];
   edits: Record<string, Transform | undefined>;
   paint: Record<string, ScenePaint | undefined>;
   deleted: string[];

@@ -1,25 +1,41 @@
 import {Color, Vector4, Float32BufferAttribute, MathUtils} from '../../vendor/three.module.min.js';
 import {buildingRegions} from './building-regions.ts';
 
+import {isSurface,type Surface} from '../model.ts';
+import type {BufferAttribute,InterleavedBufferAttribute,Material,Object3D,Texture} from 'three';
+import type {ScenePaint} from '../../../packages/world/layout.ts';
+
+type Swatch={rgb:Color;mix:number;mean:number};
+type Pigment=Material&{color:Color;map?:Texture|null};
+type Attribute=BufferAttribute|InterleavedBufferAttribute;
+type Colored=Surface<Pigment>;
+type Classify=(mesh:Colored)=>(vertex:number,color:Color)=>string;
+type Target={id:string; category:string; object:Pick<Object3D,'userData'|'traverse'>};
+interface Sample {color:Color;count:number;mean:number}
+interface Part {mesh:Colored;source:Attribute|null;regions:string[]}
+function colored(node:Object3D):node is Colored{
+  return isSurface(node)&&'color' in node.material&&node.material.color instanceof Color;
+}
+
 const classifyBuilding = buildingRegions(hex => new Color(hex));
-const luminance = color => .2126*color.r + .7152*color.g + .0722*color.b;
-const sample = () => ({color:new Color(0), count:0});
-function collect(total, rgb) {
+const luminance = (color:Color) => .2126*color.r + .7152*color.g + .0722*color.b;
+const sample = ():Sample => ({color:new Color(0), count:0, mean:0});
+function collect(total:Sample, rgb:Color) {
   total.color.add(rgb);
   total.count++;
 }
 
 // Read the unmodified colours once. A regional coat and an overall coat
 // each use their own mean, weighted by the number of vertices in the mesh.
-export function analyzeColors(object, classify) {
-  const averages = {all:sample()}, parts = [];
+export function analyzeColors(object:Target['object'], classify:Classify) {
+  const averages:Record<string,Sample> = {all:sample()}, parts:Part[] = [];
   const rgb = new Color();
   object.traverse(mesh => {
-    if (!mesh.isMesh) return;
+    if (!colored(mesh)) return;
     const {geometry, material} = mesh;
-    if (!material?.color || (material.transparent && !material.depthWrite && material.opacity < .8)) return;
-    const source = material.vertexColors ? geometry.getAttribute('color') : null;
-    const regions = new Array(source?.count || 1);
+    if (material.transparent && !material.depthWrite && material.opacity < .8) return;
+    const source = material.vertexColors ? geometry.getAttribute('color') ?? null : null;
+    const regions = new Array<string>(source?.count || 1);
     const regionAt = classify(mesh);
     for (let i=0; i<regions.length; i++) {
       if (source) rgb.fromBufferAttribute(source,i);
@@ -39,7 +55,7 @@ export function analyzeColors(object, classify) {
   return {averages,parts};
 }
 
-function writableColors(mesh, source) {
+function writableColors(mesh:Colored, source:Attribute|null) {
   const original = mesh.material;
   mesh.material = original.clone();
   mesh.material.onBeforeCompile = original.onBeforeCompile;
@@ -56,7 +72,7 @@ function writableColors(mesh, source) {
 
 // The pet shop displays skinned animals under the same roof. Keep the
 // texture's original lighting instead of tinting their entire material.
-function tintCoat(material, original, {rgb,mix}) {
+function tintCoat(material:Pigment, original:Pigment, {rgb,mix}:Swatch) {
   const coatTint = {value:new Vector4(rgb.r,rgb.g,rgb.b,mix)};
   material.customProgramCacheKey = () => original.customProgramCacheKey() + '|coat-tint';
   material.onBeforeCompile = function(shader, renderer) {
@@ -74,7 +90,7 @@ function tintCoat(material, original, {rgb,mix}) {
 
 // Bake only the meshes with a published colour override. Other instances
 // continue to share their original material and vertex buffers.
-export function paint({id, category, object}, colors) {
+export function paint({id, category, object}:Target, colors?:ScenePaint) {
   if (!colors) return;
   const near = object.userData.near;
   const {averages,parts} = analyzeColors(object,mesh => {
@@ -82,8 +98,10 @@ export function paint({id, category, object}, colors) {
     if (category === '建筑') return classifyBuilding(id,mesh);
     return () => '';
   });
-  const coats = new Map();
-  for (const [name, {tint,mix}] of Object.entries(colors)) {
+  const coats = new Map<string,Swatch>();
+  for (const [name, value] of Object.entries(colors)) {
+    if(!value)continue;
+    const {tint,mix}=value;
     if (mix>0 && Object.hasOwn(averages,name)) {
       coats.set(name, {rgb:new Color(tint), mix:mix/100, mean:averages[name].mean});
     }
@@ -94,8 +112,8 @@ export function paint({id, category, object}, colors) {
     if (!overall && !regions.some(key=>coats.has(key))) continue;
     const original = mesh.material, tint = original.color;
     const target = writableColors(mesh,source);
-    if (mesh.isSkinnedMesh && original.map && !source) {
-      tintCoat(mesh.material,original,coats.get(regions[0]) ?? overall);
+    if ('isSkinnedMesh' in mesh && mesh.isSkinnedMesh && original.map && !source) {
+      tintCoat(mesh.material,original,(coats.get(regions[0]) ?? overall)!);
       continue;
     }
     for (let i=0; i<regions.length; i++) {
