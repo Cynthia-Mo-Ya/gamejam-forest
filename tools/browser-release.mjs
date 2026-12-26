@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {openGame,enterGame,finishEntry,skipOpening} from './browser-game.mjs';
 
+// The source fallback loads more than Chrome's default 250 entries. Grow
+// the test buffer before boot so late imports are counted in either mode.
+const recordModules=()=>performance.setResourceTimingBufferSize(4096);
+
 // Service Worker population can cache every module. Check only module
 // requests initiated by the actual document.
 const roomScripts=page=>page.evaluate(()=>performance.getEntriesByType('resource')
@@ -14,7 +18,7 @@ const pose=page=>page.evaluate(()=>{
 // Reload the URL with Chrome offline, bypassing the normal network entirely.
 // Room APIs must remain unavailable even though the whole solo game still runs.
 export async function offlineWeb(browser,base) {
-  const {page,clean}=await openGame(browser,base+'/?test&simulation=worker&renderer=webgl');
+  const {page,clean}=await openGame(browser,base+'/?test&simulation=worker&renderer=webgl',{init:recordModules});
   await page.waitForFunction(()=>document.documentElement.dataset.offline==='ready',{},{timeout:30000});
   await enterGame(page);
   assert.equal(await simulation(page),'worker');
@@ -110,7 +114,7 @@ export async function inlineFallback(browser,base){
 // Use the real worker pool and a normal player's WebSocket. No test command
 // moves the authoritative avatar or grants inventory on this server.
 export async function authority(browser,base) {
-  const game=await openGame(browser,base+'/?test&renderer=webgl');
+  const game=await openGame(browser,base+'/?test&renderer=webgl',{init:recordModules});
   const {page:a}=game;
   const sent=new Set();
   let acknowledged=0;
@@ -241,8 +245,7 @@ async function threadedDevTools(page) {
 // Running one real worker also checks relative imports, JSON and WASM URLs.
 export async function rawSource(browser,base) {
   const {page,clean}=await openGame(browser,base+'/?test&simulation=worker&renderer=webgl2',{
-    // The unbundled graph has more than the default 250 resource entries.
-    init:()=>performance.setResourceTimingBufferSize(4096)
+    init:recordModules
   });
   try {
     const loaded=await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>new URL(e.name).pathname));

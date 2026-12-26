@@ -1,25 +1,36 @@
-// Gameplay stays at the original 60 Hz. Log physics has its own 90 Hz
-// accumulator. Sampling controls *inside* the tick consumes a click once,
-// even if a frame has zero or several updates.
+// Gameplay stays at 60 Hz. The log solver advances independently at 90 Hz.
 export const tickSeconds=1/60;
-const maxTicks=6;
+export const maxTicks=6;
 
-/** @param {(seconds:number) => boolean | void} tick Return false to suspend. */
-export function gameClock(tick: (seconds: number) => boolean | void){
+// Count elapsed ticks once, retaining only the fractional part. The server
+// can spend this budget on queued controls. A renderer also needs the fraction.
+export function stepBudget(){
   let remainder=0;
-  function reset(){remainder=0}
   return {
-    reset,
+    reset(){remainder=0},
     get alpha(){return remainder},
-    /** @param {number} elapsed Seconds since the last displayed frame. */
-    advance(elapsed: number){
+    take(elapsed:number){
       if(!Number.isFinite(elapsed)||elapsed<=0)return 0;
       remainder+=Math.min(maxTicks,elapsed/tickSeconds);
       const steps=Math.floor(remainder+1e-9);
       remainder=Math.max(0,remainder-steps);
+      return steps;
+    }
+  };
+}
+
+// Sample controls inside each tick so a click is consumed exactly once,
+// including frames with zero or several updates.
+export function gameClock(tick:(seconds:number)=>boolean|void){
+  const budget=stepBudget();
+  return {
+    reset:budget.reset,
+    get alpha(){return budget.alpha},
+    advance(elapsed:number){
+      const steps=budget.take(elapsed);
       for(let i=1;i<=steps;i++){
         if(tick(tickSeconds)===false){
-          reset();
+          budget.reset();
           return i;
         }
       }

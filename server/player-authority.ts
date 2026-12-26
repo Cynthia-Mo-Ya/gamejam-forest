@@ -1,6 +1,6 @@
 import {editPlayer} from '../packages/simulation/dev-commands.ts';
 import {createSim} from '../packages/simulation/sim.js';
-import {gameClock} from '../packages/core/game-clock.ts';
+import {inputClock} from './input-clock.ts';
 import {createParticipant} from '../packages/network/participant.js';
 import {normalizeFace} from '../packages/gameplay/face-config.ts';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
@@ -29,7 +29,7 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
     const edits:{action:string;value:unknown;after:number}[]=[];
     let receive:Receive;
     let welcome:object|null=null;
-    let started=false,steps=0,inventory='',idle=0;
+    let started=false,steps=0,inventory='';
     let currentInput=0,checkInventory=false;
     const participant=createParticipant(sim,(listener:Receive)=>{
       receive=listener;
@@ -62,20 +62,13 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
     }
 
     function tick(dt:number){
-      const next=inputs.next();
-      if(!next){
-        idle+=dt;
-        if(idle>.2)participant.tick(dt,true);
-        commit();
-        return;
-      }
+      const next=inputs.next()!;
       if(!started){
         started=true;
         const mirror=cabinMirror(sim.layout);
         if(mirror)Object.assign(s,mirrorEntrance(mirror,client.boardSlot));
         sim.step(0);
       }
-      idle=0;
       const {input,seq}=next;
       currentInput=seq;
       // Reconfirm even rejected transactions. A fast client can predict a
@@ -101,7 +94,10 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
     }
 
     let last=performance.now();
-    const clock=gameClock(tick);
+    const advanceInput=inputClock(tick,dt=>{
+      participant.tick(dt,true);
+      commit();
+    });
     return {
       receive:deliver,commit,
       accept(packet){
@@ -113,7 +109,7 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
         if(edits.length<32)edits.push({action,value,after:inputs.latest});
       },
       advance(now){
-        if(started||inputs.length)clock.advance((now-last)/1000);
+        if(started||inputs.length)advanceInput((now-last)/1000,inputs.length);
         last=now;
       },
       dispose(){sim.physics.reset();}

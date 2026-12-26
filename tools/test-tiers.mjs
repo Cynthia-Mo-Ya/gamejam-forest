@@ -9,7 +9,7 @@ import {parseArgs} from 'node:util';
 const files=globSync(['tests/*.test.mjs','play/*.test.mjs','server/*.test.mjs','scene/logic/*.test.mjs','tools/test-tiers.test.mjs'])
   .map(path=>path.replaceAll('\\','/')).sort();
 const smoke=['hud','touch-controls','launch','engines'];
-const core=[...smoke,'forest','content','solo-thread','authority','deferred-room','lan-socket','workers','websocket','architecture','game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
+const core=[...smoke,'forest','content','solo-thread','authority','input-clock','deferred-room','lan-socket','workers','websocket','architecture','game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
 const physics=['log-physics','cargo','delivery','lan-logs'];
 
 function testFile(name){
@@ -38,6 +38,7 @@ async function directTests(changed){
 
 // Entry points, assets read from disk and integration paths also need coverage.
 const areas=[
+  [/^play\/(game-clock|input)\.|^server\/(input-clock|player-authority)\./,['input-clock','game-clock','authority']],
   [/^play\/(obstacles|obstacle-grid|contact-shapes|collision)\./,['collision','rock-jump','vehicle-collision','shared-terrain','bear-patrol','room-trucks','log-physics']],
   [/^play\/(guidance|hints)\./,['navigation','ground-guide','hud','cabin-mirror']],
   [/^play\/(casino|roulette-motion)\./,['casino','roulette','lan-wheel']],
@@ -46,7 +47,7 @@ const areas=[
   [/^content\/jeans\.|^play\/jeans\./,['denim','interiors','net-denim']],
   [/^content\/pets\.|^play\/pet-catalog\./,['pet-shop','pet-work','pet-follow','pet-view']],
   [/^play\/(solo-client|solo-worker|solo-channel|view-delta|solo-ticks)\./,['solo-thread','solo-save','game-loop']],
-  [/^play\/(input|prediction|correction|participant)\.|^server\/(workers\/|websocket\.|player-authority\.)/,['workers','authority','websocket','lan-pose','lan']],
+  [/^play\/(input|prediction|correction|participant)\.|^server\/(workers\/|websocket\.|player-authority\.|input-clock\.)/,['workers','authority','websocket','lan-pose','lan']],
   [/^play\/(lobby|roster|guide|room-art|browser)\./,['cover','hud','lan','touch-controls']],
   [/^play\/(game-cache|offline|byte-range)\.|^tools\/build-cache\./,['static-files','lan-loading','lan-video','launch']],
   [/^content\/|^play\/(catalog|content-check|entities|chunks|forest)\./,['forest','harvest','sim','regrowth','market']],
