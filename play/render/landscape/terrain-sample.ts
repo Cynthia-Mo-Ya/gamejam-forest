@@ -1,3 +1,6 @@
+import type {TerrainInput} from '../../data/valley.ts';
+import type {Ground} from '../../../packages/core/geography.ts';
+import type {TerrainGrid} from '../../runtime/loading-steps.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {riverX,riverBed,distances,onBridge} from '../../../packages/gameplay/travel.ts';
 import {elevation} from '../../../packages/gameplay/mountain.ts';
@@ -5,20 +8,20 @@ import {cableStops,terminal} from '../../../packages/gameplay/cable-plan.ts';
 import {riverBounds,rowStep} from '../../../packages/world/river-geometry.ts';
 
 const {sin,cos,abs,min,max}=Math;
-const clamp=x=>min(1,max(0,x));
+const clamp=(x:number)=>min(1,max(0,x));
 // Local proximity for contact darkening and forest-floor clearings. Rendering
 // samples only the 3x3 neighbouring cells, never the full list of trees.
-function roots(layout){
-  const cells=new Map(),stride=Math.ceil(layout.width/4)+3;
+function roots(layout:TerrainInput){
+  const cells=new Map<number,TerrainInput['trees']>(),stride=Math.ceil(layout.width/4)+3;
   for(const tree of layout.trees){
     const ix=tree.x>>2,iy=tree.y>>2;
     for(let a=ix-1;a<=ix+1;a++)for(let b=iy-1;b<=iy+1;b++){
       const key=a+b*stride;
       if(!cells.has(key))cells.set(key,[]);
-      cells.get(key).push(tree);
+      cells.get(key)!.push(tree);
     }
   }
-  return (x,y)=>{
+  return (x:number,y:number)=>{
     const near=cells.get((x>>2)+stride*(y>>2));
     let dist=16;
     if(near)for(const tree of near){
@@ -29,18 +32,18 @@ function roots(layout){
   };
 }
 
-export function field(layout,ground){
+export function field(layout:TerrainInput,ground:Ground){
   const stops=layout.cable?cableStops(layout):[];
   const rootDist=roots(layout),lane=distances(layout),blocks=Object.values(layout.buildings_minxy_maxxy);
   // Keep the approach clear between the street and the open showroom.
   const garage=layout.nodes.V;
-  const forecourt=(x,y)=>garage&&x>=garage.x-5&&x<garage.x+9&&Math.abs(y-garage.y)<14;
+  const forecourt=(x:number,y:number)=>garage&&x>=garage.x-5&&x<garage.x+9&&Math.abs(y-garage.y)<14;
   const shade=new T.Color('#46673a'),sun=new T.Color('#a7c957'),straw=new T.Color('#e6bd62');
   const dirt=new T.Color('#e8b378'),rut=new T.Color('#bb8051'),sand=new T.Color('#edbe82');
   const grass=new T.Color(),soil=new T.Color();
-  const sample={grass,soil};
-  const smooth=t=>(t=clamp(t),t*t*(3-2*t));
-  return (x,y)=>{
+  const sample={grass,soil,y:0,cover:0,edge:0,center:0,root:0};
+  const smooth=(t:number)=>(t=clamp(t),t*t*(3-2*t));
+  return (x:number,y:number)=>{
     const d=abs(x-riverX(layout,y));
     const town=x>layout.nodes.T.x-12;
     const cabin=x>=13&&x<=27&&y>=89&&y<=101;
@@ -80,7 +83,8 @@ export function field(layout,ground){
   };
 }
 
-export function* sampleGrid(layout,mobile,sample){
+export function* sampleGrid(layout:Pick<TerrainInput,'width'|'height'|'river_axis'>,
+                            mobile:boolean,sample:ReturnType<typeof field>){
   // Keep half-metre relief at the river and over the southern ramps on phones.
   const xs=[],ys=[],{width,height}=layout,[left,right]=riverBounds(layout);
   for(let x=0;x<=width;x+=mobile&&(x<left||x>=right)?1:.5)xs.push(x);
@@ -103,17 +107,17 @@ export function* sampleGrid(layout,mobile,sample){
 
 // Match PlaneGeometry's winding and Three's area-weighted normals. Accumulate
 // in index order so a transferred grid and the synchronous build agree.
-function* gridFaces(cols,rows,positions){
+function* gridFaces(cols:number,rows:number,positions:Float32Array){
   const Index=cols*rows>65535?Uint32Array:Uint16Array;
   const indices=new Index((cols-1)*(rows-1)*6),normals=new Float32Array(positions.length);
   const vertex=new T.Vector3(),ab=new T.Vector3(),cb=new T.Vector3();
   let k=0;
-  function add(i){
+  function add(i:number){
     normals[i]+=cb.x;
     normals[i+1]+=cb.y;
     normals[i+2]+=cb.z;
   }
-  function triangle(a,b,c){
+  function triangle(a:number,b:number,c:number){
     indices[k++]=a;indices[k++]=b;indices[k++]=c;
     vertex.fromArray(positions,b*3);
     ab.fromArray(positions,a*3).sub(vertex);
@@ -137,9 +141,10 @@ function* gridFaces(cols,rows,positions){
 
 // Reuse the worker's buffers. The cliff skirt, understory and foot shadows
 // also need the grid dimensions, including nonuniform mobile riverbank cells.
-export function gridGeometry({width,height},{cols,rows,positions,colors,path,indices,normals}){
-  const geo=new T.BufferGeometry();
-  geo.parameters={width,height,widthSegments:cols-1,heightSegments:rows-1};
+export function gridGeometry({width,height}:Pick<TerrainInput,'width'|'height'>,
+                             {cols,rows,positions,colors,path,indices,normals}:TerrainGrid){
+  const parameters={width,height,widthSegments:cols-1,heightSegments:rows-1};
+  const geo=Object.assign(new T.BufferGeometry(),{parameters});
   geo.setIndex(new T.BufferAttribute(indices,1));
   geo.setAttribute('position',new T.BufferAttribute(positions,3));
   geo.setAttribute('normal',new T.BufferAttribute(normals,3));

@@ -5,7 +5,7 @@ declare const self:{
 };
 
 import {recruitPosterPixels,posterWidth,posterHeight} from './render/recruit-poster.js';
-import {field,sampleGrid} from './render/landscape/terrain-sample.js';
+import {field,sampleGrid} from './render/landscape/terrain-sample.ts';
 import {buildNow} from './runtime/loading-steps.ts';
 import {surface} from '../packages/gameplay/travel.ts';
 

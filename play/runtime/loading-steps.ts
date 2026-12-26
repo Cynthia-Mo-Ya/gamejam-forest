@@ -3,7 +3,7 @@ export {buildNow};
 declare const __STARTUP_WORKER__:string;
 declare const __STARTUP_WORKER_URL__:string;
 type ScheduledHost = {scheduler?: {yield?(): Promise<void>}};
-type GroundJob={layout:import('../../packages/simulation/state.ts').Layout;mobile:boolean};
+type GroundJob={layout:import('../data/valley.ts').TerrainInput;mobile:boolean};
 export type StartupJob='poster'|GroundJob;
 export interface TerrainGrid {
   rows: number;

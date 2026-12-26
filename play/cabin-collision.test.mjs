@@ -8,7 +8,7 @@ import {cabinMirror} from '../packages/gameplay/cabin-mirror.ts';
 import {furnishCabin} from './render/cabin/cabin.js';
 import {surface} from '../packages/gameplay/travel.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
-import {motionHistory} from './render/motion.js';
+import {motionHistory} from './render/motion.ts';
 
 const layout=await loadValleyLayout(),mirror=cabinMirror(layout);
 const north=-Math.PI/2,south=Math.PI/2,west=Math.PI;

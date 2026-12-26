@@ -5,7 +5,28 @@ import {staged,backgroundJob} from './runtime/loading-steps.ts';
 import {preparePrograms} from './render/compile-programs.ts';
 import {backgroundDisplays,compileCabin,compileView,shadowPrograms} from './render/world-loading.js';
 import {playOpening} from './ui/opening.ts';
-import {sampleGrid,gridGeometry} from './render/landscape/terrain-sample.js';
+import {terrainInput,requireValley} from './data/valley.ts';
+import {gameLayout} from '../packages/world/game-layout.ts';
+import {surface} from '../packages/gameplay/travel.ts';
+import {loadValleyLayout} from './test-layout.mjs';
+import {field,sampleGrid,gridGeometry} from './render/landscape/terrain-sample.ts';
+
+test('地形线程只接收可复制的树根参数，林场地表颜色与道路采样保持一致',async()=>{
+  const map=gameLayout(await loadValleyLayout());
+  assert.throws(()=>requireValley({}),/地形/);
+  requireValley(map);
+  map.treeBridge={phase:'standing',progress:0,age:0};
+  map.trees[0].model=()=>{};
+  const data=structuredClone(terrainInput(map));
+  assert.deepEqual(Object.keys(data.trees[0]).sort(),['scale','x','y']);
+  assert.ok(!('sceneData' in data)&&!('stones' in data));
+  const make=layout=>field(layout,(x,y)=>surface(layout,x,y));
+  const expected=make(map),actual=make(data);
+  for(const {x,y} of map.trees)assert.deepEqual(actual(x,y),expected(x,y));
+  for(let y=.7;y<map.height;y+=3.1)for(let x=.5;x<map.width;x+=3.7){
+    assert.deepEqual(actual(x,y),expected(x,y));
+  }
+});
 
 test('分批构建和同步构建使用相同的地形、道路和顶点色',async()=>{
   const build=staged(sampleGrid);

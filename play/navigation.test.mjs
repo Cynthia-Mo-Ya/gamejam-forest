@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bearing} from './ui/guidance.ts';
 import {objective,needsIntro} from '../packages/gameplay/guidance.ts';
-import {cameraFollow,cameraZoom,jumpView,trickLift,clearSlope,fallCamera,wakeCamera} from './render/follow-camera.js';
+import {cameraFollow,cameraZoom,jumpView,trickLift,clearSlope,fallCamera,wakeCamera} from './render/follow-camera.ts';
 import {wakeTiming} from '../packages/gameplay/defeat.ts';
 import {Scene,Vector3} from './vendor/three.module.min.js';
 import {groundGuide} from './render/ground-guide.js';

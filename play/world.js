@@ -1,3 +1,4 @@
+import {requireValley,terrainInput} from './data/valley.ts';
 import {frameMirror} from './render/mirror-camera.ts';
 import {bearView} from './render/actors/bear-view.js';
 import {touchScreen,renderScale} from './runtime/viewport.ts';
@@ -7,10 +8,10 @@ import {openForestMenu} from './render/cover/cover-scene.js';
 import {gpuTimer} from './runtime/performance.ts';
 import {releaseClone} from './render/release-view.ts';
 import {timberViews} from './render/forest/timber-views.js';
-import {motionHistory} from './render/motion.js';
+import {motionHistory} from './render/motion.ts';
 import {sceneEffects,placeProps} from './render/scene/scenery.js';
 import {healthColor} from '../packages/gameplay/health.ts';
-import {cameraFollow,cameraZoom,jumpView,trickLift,fallCamera,wakeCamera,clearSlope} from './render/follow-camera.js';
+import {cameraFollow,cameraZoom,jumpView,trickLift,fallCamera,wakeCamera,clearSlope} from './render/follow-camera.ts';
 import {qualityLevels} from './runtime/quality.ts';
 import {leanRoom} from '../packages/gameplay/bear-body.ts';
 import {createCable} from './render/landscape/cable.js';
@@ -50,7 +51,7 @@ import {bearImpact,playerHitEffect} from './render/actors/hit-effects.js';
 import {plantForest} from './render/forest/forest.js';
 import {weathering} from './render/landscape/weather.js';
 import {sunlitValley} from './render/landscape/valley.js';
-import {footShadows} from './render/foot-shadow.js';
+import {footShadows} from './render/foot-shadow.ts';
 import * as T from './vendor/three.module.min.js';
 import {deckHeight,showroom} from '../packages/gameplay/fleet.ts';
 import {vehicleModel,displayFleet,riderBoard} from './render/vehicle-models.ts';
@@ -74,12 +75,8 @@ export async function makeWorld(renderer,{layout,state:s,canWalk},assets,options
   });
   if(renderer.isWebGPURenderer)camera.coordinateSystem=renderer.coordinateSystem;
   const mobile=touchScreen();
-  // Only transfer terrain inputs. The rest of the layout includes DOM
-  // textures and physics state that cannot be cloned into a worker.
-  const {width,height,trees:plants,nodes,edges,buildings_minxy_maxxy,river_axis,cable:route,
-    crossings_width_length_name,treeBridge}=layout;
-  const grid=backgroundJob({mobile,layout:{width,height,trees:plants,nodes,edges,
-    buildings_minxy_maxxy,river_axis,cable:route,crossings_width_length_name,treeBridge}});
+  requireValley(layout);
+  const grid=backgroundJob({mobile,layout:terrainInput(layout)});
   const levels=qualityLevels(mobile);
   let quality=levels.high;
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');

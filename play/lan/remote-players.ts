@@ -43,7 +43,7 @@ interface SceneOptions {
   faceArt?:WorldOptions['faceArt'];
   toolModels:T.Object3D;
   camera:T.PerspectiveCamera;
-  feet:ReturnType<typeof import('../render/foot-shadow.js').footShadows>;
+  feet:ReturnType<typeof import('../render/foot-shadow.ts').footShadows>;
   roof:ReturnType<typeof import('../../packages/gameplay/roofs.ts').roofSurfaces>;
   cable?:Cable;
   reducedMotion:Pick<MediaQueryList,'matches'>;

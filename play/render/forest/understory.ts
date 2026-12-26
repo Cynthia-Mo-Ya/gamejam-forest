@@ -1,49 +1,20 @@
+import {terrainGrid} from '../landscape/terrain-grid.ts';
+import type {TerrainInput} from '../../data/valley.ts';
+import type {field} from '../landscape/terrain-sample.ts';
 import * as T from '../../vendor/three.module.min.js';
 const {sin,cos,PI}=Math;
 
-// The ground has coarser cells on mobile. Use the original vertex rows,
-// since the index buffer is reordered every time the camera culls tiles.
-export function terrainGrid(terrain){
-  const grid=terrain?.geometry,params=grid?.parameters;
-  if(!params?.widthSegments||!params.heightSegments)return null;
-  const cols=params.widthSegments+1,rows=params.heightSegments+1;
-  const v=grid.attributes.position;
-  function cell(axis,x){
-    let lo=0,hi=axis.length-1;
-    while(hi-lo>1){
-      const mid=(hi+lo)>>1;
-      if(axis[mid]>x)hi=mid;else lo=mid;
-    }
-    return lo;
-  }
-  const xs=Array.from({length:cols},(_,i)=>v.getX(i));
-  const zs=Array.from({length:rows},(_,i)=>v.getZ(i*cols));
-  function height(x,z){
-    const i=cell(xs,x),j=cell(zs,z),a=i+j*cols;
-    const u=(x-xs[i])/(xs[i+1]-xs[i]),w=(z-zs[j])/(zs[j+1]-zs[j]);
-    const b=v.getY(a+1),c=v.getY(a+cols);
-    return u+w<=1?v.getY(a)*(1-u-w)+b*u+c*w:
-      v.getY(a+cols+1)*(u+w-1)+b*(1-w)+c*(1-u);
-  }
-  // Top left vertex of a square patch around the cell containing (x,z).
-  function patch(x,z,pad){
-    const start=(axis,value)=>Math.max(0,Math.min(axis.length-2-2*pad,cell(axis,value)-pad));
-    return start(xs,x)+start(zs,z)*cols;
-  }
-  return {height,patch,cols,position:v};
-}
-
 // Small-scale dressing, sampled against the same shoulder/river mask as the
 // meadow. All pieces are below knee height. No additions to the collision map.
-export function understory(scene,layout,sample,mobile){
+export function understory(scene:T.Scene,layout:TerrainInput,sample:ReturnType<typeof field>,mobile:boolean){
   let seed=76;
   const rand=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
-  const pos=[],colors=[],indices=[],tint=new T.Color();
-  const vertex=(x,y,z,f)=>{
+  const pos:number[]=[],colors:number[]=[],indices:number[]=[],tint=new T.Color();
+  const vertex=(x:number,y:number,z:number,f:number)=>{
     pos.push(x,y,z);colors.push(tint.r*f,tint.g*f,tint.b*f);
     return pos.length/3-1;
   };
-  const patch=(x,y,z,a,r,h,w,color)=>{
+  const patch=(x:number,y:number,z:number,a:number,r:number,h:number,w:number,color:number)=>{
     const u=cos(a)*r,v=sin(a)*r,dx=sin(a)*w,dz=-cos(a)*w;
     tint.set(color);
     const i=vertex(x,y,z,.42);
@@ -77,7 +48,7 @@ export function understory(scene,layout,sample,mobile){
   let wearSeed=991;
   const wear=()=> (wearSeed=Math.imul(wearSeed,1664525)+1013904223>>>0)/4294967296;
   const stones=[0x908177,0xad8971,0xd3ad83,0x877d73,0xa49c8a,0xac7559,0xb6aa94,0x85766c];
-  function pebble(x,y,z,r,color){
+  function pebble(x:number,y:number,z:number,r:number,color:number){
     const large=r>.088, small=r<.058, sides=large?(mobile?7:8):small?5:6;
     const a=wear()*2*PI,dx=cos(a),dz=sin(a);
     const w=.63+wear()*.36,h=r*(.43+wear()*.39);
@@ -123,7 +94,7 @@ export function understory(scene,layout,sample,mobile){
     const rim=start+(rings.length-1)*sides;
     for(let i=1;i<sides-1;i++)indices.push(rim,rim+i+1,rim+i);
   }
-  const patches=[],slab=layout.buildings_minxy_maxxy?.garage;
+  const patches:{start:number;end:number;sphere:T.Sphere}[]=[],slab=layout.buildings_minxy_maxxy?.garage;
   const attempts=Math.ceil(layout.width*layout.height*(mobile?.098:.173));
   for(let i=0;i<attempts;i++){
     const x=rand()*layout.width,z=rand()*layout.height;
@@ -151,22 +122,24 @@ export function understory(scene,layout,sample,mobile){
   // The first part of the index is the unchanged leaf litter. Only update
   // the gravel tail when a cluster enters or leaves the padded camera view.
   if(patches.length){
-    const index=geometry.index,offset=patches[0].start;
+    const index=geometry.index!,offset=patches[0].start;
     index.setUsage(T.StreamDrawUsage);
-    for(const patch of patches)patch.source=index.array.slice(patch.start,patch.end);
+    const clusters=patches.map(({start,end,sphere})=>({
+      sphere,source:index.array.slice(start,end),visible:undefined as boolean|undefined
+    }));
     const frustum=new T.Frustum(),view=new T.Matrix4();
     o.onBeforeRender=(_renderer,_scene,camera)=>{
       view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(view.multiply(o.matrixWorld),camera.coordinateSystem);
       let changed=false;
-      for(const p of patches){
+      for(const p of clusters){
         const visible=camera.position.distanceToSquared(p.sphere.center)<(mobile?34:54)**2&&
           frustum.intersectsSphere(p.sphere);
         if(p.visible!==visible){changed=true;p.visible=visible}
       }
       if(!changed)return;
       let n=offset;
-      for(const p of patches)if(p.visible){
+      for(const p of clusters)if(p.visible){
         index.array.set(p.source,n);n+=p.source.length;
       }
       if(n>offset){

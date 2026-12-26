@@ -1,19 +1,27 @@
+import type {Ground} from '../../packages/core/geography.ts';
+import type {Valley} from '../data/valley.ts';
+import type {Place} from '../../packages/simulation/state.ts';
+interface Feet extends Place {rescue?:unknown;onBed?:boolean;onRock?:boolean;defeat?:unknown;hp?:number;air?:number}
 import * as T from '../vendor/three.module.min.js';
 import {effects} from '../gpu/effects.ts';
-import {terrainGrid} from './forest/understory.js';
+import {terrainGrid} from './landscape/terrain-grid.ts';
 import {deckAt,trunkHeight} from '../../packages/gameplay/travel.ts';
 
 // A cell plus two neighbours on each side covers the whole disc even
 // where the terrain uses its finest (half-metre) spacing.
 const pad=2,segments=2*pad+1,clearance=.015;
 
-export function footShadows(terrain,layout,ground,map){
-  const grid=terrainGrid(terrain);
+export function footShadows(terrain:T.Object3D,layout:Valley,ground:Ground,map:T.Texture){
+  const surface=terrainGrid(terrain);
+  if(!surface)throw Error('林场缺少地表网格');
+  const grid=surface;
   const rooms=Object.values(layout.buildings_minxy_maxxy);
-  function create(opacity,radius=.54){
+  function create(opacity:number,radius=.54){
     const geometry=new T.PlaneGeometry(2,2,segments,segments);
-    geometry.attributes.position.setUsage(T.StreamDrawUsage);
-    geometry.attributes.uv.setUsage(T.StreamDrawUsage);
+    for(const channel of [geometry.attributes.position,geometry.attributes.uv]){
+      const buffer=channel instanceof T.InterleavedBufferAttribute?channel.data:channel;
+      buffer.setUsage(T.StreamDrawUsage);
+    }
     const material=new T.MeshBasicMaterial({map,color:0x221308,transparent:true,opacity,depthWrite:false});
     // The patch extends past the disc. Don't stretch the outermost texels.
     if(!effects)material.onBeforeCompile=shader=>{
@@ -28,15 +36,15 @@ export function footShadows(terrain,layout,ground,map){
 
   // The movement surface includes clearance. Bare paws and their shadows
   // need the actual triangles, floorboards or bridge under their own feet.
-  const indoorAt=(x,y)=>rooms.find(([w,n,e,b])=>x>w&&x<e&&y>n&&y<b);
-  function height(x,y){
+  const indoorAt=(x:number,y:number)=>rooms.find(([w,n,e,b])=>x>w&&x<e&&y>n&&y<b);
+  function height(x:number,y:number){
     const bridge=deckAt(layout,x,y),room=indoorAt(x,y);
     if(bridge)return bridge[0]==='M'?trunkHeight(bridge[1],x,y-bridge[1].y):.125;
     if(room)return room===layout.buildings_minxy_maxxy.cabin ? .249 : ground(x,y);
     return grid.height(x-96,y-64);
   }
 
-  function place(mesh,s,root,floor){
+  function place(mesh:ReturnType<typeof create>,s:Feet,root:T.Object3D,floor?:number){
     if(!mesh.visible)return;
     const {radius}=mesh.userData;
     const x=s.rescue?root.position.x+96:s.x,y=s.rescue?root.position.z+64:s.y;
@@ -51,7 +59,7 @@ export function footShadows(terrain,layout,ground,map){
     mesh.userData.onSoil=soil&&!down;
     let h;
     if(soil)h=(floor??grid.height(dx,dz))+clearance;
-    else if(raised||indoors)h=(floor??ground(x,y))+(raised?s.air:0)+.01;
+    else if(raised||indoors)h=(floor??ground(x,y))+(raised?s.air??0:0)+.01;
     else if(trunk)h=trunkHeight(trunk,x,y-trunk.y)+.022;
     else h=.125+.012; // flagstones sit above the approach ramp
     mesh.position.set(dx,h,dz);

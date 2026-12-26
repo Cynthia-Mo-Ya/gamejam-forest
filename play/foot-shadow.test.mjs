@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {footShadows} from './render/foot-shadow.js';
+import {footShadows} from './render/foot-shadow.ts';
 import {poseDefeat} from './render/actors/logger.js';
 
 function fixture(){
