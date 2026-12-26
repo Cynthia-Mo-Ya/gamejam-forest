@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {cutLog} from '../forest/timber.js';
+import {cutLog} from '../forest/timber.ts';
 import {roadFlag} from './road-flag.js';
 import {placeProps} from '../scene/scenery.js';
 import {baleCenters,baleRise,rackAnchor,bendReflectors,roadFlags,slopeSigns} from '../../../packages/world/roadside-collision.ts';

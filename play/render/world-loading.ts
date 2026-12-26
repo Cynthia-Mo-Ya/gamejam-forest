@@ -4,7 +4,7 @@ import {isSurface,type Surface} from './model.ts';
 import {lightsOf,shadowPrograms} from './shadow-programs.ts';
 export {shadowPrograms};
 import * as T from '../vendor/three.module.min.js';
-import {scarredBark} from './forest/timber.js';
+import {scarredBark} from './forest/chop-effects.ts';
 import {releaseClone} from './release-view.ts';
 import {preparePrograms,linkPrograms} from './compile-programs.ts';
 import {buildNow,yieldForLoading} from '../runtime/loading-steps.ts';

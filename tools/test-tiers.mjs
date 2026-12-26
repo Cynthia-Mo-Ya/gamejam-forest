@@ -71,7 +71,7 @@ const areas=[
   [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer','opening-props','timber-views']],
   [/^(server\/|play\/(lan-|deferred-room\.|room-client\.|multiplayer\.|team-hud\.|net\.|participant\.|peers\.|(read-)?events\.|(pose|world)-wire\.|.*-sync\.|remote-players))/,['server-world','room-broadcast','lan-logs','lan-wheel','lan-passenger','lan-pose']],
   [/^play\/(lighting|lighting-presets|scenery|palette|building-regions|tree-colors)\./,['day-cycle','forest-paint','scene-format']],
-  [/^(play\/(forest|harvest|felling-view|tree-|timber|tree-colors)|scene\/logic\/)/,['forest-paint','harvest','tree-aim','timber-clip','timber-views']],
+  [/^(play\/(forest|harvest|felling-view|tree-|timber|cut-geometry|chop-effects)|scene\/logic\/)/,['forest-paint','felling-view','harvest','tree-aim','timber-clip','timber-views']],
   [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|beveled-box|dressing-mirror|sun-shadow|compile-programs)|assets\/characters\/)/,['renderer','cabin-mirror','beveled-box','release-view','forest-paint']],
   [/^(design\/.*\.json$|play\/(scenery|layout|game-layout|restore-scene)|scene\/.*\.glb$)/,['map-layout','published-scene','navigation','shared-terrain','day-cycle','forest-paint']],
   [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]

@@ -1,9 +1,18 @@
 import * as T from '../../vendor/three.module.min.js';
 import {releaseClone} from '../release-view.ts';
 
+import type {Log} from '../../../packages/physics/timber-types.ts';
+import type {GameState} from '../../../packages/simulation/state.ts';
+import {surfacePart} from '../model.ts';
+
+interface Pile {
+  kind:string;logs:Log[];minX:number;maxX:number;minY:number;maxY:number;
+  batch?:{parts:T.InstancedMesh[];axis:T.Matrix4};
+}
+
 // A negative instance scale would reverse front faces for only one end.
 // Bake that reflection once. All four species use the same cut profile.
-function pairedEnds(front){
+function pairedEnds(front:T.BufferGeometry){
   const ends=new T.BufferGeometry(),n=front.attributes.position.count;
   for(const [name,attr] of Object.entries(front.attributes)){
     const src=attr.array,data=new Float32Array(src.length*2);
@@ -13,26 +22,27 @@ function pairedEnds(front){
     }
     ends.setAttribute(name,new T.BufferAttribute(data,attr.itemSize));
   }
+  if(!front.index)throw Error('原木端面缺少三角形索引');
   const indices=Array.from(front.index.array);
   for(let i=0;i<front.index.count;i+=3)indices.push(indices[i]+n,indices[i+2]+n,indices[i+1]+n);
   return ends.setIndex(indices);
 }
 
-export function timberViews(scene,model,placeLog){
-  const singles=new Map(),live=new Set(),groups=[],previous=new WeakMap();
+export function timberViews(scene:T.Scene,model:(kind:string)=>T.Group,placeLog:(d:Log,pose:T.Object3D)=>void){
+  const singles=new Map<Log,T.Group>(),live=new Set<Log>(),groups:Pile[]=[],previous=new WeakMap<Log,Pile>();
   const pose=new T.Object3D();
-  let ends;
+  let ends:T.BufferGeometry;
   // Form local piles, not a valley-wide batch. Allow four metres of play
   // before separating logs that already shared a pile on the previous frame.
-  function fits(g,d,span){
+  function fits(g:Pile,d:Log,span:number){
     return d.x>=g.maxX-span&&d.x<=g.minX+span&&d.y>=g.maxY-span&&d.y<=g.minY+span;
   }
-  function add(d){
+  function add(d:Log){
     let g=previous.get(d);
     if(!g||!g.logs.length||g.kind!==d.kind||!fits(g,d,36)){
       g=groups.find(p=>p.kind===d.kind&&p.logs.length&&fits(p,d,32))
         ??groups.find(p=>p.kind===d.kind&&!p.logs.length);
-      if(!g)groups.push(g={kind:d.kind,logs:[]});
+      if(!g)groups.push(g={kind:d.kind,logs:[],minX:d.x,maxX:d.x,minY:d.y,maxY:d.y});
       previous.set(d,g);
     }
     if(!g.logs.length){
@@ -43,23 +53,22 @@ export function timberViews(scene,model,placeLog){
     }
     g.logs.push(d);
   }
-  function drawGroup(g){
+  function drawGroup(g:Pile){
     const n=g.logs.length;
     // Picking up and replacing the third log should not rebuild both
     // meshes. Start a new batch at three, keep an existing pair at two.
-    if(g.parts&&(n<2||g.parts[0].instanceMatrix.count<n)){
-      for(const part of g.parts)releaseClone(part);
-      g.parts=null;
+    if(g.batch&&(n<2||g.batch.parts[0].instanceMatrix.count<n)){
+      for(const part of g.batch.parts)releaseClone(part);
+      g.batch=undefined;
     }
-    if(!g.parts){
+    if(!g.batch){
       if(n<3)return;
       const template=model(g.kind);
       template.updateMatrixWorld(true);
-      const bark=template.getObjectByName('LogBark'),cap=template.getObjectByName('EndGrain');
+      const bark=surfacePart(template,'LogBark'),cap=surfacePart(template,'EndGrain');
       ends??=pairedEnds(cap.geometry);
-      g.axis=bark.matrixWorld;
       const capacity=Math.max(8,T.MathUtils.ceilPowerOfTwo(n));
-      g.parts=[bark,cap].map(source=>{
+      const parts=[bark,cap].map(source=>{
         const mesh=new T.InstancedMesh(source===cap?ends:source.geometry,source.material,capacity);
         mesh.name=source.name;
         mesh.castShadow=mesh.receiveShadow=true;
@@ -67,8 +76,10 @@ export function timberViews(scene,model,placeLog){
         mesh.count=0;scene.add(mesh);
         return mesh;
       });
+      g.batch={parts,axis:bark.matrixWorld};
     }
-    const first=g.parts[0],stored=first.instanceMatrix.array;
+    const {parts,axis}=g.batch;
+    const first=parts[0],stored=first.instanceMatrix.array;
     let changed=n!==first.count;
     for(let i=0;i<n;i++){
       const d=g.logs[i];
@@ -76,21 +87,21 @@ export function timberViews(scene,model,placeLog){
       placeLog(d,pose);
       pose.scale.set(1,d.radius/.205,d.radius/.205);
       pose.updateMatrix();
-      pose.matrix.multiply(g.axis);
+      pose.matrix.multiply(axis);
       // Resting logs often stay in place for minutes. Avoid uploading
       // their instance buffers again until an actual float changes.
       if(!changed)for(let k=0;k<16;k++){
         if(stored[i*16+k]!==Math.fround(pose.matrix.elements[k])){changed=true;break}
       }
-      if(changed)for(const part of g.parts)part.setMatrixAt(i,pose.matrix);
+      if(changed)for(const part of parts)part.setMatrixAt(i,pose.matrix);
     }
-    if(changed)for(const part of g.parts){
+    if(changed)for(const part of parts){
       part.count=n;
       part.instanceMatrix.needsUpdate=true;
       part.computeBoundingSphere();
     }
   }
-  function showTimber(s){
+  function showTimber(s:Pick<GameState,'drops'|'cargo'|'carrying'>){
     live.clear();
     for(const d of s.drops)if(d.rotation)live.add(d);
     for(const d of s.cargo)if(d.rotation)live.add(d);
@@ -114,8 +125,8 @@ export function timberViews(scene,model,placeLog){
       }
       placeLog(d,o);
     }
-    return singles.get(s.carrying);
+    return s.carrying?singles.get(s.carrying):undefined;
   }
-  showTimber.single=d=>singles.get(d);
+  showTimber.single=(d:Log)=>singles.get(d);
   return showTimber;
 }
