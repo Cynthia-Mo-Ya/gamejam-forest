@@ -1,3 +1,4 @@
+import type {BearCall} from '../core/sound-events.ts';
 import type {Point} from '../core/math.ts';
 import type {Geography} from '../core/geography.ts';
 import type {Barrier,ForestState,Track} from './forest-sync.ts';
@@ -41,7 +42,7 @@ interface Signals<B> {
   gates:Gates;
   clear(a:Point,b:Point):boolean;
   moveTo(b:B,goal:Point,speed:number,dt:number,free:boolean):void;
-  call(b:B,name:string):void;
+  call(b:B,name:BearCall):void;
   say(text:string,seconds?:number):void;
 }
 

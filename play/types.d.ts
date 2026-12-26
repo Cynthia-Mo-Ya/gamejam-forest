@@ -35,7 +35,7 @@ export interface CompilerRenderer {
 
 
 export interface WorldOptions {
-  cue?:ReturnType<typeof import('./audio/audio.js').createAudio>['cue'];
+  cue?:ReturnType<typeof import('./audio/audio.ts').createAudio>['cue'];
   faceArt?:object;
   paperArt?:HTMLImageElement;
   poster?:Promise<ImageData|undefined>;

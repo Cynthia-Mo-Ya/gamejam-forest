@@ -1,9 +1,10 @@
+import type {SoundEvent} from '../core/sound-events.ts';
 import type {Controls} from '../core/controls.ts';
 import {tickSeconds} from '../core/game-clock.ts';
 import {viewWriter, type ViewDelta} from './view-delta.ts';
 
 export type Buttons = Controls<number>;
-export type TickView = {delta: ViewDelta; cues: unknown[][]};
+export type TickView = {delta: ViewDelta; cues: SoundEvent[]};
 export interface SoloInput {
   type: 'step';
   inputs: Buttons[];
@@ -21,7 +22,7 @@ interface Simulation {
 
 // Input lives on the browser clock. One reply contains all fixed ticks for
 // a frame, including short-lived events. Never run extra ticks while paused.
-export function soloTicks(sim: Simulation, cues: unknown[][]) {
+export function soloTicks(sim: Simulation, cues: SoundEvent[]) {
   const {state} = sim;
   const writer = viewWriter(state);
   let mirror = false;

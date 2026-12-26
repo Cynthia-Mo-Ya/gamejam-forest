@@ -1,3 +1,4 @@
+import type {SoundEvent} from '../../packages/core/sound-events.ts';
 import type {DevChange} from '../../packages/simulation/dev-commands.ts';
 import type {Controls} from '../../packages/core/controls.ts';
 import type {Command, Reply} from './solo-channel.ts';
@@ -8,7 +9,7 @@ import {snapshot} from '../../packages/persistence/solo-record.ts';
 
 declare const __DEV_TOOLS__: boolean;
 declare const __SOLO_WORKER_URL__: string;
-export type ApplyTick = (controls: Controls, update: () => void, cues: unknown[][]) => void;
+export type ApplyTick = (controls: Controls, update: () => void, cues: SoundEvent[]) => void;
 
 export interface SoloThread {
   readonly ready: boolean;

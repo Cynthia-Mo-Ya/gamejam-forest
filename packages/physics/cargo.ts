@@ -1,3 +1,4 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {Point} from '../core/math.ts';
 import type {Ground} from '../core/geography.ts';
 import type {CargoState,Entry,Log,LogBody,Solver,TruckBody} from './timber-types.ts';
@@ -19,7 +20,7 @@ export const woodMass=(r:number)=>21*(r/.25)**2;
 // Membership is an observation, never a constraint on where a log sits.
 // A log that briefly lifts off on a bump can still contribute to handling,
 // but only a continuous resting contact can count towards a sale.
-export function cargoPhysics(s:CargoState,bodies:ReadonlyMap<Log,Entry>,ground:Ground,cue:(name:string)=>void){
+export function cargoPhysics(s:CargoState,bodies:ReadonlyMap<Log,Entry>,ground:Ground,cue:Cue){
   let strap:Strap|null=null,snapped=false,reinforced=0;
   const supported=new Set<Solid>(),grounded=new Set<Solid>(),links=new Map<Solid,Solid[]>();
   const frameVelocity=new Vec3();

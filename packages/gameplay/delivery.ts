@@ -1,3 +1,4 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {Point} from '../core/math.ts';
 
 interface Load {
@@ -21,7 +22,7 @@ export const chasingPlayer=(b:Hunter,s:{playerId?:string|null})=>!!b.chasing&&(!
 // Measure progress along the outgoing lane, not camera yaw or throttle.
 // A short turn to load the truck should not summon a patrol. Once committed,
 // slowing for a corner or briefly steering around a tree keeps the same bear.
-export function deliveryRun(s:DeliveryState,roads:Roads,pursuit:{alarm(delivery:boolean):unknown},cue:(name:string)=>void,onBell=()=>{}){
+export function deliveryRun(s:DeliveryState,roads:Roads,pursuit:{alarm(delivery:boolean):unknown},cue:Cue,onBell=()=>{}){
   let progress=0,backtrack=0,retry=0,bellRequested=false;
   function clear(){
     s.deliveryChase=false;

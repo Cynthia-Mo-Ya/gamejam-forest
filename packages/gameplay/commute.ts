@@ -1,10 +1,10 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {Point} from '../core/math.ts';
 import type {Geography,BridgeState} from '../core/geography.ts';
 import type {RideHomeInfo} from '../core/state.js';
 import {crossings,smooth,passable} from './travel.ts';
 
 type Notice=(message:string,duration?:number)=>void;
-type Sound=(name:string)=>void;
 interface Load extends Point {
   cargo:unknown[]; driving:boolean; carrying:object|null; crossed:string; braced:boolean;
 }
@@ -34,7 +34,7 @@ export function approachesBridge(layout:Geography,s:Point & {yaw?:number},previo
 }
 
 // Advance the single shared bridge clock once, regardless of player count.
-export function stepTreeBridge(b:BridgeState,dt:number,trigger:boolean,say:Notice,cue:Sound){
+export function stepTreeBridge(b:BridgeState,dt:number,trigger:boolean,say:Notice,cue:Cue){
   if(b.age>=3.5)return;
   if(b.phase==='standing'){
     if(!trigger)return;
@@ -53,7 +53,7 @@ export function stepTreeBridge(b:BridgeState,dt:number,trigger:boolean,say:Notic
 
 // A loaded outbound crossing earns one benefit per delivered load. Reversing
 // over the centre line, swapping drivers or detouring can't stack the effects.
-export function passBridge(layout:Geography,s:Load,old:Point,say:Notice,cue:Sound){
+export function passBridge(layout:Geography,s:Load,old:Point,say:Notice,cue:Cue){
   if(!(s.driving?s.cargo.length:s.carrying)||s.crossed||!layout.nodes?.U)return;
   for(const [key,span] of Object.entries(crossings(layout))){
     if(!passable(layout,key)||old.x>=span.x||s.x<span.x||Math.abs(s.y-span.y)>span.halfWidth)continue;
@@ -78,7 +78,7 @@ export function liftPrompt(layout:Geography,s:Pick<Rider,"truck">){
   return 'E 乘缆车回家';
 }
 
-export function boardLift(layout:Geography,s:Rider,say:Notice,cue:Sound){
+export function boardLift(layout:Geography,s:Rider,say:Notice,cue:Cue){
   if(!nearLift(layout,s))return false;
   if(s.truck&&(!within(s.truck,layout.nodes?.O,10)||Math.abs(s.truck.speed)>=.4)){
     say(liftPrompt(layout,s));return false;

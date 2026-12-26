@@ -1,3 +1,4 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {WheelBet,RouletteLog} from '../core/state.js';
 import type {createTable} from '../gameplay/casino.ts';
 import type {freight} from '../gameplay/routes.ts';
@@ -11,7 +12,6 @@ import type {createCombat} from './sim-combat.ts';
 import type {createHarvest} from './sim-harvest.ts';
 import type {GameState,Layout,Peer,Physics,Place,ContactPoint} from './state.ts';
 
-export type Cue=(name:string,data?:number|string|object)=>void;
 export type Say=(text:string,seconds?:number,hitNote?:boolean)=>void;
 export type Mark=ContactPoint & {damage:number};
 

@@ -1,102 +1,34 @@
-import {createMixer} from './mixer.js';
-import {createCoverAudio} from './cover-audio.js';
-import {rooms,riverX,waterDepth,onBridge,distances,smooth} from '../../packages/gameplay/travel.ts';
-import {shakeDuration,firstBeat,beatInterval,beats} from '../../packages/gameplay/water-shake.ts';
+import type {Chop,SoundEvent} from '../../packages/core/sound-events.ts';
+import type {Controls} from '../../packages/core/controls.ts';
+import type {GameState,Layout,Peer} from '../../packages/simulation/state.ts';
+import type {Bear} from '../../packages/simulation/bear-state.ts';
+import type {Tree} from '../../packages/physics/timber-types.ts';
+import {spatialSounds,panTo,variation,spatial,trickSounds,type WindPass} from './spatial.ts';
+import {bearThump,damageThud,rescueBoing} from './impacts.ts';
+import {createMixer} from './mixer.ts';
+import {createCoverAudio} from './cover-audio.ts';
+import {riverX,waterDepth,onBridge,smooth} from '../../packages/gameplay/travel.ts';
 
-const {min,max,sin,cos,abs,hypot,random}=Math;
+type Effect=(sample:string,level:number,rate:number,pan:number,delay?:number)=>void;
+const {min,max,cos,abs,hypot,random}=Math;
 const musicGain=.10;
-const variation=(amount=.065)=>1+(random()*2-1)*amount;
-const panTo=(s,x,y,yaw=s.yaw)=>.8*((y-s.y)*cos(yaw)-(x-s.x)*sin(yaw))/max(1,hypot(x-s.x,y-s.y));
-function spatial(listener,source,range){
-  const d=hypot(source.x-listener.x,source.y-listener.y);
-  if(!(d<range))return;
-  return {gain:.72*(1-smooth((d-2)/(range-2))),pan:panTo(listener,source.x,source.y,listener.yaw+(listener.viewYaw||0))};
-}
 
-// Short contact transient and a soft low thump under the bear's grunt.
-function bearThump(rate){
-  const samples=new Float32Array(Math.round(.15*rate));
-  let phase=0;
-  for(let i=0;i<samples.length;i++){
-    const t=i/rate;
-    phase+=2*Math.PI/rate*(104+362*Math.exp(-110*t));
-    const tap=(sin(8.1*phase)+sin(12.3*phase))*.17*Math.exp(-91*t);
-    const thud=(sin(phase)+.23*sin(2.1*phase))*.66*Math.exp(-25*t);
-    samples[i]=smooth(t/.001)*smooth((.15-t)/.04)*(tap+thud);
-  }
-  return samples;
-}
-
-// Soft, padded contact with a rounded attack and a short low-mid tail.
-function damageThud(rate){
-  const duration=.16;
-  const samples=new Float32Array(Math.round(duration*rate));
-  const turn=2*Math.PI/rate;
-  let seed=103,noise=0;
-  for(let i=0;i<samples.length;i++){
-    const t=i/rate,p=i*turn;
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    noise+=.27*(seed/2147483648-1-noise);
-    const tap=.95*noise*Math.exp(-43*t);
-    const thud=.58*sin(164*p)*Math.exp(-29*t)+.32*sin(279*p)*Math.exp(-43*t);
-    samples[i]=smooth(t/.006)*smooth((duration-t)/.055)*Math.tanh(tap+thud);
-  }
-  return samples;
-}
-
-// A single soft impact, a damped rubber spring and a rising ghost whistle.
-// Bake the three layers together so the whistle never retriggers the impact.
-function rescueBoing(rate){
-  const samples=new Float32Array(Math.round(.76*rate));
-  const turn=2*Math.PI/rate;
-  let pop=0,spring=0,whistle=0;
-  for(let i=0;i<samples.length;i++){
-    const t=i/rate,u=max(0,(t-.12)/.64);
-    pop+=turn*(86+410*Math.exp(-104*t));
-    spring+=turn*(330-238*Math.exp(-6.7*t)*cos(2*Math.PI*t*(7.4+3*t)));
-    whistle+=turn*(480+960*smooth(u)+22*sin(36*u));
-    const hit=.53*Math.exp(-26*t)*sin(pop);
-    const body=.46*Math.exp(-6*t)*smooth((.4-t)/.12)*(sin(spring)+.23*sin(2*spring));
-    const tail=.14*sin(Math.PI*u)*Math.exp(-1.4*u)*(sin(whistle)+.18*sin(2*whistle));
-    samples[i]=min(1,t/.003)*(hit+body+tail);
-  }
-  return samples;
-}
-
-// Pop and landing rates shape the deck hit. Each wind pass starts at
-// a point in the jump arc [fraction, gain, rate, pan].
-const trickSounds={
-  kick:    {pop:1.00,land:1.00,wind:[[.24,.14,1.36, .12]]},
-  heel:    {pop:1.06,land:1.04,wind:[[.19,.12,1.54,-.22],[.47,.11,1.67,-.08]]},
-  shove:   {pop: .94,land: .98,wind:[[.22,.12,1.02,-.48],[.49,.11,1.12, .48]]},
-  tre:     {pop:1.03,land:1.02,wind:[[.18,.14,1.15, .35],[.42,.12,1.59,-.29]]},
-  dolphin: {pop:1.09,land: .96,wind:[[.29,.16, .92, .04]]},
-  casper:  {pop: .98,land:1.06,wind:[[.20,.11,1.65,-.15],[.55,.13,1.28, .19]]},
-  backflip:{pop: .89,land: .92,wind:[[.25,.16, .68,   0]]}
-};
-
-export function createAudio(layout,mix=createMixer()){
-  const buildings=rooms(layout),lane=distances(layout),den=layout.nodes.D;
+export function createAudio(layout:Layout,mix=createMixer()){
+  const sounds=spatialSounds(layout,mix);
+  const {pick,buildings,den,nearbyPlayers,floorAt,shakeSound}=sounds;
   const {play,loop}=mix;
-  const variants={};
-  function pick(name,n=4){
-    // Choose a different take, even at a constant pace.
-    const i=((variants[name]??0)+1+Math.floor(random()*(n-1)))%n;
-    variants[name]=i;
-    return name+(i+1);
-  }
-  function ui(name,level,pitch=1,delay=0){play(name,level,pitch,0,delay,'ui')}
+  function ui(name:string,level:number,pitch=1,delay=0){play(name,level,pitch,0,delay,'ui')}
   // The guide pauses the world, not the context. Keep the UI bus available to
   // its tabs while page visibility, mute and WebGL loss still affect all buses.
   let paused=false,lastHover=-Infinity;
-  function manual(open,reset){
+  function manual(open:boolean,reset=false){
     paused=open;
-    if(open){mix.clear(true);peerMotion=new WeakMap()}
+    if(open){mix.clear(true);sounds.reset()}
     if(reset)return; // The home transition has its own confirmation.
     ui('tick',.16,open?.72:1.12);
     ui('note',.13,open?1.5:.75,.055);
   }
-  function page(index){
+  function page(index:number){
     const pitches=[.78,.88,.98,1.17,1.31];
     play('tick',.16,pitches[index%pitches.length],0,0,'ui','menu:tab');
   }
@@ -106,7 +38,7 @@ export function createAudio(layout,mix=createMixer()){
     lastHover=now;
     play('tick',.045,1.54,0,0,'ui','menu:hover');
   }
-  function enable(flag){
+  function enable(flag:boolean){
     if(!flag)ui('tick',.18,.7); // Fades out immediately with the master.
     mix.setEnabled(flag);
     if(flag)ui('tick',.16,1.25);
@@ -114,16 +46,15 @@ export function createAudio(layout,mix=createMixer()){
   let elapsed=0,lastCrash=-1,lastDeny=-1;
   let gait=.96,side=1,wasWet=false,lastShake=0,lastSpeed=0,braking=false;
   let lastBrake=-10,cargoTravel=0,gear=1,driveTime=0,reverseAt=0,menu=false,duckTime=0;
-  let wind=null,pass=0,mapPaused=false;
-  const bearSteps=new Map(),snaps=new WeakMap();
-  let peerMotion=new WeakMap();
+  let wind:WindPass[]|null=null,pass=0,mapPaused=false;
+  const bearSteps=new Map<Bear,number>(),snaps=new WeakMap<Peer,number>();
 
-  function windup(tool,emit=play){
+  function windup(tool:number,emit:Effect=play){
     emit('swipe',tool===2?.34:.185,variation(),.18);
     const accent=tool===1?'snip':tool===5?'servo':null;
     if(accent)emit(accent,tool===1?.21:.36,variation(.035),.17,tool===1?.051:0);
   }
-  function chop({tool,last,kind},emit){
+  function chop({tool,last,kind}:Chop,emit:Effect){
     if(tool<2)windup(tool,emit);
     const pitch=kind==='birch'?1.12:kind==='pine'?.96:.85;
     if(tool===6){emit(pick('wood'),.96,.68*variation(),.08);emit('servo',.25,1.18,.16,.055)}
@@ -137,24 +68,24 @@ export function createAudio(layout,mix=createMixer()){
 
   // A confirmed hit is an event. Sampling a swing on every frame would
   // repeat blows, play misses and lose the pet's separate contacts.
-  function peerTreeHit(s,tree,peer,pet){
+  function peerTreeHit(s:GameState,tree:Tree,peer:Peer,pet=false){
     if(paused||s.mapPaused||!peer)return;
     const at=spatial(s,tree,30);
     if(!at)return;
     const {gain,pan}=at,p=peer.target;
-    if(!pet&&p.snapTime>0&&tree.cut){
+    if(!pet&&(p.snapTime??0)>0&&tree.cut){
       // A single snap can produce many tree_state messages.
-      if(snaps.get(peer)===p.swingId)return;
-      snaps.set(peer,p.swingId);
+      if(snaps.get(peer)===(p.swingId??0))return;
+      snaps.set(peer,p.swingId??0);
       play('snap',.85*gain,1,pan);
       play('fell',.56*gain,.96,pan,.1);
       play('rustle',.22*gain,.86,pan,.45);
       return;
     }
-    chop({tool:pet?0:p.axe,last:tree.cut,kind:tree.kind},
-      (clip,level,rate,offset,delay=0)=>play(clip,level*gain,rate,pan,delay));
+    chop({tool:pet?0:p.axe??0,last:tree.cut,kind:tree.kind},
+      (clip,level,rate,_offset,delay=0)=>play(clip,level*gain,rate,pan,delay));
   }
-  function cue(name,value){
+  function cue(...[name,value]:SoundEvent){
     if(paused)return;
     switch(name){
       case 'enter': ui('note',.19,.75);ui('note',.15,1.125,.085);break;
@@ -244,7 +175,7 @@ export function createAudio(layout,mix=createMixer()){
       }
       case 'dragTimber':
       case 'rollStone': {
-        const {distance,pan,progress}=value;
+        const {distance,pan,progress=0}=value;
         const rolling=name==='rollStone',stop=progress>=1;
         const gain=(.88+.12*cos(progress*8*Math.PI))/(1+.038*max(0,distance-6));
         if(rolling){
@@ -287,8 +218,8 @@ export function createAudio(layout,mix=createMixer()){
           break;
         }
         // Spring, double snap, spinning rush and ripped denim + sputter.
-        const variants=[null,['load',.23,1.42],['snip',.33,.77],['swipe',.37,.81],['rattle',.29,1.69]];
-        const [accent,gain,pitch]=variants[value];
+        const variants:([string,number,number]|null)[]=[null,['load',.23,1.42],['snip',.33,.77],['swipe',.37,.81],['rattle',.29,1.69]];
+        const [accent,gain,pitch]=variants[value]!;
         play(accent,gain,pitch);
         play('repel'+value,.58,variation(.025),0,value===4?.075:.025);
         if(value===3)play('swipe',.26,1.31,-.46,.19);
@@ -348,8 +279,10 @@ export function createAudio(layout,mix=createMixer()){
     }
   }
 
-  function vehicle(s,c,dt,depth,dist){
-    const truck=s.passengerTruck??s.truck,id=s.ride,speed=abs(truck.speed);
+  function vehicle(s:GameState,c:Controls,dt:number,depth:number,dist:number){
+    const truck=s.passengerTruck??s.truck;
+    if(!truck)return;
+    const id=s.ride,speed=abs(truck.speed);
     const ratio=min(1,speed/[0,6,8,10,9,13,15][id]);
     const forward=s.passenger?0:c.forward||0,throttle=abs(forward);
     driveTime+=dt;
@@ -384,79 +317,10 @@ export function createAudio(layout,mix=createMixer()){
     }
   }
 
-  function floorAt(s,depth,room,cave,dx){
-    return depth?'wet':room||onBridge(s.x,s.y,layout)?'wood':
-      s.onRock||cave||abs(dx)<8.9?'stone':s.x>layout.nodes.T.x-12||lane(s.x,s.y)[0]<.1?'dirt':'grass';
-  }
-
-  // Trigger only the beat just crossed. Cutting the move short also
-  // stops the sound without leaving any future splashes queued.
-  function shakeSound(before,left,gain=1,pan){
-    if(!(left>0&&before>left))return;
-    const i=Math.floor((shakeDuration-firstBeat-left)/beatInterval);
-    if(i<0||i>=beats||i===Math.floor((shakeDuration-firstBeat-before)/beatInterval))return;
-    play(pick('wet'),(.21-.023*i)*gain,1.42+.08*i,pan??(i%2?.4:-.4));
-  }
-
-  // Follow the same interpolated poses as the visible players. Leaving a
-  // loop untouched lets the mixer's normal end-of-frame fade stop it.
-  function nearbyPlayers(s){
-    const now=performance.now();
-    for(const peer of s.remotePeers.values()){
-      const p=peer.current,at=spatial(s,p,24);
-      if(!at||peer.lastSeen==null||now-peer.lastSeen>450||p.paused||p.rideHome||p.defeat||
-          p.passenger||s.passenger===peer.id){
-        peerMotion.delete(peer);
-        continue;
-      }
-      const {gain,pan}=at;
-      const last=peerMotion.get(peer);
-      const old=last&&now-last.time<450?last.pose:null;
-      const dist=old?hypot(p.x-old.x,p.y-old.y):0;
-      const state={pose:p,time:now,gait:old?last.gait:0};
-      peerMotion.set(peer,state);
-      const sustain=(clip,level,rate,bus='vehicle')=>loop(clip,level*gain,rate,pan,bus,peer.id+':'+clip);
-      const hit=(clip,level,rate=1)=>play(clip,level*gain,rate,pan);
-      const grounded=!p.air||p.onBed||p.onRock;
-      if(p.stroke?.saw&&!p.stroke.ending){
-        const hand=p.stroke.tool===3;
-        sustain(hand?'saw':'chainsaw',p.stroke.landed?.34:.21,hand?1:p.axe===7?1.16:.92,'sfx');
-      }
-      if(p.skating){
-        const roll=min(1,abs(p.skateSpeed)/9);
-        if(grounded&&roll>0)sustain('roll',roll*(waterDepth(layout,p.x,p.y)?.05:.14),.69+.62*roll);
-      }else if(p.driving&&p.truck){
-        const {ride,speed}=p.truck;
-        const ratio=min(1,abs(speed)/([0,6,8,10,9,13,15][ride]||10));
-        if(ride>=5)sustain(ride===6?'diesel':'engine',.045+.035*ratio,.91+1.21*ratio);
-        else if(ride===3)sustain('electric',.067*ratio,.68+1.42*ratio);
-        else sustain('chain',.059*ratio,.47+1.22*ratio);
-        sustain('wheels',.039*min(1,abs(speed)/6),.52+.9*ratio);
-      }
-      // A snapshot, teleport or return from a suspended tab isn't an action.
-      if(!old||dist>4)continue;
-      shakeSound(old.shakeTime,p.shakeTime,gain,pan);
-      if(p.skating!==old.skating)hit(p.skating?'skateLand2':'skatePop',.17);
-      if(p.skating&&old.skating){
-        if(p.trick&&!old.trick)hit('skatePop',.29,trickSounds[p.trick.id]?.pop);
-        if(!p.trick&&old.trick&&grounded)hit(pick('skateLand',3),.41,trickSounds[old.trick.id]?.land);
-      }
-      if(!!p.carryingKind!==!!old.carryingKind)hit(p.carryingKind?'lift':'drop',.48,variation());
-      if(!grounded||p.skating||p.driving||p.reaction||p.dodge||!dist)continue;
-      state.gait+=dist*.67;
-      if(state.gait>=1){
-        state.gait%=1;
-        const depth=waterDepth(layout,p.x,p.y),room=buildings.some(h=>h.contains(p.x,p.y));
-        const cave=abs(p.x-den.x)<4.6&&abs(p.y-den.y)<4;
-        hit(pick(floorAt(p,depth,room,cave,riverX(layout,p.y)-p.x)),.18,variation(.084));
-      }
-    }
-  }
-
-  function update(s,c,dt,dist){
+  function update(s:GameState,c:Controls,dt:number,dist:number){
     if(paused)return;
     // Fade stationary world audio once, keeping page turns audible.
-    if(s.mapPaused&&!mapPaused){mix.clear();peerMotion=new WeakMap()}
+    if(s.mapPaused&&!mapPaused){mix.clear();sounds.reset()}
     mapPaused=s.mapPaused;
     // One immediate press before the paper itself starts moving. The rustle
     // and fold still follow the animation, including when it's reversed.
@@ -498,29 +362,29 @@ export function createAudio(layout,mix=createMixer()){
       loop('engine',.062*smooth((1-s.rideHome.progress)/.03),.64,0,'vehicle');
     }else {
       if(wind){
-      const phase=s.flip;
-      if(!s.trick||!s.skating||!s.air||phase>.75)wind=null;
-      else if(phase>=wind[pass][0]){
-        const [,gain,rate,pan]=wind[pass++];
-        play('swipe',gain*.72,rate,pan);
-        if(pass===wind.length)wind=null;
+        const phase=s.flip;
+        if(!s.trick||!s.skating||!s.air||phase>.75)wind=null;
+        else if(phase>=wind[pass][0]){
+          const [,gain,rate,pan]=wind[pass++];
+          play('swipe',gain*.72,rate,pan);
+          if(pass===wind.length)wind=null;
+        }
       }
-    }
-    if(s.skating){
-      const grounded=!s.air||s.onBed||s.onRock;
-      const roll=grounded?min(1,dist/max(.001,dt*9)):0;
-      if(roll)loop('roll',roll*(depth?.05:.14),.69+.62*roll,0,'vehicle');
-    }else if(seated)vehicle(s,c,dt,depth,dist);
-    else if(dist>.0001&&!s.defeat){
-      gait+=dist*(depth?.78:.67);
-      if(gait>=1){
-        gait%=1;side*=-1;
-        const floor=floorAt(s,depth,room,cave,dx);
-        const level=depth?.193+.075*depth:floor==='grass'?.185:floor==='dirt'?.209:.251;
-        play(pick(floor),level*variation(.083),variation(.084)*(1-depth*.135),side*(depth?.245:.105));
-        if(s.carrying&&side>0)play('rustle',.106,variation(),.21,.104);
+      if(s.skating){
+        const grounded=!s.air||s.onBed||s.onRock;
+        const roll=grounded?min(1,dist/max(.001,dt*9)):0;
+        if(roll)loop('roll',roll*(depth?.05:.14),.69+.62*roll,0,'vehicle');
+      }else if(seated)vehicle(s,c,dt,depth,dist);
+      else if(dist>.0001&&!s.defeat){
+        gait+=dist*(depth?.78:.67);
+        if(gait>=1){
+          gait%=1;side*=-1;
+          const floor=floorAt(s,depth,room,cave,dx);
+          const level=depth?.193+.075*depth:floor==='grass'?.185:floor==='dirt'?.209:.251;
+          play(pick(floor),level*variation(.083),variation(.084)*(1-depth*.135),side*(depth?.245:.105));
+          if(s.carrying&&side>0)play('rustle',.106,variation(),.21,.104);
+        }
       }
-    }
     }
     for(const b of s.bears){
       // Left and right forepaws touch down half a cycle apart. Skip

@@ -1,3 +1,4 @@
+import type {CoverSound} from '../audio/cover-audio.ts';
 import {roomInk,speechInk} from './cover-ink.ts';
 
 import {element} from './hud-elements.ts';
@@ -9,12 +10,11 @@ type Choice='new'|'continue'|'create'|'join';
 type Page='home'|'solo'|'party';
 type Item<T>=[id:T,label:string];
 type Frames=ReturnType<typeof coverFrames>;
-type Sound='board'|'back'|'pop'|'gear'|'choose'|'hover';
 interface Options {
   resume():boolean;
   begin():void;
   save?:{available:boolean}|null;
-  sound:{play(name:Sound,index?:number):void;dispose():void};
+  sound:{play(name:CoverSound,index?:number):void;dispose():void};
   lanUi?:{open(host:boolean):void;preload?():void};
   preload?():void;
   openHelp():void;

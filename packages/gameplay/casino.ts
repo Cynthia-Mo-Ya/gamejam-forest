@@ -1,3 +1,4 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {WheelBet,RouletteLog,RouletteRound,RouletteTable,RouletteClock,RouletteState} from '../core/state.js';
 import type {Point} from '../core/math.ts';
 import type {Actions} from '../core/controls.ts';
@@ -93,7 +94,7 @@ export function stepSpin(table:RouletteTable,dt:number){
 }
 
 export function createTable(layout:Geography,s:WheelPlayer,physics:WheelPhysics,
-  say:(message:string)=>void,cue:(name:string,pitch?:number)=>void,random=Math.random){
+  say:(message:string)=>void,cue:Cue,random=Math.random){
   const door=layout.nodes?.Z;
   const table=s.roulette;
   const near=()=>nearTable(door,s,table.logs.length>0);

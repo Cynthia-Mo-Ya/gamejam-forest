@@ -1,3 +1,4 @@
+import type {SoundEvent} from '../../packages/core/sound-events.ts';
 import {editLocal, type DevChange} from '../../packages/simulation/dev-commands.ts';
 import {initRapier} from '../../packages/physics/rapier.ts';
 import {createSim} from '../../packages/simulation/sim.ts';
@@ -8,8 +9,8 @@ import type {Command, Reply, Setup} from './solo-channel.ts';
 
 declare const __DEV_TOOLS__: boolean;
 async function initialize(data: Setup) {
-  const cues: unknown[][] = [];
-  const sim = createSim(data.terrain, (...args: unknown[]) => cues.push(args), Math.random, await initRapier());
+  const cues: SoundEvent[] = [];
+  const sim = createSim(data.terrain, (...args) => cues.push(args), Math.random, await initRapier());
   apply(sim, data.record);
   sim.state.tutorial = data.tutorial;
   sim.state.thirdPerson = data.thirdPerson;

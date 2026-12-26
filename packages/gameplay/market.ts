@@ -1,3 +1,4 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {Point} from '../core/math.ts';
 import {catalog} from './harvest.ts';
 import {showroom,vehicleCatalog} from './fleet.ts';
@@ -42,7 +43,6 @@ interface Buyer extends Wardrobe {
   learnedMove:number;
 }
 type Say=(text:string,seconds?:number)=>void;
-type Cue=(sound:string)=>void;
 type Spend=(price:number,label:string,equip:()=>void)=>void;
 type CanPark=(x:number,y:number,yaw:number)=>boolean;
 type ShopLayout={nodes?:Partial<Record<Shop,Point & {name:string}>>};

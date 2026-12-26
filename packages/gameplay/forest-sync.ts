@@ -1,3 +1,4 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {Point} from '../core/math.ts';
 
 export interface Barrier extends Point {
@@ -187,7 +188,7 @@ export function tickForestTracks(s:ForestState, dt:number) {
   while (s.bearTracks[0]?.life<=0) s.bearTracks.shift();
 }
 
-export function createForestReceiver(s:ForestState, cue:(name:string)=>void = () => {}) {
+export function createForestReceiver(s:ForestState, cue:Cue = () => {}) {
   let bellId:number|null = null;
   return (packet:unknown,snapshot = false) => {
     const next = applyForestState(s,packet,bellId);

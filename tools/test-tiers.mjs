@@ -38,6 +38,7 @@ async function directTests(changed){
 
 // Entry points, assets read from disk and integration paths also need coverage.
 const areas=[
+  [/^play\/(audio|mixer|channels|spatial|impacts|music|cover-audio|sound-events|sound-bank)\./,['audio','mixer','cover','game-loop','solo-thread']],
   [/^play\/(game-clock|input)\.|^server\/(input-clock|player-authority)\./,['input-clock','game-clock','authority']],
   [/^play\/(obstacles|obstacle-grid|contact-shapes|collision)\./,['collision','rock-jump','vehicle-collision','shared-terrain','bear-patrol','room-trucks','log-physics']],
   [/^play\/(guidance|hints)\./,['navigation','ground-guide','hud','cabin-mirror']],

@@ -1,3 +1,4 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {Point} from '../core/math.ts';
 import type {BridgeState,Geography} from '../core/geography.ts';
 import type {RouletteTable} from '../core/state.js';
@@ -46,7 +47,7 @@ type RemoteLog=Partial<Log> & Point & {height:number;kinematic?:boolean};
 type Grip=ReturnType<typeof shoulderGrip>;
 
 export function logPhysics<B extends BearBody>(
-  layout:Geography,s:PhysicsState<B>,obstacles:Obstacles,cue:(name:string)=>void,
+  layout:Geography,s:PhysicsState<B>,obstacles:Obstacles,cue:Cue,
   PhysicsWorld=World,onLogHit?:OnHit<B>,clearForLog:ClearForLog=()=>true,hooks?:Lifecycle
 ){
   const ground=(x:number,y:number)=>surface(layout,x,y);

@@ -1,6 +1,9 @@
+import type {Mixer,Sample} from './mixer.ts';
+export type CoverSound='board'|'back'|'pop'|'gear'|'choose'|'hover';
+
 // A soft impact opens into a little rubbery pitch bend. The mixer caches one
 // sample at G4, then transposes it like the mallets in the forest score.
-function beanPop(rate){
+function beanPop(rate:number){
   const samples=new Float32Array(Math.round(.19*rate));
   const {sin,cos,exp,PI,min}=Math;
   let phase=0;
@@ -16,12 +19,12 @@ function beanPop(rate){
 
 // Start only the shared mixer on the first gesture. The score, world sounds
 // and gameplay entrance cue are still started by audio.start() on entry.
-export function createCoverAudio(mix){
+export function createCoverAudio(mix:Pick<Mixer,'play'|'start'>){
   let disposed=false,nextHover=0;
-  function sound(sample,gain,pitch,pan=0,delay=0,slot=sample){
+  function sound(sample:Sample,gain:number,pitch:number,pan=0,delay=0,slot:Sample=sample){
     mix.play(sample,gain,pitch,pan,delay,'ui','cover:'+slot);
   }
-  function play(cue,index=0){
+  function play(cue:CoverSound,index=0){
     if(disposed)return;
     const now=performance.now();
     if(cue==='hover'){

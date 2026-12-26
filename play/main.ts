@@ -5,7 +5,7 @@ import {backgroundJob,buildInBatches} from './runtime/loading-steps.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 import {createHud} from './ui/hud.ts';
 import {needsIntro} from '../packages/gameplay/guidance.ts';
-import {createAudio} from './audio/audio.js';
+import {createAudio} from './audio/audio.ts';
 import {loadFaceArt} from './studio/face-art.js';
 import {prepareFaceRoom} from './studio/face-room.js';
 import {gameLayout} from '../packages/world/game-layout.ts';

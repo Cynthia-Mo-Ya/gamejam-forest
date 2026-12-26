@@ -12,7 +12,7 @@ import type {createGameLoop} from './game-loop.ts';
 import type {prepareSolo} from './solo-client.ts';
 import type {prepareFaceRoom} from '../studio/face-room.js';
 import type {createHud} from '../ui/hud.ts';
-import type {createAudio} from '../audio/audio.js';
+import type {createAudio} from '../audio/audio.ts';
 import type {makeWorld} from '../world.js';
 
 type Slot=ReturnType<typeof soloSave>;

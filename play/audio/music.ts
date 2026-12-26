@@ -1,3 +1,5 @@
+type Schedule=(name:string,level:number,rate:number,pan:number,at:number,hold?:number)=>void;
+
 // 豆豆谷 · 松果小跑. Each bar is eight swung eighths. Digits are scale
 // degrees (1 = G4, 8 = G5), dots are rests and dashes hold the recorder.
 const tune=[
@@ -12,18 +14,18 @@ const tune=[
 ];
 
 // Root, alternate bass, then a close three-string voicing, in scale degrees.
-const chords={
+const chords:Record<string,number[]>={
   G:[1,5,3,5,8], D:[-2,2,2,4,7], e:[-1,3,3,5,8],
   b:[3,0,3,5,7], C:[4,1,4,6,8], a:[2,-1,4,6,8]
 };
 const major=[0,2,4,5,7,9,11],minor=[0,2,3,5,7,8,10],harmonic=[0,2,3,5,7,8,11];
 const roots={pizz:43,uke:62,marimba:69,recorder:72,chime:86};
 
-function arrange(play,step,at,beat,chase){
+function arrange(play:Schedule,step:number,at:number,beat:number,chase:boolean){
   const bar=Math.floor(step/8),i=step%8;
   const [symbol,line]=tune[bar],chord=chords[symbol];
   const scale=chase?(symbol==='D'?harmonic:minor):major;
-  function note(name,degree,octave,gain,pan,delay=0,hold){
+  function note(name:keyof typeof roots,degree:number,octave:number,gain:number,pan:number,delay=0,hold?:number){
     const pitch=(chase?69:67)+scale[(degree+6)%7]+12*(octave+Math.floor((degree-1)/7));
     play(name,gain,2**((pitch-roots[name])/12),pan,at+delay,hold);
   }
@@ -57,9 +59,9 @@ function arrange(play,step,at,beat,chase){
 
 // Schedule against the audio clock. A slow visual frame must never fire
 // a backlog of missed notes or move a transition back to the first bar.
-export function createScore(play){
+export function createScore(play:Schedule){
   let step=0,next=0,bpm=104;
-  return function update(now,chase){
+  return function update(now:number,chase:boolean){
     if(next<=now)next=now+.025;
     while(next<now+.22){
       const target=chase?150:104;

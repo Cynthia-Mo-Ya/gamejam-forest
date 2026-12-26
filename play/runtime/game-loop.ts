@@ -1,3 +1,4 @@
+import type {SoundEvent} from '../../packages/core/sound-events.ts';
 import {gameClock,tickSeconds} from '../../packages/core/game-clock.ts';
 import {frameQueue, type FrameRenderer} from './frame-queue.ts';
 import type {Point} from '../../packages/core/math.ts';
@@ -43,7 +44,7 @@ interface LoopServices {
   draw: DisplayView;
   graphics: {renderer: FrameRenderer; failed: boolean; restoring: Promise<void> | null};
   audio: {
-    cue(...args: unknown[]): void;
+    cue(...args:SoundEvent):void;
     update(state: FrameState, input: Controls, seconds: number, movement: number): void;
     pause(value: boolean): void;
     manual(paused: boolean, resetting?: boolean): void;
@@ -86,7 +87,7 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
     draw.motion.reset();
     display.reset();
   }
-  function applyTick(c: Controls, apply: () => void, cues: unknown[][] | null, dt=tickSeconds){
+  function applyTick(c: Controls, apply: () => void, cues: SoundEvent[] | null, dt=tickSeconds){
     const x=s.x,y=s.y,driving=s.driving,skating=s.skating;
     draw.motion.capture();
     apply();

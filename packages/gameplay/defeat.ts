@@ -1,3 +1,4 @@
+import type {Cue} from '../core/sound-events.ts';
 import type {Point} from '../core/math.ts';
 import type {Geography} from '../core/geography.ts';
 import type {PoseState} from '../core/state.js';
@@ -81,7 +82,7 @@ function wake(s:Patient,d:Fall,t:number,bed:Bed){
   d.wake=t;
 }
 
-export function stepDefeat(s:Patient,dt:number,physics:{tick(dt:number):void},cue:(sound:string)=>void,
+export function stepDefeat(s:Patient,dt:number,physics:{tick(dt:number):void},cue:Cue,
   home:(message?:string)=>void,returnHome=false){
   const d=s.defeat;
   if(!d)return;

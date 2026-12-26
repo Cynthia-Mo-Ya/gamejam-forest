@@ -1,3 +1,4 @@
+import type {Cue,BearCall} from '../core/sound-events.ts';
 import type {Bear} from './bear-state.ts';
 import type {GameState,PeerPose} from './state.ts';
 import type {Log} from '../physics/timber-types.ts';
@@ -24,10 +25,9 @@ type Attacker=Combatant & {playerId?:string|null;gasLeft?:number};
 type Alarm={nearby?:boolean;total?:number;snap?:boolean;targetId?:string|null};
 type Notice=(text:string,seconds?:number,hitNote?:boolean)=>void;
 type Walk=(actor:Point,amount:number,yaw:number)=>void;
-type Sound=(name:string,data?:object)=>void;
 export function createPursuit(
   s:GameState,terrainBlocked:Blocked,say:Notice,onDefeat:(bear:Bear)=>void,safe:Safe,
-  cue:Sound=()=>{},layout:PatrolMap={},walk?:Walk
+  cue:Cue=()=>{},layout:PatrolMap={},walk?:Walk
 ) {
   const {patrol,cancelRoute,clear,moveTo,slide,stepBear,separatePair,separate}=bearNavigation(s,terrainBlocked,safe,layout);
   const profile=(b:Bear)=>bearProfiles[b.kind]||bearProfiles.ranger;
@@ -55,7 +55,7 @@ export function createPursuit(
     return !safe(player)&&!safe(source)&&s.bears.some(b=>distance(b,source)<=hearingRadius);
   }
   // Use the actual calling bear even when a closer one is already pursuing.
-  function call(b:Bear,name:string,melee?:string) {
+  function call(b:Bear,name:BearCall,melee?:string) {
     cue(name,{kind:b.kind,id:b.id,melee,driving:s.driving,distance:distance(s,b),progress:b.toolProgress,
       pan:.82*Math.sin(heading(s,b)-s.yaw)});
   }
