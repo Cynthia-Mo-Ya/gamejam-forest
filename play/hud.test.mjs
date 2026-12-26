@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {noiseReadout} from './ui/hud.js';
-import {stickVector} from './ui/touch-controls.js';
+import {stickVector} from './ui/touch-controls.ts';
 
 test('摇杆中心防抖，轻推可以慢走，越过外圈仍保留手指方向',()=>{
   for(const radius of [24,32]){

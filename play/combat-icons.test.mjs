@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {brokenHeart} from './ui/combat-icons.js';
+import {brokenHeart} from './ui/combat-icons.ts';
 
 test('三阶段心碎从小豁口到闪电裂口，最后两半真正错开',()=>{
   const stages=[1,2,3].map(brokenHeart);

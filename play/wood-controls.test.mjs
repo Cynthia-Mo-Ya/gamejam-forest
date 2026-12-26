@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bindWoodControl} from './ui/touch-controls.js';
+import {bindWoodControl} from './ui/touch-controls.ts';
 
 function controls(aim){
   const win=new EventTarget(),canvas=new EventTarget(),button=new EventTarget();

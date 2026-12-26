@@ -1,7 +1,7 @@
 import {showDialog} from '../runtime/dialog.ts';
 import {listen} from '../runtime/session.ts';
 import {moves} from '../../packages/gameplay/jeans.ts';
-import {keycap} from './combat-icons.js';
+import {keycap} from './combat-icons.ts';
 
 import {topics} from '../../packages/ui/guide-data.ts';
 

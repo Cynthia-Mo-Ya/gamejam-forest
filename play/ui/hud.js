@@ -1,15 +1,15 @@
 import {showDialog} from '../runtime/dialog.ts';
 import {listen} from '../runtime/session.ts';
 import {touchScreen} from '../runtime/viewport.ts';
-import {updateHealth} from './health-meter.js';
+import {updateHealth} from './health-meter.ts';
 import {criticalHealth} from '../../packages/gameplay/health.ts';
 import {chasingPlayer} from '../../packages/gameplay/delivery.ts';
-import {coinSign,drawDigits} from './ink-digits.js';
+import {coinSign,drawDigits} from './ink-digits.ts';
 import {setupManual} from './manual.js';
 import {landTime} from '../../packages/gameplay/defeat.ts';
 import {rescueWindow} from '../../packages/gameplay/rescue.ts';
-import {mouseLook} from './mouse-look.js';
-import {heartOverlays,keycap} from './combat-icons.js';
+import {mouseLook} from './mouse-look.ts';
+import {heartOverlays,keycap} from './combat-icons.ts';
 import {guidance} from './guidance.ts';
 import {setupPhoto} from './photo.js';
 import {equipped,isSaw,treeDurability,yellowLine,redLine} from '../../packages/gameplay/harvest.ts';
@@ -17,7 +17,7 @@ import {bets} from '../../packages/gameplay/casino.ts';
 import {priceLabel,prerequisite} from '../../packages/gameplay/market.ts';
 import {moveLevel,moves} from '../../packages/gameplay/jeans.ts';
 import {glove} from '../../packages/gameplay/snap.ts';
-import {bindMoveStick,bindSkillDrag,bindWoodControl,showAction,touchTransport} from './touch-controls.js';
+import {bindMoveStick,bindSkillDrag,bindWoodControl,showAction,touchTransport} from './touch-controls.ts';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 // Reassigning hidden=true still writes an attribute on every frame.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mouseLook} from './ui/mouse-look.js';
+import {mouseLook} from './ui/mouse-look.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 import {orbit,face} from '../packages/gameplay/orbit.ts';
 

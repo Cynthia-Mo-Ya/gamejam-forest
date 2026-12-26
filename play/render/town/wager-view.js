@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import {releaseClone} from '../release-view.js';
 import {logPrice,rugTop,lockedStake} from '../../../packages/gameplay/casino.ts';
-import {coinSign} from '../../ui/ink-digits.js';
+import {coinSign} from '../../ui/ink-digits.ts';
 
 // Place the nearest labels first. Lift a label only where the projected
 // logs overlap, keeping its marker pointed at the actual piece of wood.

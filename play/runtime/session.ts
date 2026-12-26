@@ -18,7 +18,14 @@ export function startSession(){
 export function onSessionEnd(release: Release){
   cleanup?.push(release);
 }
-export function listen(target: EventTarget,event: string,handler: EventListenerOrEventListenerObject,options?: boolean | AddEventListenerOptions){
-  target.addEventListener(event,handler,options);
-  cleanup?.push(()=>target.removeEventListener(event,handler,options));
+type Source = Window | Document | MediaQueryList;
+type Events<T> = T extends Window ? WindowEventMap :
+  T extends Document ? DocumentEventMap : MediaQueryListEventMap;
+
+export function listen<T extends Source, K extends keyof Events<T> & string>(
+  target:T, event:K, handler:(event:Events<T>[K])=>void, options?:boolean | AddEventListenerOptions,
+){
+  const listener=handler as EventListener;
+  target.addEventListener(event,listener,options);
+  cleanup?.push(()=>target.removeEventListener(event,listener,options));
 }

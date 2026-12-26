@@ -1,8 +1,8 @@
 import {readListing,type Admission,type RoomInfo} from '../../packages/protocol/rooms.ts';
 import {onSessionEnd} from '../runtime/session.ts';
 import {touchScreen} from '../runtime/viewport.ts';
-import { keycap } from '../ui/combat-icons.js';
-import { coinSign } from '../ui/ink-digits.js';
+import { keycap } from '../ui/combat-icons.ts';
+import { coinSign } from '../ui/ink-digits.ts';
 import { roomInk } from '../ui/cover-ink.js';
 
 type Panels=typeof import('../../packages/ui/browser.tsx');

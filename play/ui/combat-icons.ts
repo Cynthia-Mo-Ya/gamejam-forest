@@ -1,6 +1,7 @@
+import type {Point} from '../../packages/core/math.ts';
 // Fixed pen strokes keep the ink still as the cue follows the player.
 // Single keys share the same 48-unit drawing in the HUD and at full size.
-const letters={
+const letters:Record<string,string>={
   A:'M13 36 Q18 20 24 11 L26 12 Q31 25 35 35 M17 28 L31 27',
   D:'M16 12 Q17 24 16 36 M15 12 C39 9 39 35 17 36',
   E:'M32 12 L16 13 Q17 24 16 36 L33 35 M17 24 L29 23',
@@ -23,11 +24,11 @@ const letters={
 const frame='M8 5 Q20 4 37 4 Q44 4 43 10 L44 37 Q44 43 39 43 Q25 42 10 44 Q4 44 5 38 L4 12 Q4 5 10 5 L16 5';
 const retrace='M5 28 L6 39 Q6 43 12 42 L21 42 M28 6 L39 5 Q42 5 42 10 L42 17';
 const wide='M11 5 Q41 3 82 4 Q88 4 87 12 L88 37 Q88 43 82 43 Q51 42 11 44 Q4 44 5 37 L4 12 Q4 4 12 5 L22 5';
-const words={
+const words:Record<string,string>={
   Shift:'M26 15 C20 9 11 13 12 18 C12 23 28 22 27 30 C26 37 16 37 11 33 M33 12 L32 36 Q34 20 42 21 Q46 22 44 35 M51 20 L50 35 M51 13 L51 14 M58 36 L59 18 Q59 11 65 12 M55 22 L65 21 M73 14 L72 30 Q72 38 80 34 M68 21 L80 20',
   Esc:'M35 12 L19 13 L18 36 L35 35 M19 24 L32 23 M54 21 C49 16 40 18 41 23 C42 27 55 26 55 31 C55 36 46 38 40 34 M74 20 C64 14 56 35 68 35 Q71 36 75 32',
 };
-function inkKey(label){
+function inkKey(label:string){
   const long=label.length>1,d=long?words[label]:letters[label];
   return `<svg viewBox="0 0 ${long?92:48} 48" preserveAspectRatio="none" aria-hidden="true"
     stroke="#fff" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -39,15 +40,15 @@ function inkKey(label){
 
 // Only the local pen strokes above and below enter this parser. Reuse
 // a detached SVG for repeated labels instead of parsing on each HUD update.
-const stamps=new Map();
-function stamp(id,markup){
+const stamps=new Map<number|string,Element>();
+function stamp(id:number|string,markup:()=>string){
   if(!stamps.has(id)){
     const sheet=new DOMParser().parseFromString(markup(),'text/html');
-    stamps.set(id,sheet.body.firstElementChild);
+    stamps.set(id,sheet.body.firstElementChild!);
   }
-  return stamps.get(id).cloneNode(true);
+  return stamps.get(id)!.cloneNode(true);
 }
-export function keycap(label){
+export function keycap(label:string){
   const key=document.createElement('kbd');
   key.textContent=label; // Keep the real key name for assistive technology.
   if(letters[label]||words[label])key.className='rg-letter';
@@ -62,14 +63,14 @@ const outline='M36 17 C23 0 2 10 6 28 Q8 40 35 58 C51 48 65 37 66 23 C68 8 48 1 
 const crack=['M36 17 L30 24 38 26 35 32','M36 17 L29 25 39 28 31 38 40 40 35 50'];
 const slashLeft='M11 26 L24 13 M13 33 L29 17 M16 38 L27 27 M21 43 L31 32 M26 48 L30 44';
 const slashRight='M43 22 L54 11 M43 32 L61 15 M44 40 L63 21 M43 48 L60 31';
-function redPencil(d,hatching,detail){
+function redPencil(d:string,hatching:string,detail:string){
   return `<path d="${d}" stroke="#fff" stroke-width="7"/>
     <path class="heart-depth" d="${d}" transform="translate(0 2)" stroke="#542a22" stroke-width="3.3" fill="#ad3141"/>
     <path d="${d}" stroke="#542a22" stroke-width="3.3" fill="#ed5241"/>
     <path d="${hatching}" stroke="#b91f24" stroke-width="2.6"/>
     <path d="${detail}" stroke="#ffedc2" stroke-width="3.1"/>`;
 }
-export function brokenHeart(stage){
+export function brokenHeart(stage:number){
   const split=stage===3;
   const body=split?`
     <g class="heart-left" transform="translate(-3 0) rotate(-13 20 30)">
@@ -85,9 +86,10 @@ export function brokenHeart(stage){
   return `<svg class="rg-broken-heart" viewBox="-9 -2 90 68" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${body}</svg>`;
 }
 
-export function heartOverlays(root){
-  const views=new Map();
-  return (bears=[],visible)=>{
+interface Heart {name:string;heartTime:number;heartStage:number;heartScreen?:Point|null}
+export function heartOverlays(root:HTMLElement){
+  const views=new Map<Heart,HTMLDivElement>();
+  return (bears:Heart[]=[],visible:boolean)=>{
     for(const b of bears){
       const p=b.heartScreen;
       let el=views.get(b);
@@ -108,7 +110,7 @@ export function heartOverlays(root){
       }
       const t=1-b.heartTime/1.1;
       el.style.setProperty('--pin-x',100*p.x+'%');el.style.setProperty('--pin-y',100*p.y+'%');
-      el.style.opacity=Math.min(1,b.heartTime/.25);
+      el.style.opacity=String(Math.min(1,b.heartTime/.25));
       const size=.96+Math.sin(Math.min(1,t*5)*Math.PI)*.25;
       el.style.transform=`translate(-50%,-${90+t*58}%) scale(${size})`;
     }

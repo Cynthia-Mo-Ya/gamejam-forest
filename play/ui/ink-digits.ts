@@ -1,5 +1,5 @@
 // The balance and inline prices share the same hand-drawn currency mark.
-const glyphs = {
+const glyphs:Record<string,string> = {
   '◎': 'M16.5 12C15 7.1 5.1 9.2 3.5 14.1C2.2 18.3 7.6 19.7 15.1 19.4M12 19.5C5.6 19 2 22.5 3.6 26.5C5.2 30.4 12.4 29.9 15.3 27M12.3 3Q12.5 18 11.3 35.4',
   0: 'M12 3Q2 -1 3 13L4 35Q19 41 18 28L17 5 10 3',
   1: 'M4 8L12 2 11 36M4 36L18 35',
@@ -14,7 +14,7 @@ const glyphs = {
   '%': 'M1 36L19 2M6 6C5 0 0 1 1 8S8 13 6 6M19 30C18 24 12 25 14 32S21 37 19 30',
 };
 
-export function drawDigits(count, label) {
+export function drawDigits(count:SVGElement, label:string) {
   count.replaceChildren();
   count.setAttribute('viewBox', '-2 -2 ' + label.length * 24 + ' 42');
   for (const [i, digit] of [...label].entries()) {
@@ -26,7 +26,7 @@ export function drawDigits(count, label) {
 }
 
 export function coinSign() {
-  const svg = document.createElementNS(document.querySelector('.rg-coin-count').namespaceURI, 'svg');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'rg-coin-sign');
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', '豆豆币');

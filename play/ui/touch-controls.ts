@@ -1,9 +1,12 @@
+import type {Controls} from '../../packages/core/controls.ts';
+import type {Log} from '../../packages/physics/timber-types.ts';
+import type {GameState} from '../../packages/simulation/state.ts';
 import {listen} from '../runtime/session.ts';
 import {throwDelay} from '../../packages/physics/log-throw.ts';
 
 // Ignore thumb jitter at rest. Clamp the distance, not each axis separately,
 // so a long diagonal drag keeps its heading outside the stick.
-export function stickVector(dx,dy,radius){
+export function stickVector(dx:number,dy:number,radius:number){
   const length=Math.hypot(dx,dy),dead=radius*.16;
   if(length<=dead)return {x:0,y:0};
   const scale=Math.min(1,(length-dead)/(radius-dead))/length;
@@ -12,8 +15,8 @@ export function stickVector(dx,dy,radius){
 
 // The first contact is neutral even if the thumb lands off-centre. Measure
 // once per gesture so HUD changes and opening the map cannot steer the player.
-export function bindMoveStick(pad,cap,enabled){
-  let press=null;
+export function bindMoveStick(pad:HTMLElement,cap:HTMLElement,enabled:()=>boolean){
+  let press:{id:number;x:number;y:number;width:number}|null=null;
   const stick={x:0,y:0,run:0,cancel};
   function cancel(){
     if(!press)return;
@@ -39,7 +42,7 @@ export function bindMoveStick(pad,cap,enabled){
     const travel=width*.28;
     cap.style.transform=`translate(calc(-50% + ${v.x*travel}px), calc(-50% - ${v.y*travel}px))`;
   });
-  for(const type of ["pointerup","pointercancel","lostpointercapture"]){
+  for(const type of ["pointerup","pointercancel","lostpointercapture"] as const){
     pad.addEventListener(type,event=>{if(event.pointerId===press?.id)cancel()});
   }
   return stick;
@@ -47,10 +50,12 @@ export function bindMoveStick(pad,cap,enabled){
 
 // Capture on 顶开 so a slide never turns the camera or presses another action.
 // Measure the fan once, before highlighting changes the apparent button sizes.
-export function bindSkillDrag(group,buttons,playing,pulse){
+type Skill={button:HTMLButtonElement;x:number;y:number;radius:number};
+type PanelButton=(key:'attack'|'wood'|'woodLog'|'woodRelease',value?:number|Log|null)=>void;
+export function bindSkillDrag(group:HTMLElement,buttons:HTMLButtonElement[],playing:()=>boolean,pulse:PanelButton){
   const base=buttons[0];
-  let press=null,selected=null;
-  function highlight(button){
+  let press:{id:number;targets:Skill[]}|null=null,selected:HTMLButtonElement|null=null;
+  function highlight(button:HTMLButtonElement|null){
     if(selected===button)return;
     selected?.classList.remove("is-selected");
     selected=button;
@@ -62,7 +67,8 @@ export function bindSkillDrag(group,buttons,playing,pulse){
     highlight(null);
     group.classList.remove("is-open");
   }
-  function pick(event){
+  function pick(event:PointerEvent){
+    if(!press)return null;
     let nearest=null,best=Infinity;
     for(const {button,x,y,radius} of press.targets){
       const distance=Math.hypot(event.clientX-x,event.clientY-y);
@@ -95,13 +101,13 @@ export function bindSkillDrag(group,buttons,playing,pulse){
     cancel();
     if(button&&!button.hidden&&!button.disabled&&!group.hidden&&playing())pulse("attack",Number(button.dataset.move));
   });
-  for(const type of ["pointercancel","lostpointercapture"]){
+  for(const type of ["pointercancel","lostpointercapture"] as const){
     base.addEventListener(type,event=>{if(event.pointerId===press?.id)cancel()});
   }
   return {cancel};
 }
 
-export function touchTransport(text){
+export function touchTransport(text:string){
   return text.replace(/(?:按 )?F (上板|下板|上车|下车|驾驶|搭车)/g,(_,action)=>"点「"+(action==="驾驶"?"上车":action)+"」")
     .replace("对准后座按空格跳上去","对准后座点「跳跃」")
     .replace("A 或 D 侧转","左右推摇杆转向")
@@ -110,24 +116,25 @@ export function touchTransport(text){
 }
 
 // Avoid rebuilding the touch labels on every frame while a finger is down.
-export function showAction(button,visible,label,disabled=false){
+export function showAction(button:HTMLButtonElement,visible:boolean,label?:string,disabled=false){
   if(button.hidden===!!visible)button.hidden=!visible;
   if(button.disabled!==disabled)button.disabled=disabled;
-  if(visible&&label&&button.firstElementChild.textContent!==label)button.firstElementChild.textContent=label;
+  if(visible&&label&&button.firstElementChild!.textContent!==label)button.firstElementChild!.textContent=label;
 }
 
 // A pickup consumes the entire press. Only a new press with a log already
 // on the shoulder can start aiming, even if the two events span many frames.
-export function bindWoodControl(canvas,button,playing,pulse,aim){
-  const win=canvas.ownerDocument.defaultView;
-  let log=null,press=null,blocked=false;
-  const elapsed=()=>(win.performance.now()-press.start)/1000;
-  function begin(id){
+type Pointer=number|'mouse';
+export function bindWoodControl(canvas:HTMLCanvasElement,button:HTMLButtonElement,playing:()=>boolean,pulse:PanelButton,aim?:(dx:number,dy:number)=>void){
+  const win=canvas.ownerDocument.defaultView!;
+  let log:Log|null=null,press:{id:Pointer;start:number;point?:PointerEvent}|null=null,blocked=false;
+  const elapsed=()=>(win.performance.now()-press!.start)/1000;
+  function begin(id:Pointer){
     if(press||blocked||!playing())return;
     if(!log){pulse("wood");return}
     press={id,start:win.performance.now()};
   }
-  function end(id){
+  function end(id:Pointer){
     if(!press||press.id!==id)return;
     if(playing()){
       pulse("woodLog",log);
@@ -161,12 +168,12 @@ export function bindWoodControl(canvas,button,playing,pulse,aim){
   button.addEventListener("lostpointercapture",event=>{if(press?.id===event.pointerId)press=null});
   return {
     cancel(){press=null},
-    update(state){
+    update(state:GameState){
       blocked=!!(state.reaction||state.bearRecoil||state.rescue||state.rideHome||state.seatPending);
       if(blocked||log!==state.carrying)press=null;
       log=state.carrying;
     },
-    read(copy){
+    read(copy:Controls<Log>){
       if(press&&copy.woodRelease==null){copy.woodLog=log;copy.woodHold=elapsed()}
     }
   };

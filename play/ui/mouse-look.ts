@@ -1,7 +1,7 @@
 import {listen} from '../runtime/session.ts';
 // Lock only while the playfield owns input. Browsers without pointer lock can
 // still turn from ordinary mouse movement as long as the cursor is in view.
-export function mouseLook(canvas,look,release){
+export function mouseLook(canvas:HTMLCanvasElement,look:(x:number,y:number)=>void,release:()=>void){
   const doc=canvas.ownerDocument;
   const locked=()=>doc.pointerLockElement===canvas;
   let active=false,pending=false,unlocking=false;
