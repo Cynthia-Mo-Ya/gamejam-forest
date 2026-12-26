@@ -20,6 +20,7 @@ export async function buildLan(esbuild, assets, worker) {
   const solo=await esbuild.build({
     entryPoints:['play/runtime/solo-worker.ts'],outdir,bundle:true,metafile:true,
     format:'esm',target:['chrome119','safari15'],minify:true,entryNames:'[name]-[hash]',
+    define:{__DEV_TOOLS__:'false'},
     plugins:[{name:'simulation-math',setup(build){
       build.onResolve({filter:/three\.module\.min\.js$/},()=>({path:resolve('node_modules/three/src/Three.js')}));
     }}]
@@ -42,7 +43,7 @@ export async function buildLan(esbuild, assets, worker) {
     }}],
   });
   const outputs = Object.entries(metafile.outputs);
-  if(outputs.some(([,out])=>out.inputs['play/dev-tools.js']?.bytesInOutput ||
+  if([...outputs,...Object.entries(solo.metafile.outputs)].some(([,out])=>out.inputs['play/dev-tools.ts']?.bytesInOutput ||
       out.inputs['packages/simulation/dev-commands.ts']?.bytesInOutput)){
     throw Error('Unexpected developer tools in player build');
   }

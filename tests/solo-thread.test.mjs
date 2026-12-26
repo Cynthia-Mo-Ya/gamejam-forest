@@ -86,7 +86,7 @@ test('打开镜子会停止同批次多余输入，恢复时不会重放声音�
   const sim={state,step(dt,c){state.openMirror=c.mirror;handled.push(c.woodLog);if(c.mirror)cues.push(['pop'])}};
   const ticks=soloTicks(sim,cues);
   const local=structuredClone(state),reader=viewReader(local);
-  reader.apply(ticks.initial());
+  reader.apply(ticks.capture());
   const woodLog=reader.id(local.carrying);
   const run=(...inputs)=>ticks.run({type:'step',inputs,skipTutorial:true});
   const frames=run({mirror:true,woodLog},{woodLog});
@@ -99,4 +99,33 @@ test('打开镜子会停止同批次多余输入，恢复时不会重放声音�
   state.carrying={id:2};
   assert.deepEqual(run({woodLog})[0].cues,[]);
   assert.equal(handled[1],undefined);
+});
+
+test('开发修改器在真正的模拟中结算，暂停期间同步结果且不推进时间',async t=>{
+  const {editLocal}=await import('../packages/simulation/dev-commands.ts');
+  const {a,b,receive}=pair(t);
+  const worker=soloTicks(a,[]);
+  receive(worker.capture());
+  const tree=a.state.trees.find(tree=>!tree.protected),index=tree.index;
+  const clock=b.state.dayTime;
+  for(const invalid of [
+    {action:'coins',value:1000000},{action:'coins',value:NaN},
+    {action:'tree',value:0,index},{action:'tree',value:1,index:-1},
+    {action:'tree',value:1,index:a.state.trees.findIndex(t=>t.protected)}
+  ])assert.equal(editLocal(a,invalid),false);
+  for(const command of [
+    {action:'teleport',value:'A'},{action:'coins',value:9999},{action:'guard',value:true},
+    {action:'unlock'},{action:'tree',index,value:1}
+  ]){
+    assert.ok(editLocal(a,command));
+    receive(worker.capture());
+  }
+  assert.equal(b.state.dayTime,clock);
+  assert.equal(b.state.coins,9999);
+  assert.equal(b.state.devInvincible,true);
+  assert.deepEqual(b.state.owned,a.state.owned);
+  assert.equal(b.state.trees[index].hits,tree.wood.hp-1);
+  for(const {delta} of worker.run({type:'step',inputs:[{forward:1},{forward:1}],skipTutorial:false}))receive(delta);
+  assert.deepEqual([b.state.x,b.state.y],[a.state.x,a.state.y]);
+  assert.equal(b.state.coins,9999);
 });

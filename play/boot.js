@@ -33,7 +33,7 @@ async function boot() {
     typeof __EMBEDDED__ === 'undefined' && mode.multiplayer
       ? import('./lan/multiplayer.js') : null,
     (typeof __DEV_TOOLS__ === 'undefined' || __DEV_TOOLS__) && mode.devServer
-      ? import('./dev-tools.js') : null,
+      ? import('./dev-tools.ts') : null,
     import('./runtime/web-platform.js'),
   ]);
   const loadPanels = typeof __EMBEDDED__==='undefined' ? () => import('../packages/ui/browser.tsx') : undefined;

@@ -54,7 +54,7 @@ interface LoopServices {
     input?(input: Controls): void;
   };
   display: {reset(): void; frame(now: number, ms: number, started: number): void};
-  devTools?: {open: boolean};
+  devTools?: {open: boolean; bindThread?(thread:SoloThread):void};
   enterStudio(resume: () => void, editing: boolean): void;
   warning: {hidden: boolean};
 }
@@ -173,6 +173,7 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
       resetView=false;
       display.frame(now,simMs,draw.monitor?performance.now()-before:0);
     }else if(net.connected)net.tick(dt,true);
+    else if(devTools?.open)thread?.receive(applyTick);
     schedule(animate);
   }
   return {
@@ -183,6 +184,7 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
       if(stopped||started)return;
       started=true;
       thread=simulation;
+      if(thread)devTools?.bindThread?.(thread);
       resetClock();
       schedule(animate);
     },

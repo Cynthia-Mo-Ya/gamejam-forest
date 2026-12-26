@@ -8,7 +8,7 @@ import {createLanNet} from './net.js';
 import {createAudio} from './audio/audio.js';
 import {startLanServer} from '../server/lan-server.ts';
 import {createRoomWorld} from '../server/room-world.ts';
-import {teleport,nearestTree} from './dev-tools.js';
+import {teleport,nearestTree} from './dev-tools.ts';
 
 async function until(check,label){
   for(let i=0;i<220;i++){

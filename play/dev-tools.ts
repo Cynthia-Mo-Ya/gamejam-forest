@@ -1,9 +1,15 @@
-import {editPlayer} from '../packages/simulation/dev-commands.ts';
+import {editPlayer,editLocal,type DevChange,type EditableTree,type LocalSandbox} from '../packages/simulation/dev-commands.ts';
 export {teleport} from '../packages/simulation/dev-commands.ts';
 import {canFell} from '../packages/gameplay/harvest.ts';
 import {maxHp} from '../packages/gameplay/health.ts';
+import type {SoloThread} from './runtime/solo-client.ts';
+import type {Point} from '../packages/core/math.ts';
+interface Network {connected:boolean; devChange(action:string,value?:DevChange['value'],index?:number):void}
+interface Hud {canDebug:boolean; start():void; suspend():void}
+type Simulation=LocalSandbox & {layout:{nodes:Record<string,Point & {name:string}>}};
+
 // Loaded only when the development server marks the page.
-export function nearestTree(s){
+export function nearestTree(s:Point & {trees:EditableTree[];lockedTree:number}){
   const selected=s.trees[s.lockedTree];
   if(canFell(selected))return selected;
   let result,range=15;
@@ -14,14 +20,14 @@ export function nearestTree(s){
   return result;
 }
 
-export function installDevTools(sim,net,hud){
-  const s=sim.state,manual=document.querySelector('#game-menu');
+export function installDevTools(sim:Simulation,net:Network,hud:Hud){
+  const s=sim.state,manual=document.querySelector<HTMLDialogElement>('#game-menu')!;
   const button=document.createElement('button');
   button.className='rg-dev-open';
   button.type='button';
   button.textContent='修改器';
   button.title='开发修改器 (F2)';
-  manual.querySelector('footer').append(button);
+  manual.querySelector('footer')!.append(button);
   const panel=document.createElement('dialog');
   panel.className='rg-dev';
   panel.setAttribute('aria-labelledby','dev-title');
@@ -47,71 +53,67 @@ export function installDevTools(sim,net,hud){
       <output role="status"></output>
     </div>`;
   document.body.append(panel);
-  const find=selector=>panel.querySelector(selector);
-  const note=text=>{find('output').textContent=text};
-  const gear=[];
-  function change(action,value){
-    if(!editPlayer(sim,action,value))return false;
-    if(net.connected)net.devChange(action,value);
+  const find=<T extends HTMLElement=HTMLElement>(selector:string)=>panel.querySelector<T>(selector)!;
+  const note=(text:string)=>{find('output').textContent=text};
+  const gear:(()=>void)[]=[];
+  let local:(command:DevChange)=>boolean|Promise<boolean>=command=>editLocal(sim,command);
+  function change(action:string,value?:DevChange['value'],index?:number){
+    if(!net.connected)return local({action,value,index});
+    if(action!=='coins'&&action!=='tree'&&!editPlayer(sim,action,value))return false;
+    net.devChange(action,value,index);
     return true;
   }
-  for(const [shop,label,slot] of [['L','工具','axe'],['I','裤子','jeans'],['Y','宠物','pet']]){
+  for(const [shop,label,slot] of [['L','工具','axe'],['I','裤子','jeans'],['Y','宠物','pet']] as const){
     const field=document.createElement('label'),select=document.createElement('select');
-    const items=s.offers.filter(item=>item.shop===shop);
+    const items=s.offers.filter(item=>item.shop===shop).map(({name,id})=>({name,id}));
     if(shop!=='L')items.unshift({name:shop==='Y'?'不带宠物':'原皮',id:shop==='Y'?'':0});
     field.append(label,select);
-    for(const item of items)select.add(new Option(item.name,item.id));
-    select.onchange=()=>{
+    for(const item of items)select.add(new Option(item.name,String(item.id)));
+    select.onchange=async()=>{
       const {id,name}=items[select.selectedIndex];
-      change(slot,id);
+      await change(slot,id);
       note('已切换为'+name);
     };
-    gear.push(()=>{select.value=s[slot]});
+    gear.push(()=>{select.value=String(s[slot])});
     find('.dev-gear').append(field);
   }
-  const place=find('[name=place]');
+  const place=find<HTMLSelectElement>('[name=place]');
   for(const key of ['A','B','C','D','K','H','T','L','I','V','Y','Z','O','M','U','Q']){
     const node=sim.layout.nodes[key];
     if(node)place.add(new Option(node.name,key));
   }
-  const guard=find('[name=guard]'),coins=find('[name=coins]');
-  guard.onchange=()=>{change('guard',guard.checked);note(guard.checked?'已免疫护林熊伤害':'已关闭无敌')};
-  find('[data-heal]').onclick=()=>{
-    change('heal');
+  const guard=find<HTMLInputElement>('[name=guard]'),coins=find<HTMLInputElement>('[name=coins]');
+  guard.onchange=async()=>{await change('guard',guard.checked);note(guard.checked?'已免疫护林熊伤害':'已关闭无敌')};
+  find('[data-heal]').onclick=async()=>{
+    await change('heal');
     note('体力已回满');
   };
-  find('[data-cool]').onclick=()=>{
-    change('cooldown');
+  find('[data-cool]').onclick=async()=>{
+    await change('cooldown');
     note('已清空响指、闪避和裤子招式冷却');
   };
-  find('[data-unlock]').onclick=()=>{
-    change('unlock');
+  find('[data-unlock]').onclick=async()=>{
+    await change('unlock');
     note('已解锁全部装备，车辆可到车行免费领取');
   };
-  find('[data-go]').onclick=()=>{
+  find('[data-go]').onclick=async()=>{
     const node=sim.layout.nodes[place.value];
-    note(change('teleport',place.value)?'已传送至'+node.name:'请先结束当前动作，下车并放下木头');
+    note(await change('teleport',place.value)?'已传送至'+node.name:'请先结束当前动作，下车并放下木头');
     refresh();
   };
-  function setCoins(value){
-    if(net.connected)net.devChange('coins',value);
-    else s.coins=value;
-    coins.value=value;
+  async function setCoins(value:number){
+    await change('coins',value);
+    coins.value=String(value);
     note(net.connected?'团队金币以面板顶部的同步数值为准。':'已设置本局金币');
     refresh();
   }
   find('[data-coins]').onclick=()=>{if(coins.reportValidity())setCoins(coins.valueAsNumber)};
   find('[data-rich]').onclick=()=>setCoins(9999);
-  function health(remaining){
+  async function health(remaining?:number){
     const tree=nearestTree(s);
     if(!tree)return;
     const value=remaining??tree.wood.hp;
-    if(net.connected)net.devChange('tree',value,tree.index);
-    else{
-      tree.hits=tree.wood.hp-value;
-      tree.marks.length=0;
-      sim.treeHealth(tree);
-    }
+    if(!await change('tree',value,tree.index))return note('这棵树已经不能修改。');
     note(tree.wood.name+' #'+tree.index+' · 目标耐久 '+value+'/'+tree.wood.hp);
     refresh();
   }
@@ -121,16 +123,16 @@ export function installDevTools(sim,net,hud){
     find('.dev-stats').textContent=`体力 ${s.hp}/${maxHp}　金币 ${s.coins}　坐标 ${s.x.toFixed(1)}, ${s.y.toFixed(1)}`;
     const t=nearestTree(s);
     find('.dev-tree').textContent=t?`${t.wood.name} #${t.index}　耐久 ${t.wood.hp-t.hits}/${t.wood.hp}`:'15 米内没有可砍的树';
-    find('[data-weak]').disabled=find('[data-restore]').disabled=!t;
+    find<HTMLButtonElement>('[data-weak]').disabled=find<HTMLButtonElement>('[data-restore]').disabled=!t;
     find('.dev-scope').textContent=net.connected?'全房间共享 · 金币和树木':'本局资源';
   }
-  let timer;
+  let timer:ReturnType<typeof setInterval>;
   function open(){
     if(!hud.canDebug||panel.open)return;
     hud.suspend();
     if(manual.open)manual.close();
     guard.checked=!!s.devInvincible;
-    coins.value=s.coins;
+    coins.value=String(s.coins);
     for(const update of gear)update();
     note('树木优先选择准星锁定的目标，其次选择最近的一棵。');
     refresh();
@@ -146,5 +148,8 @@ export function installDevTools(sim,net,hud){
     if(panel.open)panel.close();
     else open();
   });
-  return panel;
+  return {
+    get open(){return panel.open},
+    bindThread(thread:SoloThread){if(thread.edit)local=thread.edit}
+  };
 }

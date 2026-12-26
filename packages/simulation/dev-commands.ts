@@ -1,4 +1,5 @@
 import type {Point} from '../core/math.ts';
+import {canFell} from '../gameplay/harvest.ts';
 import {maxHp} from '../gameplay/health.ts';
 
 import type {Offer,Inventory} from '../gameplay/market.ts';
@@ -75,4 +76,37 @@ export function editPlayer(sim: Sandbox, action: string, value?: unknown): boole
     default:
       return false;
   }
+}
+
+export interface DevChange {action:string; value?:string|number|boolean; index?:number}
+export interface EditableTree extends Point {
+  index:number;
+  cut:boolean;
+  protected?:boolean;
+  hits:number;
+  wood:{hp:number; name:string};
+  marks:unknown[];
+}
+export type LocalSandbox=Sandbox & {
+  state:Point & {coins:number; lockedTree:number; trees:EditableTree[]};
+  treeHealth(tree:EditableTree):void;
+};
+
+// Local changes have one implementation, regardless of which thread owns
+// the simulation. A browser view never decides tree durability for a room.
+export function editLocal(sim:LocalSandbox,{action,value,index}:DevChange):boolean{
+  if(action==='coins'){
+    if(typeof value!=='number'||!Number.isInteger(value)||value<0||value>999999)return false;
+    sim.state.coins=value;
+    return true;
+  }
+  if(action==='tree'){
+    const tree=index===undefined?undefined:sim.state.trees[index];
+    if(!tree||!canFell(tree)||typeof value!=='number'||!Number.isInteger(value)||value<1||value>tree.wood.hp)return false;
+    tree.hits=tree.wood.hp-value;
+    tree.marks.length=0;
+    sim.treeHealth(tree);
+    return true;
+  }
+  return editPlayer(sim,action,value);
 }

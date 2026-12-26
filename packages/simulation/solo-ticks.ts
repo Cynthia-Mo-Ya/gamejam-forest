@@ -26,7 +26,7 @@ export function soloTicks(sim: Simulation, cues: unknown[][]) {
   const writer = viewWriter(state);
   let mirror = false;
   return {
-    initial: writer.capture,
+    capture: writer.capture,
     resume() { mirror = false; },
     run({inputs, skipTutorial}: SoloInput) {
       const frames: TickView[] = [];

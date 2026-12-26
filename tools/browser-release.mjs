@@ -19,6 +19,8 @@ export async function offlineWeb(browser,base) {
   await enterGame(page);
   assert.equal(await simulation(page),'worker');
   assert.equal(await roomScripts(page),0);
+  await page.keyboard.press('F2');
+  assert.equal(await page.locator('.rg-dev,.rg-dev-open').count(),0);
   const before=await pose(page);
   await page.keyboard.down('KeyS');
   await page.waitForFunction(()=>testRun.state.dayTime>.8);
@@ -193,6 +195,48 @@ export async function roomChoices(browser,base) {
   console.log('PASS full room, escaped names, room refresh and removed selection');
 }
 
+async function threadedDevTools(page) {
+  await page.keyboard.press('F2');
+  const panel=page.locator('.rg-dev[open]');
+  await panel.locator('[name=place]').selectOption('A');
+  await panel.locator('[data-go]').click();
+  await panel.locator('output',{hasText:'已传送'}).waitFor();
+  const start=await pose(page);
+  assert.ok(await page.evaluate(()=>{
+    const {state,layout:{nodes:{A}}}=testRun;
+    return Math.hypot(state.x-A.x,state.y-A.y)<=8;
+  }));
+  await panel.locator('[data-rich]').click();
+  await panel.locator('[data-unlock]').click();
+  await panel.locator('[name=guard]').check();
+  await panel.locator('[data-weak]').click();
+  await page.waitForFunction(()=>{
+    const {coins,owned,devInvincible,trees}=testRun.state;
+    return devInvincible&&coins===9999&&owned.V.length>0&&trees.some(t=>t.hits===t.wood.hp-1);
+  });
+  const touched=await page.evaluate(()=>testRun.state.trees.findIndex(t=>t.hits===t.wood.hp-1));
+  await panel.locator('[data-restore]').click();
+  await page.waitForFunction(i=>testRun.state.trees[i].hits===0,touched);
+  assert.equal((await pose(page)).dayTime,start.dayTime,'Editing must not advance the worker clock');
+  await page.keyboard.press('F2');
+  await panel.waitFor({state:'hidden'});
+  await page.waitForFunction(t=>testRun.state.dayTime>t+.15,start.dayTime);
+  await page.locator('#view').focus();
+  await page.keyboard.down('KeyS');
+  try{
+    await page.waitForFunction(t=>testRun.state.dayTime>t+.65,start.dayTime);
+  }finally{
+    await page.keyboard.up('KeyS');
+  }
+  const after=await pose(page);
+  const distance=Math.hypot(after.x-start.x,after.y-start.y);
+  assert.ok(distance>.3&&distance<6,'Worker reverted teleport after moving '+distance+'m');
+  assert.ok(await page.evaluate(()=>{
+    const {devInvincible,coins,owned}=testRun.state;
+    return devInvincible&&coins===9999&&owned.V.length>0;
+  }));
+}
+
 // Keep the unbundled development path working as TS and React modules move.
 // Running one real worker also checks relative imports, JSON and WASM URLs.
 export async function rawSource(browser,base) {
@@ -217,8 +261,9 @@ export async function rawSource(browser,base) {
     assert.ok(await page.locator('#guide-basics li').count()>2);
     assert.equal(await roomScripts(page),0);
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.offline),undefined);
+    await threadedDevTools(page);
     await clean();
-    console.log('PASS raw TypeScript modules, React help and simulation worker');
+    console.log('PASS raw TypeScript modules, React help, threaded F2 edits and movement');
   }finally{
     await page.close();
   }

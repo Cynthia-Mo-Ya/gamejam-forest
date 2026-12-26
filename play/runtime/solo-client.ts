@@ -1,9 +1,11 @@
+import type {DevChange} from '../../packages/simulation/dev-commands.ts';
 import type {Controls} from '../../packages/core/controls.ts';
 import type {Command, Reply} from './solo-channel.ts';
 import {viewReader, type ViewDelta} from '../../packages/simulation/view-delta.ts';
-import type {Buttons, TickView} from '../../packages/simulation/solo-ticks.ts';
+import type {Buttons} from '../../packages/simulation/solo-ticks.ts';
 import {snapshot,type SaveSource} from '../../packages/persistence/solo-record.ts';
 
+declare const __DEV_TOOLS__: boolean;
 declare const __SOLO_WORKER_URL__: string;
 type State = SaveSource & Parameters<typeof viewReader>[0] & {tutorial: boolean; thirdPerson: boolean};
 type Sim = {state: State; layout: {paperArt?: unknown}; physics: {reset(): void}};
@@ -11,6 +13,7 @@ export type ApplyTick = (controls: Controls, update: () => void, cues: unknown[]
 
 export interface SoloThread {
   readonly ready: boolean;
+  edit?(change: DevChange): Promise<boolean>;
   tick(input: Controls): void;
   flush(): void;
   receive(apply: ApplyTick): void;
@@ -22,7 +25,8 @@ export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string
   const {state} = sim;
   let reader: ReturnType<typeof viewReader>;
   const flight: Controls[][] = [];
-  const completed: TickView[][] = [];
+  const completed: Extract<Reply,{type:'frames'|'edited'}>[] = [];
+  const edits: ((ok:boolean)=>void)[]=[];
   let queue: Controls[] = [];
   let waiting = 0;
   let closed = false;
@@ -31,6 +35,7 @@ export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string
   const stop = () => {
     closed = true;
     worker?.terminate();
+    for(const resolve of edits.splice(0))resolve(false);
   };
 
   function start(initial: ViewDelta): SoloThread | null {
@@ -42,6 +47,13 @@ export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string
       // Backpressure bounds both memory and input latency on a slow device.
       // Do not drain edge-triggered keys from the HUD until there is room.
       get ready() {return waiting + queue.length < 6;},
+      edit: typeof __DEV_TOOLS__==='undefined'||__DEV_TOOLS__ ? change=>{
+        if(closed)return Promise.resolve(false);
+        return new Promise<boolean>(resolve=>{
+          edits.push(resolve);
+          post({type:'edit', change});
+        });
+      } : undefined,
       tick(input: Controls) {queue.push(input);},
       flush() {
         if (!queue.length || closed) return;
@@ -54,7 +66,14 @@ export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string
         post({type:'step', inputs, skipTutorial: !state.tutorial});
       },
       receive(apply: ApplyTick) {
-        for (const frames of completed) {
+        for (const message of completed) {
+          // Commands cannot overtake the final walking frame before pause.
+          if(message.type==='edited'){
+            reader.apply(message.delta);
+            edits.shift()?.(message.ok);
+            continue;
+          }
+          const {frames}=message;
           const inputs = flight.shift()!;
           waiting -= inputs.length;
           frames.forEach(({delta, cues}, i) => apply(inputs[i], () => reader.apply(delta), cues));
@@ -86,7 +105,7 @@ export function prepareSolo(sim: Sim, studio: boolean, onCrash: (message: string
         if (data.type === 'ready') {
           clearTimeout(timer);
           resolve(() => start(data.delta));
-        } else completed.push(data.frames);
+        } else completed.push(data);
       };
       const {paperArt, ...terrain} = sim.layout;
       post({

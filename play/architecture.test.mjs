@@ -19,7 +19,7 @@ test('模拟和房间服务不载入前端、着色器、编辑器或客户端�
 
 test('单人游戏和存档可独立加载，不依赖联机或开发工具',async()=>{
   const graph=await dependencies(['play/main.js','packages/persistence/solo-save.ts']);
-  assert.deepEqual(graph.filter(path=>/^play\/(lan\/|protocol\/|net\.js|dev-tools\.js|editor\/)|^packages\/(network|protocol)\/|^server\//.test(path)),[]);
+  assert.deepEqual(graph.filter(path=>/^play\/(lan\/|protocol\/|net\.js|dev-tools\.(?:js|ts)|editor\/)|^packages\/(network|protocol)\/|^server\//.test(path)),[]);
 });
 
 test('共享模块按声明单向依赖，不可引入平台或测试实现',async()=>{
