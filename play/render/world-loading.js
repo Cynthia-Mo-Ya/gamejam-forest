@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import {scarredBark} from './forest/timber.js';
-import {releaseClone} from './release-view.js';
+import {releaseClone} from './release-view.ts';
 import {preparePrograms,linkPrograms} from './compile-programs.ts';
 import {buildNow,yieldForLoading} from '../runtime/loading-steps.ts';
 

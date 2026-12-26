@@ -1,6 +1,6 @@
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {releaseClone} from '../release-view.js';
+import {releaseClone} from '../release-view.ts';
 import {stumpHeight} from '../../../packages/gameplay/harvest.ts';
 import {barkTexture} from './needles.js';
 

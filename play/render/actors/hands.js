@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.min.js';
 import {batchRigid} from '../batch.js';
 import {tool,toolMaterials} from '../tools.js';
-import {meshResources,releaseModel} from '../release-view.js';
+import {meshResources,releaseModel} from '../release-view.ts';
 import {sideCut} from '../landscape/side-cut.js';
 import {strokes} from '../../../packages/gameplay/harvest.ts';
 import {glove,snapPose} from '../../../packages/gameplay/snap.ts';

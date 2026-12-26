@@ -6,9 +6,12 @@ const {sin,cos,PI}=Math;
 // All avatars have identical local-space cuts. Keep one set of rigid
 // geometry for the life of the page, like the mittens in hands.js. Each
 // actor still owns its materials, instance matrices and motion state.
-let pieces;
+function makePieces(){
+  return {...clampGeometry(),...sweepGeometry(),arcs:windGeometry(),ray:new T.ConeGeometry(.063,.43,5)};
+}
+let pieces:ReturnType<typeof makePieces>|undefined;
 export function denimGeometry(){
-  return pieces??={...clampGeometry(),...sweepGeometry(),arcs:windGeometry(),ray:new T.ConeGeometry(.063,.43,5)};
+  return pieces??=makePieces();
 }
 
 // The clamp is a pair of flat, padded panels. The bevel and inset piping
@@ -38,7 +41,7 @@ function clampGeometry(){
 function sweepGeometry(){
   // A continuous section through the waistband. Only the outer tip
   // tapers away, so the root has no secondary neck at full extension.
-  const radius=u=>(.278+.078*u+.028*(1-ease(u,0,.24)))*Math.sqrt(1-u**10);
+  const radius=(u:number)=>(.278+.078*u+.028*(1-ease(u,0,.24)))*Math.sqrt(1-u**10);
   const profile=Array.from({length:49},(_,i)=>{
     const u=(1-cos(PI*i/48))/2;
     return new T.Vector2(radius(u),u);

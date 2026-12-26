@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {effects} from '../gpu/effects.js';
+import {effects} from '../gpu/effects.ts';
 import {terrainGrid} from './forest/understory.js';
 import {deckAt,trunkHeight} from '../../packages/gameplay/travel.ts';
 

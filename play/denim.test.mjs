@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {denimDye,denimRig,denimSample,copyWearer} from './render/actors/denim.js';
-import {copySkin} from './render/actors/copy-skin.js';
+import {copySkin} from './render/actors/copy-skin.ts';
 import {followCloud} from './render/actors/denim-effects.js';
 import {gasLife,duration} from '../packages/gameplay/denim-action.ts';
 import {logger} from './render/actors/logger.js';

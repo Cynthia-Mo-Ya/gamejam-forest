@@ -3,8 +3,8 @@ import {createPetFollow} from '../../../packages/gameplay/pet-follow.ts';
 import {createPetStride} from './pet-stride.js';
 import * as T from '../../vendor/three.module.min.js';
 import {createPetFlight} from './pet-flight.js';
-import {copySkin} from './copy-skin.js';
-import {releaseClone,releaseModel} from '../release-view.js';
+import {copySkin} from './copy-skin.ts';
+import {releaseClone,releaseModel} from '../release-view.ts';
 
 const {atan,cos,sin,PI,min,max,exp}=Math;
 

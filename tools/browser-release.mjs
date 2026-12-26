@@ -266,7 +266,7 @@ export async function rawSource(browser,base) {
     assert.ok(loaded.includes('/play/boot.ts'));
     assert.ok(loaded.includes('/packages/ui/browser.tsx'));
     assert.ok(!loaded.includes('/play/lan/lan-socket.ts'));
-    assert.ok(!loaded.includes('/play/lan/remote-players.js'));
+    assert.ok(!loaded.includes('/play/lan/remote-players.ts'));
     assert.equal(await page.locator('#guide-basics li').count(),0);
     assert.ok(loaded.includes('/packages/core/game-clock.ts'));
     await enterGame(page);

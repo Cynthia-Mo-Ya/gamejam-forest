@@ -1,7 +1,7 @@
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 import {repelSkill,actionJeans,denimPose} from '../../../packages/gameplay/denim-action.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {disableSkinCulling} from './copy-skin.js';
+import {disableSkinCulling} from './copy-skin.ts';
 
 // Coordinates in Doudou's bind pose (metres). The same surface and original
 // four skin weights per vertex are used for the wearer and the shop samples.

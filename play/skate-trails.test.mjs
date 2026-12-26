@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {skateTrails} from './render/actors/skate-trails.js';
+import {skateTrails} from './render/actors/skate-trails.ts';
 
 test('滑板翻板拖尾按骑手单独生成，结束与离场释放资源',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(),deck=new T.Group();

@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {copySkin} from '../actors/copy-skin.js';
+import {copySkin} from '../actors/copy-skin.ts';
 
 const {sin,cos,sqrt,max}=Math;
 const vec=()=>new T.Vector3(), quat=()=>new T.Quaternion();

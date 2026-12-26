@@ -2,7 +2,7 @@ import * as T from '../../vendor/three.module.min.js';
 import {RoundedBoxGeometry} from '../../vendor/RoundedBoxGeometry.js';
 import {beveledBox} from '../beveled-box.js';
 import {batchRigid} from '../batch.js';
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 
 import {nightstands} from '../../../packages/gameplay/den-layout.ts';
 const {PI,sin,cos,abs}=Math;

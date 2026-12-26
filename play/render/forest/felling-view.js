@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {releaseClone} from '../release-view.js';
+import {releaseClone} from '../release-view.ts';
 import {fellingPreview,stumpHeight} from '../../../packages/gameplay/harvest.ts';
 import {prepareCut,stumpFrom,fallingCrown,notch,woodChips} from './timber.js';
 

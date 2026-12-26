@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {releaseModel} from '../release-view.js';
+import {releaseModel} from '../release-view.ts';
 import {bearSize} from '../../../packages/gameplay/bear-gait.ts';
 import {reactions} from '../../../packages/gameplay/reactions.ts';
 

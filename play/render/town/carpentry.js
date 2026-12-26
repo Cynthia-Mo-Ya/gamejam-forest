@@ -1,4 +1,4 @@
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 import {eastWindows,northWindows,southWindows,cabinDoor,windowHalfHeight,cabinRoof as roofLayout} from '../../../packages/gameplay/cabin-layout.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {bridgePlan,shopWindows} from '../../../packages/world/town-collision.ts';

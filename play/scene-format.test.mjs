@@ -8,7 +8,7 @@ import {gunzipSync} from 'node:zlib';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {vehiclePalette} from '../tools/vehicle-partitions.mjs';
 import {vehicleFiles} from './data/vehicle-assets.ts';
-import {vehicleModel} from './render/vehicle-models.js';
+import {vehicleModel} from './render/vehicle-models.ts';
 import {restoreScene} from './data/restore-scene.ts';
 import {sceneFormat} from '../packages/core/scene-format.ts';
 

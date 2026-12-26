@@ -5,8 +5,8 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {cutLog,scarredBark} from './render/forest/timber.js';
 import {renderCover} from './render/world-loading.js';
-import {meshResources,releaseClone} from './render/release-view.js';
-import {createRemotePlayers} from './lan/remote-players.js';
+import {meshResources,releaseClone} from './render/release-view.ts';
+import {createRemotePlayers} from './lan/remote-players.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 
 function disposals(resource){
@@ -106,7 +106,7 @@ test('节点渲染器在首帧用零个实例预热木屑，保留已有木屑�
 test('砍痕节点在同一渲染器内复用，各树的伤口和预热资源相互独立',async t=>{
   const {StandardNodeLibrary}=await import('./vendor/three.webgpu.min.js');
   const {setLibrary}=await import('./gpu/materials.js');
-  const {useEffects}=await import('./gpu/effects.js');
+  const {useEffects}=await import('./gpu/effects.ts');
   const details=await import('./gpu/details.js');
   setLibrary(new StandardNodeLibrary());
   useEffects({notch:details.createNotch()});

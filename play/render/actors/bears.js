@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {mountTool} from '../ranger-tools.js';
-import {copySkin} from './copy-skin.js';
+import {copySkin} from './copy-skin.ts';
 import {coatMaterial} from './bear-palette.mjs';
 import {stridePose} from './bear-stride.js';
 import {bearProfiles,howlSeconds,bearSize,strideLength} from '../../../packages/gameplay/bear-gait.ts';

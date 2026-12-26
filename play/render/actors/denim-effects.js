@@ -1,7 +1,7 @@
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {releaseModel} from '../release-view.js';
-import {denimGeometry} from './denim-geometry.js';
+import {releaseModel} from '../release-view.ts';
+import {denimGeometry} from './denim-geometry.ts';
 import {denimDye} from './denim.js';
 import {repelSkill,actionJeans,denimPose,gasCloud,ease,gasLife,spinEnd,spinStart,duration,squeeze} from '../../../packages/gameplay/denim-action.ts';
 

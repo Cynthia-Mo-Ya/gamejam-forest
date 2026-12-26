@@ -1,4 +1,24 @@
-import {effects} from '../gpu/effects.js';
+import type {GameAssets} from '../data/scene-types.ts';
+import type {Ground} from '../../packages/core/geography.ts';
+import type {Point} from '../../packages/core/math.ts';
+import type {XYZ} from '../../packages/physics/vectors.ts';
+import type {GameState} from '../../packages/simulation/state.ts';
+import type {showroom} from '../../packages/gameplay/fleet.ts';
+import type {roofSurfaces} from '../../packages/gameplay/roofs.ts';
+import {part,isSurface,surfacePart} from './model.ts';
+
+type Stand=ReturnType<typeof showroom>[number];
+type Vehicles=GameAssets['vehicles'];
+interface BoardInstances {add(board:T.Object3D):void}
+interface WheelPose {speed:number;bend?:number;tailgate?:number;strap?:readonly XYZ[]|null}
+export interface Viewer extends Point {mapOpen?:boolean;starterBoard?:unknown}
+interface Rider extends Point {
+  yaw:number;air:number;onRock?:boolean;rideHome?:unknown;skating?:boolean;
+  skateboard?:(Point & {yaw:number})|null;riderYaw?:number;skateYaw?:number;skateSpeed?:number;
+  trick?:{id:string}|null;flip?:number;
+}
+
+import {effects} from '../gpu/effects.ts';
 import * as T from '../vendor/three.module.min.js';
 import {batchRigid} from './batch.js';
 import {atRear,gateAngle,gateStep,gates} from '../../packages/gameplay/tailgate.ts';
@@ -10,7 +30,7 @@ const smooth=T.MathUtils.smoothstep;
 
 // Angles are in the deck's local axes. Keep the rider upright on a board
 // trick, with a separate pivot near the hips for a full-body rotation.
-function flipDeck(model,id,t){
+function flipDeck(model:T.Object3D,id:string|undefined,t:number){
   const turn=smooth(t,.18,.75),angle=2*PI*turn;
   const lift=sin(PI*T.MathUtils.clamp((t-.1)/.73,0,1));
   const flick=sin(PI*turn);
@@ -56,24 +76,24 @@ const cube=new T.BoxGeometry();
 const steel=new T.MeshLambertMaterial({color:0x355761});
 const timber=new T.MeshLambertMaterial({color:0xba7641});
 const yellow=new T.MeshLambertMaterial({color:0xffb342});
-const trikes=new WeakMap();
-function carrier(vehicles,id){
+const trikes=new WeakMap<T.Object3D,T.Object3D>();
+function carrier(vehicles:Vehicles,id:number){
   // Widen and batch the rack once. Only the pivots move per vehicle.
-  if(id===4&&trikes.has(vehicles[id]))return trikes.get(vehicles[id]).clone();
+  if(id===4&&trikes.has(vehicles[id]))return trikes.get(vehicles[id])!.clone();
   const cart=vehicles[id].clone(true);
   if(id===3)return cart.add(scooterCarrier());
   if(id!==4)return cart;
   const rack=new T.Group();
   rack.name='TimberRack';
-  function beam(x,y,z,length,height,width,mat){
+  function beam(x:number,y:number,z:number,length:number,height:number,width:number,mat:T.Material){
     const o=new T.Mesh(cube,mat);
     o.scale.set(length,height,width);o.position.set(x,y,z);rack.add(o);
   }
   // Widen only the stock box, leaving the front fork and wheel spacing
   // alone. Extend the floor back to the relocated hinge on steel skids.
-  const gate=cart.getObjectByName('Tailgate'),panel=gates[4];
+  const gate=part(cart,'Tailgate'),panel=gates[4];
   const old=gate.position.x,start=(panel.x+old)/2,span=old-panel.x;
-  const body=cart.getObjectByName('Trike');
+  const body=surfacePart(cart,'Trike');
   body.geometry=body.geometry.clone();
   const a=body.geometry.getAttribute('position');
   for(let i=0;i<a.count;i++){
@@ -99,12 +119,12 @@ function carrier(vehicles,id){
 }
 
 // Visible webbing follows the spring's live truck-space endpoints.
-function webbing(cart){
+function webbing(cart:T.Object3D){
   const band=new T.Group();
   band.name='CargoStrap';band.visible=false;
   cart.add(band);
   const up=new T.Vector3(0,1,0),p=new T.Vector3(),q=new T.Vector3();
-  return points=>{
+  return (points?:readonly XYZ[]|null)=>{
     band.visible=!!points;
     if(!points)return;
     for(let i=1;i<points.length;i++){
@@ -118,20 +138,20 @@ function webbing(cart){
   };
 }
 
-export function vehicleModel(vehicles,id){
+export function vehicleModel(vehicles:Vehicles,id:number){
   const cart=carrier(vehicles,id);
   // Showroom bikes are parked with their bars turned. Line up the grips with
   // the seated rider's hands once the bike leaves the showroom.
   const handlebar=cart.getObjectByName('Handlebar');
   if(handlebar)handlebar.rotation.y=(id===3?34:24)*PI/180;
   cart.updateMatrixWorld(true);
-  const wheels=[];
+  const wheels:{part:T.Object3D;radius:number}[]=[];
   cart.traverse(o=>{
-    if(!o.isMesh)return;
+    if(!isSurface(o))return;
     o.castShadow=o.receiveShadow=!o.material.transparent;
     if(o.name.startsWith('Wheel_'))wheels.push({part:o,radius:o.getWorldPosition(new T.Vector3()).y});
   });
-  const anchor=name=>cart.getObjectByName(name)?.getWorldPosition(new T.Vector3()).toArray();
+  const anchor=(name:string)=>cart.getObjectByName(name)?.getWorldPosition(new T.Vector3()).toArray();
   const passengerSeat=anchor('PassengerSeat')||anchor('Pillion');
   let bed=anchor('Bed')||passengerSeat;
   const seat=anchor('Seat')||anchor('Stand');
@@ -141,7 +161,7 @@ export function vehicleModel(vehicles,id){
   if(bed&&trailer)bed[1]-=trailer.position.y;
   bed??=[0,.62,0];
   cart.userData={ride:id,seat,passengerSeat,bed,deck:trailer,
-    update(truck,dt){
+    update(truck:WheelPose,dt:number){
       for(const wheel of wheels)wheel.part.rotation.z-=truck.speed*dt/wheel.radius;
       if(trailer)trailer.rotation.y=truck.bend||0;
       if(gate)gate.rotation.z=gateAngle(truck.tailgate||0);
@@ -153,7 +173,7 @@ export function vehicleModel(vehicles,id){
 
 // The board faces +X, the logger faces +Z. Share a single tilted stance so
 // neither foot separates from the grip tape on a slope or during a jump.
-export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
+export function riderBoard(scene:T.Object3D,vehicles:Vehicles,ground:Ground,contact:T.Texture|null=null,roof:ReturnType<typeof roofSurfaces>|null=null){
   const model=vehicleModel(vehicles,board.id),wheelMotion={speed:0};
   model.scale.setScalar(board.scale);
   const shadow=new T.Mesh(new T.PlaneGeometry(1.46,.6),new T.MeshBasicMaterial({
@@ -170,19 +190,19 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
   model.visible=shadow.visible=marker.visible=false;
   scene.add(model,shadow,marker);
   let phase=0;
-  return (s,person,dt,viewer=s,instances=null)=>{
+  return (s:Rider,person:T.Object3D,dt:number,viewer:Viewer|null=s,instances:BoardInstances|null=null)=>{
     const mounted=!!s.skating;
     const onboard=!!s.rideHome;
     shadow.visible=!onboard&&!mounted&&!!s.skateboard;
     marker.visible=false;
     model.visible=!onboard&&(mounted?person.visible:shadow.visible);
     if(!model.visible)return;
-    const {x,y}=mounted?s:s.skateboard;
-    const yaw=mounted?s.riderYaw:s.skateboard.yaw,c=cos(yaw)*.34,v=sin(yaw)*.34;
+    const {x,y}=mounted?s:s.skateboard!;
+    const yaw=mounted?s.riderYaw??s.yaw:s.skateboard!.yaw,c=cos(yaw)*.34,v=sin(yaw)*.34;
     const h=ground(x,y)+(mounted?s.air:0);
     const panel=mounted&&s.onRock&&roof?.panelAt(x,y,h);
     // Sample the same plane under both axles, including at the eaves.
-    const slope=(dx,dz)=>{
+    const slope=(dx:number,dz:number)=>{
       if(panel&&Math.abs(h-panel.top(x,y))<.1)
         return Math.atan2(panel.top(x+dx,y+dz)-panel.top(x-dx,y-dz),.68);
       if(mounted&&s.air)return 0;
@@ -213,7 +233,7 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
     const backflip=s.trick?.id==='backflip';
     if(backflip){
       model.translateY(.78);
-      model.rotateZ(2*PI*smooth(s.flip,.055,.91));
+      model.rotateZ(2*PI*smooth(s.flip??0,.055,.91));
       model.translateY(-.78);
     }
     person.position.copy(model.position);
@@ -221,7 +241,7 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
     person.rotateY(PI/2);
     if(s.flip&&!backflip)flipDeck(model,s.trick?.id,s.flip);
     else model.translateY(-deckHeight);
-    wheelMotion.speed=s.skateSpeed*cos(s.skateYaw-yaw)/board.scale;
+    wheelMotion.speed=(s.skateSpeed??0)*cos((s.skateYaw??yaw)-yaw)/board.scale;
     model.userData.update(wheelMotion,dt);
     instances?.add(model);
     return model;
@@ -229,18 +249,18 @@ export function riderBoard(scene,vehicles,ground,contact=null,roof=null){
 }
 
 // Painted corners mark each parking bay on the showroom floor.
-export function displayFleet(scene,vehicles,stands,contact){
+export function displayFleet(scene:T.Scene,vehicles:Vehicles,stands:Stand[],contact:T.Texture){
   const lot=new T.Group();
   lot.name='Garage_Forecourt';
   scene.add(lot);
   const cube=new T.BoxGeometry(),paint=new T.MeshLambertMaterial({color:0xffe3a0});
-  function stripe(parent,x,z,w,d){
+  function stripe(parent:T.Object3D,x:number,z:number,w:number,d:number){
     const o=new T.Mesh(cube,paint);o.position.set(x,.003,z);
     o.scale.set(w,.007,d);o.receiveShadow=true;parent.add(o);
   }
   const shade=new T.MeshBasicMaterial({map:contact,color:0x291604,transparent:true,opacity:.69,depthWrite:false});
   const plane=new T.PlaneGeometry(1,1);
-  const finishes=new Map(),panels=[];
+  const finishes=new Map<T.Material,T.Material>(),panels:{stand:Stand;panel:T.Object3D;progress:number}[]=[];
   for(const stand of stands){
     const {id,x,y,yaw,length,width,offset}=stand;
     const base=new T.Group();lot.add(base);
@@ -249,7 +269,7 @@ export function displayFleet(scene,vehicles,stands,contact){
     // Lift the painted surfaces under the awning without changing the
     // material shared by the road model and the store thumbnails.
     model.traverse(o=>{
-      if(!o.isMesh)return;
+      if(!isSurface(o))return;
       if(o.material.transparent)return;
       o.castShadow=o.receiveShadow=true;
       if(!finishes.has(o.material)){
@@ -260,7 +280,7 @@ export function displayFleet(scene,vehicles,stands,contact){
         };
         finishes.set(o.material,effects?effects.showroom(finish):finish);
       }
-      o.material=finishes.get(o.material);
+      o.material=finishes.get(o.material)!;
     });
     base.add(model);
     const panel=model.getObjectByName('Tailgate');
@@ -275,7 +295,7 @@ export function displayFleet(scene,vehicles,stands,contact){
     }
     batchRigid(trim);
   }
-  return (s,dt=0)=>{
+  return (s:GameState,dt=0)=>{
     lot.visible=Math.hypot(s.x-stands[0].x,s.y-stands[0].y)<78;
     for(const door of panels){
       const {stand,panel}=door;

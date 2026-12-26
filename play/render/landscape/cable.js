@@ -5,7 +5,7 @@ import {staged} from '../../runtime/loading-steps.ts';
 import {batchRigid} from '../batch.js';
 import {buildTerminal} from './cable-station.js';
 import {cablePoint,cableStops,cableTowers,terminal,towerFoot} from '../../../packages/gameplay/cable-plan.ts';
-import {releaseClone} from '../release-view.js';
+import {releaseClone} from '../release-view.ts';
 export {cablePoint} from '../../../packages/gameplay/cable-plan.ts';
 
 const {max,min,PI}=Math;

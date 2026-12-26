@@ -1,10 +1,11 @@
+interface Rider {thirdPerson?:boolean;flip?:number;air?:number;trick?:unknown;onRock?:boolean}
 import * as T from '../../vendor/three.module.min.js';
-import {releaseModel} from '../release-view.js';
+import {releaseModel} from '../release-view.ts';
 
 // One tapered stroke per tip, following the actual arc of the board. Store
 // recent world positions so a spin reads even when the rider isn't moving.
 const samples=24,lifetime=.15;
-export function skateTrails(scene,camera,reduced){
+export function skateTrails(scene:T.Scene,camera:T.Camera,reduced:Pick<MediaQueryList,'matches'>){
   // Keep updates versioned. DynamicDrawUsage makes TSL resend the complete
   // buffers even when a paused rider hasn't recorded another sample.
   const vertices=new T.BufferAttribute(new Float32Array(samples*2*3*3),3).setUsage(T.StreamDrawUsage);
@@ -33,7 +34,7 @@ export function skateTrails(scene,camera,reduced){
   const tips=[0,1].map(()=>Array.from({length:samples},()=>new T.Vector3()));
   const times=new Float64Array(samples),normal=new T.Vector3(),tangent=new T.Vector3();
   let clock=0,head=0,count=0;
-  function upload(attribute,start){
+  function upload(attribute:T.BufferAttribute,start:number){
     attribute.clearUpdateRanges();
     attribute.addUpdateRange(start*3*attribute.itemSize,count*6*attribute.itemSize);
     attribute.needsUpdate=true;
@@ -48,14 +49,14 @@ export function skateTrails(scene,camera,reduced){
   sparks.visible=false;scene.add(sparks);
   for(let i=0;i<sparks.count;i++)sparks.setColorAt(i,new T.Color(i%3?0xffec91:0xff9830));
   let age=1,airborne=false;
-  function update(s,board,dt){
-    if(!board||!s.thirdPerson||reduced.matches){
+  function update(s:Rider,board:T.Object3D|null|undefined,dt:number,thirdPerson=s.thirdPerson){
+    if(!board||!thirdPerson||reduced.matches){
       mesh.visible=sparks.visible=airborne=false;
       count=0;age=1;return;
     }
     if(!dt)return;
     clock+=dt;
-    const t=s.flip;
+    const t=s.flip??0;
     if(t>0&&t<.95){
       const strength=T.MathUtils.smoothstep(t,.055,.23)*(1-T.MathUtils.smoothstep(t,.7,.95));
       head=(head+1)%samples;
@@ -90,7 +91,7 @@ export function skateTrails(scene,camera,reduced){
         }
       }
       if(mesh.visible){
-        geometry.boundingSphere.set(board.position,Math.sqrt(radiusSq)+.06);
+        geometry.boundingSphere!.set(board.position,Math.sqrt(radiusSq)+.06);
         geometry.setDrawRange(start*12,(count-1)*24);
         upload(vertices,start);
         upload(colors,start);

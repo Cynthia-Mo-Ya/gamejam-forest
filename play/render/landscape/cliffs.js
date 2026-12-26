@@ -1,5 +1,5 @@
 import {foothillRise,caveWest,caveEast} from '../../../packages/gameplay/north-cave.ts';
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 import {cliffBatches} from './cliff-batches.ts';
 import * as T from '../../vendor/three.module.min.js';
 

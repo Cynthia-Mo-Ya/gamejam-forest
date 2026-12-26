@@ -25,7 +25,7 @@
 - `Seat` 位于驾驶座坐垫上表面。电动车后座为 `Pillion`，小卡车和半挂的副驾驶座为 `PassengerSeat`。运行时统一从 `cart.userData.passengerSeat` 读取乘客位置。
 - 电动车两侧的木条底板、弯管护栏和后座脚踏由 `play/render/town/scooter-rack.js` 在运行时生成。展车和实车共用同一份网格，模型与碰撞体的尺寸取自 `packages/gameplay/tailgate.ts` 中的 `scooterRack`。每侧底板长 1.78 米，护栏净宽 65.3 厘米。
 - `Bed` 位于装载面中央。三轮车、小卡车和半挂的内长约为 1.39、2.83 和 9.22 米。当前试玩版的原木长约 2.4 米，三轮车关门时无法纵向平放整根。尾门可以放下，也可以在接入时调整整体比例。
-- 模型没有附带木头。展车位置见 `packages/gameplay/fleet.ts`，模型和后栏动画见 `play/render/vehicle-models.js`，原木与车斗碰撞见 `packages/physics/log-physics.ts`。
+- 模型没有附带木头。展车位置见 `packages/gameplay/fleet.ts`，模型和后栏动画见 `play/render/vehicle-models.ts`，原木与车斗碰撞见 `packages/physics/log-physics.ts`。
 
 ## 从源码重新构建
 

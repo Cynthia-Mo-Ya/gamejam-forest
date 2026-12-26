@@ -5,7 +5,7 @@ import {collisionMap} from '../packages/physics/collision.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 import {showroom} from '../packages/gameplay/fleet.ts';
 import {vehicleFiles} from './data/vehicle-assets.ts';
-import {vehicleModel} from './render/vehicle-models.js';
+import {vehicleModel} from './render/vehicle-models.ts';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Box3,Vector3} from './vendor/three.module.min.js';
 

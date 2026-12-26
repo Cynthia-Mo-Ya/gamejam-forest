@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 
 // Match the scene palette's linear-light, vertex-weighted averages. Each species
 // has one source mesh. Only the seeded leaf tint varies between trees.

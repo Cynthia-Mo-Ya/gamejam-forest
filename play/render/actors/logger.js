@@ -9,7 +9,7 @@ import {denimEffects} from './denim-effects.js';
 import {repelSkill,denimPose} from '../../../packages/gameplay/denim-action.ts';
 import {reactions} from '../../../packages/gameplay/reactions.ts';
 import {waterShakeRig} from './water-shake-view.js';
-import {disableSkinCulling} from './copy-skin.js';
+import {disableSkinCulling} from './copy-skin.ts';
 
 // Rotate about a horizontal axis perpendicular to the shove, irrespective
 // of which way the avatar was looking. Keep the torso above the ground.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
-import {createRemotePlayers} from './lan/remote-players.js';
+import {createRemotePlayers} from './lan/remote-players.ts';
 import {createSim} from '../packages/simulation/sim.ts';
 
 async function load(path){
@@ -24,7 +24,7 @@ async function setup(t,cable){
   });
   const feet={create:()=>new T.Mesh(),place(){}};
   const remote=createRemotePlayers({scene,layout:{},ground:()=>0,playerAsset:player,vehicles:{1:board.scene},
-    contact:new T.Texture(),toolModels:tools.scene,camera,feet,cable,reducedMotion:{matches:false}});
+    logFactory:kind=>Object.assign(new T.Group(),{name:kind}),contact:new T.Texture(),toolModels:tools.scene,camera,feet,cable,reducedMotion:{matches:false}});
   return {scene,remote,current:{...sim.state,x:96,y:64,truck:null,face:null}};
 }
 
@@ -112,6 +112,10 @@ test('32 人分帧入场，远处角色停止绘制，独立停放的滑板与�
   assert.equal(tags().length,31);
   assert.ok(batches().length>0);
   assert.ok(batches().every(o=>o.count===31));
+  const versions=()=>batches().map(o=>o.instanceMatrix.version);
+  const settled=versions();
+  render();
+  assert.deepEqual(versions(),settled,'静止滑板不应每帧重复上传');
   const first=peers.get(1).current;
   first.x=185;
   render();
@@ -124,6 +128,7 @@ test('32 人分帧入场，远处角色停止绘制，独立停放的滑板与�
   render();
   part.getMatrixAt(0,matrix);
   assert.ok(Math.abs(matrix.elements[12]-parked-4)<1e-5);
+  assert.notDeepEqual(versions(),settled);
   first.x=94;
   first.skateboard=null;
   render();
@@ -131,5 +136,24 @@ test('32 人分帧入场，远处角色停止绘制，独立停放的滑板与�
   assert.ok(batches().every(o=>o.count===30));
   peers.clear();
   render();
+  assert.equal(scene.children.length,0);
+});
+
+test('队友动画使用独立的持物、乘车和镜头信息，不回写网络快照',async t=>{
+  const {remote,scene,current}=await setup(t);
+  const pose=Object.freeze({...current,thirdPerson:false,carrying:null,passengerTruck:null});
+  const peers=new Map([['a',{id:'a',name:'队友',current:pose,lastSeen:1}]]);
+  remote.update(peers,1/60);
+  assert.ok(scene.children.some(node=>node.isSprite&&node.visible));
+  peers.get('a').current=Object.freeze({...pose,carryingKind:'oak',carryingRadius:.27});
+  remote.update(peers,1/60);
+  assert.ok(scene.getObjectByName('oak')?.visible);
+  peers.get('a').current=Object.freeze({...pose,passenger:'driver'});
+  remote.update(peers,1/60,{playerId:'driver',truck:{ride:3}});
+  assert.equal(scene.getObjectByName('oak').visible,false);
+  assert.equal(pose.thirdPerson,false);
+  assert.equal(pose.carrying,null);
+  assert.equal(pose.passengerTruck,null);
+  remote.update(null,1/60);
   assert.equal(scene.children.length,0);
 });

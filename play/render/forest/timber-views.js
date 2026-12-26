@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {releaseClone} from '../release-view.js';
+import {releaseClone} from '../release-view.ts';
 
 // A negative instance scale would reverse front faces for only one end.
 // Bake that reflection once. All four species use the same cut profile.

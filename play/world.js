@@ -5,7 +5,7 @@ import {renderCover,compileCabin,compileView,backgroundDisplays} from './render/
 import {backgroundJob,buildInBatches,yieldForLoading} from './runtime/loading-steps.ts';
 import {openForestMenu} from './render/cover/cover-scene.js';
 import {gpuTimer} from './runtime/performance.ts';
-import {releaseClone} from './render/release-view.js';
+import {releaseClone} from './render/release-view.ts';
 import {timberViews} from './render/forest/timber-views.js';
 import {motionHistory} from './render/motion.js';
 import {sceneEffects,placeProps} from './render/scene/scenery.js';
@@ -53,9 +53,9 @@ import {sunlitValley} from './render/landscape/valley.js';
 import {footShadows} from './render/foot-shadow.js';
 import * as T from './vendor/three.module.min.js';
 import {deckHeight,showroom} from '../packages/gameplay/fleet.ts';
-import {vehicleModel,displayFleet,riderBoard} from './render/vehicle-models.js';
-import {skateTrails} from './render/actors/skate-trails.js';
-import {copySkin} from './render/actors/copy-skin.js';
+import {vehicleModel,displayFleet,riderBoard} from './render/vehicle-models.ts';
+import {skateTrails} from './render/actors/skate-trails.ts';
+import {copySkin} from './render/actors/copy-skin.ts';
 
 const {cos,sin,PI,hypot}=Math;
 

@@ -1,4 +1,4 @@
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 // Used by both the GLB exporter and the optional shared-texture Three.js path.
 // Stops are in perceptual sRGB, before any scene lighting or color management.
 export const coats = {

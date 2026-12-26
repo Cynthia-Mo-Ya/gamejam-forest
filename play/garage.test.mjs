@@ -6,7 +6,7 @@ import {collisionMap} from '../packages/physics/collision.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {fleet,rides,showroom} from '../packages/gameplay/fleet.ts';
 import {vehicleFiles} from './data/vehicle-assets.ts';
-import {vehicleModel,displayFleet} from './render/vehicle-models.js';
+import {vehicleModel,displayFleet} from './render/vehicle-models.ts';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Scene,Box3} from './vendor/three.module.min.js';
 import {surface} from '../packages/gameplay/travel.ts';

@@ -128,7 +128,7 @@ export function viewLean(pitch,s){
   return reach*leanRoom(s,s?.yaw,reach,.05);
 }
 
-export function createArms(player,toolModels){
+export function createArms(player,toolModels,remote=false){
   const {root,color}=player;
   const body=root.getObjectByName('DoudouBody'),ranges=bodyRanges(body);
   const left=arm(root,-1),right=arm(root,1);
@@ -240,7 +240,7 @@ export function createArms(player,toolModels){
     // The original Walk / Run / Idle clips already animate both arms.
     // Lower the equipment, then give the whole skeleton back to the mixer.
     const rest=!s.approach&&!s.swing&&!holding&&!s.driving&&!s.repelTime;
-    const bare=s.thirdPerson&&!s.axe;
+    const bare=(remote||s.thirdPerson)&&!s.axe;
     const duration=s.stroke?.duration||s.swingDuration||.32;
     const remaining=s.swing||0;
     const continuing=s.heldTree>=0&&!s.stopCut&&!s.trees?.[s.heldTree]?.cut;
@@ -255,7 +255,7 @@ export function createArms(player,toolModels){
       raised=holding||s.driving||s.repelTime||s.mapOpen?0:Math.max(blend,guard);
     }else raised=0;
     const balancing=s.skating&&rest&&!s.axe&&(bare?!raised:!s.toolTime);
-    const glovePunch=s.thirdPerson&&s.axe===glove.level&&s.swingTool===glove.level;
+    const glovePunch=(remote||s.thirdPerson)&&s.axe===glove.level&&s.swingTool===glove.level;
     const relax=rest&&!balancing?(glovePunch&&!continuing?Math.min(1,lowered+dt/.09)
       :T.MathUtils.smoothstep(s.toolIdle??0,2,2.26)):0;
     lowered=holding||s.driving||s.repelTime?0:Math.max(relax,lowered-dt/.10);

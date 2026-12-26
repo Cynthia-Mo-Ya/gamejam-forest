@@ -1,4 +1,4 @@
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 import {surface as groundHeight} from '../../../packages/gameplay/travel.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {origin,walls,rim,outline} from '../../../packages/gameplay/den-layout.ts';

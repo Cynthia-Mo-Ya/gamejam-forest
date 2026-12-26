@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {effects} from '../gpu/effects.js';
+import {effects} from '../gpu/effects.ts';
 import {groundRoute} from './ground-route.js';
 import {inTutorial} from '../../packages/gameplay/guidance.ts';
 

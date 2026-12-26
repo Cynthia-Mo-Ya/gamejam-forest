@@ -39,5 +39,5 @@ export interface WorldOptions {
   faceArt?:object;
   paperArt?:HTMLImageElement;
   poster?:Promise<ImageData|undefined>;
-  createRemotePlayers?:typeof import('./lan/remote-players.js').createRemotePlayers;
+  createRemotePlayers?:typeof import('./lan/remote-players.ts').createRemotePlayers;
 }

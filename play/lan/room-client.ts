@@ -2,4 +2,4 @@
 // needed to draw the title or play a local session.
 export {createLanNet} from '../net.ts';
 export {createTeamHud} from './team-hud.ts';
-export {createRemotePlayers} from './remote-players.js';
+export {createRemotePlayers} from './remote-players.ts';

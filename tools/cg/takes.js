@@ -1,7 +1,7 @@
 import * as T from '../../play/vendor/three.module.min.js';
 // Map coordinates for actors, world metres for lens marks. Each take starts
 // with the gameplay pose and adds only the movement needed by this camera.
-import {releaseModel,meshResources} from '../../play/render/release-view.js';
+import {releaseModel,meshResources} from '../../play/render/release-view.ts';
 import {phone,scenery} from './props.js';
 import {preparePrograms} from '../../play/render/compile-programs.ts';
 import {shadowPrograms} from '../../play/render/world-loading.js';

@@ -5,7 +5,7 @@ import * as river from './river.js';
 import * as details from './details.js';
 import * as scenery from './scenery.js';
 import {setLibrary} from './materials.js';
-import {useEffects} from './effects.js';
+import {useEffects} from './effects.ts';
 
 export async function createRenderer(options){
   const renderer=new WebGPURenderer(options);

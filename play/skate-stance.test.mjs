@@ -6,9 +6,9 @@ import {Scene,Box3,Vector3,Raycaster} from './vendor/three.module.min.js';
 import {logger} from './render/actors/logger.js';
 import {createArms} from './render/actors/arms.js';
 import {shoulderSide} from '../packages/gameplay/carry.ts';
-import {riderBoard} from './render/vehicle-models.js';
+import {riderBoard} from './render/vehicle-models.ts';
 import {tricks} from '../packages/gameplay/skate-tricks.ts';
-import {skateTrails} from './render/actors/skate-trails.js';
+import {skateTrails} from './render/actors/skate-trails.ts';
 
 async function load(path){
   const data=readFileSync(new URL('../assets/'+path+'.glb',import.meta.url));

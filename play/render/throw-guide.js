@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.min.js';
-import {effects} from '../gpu/effects.js';
+import {effects} from '../gpu/effects.ts';
 
 // Project only to space the dots. Their positions and depth stay in the
 // scene, so foreshortening never turns the far part into a solid streak.

@@ -1,6 +1,6 @@
 // Adapted from the supplied 响木谷场景编辑器.html. Uses the game's shared Three.js runtime.
 import { Vector3, Vector2, Color, LinearToneMapping, MathUtils } from '../../vendor/three.module.min.js';
-import { effects } from '../../gpu/effects.js';
+import { effects } from '../../gpu/effects.ts';
 import { daylight } from '../../../packages/gameplay/lighting-presets.ts';
 
 const skyFragment = `

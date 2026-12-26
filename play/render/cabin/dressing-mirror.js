@@ -1,5 +1,5 @@
 import {compileView} from '../world-loading.js';
-import {effects} from '../../gpu/effects.js';
+import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {cabinMirror} from '../../../packages/gameplay/cabin-mirror.ts';
 import {makeMirrorFrame} from './mirror-frame.js';

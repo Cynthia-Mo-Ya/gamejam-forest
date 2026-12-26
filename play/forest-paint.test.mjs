@@ -8,7 +8,7 @@ import {gameLayout} from '../packages/world/game-layout.ts';
 import {surface} from '../packages/gameplay/travel.ts';
 import {prepareCut,stumpFrom,fallingCrown,notch} from './render/forest/timber.js';
 import {fellingPreview,stumpHeight} from '../packages/gameplay/harvest.ts';
-import {meshResources,releaseClone,releaseModel} from './render/release-view.js';
+import {meshResources,releaseClone,releaseModel} from './render/release-view.ts';
 import layout from '../design/layout.json' with {type:'json'};
 
 const coat=(tint,mix=100)=>({tint,mix});

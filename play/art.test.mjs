@@ -11,7 +11,7 @@ import {sunlitValley} from "./render/landscape/valley.js";
 import {plantForest} from "./render/forest/forest.js";
 import {surface} from "./world.js";
 import {guardian} from "./render/actors/bears.js";
-import {vehicleModel} from "./render/vehicle-models.js";
+import {vehicleModel} from "./render/vehicle-models.ts";
 import {guardrails} from "./render/landscape/guardrails.js";
 import {railLayout} from "../packages/gameplay/routes.ts";
 import {weighStation} from "./render/town/mill.js";
