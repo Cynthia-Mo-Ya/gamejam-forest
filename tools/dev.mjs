@@ -18,7 +18,7 @@ export async function startDevServer(options={}){
     target:['chrome119','safari15'],
     plugins:[{name:'dev-assets',setup(build){
       build.onResolve({filter:/^\.\/assets\.ts$/},args=>{
-        if(args.importer===resolve('play/boot.ts'))return {path:resolve('tools/web-assets.mjs')};
+        if(args.importer===resolve('play/boot.ts'))return {path:resolve('play/data/web-assets.ts')};
       });
       build.onResolve({filter:/\/vendor\/.*\.js$/},args=>({
         path:'/play/vendor/'+basename(args.path),external:true

@@ -27,14 +27,15 @@ export async function buildLan(esbuild, assets, worker) {
   });
   const [soloPath]=Object.keys(solo.metafile.outputs);
   const {metafile} = await esbuild.build({
-    entryPoints:['play/boot.ts','tools/lan-scene.mjs'], outdir, bundle:true, splitting:true, metafile:true,
+    entryPoints:['play/boot.ts','play/data/lan-scene.ts'], outdir, bundle:true, splitting:true, metafile:true,
     target:['chrome119','safari15'], format:'esm', platform:'browser', charset:'utf8',
     minify:true, publicPath:'/_lan/', entryNames:'[name]-[hash]', chunkNames:'[name]-[hash]',
     define:{__DEV_TOOLS__:'false',__SOLO_WORKER_URL__:JSON.stringify('/_lan/'+basename(soloPath)),__STARTUP_WORKER_URL__:JSON.stringify('/_lan/'+workerName)},
+    alias:{'@scene/metadata-url':'./.work/package-stage/scene.json','@scene/geometry-url':'./.work/package-stage/geometry.bin'},
     loader:{'.bin':'file'}, legalComments:'eof',
     plugins:[{name:'packed-scene', setup(build) {
       build.onResolve({filter:/^\.\/assets\.ts$/}, args => {
-        if (args.importer === resolve('play/boot.ts')) return {path:resolve('tools/lan-assets.mjs')};
+        if (args.importer === resolve('play/boot.ts')) return {path:resolve('play/data/lan-assets.ts')};
       });
       build.onLoad({filter:/package-stage[/\\]scene\.json$/}, async ({path}) => {
         const {readFile} = await import('node:fs/promises');
@@ -51,12 +52,12 @@ export async function buildLan(esbuild, assets, worker) {
   const entry = basename(output('play/boot.ts'));
   const preload = outputs.filter(([file])=>/\.(bin|json)$/.test(file)).map(([file])=>basename(file));
   const source = name => !name.startsWith('.work/');
-  const loader = output('tools/lan-scene.mjs');
+  const loader = output('play/data/lan-scene.ts');
   const scene = {
     format:sceneFormat,loader:basename(loader),
     files:dependencies(metafile.outputs,loader).map(name=>basename(name)),
     sources:[...assets,'tools/scene-cache.mjs','play/data/restore-scene.ts',
-      ...dependencies(metafile.inputs,'tools/lan-scene.mjs').filter(source)],
+      ...dependencies(metafile.inputs,'play/data/lan-scene.ts').filter(source)],
   };
   const inputs = new Set([...Object.keys(metafile.inputs).filter(source),...Object.keys(solo.metafile.inputs).filter(source),...scene.sources,
     ...Object.keys(worker.metafile.inputs).filter(name=>name.startsWith('play/')),

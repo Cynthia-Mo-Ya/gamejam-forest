@@ -36,6 +36,7 @@ async function buildOffline(){
       __STARTUP_WORKER__:JSON.stringify(worker.outputFiles[0].text),
       __PAPER_URL__:JSON.stringify('data:image/png;base64,'+readFileSync('assets/paper-map.png','base64'))},
     minify:true, legalComments:'none', loader:{'.bin':'binary','.ttf':'binary'},
+    alias:{'@scene/metadata':'./'+stage+'/scene.json','@scene/geometry':'./'+stage+'/geometry.bin'},
     plugins:[{name:'offline-assets', setup(build) {
       // The injected compatibility import would otherwise leave a module
       // initializer in the output even with all photo controls compiled out.
@@ -45,7 +46,7 @@ async function buildOffline(){
       build.onLoad({filter:/[/\\]rapier-bytes\.ts$/},()=>({
         resolveDir:resolve('tools'),
         contents:`import packed from '../.work/package-stage/rapier.bin';
-          import {unpack} from './unpack.mjs';
+          import {unpack} from '../play/data/unpack.ts';
           export const rapierBytes=()=>unpack(packed);`
       }));
       build.onLoad({filter:/face-assets\.ts$/}, () => {
@@ -58,7 +59,7 @@ async function buildOffline(){
           export const faceAssets={...${embedded},font};`};
       });
       build.onResolve({filter:/^\.\/assets\.ts$/}, args => {
-        if (args.importer === resolve('play/boot.ts')) return {path:resolve('tools/offline-assets.mjs')};
+        if (args.importer === resolve('play/boot.ts')) return {path:resolve('play/data/offline-assets.ts')};
       });
       // Three creates ordinary HTML elements in the XHTML namespace. The
       // equivalent HTML document API avoids an external-looking namespace URI.

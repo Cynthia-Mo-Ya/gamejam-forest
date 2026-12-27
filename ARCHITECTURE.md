@@ -15,12 +15,13 @@
 | 角色外观、树木、城镇和车辆模型 | [场景组装](play/world.ts)、[绘制](play/render/)、[材质](play/gpu/) | WebGPU、WebGL 2、电脑与手机横屏 |
 | 房间选择、队员和帮助 | [React 界面](packages/ui/)、[联机适配](play/lan/) | 申请中、失败、房间刷新、满员和离开 |
 | 实时 HUD、触控、世界标记、捏脸和声音 | [UI](play/ui/)、[掌机](play/studio/)、[音频](play/audio/) | 每帧开销、暂停和恢复、重复开局清理 |
+| 开场表演、字幕、分屏和跳过 | [分镜](play/opening/takes.ts)、[播放交接](play/ui/opening.ts)、[录制说明](tools/cg/README.md) | 交还场景和相机、多人独立跳过、触屏长按、断网播放 |
 | 进入游戏、存档、回到首页 | [标题交接](play/runtime/title-session.ts)、[存档](packages/persistence/) | 新局、继续、换装、退出、自定义场景 |
 | 新的平台接入 | [网页入口](play/boot.ts)、[抖音入口](抖音版/src/entry.ts)、[启动流程](play/main.ts) | 平台提供资源加载、设置、对话框和生命周期 |
 
 ## 模块关系
 
-这是一个 npm 工作区。共享模块通过相对路径导入，保留浏览器直接加载源码的开发方式。九个共享包和房间服务使用严格 TypeScript。Node 直接运行可擦除类型语法，React 组件在构建时编译。程序化美术、部分渲染、输入和音频仍使用 JavaScript。添加跨包依赖时同时声明在对应的 `package.json`。
+这是一个 npm 工作区。共享模块通过相对路径导入，保留浏览器直接加载源码的开发方式。九个共享包、网页、抖音入口和房间服务都使用严格 TypeScript。Node 直接运行可擦除类型语法，React 组件在构建时编译。下载的库和脚本生成的音效采样表保留 JavaScript 文件，类型由声明文件提供。构建、测试和美术工具仍可使用 Node 脚本或 Python。添加跨包依赖时同时声明在对应的 `package.json`。
 
 ```mermaid
 flowchart TD
@@ -57,8 +58,9 @@ flowchart TD
 1. [网页平台](play/runtime/web-platform.ts)注入浏览器能力。[单人存档](packages/persistence/solo-save.ts)以 v2 独立存档键检查本机进度和标签页冲突。旧版进度留在原位置，本版从新局开始。继续游戏先校验并还原存档，进入林场再开启自动保存。
 2. 玩家版默认在开场期间准备 [Worker](play/runtime/solo-worker.ts)。主线程保留画面、输入、音频和存档。Worker 通过[有序增量](packages/simulation/view-delta.ts)返回固定步结果，同一根原木在伐倒动画、地面和押注中保持对象身份。队列最多容纳六步，暂停、打开镜子和恢复不补算暂停时间。
 3. Worker 不可用或启动失败时退回单线程。可以加 `?simulation=inline` 或 `?simulation=worker` 做对照。开发服和普通网页默认使用独立线程，F2 修改会交给当前模拟实例处理。抖音容器和本机脚本测试默认单线程。运行中线程异常时保留最后可用进度，提示重新进入。
-4. [玩家构建](tools/build-lan.mjs)生成入口、模拟线程和资源版本。[Service Worker](play/runtime/game-cache.ts)完整缓存该版本所需资源后才激活。房间 API、WebSocket 和存档不进资源缓存。网页离线能力需要首次联网成功缓存，浏览器仍可回收站点数据。
-5. [抖音入口](抖音版/src/entry.ts)直接使用共享启动流程，通过 [session.ts](play/runtime/session.ts)释放上一局的监听器与渲染资源。详见[嵌入包说明](抖音版/README.md)。
+4. [开发服](play/data/web-assets.ts)读取本地打包后的场景。[网页版](play/data/lan-assets.ts)并行加载版本化的场景描述和几何文件，[抖音版](play/data/offline-assets.ts)直接读取嵌入的数据。三者共用[解压](play/data/unpack.ts)和[场景还原](play/data/restore-scene.ts)。
+5. [玩家构建](tools/build-lan.mjs)生成入口、模拟线程和资源版本。[Service Worker](play/runtime/game-cache.ts)完整缓存该版本所需资源后才激活。房间 API、WebSocket 和存档不进资源缓存。网页离线能力需要首次联网成功缓存，浏览器仍可回收站点数据。
+6. [抖音入口](抖音版/src/entry.ts)直接使用共享启动流程，通过 [session.ts](play/runtime/session.ts)释放上一局的监听器与渲染资源。详见[嵌入包说明](抖音版/README.md)。
 
 ## 一间多人房
 

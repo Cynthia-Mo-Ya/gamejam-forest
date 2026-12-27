@@ -9,5 +9,8 @@
     "test:ios": "python3 run.py ios",
     "bench:startup": "python3 run.py startup",
     "test:release": "npm run build && npm run validate && npm run test:browser"
+  },
+  "dependencies": {
+    "@valley/web": "*"
   }
 }

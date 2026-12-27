@@ -11,6 +11,7 @@
     "@valley/protocol": "*",
     "@valley/persistence": "*",
     "@valley/ui": "*",
-    "@valley/network": "*"
+    "@valley/network": "*",
+    "fflate": "0.8.4"
   }
 }

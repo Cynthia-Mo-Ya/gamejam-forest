@@ -7,7 +7,7 @@ import {installHudInk} from '../../play/ui/hud-ink.ts';
 import {engineOptions} from '../../play/runtime/engines.ts';
 import {launch} from '../../play/main.ts';
 import {yieldForLoading} from '../../play/runtime/loading-steps.ts';
-import {loadAssets} from '../../tools/offline-assets.mjs';
+import {loadAssets} from '../../play/data/offline-assets.ts';
 
 const warning=document.querySelector<HTMLDialogElement>('.rg-error')!;
 const retry=warning.querySelector('button')!;

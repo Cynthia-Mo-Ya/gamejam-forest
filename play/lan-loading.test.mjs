@@ -7,7 +7,7 @@ import {startLanServer} from '../server/lan-server.ts';
 import {invitationBase} from './lan/lan-ui.ts';
 import {sceneFormat} from '../packages/core/scene-format.ts';
 import {gzipSync} from 'node:zlib';
-import {unpack,unpackResponse} from '../tools/unpack.mjs';
+import {unpack,unpackResponse} from './data/unpack.ts';
 
 test('在线场景按分块响应解压，离线版接受非零偏移的同一段字节，不读整包副本',async()=>{
   const input=Uint8Array.from({length:128003},(_,i)=>i%199);

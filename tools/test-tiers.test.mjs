@@ -109,3 +109,10 @@ test('车辆手感和载重表变化时覆盖两套历史物理回归与送货',
     assert.ok(rapier.includes('play/timber.test.mjs'));
   }
 });
+
+test('场景入口、流式解压和打包声明的改动会覆盖静态服务与加载回归',async()=>{
+  for(const file of ['packed-assets.d.ts','packed-scene.ts','unpack.ts','lan-scene.ts','web-assets.ts','lan-assets.ts','offline-assets.ts']){
+    const {rapier}=await plan('sync',[],['play/data/'+file]);
+    for(const name of ['lan-loading','static-files','renderer'])assert.ok(rapier.includes('play/'+name+'.test.mjs')||rapier.includes('server/'+name+'.test.mjs'),file);
+  }
+});
