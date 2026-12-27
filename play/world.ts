@@ -24,7 +24,7 @@ import {sceneEffects,placeProps} from './render/scene/scenery.ts';
 import {healthColor} from '../packages/gameplay/health.ts';
 import {gameCamera} from './render/game-camera.ts';
 import {leanRoom} from '../packages/gameplay/bear-body.ts';
-import {createCable} from './render/landscape/cable.js';
+import {createCable} from './render/landscape/cable.ts';
 import {furnishCabin} from './render/cabin/cabin.ts';
 import {roofSurfaces} from '../packages/gameplay/roofs.ts';
 import {cabinVisibility} from './render/cabin/cabin-visibility.ts';
@@ -300,7 +300,7 @@ export async function makeWorld(renderer:Renderer,{layout,state:s,canWalk}:Simul
       people.visible=true;
       shadows[0].visible=shadows[1].visible=false;
     }
-    cable(s,people,truck?cart:null,camera);
+    cable(s,people,truck?cart??null:null,camera);
     const paper=showPaper(s,dt,t,reducedMotion.matches,speed,bob);
     const shot=director&&{scene,renderer,camera,people,units,shadows,trees,g,cart,telegraphs,
       partner:partner.model,singleLog:showTimber.single,borrowLight:updateInteriors.borrowLight};

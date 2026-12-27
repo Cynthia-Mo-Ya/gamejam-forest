@@ -29,7 +29,7 @@ const {PI,cos,sin}=Math;
 
 type Member=Omit<Peer,'current'> & {current:Readonly<PeerPose>;playAt?:number;color?:number;isHost?:boolean};
 type Members=ReadonlyMap<string,Member>;
-type Cable=ReturnType<typeof import('../render/landscape/cable.js').createCable>;
+type Cable=ReturnType<typeof import('../render/landscape/cable.ts').createCable>;
 interface SceneOptions {
   scene:T.Scene;
   layout:Layout;
@@ -284,7 +284,7 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
       // so a late join does not need to replay a ten-second ride.
       if(Number.isFinite(st.rideHome?.progress)){
         v.cableRide??=cable?.createRide()??null;
-        v.cableRide?.update(st,v.root,st.truck&&v.truckMesh);
+        v.cableRide?.update(st,v.root,st.truck?v.truckMesh:null);
       }else if(v.cableRide){
         // Keep the pair through a missing progress sample. Once the ride
         // ends, remove its idle scene nodes and retain only the shared assets.

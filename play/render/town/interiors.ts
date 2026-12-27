@@ -6,7 +6,7 @@ import type {Skin} from '../model.ts';
 import type {Renderer} from '../../runtime/renderer.ts';
 import {staged} from '../../runtime/loading-steps.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {nameboard} from '../landscape/landmark-sign.js';
+import {nameboard} from '../landscape/landmark-sign.ts';
 import {shopRoom} from './shop-kit.ts';
 import {shopFloor} from './shop-floor.ts';
 import {shopDetails} from './shop-details.ts';

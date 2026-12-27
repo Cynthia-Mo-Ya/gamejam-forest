@@ -1,7 +1,9 @@
+import type {Ground} from '../../../packages/core/geography.ts';
+import type {Point} from '../../../packages/core/math.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {woodAtlas} from '../town/building-atlas.ts';
 import {sheet} from '../town/shop-surfaces.ts';
-import {nameboard} from './landmark-sign.js';
+import {nameboard} from './landmark-sign.ts';
 import {batchRigid} from '../batch.ts';
 import {stationPosts,terminal,valleyCanopy,stationRoof} from '../../../packages/gameplay/cable-plan.ts';
 
@@ -13,11 +15,13 @@ const sides=[-1,1];
 const metal=new Set([iron,steel,gold,0xbc7530,0xffdc85,0xe04b29]);
 const stone=[536,531,190,196],flat=[956,980,0,0];
 
+type Block=T.BoxGeometry|T.CylinderGeometry|T.TorusGeometry;
+
 // The roof panels, concrete pads, and sawn timber all live on the same
 // surface sheet. Rotate grain along each face before rotating the truss.
-function finish(geo,c,x,y,z){
+function finish(geo:Block,c:number,x:number,y:number,z:number){
   const {uv,normal}=geo.attributes;
-  const {width:w,height:h,depth:d}=geo.parameters;
+  const {width:w,height:h,depth:d}=geo instanceof T.BoxGeometry?geo.parameters:{width:0,height:0,depth:0};
   const seed=Math.abs(Math.round(x*13+y*23+z*19));
   const plank=[12,128*(seed%4)+3,1000,121];
   const tile=!w||metal.has(c)?flat:c===0xaaa392?stone:
@@ -38,47 +42,57 @@ function finish(geo,c,x,y,z){
 
 // Treat each column, gable and piece of overhead machinery as a unit. A
 // foreground cutaway never removes the far half of the station or the deck.
-function stationView(root,parts){
+function stationView(root:T.Group,parts:T.Group[]){
   root.updateMatrixWorld(true);
   const bounds=parts.map(part=>new T.Box3().setFromObject(part).expandByScalar(.32));
   const ray=new T.Ray(),hit=new T.Vector3();
-  return (eye,target)=>{
-    let distance=0;
-    if(eye){
-      ray.origin.copy(eye);
-      ray.direction.copy(target).sub(eye);
-      distance=ray.direction.lengthSq();
-      ray.direction.normalize();
-    }
+  const station=new T.Box3();
+  for(const box of bounds)station.union(box);
+  let cut=false;
+  function restore(){
+    if(cut)for(const part of parts)part.visible=true;
+    cut=false;
+  }
+  return (eye:T.Vector3|null,target:T.Vector3)=>{
+    if(!eye)return restore();
+    ray.origin.copy(eye);
+    ray.direction.copy(target).sub(eye);
+    const distance=ray.direction.lengthSq();
+    ray.direction.normalize();
+    // The camera usually cannot see a station between it and the avatar.
+    // Restore any cutaway once when the sight line leaves the whole station.
+    if(!station.containsPoint(eye)&&
+       (!ray.intersectBox(station,hit)||eye.distanceToSquared(hit)>=distance))return restore();
+    cut=true;
     for(let i=0;i<parts.length;i++){
       const b=bounds[i];
-      parts[i].visible=!eye||(!b.containsPoint(eye)&&
-        (!ray.intersectBox(b,hit)||eye.distanceToSquared(hit)>=distance));
+      parts[i].visible=!b.containsPoint(eye)&&
+        (!ray.intersectBox(b,hit)||eye.distanceToSquared(hit)>=distance);
     }
   };
 }
 
-export function buildTerminal(parent,point,ground,mountain){
-  const root=new T.Group(),parts=[],mats=new Map(),wheels=[];
+export function buildTerminal(parent:T.Object3D,point:Point,ground:Ground,mountain:boolean){
+  const root=new T.Group(),parts:T.Group[]=[],mats=new Map<number,T.MeshLambertMaterial>(),wheels:T.Group[]=[];
   root.name=mountain?'Cable_Mountain_Terminal':'Cable_Valley_Terminal';
   const h=ground(point.x,point.y);
   root.position.set(point.x-96,h,point.y-64);
   parent.add(root);
   const {halfWidth:width,halfDepth:depth,postX,postZ,foot,ropeHeight,lane}=terminal;
-  const {span,eave,rise,depth:roofDepth,thickness}=mountain?
+  const {span,eave,rise}=mountain?
     {span:6.64,eave:5.56,rise:2.78}:valleyCanopy;
   const ridge=eave+rise;
   const atlas=typeof document==='undefined'?null:woodAtlas();
   const roof=red,seam=0xef6939;
   const cedar=mountain?0xa65535:0x906345;
-  function section(name,cutaway=true){
+  function section(name:string,cutaway=true){
     const g=new T.Group();
     g.name='Cable_'+name;
     root.add(g);
     if(cutaway)parts.push(g);
     return g;
   }
-  function part(g,geo,color,x,y,z){
+  function part(g:T.Group,geo:Block,color:number,x:number,y:number,z:number){
     if(!mats.has(color))mats.set(color,new T.MeshLambertMaterial({color,map:atlas}));
     finish(geo,color,x,y,z);
     const mesh=new T.Mesh(geo,mats.get(color));
@@ -87,17 +101,17 @@ export function buildTerminal(parent,point,ground,mountain){
     g.add(mesh);
     return mesh;
   }
-  function box(g,c,x,y,z,w,height,d,angle=0){
+  function box(g:T.Group,c:number,x:number,y:number,z:number,w:number,height:number,d:number,angle=0){
     const mesh=part(g,new T.BoxGeometry(w,height,d),c,x,y,z);
     mesh.rotation.z=angle;
     return mesh;
   }
-  function disc(g,c,x,y,z,r,d,n=12){
+  function disc(g:T.Group,c:number,x:number,y:number,z:number,r:number,d:number,n=12){
     const o=part(g,new T.CylinderGeometry(r,r,d,n),c,x,y,z);
     o.rotation.x=PI/2;
     return o;
   }
-  function rail(g,c,x1,y1,x2,y2,z,height,d){
+  function rail(g:T.Group,c:number,x1:number,y1:number,x2:number,y2:number,z:number,height:number,d:number){
     box(g,c,(x1+x2)/2,(y1+y2)/2,z,hypot(x2-x1,y2-y1),height,d,Math.atan2(y2-y1,x2-x1));
   }
 
@@ -182,7 +196,7 @@ export function buildTerminal(parent,point,ground,mountain){
     if(!mountain){
       for(let i=0;i<9;i++){
         const t=(i+.5)/9;
-        box(canopy,i%3?0x615447:0x69594a,s*span*t,ridge-rise*t,0,slope/9-.008,thickness,2*roofDepth,-s*tilt);
+        box(canopy,i%3?0x615447:0x69594a,s*span*t,ridge-rise*t,0,slope/9-.008,valleyCanopy.thickness,2*valleyCanopy.depth,-s*tilt);
       }
       box(canopy,edge,s*span,eave-.08,0,.15,.21,11.33);
       continue;
@@ -247,7 +261,7 @@ export function buildTerminal(parent,point,ground,mountain){
     }
     // A stepped enamel clock, cast brass bezel and recessed minute track.
     const face=z+f*.45;
-    const dial=(color,r,d,offset)=>disc(g,color,0,6.98,face+f*offset,r,d,48);
+    const dial=(color:number,r:number,d:number,offset:number)=>disc(g,color,0,6.98,face+f*offset,r,d,48);
     dial(edge,.925,.55,0);
     dial(iron,.91,.119,.31);
     dial(0xbc7530,.864,.084,.39);
@@ -318,11 +332,15 @@ export function buildTerminal(parent,point,ground,mountain){
   }
   batchRigid(root,new Set(),atlas);
   const view=stationView(root,parts),panel=!mountain&&stationRoof(point,h);
-  return {ground:h,view(eye,target,travel=0){
+  let previous:number|undefined;
+  return {ground:h,view(eye:T.Vector3|null,target:T.Vector3,travel=0){
     // A sloped roof's bounding box extends above a rider on the lower
     // slope. Keep the deck under their feet visible, even at the eave.
-    const above=eye&&panel&&target.y>=panel.top(target.x+96)+.8;
+    const above=eye&&panel&&target.y>=panel.top(target.x+96,target.z+64)+.8;
     view(above?null:eye,target);
-    for(const w of wheels)w.rotation.z=-travel/r;
+    if(previous!==travel){
+      for(const w of wheels)w.rotation.z=-travel/r;
+      previous=travel;
+    }
   }};
 }

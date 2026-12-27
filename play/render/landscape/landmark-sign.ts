@@ -7,12 +7,13 @@ const paint={
   denim:'#25476c', garage:'#20555a', prize:'#9d2e32'
 };
 const font='DoudouKuaile, "PingFang SC", "Microsoft YaHei", sans-serif';
-let material;
-const labels=new Map();
+type BoardKind=keyof typeof paint;
+let material:T.MeshLambertMaterial|undefined,atlas:T.CanvasTexture<HTMLCanvasElement>|null=null;
+const labels=new Map<BoardKind,string>();
 
-function gondola(c,x,y){
+function gondola(c:CanvasRenderingContext2D,x:number,y:number){
   c.save();c.translate(x,y);c.lineCap='round';
-  const rect=(x,y,w,h,r,color)=>{
+  const rect=(x:number,y:number,w:number,h:number,r:number,color:string)=>{
     c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();
   };
   c.strokeStyle='#ffde8e';c.lineWidth=7;
@@ -28,7 +29,7 @@ function gondola(c,x,y){
 }
 
 // Keep the landscape behind the lettering in a single, low-contrast ink.
-function landscape(c,w,summit){
+function landscape(c:CanvasRenderingContext2D,w:number,summit:boolean){
   c.save();c.beginPath();c.rect(42,18,w-84,204);c.clip();
   c.beginPath();c.moveTo(0,240);
   for(let i=0;i<=12;i++)c.lineTo(i*w/12,178-(i%2?0:44)-18*Math.cos(i*4));
@@ -47,8 +48,8 @@ function landscape(c,w,summit){
   c.restore();
 }
 
-function printBoard(map,slot,kind,label,aspect){
-  const c=map.image.getContext('2d'),w=aspect*240,h=240;
+function printBoard(map:T.CanvasTexture<HTMLCanvasElement>,slot:number,kind:BoardKind,label:string,aspect:number){
+  const c=map.image.getContext('2d')!,w=aspect*240,h=240;
   const station=kind==='valley'||kind==='summit';
   c.save();c.translate(slot%2*1024+8,Math.floor(slot/2)*256+8);c.scale(1008/w,1);
   c.fillStyle=paint[kind];c.fillRect(-10,-8,w+20,h+16);
@@ -56,7 +57,7 @@ function printBoard(map,slot,kind,label,aspect){
   for(let j=0;j<2;j++)c.drawImage(woodAtlas().image,12,128*((slot+j)%4)+3,1000,123,0,j*120,w,120);
   c.restore();
   const shade=c.createLinearGradient(0,0,0,h);
-  for(const [stop,color] of [[0,'#150d0aab'],[.12,'#170a0321'],[.6,'#fdda860b'],[1,'#210e084f']])
+  for(const [stop,color] of [[0,'#150d0aab'],[.12,'#170a0321'],[.6,'#fdda860b'],[1,'#210e084f']] as const)
     shade.addColorStop(stop,color);
   c.fillStyle=shade;c.fillRect(0,0,w,h);
   if(station)landscape(c,w,kind==='summit');
@@ -82,7 +83,7 @@ function printBoard(map,slot,kind,label,aspect){
   c.translate(center,116);c.scale(Math.min(1.1,room/width),1);
   const ivory=c.createLinearGradient(0,-86,0,86);
   ivory.addColorStop(0,'#fffadf');ivory.addColorStop(1,'#ffe7aa');
-  for(const [lift,ink,border] of [[11,'#2d1914',9],[6,'#ce823d',5],[0,ivory,2]]){
+  for(const [lift,ink,border] of [[11,'#2d1914',9],[6,'#ce823d',5],[0,ivory,2]] as const){
     c.fillStyle=c.strokeStyle=ink;c.lineWidth=border;
     let x=-width/2;
     for(const {ch,m} of glyphs){
@@ -95,21 +96,20 @@ function printBoard(map,slot,kind,label,aspect){
   map.needsUpdate=true;
 }
 
-function finish(slot,kind,label,aspect){
+function finish(slot:number,kind:BoardKind,label:string,aspect:number){
   if(!material){
-    let map=null;
     if(typeof document!=='undefined'){
       const canvas=document.createElement('canvas');
       canvas.width=2048;canvas.height=1024;
-      const c=canvas.getContext('2d');
+      const c=canvas.getContext('2d')!;
       c.fillStyle='white';c.fillRect(1024,768,1024,256);
-      map=new T.CanvasTexture(canvas);
-      map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+      atlas=new T.CanvasTexture(canvas);
+      atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=4;
     }
-    material=new T.MeshLambertMaterial({map,vertexColors:true});
+    material=new T.MeshLambertMaterial({map:atlas,vertexColors:true});
   }
-  if(material.map&&labels.get(kind)!==label){
-    printBoard(material.map,slot,kind,label,aspect);
+  if(atlas&&labels.get(kind)!==label){
+    printBoard(atlas,slot,kind,label,aspect);
     labels.set(kind,label);
   }
   return material;
@@ -117,19 +117,19 @@ function finish(slot,kind,label,aspect){
 
 // Solid, stepped profiles, recessed painted panel and two proud brass studs.
 // Facing local +Z. The rear mounting surface is .10 heights behind the origin.
-export function nameboard(kind,label,width,height){
+export function nameboard(kind:BoardKind,label:string,width:number,height:number){
   const slot=Object.keys(paint).indexOf(kind);
-  const positions=[],colors=[],uv=[],indices=[];
+  const positions:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[];
   const color=new T.Color();
   // Compensate for the pet shop's north-facing eave.
   const light=kind==='pets'?2.39:1;
-  function vertex([x,y,z],ink,face=false){
+  function vertex([x,y,z]:number[],ink:number,face=false){
     positions.push(x,y,z);color.set(ink).multiplyScalar(light);colors.push(color.r,color.g,color.b);
     if(face)uv.push((slot%2*1024+512+1008*x/(width-height*.14))/2048,
       1-(Math.floor(slot/2)*256+128-240*y/(height*.86))/1024);
     else uv.push(.75,.125);
   }
-  function profile(shape,steps,face=false){
+  function profile(shape:(r:number,z:number)=>number[][],steps:number[][],face=false){
     let prev;
     for(const [layer,[r,z,ink]] of steps.entries()){
       const next=shape(r,z);
