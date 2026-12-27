@@ -1,7 +1,7 @@
 import {fixtures} from '../../../packages/gameplay/cabin-layout.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {beveledBox} from '../beveled-box.ts';
-import {woodAtlas} from '../town/carpentry.js';
+import {woodAtlas} from '../town/building-atlas.ts';
 
 const {PI}=Math;
 // The floorboards in carpentry.js sit just below the walking surface.

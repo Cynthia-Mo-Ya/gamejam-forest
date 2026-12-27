@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
-import {woodAtlas} from '../town/carpentry.js';
-import {sheet} from '../town/shop-surfaces.js';
+import {woodAtlas} from '../town/building-atlas.ts';
+import {sheet} from '../town/shop-surfaces.ts';
 import {nameboard} from './landmark-sign.js';
 import {batchRigid} from '../batch.ts';
 import {stationPosts,terminal,valleyCanopy,stationRoof} from '../../../packages/gameplay/cable-plan.ts';

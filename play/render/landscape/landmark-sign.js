@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {woodAtlas} from '../town/carpentry.js';
+import {woodAtlas} from '../town/building-atlas.ts';
 
 // One sheet shared by both terminals and all five exterior shop boards.
 const paint={

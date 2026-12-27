@@ -43,7 +43,7 @@ import {roadside} from './render/landscape/roadside.js';
 export {surface} from '../packages/gameplay/travel.ts';
 import {smooth,surface} from '../packages/gameplay/travel.ts';
 import {truckBase,truckPitch} from '../packages/gameplay/tailgate.ts';
-import {dressBuildings} from './render/town/carpentry.js';
+import {dressBuildings} from './render/town/carpentry.ts';
 import {weighStation,millBell} from './render/town/mill.js';
 import {fallenTree} from './render/forest/fallen-tree.ts';
 import {createArms,seatRider} from './render/actors/arms.ts';

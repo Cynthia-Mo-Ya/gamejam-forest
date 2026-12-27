@@ -1,9 +1,12 @@
+import type {Patch} from './building-atlas.ts';
+import type {Batch,Facade} from './building-batch.ts';
+
 // The unused bottom strip of the existing carpentry sheet. White for tinting
 // in the mesh, with a gutter around each face for the mip chain.
-export const shakes=[[10,784,490,61],[10,854,490,61],[10,924,490,61]];
-export const sheet=[528,785,211,214];
-export function shopTiles(c,rand){
-  const fill=(color,...args)=>{c.fillStyle=color;c.fillRect(...args)};
+export const shakes:Patch[]=[[10,784,490,61],[10,854,490,61],[10,924,490,61]];
+export const sheet:Patch=[528,785,211,214];
+export function shopTiles(c:CanvasRenderingContext2D,rand:()=>number){
+  const fill=(color:string|CanvasGradient,...args:Patch)=>{c.fillStyle=color;c.fillRect(...args)};
   c.save();
   for(const [x,y,w,h] of shakes){
     fill('#685244',x-5,y-4,w+10,h+9);
@@ -23,7 +26,7 @@ export function shopTiles(c,rand){
   }
   const [x,y,w,h]=sheet;
   const tin=c.createLinearGradient(x,0,x+w,0);
-  for(const [k,v] of [[0,'#91887e'],[.05,'#dad1c6'],[.2,'#fff'],[.74,'#ebe8e4'],[1,'#b7a393']])tin.addColorStop(k,v);
+  for(const [k,v] of [[0,'#91887e'],[.05,'#dad1c6'],[.2,'#fff'],[.74,'#ebe8e4'],[1,'#b7a393']] as const)tin.addColorStop(k,v);
   fill(tin,x-6,y-6,w+12,h+12);
   for(let j=0;j<270;j++){
     const u=x+w*rand(),v=y+h*rand();
@@ -40,12 +43,12 @@ export function shopTiles(c,rand){
 
 // Each row has a physical lip and a shadowed undercut. Quads carry whole
 // courses across the roof; individual shakes don't require separate meshes.
-export function roofSkin(b,end,run,eave,rise,width,tint,shingled,center=0){
+export function roofSkin(b:Batch,end:Facade,run:number,eave:number,rise:number,width:number,tint:number,shingled:boolean,center=0){
   const pitch=Math.atan2(rise,run),len=Math.hypot(run,rise);
   const rows=Math.ceil(len/.425),strips=Math.ceil(width/(shingled?3.1:2.65));
   const step=width/strips;
   for(const s of [-1,1]){
-    const pos=(t,d,h)=>end.point(s*run*t,eave+rise*(1-t)+h,d+center);
+    const pos=(t:number,d:number,h:number)=>end.point(s*run*t,eave+rise*(1-t)+h,d+center);
     if(shingled){
       for(let i=0;i<rows;i++){
         const a=i/rows,z=(i+1)/rows;
@@ -81,8 +84,8 @@ export function roofSkin(b,end,run,eave,rise,width,tint,shingled,center=0){
 
 // Convex carvings on the upper facades. The side wall and bevel share each
 // silhouette, including the slight ellipticity of a paw pad.
-export function relief(b,face,u,y,d,w,h,depth,col,steps=16){
-  const p=(i,r,z)=>face.point(u+r*w*Math.cos(Math.PI*2*i/steps),y+r*h*Math.sin(Math.PI*2*i/steps),d+z);
+export function relief(b:Batch,face:Facade,u:number,y:number,d:number,w:number,h:number,depth:number,col:number,steps=16){
+  const p=(i:number,r:number,z:number)=>face.point(u+r*w*Math.cos(Math.PI*2*i/steps),y+r*h*Math.sin(Math.PI*2*i/steps),d+z);
   const bevel=Math.min(depth*.48,Math.min(w,h)*.16);
   for(let j=0;j<steps;j++){
     b.quad([p(j,1,0),p(j+1,1,0),p(j+1,1,depth-bevel),p(j,1,depth-bevel)],col,undefined,.55);
@@ -93,7 +96,7 @@ export function relief(b,face,u,y,d,w,h,depth,col,steps=16){
 
 // Louvres catch light at different angles. Keep them inside the original
 // shutter and sill footprints rather than closing the window openings.
-export function shutter(b,front,u,tint){
+export function shutter(b:Batch,front:Facade,u:number,tint:number){
   front.box(u,2.05,.223,.395,1.482,.052,tint,b.wood(),0,.58);
   for(const s of [-1,1]){
     front.box(u+s*.172,2.05,.253,.047,1.482,.047,tint,b.wood(),0,1.22);
@@ -108,7 +111,7 @@ export function shutter(b,front,u,tint){
   }
 }
 
-export function flowerBox(b,f,u,tint,petals){
+export function flowerBox(b:Batch,f:Facade,u:number,tint:number,petals:number){
   f.box(u,.474,.475,1.354,.333,.405,0x985330,b.wood());
   f.box(u,.619,.54,1.339,.084,.49,tint,b.wood());
   f.top(u,.664,.529,1.215,.334,0x44291b);
@@ -122,13 +125,13 @@ export function flowerBox(b,f,u,tint,petals){
     const x=u+(j-5)*.106,y=.84+.139*b.r(),v=.414+b.r()*.202;
     const lean=.1*b.r()-.05;
     for(const s of [-1,1]){
-      const p=(a,h,d)=>f.point(x+lean+s*a,h,v+d);
+      const p=(a:number,h:number,d:number)=>f.point(x+lean+s*a,h,v+d);
       b.quad([p(0,.66,.012),p(.102,.756,.059),p(.127,y-.042,0),p(.019,.789,-.018)],
         [0x61873f,0x3d7137,0x86a844][(j+s+1)%3]);
     }
     if(j%2===0)continue;
     f.panel(x,y/2+.329,v,.026,y-.65,0x598039);
-    const p=(r,a,d)=>f.point(x+r*Math.sin(a),y+r*Math.cos(a),v+d);
+    const p=(r:number,a:number,d:number)=>f.point(x+r*Math.sin(a),y+r*Math.cos(a),v+d);
     for(let i=0;i<5;i++){
       const a=(i+j*.4)*Math.PI*.4;
       b.quad([p(.013,a,.033),p(.066,a-.56,.021),p(.088,a,.015),p(.067,a+.56,.022)],

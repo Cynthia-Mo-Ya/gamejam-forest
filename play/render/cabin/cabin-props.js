@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.min.js';
 import {group,mesh,box,contact,printedMap,floor} from './cabin-kit.js';
-import {woodAtlas} from '../town/carpentry.js';
+import {woodAtlas} from '../town/building-atlas.ts';
 import {beveledBox} from '../beveled-box.ts';
 import {recruitPosterPixels,posterWidth,posterHeight} from '../recruit-poster.js';
 
