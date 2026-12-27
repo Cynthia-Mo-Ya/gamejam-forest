@@ -22,7 +22,7 @@ import {normalizeFace} from '../../packages/gameplay/face-config.ts';
 import {denimPose,repelSkill} from '../../packages/gameplay/denim-action.ts';
 import {followCloud} from '../render/actors/denim-cloud.ts';
 import {playerHitEffect} from '../render/actors/hit-effects.ts';
-import {createPetView} from '../render/actors/stock-view.js';
+import {createPetView} from '../render/actors/pet-view.ts';
 import {skateTrails} from '../render/actors/skate-trails.ts';
 
 const {PI,cos,sin}=Math;

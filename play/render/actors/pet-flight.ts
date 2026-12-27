@@ -1,17 +1,19 @@
+import {petChannels} from './pet-channels.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 const {min,max,sin}=Math;
-const smooth=t=>(t=max(0,min(1,t)),t*t*(3-2*t));
+const smooth=(t:number)=>(t=max(0,min(1,t)),t*t*(3-2*t));
 const feathers=['Wing','Elbow','Wrist','Primaries'];
 
 // Express the outstretched glide pose in each feather's parent frame.
-function glidePose(skeleton,side){
+function glidePose(skeleton:T.Skeleton,side:number){
   const angles=[[.08,.21,.8],[.24,.1,1],[.12,.02,1.16],[.17,-.04,1.25]];
   let parent=new T.Quaternion();
-  const inverseBind=bone=>new T.Quaternion().setFromRotationMatrix(
+  const inverseBind=(bone:T.Bone)=>new T.Quaternion().setFromRotationMatrix(
     skeleton.boneInverses[skeleton.bones.indexOf(bone)]);
   return feathers.map((name,i)=>{
     const bone=skeleton.getBoneByName(name+(side>0?'_L':'_R'));
+    if(!bone||!(bone.parent instanceof T.Bone))throw Error('啄木鸟翅膀缺少骨骼 '+name);
     const [back,up,twist]=angles[i];
     const swing=new T.Quaternion().setFromEuler(new T.Euler(twist,side*back,side*up,'YZX'));
     const pose=inverseBind(bone.parent).multiply(parent.invert()).multiply(swing).multiply(inverseBind(bone).invert());
@@ -20,19 +22,22 @@ function glidePose(skeleton,side){
   });
 }
 
-export function createPetFlight(root,idleClip,mixer){
-  const {skeleton}=root.getObjectByProperty('isSkinnedMesh',true);
+export function createPetFlight(root:T.Object3D,idleClip:T.AnimationClip,mixer:T.AnimationMixer){
+  const mesh=root.getObjectByProperty('isSkinnedMesh',true);
+  if(!(mesh instanceof T.SkinnedMesh))throw Error('啄木鸟缺少蒙皮');
+  const {skeleton}=mesh;
   skeleton.pose();
   const idle=mixer.clipAction(idleClip);
-  const changes=[];
-  function overlay(name,key='quaternion'){
-    const value=skeleton.getBoneByName(name)[key],base=value.clone();
-    changes.push({value,base});
-    return value;
+  const changes=petChannels();
+  function bone(name:string){
+    const node=skeleton.getBoneByName(name);
+    if(!node)throw Error('啄木鸟缺少骨骼 '+name);
+    return node;
   }
-  const height=overlay('Hover','position'),origin=height.clone();
+  const overlay=(name:string)=>changes.rotation(bone(name).quaternion);
+  const height=changes.position(bone('Hover').position),origin=height.clone();
   const body=overlay('Hover'),breast=overlay('Breast'),head=overlay('Head'),tail=overlay('Tail');
-  const thighs=[],wings=[];
+  const thighs:T.Quaternion[]=[],wings:{value:T.Quaternion;open:T.Quaternion}[]=[];
   for(const side of [1,-1]){
     const suffix=side>0?'_L':'_R';
     const glide=glidePose(skeleton,side);
@@ -41,14 +46,14 @@ export function createPetFlight(root,idleClip,mixer){
     thighs.push(overlay('Thigh'+suffix));
   }
   const euler=new T.Euler(),q=new T.Quaternion();
-  function tilt(value,pitch,yaw,roll){
+  function tilt(value:T.Quaternion,pitch:number,yaw:number,roll:number){
     value.premultiply(q.setFromEuler(euler.set(-pitch,yaw,-roll)));
   }
   let pace=0,time=0,active=false;
   function restore(){
-    if(active)for(const {value,base} of changes)value.copy(base);
+    if(active)changes.restore();
   }
-  function update(dt,speed=0,turn=0){
+  function update(dt:number,speed=0,turn=0){
     if(active&&!dt)return;
     restore();
     if(!active){idle.reset().play();active=true}
@@ -60,7 +65,7 @@ export function createPetFlight(root,idleClip,mixer){
     mixer.update(dt);
     // Three may skip unchanged tracks. Preserve the clean sampled pose
     // for the next frame and for handoff to the tree-strike animation.
-    for(const {value,base} of changes)base.copy(value);
+    changes.capture();
     // Idle already contains a complete hovering cycle. Lower only in
     // forward flight and keep the same wingbeat phase through braking.
     if(!pace)return;

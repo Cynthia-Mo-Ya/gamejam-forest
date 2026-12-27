@@ -50,7 +50,7 @@ import {createArms,seatRider} from './render/actors/arms.ts';
 import {groundGuide} from './render/guides/ground-guide.ts';
 import {throwGuide} from './render/guides/throw-guide.ts';
 import {dressShops} from './render/town/interiors.js';
-import {createPetView} from './render/actors/stock-view.js';
+import {createPetView} from './render/actors/pet-view.ts';
 import {spinSeconds} from '../packages/gameplay/casino.ts';
 import {wagerView} from './render/town/wager-view.js';
 import {bearTraces} from './render/actors/bear-traces.ts';
@@ -426,7 +426,7 @@ export async function makeWorld(renderer:Renderer,{layout,state:s,canWalk}:Simul
   };
   draw.prepareGameplay=()=>render(s,0,{reset:true,prepare:firstRender},0);
   draw.openCover=async(cover:ReturnType<typeof bindCover>)=>{
-    const sleeping=[people,...units,...telegraphs,...shadows,partner.shadow,cart,partner.model].filter(o=>o?.visible);
+    const sleeping=[people,...units,...telegraphs,...shadows,partner.shadow,cart,partner.model].filter(o=>o!=null).filter(o=>o.visible);
     for(const actor of sleeping)actor.visible=false;
     viewport.suspend();
     menu=await openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,

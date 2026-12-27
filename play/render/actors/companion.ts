@@ -1,10 +1,14 @@
-import {petScale,petSize,petRadius,showCompanion} from '../../../packages/gameplay/pet-catalog.ts';
+import type {GameAssets} from '../../data/scene-types.ts';
+import type {Ground} from '../../../packages/core/geography.ts';
+import type {Place} from '../../../packages/simulation/state.ts';
+import type {PetPoseInfo,PetWorkInfo} from '../../../packages/core/state.js';
+import type {PetJob} from '../../../packages/gameplay/pet-follow.ts';
+import {petScale,petSize,petRadius,type showCompanion} from '../../../packages/gameplay/pet-catalog.ts';
 import {createPetFollow} from '../../../packages/gameplay/pet-follow.ts';
-import {createPetStride} from './pet-stride.js';
+import {createPetStride} from './pet-stride.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {createPetFlight} from './pet-flight.js';
+import {createPetFlight} from './pet-flight.ts';
 import {copySkin} from './copy-skin.ts';
-import {releaseClone,releaseModel} from '../release-view.ts';
 
 const {atan,cos,sin,PI,min,max,exp}=Math;
 
@@ -13,8 +17,18 @@ const {atan,cos,sin,PI,min,max,exp}=Math;
 // room for blends and let each camera test the scaled, rotated sphere.
 const petBounds=new T.Sphere(new T.Vector3(0,.5,0),1.25);
 
+export type PetFrame=Parameters<typeof showCompanion>[0] & Partial<Place> & {
+  petPose?:PetPoseInfo|null;
+  petWork?:(PetWorkInfo & Partial<PetJob>)|null;
+};
+export type Walk=(x:number,y:number,radius:number)=>boolean;
+type Joint={b:T.Bone;p:T.Vector3;q:T.Quaternion;pos:T.Vector3;rot:T.Quaternion};
+function positioned(point:Partial<Place>):point is Place{
+  return point.x!=null&&point.y!=null&&point.yaw!=null;
+}
+
 // Only planted paws follow the slope. Hovering and work poses stay upright.
-function place(root,{x,y,yaw},ground,alignFeet){
+function place(root:T.Object3D,{x,y,yaw}:Place,ground:Ground,alignFeet:boolean){
   root.position.set(x-96,ground(x,y),y-64);
   let pitch=0,roll=0;
   if(alignFeet){
@@ -27,29 +41,30 @@ function place(root,{x,y,yaw},ground,alignFeet){
   root.rotation.set(pitch,PI/2-yaw,roll,'YXZ');
 }
 
-export function companion(id,pets,canWalk){
+export function companion(id:string,pets:GameAssets['pets'],canWalk?:Walk){
   if(id==='raccoon')id='Raccoon';
   if(!pets||typeof id!=='string'||!Object.hasOwn(pets,id))return null;
   const {scene,animations}=pets[id],root=copySkin(scene);
   root.name='Partner_'+id;
   root.scale.setScalar(petScale*petSize(id));
   root.traverse(o=>{
-    if(!o.isSkinnedMesh)return;
+    if(!(o instanceof T.SkinnedMesh))return;
     o.castShadow=o.frustumCulled=true;
     (o.boundingSphere??=new T.Sphere()).copy(petBounds);
   });
   // Standalone rig previews don't run the game's simulation.
-  let preview;
+  let preview:ReturnType<typeof createPetFollow>|undefined;
   const mixer=new T.AnimationMixer(root);
-  const idle=animations.find(c=>c.name==='Idle');
-  const work=mixer.clipAction(animations.find(c=>c.name==='Work'));
+  const idle=animations.find(c=>c.name==='Idle'),strike=animations.find(c=>c.name==='Work');
+  if(!idle||!strike)throw Error('伙伴缺少待机或工作动作 '+id);
+  const work=mixer.clipAction(strike);
   const bird=id==='Woodpecker';
   const motion=bird?createPetFlight(root,idle,mixer):createPetStride(id,root,idle,mixer);
   // Blend the procedural stride (or wingbeat) into the authored wind-up.
   // Restore clean samples before the mixer skips any constant tracks.
-  const joints=[];
+  const joints:Joint[]=[];
   root.traverse(b=>{
-    if(b.isBone)joints.push({b,p:b.position.clone(),q:b.quaternion.clone(),pos:b.position.clone(),rot:b.quaternion.clone()});
+    if(b instanceof T.Bone)joints.push({b,p:b.position.clone(),q:b.quaternion.clone(),pos:b.position.clone(),rot:b.quaternion.clone()});
   });
   let blending=false,release=0;
   function restore(){
@@ -60,9 +75,9 @@ export function companion(id,pets,canWalk){
     }
     blending=false;
   }
-  let working=null,turn=0,lastYaw;
+  let working:PetWorkInfo|null=null,turn=0,lastYaw:number|undefined;
   motion.update(0,0,0);
-  root.userData.reset=()=>{
+  const reset=()=>{
     preview?.reset();
     restore();
     release=0;
@@ -71,12 +86,13 @@ export function companion(id,pets,canWalk){
     motion.reset();
     turn=0;lastYaw=undefined;
   };
-  root.userData.tick=(dt,s,ground)=>{
+  const tick=(dt:number,s:PetFrame,ground:Ground)=>{
     const order=s.petWork?.id===id?s.petWork:null;
-    let pose=s.petPose??(s.x==null?order:null);
-    if(!pose&&s.x!=null){
+    const target=order&&positioned(order)?order:null;
+    let pose:(Place & {speed?:number})|null=s.petPose??(s.x==null?target:null);
+    if(!pose&&positioned(s)){
       preview??=createPetFollow(canWalk&&((x,y)=>canWalk(x,y,petRadius(id))));
-      pose=preview.step(dt,s,order);
+      pose=preview.step(dt,s,target);
     }
     // Keep stepping or flying until the last part of the wind-up.
     const job=order&&Number.isFinite(order.elapsed)&&order.elapsed>=.2?order:null;
@@ -127,47 +143,5 @@ export function companion(id,pets,canWalk){
     }
     return pose;
   };
-  return root;
-}
-
-// Each player owns a rig and a contact shadow. Meshes, clips and textures
-// stay shared with the shop and with other copies of the same species.
-export function createPetView(scene,pets,feet,canWalk){
-  let id,model,shadow;
-  function dispose(){
-    if(model)releaseClone(model);
-    if(shadow)releaseModel(shadow);
-    id=model=shadow=null;
-  }
-  function update(s,dt,viewer){
-    if(id&&s.pet!==id)dispose();
-    const p=s.petPose;
-    // Only the local preview can compute a fallback path. Hidden, stale
-    // or older packets must never spawn a follower at the observer's feet.
-    let visible=showCompanion(s);
-    if(visible&&!canWalk){
-      visible=!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
-        Number.isFinite(p.yaw)&&Number.isFinite(p.speed)&&
-        (!viewer||(p.x-viewer.x)**2+(p.y-viewer.y)**2<80**2);
-    }
-    if(!visible){
-      if(model?.visible){
-        model.userData.reset();
-        model.visible=shadow.visible=false;
-      }
-      return;
-    }
-    if(!model){
-      model=companion(s.pet,pets,canWalk);
-      if(!model)return;
-      id=s.pet;
-      shadow=feet.create(.55,.42*petSize(id));
-      shadow.name='PartnerContact';
-      scene.add(model,shadow);
-    }
-    model.visible=shadow.visible=true;
-    const pose=model.userData.tick(dt,s,feet.height);
-    feet.place(shadow,pose,model,model.position.y);
-  }
-  return {update,dispose,get model(){return model},get shadow(){return shadow}};
+  return Object.assign(root,{userData:{...root.userData,reset,tick}});
 }

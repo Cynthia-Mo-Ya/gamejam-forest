@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {petCatalog} from '../packages/gameplay/pet-catalog.ts';
-import {createPetView} from './render/actors/stock-view.js';
+import {createPetView} from './render/actors/pet-view.ts';
 
 test('联机宠物的活动范围覆盖展翅、转向和工作，主视图、镜面和投影可独立裁剪',async()=>{
   const loader=new GLTFLoader().register(()=>({name:'TestTexture',loadTexture:async()=>new T.Texture()}));
@@ -74,4 +74,43 @@ test('联机宠物的活动范围覆盖展翅、转向和工作，主视图、�
     view.dispose();
     assert.equal(scene.children.length,0);
   }
+});
+
+test('队友换伙伴、远离或丢失位置时不遗留旧模型与接触影，离开后重复释放安全',async()=>{
+  const scene=new T.Scene(),viewer={x:96,y:64},pets={};
+  const loader=new GLTFLoader().register(()=>({name:'TestTexture',loadTexture:async()=>new T.Texture()}));
+  for(const id of ['Raccoon','Woodpecker']){
+    const bytes=await readFile(new URL(`../assets/pets/${id}.glb`,import.meta.url));
+    pets[id]=await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  }
+  const feet={height:()=>0,place(){},create:()=>new T.Mesh()};
+  const view=createPetView(scene,pets,feet);
+  const state={pet:'Raccoon',petPose:{x:96,y:65,yaw:1,speed:3}};
+  function check(visible){
+    view.update(state,1/60,viewer);
+    assert.equal(scene.children.length,2);
+    assert.equal(view.model.visible,visible);
+    assert.equal(view.shadow.visible,visible);
+  }
+  check(true);
+  const model=view.model,shadow=view.shadow;
+  state.petPose.x=NaN;
+  check(false);
+  state.petPose.x=176;
+  check(false);
+  state.petPose.x=96;
+  check(true);
+  assert.equal(view.model,model);
+  state.pet='Woodpecker';
+  check(true);
+  assert.equal(model.parent,null);
+  assert.equal(shadow.parent,null);
+  assert.equal(view.model.name,'Partner_Woodpecker');
+  state.petPose=null;
+  check(false);
+  view.dispose();
+  view.dispose();
+  assert.equal(scene.children.length,0);
+  assert.equal(view.model,null);
+  assert.equal(view.shadow,null);
 });

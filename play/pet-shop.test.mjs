@@ -6,7 +6,7 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {stock} from '../packages/gameplay/market.ts';
 import {petCatalog} from '../packages/gameplay/pet-catalog.ts';
 import {petStalls} from './render/town/pet-display.js';
-import {companion} from './render/actors/stock-view.js';
+import {companion} from './render/actors/companion.ts';
 import {dressShops} from './render/town/interiors.js';
 import {entrances,rooms,surface} from '../packages/gameplay/travel.ts';
 
