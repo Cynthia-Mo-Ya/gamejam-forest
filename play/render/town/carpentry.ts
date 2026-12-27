@@ -1,3 +1,4 @@
+import {BuildingGeometry} from './building-geometry.ts';
 import {bridgePlan} from '../../../packages/world/town-collision.ts';
 import {elevation} from '../../../packages/gameplay/mountain.ts';
 import {cabinDress,cabinLight} from './cabin-exterior.ts';
@@ -59,12 +60,19 @@ function unloading(b:Batch,layout:Valley,names:Models){
   return low;
 }
 
+// Only the draw-range callbacks survive scene construction.
 export function dressBuildings(scene:T.Scene,layout:Valley,names:Models){
+  const updates=build(scene,layout,names);
+  return (camera:T.Camera)=>{for(const update of updates)update(camera)};
+}
+
+function build(scene:T.Scene,layout:Valley,names:Models){
   const material=new T.MeshLambertMaterial({map:woodAtlas(),vertexColors:true,side:T.DoubleSide});
   // The closed deck casts from its underside. Avoid fine shadow stripes on
   // the upward-facing paving, especially with the smaller mobile shadow map.
   const paving=material.clone();
   paving.shadowSide=T.BackSide;
+  const buffer=new BuildingGeometry();
   const updates:((camera:T.Camera)=>void)[]=[];
   const foundation=(node:string)=>{
     const p=layout.nodes[node];
@@ -75,7 +83,7 @@ export function dressBuildings(scene:T.Scene,layout:Valley,names:Models){
   };
   function group(name:string,build:(b:Batch)=>number,node:string,shop=false){
     const surface=node==='U'?paving:material;
-    const b=batch(scene,name==='Cabin'?cabinLight(material,layout):surface,name,232+updates.length,shop);
+    const b=batch(scene,name==='Cabin'?cabinLight(material,layout):surface,name,232+updates.length,shop,buffer);
     updates.push(b.finish(build(b),foundation(node)));
   }
   group('Cabin',b=>cabinDress(b,layout,names),'H');
@@ -86,5 +94,5 @@ export function dressBuildings(scene:T.Scene,layout:Valley,names:Models){
   // removed from the route. Hide any legacy export meshes at both sites.
   for(const name of ['Bridge_Foot','Bridge_MiddleTimber','Bridge_SouthSteel','Bridge_Steel'])
     if(names[name])names[name].visible=false;
-  return (camera:T.Camera)=>{for(const update of updates)update(camera);};
+  return updates;
 }

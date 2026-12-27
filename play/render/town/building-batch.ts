@@ -1,3 +1,4 @@
+import type {BuildingGeometry} from './building-geometry.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {random} from '../random.ts';
 import {white,type Patch} from './building-atlas.ts';
@@ -12,24 +13,24 @@ const {sin,cos}=Math;
 // All siding, wood grain, shutters and window trim share one local atlas.
 // Keep the original indexed geometry for landmarks. Bake
 // embellishments into the same buffer once; distance changes only drawRange.
-export function batch(scene:T.Scene,material:T.Material,name:string,seed:number,shop:boolean){
-  const position:number[]=[],color:number[]=[],uv:number[]=[],index:number[]=[],r=random(seed);
+export function batch(scene:T.Scene,material:T.Material,name:string,seed:number,shop:boolean,buffer:BuildingGeometry){
+  const r=random(seed);
   const c=new T.Color(),v=new T.Vector3();
-  function include(mesh:T.Object3D|undefined,skip?:(color:T.Color,y:number)=>boolean){
+  function include(mesh:T.Object3D|undefined,skip?:(color:T.Color)=>boolean){
     if(!(mesh instanceof T.Mesh))return;
     mesh.updateWorldMatrix(true,false);
-    const geom:T.BufferGeometry=mesh.geometry,offset=position.length/3;
+    const geom:T.BufferGeometry=mesh.geometry,offset=buffer.vertices;
     const attrs=geom.attributes;
     for(let i=0;i<attrs.position.count;i++){
       v.fromBufferAttribute(attrs.position,i).applyMatrix4(mesh.matrixWorld);
-      position.push(v.x,v.y,v.z);c.fromBufferAttribute(attrs.color,i);
-      color.push(c.r,c.g,c.b);uv.push(white[0]/1024,1-white[1]/1024);
+      c.fromBufferAttribute(attrs.color,i);
+      buffer.vertex(v.x,v.y,v.z,c,white[0]/1024,1-white[1]/1024);
     }
     const ids=geom.index?.array;
     for(let j=0;j<(ids?.length??attrs.position.count);j+=3){
       const a=ids?ids[j]:j,b=ids?ids[j+1]:j+1,d=ids?ids[j+2]:j+2;
-      if(skip&&skip(c.fromBufferAttribute(attrs.color,a),position[(offset+a)*3+1]))continue;
-      index.push(offset+a,offset+b,offset+d);
+      if(skip&&skip(c.fromBufferAttribute(attrs.color,a)))continue;
+      buffer.triangle(offset+a,offset+b,offset+d);
     }
     mesh.visible=false;
   }
@@ -38,14 +39,15 @@ export function batch(scene:T.Scene,material:T.Material,name:string,seed:number,
     return [9+r()*(1005-w),6+128*Math.floor(r()*4),w,116];
   }
   function quad(points:Vertex[],tint:T.ColorRepresentation,patch=white,light=1,vertical=false){
-    const [x,y,w,h]=patch,offset=position.length/3;
+    const [x,y,w,h]=patch,offset=buffer.vertices;
     c.set(tint).multiplyScalar(light);
     for(let j=0;j<4;j++){
-      position.push(...points[j]);color.push(c.r,c.g,c.b);
+      const p=points[j];
       const k=vertical?(j+3)%4:j;
-      uv.push((x+(k===1||k===2?w:0))/1024,1-(y+(k<2?h:0))/1024);
+      buffer.vertex(p[0],p[1],p[2],c,(x+(k===1||k===2?w:0))/1024,1-(y+(k<2?h:0))/1024);
     }
-    index.push(offset,offset+1,offset+2,offset,offset+2,offset+3);
+    buffer.triangle(offset,offset+1,offset+2);
+    buffer.triangle(offset,offset+2,offset+3);
   }
   function facade(x:number,z:number,nx=0,nz=1){
     // The pet lodge faces away from the sun. Bake a little reflected light
@@ -80,21 +82,26 @@ export function batch(scene:T.Scene,material:T.Material,name:string,seed:number,
     return {panel,top,box,point,fill};
   }
   function finish(farCount:number,foundation=0){
-    const g=new T.BufferGeometry();
-    for(const [key,arr,size] of [['position',position,3],['color',color,3],['uv',uv,2]] as const)g.setAttribute(key,new T.Float32BufferAttribute(arr,size));
-    g.setIndex(index);g.computeVertexNormals();g.computeBoundingSphere();
+    const g=buffer.finish();
     const mesh=new T.Mesh(g,material);
     // The mountain shops are authored in local building coordinates.  Keep
     // the entire shell, threshold, interior and sign on one terrain pad.
     mesh.position.y=foundation;
     mesh.castShadow=name!=='Scale';mesh.receiveShadow=true;mesh.name='Carpentry_'+name;scene.add(mesh);
-    const {radius,center:origin}=g.boundingSphere!,center=origin.clone().add(mesh.position);
-    return (camera:T.Camera)=>{
-      const d=camera.position.distanceTo(center)-radius;
-      const count=d>54?farCount:index.length;
-      mesh.visible=d<158&&count>0;
-      g.setDrawRange(0,count);
-    };
+    return visibility(mesh,farCount);
   }
-  return {include,facade,quad,finish,r,wood,count:()=>index.length};
+  return {include,facade,quad,finish,r,wood,count:()=>buffer.count};
+}
+
+// Keep the frame callback outside the builder's lexical scope. Once the GPU
+// arrays exist the temporary vertex lists and atlas tools can be collected.
+function visibility(mesh:T.Mesh,farCount:number){
+  const g=mesh.geometry,fullCount=g.index!.count;
+  const {radius,center:origin}=g.boundingSphere!,center=origin.clone().add(mesh.position);
+  return (camera:T.Camera)=>{
+    const d=camera.position.distanceTo(center)-radius;
+    const count=d>54?farCount:fullCount;
+    mesh.visible=d<158&&count>0;
+    g.setDrawRange(0,count);
+  };
 }
