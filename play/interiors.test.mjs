@@ -144,7 +144,7 @@ test('五家店的门牌朝向街道，在室内展品隐藏后仍可辨认且�
 
 test('牛仔裤店只保留三个裤架，每架的款名、实物、叠放布料和碰撞位置一致',async()=>{
   const {denimShop}=await import('./render/town/denim-decor.js');
-  const {denimDye}=await import('./render/actors/denim.js');
+  const {denimDye}=await import('./render/actors/denim.ts');
   const {jeans,jeanStands}=await import('../packages/gameplay/jeans.ts');
   const scene=await loadScene('characters/doudou.glb');
   const r=shopRoom(layout,'denim',ground),labels=[];

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {PerspectiveCamera,Scene,Texture,Vector3} from './vendor/three.module.min.js';
 import {guardian} from './render/actors/bears.js';
-import {bearImpact} from './render/actors/hit-effects.js';
+import {bearImpact} from './render/actors/hit-effects.ts';
 import {createPursuit} from '../packages/simulation/pursuit.ts';
 
 const bytes=readFileSync(new URL('../assets/bears/ranger.glb',import.meta.url));

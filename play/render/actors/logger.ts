@@ -1,14 +1,14 @@
 import * as T from '../../vendor/three.module.min.js';
 import {sawReleaseTime} from '../../../packages/gameplay/harvest.ts';
 import {glove} from '../../../packages/gameplay/snap.ts';
-import {denimRig} from './denim.js';
+import {denimRig,outfitMotion} from './denim.ts';
 import {landTime,wakeTiming} from '../../../packages/gameplay/defeat.ts';
 import {rescueApex,rescueDuration,rescueImpact,rescueSquash} from '../../../packages/gameplay/rescue.ts';
-import {rescueSoul} from './rescue-soul.js';
-import {denimEffects} from './denim-effects.js';
-import {repelSkill,denimPose} from '../../../packages/gameplay/denim-action.ts';
+import {rescueSoul} from './rescue-soul.ts';
+import {denimEffects} from './denim-effects.ts';
+import {repelSkill} from '../../../packages/gameplay/denim-action.ts';
 import {reactions} from '../../../packages/gameplay/reactions.ts';
-import {waterShakeRig} from './water-shake-view.js';
+import {waterShakeRig} from './water-shake-view.ts';
 import {disableSkinCulling} from './copy-skin.ts';
 
 import type {ActorPose} from './actor-pose.ts';
@@ -64,7 +64,7 @@ export function logger({scene:root,animations}:Rig,camera?:T.Camera,baked:Baked=
     const rescueTime=fallen?.rescuer?.elapsed;
     if(rescueTime!=null&&!soul)soul=rescueSoul(root);
     soul?.(rescueTime);
-    const skill=repelSkill(s);
+    const skill=repelSkill(s),move=outfitMotion(s,skill);
     let hit:Impact=null;
     if(!s.defeat&&!s.rescue&&!s.passenger&&!s.driving&&!s.rideHome&&!s.mapOpen){
       if(s.reaction){
@@ -91,8 +91,8 @@ export function logger({scene:root,animations}:Rig,camera?:T.Camera,baked:Baked=
     else if(s.driving||s.reaction)action=clips.Idle;
     else if(repelTime>0&&!counter&&!s.flip){
       action=clips.Bump;
-      if(skill>=2){
-        const {bend,kick,t}=denimPose(s);
+      if(move){
+        const {bend,kick,t}=move;
         phase=bend*.51+.054*kick+(t>.45?.49*(1-bend):0);
       }else phase=1-repelTime/.72;
     }else if(s.skating&&(!s.swing||!s.axe||s.carrying))action=idle;
@@ -161,7 +161,7 @@ export function logger({scene:root,animations}:Rig,camera?:T.Camera,baked:Baked=
       head.rotateY((action===down?.94:.68)*weight*side);
       turned=true;
     }
-    denim.pose(s);jeans(s,squash);
+    denim.pose(s,skill,move);jeans(s,squash,skill,move);
     shake.pose(s);
     return recoil.pose(hit,s);
   }

@@ -50,7 +50,7 @@ function spirit(){
   return new T.Mesh(geo,mat);
 }
 
-export function rescueSoul(root){
+export function rescueSoul(root:T.Object3D){
   const group=new T.Group(),ghost=spirit();
   group.name='RescueSoul';
   const glints=new T.InstancedMesh(new T.OctahedronGeometry(),
@@ -60,8 +60,8 @@ export function rescueSoul(root){
   glints.frustumCulled=false;
   group.add(ghost,glints);
   root.add(group);
-  return elapsed=>{
-    const t=elapsed-rescueImpact;
+  return (elapsed?:number)=>{
+    const t=(elapsed??0)-rescueImpact;
     group.visible=t>0&&t<.96;
     if(!group.visible)return;
     const pop=1-(1-Math.min(1,t/.32))**3;

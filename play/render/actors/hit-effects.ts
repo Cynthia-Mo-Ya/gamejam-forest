@@ -1,3 +1,6 @@
+import {isSurface,part} from '../model.ts';
+import type {ActorPose} from './actor-pose.ts';
+import type {Bear} from '../../../packages/simulation/bear-state.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {releaseModel} from '../release-view.ts';
 import {bearSize} from '../../../packages/gameplay/bear-gait.ts';
@@ -9,12 +12,17 @@ const rays=[.77,.45,.68,.5,.8,.49,.64,.4,.76,.5];
 
 // Keep each burst outside the skeleton so it won't stretch with the pose.
 // Mittens share the player's skin colour, but have their own material.
-function hitBurst(scene,unit,color){
-  const skin=unit.getObjectByName('DoudouBody')?.material.color;
-  const tints=new Map();
-  unit.traverse(part=>{
-    const tint=part.material?.emissive;
-    if(tint&&(part.isSkinnedMesh||skin&&part.material.color===skin))tints.set(tint,tint.clone());
+function hitBurst(scene:T.Scene,unit:T.Object3D,color:T.Color){
+  const body=unit.getObjectByName('DoudouBody');
+  const skin=body&&isSurface(body)&&'color' in body.material?body.material.color:undefined;
+  const tints=new Map<T.Color,T.Color>();
+  unit.traverse(node=>{
+    if(!isSurface(node))return;
+    const {material}=node;
+    if(!('emissive' in material&&material.emissive instanceof T.Color))return;
+    if(node instanceof T.SkinnedMesh||skin&&'color' in material&&material.color===skin){
+      tints.set(material.emissive,material.emissive.clone());
+    }
   });
   const geometry=new T.BufferGeometry();
   const positions=new T.BufferAttribute(new Float32Array(rays.length*6*3),3).setUsage(T.DynamicDrawUsage);
@@ -33,7 +41,7 @@ function hitBurst(scene,unit,color){
   burst.visible=false;
   scene.add(burst);
   let lit=false;
-  function update(camera,elapsed,angle,brightness){
+  function update(camera:T.Camera,elapsed:number,angle:number,brightness:number){
     burst.visible=elapsed>=0&&elapsed<.24;
     const flash=burst.visible?brightness:0;
     if(lit||flash)tints.forEach((base,tint)=>tint.copy(base).lerp(color,flash));
@@ -68,7 +76,7 @@ function hitBurst(scene,unit,color){
   return {burst,update,dispose};
 }
 
-export function stunStars(parent){
+export function stunStars(parent:T.Object3D){
   const star=new T.Shape();
   for(let i=0;i<10;i++){
     const a=(i/5+.5)*Math.PI,r=i%2?.065:.155;
@@ -83,15 +91,15 @@ export function stunStars(parent){
   return stars;
 }
 
-export function bearImpact(scene,unit){
+export function bearImpact(scene:T.Scene,unit:T.Object3D){
   const {burst,update}=hitBurst(scene,unit,amber);
-  return (b,camera,enabled)=>{
+  return (b:Bear,camera:T.Camera,enabled:boolean)=>{
     const hit=b.followUp??b;
     const tool=hit.denimHit==='tool'||hit.denimHit==='log';
     const elapsed=enabled&&unit.visible&&(tool||hit.denimHit==='punch')&&hit.denimTime>0
       ?hit.denimDuration-hit.denimTime:Infinity;
     if(!update(camera,elapsed,tool?.32:.11,.31*Math.max(0,1-elapsed/.16)**2))return;
-    const yaw=hit.denimYaw,size=bearSize(b.kind);
+    const yaw=hit.denimYaw??b.yaw,size=bearSize(b.kind);
     const reach=size*(.83+.65*Math.abs(Math.cos(b.yaw-yaw)));
     burst.position.copy(unit.position);
     burst.position.x-=Math.cos(yaw)*reach;
@@ -103,17 +111,17 @@ export function bearImpact(scene,unit){
   };
 }
 
-export function playerHitEffect(scene,unit){
+export function playerHitEffect(scene:T.Scene,unit:T.Object3D){
   const stars=stunStars(scene);
   const {burst,update,dispose}=hitBurst(scene,unit,white);
-  const chest=unit.getObjectByName('Chest');
+  const chest=part(unit,'Chest');
   let lastAge=Infinity,hand=1;
-  function show(s,camera,enabled){
+  function show(s:ActorPose|undefined,camera:T.PerspectiveCamera,enabled:boolean){
     // Use confirmed hit clocks, including the first beat of a fatal hit.
     // A warning, dodge, load change or health refill never starts a flash.
     let elapsed=Infinity,yaw=0;
     if(enabled&&s){
-      if(s.defeat&&s.hp===0){
+      if(s.defeat&&'elapsed' in s.defeat&&s.hp===0){
         elapsed=s.defeat.elapsed;
         yaw=s.yaw+Math.PI;
       }else if(s.bearRecoil){
@@ -125,7 +133,7 @@ export function playerHitEffect(scene,unit){
       }
     }
     stars.visible=!!(enabled&&s?.thirdPerson!==false&&s?.reaction?.kind==='log'&&elapsed>=0&&s.reaction.left>0);
-    if(stars.visible){
+    if(stars.visible&&s?.reaction){
       stars.position.copy(unit.position);
       const scale=T.MathUtils.smoothstep(elapsed,0,.16)*T.MathUtils.smoothstep(s.reaction.left,0,.25);
       stars.children.forEach((star,i)=>{
@@ -136,10 +144,10 @@ export function playerHitEffect(scene,unit){
         star.scale.setScalar(.79*scale);
       });
     }
-    if(elapsed<lastAge)hand=Math.sin(s.yaw-yaw)<-.001?-1:1;
+    if(s&&elapsed<lastAge)hand=Math.sin(s.yaw-yaw)<-.001?-1:1;
     lastAge=elapsed;
     const flash=.87*(1-T.MathUtils.smoothstep(elapsed,.015,.16));
-    if(!update(camera,elapsed,.19,flash))return;
+    if(!update(camera,elapsed,.19,flash)||!s)return;
     if(s.thirdPerson===false){
       // Keep the spark next to the struck hand, clear of the bear's snout.
       // Choose a side once so a turn doesn't flip it across the reticle.

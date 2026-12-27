@@ -1,3 +1,6 @@
+import {part,isSurface} from '../model.ts';
+import {random as sequence} from '../random.ts';
+import type {ActorPose} from './actor-pose.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {shakeDuration,firstBeat,beatInterval,beats} from '../../../packages/gameplay/water-shake.ts';
 
@@ -8,8 +11,7 @@ const up=new T.Vector3(0,1,0);
 // Use the same distribution on both clients. Each swing sheds a few
 // heavier drops and a fan of finer spray over several frames.
 function sprayPattern(){
-  let seed=871;
-  const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  const random=sequence(871);
   const pattern=[];
   for(let i=0;i<beats;i++){
     const side=i%2?-1:1,wet=1-.125*i;
@@ -28,11 +30,12 @@ function sprayPattern(){
 }
 const pattern=sprayPattern();
 
-function waterDrops(root,glutes){
+function waterDrops(root:T.Object3D,glutes:T.Object3D[]){
   // The river is built after the local rig. Borrow its live material on
   // first use so the water tint, sunlight and transparency stay in sync.
-  const water=root.parent?.getObjectByName('River_Current')?.material;
-  if(!water)return ()=>{};
+  const river=root.parent?.getObjectByName('River_Current');
+  if(!river||!isSurface(river))return;
+  const water=river.material;
   const geometry=new T.SphereGeometry(1,9,6);
   // River UVs are metres across and along the channel. Use the shallow
   // edge of the current instead of sampling the deepest part of the bed.
@@ -51,7 +54,7 @@ function waterDrops(root,glutes){
   const sources=glutes.map(()=>new T.Vector3());
   const drop=new T.Object3D(),velocity=new T.Vector3(),last=new T.Vector3(),drift=new T.Vector3();
   let previous=-1;
-  return t=>{
+  return (t:number)=>{
     mesh.visible=false;
     mesh.count=0;
     if(t<0||t<previous)previous=-1;
@@ -100,21 +103,21 @@ function waterDrops(root,glutes){
   };
 }
 
-export function waterShakeRig(root){
-  const joint=name=>root.getObjectByName(name);
+export function waterShakeRig(root:T.Object3D){
+  const joint=(name:string)=>part(root,name);
   const hips=joint('Hips'),spine=joint('Spine'),head=joint('Head');
   const legs=[joint('LeftUpperLeg'),joint('RightUpperLeg')];
   const glutes=[joint('LeftGlute'),joint('RightGlute')];
-  const saved=[hips,spine,head,...legs,...glutes].map(b=>[b,b.position.clone(),b.quaternion.clone()]);
+  const saved=[hips,spine,head,...legs,...glutes].map(b=>[b,b.position.clone(),b.quaternion.clone()] as const);
   const offset=new T.Vector3(),shift=new T.Vector3(),turn=new T.Quaternion();
-  let spray,posed=false;
+  let spray:ReturnType<typeof waterDrops>,posed=false;
   function restore(){
     if(!posed)return;
     for(const [b,p,q] of saved){b.position.copy(p);b.quaternion.copy(q)}
     posed=false;
   }
-  function pose(s){
-    if(!(s.shakeTime>0)){spray?.(-1);return}
+  function pose(s:ActorPose){
+    if(!s.shakeTime||s.shakeTime<0){spray?.(-1);return}
     for(const [b,p,q] of saved){p.copy(b.position);q.copy(b.quaternion)}
     posed=true;
     const t=shakeDuration-s.shakeTime;
@@ -151,7 +154,7 @@ export function waterShakeRig(root){
       bone.position.y+=.053*bend+.038*side*lag;
     }
     spray??=waterDrops(root,glutes);
-    spray(t);
+    spray?.(t);
   }
   return {restore,pose};
 }

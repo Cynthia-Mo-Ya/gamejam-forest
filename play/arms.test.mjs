@@ -74,6 +74,24 @@ test('甩水时豆豆俯身翘臀、左右摆动，双脚不滑，飞出的水�
   assert.ok(!spray.visible&&!spray.count&&seat().distanceTo(rest)<1e-5&&point('Head').distanceTo(head)<1e-5);
 });
 
+test('角色先于河流加载时，甩水可以在水面就绪后继续，重复动作只建一批水珠',async()=>{
+  const {root,pose}=await fixture();
+  pose({thirdPerson:true,shakeTime:1.12},0);
+  assert.equal(root.getObjectByName('WaterShake'),undefined);
+  const scene=new Scene();
+  scene.add(root);
+  river(scene,{river_axis:[[131,0],[131,90]]},{},{});
+  pose({shakeTime:1.02},0);
+  const spray=root.getObjectByName('WaterShake');
+  assert.ok(spray?.visible&&spray.count>0);
+  assert.equal(spray.material,scene.getObjectByName('River_Current').material);
+  pose({shakeTime:0},0);
+  assert.equal(spray.visible,false);
+  pose({shakeTime:1.02},0);
+  assert.equal(spray.visible,true);
+  assert.deepEqual(root.children.filter(o=>o.name==='WaterShake'),[spray]);
+});
+
 test('穿裤子扛木上岸仍能甩水，托木手保持接触',async()=>{
   const {root,pose,body}=await fixture();
   const point=name=>root.worldToLocal(body.skeleton.getBoneByName(name).getWorldPosition(new Vector3()));

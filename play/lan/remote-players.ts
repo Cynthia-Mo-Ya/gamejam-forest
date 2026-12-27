@@ -9,7 +9,7 @@ import {boardInstances} from './board-instances.ts';
 import * as T from '../vendor/three.module.min.js';
 import {copySkin} from '../render/actors/copy-skin.ts';
 import {denimGeometry} from '../render/actors/denim-geometry.ts';
-import {copyWearer} from '../render/actors/denim.js';
+import {copyWearer} from '../render/actors/denim.ts';
 import {meshResources,releaseClone,releaseModel} from '../render/release-view.ts';
 import {logger,poseImpact,poseDefeat,poseRescue} from '../render/actors/logger.ts';
 import {createArms,seatRider} from '../render/actors/arms.ts';
@@ -20,8 +20,8 @@ import {carryTarget} from '../../packages/gameplay/carry.ts';
 import {bindFace} from '../render/actors/portrait.js';
 import {normalizeFace} from '../../packages/gameplay/face-config.ts';
 import {denimPose,repelSkill} from '../../packages/gameplay/denim-action.ts';
-import {followCloud} from '../render/actors/denim-effects.js';
-import {playerHitEffect} from '../render/actors/hit-effects.js';
+import {followCloud} from '../render/actors/denim-cloud.ts';
+import {playerHitEffect} from '../render/actors/hit-effects.ts';
 import {createPetView} from '../render/actors/stock-view.js';
 import {skateTrails} from '../render/actors/skate-trails.ts';
 
@@ -244,7 +244,7 @@ export function createRemotePlayers({scene,layout,ground:g,playerAsset,vehicles,
           v.root.visible=v.shadow.visible=v.tag.sprite.visible=false;
           if(v.carryMesh)v.carryMesh.visible=false;
           v.trail?.(st,null,0,true);
-          v.cloud?.({gasLeft:0});
+          v.cloud?.hide();
         }
         v.showBoard(st,v.root,dt,viewer,boards);
         continue;

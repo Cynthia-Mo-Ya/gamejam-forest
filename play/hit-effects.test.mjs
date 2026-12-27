@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {logger} from './render/actors/logger.ts';
-import {bearImpact,playerHitEffect} from './render/actors/hit-effects.js';
+import {bearImpact,playerHitEffect} from './render/actors/hit-effects.ts';
 
 const camera=new T.PerspectiveCamera(70,16/9,.04,620);
 camera.position.set(4,3,2);

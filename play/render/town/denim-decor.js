@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {denimDye,denimSample} from '../actors/denim.js';
+import {denimDye,denimSample} from '../actors/denim.ts';
 import {jeans,jeanStands} from '../../../packages/gameplay/jeans.ts';
 import {woodwork} from './tool-decor.js';
 

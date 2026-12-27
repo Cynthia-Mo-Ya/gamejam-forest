@@ -1,4 +1,6 @@
-import {effects} from '../../gpu/effects.ts';
+import type {ActorPose} from './actor-pose.ts';
+import {characterSkin,type Skin} from '../model.ts';
+import {insetMask,denimMaterial,type Cut} from './denim-material.ts';
 import {repelSkill,actionJeans,denimPose} from '../../../packages/gameplay/denim-action.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {disableSkinCulling,copyBodyIndex} from './copy-skin.ts';
@@ -6,7 +8,7 @@ import {disableSkinCulling,copyBodyIndex} from './copy-skin.ts';
 // Coordinates in Doudou's bind pose (metres). The same surface and original
 // four skin weights per vertex are used for the wearer and the shop samples.
 // Keep the saved IDs for workwear, flared jeans and gathered bloomers.
-const cuts={
+const cuts:Record<number,Cut>={
   2:{dye:0x172f50,hip:1.047,waist:1.118,cuff:.22,edge:.024,fade:1.38},
   3:{dye:0x5489ae,hip:1.019,waist:1.06,cuff:.111,edge:.017,fade:1.27},
   4:{dye:0x43415d,hip:1.036,waist:1.045,cuff:.326,edge:.037,fade:.67}
@@ -17,28 +19,35 @@ const smooth=T.MathUtils.smoothstep;
 // One immutable pattern per source rig. Shop samples and every player
 // share the computed vertex data, never a live BufferAttribute, material,
 // draw range, skeleton or morph influence owned by another player.
-const patterns=new WeakMap();
-function pattern(geometry){
+interface Pattern {
+  cuts:Map<number,ReturnType<typeof cutPattern>>;
+  masks?:T.BufferAttribute[];
+  shapes?:T.BufferAttribute[];
+  bare?:T.BufferAttribute;
+}
+const patterns=new WeakMap<T.BufferGeometry,Pattern>();
+function pattern(geometry:T.BufferGeometry){
   let saved=patterns.get(geometry);
   if(!saved)patterns.set(geometry,saved={cuts:new Map()});
   return saved;
 }
 
-function view(attribute){
+function view(attribute:T.BufferAttribute){
   const copy=new T.BufferAttribute(attribute.array,attribute.itemSize,attribute.normalized);
   copy.name=attribute.name;
   copy.gpuType=attribute.gpuType;
   return copy;
 }
 
-export function copyWearer(source){
+export function copyWearer(source:T.BufferGeometry){
+  if(!source.index)throw Error('角色缺少三角形索引');
   const geo=new T.BufferGeometry();
   // The hands reorder these triangles. The remaining bind-pose arrays
   // are read-only. denimRig supplies this actor's own masks and morphs.
   geo.setIndex(copyBodyIndex(source.index));
   for(const [name,attribute] of Object.entries(source.attributes)){
     if(name==='denimInset')continue;
-    geo.setAttribute(name,attribute.isInterleavedBufferAttribute?attribute.clone():view(attribute));
+    geo.setAttribute(name,attribute instanceof T.InterleavedBufferAttribute?attribute.clone():view(attribute));
   }
   geo.boundingBox=source.boundingBox?.clone()??null;
   geo.boundingSphere=source.boundingSphere?.clone()??null;
@@ -46,7 +55,7 @@ export function copyWearer(source){
   return geo;
 }
 
-function legCut(id,y,x,z){
+function legCut(id:number,y:number,x:number,z:number){
   if(id===2)return .028+.025*smooth(Math.abs(x),.137,.194)*smooth(y,.34,.395)*(1-smooth(y,.508,.54));
   if(id===3)return .011+.08*(1-smooth(y,.086,.384));
   const gather=smooth(y,.351,.454)*(1-smooth(y,.49,.666));
@@ -55,7 +64,7 @@ function legCut(id,y,x,z){
 
 // Fit the cutout to the worn waistband and cuff, even when the pose folds
 // the legs. The face studio patches this same material after the rig is built.
-function concealSeat(body){
+function concealSeat(body:Skin){
   const {position:p,skinIndex}=body.geometry.attributes;
   const saved=pattern(body.geometry);
   const bare=view(saved.bare??=new T.BufferAttribute(new Float32Array(p.count),1));
@@ -71,27 +80,19 @@ function concealSeat(body){
   const masks=saved.masks.map(view);
   body.geometry.setAttribute('denimInset',bare);
   const wearing={value:false};
-  if(effects)body.material=effects.inset(body.material,wearing);
-  else{
-    body.material.customProgramCacheKey=()=> 'doudou-denim-inset';
-    body.material.onBeforeCompile=shader=>{
-      shader.uniforms.wearingDenim=wearing;
-      shader.vertexShader='attribute float denimInset; varying float covered;\n'+shader.vertexShader.replace(
-        '#include <begin_vertex>','#include <begin_vertex>\ncovered=denimInset;');
-      shader.fragmentShader='uniform bool wearingDenim; varying float covered;\n'+shader.fragmentShader.replace(
-        '#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(wearingDenim && covered>0.)discard;');
-    };
-  }
-  return equipped=>{
+  insetMask(body,wearing);
+  return (equipped:number)=>{
     const mask=masks[equipped]??bare;
     wearing.value=mask!==bare;
     if(body.geometry.attributes.denimInset!==mask)body.geometry.setAttribute('denimInset',mask);
   };
 }
 
-function cutPattern(body,id){
+function cutPattern(body:Skin,id:number){
   const {hip,waist,cuff}=cuts[id];
-  const source=body.geometry,indices=source.index.array;
+  const source=body.geometry;
+  if(!source.index)throw Error('裤装需要有三角形索引的角色');
+  const indices=source.index.array;
   const {position:p,normal:n,skinIndex}=source.attributes;
   const pos=p.clone(),keep=[],stencil=new Float32Array(p.count);
   for(let i=0;i<p.count;i++){
@@ -117,12 +118,11 @@ function cutPattern(body,id){
   return {index,pos};
 }
 
-function tailor(body,id){
-  const {dye,waist,cuff,edge,fade}=cuts[id];
+function tailor(body:Skin,id:number){
   const {position:p,normal:n,skinIndex,skinWeight}=body.geometry.attributes;
   const sewn=pattern(body.geometry).cuts;
   if(!sewn.has(id))sewn.set(id,cutPattern(body,id));
-  const {index,pos}=sewn.get(id);
+  const {index,pos}=sewn.get(id)!;
   const geo=new T.BufferGeometry();
   geo.setIndex(view(index));
   geo.setAttribute('position',view(pos));
@@ -130,56 +130,13 @@ function tailor(body,id){
   geo.setAttribute('cutPoint',p);
   geo.setAttribute('skinIndex',skinIndex);
   geo.setAttribute('skinWeight',skinWeight);
-  const mat=new T.MeshStandardMaterial({color:dye,roughness:.86,side:T.DoubleSide});
-  if(effects)return {geo,mat:effects.jeans(mat,id,cuts[id])};
-  // Bind-space twill, rubbed edges and double seams. Fade the weave
-  // under minification so the fabric doesn't shimmer on the run.
-  mat.customProgramCacheKey=()=> 'doudou-jeans-'+id;
-  mat.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute vec3 cutPoint; varying vec3 cloth;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\ncloth=cutPoint;');
-    shader.fragmentShader='varying vec3 cloth;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      float u=abs(cloth.x), y=cloth.y;
-      float belt=${waist.toFixed(3)}-.12*cloth.z*cloth.z;
-      float hem=${cuff.toFixed(3)};
-      float top=belt-y, bottom=y-hem;
-      float edge=${edge.toFixed(3)};
-      float grit=cloth.x*.9+cloth.z*.74;
-      float twill=grit*165.+y*223.;
-      float thread=(.105*sin(twill*6.283)+.05*sin(1557.*y))*(1.-smoothstep(.18,.79,fwidth(twill)));
-      float aa=max(.001,fwidth(y)*.7);
-      if(top<0. || bottom<0.)discard;
-      vec3 base=diffuseColor.rgb;
-      float worn=smoothstep(.115,.365,-cloth.z)*(.65+.23*sin(23.*u-1.5)+.08*sin(127.*grit));
-      diffuseColor.rgb=base*(.92+thread+worn*.49+.035*sin(421.*y+22.*sin(8.*grit)));
-      float band=${id===2?'.091':'.057'};
-      if(top<band) diffuseColor.rgb*=.67;
-      if(top<band && abs(u-.18)<.013) diffuseColor.rgb=base*1.38;
-      if(bottom<edge) diffuseColor.rgb=base*${fade.toFixed(2)}*(1.+thread);
-      float line=min(abs(bottom-edge),min(abs(top-.009),abs(top-band)));
-      if(cloth.z<-.19 && y> .616 && top>band){
-        float back=abs(top-band-.048+.16*u);
-        line=min(line,min(back,abs(u-.005)));
-        diffuseColor.rgb*=.7+.3*smoothstep(.0,.018,min(u,back));
-        ${id===2?`vec2 q=vec2(u-.148,y-.838);
-        float pocket=max(abs(q.x)-.084,max(q.y-.088,-q.y-.083+.36*abs(q.x)));
-        if(pocket<.0)diffuseColor.rgb=base*(1.17+thread);
-        line=min(line,abs(pocket));`:''}
-      }
-      // Stretched stitches should still be thread-width on screen.
-      float width=min(.0014,fwidth(line)*.65);
-      float stitch=1.-smoothstep(width,width+min(aa,width+.0001),line);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58,.36,.14),stitch*min(.77,.0035/aa));
-    `);
-  };
-  return {geo,mat};
+  return {geo,mat:denimMaterial(id,cuts[id])};
 }
 
 // Folded shop stock can use the cut's dye even without a character model.
-export const denimDye=level=>cuts[level].dye;
+export const denimDye=(level:number)=>cuts[level].dye;
 
-export function denimSample(level,body){
+export function denimSample(level:number,body?:Skin){
   const group=new T.Group();
   group.name='Denim_Level_'+level;
   if(!body)return group;
@@ -193,7 +150,7 @@ export function denimSample(level,body){
   return group;
 }
 // The default skin springs back while the waist and inner legs stay fixed.
-export function springExtension(timeLeft,reach=1.45){
+export function springExtension(timeLeft:number,reach=1.45){
   if(!timeLeft)return 0;
   const t=.72-timeLeft;
   if(t<.075)return -.065*smooth(t,0,.075);
@@ -204,7 +161,7 @@ export function springExtension(timeLeft,reach=1.45){
   return -.05*Math.cos(3*Math.PI*u)*(1-u)**2;
 }
 
-function bodyShapes(body){
+function bodyShapes(body:Skin){
   const {position:p,skinIndex}=body.geometry.attributes;
   const tuck=new T.BufferAttribute(new Float32Array(p.count*3),3);
   const values=new Float32Array(p.count*3),dent=new T.BufferAttribute(new Float32Array(p.count*3),3);
@@ -234,15 +191,21 @@ function bodyShapes(body){
   return [delta,dent,tuck];
 }
 
-export function denimRig(root){
-  const body=root.getObjectByName('DoudouBody');
-  if(!body?.skeleton)return ()=>{};
+// The torso, the cloth and the impact effects sample the same phase.
+export function outfitMotion(s:ActorPose,skill:number){
+  return skill>=2&&(s.repelTime??0)>0&&!s.flip?denimPose(s):null;
+}
+
+export function denimRig(root:T.Object3D){
+  const body=characterSkin(root);
+  if(!body.parent)throw Error('裤装需要连接到角色骨架');
   // The garment needs the same rear-seat spring as its wearer.  Build this
   // before tailoring so each matching vertex keeps its original skin index.
   const shapes=pattern(body.geometry).shapes??=bodyShapes(body);
   body.geometry.morphTargetsRelative=true;
   body.geometry.morphAttributes.position=shapes.map(view);
   body.updateMorphTargets();
+  const parent=body.parent;
   const wardrobe=levels.map(id=>{
     const {geo,mat}=tailor(body,id);
     const mesh=new T.SkinnedMesh(geo,mat);
@@ -256,24 +219,26 @@ export function denimRig(root){
     mesh.updateMorphTargets();
     disableSkinCulling(mesh,body.boundingSphere);
     mesh.visible=false;mesh.receiveShadow=true;
-    body.parent.add(mesh);
+    parent.add(mesh);
     return mesh;
   });
   const mask=concealSeat(body);
-  return (s,squash=0)=>{
+  let worn=-2;
+  return (s:ActorPose,squash=0,skill=repelSkill(s),move=outfitMotion(s,skill))=>{
     const equipped=levels.indexOf(actionJeans(s));
-    const skill=repelSkill(s);
-    const spring=skill===1?springExtension(s.repelTime,s.springReach):0;
-    const tuck=(skill===2||skill===3)&&s.repelTime>0&&!s.flip?smooth(denimPose(s).reach,0,.60):0;
-    mask(equipped);
-    wardrobe.forEach((mesh,i)=>{
-      mesh.visible=i===equipped;
-      mesh.morphTargetInfluences[0]=spring;
-      mesh.morphTargetInfluences[1]=squash;
-      mesh.morphTargetInfluences[2]=tuck;
-    });
-    body.morphTargetInfluences[0]=spring;
-    body.morphTargetInfluences[1]=squash;
-    body.morphTargetInfluences[2]=tuck;
+    const spring=skill===1?springExtension(s.repelTime??0,s.springReach):0;
+    const tuck=move&&(skill===2||skill===3)?smooth(move.reach,0,.60):0;
+    if(worn!==equipped){
+      mask(equipped);
+      for(let i=0;i<wardrobe.length;i++)wardrobe[i].visible=i===equipped;
+      worn=equipped;
+    }
+    const weights=body.morphTargetInfluences!;
+    if(weights[0]===spring&&weights[1]===squash&&weights[2]===tuck)return;
+    weights[0]=spring;weights[1]=squash;weights[2]=tuck;
+    for(const mesh of wardrobe){
+      const cloth=mesh.morphTargetInfluences!;
+      cloth[0]=spring;cloth[1]=squash;cloth[2]=tuck;
+    }
   };
 }
