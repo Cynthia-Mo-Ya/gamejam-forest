@@ -448,6 +448,7 @@ export async function makeWorld(renderer:Renderer,{layout,state:s,canWalk}:Simul
   draw.dispose=()=>{
     viewport.dispose();
     menu?.dispose();
+    showWagers.dispose();
     preview.dispose();
   };
   draw.playerBody=body;

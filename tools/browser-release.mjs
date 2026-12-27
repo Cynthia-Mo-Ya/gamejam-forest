@@ -284,6 +284,52 @@ async function threadedDevTools(page) {
   }));
 }
 
+// Run this view in the source page so the real price font, currency mark and
+// WebGL renderer types are available without adding a test API to the game.
+async function wagerLabels(page){
+  const report=await page.evaluate(async()=>{
+    const {Scene,PerspectiveCamera}=await import('/play/vendor/three.module.min.js');
+    const {wagerView}=await import('/play/render/town/wager-view.ts');
+    const scene=new Scene(),camera=new PerspectiveCamera(70,innerWidth/innerHeight,.05,100);
+    camera.position.set(0,4,6);
+    camera.lookAt(0,0,0);
+    const anchor=document.createElement('canvas');
+    anchor.hidden=true;
+    document.body.append(anchor);
+    const update=wagerView(scene,anchor,()=>0);
+    const layer=anchor.nextElementSibling;
+    const first={x:96,y:64,height:.2,radius:.2,axis:{x:0,z:1},basePrice:24};
+    const second={...first};
+    const table={logs:[first,second],round:{rolling:true,logs:[first]}};
+    const state={shop:'Z',roulette:table};
+    update(state,camera);
+    const [a,b]=layer.children;
+    const value=Number(a.textContent),pose=a.style.transform;
+    const report={
+      visible:!layer.hidden&&!a.hidden&&!b.hidden,stacked:a.getBoundingClientRect().top>b.getBoundingClientRect().bottom,
+      waiting:[a.classList.contains('waiting'),b.classList.contains('waiting')],prices:value>0
+    };
+    update(state,camera);
+    report.stable=pose===a.style.transform&&a===layer.firstElementChild;
+    camera.position.x+=1;
+    first.multiplier=2;
+    table.logs=[first];
+    update(state,camera);
+    report.moved=pose!==a.style.transform;
+    report.double=Number(a.textContent)===value*2;
+    report.removed=!b.isConnected&&scene.children.length===1;
+    state.mapOpen=true;
+    update(state,camera);
+    report.hidden=layer.hidden;
+    update.dispose();
+    report.disposed=!layer.isConnected&&!scene.children.length;
+    anchor.remove();
+    return report;
+  });
+  assert.deepEqual(report,{visible:true,stacked:true,waiting:[false,true],prices:true,stable:true,
+    moved:true,double:true,removed:true,hidden:true,disposed:true});
+}
+
 // Keep the unbundled development path working as TS and React modules move.
 // Running one real worker also checks relative imports, JSON and WASM URLs.
 export async function rawSource(browser,base) {
@@ -308,8 +354,9 @@ export async function rawSource(browser,base) {
     assert.equal(await roomScripts(page),0);
     assert.equal(await page.evaluate(()=>document.documentElement.dataset.offline),undefined);
     await threadedDevTools(page);
+    await wagerLabels(page);
     await clean();
-    console.log('PASS raw TypeScript modules, React help, threaded F2 edits and movement');
+    console.log('PASS raw TypeScript modules, React help, threaded F2 edits, wager labels and movement');
   }finally{
     await page.close();
   }
