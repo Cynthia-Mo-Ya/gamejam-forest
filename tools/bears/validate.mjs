@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {AnimationMixer, LoopOnce, Quaternion, Texture, Vector3} from '../../play/vendor/three.module.min.js';
 import {GLTFLoader} from '../../play/vendor/GLTFLoader.js';
-import {coats} from '../../play/render/actors/bear-palette.mjs';
+import {coats} from '../../play/render/actors/bear-palette.ts';
 
 const root=new URL('../../assets/bears/',import.meta.url);
 const require=createRequire(import.meta.url);

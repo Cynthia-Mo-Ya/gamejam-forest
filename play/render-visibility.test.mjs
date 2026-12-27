@@ -6,7 +6,7 @@ import {groundVisibility} from './render/landscape/terrain-visibility.js';
 import {rockVisibility} from './render/landscape/rock-visibility.js';
 import {plantForest} from './render/forest/forest.ts';
 import {cabinVisibility} from './render/cabin/cabin-visibility.ts';
-import {bearTraces} from './render/actors/bear-traces.js';
+import {bearTraces} from './render/actors/bear-traces.ts';
 
 test('空脚印和远处脚印跳过绘制与上传，近处只保留最近 96 枚并支持再次出现',()=>{
   const scene=new T.Scene();
@@ -35,6 +35,43 @@ test('空脚印和远处脚印跳过绘制与上传，近处只保留最近 96 �
   assert.equal(marks.visible,true);
   s.bearTracks.length=0;
   empty();
+});
+
+test('熊脚印只上传变化的姿态，淡出、地面变化和远近交替时保持正确',()=>{
+  const scene=new T.Scene(),matrix=new T.Matrix4();
+  const first={x:0,y:3,yaw:0,life:16,kind:'heavy'};
+  const second={...first,x:70};
+  const s={x:30,y:3,bearBarriers:[],bearTracks:[first,second]};
+  let ground=2;
+  const {update}=bearTraces(scene,s,()=>ground);
+  const marks=scene.getObjectByName('BearTracks');
+  let version=marks.instanceMatrix.version;
+  function check(changed,x,scale){
+    update();
+    if(changed)version++;
+    assert.equal(marks.instanceMatrix.version,version);
+    marks.getMatrixAt(0,matrix);
+    assert.equal(matrix.elements[12],x-96);
+    assert.ok(Math.abs(matrix.elements[13]-ground-.044)<1e-6);
+    assert.ok(Math.abs(matrix.getMaxScaleOnAxis()-scale)<1e-6);
+  }
+  first.life=1;
+  check(false,0,1.42);
+  second.yaw=.4;
+  check(true,0,1.42);
+  first.life=.5;
+  check(true,0,.71);
+  ground=3;
+  check(true,0,.71);
+  s.x=67;
+  check(true,70,1.42);
+  assert.equal(marks.count,1);
+  s.x=30;
+  check(true,0,.71);
+  assert.equal(marks.count,2);
+  first.kind='brush';
+  check(true,0,.58);
+  check(false,0,.58);
 });
 
 test('木屋内视野保留前门和所有窗洞的远景，走进门槛解除剔除',()=>{

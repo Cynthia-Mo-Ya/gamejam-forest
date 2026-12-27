@@ -10,7 +10,7 @@ import * as T from "./vendor/three.module.min.js";
 import {sunlitValley} from "./render/landscape/valley.js";
 import {plantForest} from "./render/forest/forest.ts";
 import {surface} from "./world.ts";
-import {guardian} from "./render/actors/bears.js";
+import {guardian} from "./render/actors/bears.ts";
 import {vehicleModel} from "./render/vehicle-models.ts";
 import {guardrails} from "./render/landscape/guardrails.js";
 import {railLayout} from "../packages/gameplay/routes.ts";

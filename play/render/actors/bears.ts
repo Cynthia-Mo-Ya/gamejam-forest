@@ -1,16 +1,20 @@
+import type {Bear} from '../../../packages/simulation/bear-state.ts';
+import {part} from '../model.ts';
+import type {Rig} from '../../data/scene-types.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {mountTool} from './ranger-tools.ts';
 import {copySkin} from './copy-skin.ts';
-import {coatMaterial} from './bear-palette.mjs';
-import {stridePose} from './bear-stride.js';
+import {coatMaterial} from './bear-palette.ts';
+import {stridePose} from './bear-stride.ts';
 import {bearProfiles,howlSeconds,bearSize,strideLength} from '../../../packages/gameplay/bear-gait.ts';
-import {bearHitReaction} from './bear-hit-reaction.js';
+import {bearHitReaction} from './bear-hit-reaction.ts';
 
-export function guardian(kind, {scene,animations}) {
+export function guardian(kind:string,{scene,animations}:Rig) {
   const size=bearSize(kind);
   const root=new T.Group(), actor=copySkin(scene);
   actor.traverse(mesh=>{
-    if(!mesh.isSkinnedMesh)return;
+    if(!(mesh instanceof T.SkinnedMesh))return;
+    if(!(mesh.material instanceof T.MeshStandardMaterial))throw Error('护林熊毛皮需要标准材质');
     mesh.material=coatMaterial(mesh.material,kind);
     mesh.castShadow=mesh.receiveShadow=true;
     // The coat's local origin is at the feet. Allow for a full rear-up,
@@ -32,13 +36,13 @@ export function guardian(kind, {scene,animations}) {
   const impact=actions.Swipe.getClip().duration*2/3;
   const follow=actions.Swipe.getClip().duration-impact;
   const hips=['Thigh_L','Thigh_R'].map(name=>{
-    const bone=actor.getObjectByName(name);
+    const bone=part(actor,name);
     return {bone,base:new T.Quaternion(),axis:new T.Vector3()};
   });
   const q=new T.Quaternion(),frame=new T.Quaternion();
-  const neck=['Neck','Head'].map(name=>({bone:actor.getObjectByName(name),base:new T.Quaternion()}));
-  let active,stepping=false,lowered=false,gait=0;
-  root.userData.animate=(dt,b,toothHeight)=>{
+  const neck=['Neck','Head'].map(name=>({bone:part(actor,name),base:new T.Quaternion()}));
+  let active:T.AnimationAction|undefined,stepping=false,lowered=false,gait=0;
+  const animate=(dt:number,b:Bear,toothHeight?:number)=>{
     // Mixer tracks can be constant between frames. Restore all additive
     // poses before sampling, otherwise holding a tool changes the bind pose.
     hitReaction.restore();
@@ -49,7 +53,7 @@ export function guardian(kind, {scene,animations}) {
     lowered=bow&&!(b.stun>0||b.ram>0);
     if(stepping)for(const h of hips)h.bone.quaternion.copy(h.base);
     stepping=b.toolAction==='drag'||b.toolAction==='push';
-    let action, phase;
+    let action:T.AnimationAction,phase:number|undefined;
     if(b.stun>0||b.ram>0) action=actions.Stagger;
     else if(stepping){
       // Keep the left or right forepaw bearing down while stepping back.
@@ -89,7 +93,7 @@ export function guardian(kind, {scene,animations}) {
       action.time=T.MathUtils.clamp(phase,0,.99999)*action.getClip().duration;
     }
     mixer.update(dt);
-    if(action===actions.Run&&b.stride>0)legs.pose(phase,b.stride,action.getEffectiveWeight());
+    if(action===actions.Run&&phase!=null&&b.stride>0)legs.pose(phase,b.stride,action.getEffectiveWeight());
     if(lowered){
       const dip=b.windup>0?T.MathUtils.smoothstep(1-b.windup/b.windupTotal,0,.72):
         b.rush>0?1:T.MathUtils.smoothstep(b.followThrough,0,.26);
@@ -101,7 +105,7 @@ export function guardian(kind, {scene,animations}) {
     if(stepping){
       // Backpedal under tension on the rake. Reverse the gait when pushing.
       const stride=.36*Math.sin((b.toolAction==='drag'?10:-12)*Math.PI*b.toolProgress);
-      hips[0].bone.parent.getWorldQuaternion(q).invert().multiply(root.getWorldQuaternion(frame));
+      hips[0].bone.parent!.getWorldQuaternion(q).invert().multiply(root.getWorldQuaternion(frame));
       for(const [i,h] of hips.entries()){
         h.base.copy(h.bone.quaternion);
         h.axis.set(1,0,0).applyQuaternion(q);
@@ -111,5 +115,7 @@ export function guardian(kind, {scene,animations}) {
     poseTool(b,dt,toothHeight);
     hitReaction.apply(b);
   };
-  return root;
+  return Object.assign(root,{userData:{...root.userData,animate}});
 }
+
+export type Guardian=ReturnType<typeof guardian>;

@@ -1,7 +1,9 @@
+import type {MeshStandardMaterial} from 'three';
 import {effects} from '../../gpu/effects.ts';
 // Used by both the GLB exporter and the optional shared-texture Three.js path.
 // Stops are in perceptual sRGB, before any scene lighting or color management.
-export const coats = {
+type Coat={name:string;ramp:string[]|null;accent:number};
+export const coats:Record<string,Coat> = {
   ranger: {name:'松针', ramp:null, accent:0},
   heavy: {name:'岩背', ramp:['090a0b','1e1d1e','333436','52575b','848988','b8bcbd'], accent:.34},
   brush: {name:'苔球', ramp:['180d09','482617','9f5c28','d69952','efc683','ffedd0'], accent:1},
@@ -9,9 +11,9 @@ export const coats = {
 };
 const stops = [0,42,78,134,201,255];
 const knots = Object.fromEntries(Object.entries(coats).map(([key,{ramp}])=>[key,
-  ramp?.map(hex=>hex.match(/../g).map(value=>parseInt(value,16))) ?? null]));
-const clamp = x=>Math.max(0,Math.min(1,x));
-function smooth(a,b,x) {
+  ramp?.map(hex=>hex.match(/../g)!.map(value=>parseInt(value,16))) ?? null]));
+const clamp = (x:number)=>Math.max(0,Math.min(1,x));
+function smooth(a:number,b:number,x:number) {
   const f=clamp((x-a)/(b-a));
   return f*f*(3-2*f);
 }
@@ -19,7 +21,7 @@ function smooth(a,b,x) {
 // In this coat the auburn hairs have a much smaller green share than the
 // yellow chest chevron, amber eyes and ivory claws. Keep neutral nose and
 // pupils, very dark recesses, red tongue and bright accents outside the ramp.
-export function furWeight(r,g,b) {
+export function furWeight(r:number,g:number,b:number) {
   const span = r-b;
   if (span<=11 || r-g<=5 || r<=20) return 0;
   const warmth = (g-b)/span;
@@ -30,14 +32,14 @@ export function furWeight(r,g,b) {
 // The golden V and irises have a larger green fraction and higher chroma
 // than the claws. The honey coat needs more value contrast at this marking.
 const lift=[53,54,37];
-function amberWeight(r,g,b) {
+function amberWeight(r:number,g:number,b:number) {
   const span=r-b;
   return span>45?smooth(45,87,span)*smooth(.337,.416,(g-b)/span)*smooth(53,83,g):0;
 }
 
 // RGB or RGBA. Preserve alpha, UV islands, anti-aliased feature boundaries,
 // local contrast, and small color variations within the larger hair clumps.
-export function shadeCoat(buffer, channels, kind) {
+export function shadeCoat(buffer:Uint8Array|Uint8ClampedArray,channels:3|4,kind:string) {
   const ramp=knots[kind];
   if (ramp===undefined) throw Error('Unknown coat '+kind);
   if (!ramp) return 0;
@@ -78,7 +80,7 @@ vec3 forestCoat(vec3 lin) {
   vec3 rgb = mix(c,outC,w) + amber*coatAccent*vec3(53.,54.,37.);
   return sRGBTransferEOTF(vec4(min(rgb/255.,vec3(1.)),1.)).rgb;
 }`;
-export function coatMaterial(source, kind='ranger') {
+export function coatMaterial(source:MeshStandardMaterial,kind='ranger') {
   if (!Object.prototype.hasOwnProperty.call(coats,kind)) throw Error('Unknown coat '+kind);
   const material=source.clone();
   if (!knots[kind] || !source.map) return material;

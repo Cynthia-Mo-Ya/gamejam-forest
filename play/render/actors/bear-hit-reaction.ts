@@ -1,18 +1,19 @@
+import type {Bear} from '../../../packages/simulation/bear-state.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {stunStars} from './hit-effects.ts';
 
-const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
-const smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
+const clamp=(x:number,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const smooth=(x:number)=>{x=clamp(x);return x*x*(3-2*x)};
 
 // Render-only hit reactions. Gameplay owns hit timing, displacement and
 // flight height; this remembers every local transform it changes so an
 // interrupted reaction cannot leave a bear, or its carried tool, distorted.
-export function bearHitReaction(actor){
+export function bearHitReaction(actor:T.Object3D){
   const names=['Head','Jaw','Neck','Spine01','Spine02','Chest','Scapula_L','Scapula_R',
     'UpperArm_L','UpperArm_R','Forearm_L','Forearm_R','FrontPaw_L','FrontPaw_R'];
-  const bones=names.map(name=>actor.getObjectByName(name)).filter(Boolean)
+  const bones=names.map(name=>actor.getObjectByName(name)).filter(bone=>bone!=null)
     .map(bone=>({bone,base:new T.Quaternion()}));
-  const find=name=>bones.find(part=>part.bone.name===name)?.bone;
+  const find=(name:string)=>bones.find(part=>part.bone.name===name)?.bone;
   const left=find('UpperArm_L'),right=find('UpperArm_R');
   const leftPaw=find('FrontPaw_L'),rightPaw=find('FrontPaw_R');
   const neck=find('Neck'),head=find('Head'),jaw=find('Jaw');
@@ -22,6 +23,7 @@ export function bearHitReaction(actor){
     elbow:find('Forearm_'+side),paw:find('FrontPaw_'+side)
   }));
   const baseScale=actor.scale.clone(),basePosition=actor.position.clone(),baseRotation=actor.rotation.clone();
+  if(!actor.parent)throw Error('护林熊还没有挂载到场景');
   const stars=stunStars(actor.parent);
   let applied=false;
 
@@ -39,8 +41,8 @@ export function bearHitReaction(actor){
     baseScale.copy(actor.scale);basePosition.copy(actor.position);baseRotation.copy(actor.rotation);
     applied=true;
   }
-  function rotate(bone,axis,amount){bone?.rotateOnAxis(axis,amount)}
-  function showStars(elapsed,time,height){
+  function rotate(bone:T.Object3D|undefined,axis:T.Vector3,amount:number){bone?.rotateOnAxis(axis,amount)}
+  function showStars(elapsed:number,time:number,height:number){
     stars.visible=true;
     stars.children.forEach((o,i)=>{
       const a=i*Math.PI*2/3+elapsed*6.8;
@@ -52,7 +54,7 @@ export function bearHitReaction(actor){
   const x=new T.Vector3(1,0,0),y=new T.Vector3(0,1,0),z=new T.Vector3(0,0,1);
   let previousAge=0,snap=0,lift=0,initialSnap=0,initialLift=0;
 
-  function apply(b){
+  function apply(b:Bear){
     const hit=b.followUp??b;
     const impact=hit.denimTime>0&&hit.denimDuration>0&&
       (hit.denimHit==='punch'||hit.denimHit==='tool'||hit.denimHit==='log');

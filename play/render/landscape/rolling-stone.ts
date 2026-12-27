@@ -1,3 +1,4 @@
+import type {Barrier} from '../../../packages/gameplay/forest-sync.ts';
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 
@@ -6,18 +7,18 @@ const {smoothstep}=T.MathUtils;
 
 // Cut shallow planes into a rounded core, easing the lips like worn granite.
 // The three colours and cuts belong to the bridge and do not change on reset.
-const quarries={
+const quarries:Record<string,[number,number]>={
   U:[0x958e83,.36],
   M:[0x948174,2.15],
   S:[0x7d8687,4.37]
 };
-function carve(radius,bridge){
+function carve(radius:number,bridge:string){
   const [tint,seed]=quarries[bridge]??quarries.U;
   const cuts=Array.from({length:17},(_,i)=>{
     const y=(i+.5)*2/17-1,r=Math.sqrt(1-y*y),a=2.4*i+seed;
     return [r*cos(a),y,r*sin(a),.938+.034*sin(11.2*i+seed)];
   });
-  const position=[],colour=[],geology=[],faces=[];
+  const position:number[]=[],colour:number[]=[],geology:number[]=[],faces:number[]=[];
   const rgb=new T.Color();
   // Each ring revolves in the YZ plane. Keep both the outer envelope
   // (ground) and the centre line (middle rake tooth) of the actual mesh.
@@ -51,7 +52,7 @@ function carve(radius,bridge){
     }
   }
   // Weld the longitude seam and poles. Normals are continuous as it rolls.
-  const vertex=(j,i)=>j===0?0:j===rows?position.length/3-1:1+(j-1)*slices+i%slices;
+  const vertex=(j:number,i:number)=>j===0?0:j===rows?position.length/3-1:1+(j-1)*slices+i%slices;
   for(let j=0;j<rows;j++)for(let i=0;i<slices;i++){
     const a=vertex(j,i),b=vertex(j+1,i),c=vertex(j+1,i+1),d=vertex(j,i+1);
     if(j<rows-1)faces.push(a,b,c);
@@ -66,7 +67,7 @@ function carve(radius,bridge){
   return {geo,outer,middle};
 }
 
-export function granite(grain){
+export function granite(grain:T.Texture){
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.96});
   if(effects)return effects.granite(material,grain);
   material.customProgramCacheKey=()=> 'rolling-granite';
@@ -124,15 +125,15 @@ export function granite(grain){
   return material;
 }
 
-export function rollingStone(w,material){
+export function rollingStone(w:Barrier,material:T.Material){
   const {geo,outer,middle}=carve(w.radius,w.bridge);
   const mesh=new T.Mesh(geo,material);
   mesh.name='RollingStone_'+w.bridge;
   mesh.castShadow=mesh.receiveShadow=true;
   // The centre tooth reaches 1.60 m from the bear, 22 cm short of the axle.
   const stop=w.bridge==='S'?-.22:.22;
-  let angle,base,top;
-  function place(ground){
+  let angle:number|undefined,base=0,top=0;
+  function place(ground:number){
     const roll=w.roll||0;
     if(angle!==roll){
       angle=mesh.rotation.x=roll;

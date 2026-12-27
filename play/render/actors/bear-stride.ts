@@ -1,14 +1,16 @@
+import {part} from '../model.ts';
+import type {Object3D} from 'three';
 import {Matrix4,Vector3,Quaternion,MathUtils} from '../../vendor/three.module.min.js';
 
 // Run was authored with a 72 cm stance and a 2.304 m cycle. When extending
 // the stride, keep the planted paw moving back exactly as far as the body
 // travels. Retain the animated shoulder, spine, scapula and head.
-const bend=(z,y)=>Math.atan2(-z,-y);
-export function stridePose(root,actor,size){
-  const limbs=[];
+const bend=(z:number,y:number)=>Math.atan2(-z,-y);
+export function stridePose(root:Object3D,actor:Object3D,size:number){
+  const limbs:{bones:Object3D[];a:number;b:number;front:boolean;offset:number;base:Quaternion[]}[]=[];
   for(const side of ['L','R'])for(const front of [true,false]){
     const chain=front?['UpperArm','Forearm','FrontPaw','FrontClaw']:['Thigh','Shin','HindPaw','HindClaw'];
-    const bones=chain.map(name=>actor.getObjectByName(name+'_'+side));
+    const bones=chain.map(name=>part(actor,name+'_'+side));
     const a=bones[1].position.length(),b=bones[2].position.length();
     const offset=(side==='L'?0:.5)+(front?0:.5625);
     limbs.push({bones,a,b,front,offset,base:[new Quaternion(),new Quaternion(),new Quaternion()]});
@@ -20,7 +22,7 @@ export function stridePose(root,actor,size){
     for(const {bones,base} of limbs)for(let i=0;i<3;i++)bones[i].quaternion.copy(base[i]);
     changed=false;
   }
-  function pose(phase,stride,weight){
+  function pose(phase:number,stride:number,weight:number){
     changed=true;
     root.updateWorldMatrix(true,false);
     inverse.copy(root.matrixWorld).invert();

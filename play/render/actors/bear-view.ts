@@ -1,8 +1,12 @@
+import type {GameState} from '../../../packages/simulation/state.ts';
+import type {motionHistory} from '../motion.ts';
+import type {Guardian} from './bears.ts';
+import type {bearTraces} from './bear-traces.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 const {PI}=Math;
 
-export function bearView(scene,units,spawn){
+export function bearView(scene:T.Scene,units:Guardian[],spawn:(model:T.Object3D,x:number,y:number,height:number)=>void){
   const cargoRing=new T.RingGeometry(.91,1,48);
   const lane=new T.BufferGeometry();
   const arrows=[];
@@ -14,12 +18,13 @@ export function bearView(scene,units,spawn){
   // The hook ring and bow arrows alternate on the same mesh. Match the ring's
   // normal attribute so both use the same precompiled WebGL program.
   lane.computeVertexNormals();
-  const telegraphs=units.map(()=>{
+  const telegraphs:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>[]=units.map(()=>{
     const m=new T.Mesh(cargoRing,new T.MeshBasicMaterial({color:0xffb32e,transparent:true,opacity:.87,depthWrite:false,side:T.DoubleSide}));
     m.name='BearTelegraph';
     m.rotation.x=-PI/2;scene.add(m);return m;
   });
-  function update(s,worldDt,photo,falling,motion,shadows,traces){
+  function update(s:GameState,worldDt:number,photo:boolean,falling:boolean|null,
+    motion:Pick<ReturnType<typeof motionHistory>,'sample'>,shadows:T.Object3D[],traces:ReturnType<typeof bearTraces>){
     traces.update();
     units.forEach((o,i)=>{
       const b=motion.sample(s.bears[i]),warning=telegraphs[i];
@@ -36,8 +41,7 @@ export function bearView(scene,units,spawn){
         warning.material.color.setHex(hook?0xffb32e:b.rage?0xff2916:0xff643a);
       }
       o.rotation.y=PI/2-b.yaw;
-      const obstacle=b.drag&&b.plan?.obstacle;
-      const toothY=traces.tooth.get(obstacle);
+      const toothY=b.drag&&b.plan?.kind==='intercept'?traces.tooth.get(b.plan.obstacle):undefined;
       o.userData.animate(worldDt,b,toothY==null?undefined:toothY-o.position.y);
     });
   }
