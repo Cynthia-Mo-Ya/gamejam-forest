@@ -28,7 +28,7 @@ python3 -X utf8 tools/package.py
 
 [乐谱](../../play/audio/music.ts) 共 32 小节，在末尾接回第一小节。探索时是 G 大调、104 BPM，木琴与竖笛轮流演奏。护林熊追逐本地玩家时，同一乐句转为 A 小调，加密低音并加入筒鼓，速度升至 150 BPM。脱险后逐渐减速。乐谱按 Web Audio 时钟提前 220 毫秒排程，切换时保留小节位置。
 
-[audio.js](../../play/audio/audio.ts) 的 `musicGain` 单独控制配乐底音量。熊吼、浏览商店或边走边读图时降低配乐，倒地时淡出。按 N 同时开关音乐和音效。
+[audio.ts](../../play/audio/audio.ts) 的 `musicGain` 单独控制配乐底音量。熊吼、浏览商店或边走边读图时降低配乐，倒地时淡出。按 N 同时开关音乐和音效。
 
 ## 音库清单
 

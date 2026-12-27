@@ -21,7 +21,7 @@
 
 ## 模块关系
 
-这是一个 npm 工作区。共享模块通过相对路径导入，保留浏览器直接加载源码的开发方式。九个共享包、网页、抖音入口和房间服务都使用严格 TypeScript。Node 直接运行可擦除类型语法，React 组件在构建时编译。下载的库和脚本生成的音效采样表保留 JavaScript 文件，类型由声明文件提供。构建、测试和美术工具仍可使用 Node 脚本或 Python。添加跨包依赖时同时声明在对应的 `package.json`。
+这是一个 npm 工作区。共享模块通过相对路径导入。开发服默认用 esbuild 增量构建，调试原始模块时可运行 `npm run dev:raw`。九个共享包、网页、抖音入口和房间服务都使用严格 TypeScript。Node 直接运行可擦除类型语法，React 组件在构建时编译。下载的库和脚本生成的音效采样表保留 JavaScript 文件，类型由声明文件提供。构建、测试和美术工具仍可使用 Node 脚本或 Python。添加跨包依赖时同时声明在对应的 `package.json`。
 
 ```mermaid
 flowchart TD
@@ -81,4 +81,4 @@ flowchart TD
 
 按[项目约定](AGENTS.md)选择测试。小改动可用 `npm run test:dev -- harvest tree-aim server-world`。涉及共享玩法时检查单人和多人两个路径。改动状态字段时一起检查模拟线程增量、存档、晚加入快照、增量清除和确认回包。改动渲染时对比同一场景、同一浏览器、同一刷新设置。
 
-测试分布在 `tests/`、`play/` 和 `server/`。新增测试保持在全量入口中。关注[模块边界测试](play/architecture.test.mjs)与[分级选测](tools/test-tiers.mjs)。日常启动、回归和基准命令见 [README](README.md)。
+测试分布在 `tests/`、`play/` 和 `server/`。新增测试保持在全量入口中。关注[模块边界测试](play/architecture.test.mjs)与[分级选测](tools/test-tiers.mjs)。日常启动、回归和基准命令见 [README](README.md)。本次重构的环境、样本和结果见[重构实测](design/重构实测.md)。
