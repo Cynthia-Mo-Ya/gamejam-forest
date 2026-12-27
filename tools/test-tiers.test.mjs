@@ -4,7 +4,7 @@ import {plan} from './test-tiers.mjs';
 
 test('开发按测试名或路径精确选取，重复项只跑一次，拼错时失败',async()=>{
   assert.deepEqual(await plan('dev',['hud','play/hud.test.mjs','static-files','timber']),{
-    rapier:['play/hud.test.mjs','scene/logic/timber.test.mjs','server/static-files.test.mjs'],cannon:[]
+    rapier:['play/hud.test.mjs','play/timber.test.mjs','server/static-files.test.mjs'],cannon:[]
   });
   await assert.rejects(plan('dev',['does-not-exist']),/无法匹配/);
 });
@@ -95,5 +95,17 @@ test('新工作区内容、模拟线程、网络和界面会追加对应测试',
   ]){
     const {rapier}=await plan('sync',[],[file]);
     for(const name of checks)assert.ok(rapier.includes(name+'.test.mjs'),file+' → '+name);
+  }
+});
+
+test('车辆手感和载重表变化时覆盖两套历史物理回归与送货',async()=>{
+  for(const file of ['packages/gameplay/timber.ts','content/vehicles.json']){
+    const {rapier,cannon}=await plan('sync',[],[file]);
+    for(const tests of [rapier,cannon]){
+      assert.ok(tests.includes('play/delivery.test.mjs'),file);
+      assert.ok(tests.includes('play/log-physics.test.mjs'),file);
+    }
+    assert.ok(rapier.includes('play/garage.test.mjs'));
+    assert.ok(rapier.includes('play/timber.test.mjs'));
   }
 });

@@ -42,4 +42,4 @@
 
 [结构图](map.png)、[分层矢量图](map.svg)、[透明底图](trace.png) 和 [线稿 SVG](trace.svg) 用于手绘复核。请保留北石桥、倒树过河点、五家店、森林优先的面积关系与山顶至木屋双缆。
 
-根目录运行 `python -X utf8 design/check_layout.py` 核验路网、林区、树距、建筑和桥面。运行 `node --test play/*.test.mjs scene/logic/timber.test.mjs` 覆盖伐木、原木物理、熊追逐、运输、商店与返程。
+根目录运行 `python -X utf8 design/check_layout.py` 核验路网、林区、树距、建筑和桥面。运行 `npm test` 覆盖伐木、原木物理、熊追逐、运输、商店与返程。

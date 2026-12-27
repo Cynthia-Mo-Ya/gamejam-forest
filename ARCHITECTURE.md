@@ -79,4 +79,4 @@ flowchart TD
 
 按[项目约定](AGENTS.md)选择测试。小改动可用 `npm run test:dev -- harvest tree-aim server-world`。涉及共享玩法时检查单人和多人两个路径。改动状态字段时一起检查模拟线程增量、存档、晚加入快照、增量清除和确认回包。改动渲染时对比同一场景、同一浏览器、同一刷新设置。
 
-测试分布在 `tests/`、`play/`、`server/` 和 `scene/logic/`。新增测试保持在全量入口中。关注[模块边界测试](play/architecture.test.mjs)与[分级选测](tools/test-tiers.mjs)。日常启动、回归和基准命令见 [README](README.md)。
+测试分布在 `tests/`、`play/` 和 `server/`。新增测试保持在全量入口中。关注[模块边界测试](play/architecture.test.mjs)与[分级选测](tools/test-tiers.mjs)。日常启动、回归和基准命令见 [README](README.md)。

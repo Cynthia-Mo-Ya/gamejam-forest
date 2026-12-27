@@ -6,7 +6,7 @@ import {posix,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 
-const files=globSync(['tests/*.test.mjs','play/*.test.mjs','server/*.test.mjs','scene/logic/*.test.mjs','tools/test-tiers.test.mjs'])
+const files=globSync(['tests/*.test.mjs','play/*.test.mjs','server/*.test.mjs','tools/test-tiers.test.mjs'])
   .map(path=>path.replaceAll('\\','/')).sort();
 const smoke=['hud','touch-controls','launch','engines'];
 const core=[...smoke,'forest','content','solo-thread','authority','input-clock','deferred-room','lan-socket','workers','websocket','architecture','game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
@@ -44,7 +44,7 @@ const areas=[
   [/^play\/(guidance|hints)\./,['navigation','ground-guide','hud','cabin-mirror']],
   [/^play\/(casino|roulette-motion)\./,['casino','roulette','lan-wheel']],
   [/^play\/(forest-sync|bear-tactics|bear-patrol|bear-navigation)\./,['forest-sync','bear-tactics','bear-patrol','server-world']],
-  [/^content\/vehicles\.|^play\/fleet\./,['garage','vehicle-collision','skateboard']],
+  [/^content\/vehicles\.|^play\/(fleet|timber)\./,['garage','vehicle-collision','skateboard','timber','delivery']],
   [/^content\/jeans\.|^play\/jeans\./,['denim','interiors','net-denim']],
   [/^content\/pets\.|^play\/pet-catalog\./,['pet-shop','pet-work','pet-follow','pet-view']],
   [/^play\/(solo-client|solo-worker|solo-channel|view-delta|solo-ticks)\./,['solo-thread','solo-save','game-loop']],
@@ -71,12 +71,12 @@ const areas=[
   [/^(play\/(cover|opening|face-|handheld)|tools\/cg\/|assets\/(cinematics|cover)\/)/,['lan-video','face-config','handheld','renderer','opening-props','timber-views']],
   [/^(server\/|play\/(lan-|deferred-room\.|room-client\.|multiplayer\.|team-hud\.|net\.|participant\.|peers\.|(read-)?events\.|(pose|world)-wire\.|.*-sync\.|remote-players))/,['server-world','room-broadcast','lan-logs','lan-wheel','lan-passenger','lan-pose']],
   [/^play\/(lighting|lighting-presets|sky-cycle|scenery|palette|building-regions|tree-colors)\./,['day-cycle','forest-paint','scene-format']],
-  [/^(play\/(forest|harvest|felling-view|tree-|timber|cut-geometry|chop-effects)|scene\/logic\/)/,['forest-paint','felling-view','harvest','tree-aim','timber-clip','timber-views']],
+  [/^play\/(forest|harvest|felling-view|tree-|timber|cut-geometry|chop-effects)/,['forest-paint','felling-view','harvest','tree-aim','timber-clip','timber-views']],
   [/^(play\/(world\.|gpu\/|renderer|valley|terrain-|cabin|beveled-box|dressing-mirror|sun-shadow|compile-programs)|assets\/characters\/)/,['renderer','cabin-mirror','beveled-box','release-view','forest-paint']],
   [/^(design\/.*\.json$|play\/(scenery|layout|game-layout|restore-scene)|scene\/.*\.glb$)/,['map-layout','published-scene','navigation','shared-terrain','day-cycle','forest-paint']],
   [/^play\/(bear-|bears\.|pursuit|rescue)/,['bear-body','bear-tactics','pursuit-empty','rescue-patrol']]
 ];
-const physicsChange=/^(play\/(log-|timber-types|bodies|vectors|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|obstacle-grid|contact-shapes|obstacles|vehicle-|truck-|sim(-[a-z]+)?\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
+const physicsChange=/^(content\/vehicles\.json|play\/(log-|timber\.|timber-types|bodies|vectors|rapier|cannon-fallback|cargo|carry\.|tailgate|commute|delivery|collision|obstacle-grid|contact-shapes|obstacles|vehicle-|truck-|sim(-[a-z]+)?\.|game-clock|vendor\/(cannon|rapier))|tools\/(physics-probe\/|rapier-bindings\.)|server\/(room-world|server-physics)\.)/;
 
 export async function plan(tier,names=[],changes=[]){
   if(!['dev','commit','sync'].includes(tier))throw new Error('未知测试级别 '+tier);

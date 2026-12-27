@@ -36,7 +36,7 @@ test('地图树种、四家商店和所有展位与配置一致',()=>{
 
 test('车辆、服装、伙伴拒绝重复编号、不递增定价和无效模型参数',()=>{
   for(const [reader,rows,invalid] of [
-    [readVehicles,vehicles,[{speed:0},{launch:-1},{turn:Infinity},{id:20}]],
+    [readVehicles,vehicles,[{speed:0},{launch:-1},{inertia:0},{inertia:NaN},{turn:Infinity},{id:20}]],
     [readGarments,garments,[{stand:garments[0].stand},{range:-4},{touch:''},{id:1}]],
     [readPets,pets,[{duration:0},{damage:1.5},{hits:[[1,0,1],[.5,0,1]]},{hits:[[1,0]]},{hits:[[99,0,0]]}]]
   ]){

@@ -8,7 +8,7 @@
 | 工具价格、单击间隔、伤害、出手距离 | [tools.json](tools.json) | `stroke.duration` 用秒，`contact` 是动作内的命中比例。电锯等连续工具还要测长按和松开 |
 | 伙伴价格、伤害和啄击时机 | [pets.json](pets.json) | 对照作业动画和树上的落点，确认伙伴离开主人后队友能看到同一处动作 |
 | 裤装、招式、作用范围和展位 | [jeans.json](jeans.json) | `touch` 用于横屏触控短按钮。核对解锁招式、换装和卸下后的行为 |
-| 车价、速度、加速和转向 | [vehicles.json](vehicles.json) | `speed`、`launch`、`turn` 影响操控。改后检查空载、满载、过桥、停车和下车 |
+| 车价、速度、加速、载重手感和转向 | [vehicles.json](vehicles.json) | `speed`、`launch`、`turn` 影响操控。载重达到 `inertia` 千克时起步加速度减半，仍能继续装车。改后检查空载、满载、过桥、停车和下车 |
 
 ## 让 AI 协助调整
 

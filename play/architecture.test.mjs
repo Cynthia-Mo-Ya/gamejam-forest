@@ -50,7 +50,7 @@ test('共享模块按声明单向依赖，不可引入平台或测试实现',asy
     if(!source.startsWith('packages/'))continue;
     const owner=source.split('/')[1];
     for(const {path,external} of imports){
-      if(/^(content|design)\/.*\.json$|^play\/vendor\/(three\.module|rapier)\.min\.js$|^scene\/logic\/timber\.mjs$/.test(path)) continue;
+      if(/^(content|design)\/.*\.json$|^play\/vendor\/(three\.module|rapier)\.min\.js$/.test(path)) continue;
       let dep;
       if(external)dep=path.split('/')[0];
       else{

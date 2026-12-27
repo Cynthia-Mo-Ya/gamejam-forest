@@ -30,7 +30,7 @@ node tools/bears/variants.mjs .work/bears/Guardian.glb assets/bears --jpeg --siz
 node tools/bears/validate.mjs
 python3 tools/audio/build.py
 node tools/bears/preview.mjs
-node --test play/*.test.mjs scene/logic/timber.test.mjs
+npm test
 python3 -X utf8 tools/package.py
 ```
 

@@ -6,6 +6,7 @@
     "speed": 12,
     "turn": 1.9,
     "launch": 11,
+    "inertia": 42,
     "price": 120
   },
   {
@@ -15,6 +16,7 @@
     "speed": 10,
     "turn": 1.28,
     "launch": 8,
+    "inertia": 68,
     "price": 260
   },
   {
@@ -24,6 +26,7 @@
     "speed": 13,
     "turn": 1.45,
     "launch": 10,
+    "inertia": 130,
     "price": 560
   },
   {
@@ -33,6 +36,7 @@
     "speed": 11,
     "turn": 0.82,
     "launch": 6,
+    "inertia": 340,
     "price": 1250
   }
 ]

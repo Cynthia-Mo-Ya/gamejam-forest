@@ -20,7 +20,7 @@ const displays=[
 export function readVehicles(items:typeof vehicles){
   const checked=series('vehicles',items,(row,field)=>{
     check(displays.some(d=>d.id===row.id)&&label(row.note),field+'.id/note');
-    check(positive(row.speed)&&positive(row.turn)&&positive(row.launch),field+'.speed/turn/launch');
+    check(positive(row.speed)&&positive(row.turn)&&positive(row.launch)&&positive(row.inertia),field+'.speed/turn/launch/inertia');
   });
   check(checked.length===displays.length,'vehicles.displays');
   return checked;

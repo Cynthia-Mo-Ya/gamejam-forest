@@ -3,7 +3,7 @@ import type {WheelBet,RouletteLog,RouletteRound,RouletteTable,RouletteClock,Roul
 import type {Point} from '../core/math.ts';
 import type {Actions} from '../core/controls.ts';
 import type {Geography} from '../core/geography.ts';
-import {sellLog} from '../../scene/logic/timber.mjs';
+import {sellLog} from './timber.ts';
 import {dividerTimes} from './roulette-motion.ts';
 
 type Stake=Pick<RouletteLog,'basePrice'|'multiplier'>;

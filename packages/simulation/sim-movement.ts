@@ -8,7 +8,7 @@ import {deckHeight,rides} from '../gameplay/fleet.ts';
 import {trickPicker} from '../gameplay/skate-tricks.ts';
 import {moveReaction} from '../physics/player-combat.ts';
 import {smooth,waterDepth,surface as groundAt} from '../gameplay/travel.ts';
-import {vehicleHandling} from '../../scene/logic/timber.mjs';
+import {vehicleHandling} from '../gameplay/timber.ts';
 
 export function createMovement({layout,state,houses,collision,learned,cue,say}:Context,home:Point,
   physics:Context['physics'],combat:Context['combat'],town:ReturnType<typeof createTown>){

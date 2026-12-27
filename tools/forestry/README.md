@@ -34,7 +34,7 @@
 ```sh
 python3 tools/package.py
 node tools/forestry/preview.mjs
-node --test play/*.test.mjs scene/logic/timber.test.mjs
+npm test
 ```
 
 本地已检查桌面离线启动和触屏模拟出拳、工具铺领取与切换、七件道具的手持与使用姿势，以及手套打响指、腕刀挥动与链条运动。预览页可拖动旋转工具、滚轮缩放、切换第一视角、上下拖动查看手部位置和循环播放动作。

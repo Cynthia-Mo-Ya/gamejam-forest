@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {sellLog,vehicleHandling} from "./timber.mjs";
+import {sellLog,vehicleHandling} from "../packages/gameplay/timber.ts";
 
 test('每根原木按树种原价结算，只给整数金币',()=>{
   assert.equal(sellLog(19.9),19);
@@ -16,5 +16,15 @@ test('增加质量连续改变加速与制动，相同车型的巡航速度不�
       assert.equal(current.topSpeed,prev.topSpeed);
       prev=current;
     }
+  }
+});
+
+test('四款车分别达到配置载重时起步加速度减半，制动距离按原比例增加',()=>{
+  for(const [id,mass] of [[3,42],[4,68],[5,130],[6,340]]){
+    const empty=vehicleHandling(0,10,{id});
+    const loaded=vehicleHandling(mass,10,{id});
+    assert.equal(loaded.launch,empty.launch/2);
+    assert.ok(Math.abs(loaded.brakeDistance/empty.brakeDistance-1.82)<1e-12);
+    assert.equal(loaded.topSpeed,empty.topSpeed);
   }
 });
