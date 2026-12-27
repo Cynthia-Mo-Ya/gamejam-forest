@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {phone} from '../tools/cg/props.js';
-import {direct} from '../tools/cg/takes.js';
-import {openingCadence} from '../tools/cg/live.js';
-import {bedroomView} from '../tools/cg/snuggle.js';
+import {phone} from './opening/props.ts';
+import {direct} from './opening/takes.ts';
+import {splitTake} from './opening/split.ts';
+import {openingCadence} from './opening/live.ts';
+import {bedroomView} from './opening/snuggle.ts';
 
 test('卧室机位只绘制室内与灯光，跳过、回看或结束时恢复镜头和所有原有图层',()=>{
   const scene=new T.Scene(),camera=new T.PerspectiveCamera();
@@ -183,4 +184,26 @@ test('预热、特写、二次观看和从后段开始均仅使用一张手机�
     }
     entry.close();
   }
+});
+
+test('分屏时退出会恢复主镜头并释放熊窝副机位',()=>{
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),sun=new T.DirectionalLight();
+  sun.castShadow=true;
+  scene.add(sun);
+  const releases=[];
+  const renderer={render(world,other){
+    assert.equal(world,scene);
+    assert.notEqual(other,camera);
+    other.addEventListener('dispose',()=>releases.push('secondary'));
+  }};
+  camera.addEventListener('dispose',()=>releases.push('main'));
+  const split=splitTake({scene,camera,renderer,units:[{},{}],shadows:[{},{},{},{}]},
+    {startle(){}},new T.PointLight());
+  split.frame(18);
+  assert.equal(camera.view.enabled,true);
+  split.compose(new Proxy({},{get:()=>()=>{}}),18);
+  split.dispose();
+  assert.equal(camera.view.enabled,false);
+  assert.equal(split.active,false);
+  assert.deepEqual(releases,['secondary']);
 });

@@ -20,7 +20,7 @@ type Choice=
   | {mode:'solo';slot:Slot|null;showStudio:boolean}
   | {mode:'multiplayer';slot?:never;showStudio:true};
 type Network={connected:boolean;disconnect():void};
-type OpeningModule=typeof import('../../tools/cg/live.js');
+type OpeningModule=typeof import('../opening/live.ts');
 type Preparation=Awaited<ReturnType<typeof prepareSolo>>;
 type Scene=Awaited<ReturnType<typeof makeWorld>>;
 // The embedded release can restart in the same page. The web release
@@ -46,7 +46,7 @@ export interface TitleSession {
   net:Network;
   lanUi?:ReturnType<typeof import('../lan/multiplayer.ts').openLobby>['ui'];
   enterStudio:ReturnType<typeof prepareFaceRoom>;
-  art:object;
+  art:import('../studio/face-art.ts').FacePainter;
   loop:ReturnType<typeof createGameLoop>;
   loadOpening?:()=>Promise<OpeningModule>;
   waitForMedia():Promise<void>;
@@ -95,7 +95,9 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
   let opening:Awaited<ReturnType<OpeningModule['prepareOpening']>>|undefined;
   let openingModule:Promise<OpeningModule|null>|undefined;
   let preparedFilm:ReturnType<typeof preloadOpening>;
+  platform.onEnd?.(()=>opening?.dispose());
   function entryFailed(error:unknown){
+    opening?.dispose();
     console.error('进入游戏失败',error);
     warn('进入林场时遇到了问题，请重试。');
     enterStudio.abort();
@@ -135,7 +137,7 @@ export async function showTitle({sim,hud,draw,graphics,audio,net,lanUi,enterStud
       }
     }
     if(graphics.restoring)await graphics.restoring;
-    if(graphics.failed)return;
+    if(graphics.failed){opening?.dispose();return}
     let room:ReturnType<Scene['openStudio']>|undefined;
     // Stage only the picture. Keep input, simulation and the solo slot
     // untouched until handoff. Only the handheld can compile during the

@@ -41,7 +41,7 @@ async function boot() {
     import('./runtime/web-platform.ts'),
   ]);
   const loadPanels = typeof __EMBEDDED__==='undefined' ? () => import('../packages/ui/browser.tsx') : undefined;
-  const opening = () => import('../tools/cg/live.js');
+  const opening = () => import('./opening/live.ts');
   // Inline modules share the parsing task with the embedded assets.
   // Give the paper animation a paint before starting the renderer.
   if(location.protocol==='file:')await yieldForLoading();

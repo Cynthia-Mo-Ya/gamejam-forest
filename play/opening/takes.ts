@@ -1,21 +1,28 @@
-import * as T from '../../play/vendor/three.module.min.js';
+import type {GameState} from '../../packages/simulation/state.ts';
+import type {Bear} from '../../packages/simulation/bear-state.ts';
+import type {Controls} from '../../packages/core/controls.ts';
+import type {ActorFace} from './expressions.ts';
+import {stageLog,type Stage,type Shot,type Lens,type BorrowedLight,type Phone} from './shot.ts';
+import {glRenderer} from '../runtime/renderer.ts';
+import {part,isSurface} from '../render/model.ts';
+import * as T from '../vendor/three.module.min.js';
 // Map coordinates for actors, world metres for lens marks. Each take starts
 // with the gameplay pose and adds only the movement needed by this camera.
-import {releaseModel,meshResources} from '../../play/render/release-view.ts';
-import {phone,scenery} from './props.js';
-import {preparePrograms} from '../../play/render/compile-programs.ts';
-import {shadowPrograms} from '../../play/render/world-loading.ts';
-import {buildNow} from '../../play/runtime/loading-steps.ts';
-import {arm} from '../../play/render/actors/arm-rig.ts';
+import {releaseModel,meshResources} from '../render/release-view.ts';
+import {phone,scenery} from './props.ts';
+import {preparePrograms} from '../render/compile-programs.ts';
+import {shadowPrograms} from '../render/world-loading.ts';
+import {buildNow} from '../runtime/loading-steps.ts';
+import {arm} from '../render/actors/arm-rig.ts';
 import {maxHp} from '../../packages/gameplay/health.ts';
-import {snuggle} from './snuggle.js';
-import {rangerDoor} from './ranger-door.js';
-import {recovery} from './recovery.js';
-import {chop} from './chop.js';
-import {splitTake} from './split.js';
-import {finish} from './titles.js';
+import {snuggle} from './snuggle.ts';
+import {rangerDoor} from './ranger-door.ts';
+import {recovery} from './recovery.ts';
+import {chop} from './chop.ts';
+import {splitTake} from './split.ts';
+import {finish} from './titles.ts';
 const {sin,cos,PI,min,max}=Math;
-const sat=x=>min(1,max(0,x)),smooth=x=>x*x*(3-2*x);
+const sat=(x:number)=>min(1,max(0,x)),smooth=(x:number)=>x*x*(3-2*x);
 // After the insert, keep the bear running independently of the fallen rider.
 // Map metres and velocity (m/s). Pass behind the stone, then bank toward Doudou.
 const pursuit=[
@@ -26,13 +33,13 @@ const pursuit=[
   [28.43,99.76,101.78,.54,0],
   [28.55,99.79,101.78,0,0]
 ];
-function track(t){
-  const i=t>=pursuit.at(-1)[0]?pursuit.length-1:pursuit.findIndex(row=>row[0]>t);
+function track(t:number){
+  const i=t>=pursuit.at(-1)![0]?pursuit.length-1:pursuit.findIndex(row=>row[0]>t);
   const a=pursuit[i-1],b=pursuit[i],dt=b[0]-a[0],p=(t-a[0])/dt;
-  const axis=k=>a[k]+(b[k]-a[k])*smooth(p)+dt*p*(1-p)*((1-p)*a[k+2]-p*b[k+2]);
+  const axis=(k:number)=>a[k]+(b[k]-a[k])*smooth(p)+dt*p*(1-p)*((1-p)*a[k+2]-p*b[k+2]);
   return {x:axis(1),y:axis(2)};
 }
-function pursue(b,t){
+function pursue(b:Bear,t:number){
   // Sampling by distance keeps the feet planted during braking and makes
   // a standalone preview at any time match the full take.
   let at=pursuit[0][0],gait=at*2.46,point=track(at),stride=3.8;
@@ -42,7 +49,7 @@ function pursue(b,t){
     gait+=d/stride;
     at=next;point=q;
   }
-  const from=track(max(pursuit[0][0],t-.075)),to=track(min(pursuit.at(-1)[0],t+.16));
+  const from=track(max(pursuit[0][0],t-.075)),to=track(min(pursuit.at(-1)![0],t+.16));
   Object.assign(b,point,{gait,stride,yaw:Math.atan2(to.y-from.y,to.x-from.x),walking:t<28.43});
 }
 // Approximate camera marks in map metres. Only a hint for the grass cache,
@@ -51,18 +58,27 @@ const cuts=[
   [8.9,21,96],[16.42,53,77],[22.6,71,16],[25.65,65,95],[43.5,220,63],[46,22,93],
 ];
 
-export function direct({s,face,wordmark,compact=false}){
+interface Direction {
+  s:GameState;face:ActorFace;wordmark:HTMLCanvasElement[];compact?:boolean;
+}
+
+export function direct({s,face,wordmark,compact=false}:Direction){
   const props=new T.Group();
-  let restoreScene,far,borrowed,shadows;
-  const b=s.bears[1],wood={kind:'oak',radius:.217,rotation:[0,0,0,1],axis:{x:1,y:0,z:0}};
+  let restoreScene:(()=>void)|undefined,far:number,borrowed:BorrowedLight|undefined;
+  let shadows:ReturnType<typeof shadowPrograms>|undefined;
+  const b=s.bears[1],wood=stageLog('oak',.217);
   const logging=chop({s,face});
-  let t=0,set,key,mobile,bed,door,cup,boardMarker,ground,shake=0,focus=0;
-  let entry,wake,afterImpact,split;
-  const u=(a,z)=>sat((t-a)/(z-a)),e=(a,z)=>smooth(u(a,z)),bell=(center,r)=>max(0,1-Math.abs(t-center)/r);
-  const adjust=[],hands=[];
-  const V=(...p)=>new T.Vector3(...p);
+  let t=0,shake=0,focus=0,afterImpact=0;
+  let set:ReturnType<typeof scenery>,mobile:Phone,bed:ReturnType<typeof snuggle>;
+  let entry:ReturnType<typeof rangerDoor>,wake:ReturnType<typeof recovery>;
+  let split:ReturnType<typeof splitTake>|undefined,key:T.PointLight|undefined;
+  let door:T.Object3D,cup:T.Object3D|undefined,boardMarker:T.Object3D|undefined;
+  let ground:Shot['g']|undefined;
+  const u=(a:number,z:number)=>sat((t-a)/(z-a)),e=(a:number,z:number)=>smooth(u(a,z)),bell=(center:number,r:number)=>max(0,1-Math.abs(t-center)/r);
+  const adjust:[T.Object3D,T.Quaternion][]=[],hands:ReturnType<typeof arm>[]=[];
+  const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
   const inDen=()=>t<5.9||t>=19.6&&t<22.65;
-  function before(time){
+  function before(time:number):Controls{
     split?.reset();
     bed?.restore();logging.restore();
     // Unwind the nod before the turn when both are applied to the head.
@@ -135,7 +151,7 @@ export function direct({s,face,wordmark,compact=false}){
   }
   // Build without posing live actors. Nothing is visible in the menu,
   // and the preview renderer can still take a single frame synchronously.
-  function* dress({scene,bear,renderer,camera}){
+  function* dress({scene,bear,renderer,camera}:Stage){
     set=scenery(props,compact);
     mobile=phone(props,compact);
     yield;
@@ -144,7 +160,7 @@ export function direct({s,face,wordmark,compact=false}){
     bed=snuggle({scene,bear,mobile});bed.restore();
     wake=recovery(scene,bear,mobile);wake.hide();
     yield;
-    if(!renderer?.isWebGLRenderer)return;
+    if(!renderer||!camera||!glRenderer(renderer))return;
     // Bind the bedroom close-up before the soundtrack reaches its cut.
     renderer.initTexture(mobile.prepare());
     yield;
@@ -159,18 +175,18 @@ export function direct({s,face,wordmark,compact=false}){
     const hands=scene.getObjectByName('HandPoses');
     const fingers=hands?.getObjectByName('LeftHand');
     if(fingers)cast.children.push(fingers);
-    const casters=[];
-    fingers?.traverse(o=>{if(o.isMesh)casters.push(o)});
-    props.getObjectByName('Ranger_Home')?.traverse(o=>{if(o.material?.alphaTest)casters.push(o)});
+    const casters:T.Mesh[]=[];
+    fingers?.traverse(o=>{if(o instanceof T.Mesh)casters.push(o)});
+    props.getObjectByName('Ranger_Home')?.traverse(o=>{if(isSurface(o)&&o.material.alphaTest)casters.push(o)});
     for(const name of ['MountainRail_WarmRails','MountainRail_MetalCollars']){
       const mesh=scene.getObjectByName(name);
-      if(mesh)casters.push(mesh);
+      if(mesh instanceof T.Mesh)casters.push(mesh);
     }
     shadows=shadowPrograms(renderer,scene,camera,casters);
     return Promise.all([shadows.ready,preparePrograms(renderer,cast,camera,scene)])
       .then(()=>bed.prepare({renderer,camera}));
   }
-  function camera(world){
+  function camera(world:Shot){
     const {camera:cam,scene,people,units,shadows,telegraphs,partner,g,cart}=world;
     ground=g;
     const bear=units[1];
@@ -186,10 +202,10 @@ export function direct({s,face,wordmark,compact=false}){
       }
       split=splitTake(world,bed,key,compact);
       far=cam.far;
-      door=scene.getObjectByName('CabinFridgeDoor');cup=scene.getObjectByName('Den_Cup');
+      door=part(scene,'CabinFridgeDoor');cup=scene.getObjectByName('Den_Cup');
       boardMarker=scene.getObjectByName('Skateboard_Marker');
-      const objects=[bear,door,cup,boardMarker].filter(Boolean);
-      const saved=objects.map(o=>[o,o.position.clone(),o.rotation.clone(),o.scale.clone(),o.visible]);
+      const objects=[bear,door,cup,boardMarker].filter(o=>o!=null);
+      const saved=objects.map(o=>[o,o.position.clone(),o.rotation.clone(),o.scale.clone(),o.visible] as const);
       restoreScene=()=>{
         cam.far=far;
         for(const [o,p,r,k,visible] of saved){
@@ -207,13 +223,14 @@ export function direct({s,face,wordmark,compact=false}){
     if(cart)cart.visible=shadows[1].visible=false;
     bear.scale.setScalar(1);bear.rotation.set(0,PI/2-b.yaw,0,'YXZ');
     let show=true;
+    if(!key)throw Error('开场光源未就绪');
     key.intensity=0;
-    const lens=(eye,aim,fov,roll=0)=>{
+    const lens:Lens=(eye,aim,fov,roll=0)=>{
       cam.position.set(...eye);cam.lookAt(...aim);cam.fov=fov;
       cam.position.y+=.056*shake*sin(t*79);cam.position.x+=.04*shake*cos(t*62);
       cam.rotateZ(roll+.017*shake*sin(117*t));cam.updateProjectionMatrix();
     };
-    const insert=(mode,stamp)=>{
+    const insert=(mode:number,stamp=0)=>{
       const tap=stamp?e(stamp-.32,stamp)*(1-e(stamp+.035,stamp+.27)):-1;
       cam.add(mobile.g);mobile.g.scale.setScalar(.25);
       mobile.g.position.set(.003*sin(3*t),-.002-.002*cos(t*4),-.318-.011*max(0,tap));
@@ -316,15 +333,15 @@ export function direct({s,face,wordmark,compact=false}){
     }
     if(!show)people.visible=shadows[0].visible=false;
   }
-  function pose(world){
+  function pose(world:Shot){
     const {people,units}=world,bear=units[1];
-    function turn(root,name,axis,a){
-      const bone=root.getObjectByName(name),q=bone.parent.getWorldQuaternion(new T.Quaternion());
+    function turn(root:T.Object3D,name:string,axis:T.Vector3,a:number){
+      const bone=part(root,name),q=bone.parent!.getWorldQuaternion(new T.Quaternion());
       axis.applyQuaternion(q.invert());adjust.push([bone,bone.quaternion.clone()]);
       bone.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,a));
     }
-    const nod=(name,a)=>turn(bear,name,V(sin(b.yaw),0,-cos(b.yaw)),a);
-    const hand=side=>hands[side+1]??=arm(people,side);
+    const nod=(name:string,a:number)=>turn(bear,name,V(sin(b.yaw),0,-cos(b.yaw)),a);
+    const hand=(side:-1|1)=>hands[side+1]??=arm(people,side);
     if(t>=20.85&&t<22.65||t>=28.55&&t<30.76){
       const a=t<22.65?e(20.84,21.59):e(28.6,29.36);
       nod('Head',.55*a);nod('Jaw',.48*a);
@@ -339,7 +356,7 @@ export function direct({s,face,wordmark,compact=false}){
       const up=e(13.54,14)*(1-e(15.34,15.8)),check=sin(e(13.72,14.87)*PI*2);
       people.rotation.y=-.08+.21*check+(PI/2+.06)*e(15.35,15.875);
       people.rotation.x=.22*up*(1-e(14.85,15.03))-.07*bell(15.06,.18);
-      for(const side of [-1,1]){
+      for(const side of [-1,1] as const){
         const joint=hand(side),p=joint.hand.getWorldPosition(V());
         const end=people.localToWorld(V(-side*.43,1.13+.07*side*check+.12*bell(15.11,.16),.28));
         joint.solve(p.lerp(end,up),V(.33*side,.83,.30).normalize(),false);
@@ -369,7 +386,7 @@ export function direct({s,face,wordmark,compact=false}){
     if(afterImpact>=0&&t<32.61)wake.pose(afterImpact,turn,world.camera);
     if(t>=35.9&&t<37.5)hand(-1).solve(mobile.g.localToWorld(V(-.15,-.18,.12)),null,false);
   }
-  function prepare(time,prefetch){
+  function prepare(time:number,prefetch:(x:number,y:number,budget:number)=>void){
     for(const [cut,x,y] of cuts){
       if(cut<=time)continue;
       if(cut-time<=2.1)prefetch(x,y,compact?3:2);
@@ -382,6 +399,7 @@ export function direct({s,face,wordmark,compact=false}){
     borrowed?.restore();
     restoreScene?.();
     if(key&&!borrowed){key.removeFromParent();key.dispose()}
+    split?.dispose();
     borrowed=restoreScene=split=key=undefined;
     props.removeFromParent();
   }
@@ -393,15 +411,16 @@ export function direct({s,face,wordmark,compact=false}){
     if(mobile)props.add(mobile.g);
     if(bed)props.add(bed.room,bed.eyes);
     if(wake)props.add(wake.stars,wake.lids);
-    const shared=new Set([bed?.plaid]),maps=new Set();
+    const shared=new Set<T.Material|T.BufferGeometry>(),maps=new Set<T.Texture>();
+    if(bed)shared.add(bed.plaid);
     for(const item of meshResources(props)){
-      if(!shared.has(item)&&item.map)maps.add(item.map);
+      if(!shared.has(item)&&'map' in item&&item.map instanceof T.Texture)maps.add(item.map);
     }
     for(const map of maps)map.dispose();
     releaseModel(props,shared);
   }
-  return {props:dress,before,camera,pose,prepare,dispose,reset,get splitScreen(){return split.active},overlay(c){
-    split.compose(c,t);
-    finish(c,t,shake,focus,wordmark);
+  return {props:dress,before,camera,pose,prepare,dispose,reset,get splitScreen(){return !!split?.active},overlay(c:CanvasRenderingContext2D){
+    split?.compose(c,t);
+    finish(c,t,focus,wordmark);
   }};
 }

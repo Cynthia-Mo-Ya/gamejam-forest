@@ -7,6 +7,7 @@ interface Stage {
   frame(time:number,clock:number):void;
   dispose():void;
 }
+type Opening=((canvas:HTMLCanvasElement)=>Stage)&{dispose?():void};
 interface Graphics {failed:boolean;restoring:Promise<void>|null}
 type Transition='skip'|'ended';
 type Task=()=>unknown;
@@ -44,7 +45,7 @@ export function activateOpening(prepared?:HTMLDialogElement) {
 }
 
 export function playOpening(next:()=>void|Promise<void>, preparation:Task[] = [], graphics?:Graphics,
-  opening?:(canvas:HTMLCanvasElement)=>Stage, prepared?:HTMLDialogElement, prewarm?:Task) {
+  opening?:Opening, prepared?:HTMLDialogElement, prewarm?:Task) {
   // The director owns the gameplay camera until the wipe covers the frame.
   // Stage the cabin and handheld only after the director releases it.
   let step = 0;
@@ -64,12 +65,18 @@ export function playOpening(next:()=>void|Promise<void>, preparation:Task[] = []
     return next();
   }
   const template = document.querySelector<HTMLTemplateElement>('#opening');
-  if (!template || !opening) return ready();
+  if (!template || !opening) {
+    opening?.dispose?.();
+    return ready();
+  }
   if (document.querySelector('.rg-opening')) throw Error('开场已经在播放');
   const dialog = prepared && !prepared.querySelector('audio')?.error
     ? prepared : template.content.firstElementChild!.cloneNode(true) as HTMLDialogElement;
   const audio = dialog.querySelector('audio');
-  if (!audio) return ready();
+  if (!audio) {
+    opening.dispose?.();
+    return ready();
+  }
   const media = audio;
   let complete!:(leaving:Promise<void>)=>void;
   const completion = new Promise<void>(resolve => { complete = resolve; });
@@ -157,7 +164,8 @@ export function playOpening(next:()=>void|Promise<void>, preparation:Task[] = []
   function disposeStage() {
     const current = stage;
     stage = null;
-    current?.dispose();
+    if (current) current.dispose();
+    else opening?.dispose?.();
   }
   async function handoff() {
     try {

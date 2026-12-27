@@ -64,7 +64,7 @@ async function start(restart=false){
     await yieldForLoading();
     await launch({profile:'',devServer:false},{
       platform:{bindMenu,confirmNew,engines,restart,showDialog,onEnd:onSessionEnd},
-      loadAssets,paperUrl:__PAPER_URL__,opening:()=>import('../../tools/cg/live.js')
+      loadAssets,paperUrl:__PAPER_URL__,opening:()=>import('../../play/opening/live.ts')
     });
   }catch(error){
     console.error(error);

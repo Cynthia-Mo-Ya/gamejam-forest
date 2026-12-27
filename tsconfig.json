@@ -23,6 +23,7 @@
   },
   "include": [
     "play/**/*.ts",
+    "tools/cg/stage.ts",
     "抖音版/src/*.ts",
     "server/**/*.ts",
     "packages/**/*.ts",

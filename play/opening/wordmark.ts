@@ -1,14 +1,14 @@
-import {buildNow} from '../../play/runtime/loading-steps.ts';
+import {buildNow} from '../runtime/loading-steps.ts';
 
 // Use the cover's actual brush strokes. Bake the ink and offset edges once,
 // outside the capture loop, so that both lines can land independently.
-export function* wordmarkSteps(original,scale=1){
+export function* wordmarkSteps(original:HTMLImageElement,scale=1){
   const w=original.naturalWidth,h=original.naturalHeight;
   function sheet(){
     const canvas=document.createElement('canvas');
     canvas.width=Math.round(w*scale);
     canvas.height=Math.round(h*scale);
-    const ctx=canvas.getContext('2d');
+    const ctx=canvas.getContext('2d')!;
     ctx.scale(canvas.width/w,canvas.height/h);
     return ctx;
   }
@@ -25,13 +25,13 @@ export function* wordmarkSteps(original,scale=1){
 
   // The long downstroke of 腚 dips below the baseline, beside 发.
   const top=new Path2D('M0 0H2035V460H1440V500H744V798H0Z');
-  function* line(lower){
+  function* line(lower:boolean){
     const face=sheet(),stamp=sheet();
     face.drawImage(ink.canvas,0,0,w,h);
     face.globalCompositeOperation=lower?'destination-out':'destination-in';
     face.fill(top);
     face.globalCompositeOperation='source-in';
-    const tint=color=>{
+    const tint=(color:string|CanvasGradient)=>{
       face.fillStyle=color;
       face.fillRect(0,0,w,h);
     };
@@ -58,4 +58,4 @@ export function* wordmarkSteps(original,scale=1){
 }
 
 // The frame exporter can seek straight to the end title.
-export const createWordmark=(image,scale)=>buildNow(wordmarkSteps(image,scale));
+export const createWordmark=(image:HTMLImageElement,scale=1)=>buildNow(wordmarkSteps(image,scale));

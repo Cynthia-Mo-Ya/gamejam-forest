@@ -1,29 +1,31 @@
-import * as T from '../../play/vendor/three.module.min.js';
-import {preparePrograms} from '../../play/render/compile-programs.ts';
-import {shadowPrograms} from '../../play/render/world-loading.ts';
-import {RoundedBoxGeometry} from '../../play/vendor/RoundedBoxGeometry.js';
+import type {Stage,Lens,Phone} from './shot.ts';
+import {part as node,isSurface} from '../render/model.ts';
+import * as T from '../vendor/three.module.min.js';
+import {preparePrograms} from '../render/compile-programs.ts';
+import {shadowPrograms} from '../render/world-loading.ts';
+import {RoundedBoxGeometry} from '../vendor/RoundedBoxGeometry.js';
 
 // This reverse shot is enclosed by the den. The phone adds a second
 // point light, which would otherwise compile new variants of the terrain,
 // cable, forest and their shadow casters behind the wall.
-export function bedroomView(scene,roots){
-  const layer=2,added=[];
-  function include(o){
+export function bedroomView(scene:T.Scene,roots:(T.Object3D|undefined)[]){
+  const layer=2,added:T.Object3D[]=[];
+  function include(o:T.Object3D){
     if(o.layers.isEnabled(layer))return;
     added.push(o);
     o.layers.enable(layer);
   }
-  let active,mask;
+  let active:T.Camera|null=null,mask:number;
   function restore(){
     if(active)active.layers.mask=mask;
     active=null;
   }
   return {
-    enter(camera){
+    enter(camera:T.Camera){
       if(!added.length){
         for(const root of roots)root?.traverse(include);
         // Keep mirror-only lights out of the film's shader variants.
-        scene.traverse(o=>{if(o.isLight&&camera.layers.test(o.layers))include(o)});
+        scene.traverse(o=>{if(o instanceof T.Light&&camera.layers.test(o.layers))include(o)});
       }
       restore();
       active=camera;
@@ -39,13 +41,15 @@ export function bedroomView(scene,roots){
   };
 }
 
-export function snuggle({scene,bear,mobile}){
-  const {sin,cos,PI,abs,exp}=Math,V=(...p)=>new T.Vector3(...p);
+export function snuggle({scene,bear,mobile}:Stage&{mobile:Phone}){
+  const {sin,cos,PI,abs,exp}=Math,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
   const room=new T.Group();scene.add(room);room.position.set(-26,5,-49);
-  const bed=scene.getObjectByName('Den_Bed');
-  const plaid=bed.children.find(o=>o.material?.map).material;
-  const mat=color=>new T.MeshLambertMaterial({color});
-  function piece(geo,m,x,y,z){
+  const bed=node(scene,'Den_Bed');
+  const blanketMesh=bed.children.find(o=>isSurface(o)&&'map' in o.material&&o.material.map);
+  if(!blanketMesh||!isSurface(blanketMesh))throw Error('熊窝缺少格纹棉被');
+  const plaid=blanketMesh.material;
+  const mat=(color:number)=>new T.MeshLambertMaterial({color});
+  function piece(geo:T.BufferGeometry,m:T.Material,x:number,y:number,z:number){
     const obj=new T.Mesh(geo,m);room.add(obj);obj.position.set(x,y,z);
     obj.receiveShadow=obj.castShadow=true;return obj;
   }
@@ -65,7 +69,7 @@ export function snuggle({scene,bear,mobile}){
   // and an eased crest over the knees keep its silhouette soft in profile.
   const blanket=piece(new T.BoxGeometry(2.92,.31,2.17,80,6,60),plaid,0,0,.56);
   const {position,uv}=blanket.geometry.attributes;
-  function height(x,z){
+  function height(x:number,z:number){
     const side=1/(1+exp(9*(abs(x)-.884)));
     return .03+side*(.545-.18*z+.016*sin(3*z+x)+.03*sin(15*x+4*z)+.15*exp(-9*(z-.74)**2)-.058*exp(-11*(z+.18)**2))+.028*sin(7*x-2*z);
   }
@@ -80,24 +84,25 @@ export function snuggle({scene,bear,mobile}){
     const x=(i-14)*.099;return V(x,height(x,-.43)+.085,-.418);
   });
   const hem=piece(new T.TubeGeometry(new T.CatmullRomCurve3(seam),84,.105,16),mat(0xffdf9c),0,0,0);
-  const base=[],part=name=>bear.getObjectByName(name);
-  function save(o){base.push([o,o.quaternion.clone(),o.position.clone(),o.scale.clone()]);}
-  const world=o=>o.getWorldPosition(V());
-  function adjust(o,q){
+  const base:[T.Object3D,T.Quaternion,T.Vector3,T.Vector3][]=[];
+  const part=(name:string)=>node(bear,name);
+  function save(o:T.Object3D){base.push([o,o.quaternion.clone(),o.position.clone(),o.scale.clone()]);}
+  const world=(o:T.Object3D)=>o.getWorldPosition(V());
+  function adjust(o:T.Object3D,q:T.Quaternion){
     save(o);
-    const parent=o.parent.getWorldQuaternion(new T.Quaternion());
+    const parent=o.parent!.getWorldQuaternion(new T.Quaternion());
     o.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent));
   }
-  function turn(name,a,axis=V(1,0,0)){
+  function turn(name:string,a:number,axis=V(1,0,0)){
     adjust(part(name),new T.Quaternion().setFromAxisAngle(axis,a));
   }
-  function point(name,child,dest){
+  function point(name:string,child:string,dest:T.Vector3){
     const o=part(name),p=world(o);
     adjust(o,new T.Quaternion().setFromUnitVectors(world(part(child)).sub(p).normalize(),dest.sub(p).normalize()));
   }
   const den=scene.getObjectByName('Hollow_Den');
   const view=bedroomView(scene,[room,bear,mobile.g,den]);
-  function shoot(t,lens,camera){
+  function shoot(t:number,lens:Lens,camera:T.PerspectiveCamera){
     view.enter(camera);
     save(bear);
     room.visible=true;bear.position.set(-26,6.065,-48.8);bear.scale.setScalar(.77);
@@ -131,7 +136,7 @@ export function snuggle({scene,bear,mobile}){
   const fur=mat(0x2e2927),ink=new T.MeshBasicMaterial({color:0x160e0a});
   const white=new T.MeshBasicMaterial({color:0xffefc8});
   const orb=new T.SphereGeometry(1,24,16);
-  function oval(parent,m,x,y,z,w,h,d){
+  function oval(parent:T.Object3D,m:T.Material,x:number,y:number,z:number,w:number,h:number,d:number){
     const o=new T.Mesh(orb,m);parent.add(o);
     o.position.set(x,y,z);o.scale.set(w,h,d);return o;
   }
@@ -143,7 +148,7 @@ export function snuggle({scene,bear,mobile}){
     oval(wide,ink,.151,.483,.161*side,.034,.013,.028);
     oval(wide,white,.163,.495,.151*side,.009,.005,.009);
   }
-  function startle(t,jump,jolt,thud){
+  function startle(t:number,jump:number,jolt:number,thud:number){
     save(bear);
     room.visible=eyes.visible=true;
     const open=T.MathUtils.smoothstep(t,18.54,18.609)*(1-T.MathUtils.smoothstep(t,19.02,19.18));
@@ -183,10 +188,10 @@ export function snuggle({scene,bear,mobile}){
   // programs ahead of playback, before the soundtrack reaches the cut.
   // Use meshes only so the room light is counted exactly once. Projection
   // is synchronous, the driver can finish linking while the menu loads.
-  let shadows;
-  function prepare({renderer,camera}){
-    const group=new T.Group(),meshes=new Set();
-    const include=o=>o?.traverse(m=>{if(m.isMesh)meshes.add(m)});
+  let shadows:ReturnType<typeof shadowPrograms>|undefined;
+  function prepare({renderer,camera}:{renderer:T.WebGLRenderer;camera:T.Camera}){
+    const group=new T.Group(),meshes=new Set<T.Mesh>();
+    const include=(o?:T.Object3D)=>o?.traverse(m=>{if(m instanceof T.Mesh)meshes.add(m)});
     const coat=bear.getObjectByName('GuardianCoat');
     for(const o of [room,mobile.g,coat,den])include(o);
     group.children.push(...meshes);
@@ -196,8 +201,8 @@ export function snuggle({scene,bear,mobile}){
       const color=preparePrograms(renderer,group,camera,scene);
       // At the cut back outdoors, WebGL draws the first sun map before
       // updating the light list. It still has the close-up's two lamps.
-      const casters=[room.children.find(o=>o.isMesh),den,coat,scene.getObjectByName('Canyon_HardFaces'),
-        scene.getObjectByName('Woodland_pine_wood_shadow')].filter(Boolean);
+      const casters=[room.children.find(o=>o instanceof T.Mesh),den,coat,scene.getObjectByName('Canyon_HardFaces'),
+        scene.getObjectByName('Woodland_pine_wood_shadow')].filter((o):o is T.Mesh=>o instanceof T.Mesh);
       shadows=shadowPrograms(renderer,scene,camera,casters);
       return Promise.all([color,shadows.ready]);
     }finally{room.visible=visible}

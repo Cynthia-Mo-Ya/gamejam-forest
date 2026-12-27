@@ -1,9 +1,13 @@
-import * as T from '../../play/vendor/three.module.min.js';
+import type {Shot} from './shot.ts';
+import type {snuggle} from './snuggle.ts';
+import * as T from '../vendor/three.module.min.js';
 // The director's clock is three seconds behind the finished film here.
 // Both lenses photograph the same live frame. Do not advance the simulation
 // or touch the main camera between the forest and bedroom exposures.
-export function splitTake({scene,camera,renderer,shadows,units},bed,key,compact=false){
-  const den=camera.clone(false),sun=scene.children.find(o=>o.isDirectionalLight&&o.castShadow);
+export function splitTake({scene,camera,renderer,shadows,units}:Shot,bed:ReturnType<typeof snuggle>,
+                          key:T.PointLight,compact=false){
+  const den=new T.PerspectiveCamera().copy(camera,false);
+  const sun=scene.children.find((o):o is T.DirectionalLight=>o instanceof T.DirectionalLight&&o.castShadow);
   if(compact)den.far=14;
   const ease=T.MathUtils.smoothstep;
   let width=0;
@@ -11,7 +15,7 @@ export function splitTake({scene,camera,renderer,shadows,units},bed,key,compact=
     if(width)camera.clearViewOffset();
     width=0;
   }
-  function frame(t){
+  function frame(t:number){
     const enter=ease(t,17.5,17.84),fall=ease(t,18.6,19.45);
     width=enter*(718-48*fall);
     // WebGPU uploads a skeleton only once per frame. Keep the bear out
@@ -21,8 +25,9 @@ export function splitTake({scene,camera,renderer,shadows,units},bed,key,compact=
     camera.fov+=enter*(17+4*fall+4*step);
     camera.setViewOffset(1600,900,width*.5+enter*(10-31*(1-fall)),0,1600,900);
   }
-  function compose(c,t){
+  function compose(c:CanvasRenderingContext2D,t:number){
     if(!width)return;
+    if(!sun)throw Error('开场分屏缺少日光');
     const jump=ease(t,18.54,18.7),land=ease(t,19.38,19.57);
     const jolt=Math.max(0,1-((t-18.72)/.19)**2)**2;
     const thud=Math.max(0,1-((t-19.43)/.11)**2)**2;
@@ -55,5 +60,5 @@ export function splitTake({scene,camera,renderer,shadows,units},bed,key,compact=
     c.lineWidth=7;c.strokeStyle='#ffefbd';c.stroke();
     c.restore();
   }
-  return {frame,compose,reset,get active(){return width>0}};
+  return {frame,compose,reset,dispose(){reset();den.dispose()},get active(){return width>0}};
 }

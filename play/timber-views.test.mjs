@@ -7,7 +7,7 @@ import {snapTrees} from '../packages/gameplay/snap.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {loadValleyLayout} from './test-layout.mjs';
 import {timberViews} from './render/forest/timber-views.ts';
-import {chop} from '../tools/cg/chop.js';
+import {chop} from './opening/chop.ts';
 
 function setup(){
   const scene=new T.Scene(),templates=new Map();

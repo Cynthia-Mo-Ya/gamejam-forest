@@ -80,10 +80,11 @@ test('游戏 HTTP 入口不公开测试物理引擎、服务端、依赖与构�
   t.after(()=>server.close());
   const status=async path=>(await fetch('http://127.0.0.1:'+server.port+path,{method:'HEAD'})).status;
   for(const path of ['/tests/reference/cannon-es.min.js','/server/rooms.ts','/SERVER/player-authority.ts',
-    '/node_modules/three/package.json','/tools/bundle.mjs','/play/sim.test.mjs','/AGENTS.md','/package-lock.json']){
+    '/node_modules/three/package.json','/tools/bundle.mjs','/tools/cg/stage.ts','/tools/cg/record.mjs',
+    '/tools/cg/live.js','/play/sim.test.mjs','/AGENTS.md','/package-lock.json']){
     assert.equal(await status(path),403,path);
   }
-  for(const path of ['/tools/cg/live.js','/packages/core/entities.ts','/play/vendor/rapier.wasm']){
+  for(const path of ['/play/opening/live.ts','/packages/core/entities.ts','/play/vendor/rapier.wasm']){
     assert.equal(await status(path),200,path);
   }
 });

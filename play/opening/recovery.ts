@@ -1,11 +1,13 @@
+import type {Turn,Lens,Phone} from './shot.ts';
+import {part} from '../render/model.ts';
 // Time here is in seconds since the paws hit the ground.
-import * as T from '../../play/vendor/three.module.min.js';
+import * as T from '../vendor/three.module.min.js';
 const {sin,cos,PI,atan2,acos,hypot}=Math;
-const V=(...p)=>new T.Vector3(...p);
-const ease=(t,a,b)=>T.MathUtils.smoothstep(t,a,b);
-const bump=(t,c,r)=>Math.max(0,1-((t-c)/r)**2)**2;
-const basic=color=>new T.MeshBasicMaterial({color,toneMapped:false});
-function stars(scene){
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+const ease=(t:number,a:number,b:number)=>T.MathUtils.smoothstep(t,a,b);
+const bump=(t:number,c:number,r:number)=>Math.max(0,1-((t-c)/r)**2)**2;
+const basic=(color:number)=>new T.MeshBasicMaterial({color,toneMapped:false});
+function stars(scene:T.Scene){
   const group=new T.Group();
   group.name='Ranger_SeeingStars';scene.add(group);
   const shape=new T.Shape();
@@ -27,7 +29,7 @@ function stars(scene){
     });
     return {star,sparks};
   });
-  function draw(t,head,cam){
+  function draw(t:number,head:T.Vector3,cam:T.Camera){
     if(t<.20||t>2.49)return;
     group.visible=true;
     group.position.copy(head);
@@ -37,7 +39,7 @@ function stars(scene){
       const a=spin+i*PI/2,release=ease(t,1.98+.047*i,2.31+.047*i);
       const radius=.80+.72*release;
       const size=ease(t,.2+.05*i,.39+.05*i)*(1-release);
-      const place=(o,q)=>{
+      const place=(o:T.Object3D,q:number)=>{
         o.position.set(radius*cos(q),.165*sin(q-.39)+.059*cos(2*q+3*t)+release*.41,radius*sin(q));
       };
       place(star,a);star.quaternion.copy(cam.quaternion);
@@ -56,7 +58,7 @@ function stars(scene){
 
 // The game bear has painted irises. Fit the lids to the brow in Head space
 // so they follow the full shake, including the frames seen from the side.
-function eyelids(head){
+function eyelids(head:T.Object3D){
   const lids=new T.Group();head.add(lids);
   const coat=new T.MeshStandardMaterial({color:0x352c28,roughness:1});
   const crease=new T.MeshBasicMaterial({color:0x160e0a});
@@ -73,14 +75,14 @@ function eyelids(head){
 
 // Keep the wrist and ankle against the ground as the chest drops. Front
 // elbows fold back, knees tuck forward, and the paws retain their angle.
-function plant(bear,turn,side,front,weight,floor,grasp,phone,lift){
+function plant(bear:T.Object3D,turn:Turn,side:string,front:boolean,weight:number,floor:number,grasp:number,phone:T.Vector3|null,lift:number){
   const [hip,knee,paw]=(front?['UpperArm','Forearm','FrontPaw']:['Thigh','Shin','HindPaw']).map(k=>k+'_'+side);
-  const P=k=>bear.getObjectByName(k).getWorldPosition(V());
+  const P=(k:string)=>part(bear,k).getWorldPosition(V());
   const h=P(hip),k=P(knee),p=P(paw);
   const a=hypot(k.x-h.x,k.y-h.y),b=hypot(p.x-k.x,p.y-k.y);
   const target=V(p.x+(front?.46:-.08)*weight,floor+(front?.27:.23),p.z);
   let tilt=0;
-  if(grasp){
+  if(grasp&&phone){
     // The claws close over the case before either leaves the grass. The
     // wrist travels with the back of the phone as it rotates toward him.
     const arc=sin(PI*lift);
@@ -99,10 +101,10 @@ function plant(bear,turn,side,front,weight,floor,grasp,phone,lift){
   if(tilt)turn(bear,hip,V(1,0,0),-tilt);
 }
 
-export function recovery(scene,bear,mobile){
+export function recovery(scene:T.Scene,bear:T.Object3D,mobile:Phone){
   const orbit=stars(scene);
-  const lids=eyelids(bear.getObjectByName('Head'));
-  function shoot(t,lens,key){
+  const lids=eyelids(part(bear,'Head'));
+  function shoot(t:number,lens:Lens,key:T.PointLight){
     const {x,y,z}=bear.position;
     const push=ease(t,.24,1.81),up=ease(t,2.48,3.08),pick=ease(t,3.4,3.84);
     key.position.set(x+2.96,y+2.17,z+.64);key.intensity=11;
@@ -113,14 +115,14 @@ export function recovery(scene,bear,mobile){
     mobile.g.position.set(x+1.6+.042*pick,y+.067+.71*pick,z+1.02-.56*pick);
     mobile.g.rotation.set(PI/2-1.44*pick,-1.91,-.53,'YXZ');
   }
-  function pose(t,turn,cam){
+  function pose(t:number,turn:Turn,cam:T.Camera){
     const floor=bear.position.y;
     const reach=ease(t,3.01,3.43),lift=ease(t,3.4,3.84);
     const lean=ease(t,2.99,3.38)*(1-.7*lift);
     const slump=ease(t,0,.27)-.13*bump(t,.37,.14)-ease(t,2.48,3.05)+.35*lean;
     const sway=sin(5.7*t)*bump(t,1.04,.98),shake=sin(31*(t-1.91))*bump(t,2.16,.33);
     const look=ease(t,2.9,3.62);
-    const nod=(name,r)=>turn(bear,name,V(0,0,-1),r);
+    const nod=(name:string,r:number)=>turn(bear,name,V(0,0,-1),r);
     if(slump>0){
       bear.position.y-=slump*.574;
       bear.position.x+=slump*.08+.113*lean;
@@ -137,7 +139,7 @@ export function recovery(scene,bear,mobile){
     turn(bear,'Neck',V(0,1,0),.10*sway+.20*shake-.14*look);
     turn(bear,'Head',V(0,1,0),.12*sway+.33*shake-.22*look);
     nod('Jaw',.17*droop+.16*bump(t,2.48,.22)+.3*bump(t,3.65,.13)+.25*bump(t,3.87,.11));
-    orbit.draw(t,bear.getObjectByName('Head').getWorldPosition(V()),cam);
+    orbit.draw(t,part(bear,'Head').getWorldPosition(V()),cam);
   }
   return {shoot,pose,lids,stars:orbit.group,hide(){lids.visible=false;orbit.hide()}};
 }

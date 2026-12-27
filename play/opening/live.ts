@@ -1,17 +1,23 @@
-import {yieldForLoading} from '../../play/runtime/loading-steps.ts';
-import {touchScreen} from '../../play/runtime/viewport.ts';
+import type {makeWorld} from '../world.ts';
+import type {Layout} from '../../packages/simulation/state.ts';
+import type {Face} from '../../packages/gameplay/face-config.ts';
+import type {FacePainter} from '../studio/face-art.ts';
+type Preview=(config?:Face,art?:FacePainter)=>number;
+type World=Awaited<ReturnType<typeof makeWorld>>;
+import {yieldForLoading} from '../runtime/loading-steps.ts';
+import {touchScreen} from '../runtime/viewport.ts';
 import {startState} from '../../packages/simulation/start-state.ts';
-import {direct} from './takes.js';
-import {actorFace} from './expressions.js';
-import {wordmarkSteps} from './wordmark.js';
+import {direct} from './takes.ts';
+import {actorFace} from './expressions.ts';
+import {wordmarkSteps} from './wordmark.ts';
 
 // Pace submissions against RAF, animate against the soundtrack. Sampling
 // halfway between two 30 Hz frames falls exactly on an odd 60 Hz refresh:
 // even tiny clock jitter can then alternate 16/50 ms instead of 33/33 ms.
-export function openingCadence(fps){
+export function openingCadence(fps:number){
   const step=1/fps,early=Math.min(.004,step/4);
-  let next,last;
-  return (time,clock=time)=>{
+  let next=0,last:number|undefined;
+  return (time:number,clock=time)=>{
     if(time===last)return false;
     const jump=last===undefined||time<last||time-last>step*2;
     if(!jump&&clock<next)return false;
@@ -23,16 +29,30 @@ export function openingCadence(fps){
 
 // Reuse the cover art already embedded in the page. The director borrows the
 // renderer and rigs, but never steps the player's physics or writes their slot.
-export async function prepareOpening(draw,layout,art,paint){
+export async function prepareOpening(draw:World,layout:Layout,art:FacePainter,paint:Preview){
   const title=new Image();
-  title.src=document.querySelector('.rg-title image').getAttribute('href');
+  const source=document.querySelector('.rg-title image')?.getAttribute('href');
+  if(!source)throw Error('缺少开场片名');
+  title.src=source;
   await title.decode();
   const mobile=touchScreen();
   const {state:s}=startState({...layout,fullProgress:false,tutorial:false});
   const face=actorFace(s,art,paint);
-  const wordmark=[],layers=wordmarkSteps(title,mobile?.5:1);
+  const wordmark:HTMLCanvasElement[]=[],layers=wordmarkSteps(title,mobile?.5:1);
   const lens=direct({s,face,wordmark,compact:mobile});
-  let releaseShadows;
+  let releaseShadows:(()=>void)|undefined,detach:(()=>void)|undefined;
+  let disposed=false;
+  // Preparation already borrows the scene, even if no video canvas ever starts.
+  function dispose(){
+    if(disposed)return;
+    disposed=true;
+    try{
+      releaseShadows?.();
+      layers.return([]);
+    }finally{
+      try{lens.dispose()}finally{detach?.()}
+    }
+  }
   try{
     await draw.prepareTake(lens);
     // Both native WebGPU and WebGL 2 via TSL can create pipelines
@@ -55,24 +75,27 @@ export async function prepareOpening(draw,layout,art,paint){
       try{
         draw.filmSize(768);
         await yieldForLoading();
-        releaseShadows=await draw.take(s,0,{...lens.before(0),compileOnly:true},0,lens);
+        const release=await draw.take(s,0,{...lens.before(0),compileOnly:true},0,lens);
+        if(release)releaseShadows=release;
       }finally{
         lens.reset();
         draw.filmSize(0);
         await yieldForLoading();
       }
     }
-  }catch(error){releaseShadows?.();lens.dispose();throw error}
-  function start(canvas){
-    const view=document.querySelector('#view');
-    const ctx=canvas.getContext('2d');
+  }catch(error){dispose();throw error}
+  function start(canvas:HTMLCanvasElement){
+    if(disposed||detach)throw Error('开场镜头已使用');
+    const view=document.querySelector<HTMLCanvasElement>('#view');
+    const ctx=canvas?.getContext('2d');
+    if(!view||!ctx)throw Error('开场画布不可用');
     const limit=mobile?960:1920;
     const width=Math.min(limit,Math.min(innerWidth,innerHeight*16/9)*devicePixelRatio);
     canvas.width=Math.max(16,Math.round(width/16)*16);
     canvas.height=canvas.width*9/16;
     // Prepare the lettering over several frames. Short plays never need
     // these canvases. A seek to the title must finish both lines immediately.
-    function prepareTitle(time){
+    function prepareTitle(time:number){
       if(wordmark.length||time<28)return;
       do{
         const step=layers.next();
@@ -82,7 +105,7 @@ export async function prepareOpening(draw,layout,art,paint){
     const sample=openingCadence(mobile?30:60);
     let last=-1,renderWidth=Math.min(canvas.width,mobile?768:1920);
     let sampleStart=0,frames=0;
-    function fitBudget(time){
+    function fitBudget(time:number){
       if(renderWidth<=512)return;
       // Use playback time so pausing or backgrounding doesn't lower quality.
       if(last<0||time-last>.5||time<last){
@@ -106,8 +129,15 @@ export async function prepareOpening(draw,layout,art,paint){
     let restored=false;
     const refresh=()=>{restored=true};
     view.addEventListener('webglcontextrestored',refresh);
+    detach=()=>{
+      view.removeEventListener('webglcontextrestored',refresh);
+      document.body.prepend(view);
+      draw.filmSize(0);
+      paint();
+    };
     return {
-      frame(time,clock){
+      frame(time:number,clock:number){
+        if(disposed)return;
         if(last<0){
           draw.filmSize(renderWidth);
           face();
@@ -123,7 +153,7 @@ export async function prepareOpening(draw,layout,art,paint){
         if(restored){controls.reset=true;restored=false}
         draw.take(s,dt,controls,time,lens);
         // The first actual sun pass now owns the shared depth programs.
-        if(releaseShadows){releaseShadows();releaseShadows=null}
+        if(releaseShadows){releaseShadows();releaseShadows=undefined}
         lens.prepare(time,draw.prefetchGround);
         ctx.clearRect(0,0,canvas.width,canvas.height);
         if(lens.splitScreen)ctx.drawImage(view,0,0,canvas.width,canvas.height);
@@ -132,17 +162,8 @@ export async function prepareOpening(draw,layout,art,paint){
         lens.overlay(ctx);
         ctx.restore();
       },
-      dispose(){
-        releaseShadows?.();
-        view.removeEventListener('webglcontextrestored',refresh);
-        layers.return();
-        try{lens.dispose()}finally{
-          document.body.prepend(view);
-          draw.filmSize(0);
-          paint();
-        }
-      }
+      dispose
     };
   }
-  return start;
+  return Object.assign(start,{dispose});
 }

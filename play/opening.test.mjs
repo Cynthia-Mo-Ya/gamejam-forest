@@ -79,3 +79,25 @@ test('关键准备失败向入口传播，关闭开场且不进入游戏',async 
   await assert.rejects(playOpening(next,[fail]),/preparation/);
   assert.ok(!events.includes('next'));
 });
+
+for(const cause of ['缺模板','缺音轨','镜头启动失败']){
+  test('开场'+cause+'时先释放已预热的场景，再准备游戏',async t=>{
+    const {dialog,events}=film(t);
+    if(cause==='缺模板')document.querySelector=()=>null;
+    if(cause==='缺音轨')dialog.querySelector=()=>null;
+    const error=t.mock.method(console,'error',()=>{});
+    const start=Object.assign(()=>{
+      events.push('start');
+      throw Error('2D 画布不可用');
+    },{dispose(){events.push('dispose')}});
+    await playOpening(()=>events.push('next'),[()=>events.push('prepare')],null,start,dialog);
+    if(cause==='镜头启动失败'){
+      assert.equal(error.mock.callCount(),1);
+      assert.deepEqual(events,['start','pause','dispose','prepare','next','removed']);
+      assert.equal(dialog.open,false);
+    }else{
+      assert.equal(error.mock.callCount(),0);
+      assert.deepEqual(events,['dispose','prepare','next']);
+    }
+  });
+}

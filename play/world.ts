@@ -69,7 +69,7 @@ import {copySkin} from './render/actors/copy-skin.ts';
 const {cos,sin,PI,hypot}=Math;
 const shadowSizes:Record<number,[number,number]>={1:[.55,.17],3:[1.17,.36],4:[1.85,.93],5:[2.75,1.2],6:[4.6,1.62]};
 
-type Director=ReturnType<typeof import('../tools/cg/takes.js').direct>;
+type Director=ReturnType<typeof import('./opening/takes.ts').direct>;
 type DrawInput=Controls & {compileOnly?:boolean;prepare?:boolean};
 export async function makeWorld(renderer:Renderer,{layout,state:s,canWalk}:Simulation,
                                 assets:GameAssets,options:WorldOptions){

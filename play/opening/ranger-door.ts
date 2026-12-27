@@ -1,20 +1,24 @@
+import type {Mark,Lens} from './shot.ts';
+import {random} from '../render/random.ts';
+import {part} from '../render/model.ts';
+type Pen=CanvasRenderingContext2D;
+type Random=()=>number;
+type Draw=(c:Pen,r:Random)=>void;
 // The gate sits inside the mouth of the gameplay den. Only the opening shot
 // uses it, so the interior camera and the playable walk-through remain clear.
-import * as T from '../../play/vendor/three.module.min.js';
-import {RoundedBoxGeometry} from '../../play/vendor/RoundedBoxGeometry.js';
-import {piece,txt,ellipse,rect} from './props.js';
+import * as T from '../vendor/three.module.min.js';
+import {RoundedBoxGeometry} from '../vendor/RoundedBoxGeometry.js';
+import {piece,txt,ellipse,rect} from './props.ts';
 
-function paint(w,h,draw){
+function paint(w:number,h:number,draw:Draw){
   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
-  const c=canvas.getContext('2d');
-  let seed=72;
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  draw(c,rand);
+  const c=canvas.getContext('2d')!;
+  draw(c,random(72));
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
   return map;
 }
 
-function cedar(c,r){
+function cedar(c:Pen,r:Random){
   c.fillStyle='#d38851';c.fillRect(0,0,1024,1024);
   for(let i=0;i<880;i++){
     const x=r()*1024,p=r()*5;
@@ -32,12 +36,12 @@ function cedar(c,r){
   c.fillStyle=v;c.fillRect(0,0,1024,1024);
 }
 
-function forestSign(c,r){
+function forestSign(c:Pen,r:Random){
   const cream='#fff0b3',gold='#efb459',pine='#184c41';
   rect(c,0,0,1536,416,36,'#1a322c');
   rect(c,10,10,1516,396,31,gold);rect(c,21,21,1494,374,25,pine);
   // A little national-park emblem stamped into the enamel.
-  const fir=(x,y,s,fill)=>{
+  const fir=(x:number,y:number,s:number,fill:string)=>{
     c.save();c.translate(x,y);c.scale(s,s);c.fillStyle=fill;
     c.fill(new Path2D('M0 -115 L53 -29 L34 -29 L72 35 L46 35 L91 99 L13 99 L13 120 L-13 120 L-13 99 L-91 99 L-46 35 L-72 35 L-34 -29 L-53 -29Z'));
     c.restore();
@@ -56,20 +60,20 @@ function forestSign(c,r){
   }
 }
 
-export function rangerDoor(scene,props){
-  const cave=scene.getObjectByName('Hollow_Den'),door=new T.Group();
+export function rangerDoor(scene:T.Scene,props:T.Group){
+  const cave=part(scene,'Hollow_Den'),door=new T.Group();
   door.name='Ranger_Home';door.visible=false;
   door.position.copy(cave.position);door.position.z+=3.83;props.add(door);
   const iron=0x38312d,wax=0xf1b450,trim=0x6e351d;
-  const board=(g,m,x,y,z,w,h,d,r=.018)=>piece(g,new RoundedBoxGeometry(w,h,d,2,r),m,x,y,z);
-  function rod(g,col,a,b,r){
+  const board=(g:T.Group,m:number,x:number,y:number,z:number,w:number,h:number,d:number,r=.018)=>piece(g,new RoundedBoxGeometry(w,h,d,2,r),m,x,y,z);
+  function rod(g:T.Group,col:number,a:Mark,b:Mark,r:number){
     const u=new T.Vector3(...a),v=new T.Vector3(...b),mid=u.clone().lerp(v,.5);
     const pipe=piece(g,new T.CylinderGeometry(r,r,u.distanceTo(v),9),col,...mid.toArray());
     pipe.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.sub(u).normalize());return pipe;
   }
-  const bolt=(g,x,y,z,size=.035)=>rod(g,wax,[x,y,z],[x,y,z+.018],size);
+  const bolt=(g:T.Group,x:number,y:number,z:number,size=.035)=>rod(g,wax,[x,y,z],[x,y,z+.018],size);
   const wood=paint(1024,1024,cedar);
-  function plank(x,y,z,w,h,color,depth=.1){
+  function plank(x:number,y:number,z:number,w:number,h:number,color:number,depth=.1){
     const geo=new RoundedBoxGeometry(w,h,depth,2,.017);
     const uv=geo.attributes.uv;
     for(let i=0;i<uv.count;i++)uv.setX(i,uv.getX(i)*w/3+(.5+x/6)*(1-w/3));
@@ -133,9 +137,10 @@ export function rangerDoor(scene,props){
   }
 
   const {x,y,z}=door.position;
-  return (time,lens)=>{
+  return (...args:[time:number,lens:Lens]|[null])=>{
+    const [time,lens]=args;
     door.visible=time!=null;
-    if(!door.visible)return;
+    if(time===null)return;
     const t=Math.min(1,time/2.81),s=1-(1-t)**2*(1+1.47*t);
     const d=12.26*Math.pow(2.72/12.26,s);
     lens([x-1.98+1.91*s,y+3.66-1.96*s,z+d],[x,y+1.86+1.03*(1-s)**2,z+.25],43-5.1*s);

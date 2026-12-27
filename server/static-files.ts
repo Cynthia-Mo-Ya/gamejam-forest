@@ -66,12 +66,10 @@ const budget = 32 * 1024 * 1024;
 // never publish the server's private credentials or a hidden workspace.
 function privatePath(root: string, file: string) {
   const name = path.relative(root, file);
-  const [first,second]=name.toLowerCase().split(path.sep);
-  // Raw development loads the opening from tools/cg, but never needs the
-  // host service, test solvers, build utilities or dependency directories.
+  const [first]=name.toLowerCase().split(path.sep);
+  // Gameplay, including the opening, is self-contained under play and packages.
   return path.isAbsolute(name) || name.split(path.sep).some(part => part.startsWith('.')) ||
-    ['tests','server','node_modules','artifacts','抖音版'].includes(first) ||
-    (first==='tools' && second!=='cg') ||
+    ['tests','server','node_modules','artifacts','抖音版','tools'].includes(first) ||
     /^(?:package(?:-lock)?\.json|tsconfig(?:\..*)?\.json|.*\.md)$/i.test(path.basename(name)) ||
     /\.(?:test\.[cm]?[jt]s|pem|key|p12|pfx|jks|crt|cer)$/i.test(name);
 }

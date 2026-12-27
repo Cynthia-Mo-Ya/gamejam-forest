@@ -1,3 +1,4 @@
+import type {Surface} from '../model.ts';
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import type {Tree} from '../../../packages/physics/timber-types.ts';
@@ -39,11 +40,15 @@ export function scarredBark(bark:T.Material){
 }
 
 export function notch(near:TrunkView){
-  const trunk=near.children[0],bark=trunk.material;
+  return notchSurface(near.children[0]);
+}
+
+export function notchSurface(trunk:Surface){
+  const bark=trunk.material;
   const {material,marks}=scarredBark(bark);
   trunk.material=material;
   return {
-    update(tree:Tree){
+    update(tree:Pick<Tree,'marks'|'wood'>){
       marks.forEach((v,i)=>{
         const p=tree.marks.at(-1-i);
         if(p)v.set(p.x,p.y,p.z,Math.sqrt(p.damage/tree.wood.hp));

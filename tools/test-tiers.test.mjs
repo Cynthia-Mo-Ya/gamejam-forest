@@ -34,9 +34,12 @@ test('共享模拟小改动不会自动触发全林遍历，直接修改慢测�
 });
 
 test('同步实时开场会检查道具贴图和原木交接',async()=>{
-  const {rapier}=await plan('sync',[],['tools/cg/live.js']);
-  assert.ok(rapier.includes('play/opening-props.test.mjs'));
-  assert.ok(rapier.includes('play/timber-views.test.mjs'));
+  for(const path of ['play/opening/live.ts','tools/cg/stage.ts']){
+    const {rapier}=await plan('sync',[],[path]);
+    assert.ok(rapier.includes('play/opening.test.mjs'));
+    assert.ok(rapier.includes('play/opening-props.test.mjs'));
+    assert.ok(rapier.includes('play/timber-views.test.mjs'));
+  }
 });
 
 test('同步打包脚本、擦屏、房间和拆分的模拟时选取对应回归',async()=>{

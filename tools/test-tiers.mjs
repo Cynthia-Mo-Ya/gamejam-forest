@@ -54,7 +54,7 @@ const areas=[
   [/^content\/|^play\/(catalog|content-check|entities|chunks|forest)\./,['forest','harvest','sim','regrowth','market']],
   [/^play\/(types|casino|collision|passenger|loading-steps|rapier)\.d\.ts$/,['room-trucks','lan-wheel','lan-passenger','collision','loading-steps','rapier-world']],
   [/^(tools\/(pack-scene|packed-scene|package)\.|play\/(scene-format|scene-types|restore-scene|vehicle-assets|vehicle-models|palette|building-regions)\.|assets\/vehicles\/)/,['scene-format','map-layout']],
-  [/^(play\/(main|title-session|game-errors|hud|cover|lan-ui|opening(-wipe)?|face-room|face-studio|world(-loading)?)\.|tools\/cg\/)/,['opening','face-room','loading-steps']],
+  [/^(play\/(main|title-session|game-errors|hud|cover|lan-ui|opening(-wipe)?|face-room|face-studio|world(-loading)?)\.|play\/opening\/|tools\/cg\/)/,['opening','face-room','loading-steps']],
   [/^(server\/(room-trucks|lan-server|rooms|room-actions|room-pose)\.|play\/(passenger|collision|types)\.)/,['room-trucks']],
   [/^(package\.json|tools\/test-tiers\.)/,['test-tiers']],
   [/^play\/(reactions|player-combat)\./,['player-body','arms','bear-hit-reaction','architecture']],
