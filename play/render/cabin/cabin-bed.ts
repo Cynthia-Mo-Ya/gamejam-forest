@@ -1,11 +1,11 @@
 import * as T from '../../vendor/three.module.min.js';
 import {RoundedBoxGeometry} from '../../vendor/RoundedBoxGeometry.js';
-import {floor,fixture,mesh,box,board,lathe,contact,wood,lamp} from './cabin-kit.js';
+import {floor,fixture,mesh,box,board,lathe,contact,wood,lamp} from './cabin-kit.ts';
 
 const {PI,sin,cos}=Math;
 const {oak,edge,walnut,honey}=wood;
 
-function bedding(g){
+function bedding(g:T.Object3D){
   // The flat centre stays at the walkable height used by cabin-collision.
   const mattress=new RoundedBoxGeometry(2.39,.28,3,2,.115);
   mesh(g,mattress,0xc1b499,0,.605,-.04).name='Mattress';
@@ -24,12 +24,12 @@ function bedding(g){
   cushion.rotation.set(.13,.035,0);
 }
 
-function headboard(g){
+function headboard(g:T.Object3D){
   const z=-1.59;
   // A shallow bowed crest over a pine-tree marquetry panel. All relief
   // faces the room so the back clears the sash and curtain.
   const rail=board(g,oak,0,.803,z+.099,2.5,.134,.086);
-  const arch=(r,y,base,color,depth)=>{
+  const arch=(r:number,y:number,base:number,color:number|T.Material,depth:number)=>{
     const shape=new T.Shape();
     shape.moveTo(-r,base);shape.lineTo(r,base);shape.lineTo(r,y);
     shape.bezierCurveTo(.65*r,y,.55*r,y+.27,0,y+.27);
@@ -37,7 +37,7 @@ function headboard(g){
     shape.closePath();
     const thick=depth>.11?.016:depth;
     const relief=new T.ExtrudeGeometry(shape,{depth:thick,curveSegments:9,bevelSegments:1,bevelSize:.014,bevelThickness:.012});
-    if(color.map){
+    if(color instanceof T.MeshStandardMaterial&&color.map){
       const {position:p,uv}=relief.attributes;
       for(let i=0;i<p.count;i++)uv.setXY(i,.5+.47*p.getX(i)/r,.985-.101*(p.getY(i)-base));
     }
@@ -57,11 +57,11 @@ function headboard(g){
   board(g,0xd69d67,.875,1.251,z+.115,.478,.137,.029,.006).rotation.z=.096;
   for(const s of [-1,1])peg(g,.875+s*.166,1.251+s*.016,z+.129);
 }
-function peg(g,x,y,z){
+function peg(g:T.Object3D,x:number,y:number,z:number){
   lathe(g,0x603621,x,y,z,[[.027,0],[.026,.008],[.023,.012],[0,.012]],8).rotation.x=PI/2;
 }
 
-function nightstand(parent){
+function nightstand(parent:T.Object3D){
   const g=fixture(parent,'Nightstand');
   contact(g,0,floor+.003,0,.94,.88);
   // Flipped shipping crate. Even the 'this way up' stamp points down.
@@ -90,7 +90,7 @@ function nightstand(parent){
   lamp(g,0,.91,0);
 }
 
-export function bed(parent){
+export function bed(parent:T.Object3D){
   const g=fixture(parent,'Bed');
   contact(g,0,floor+.004,0,4.22,4.72,.83);
   board(g,walnut,0,.386,0,2.46,.15,3.12);

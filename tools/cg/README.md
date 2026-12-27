@@ -26,7 +26,7 @@ sh tools/cg/export.sh
 ## 录制内容
 
 - `record.mjs` 在本地回环服务器上启动录制页，和单文件版共用 `draw.take` 控制镜头、骨骼和手部动作。小屋和熊窝陈设来自正式游戏。`ranger-door.js` 在前 3 秒给熊家洞口加上木门与“护林员之家”门牌。正式游戏中的洞口仍可通行。
-- `snuggle.js` 控制熊靠枕、格纹棉被和双爪握持。招聘海报直接拍摄木屋里的 `play/render/recruit-poster.js`，字形轮廓见 `play/render/recruit-lettering.js`。`props.js` 中买家和伐木工的订单都来自豆豆家具厂。护林员岩背只知道有人在砍树。它给送货师傅留言时看不到对方身份，只有豆豆能看到买家的名字。
+- `snuggle.js` 控制熊靠枕、格纹棉被和双爪握持。招聘海报直接拍摄木屋里的 `play/render/recruit-poster.ts`，字形轮廓见 `play/render/recruit-lettering.ts`。`props.js` 中买家和伐木工的订单都来自豆豆家具厂。护林员岩背只知道有人在砍树。它给送货师傅留言时看不到对方身份，只有豆豆能看到买家的名字。
 - `chop.js` 让拳头分别落在树干的三处，树倒后将刻痕映射到原木。`expressions.js` 在游戏脸部贴图上画出惊慌的嘴和汗滴。
 - `split.js` 让森林和熊窝的两台相机拍摄同一帧。20.50 秒开始斜切分屏，21.54 秒树干断裂时岩背睁眼，22.38 秒树倒，22.625 秒切回杯子特写。补拍范围为 `START=18.875 END=22.625`。
 - `wordmark.js` 沿用首页的 `assets/cover/title.jpg` 手写原稿。`titles.js` 让两行字依次落下，最后一帧保留片名。补拍范围为 `START=43.5 END=46`。

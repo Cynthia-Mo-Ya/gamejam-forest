@@ -1,18 +1,21 @@
+import type {Ground} from '../../../packages/core/geography.ts';
+import type {Valley} from '../../data/valley.ts';
+import {furnitureZone} from './furniture-batch.ts';
 import {staged} from '../../runtime/loading-steps.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {batchRigid} from '../batch.ts';
-import {cabinStoryProps} from './cabin-props.js';
-import {floor,fixture,furnitureZone,board,box,metal,rod,oval,wood,contact,print} from './cabin-kit.js';
-import {bed} from './cabin-bed.js';
-import {laundry} from './cabin-laundry.js';
-import {mapDesk} from './cabin-desk.js';
-import {dining} from './cabin-dining.js';
-import {readingNook} from './cabin-nook.js';
-import {entryBench} from './cabin-entry.js';
-import {kitchen} from './cabin-kitchen.js';
-import {rug} from './cabin-rug.js';
+import {cabinStoryProps} from './cabin-props.ts';
+import {floor,fixture,board,box,metal,rod,oval,wood,contact,print} from './cabin-kit.ts';
+import {bed} from './cabin-bed.ts';
+import {laundry} from './cabin-laundry.ts';
+import {mapDesk} from './cabin-desk.ts';
+import {dining} from './cabin-dining.ts';
+import {readingNook} from './cabin-nook.ts';
+import {entryBench} from './cabin-entry.ts';
+import {kitchen} from './cabin-kitchen.ts';
+import {rug} from './cabin-rug.ts';
 
-function tartan(c){
+function tartan(c:CanvasRenderingContext2D){
   c.fillStyle='#327567';c.fillRect(0,0,512,512);
   for(let i=0;i<2;i++){
     for(let u=0;u<512;u+=128){
@@ -28,7 +31,7 @@ function tartan(c){
   }
 }
 
-function blanketChest(parent){
+function blanketChest(parent:T.Object3D){
   const g=fixture(parent,'Chest');
   const {oak,honey,edge,walnut}=wood,brass=metal(0x87623d),copper=metal(0x5f4834),leather=0x592f24;
   contact(g,0,floor+.004,0,1.84,1.73,.84);
@@ -84,8 +87,8 @@ function blanketChest(parent){
   }
 }
 
-/** Furniture footprints and the walkable tops live in cabin-collision.js. */
-export const furnishCabin=staged(function*(scene,layout,ground,poster){
+/** Furniture footprints and the walkable tops live in cabin-collision.ts. */
+export const furnishCabin=staged(function*(scene:T.Scene,layout:Valley,ground:Ground,poster?:ImageData){
   const [x0,y0,x1,y1]=layout.buildings_minxy_maxxy.cabin;
   const cx=(x0+x1)/2,cy=(y0+y1)/2,g=new T.Group();
   g.name='Cabin_Furnishings';

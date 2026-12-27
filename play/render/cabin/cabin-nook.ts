@@ -1,11 +1,11 @@
 import * as T from '../../vendor/three.module.min.js';
-import {floor,fixture,group,mesh,box,board,lathe,contact,metal,wood,rod,oval} from './cabin-kit.js';
+import {floor,fixture,group,mesh,box,board,lathe,contact,metal,wood,rod,oval} from './cabin-kit.ts';
 
 const {PI,sin}=Math;
 const {oak,edge,walnut,honey}=wood;
 const brass=metal(0x976344),iron=metal(0x413832),teal=0x48756b,ivory=0xffe2a0;
 
-function chair(parent){
+function chair(parent:T.Object3D){
   const g=fixture(parent,'Chair'),cloth=0x667c70;
   contact(g,0,floor+.004,.01,2.56,2.34,.92);
   for(const x of [-.552,.552])for(const z of [-.50,.49])
@@ -17,7 +17,7 @@ function chair(parent){
 }
 
 const bindings=[0x395952,0xad4c35,0x39495b,0xaf7339,0x798661];
-function book(g,x,y,z,w,h,index,angle=0){
+function book(g:T.Object3D,x:number,y:number,z:number,w:number,h:number,index:number,angle=0){
   const v=group(g,'Volume',x,y,z),cover=bindings[index];
   v.rotation.z=angle;
   box(v,0xffdda1,0,0,.012,w-.017,h-.024,.334,0);
@@ -32,7 +32,7 @@ function book(g,x,y,z,w,h,index,angle=0){
 
 // A cable spool pulled up beside the chair, with an enamel saucer and
 // the stub of a candle. No extra light pass is needed.
-function sideTable(parent){
+function sideTable(parent:T.Object3D){
   const g=fixture(parent,'SideTable');
   contact(g,0,floor+.003,0,1.19,1.19,.83);
   lathe(g,edge,0,floor,0,[[.312,0],[.334,.017],[.334,.074],[.306,.09],[0,.09]],20);
@@ -51,7 +51,7 @@ function sideTable(parent){
   lathe(g,flame,0,.751,0,[[0,0],[.026,.019],[.032,.042],[.021,.067],[0,.119]],9).rotation.z=.139;
 }
 
-function tinCan(g){
+function tinCan(g:T.Object3D){
   const p=group(g,'Can',-.511,1.158,0);
   lathe(p,0x68706a,0,0,0,[[.127,0],[.143,.018],[.143,.272],[.153,.283],[.133,.287],[.128,.247],[0,.247]],16);
   for(const y of [.044,.199,.23])lathe(p,iron,0,y,0,[[.143,0],[.149,.005],[.144,.013]],16);
@@ -67,7 +67,7 @@ function tinCan(g){
 
 // A pair of salvaged apple crates makes a low, open divider. The skewed
 // upper box and diagonal back brace read from both sides of the room.
-function bookcase(parent){
+function bookcase(parent:T.Object3D){
   const g=fixture(parent,'Bookcase');
   contact(g,0,floor+.004,0,2.41,1.12,.87);
   for(let row=0;row<2;row++){
@@ -96,6 +96,6 @@ function bookcase(parent){
   tinCan(g);
 }
 
-export function readingNook(g){
+export function readingNook(g:T.Object3D){
   chair(g);sideTable(g);bookcase(g);
 }

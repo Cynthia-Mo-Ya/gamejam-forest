@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
-import {floor,fixture,group,mesh,rod,board,lathe,contact,print,metal,wood} from './cabin-kit.js';
+import {floor,fixture,group,mesh,rod,board,lathe,contact,print,metal,wood} from './cabin-kit.ts';
 
 const {PI,sin,abs}=Math;
 const {walnut,oak,honey}=wood;
@@ -7,7 +7,7 @@ const iron=metal(0x413529),rust=metal(0x98552c);
 
 // A little field sketch, read from the stool. The old sheet has been
 // folded in thirds and the corners have begun to come apart.
-function trailMap(c){
+function trailMap(c:CanvasRenderingContext2D){
   const ink='#613c24',red='#bc4124',pine='#38614d';
   const stain=c.createRadialGradient(389,118,80,389,118,415);
   stain.addColorStop(0,'#ffdfa1');stain.addColorStop(.78,'#efc580');stain.addColorStop(1,'#b4743a');
@@ -16,7 +16,7 @@ function trailMap(c){
   for(let x=0;x<768;x+=48)c.strokeRect(x,0,48,256);
   for(let y=0;y<256;y+=48)c.strokeRect(0,y,768,48);
   c.lineJoin=c.lineCap='round';
-  const paint=(d,color,width)=>{
+  const paint=(d:string,color:string,width?:number)=>{
     const p=new Path2D(d);
     if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke(p)}
     else{c.fillStyle=color;c.fill(p)}
@@ -43,7 +43,7 @@ function trailMap(c){
   c.beginPath();c.arc(673,205,53,.38,5.6);c.stroke();
 }
 
-function stationery(g){
+function stationery(g:T.Object3D){
   const paper=group(g,'CabinTrailMap',-.46,1.117,.009);
   paper.rotation.y=PI+.07;
   const sheet=new T.PlaneGeometry(1.55,.546,54,18);
@@ -77,7 +77,7 @@ function stationery(g){
   lathe(pencil,iron,0,.306,0,[[.006,0],[0,.014]],6);
 }
 
-function bench(g){
+function bench(g:T.Object3D){
   contact(g,0,floor+.004,0,3.58,1.19,.5);
   // Three boards of different lengths, with a single level working surface.
   for(const [z,w,x,color] of [[-.244,3.04,0,0xa75b32],[0,2.98,.021,0xca8644],[.244,2.937,-.046,0x91704b]]){
@@ -114,7 +114,7 @@ function bench(g){
   }
 }
 
-function stool(parent){
+function stool(parent:T.Object3D){
   const stool=fixture(parent,'Stool');
   contact(stool,0,floor+.004,0,.96,.82,.62);
   for(const s of [-1,1]){
@@ -130,7 +130,7 @@ function stool(parent){
   board(stool,0x916f49,.012,.413,.168,.687,.094,.224,.008);
 }
 
-export function mapDesk(parent){
+export function mapDesk(parent:T.Object3D){
   const g=fixture(parent,'Desk');
   bench(g);
   stationery(g);

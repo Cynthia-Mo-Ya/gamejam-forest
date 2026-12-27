@@ -25,7 +25,7 @@ import {healthColor} from '../packages/gameplay/health.ts';
 import {gameCamera} from './render/game-camera.ts';
 import {leanRoom} from '../packages/gameplay/bear-body.ts';
 import {createCable} from './render/landscape/cable.js';
-import {furnishCabin} from './render/cabin/cabin.js';
+import {furnishCabin} from './render/cabin/cabin.ts';
 import {roofSurfaces} from '../packages/gameplay/roofs.ts';
 import {cabinVisibility} from './render/cabin/cabin-visibility.ts';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';

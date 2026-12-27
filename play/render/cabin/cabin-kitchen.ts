@@ -1,22 +1,22 @@
 import * as T from '../../vendor/three.module.min.js';
-import {fixture,board,box,contact,floor,group,lathe,mesh,metal,oval,rod,wood,print} from './cabin-kit.js';
+import {fixture,board,box,contact,floor,group,lathe,mesh,metal,oval,rod,wood,print} from './cabin-kit.ts';
 
 const {PI}=Math,{oak,honey,edge,walnut}=wood;
 const cream=0xffedc5,teal=0x346862,iron=metal(0x313942),brass=metal(0xba7e41);
 const enamel=metal(0xe2c59e),copper=metal(0x9d562d);
 
 // Off-centre flakes of enamel reveal an oxidised edge and dark iron.
-function chip(g,x,y,z,size,angle=0){
+function chip(g:T.Object3D,x:number,y:number,z:number,size:number,angle=0){
   const shape=new T.Shape([[-1,-.09],[-.73,.54],[-.23,.4],[.1,.59],[.37,.29],[.96,.21],
     [.76,-.28],[.24,-.34],[-.11,-.64],[-.66,-.5]].map(([a,b])=>new T.Vector2(a,b)));
   const base=group(g,'EnamelWear',x,y,z);
   base.rotation.set(0,PI+angle,.18,'YXZ');
-  for(const [m,k] of [[0x904c2e,1],[iron,.67]]){
+  for(const [m,k] of [[0x904c2e,1],[iron,.67]] as const){
     mesh(base,new T.ShapeGeometry(shape),m,0,0,k<1?.001:0).scale.set(k*size,k*size,1);
   }
 }
 
-function kettle(parent){
+function kettle(parent:T.Object3D){
   const g=group(parent,'CabinKettle',-4.18,1.065,4.86);
   g.rotation.y=-.24;
   const red=metal(0xa54428);
@@ -49,7 +49,7 @@ function kettle(parent){
   mesh(g,new T.TorusGeometry(.239,.031,8,8,1.24),walnut,0,.337,0).rotation.z=(PI-1.24)/2;
 }
 
-function stove(parent){
+function stove(parent:T.Object3D){
   const s=group(parent,'CabinRange',-3.97,0,4.87);
   for(const x of [-.51,.51])for(const z of [-.353,.353]){
     lathe(s,iron,x,floor,z,[[.09,0],[.086,.056],[.061,.071],[.077,.172],[.092,.206]],10);
@@ -84,7 +84,7 @@ function stove(parent){
   kettle(parent);
 }
 
-function pump(parent){
+function pump(parent:T.Object3D){
   const g=group(parent,'CabinPump',-2.43,1.04,5.204);
   lathe(g,teal,0,0,0,[[.129,0],[.129,.026],[.094,.048],[.065,.128],[.066,.21],
     [.084,.23],[.084,.398],[.101,.417],[.089,.441],[.065,.449],[0,.449]]);
@@ -102,7 +102,7 @@ function pump(parent){
   rod(g,walnut,[-.109,.535,-.024],[-.224,.548,-.04],.032);
 }
 
-function basin(parent){
+function basin(parent:T.Object3D){
   const g=group(parent,'CabinSink',-2.02,0,4.78);
   // The exposed front apron and inset basin share the slab's top plane.
   box(g,cream,0,.884,-.355,1.12,.312,.15,.04);
@@ -115,7 +115,7 @@ function basin(parent){
   pump(parent);
 }
 
-function dishes(g){
+function dishes(g:T.Object3D){
   // A single plate and a mug with the enamel chipped off its rim.
   contact(g,.048,.168,4.706,.55,.49,.69);
   lathe(g,cream,.048,.165,4.706,[[.104,0],[.132,.012],[.23,.057],[.218,.069],[.144,.034],[0,.034]],18);
@@ -131,7 +131,7 @@ function dishes(g){
 
 // One door has gone missing. A patched tea towel hangs on twine
 // between two old nails, with a torn hem exposing the cupboard below.
-function curtain(g){
+function curtain(g:T.Object3D){
   const cloth=print(384,192,c=>{
     c.fillStyle='#ecd39e';c.fillRect(0,0,384,192);
     c.fillStyle='#ae352766';
@@ -145,7 +145,7 @@ function curtain(g){
   });
   const shape=new T.PlaneGeometry(1,1,48,6);
   const {position:p,uv}=shape.attributes;
-  const top=u=>.745-.084*u;
+  const top=(u:number)=>.745-.084*u;
   for(let i=0;i<p.count;i++){
     const u=uv.getX(i),v=1-uv.getY(i);
     const torn=.142*Math.max(0,1-16*Math.abs(u-.729))+.087*Math.max(0,1-25*Math.abs(u-.833));
@@ -166,7 +166,7 @@ function curtain(g){
   }
 }
 
-function cupboards(g){
+function cupboards(g:T.Object3D){
   board(g,walnut,-1.385,(floor+.139)/2,4.94,3.679,.139-floor,.788);
   board(g,edge,-1.385,.124,4.895,3.768,.082,.908);
   for(const x of [-3.216,-.746,.45])board(g,edge,x,.547,4.895,.105,.788,.902);
@@ -199,7 +199,7 @@ function cupboards(g){
   dishes(g);
 }
 
-function bracketShelf(parent,key){
+function bracketShelf(parent:T.Object3D,key:string){
   const g=fixture(parent,key);
   board(g,walnut,0,2.118,0,1.29,.114,.57,.022);
   for(const x of [-.469,.469]){
@@ -211,7 +211,7 @@ function bracketShelf(parent,key){
   return g;
 }
 
-function shelves(parent){
+function shelves(parent:T.Object3D){
   const g=bracketShelf(parent,'Shelf');
   // Old kerosene lamp. The cage protects the curved glass and the loop
   // stands clear of the shade against the window trim.
@@ -250,7 +250,7 @@ function shelves(parent){
   chip(tin,.044,.055,-.134,.022,-.314);
 }
 
-export function kitchen(g){
+export function kitchen(g:T.Object3D){
   shelves(g);
   contact(g,-2.065,floor+.004,4.87,5.17,1.04,.66);
   // Keep the free butcher block level with the stove and sink rim.

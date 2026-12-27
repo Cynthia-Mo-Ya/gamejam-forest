@@ -5,7 +5,7 @@ import {loadValleyLayout} from './test-layout.mjs';
 import {createSim} from '../packages/simulation/sim.ts';
 import {collisionMap} from '../packages/physics/collision.ts';
 import {cabinMirror} from '../packages/gameplay/cabin-mirror.ts';
-import {furnishCabin} from './render/cabin/cabin.js';
+import {furnishCabin} from './render/cabin/cabin.ts';
 import {surface} from '../packages/gameplay/travel.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {motionHistory} from './render/motion.ts';

@@ -1,10 +1,10 @@
 import * as T from '../../vendor/three.module.min.js';
-import {fixture,group,mesh,box,board,lathe,rod,wood,print,contact,floor} from './cabin-kit.js';
+import {fixture,group,mesh,box,board,lathe,rod,wood,print,contact,floor} from './cabin-kit.ts';
 
 const {oak,honey,walnut,edge}=wood;
 const teal=0x215955,cream=0xffedc1,iron=0x473733;
 
-function rag(g){
+function rag(g:T.Object3D){
   const cloth=print(128,128,c=>{
     c.fillStyle='#dbbf8b';c.fillRect(0,0,128,128);
     c.fillStyle='#406045';
@@ -27,7 +27,7 @@ function rag(g){
   mesh(g,geo,cloth,.347,.892,.224).rotation.y=.46;
 }
 
-function mug(parent){
+function mug(parent:T.Object3D){
   const g=group(parent,'BreakfastMug',-.32,.89,.14);
   g.rotation.y=-.4;
   contact(g,0,.002,0,.285,.272,.72);
@@ -48,7 +48,7 @@ function mug(parent){
   mesh(g,new T.TorusGeometry(.049,.012,6,12,Math.PI),teal,-.08,.089,0).rotation.z=Math.PI/2;
 }
 
-function crate(g){
+function crate(g:T.Object3D){
   contact(g,0,floor+.003,0,.746,.719,.71);
   for(const s of [-1,1]){
     for(const t of [-1,1])board(g,walnut,.162*s,(floor+.419)/2,.162*t,.064,.419-floor,.064,.006);
@@ -62,7 +62,7 @@ function crate(g){
   for(let i=-1;i<=1;i++)board(g,i?oak:0xe1a359,i*.162,.438,0,.156,.044,.48,.005);
 }
 
-function stump(g){
+function stump(g:T.Object3D){
   contact(g,0,floor+.003,0,.71,.717,.69);
   mesh(g,new T.CylinderGeometry(.219,.24,.456-floor,16),bark(),0,(.456+floor)/2,0);
   mesh(g,new T.CylinderGeometry(.203,.203,.015,16),honey,0,.4525,0);
@@ -85,7 +85,7 @@ function bark(){
 }
 
 // Seven bad bricks and a dog-eared book do the work of one good leg.
-function brickStack(parent){
+function brickStack(parent:T.Object3D){
   const g=group(parent,'CabinBrickLeg',.39,floor,-.351);
   let y=0;
   for(const [i,[x,z,angle]] of [[0,0,.08],[.035,-.018,-.25],[-.034,.019,.63],
@@ -115,7 +115,7 @@ function brickStack(parent){
   board(g,honey,.018,y+shim/2,.006,.193,shim,.192,.005).rotation.y=.44;
 }
 
-export function dining(parent){
+export function dining(parent:T.Object3D){
   const g=fixture(parent,'Table');
   contact(g,0,floor+.004,0,1.58,1.31,.7);
   for(const [x,z,w,color,tilt] of [[-.44,-.396,.064,walnut,.083],[-.44,.398,.092,oak,-.062],[.434,.39,.057,0x507267,-.129]]){

@@ -6,7 +6,7 @@ import {compileView} from '../world-loading.ts';
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {cabinMirror} from '../../../packages/gameplay/cabin-mirror.ts';
-import {makeMirrorFrame} from './mirror-frame.js';
+import {makeMirrorFrame} from './mirror-frame.ts';
 
 const width=2.12,height=2.35;
 

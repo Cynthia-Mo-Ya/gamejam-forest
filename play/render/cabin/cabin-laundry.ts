@@ -1,14 +1,14 @@
 import * as T from '../../vendor/three.module.min.js';
-import {group,mesh,rod,box,print,wood} from './cabin-kit.js';
+import {group,mesh,rod,box,print,wood} from './cabin-kit.ts';
 
 const {sin,PI}=Math;
-const sag=x=>.32*((x/1.67)**2-1);
+const sag=(x:number)=>.32*((x/1.67)**2-1);
 
 // Sock, undershirt and rag share a single swatch sheet. The toe hole is
 // cut into the silhouette, so you can see between the hanging threads.
-function swatches(c){
+function swatches(c:CanvasRenderingContext2D){
   const ink='#84543a',oat='#edd8aa';
-  function rect(color,...args){c.fillStyle=color;c.fillRect(...args)}
+  function rect(color:string,...args:[number,number,number,number]){c.fillStyle=color;c.fillRect(...args)}
   rect('#b2492c',0,0,240,384);
   for(const y of [33,51])rect(oat,0,y,240,8);
   rect('#ec9e4f',156,202,84,112);rect('#874736',0,196,69,97);
@@ -41,7 +41,7 @@ function swatches(c){
   c.globalAlpha=1;
 }
 
-export function laundry(parent){
+export function laundry(parent:T.Object3D){
   const g=group(parent,'CabinLaundry',-6.28,2.62,.78);
   g.rotation.y=PI/2;
   for(const x of [-1.67,1.67]){
@@ -52,7 +52,7 @@ export function laundry(parent){
   const cord=new T.QuadraticBezierCurve3(new T.Vector3(-1.67,0,0),new T.Vector3(0,-.64,0),new T.Vector3(1.67,0,0));
   mesh(g,new T.TubeGeometry(cord,24,.013,6),0x77462d);
   const linen=print(768,384,swatches);
-  function hang(x,offset,points,pins,hole){
+  function hang(x:number,offset:number,points:number[][],pins:number[],hole?:number[]){
     const shape=new T.Shape(points.map(([u,v])=>new T.Vector2(u,-v)));
     if(hole){
       const [u,v,r]=hole,tear=new T.Path();

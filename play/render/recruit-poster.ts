@@ -1,10 +1,12 @@
-import {factory,wages,job,cash,terms} from './recruit-lettering.js';
+import {random as sequence} from './random.ts';
+type Pen=CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D;
+import {factory,wages,job,cash,terms} from './recruit-lettering.ts';
 
 export const posterWidth=1206,posterHeight=1737;
 const forest='#304521',paper='#eab650',cream='#f6d58a';
 const tau=Math.PI*2;
 
-function coins(c){
+function coins(c:Pen){
   c.strokeStyle=forest;c.lineWidth=16;
   for(const x of [299,384]){
     c.beginPath();c.arc(x,380,60,0,tau);c.stroke();
@@ -17,9 +19,9 @@ function coins(c){
   }
 }
 
-function shoes(c){
+function shoes(c:Pen){
   c.save();c.lineCap='round';c.lineJoin='round';
-  function line(d,width=2,fill=null,color=forest){
+  function line(d:string,width=2,fill:string|null=null,color=forest){
     const p=new Path2D(d);
     if(fill){c.fillStyle=fill;c.fill(p)}
     c.lineWidth=width;c.strokeStyle=color;c.stroke(p);
@@ -55,17 +57,17 @@ function shoes(c){
 
 // Uneven ink transfer and abrasion. The same seeded paper fibres cross the
 // lettering and colour fields, so the dots stay fixed during the camera move.
-function* distress(c,random){
+function* distress(c:Pen,random:()=>number){
   const w=posterWidth,h=posterHeight;
   const image=c.getImageData(0,0,w,h),out=image.data,src=out.slice();
   const noise=new Float32Array(256*256);
   for(let i=0;i<noise.length;i++)noise[i]=random()-.5;
-  function grain(x,y){
+  function grain(x:number,y:number){
     const u=x|0,v=y|0,idx=((v<<8)+u)&65535;
     const a=noise[idx],b=noise[(idx+256)&65535];
     return a+(noise[(idx+1)&65535]-a)*(x-u)+(b-a+(noise[(idx+257)&65535]-b-noise[(idx+1)&65535]+a)*(x-u))*(y-v);
   }
-  function row(y){
+  function row(y:number){
     for(let x=0;x<w;x++){
       const i=(y*w+x)*4,edge=Math.min(x,w-1-x,y,h-1-y);
       const pulp=grain(x/3,y/2),fibres=grain(x/9,y/8),cloud=grain(x/47,y/55),wash=grain(x/160,y/180);
@@ -97,9 +99,9 @@ function* distress(c,random){
   return image;
 }
 
-function creases(c,random){
+function creases(c:Pen,random:()=>number){
   const w=posterWidth,h=posterHeight;
-  function fold(x,y,angle,len,size){
+  function fold(x:number,y:number,angle:number,len:number,size:number){
     c.save();c.translate(x,y);c.rotate(angle);c.globalAlpha=size<.7 ? .47 : .82;
     const ridge=new Path2D();ridge.moveTo(0,0);
     let v=0;
@@ -107,7 +109,7 @@ function creases(c,random){
       v=v*.85+(random()-.5)*1.8;
       ridge.lineTo(i,v);
     }
-    for(const [width,offset,color] of [[21,3,'#79410b1c'],[9,1,'#77421245'],[5,-1,'#ffe4a186'],[2,2,'#63330f74'],[1.4,-2,'#ffe6acbd']]){
+    for(const [width,offset,color] of [[21,3,'#79410b1c'],[9,1,'#77421245'],[5,-1,'#ffe4a186'],[2,2,'#63330f74'],[1.4,-2,'#ffe6acbd']] as const){
       c.save();c.translate(0,offset*size);c.strokeStyle=color;c.lineWidth=width*size;c.stroke(ridge);c.restore();
     }
     c.restore();
@@ -121,9 +123,8 @@ function creases(c,random){
 
 // Return the original bytes for transfer. Only the main canvas needs to
 // upload the finished pixels, whether the worker succeeded or not.
-export function* recruitPosterPixels(c){
-  let seed=3023;
-  const random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+export function* recruitPosterPixels(c:Pen){
+  const random=sequence(3023);
   const w=posterWidth,h=posterHeight;
   c.save();c.lineJoin='round';
   c.fillStyle=paper;c.fillRect(0,0,w,h);

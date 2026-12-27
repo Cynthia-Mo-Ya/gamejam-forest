@@ -1,11 +1,11 @@
 import * as T from '../../vendor/three.module.min.js';
 import {RoundedBoxGeometry} from '../../vendor/RoundedBoxGeometry.js';
-import {fixture,group,mesh,box,rod,oval,lathe,board,wood,metal,print,contact,floor} from './cabin-kit.js';
+import {fixture,group,mesh,box,rod,oval,lathe,board,wood,metal,print,contact,floor} from './cabin-kit.ts';
 
 const {oak,honey,walnut}=wood;
 const brass=metal(0xf7b557),pine=0x284e45,leather=0x633320;
 
-function buffaloCheck(c){
+function buffaloCheck(c:CanvasRenderingContext2D){
   c.fillStyle='#e74426';c.fillRect(0,0,256,128);
   c.fillStyle='#211c23a2';
   for(let i=0;i<256;i+=32){
@@ -19,7 +19,7 @@ function buffaloCheck(c){
   }
 }
 
-function loggerCap(parent){
+function loggerCap(parent:T.Object3D){
   const g=group(parent,'CabinLoggerCap',-.63,.69,.016);
   g.rotation.y=-.27;
   contact(g,0,.003,0,.762,.685,.74);
@@ -55,7 +55,7 @@ function loggerCap(parent){
   mesh(g,new T.ShapeGeometry(tree),honey,0,.128,.34);
 }
 
-function workBoots(g){
+function workBoots(g:T.Object3D){
   for(const s of [-1,1]){
     const boot=group(g,'CabinBoot',-.04+s*.219,floor,.116);
     boot.rotation.y=Math.PI-.11*s;
@@ -78,7 +78,7 @@ function workBoots(g){
   }
 }
 
-export function entryBench(parent){
+export function entryBench(parent:T.Object3D){
   const g=fixture(parent,'Entry');
   contact(g,0,floor+.003,0,2.6,1.23,.68);
   // Wide, clear boot bay between pegged trestles. Only the back stretcher

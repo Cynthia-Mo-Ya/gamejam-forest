@@ -6,20 +6,20 @@ import {batchRigid} from '../batch.ts';
 export function makeMirrorFrame(){
   const frame=new T.Group();
   frame.name='Cabin_MirrorFrame';
-  const wood=color=>new T.MeshStandardMaterial({color,roughness:.67});
+  const wood=(color:number)=>new T.MeshStandardMaterial({color,roughness:.67});
   const walnut=wood(0x603521),cedar=wood(0xb96631),amber=wood(0xe69747);
   const pine=wood(0x246059);
   const brass=new T.MeshStandardMaterial({color:0xffc369,roughness:.36,metalness:.24});
-  const add=(geo,material,x,y,z)=>{
+  const add=(geo:T.BufferGeometry,material:T.Material,x:number,y:number,z:number)=>{
     const part=new T.Mesh(geo,material);
     part.position.set(x,y,z);
     part.castShadow=part.receiveShadow=true;
     frame.add(part);
     return part;
   };
-  const box=(mat,x,y,z,w,h,d)=>add(new T.BoxGeometry(w,h,d),mat,x,y,z);
+  const box=(mat:T.Material,x:number,y:number,z:number,w:number,h:number,d:number)=>add(new T.BoxGeometry(w,h,d),mat,x,y,z);
   // Trace half a moulding from its bottom edge, then reflect it about X=0.
-  function carving(mat,x,y,z,depth,line,bevel=.006){
+  function carving(mat:T.Material,x:number,y:number,z:number,depth:number,line:number[][],bevel=.006){
     const points=line.concat(line.slice().reverse().map(([a,b])=>[-a,b]));
     const profile=new T.Shape(points.map(([a,b])=>new T.Vector2(a,b)));
     return add(new T.ExtrudeGeometry(profile,{
@@ -80,7 +80,9 @@ export function makeMirrorFrame(){
   batchRigid(frame);
   // Only the metalwork gets a warm glint in the shaded cabin.
   for(const part of frame.children){
-    if(part.material.metalness)part.material.emissive.set(0x9d652d);
+    if(part instanceof T.Mesh&&part.material instanceof T.MeshStandardMaterial&&part.material.metalness){
+      part.material.emissive.set(0x9d652d);
+    }
   }
   return frame;
 }

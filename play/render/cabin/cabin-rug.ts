@@ -1,7 +1,8 @@
-import {group,box,contact} from './cabin-kit.js';
+import type * as T from 'three';
+import {group,box,contact} from './cabin-kit.ts';
 
 // A low, plain woven mat with a bound edge and short undyed fringe.
-export function rug(parent){
+export function rug(parent:T.Object3D){
   const g=group(parent,'WovenMat',0,0,.68);
   contact(g,0,.002,0,5.68,3.88,.53);
   box(g,0x897057,0,.011,0,4.54,.019,2.82,.008).castShadow=false;

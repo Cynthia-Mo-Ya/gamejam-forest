@@ -14,8 +14,10 @@ assert.ok(global.gc,'Use node --expose-gc tools/scene-allocation.mjs');
 const source=file=>import(pathToFileURL(resolve(root,file)));
 const {loadValleyLayout}=await source('play/test-layout.mjs');
 const {Scene}=await source('play/vendor/three.module.min.js');
-const cabinPath='play/render/cabin/cabin.js';
-const {furnishCabin}=await source(existsSync(resolve(root,cabinPath))?cabinPath:'play/cabin.js');
+const cabinPath=['play/render/cabin/cabin.ts','play/render/cabin/cabin.js','play/cabin.js']
+  .find(file=>existsSync(resolve(root,file)));
+assert.ok(cabinPath,'No cabin module at '+root);
+const {furnishCabin}=await source(cabinPath);
 const simulation='packages/simulation/sim.ts';
 const {createSim}=await source(existsSync(resolve(root,simulation))?simulation:'play/sim.js');
 const {World}=await source('tools/physics-probe/game-world.mjs');

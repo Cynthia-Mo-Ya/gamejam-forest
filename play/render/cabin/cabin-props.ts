@@ -1,26 +1,23 @@
 import * as T from '../../vendor/three.module.min.js';
-import {group,mesh,box,contact,printedMap,floor} from './cabin-kit.js';
+import {group,mesh,box,contact,printedMap,floor,oval as rounded,rod as cylinder} from './cabin-kit.ts';
 import {woodAtlas} from '../town/building-atlas.ts';
 import {beveledBox} from '../beveled-box.ts';
-import {recruitPosterPixels,posterWidth,posterHeight} from '../recruit-poster.js';
+import {recruitPosterPixels,posterWidth,posterHeight} from '../recruit-poster.ts';
 
 const {PI,sin,cos}=Math;
-const enamel=(color,metalness=0)=>new T.MeshStandardMaterial({color,metalness,roughness:.43});
-const paint=color=>new T.MeshBasicMaterial({color});
-function oval(g,m,x,y,z,w,h=w,d=w){
-  const o=mesh(g,new T.SphereGeometry(1,14,9),m,x,y,z);
-  o.scale.set(w,h,d);return o;
+const enamel=(color:number,metalness=0)=>new T.MeshStandardMaterial({color,metalness,roughness:.43});
+const paint=(color:number)=>new T.MeshBasicMaterial({color});
+function oval(g:T.Object3D,m:T.Material|number,x:number,y:number,z:number,w:number,h=w,d=w){
+  return rounded(g,m,x,y,z,w,h,d,true);
 }
-function rod(g,m,a,b,r){
-  const p=new T.Vector3(...a),q=new T.Vector3(...b),axis=q.clone().sub(p);
-  const o=mesh(g,new T.CylinderGeometry(r,r,axis.length(),10),m,...p.lerp(q,.5));
-  o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());return o;
+function rod(g:T.Object3D,m:T.Material|number,a:[number,number,number],b:[number,number,number],r:number){
+  return cylinder(g,m,a,b,r,10);
 }
-function print(w,h,draw){
+function print(w:number,h:number,draw:(pen:CanvasRenderingContext2D)=>void){
   const map=printedMap(w,h,draw);
   return map?new T.MeshBasicMaterial({map,side:T.DoubleSide}):paint(0xffe4ad);
 }
-function* poster(parent,image){
+function* poster(parent:T.Object3D,image?:ImageData){
   const g=group(parent,'CabinRecruitPoster',4.75,1.964,-5.575);
   g.rotation.z=.012;
   const h=1.60,w=h*posterWidth/posterHeight;
@@ -33,7 +30,7 @@ function* poster(parent,image){
       .007*cos(9*x)+.004*sin(12*y)+.013*(h/2-y)**2+seam+tip*tip);
   }
   page.computeVertexNormals();
-  let context;
+  let context:CanvasRenderingContext2D|undefined;
   const sheet=print(posterWidth,posterHeight,c=>{context=c});
   if(context)context.putImageData(image??(yield* recruitPosterPixels(context)),0,0);
   sheet.alphaTest=.45;
@@ -47,17 +44,17 @@ function* poster(parent,image){
 
 // Sample the cabin's existing planks along the length of each rail. The
 // cabinet and the hinged door each keep a single draw call for all wood.
-function joinery(parent){
-  const xyz=[],normal=[],uv=[],colors=[],indices=[];
+function joinery(parent:T.Object3D){
+  const xyz:number[]=[],normal:number[]=[],uv:number[]=[],colors:number[]=[],indices:number[]=[];
   const geometry=new T.BufferGeometry();
   const map=typeof document==='undefined'?null:woodAtlas();
   mesh(parent,geometry,new T.MeshStandardMaterial({map,vertexColors:true,roughness:.82}),0,0,0);
   let n=0;
-  function board(color,x,y,z,w,h,d,r=.014){
+  function board(color:number,x:number,y:number,z:number,w:number,h:number,d:number,r=.014){
     const g=beveledBox(w,h,d,r);
     const a=g.attributes,c=new T.Color(color);
     const base=xyz.length/3;
-    for(const index of g.index.array)indices.push(base+index);
+    for(const index of g.index!.array)indices.push(base+index);
     const row=(n++%4)*128;
     for(let i=0;i<a.position.count;i++){
       const nx=a.normal.getX(i),ny=a.normal.getY(i),nz=a.normal.getZ(i);
@@ -73,7 +70,7 @@ function joinery(parent){
   }
   function finish(){
     geometry.setIndex(indices);
-    for(const [name,list,size] of [['position',xyz,3],['normal',normal,3],['uv',uv,2],['color',colors,3]]){
+    for(const [name,list,size] of [['position',xyz,3],['normal',normal,3],['uv',uv,2],['color',colors,3]] as const){
       geometry.setAttribute(name,new T.Float32BufferAttribute(list,size));
     }
   }
@@ -96,13 +93,13 @@ function lining(){
       c.fillStyle=grad;c.fillRect(0,y-6,256,82);
     }
     const grad=c.createLinearGradient(0,0,256,0);
-    for(const [p,v] of [[0,'#613314ad'],[.17,'#61331410'],[.42,'#61331400'],[.8,'#61331410'],[1,'#613314b0']])grad.addColorStop(p,v);
+    for(const [p,v] of [[0,'#613314ad'],[.17,'#61331410'],[.42,'#61331400'],[.8,'#61331410'],[1,'#613314b0']] as const)grad.addColorStop(p,v);
     c.fillStyle=grad;c.fillRect(0,0,256,512);
   });
   return new T.MeshStandardMaterial({map:printed.map,roughness:.93});
 }
 
-function supper(g){
+function supper(g:T.Object3D){
   // Thick glazed earthenware with a double slip band, set at an angle
   // on a slatted shelf. Leave the ribs legible even in the wide shot.
   const plate=group(g,'CabinPlate',0,1.081,.178);
@@ -116,7 +113,7 @@ function supper(g){
   base.computeVertexNormals();
   mesh(g,base,foot,0,1.0445,.178);
   contact(g,0,1.0235,.178,.84,.604,.8);
-  function pottery(m,profile){
+  function pottery(m:T.Material|number,profile:number[][]){
     const shape=new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),48);
     mesh(plate,shape,m,0,0,0).scale.z=.74;
   }
@@ -127,7 +124,7 @@ function supper(g){
   const shadow=enamel(0x233d3c),bone=enamel(0xffedbd),ivory=enamel(0xfff9de),edge=enamel(0xcc945b);
   const fish=group(plate,'CabinFishBones',0,.025,0);
   fish.rotation.y=-.10;
-  function silhouette(points,m){
+  function silhouette(points:number[][],m:T.Material|number){
     const shape=new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)));
     const relief=new T.ExtrudeGeometry(shape,{depth:.012,bevelSegments:2,bevelSize:.003,bevelThickness:.002});
     mesh(fish,relief,m,0,0,0).rotation.x=-PI/2;
@@ -151,7 +148,7 @@ function supper(g){
   for(const s of [-1,1])rod(fish,bone,[.164,.021,-.032+s*.011],[.184,.021,-.032-s*.011],.003);
 }
 
-function overdueBill(door){
+function overdueBill(door:T.Object3D){
   const paper=print(360,398,c=>{
     c.fillStyle='#ffe8b5';c.fillRect(0,0,360,398);
     c.fillStyle='#752c17';c.textAlign='center';c.font='92px DoudouKuaile, sans-serif';c.fillText('欠费单',180,152);
@@ -175,7 +172,7 @@ function overdueBill(door){
   oval(door,enamel(0xe9955a),.461,.145,.239,.007);
 }
 
-function* fridge(parent){
+function* fridge(parent:T.Object3D){
   const g=group(parent,'CabinFridge',1.3,0,4.68);
   g.rotation.y=PI;
   const door=group(g,'CabinFridgeDoor',-.604,1.067,.552);
@@ -270,7 +267,7 @@ function* fridge(parent){
   overdueBill(door);
 }
 
-export function* cabinStoryProps(g,image){
+export function* cabinStoryProps(g:T.Object3D,image?:ImageData){
   yield* poster(g,image);
   yield* fridge(g);
 }

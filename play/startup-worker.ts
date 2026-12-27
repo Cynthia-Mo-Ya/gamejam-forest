@@ -4,7 +4,7 @@ declare const self:{
   onmessage(event:MessageEvent<StartupJob>):void;
 };
 
-import {recruitPosterPixels,posterWidth,posterHeight} from './render/recruit-poster.js';
+import {recruitPosterPixels,posterWidth,posterHeight} from './render/recruit-poster.ts';
 import {field,sampleGrid} from './render/landscape/terrain-sample.ts';
 import {buildNow} from './runtime/loading-steps.ts';
 import {surface} from '../packages/gameplay/travel.ts';
