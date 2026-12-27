@@ -9,7 +9,7 @@ import {parseArgs} from 'node:util';
 const files=globSync(['tests/*.test.mjs','play/*.test.mjs','server/*.test.mjs','tools/test-tiers.test.mjs'])
   .map(path=>path.replaceAll('\\','/')).sort();
 const smoke=['hud','touch-controls','launch','engines'];
-const core=[...smoke,'forest','content','solo-thread','authority','input-clock','deferred-room','lan-socket','workers','websocket','architecture','game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
+const core=[...smoke,'forest','content','solo-thread','authority','room-simulation','input-clock','deferred-room','lan-socket','workers','websocket','architecture','game-loop','mobile-screen','pose-wire','world-wire','loading-steps','cover','render-visibility','controls','sim','solo-save','lan','server-physics','rapier-world','timber'];
 const physics=['log-physics','cargo','delivery','lan-logs'];
 
 function testFile(name){

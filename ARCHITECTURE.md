@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 树的耐久、价格、再生时间，工具售价、伤害、动作时长 | [树种](content/trees.json)、[工具](content/tools.json)、[目录校验](packages/gameplay/catalog.ts) | 商店顺序、砍伐节奏、树木再生、原木价值 |
 | 车价、操控、装备、伙伴和展示位置 | [玩法配置说明](content/README.md)、[车辆](content/vehicles.json)、[伙伴](content/pets.json)、[服装](content/jeans.json) | 配置校验、解锁顺序、动作、交接和装卸 |
-| 采伐、战斗、驾驶、交易、交互优先级 | [模拟入口](packages/simulation/sim.ts)、[玩法规则](packages/gameplay/) | 单人、房间、断线、手柄与触控操作 |
+| 采伐、战斗、驾驶、交易、交互优先级 | [共享模拟](packages/simulation/sim-session.ts)、[玩家提示](packages/simulation/sim-prompts.ts)、[玩法规则](packages/gameplay/) | 单人、房间、断线、手柄与触控操作 |
 | 地图、地形、碰撞和物理 | [世界](packages/world/)、[物理](packages/physics/)、[地图资源](design/) | 导航可达性、行走边界、熊巡逻、原木装卸 |
 | 角色外观、树木、城镇和车辆模型 | [场景组装](play/world.ts)、[绘制](play/render/)、[材质](play/gpu/) | WebGPU、WebGL 2、电脑与手机横屏 |
 | 房间选择、队员和帮助 | [React 界面](packages/ui/)、[联机适配](play/lan/) | 申请中、失败、房间刷新、满员和离开 |
@@ -70,7 +70,7 @@ flowchart TD
 | --- | --- |
 | 进入 | [房间注册表](server/rooms.ts)先核对输入协议版本，再校验名字和容量。版本过旧或缺失时拒绝请求，不分配玩家和世界。每房上限 32，欢迎消息后紧跟世界快照。[接收端](packages/protocol/read-events.ts)检查首批树木、原木和玩家后才公布名单。等待首个位置的玩家暂不参与碰撞和救援。加入失败的重试重新路由。出生、滑板与载具席位独立于房主身份。 |
 | 上行 | [输入协议](packages/protocol/input.ts)只接收白名单控制量，批次带递增序号，服务端限制范围和排队长度。普通服不接受客户端上传的姿态、余额、伤害和消费结果。[输入时钟](server/input-clock.ts)只按服务器时间分配模拟步。网络抖动时最多补用两个尚未消费的步，持续空闲 0.2 秒后清零，单次仍最多执行六步。 |
-| 模拟 | [玩家控制器](server/player-authority.ts)按服务器时间运行共享规则，内部事件交给[房间结算](server/room-actions.ts)。[房间世界](server/room-world.ts)负责树木、原木、熊、公共时钟、轮盘和其他共享状态。 |
+| 模拟 | [玩家控制器](server/player-authority.ts)按服务器时间运行[共享规则](packages/simulation/sim-session.ts)。商店范围、购买条件和救援资格由双方计算，导航目标、救援标记和按键提示只在玩家端生成。内部事件交给[房间结算](server/room-actions.ts)。[房间世界](server/room-world.ts)负责树木、原木、熊、公共时钟、轮盘和其他共享状态。 |
 | 下行 | [预测器](packages/network/prediction.ts)保存最近 180 步的本机姿态，按[确认回包](packages/protocol/correction.ts)修正误差。购买回执和按键使用同一序号。拿放原木、上车、倒地和救援各自处理状态切换，校正不重复执行交易和攻击。[队友](packages/network/peers.ts)使用[插值](packages/network/player-sync.ts)。座位变动清空动画帧，继续沿用上次有效采样时间。浏览器和服务端共用[房间事件](packages/protocol/events.d.ts)。[广播](server/room-broadcast.ts)优先交付内部事件，慢连接只合并连续移动。 |
 | 退出 | 房主离开由仍在房间的玩家接任。最后一人离开时释放物理世界、定时器和路由。进程退出会丢失所属房间。工作进程恢复后只承接新房间。 |
 | 测试 | 旧姿态回放只供本机逻辑测试和基准使用。网页只允许本机回环的明文测试连接省略输入版本。真实浏览器场景 `authority` 和 `bench:authority` 走正式输入协议，覆盖脚本回放无法验证的部分。 |

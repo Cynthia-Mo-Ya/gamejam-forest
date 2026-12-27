@@ -17,6 +17,12 @@ test('模拟和房间服务不载入前端、着色器、编辑器或客户端�
     !/^play\/vendor\//.test(path)),[]);
 });
 
+test('服务端执行共享模拟，不加载玩家的导航、快捷键和操作提示',async()=>{
+  const graph=await dependencies(['server/lan-server.ts']);
+  assert.ok(graph.includes('packages/simulation/sim-session.ts'));
+  for(const name of ['sim','sim-prompts','hints'])assert.ok(!graph.includes('packages/simulation/'+name+'.ts'),name);
+});
+
 test('单人游戏和存档可独立加载，不依赖联机或开发工具',async()=>{
   const graph=await dependencies(['play/main.ts','packages/persistence/solo-save.ts']);
   assert.deepEqual(graph.filter(path=>/^play\/(lan\/|protocol\/|net\.(?:js|ts)|dev-tools\.(?:js|ts)|editor\/)|^packages\/(network|protocol)\/|^server\//.test(path)),[]);

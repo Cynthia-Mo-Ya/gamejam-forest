@@ -13,19 +13,21 @@ import {findPassengerSeat,passengerStopped} from '../gameplay/passenger.ts';
 import {facingMirror} from '../gameplay/cabin-mirror.ts';
 import {canStakeAll} from '../gameplay/casino.ts';
 
-export function createTargeting({layout,state,nodes,trees,roads,learned,collision}:Context,
-  harvest:Context['harvest'],combat:Context['combat'],town:ReturnType<typeof createTown>,
+// Player-facing cues only. Interactions must be decided again by the
+// simulation from positions and inputs, even when no HUD is attached.
+export function createPrompts({layout,state,nodes,trees,roads,learned,collision}:Context,
+  harvest:Context['harvest'],town:ReturnType<typeof createTown>,
   table:Context['table'],mirror:ReturnType<typeof cabinMirror>){
   const {obstructed,nearTruck:atTruck}=collision;
   const starterTrees=trees.filter(tree=>tree.grove==="A");
   const east=Math.max(...(layout.river_axis??[[131]]).map(p=>p[0]))+7;
   const lesson=createHints({layout,learned,table,nearDisplay:town.nearDisplay,atTruck,scissors:town.scissors,near});
 
-  return function updateTarget(){
+  return function updatePrompts(){
     if(state.passenger){
       const s=state;
       s.action=s.boardAction="下车";
-      s.shop=s.tradeAction=s.woodAction=s.cableAction="";
+      s.tradeAction=s.woodAction=s.cableAction="";
       s.target=s.prediction=s.offer=null;
       s.atMirror=s.canCut=false;
       s.hint=(s.ride===3?"后座":"副驾")+" · "+(passengerStopped(s.passengerTruck)?"F 下车":"停稳后按 F 下车");
@@ -34,7 +36,7 @@ export function createTargeting({layout,state,nodes,trees,roads,learned,collisio
     const s=state,tree=harvest.focus();
     const loaded=!!(s.carrying||s.cargo.length),atMill=nodes.T&&near(s,nodes.T,6.2);
     const deliverable=s.carrying||s.cargo.length&&s.truck&&nodes.T&&near(s.truck,nodes.T,6.2);
-    const drop=!s.carrying&&!s.driving&&town.reachableLog(),shop=town.shopAtPlayer()??'';
+    const drop=!s.carrying&&!s.driving&&town.reachableLog(),shop=s.shop;
     const loose=(!tree||s.tutorial)&&!s.driving&&harvest.nearest(s.drops,24);
     const boardable=town.nearestTruck();
     const driver=findPassengerSeat(s,state.remotePeers,obstructed);
@@ -80,8 +82,6 @@ export function createTargeting({layout,state,nodes,trees,roads,learned,collisio
       else go(nodes.H,"回木屋",6);
     }
     s.woodAction=drop?"抬起":s.carrying?"放下":"";
-    s.shop=shop||"";
-    if(shop)s.lastShop=shop;
     s.offer=lookAtStock(s,shop,s.offers);
     const intent=verb(s,s.offer);
     s.tradeAction=atMill&&deliverable?"交货":intent==="已装备"?"":intent;
@@ -95,12 +95,10 @@ export function createTargeting({layout,state,nodes,trees,roads,learned,collisio
     }
     s.atMirror=facingMirror(s,mirror);
     if(s.atMirror)s.tradeAction="换装";
-    s.rescueTarget=combat.rescueTarget(s.rescueTargets);
     if(s.rescueTarget?.ready)s.tradeAction="救援";
     s.action=s.tradeAction||s.woodAction||s.boardAction||"";
     s.canCut=!!tree&&!s.driving&&!s.carrying&&!s.snapTime;
     s.prediction=s.canCut&&tree?nextHit(s,tree):null;
-    s.leftHome=learned.has("walk");
     const otherTruck=boardable&&'id' in boardable?boardable.target?.truck:null;
     s.hint=driver?.target.truck?"F 搭车 · "+rides[driver.target.truck.ride].name+(driver.target.truck.ride===3?"后座":"副驾"):
       otherTruck&&!nearbyBoard?"F 上车 · "+rides[otherTruck.ride].name:

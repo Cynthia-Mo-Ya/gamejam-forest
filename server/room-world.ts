@@ -7,7 +7,7 @@ import type {WorldConstructor} from '../packages/physics/rapier.ts';
 import {deliver} from './room-delivery.ts';
 import layout from '../design/layout.json' with { type: 'json' };
 import {gameLayout} from '../packages/world/game-layout.ts';
-import {createSim} from '../packages/simulation/sim.ts';
+import {createSession} from '../packages/simulation/sim-session.ts';
 import {gameClock} from '../packages/core/game-clock.ts';
 import {packBear,packLog,sameLog,validThrow,maxLogBatch} from '../packages/protocol/world-sync.ts';
 import {displayDistance,gates} from '../packages/gameplay/tailgate.ts';
@@ -74,12 +74,12 @@ function collectCargo(out:TimberLog[],logs:Iterable<Log>,driver:RoomClient){
 // One WASM module per process, one simulation and disposable world per room.
 export function publishedRooms(PhysicsWorld:WorldConstructor){
   return (players:Players,broadcast:Publish)=>createRoomWorld(players,broadcast,
-    createSim(published,noop,Math.random,PhysicsWorld));
+    createSession(published,{PhysicsWorld}));
 }
 
 // One fixed-step simulation per room. Never run a player's input, shop,
 // tutorial or pause loop here. Only the public world advances on this clock.
-export function createRoomWorld(players:Players,broadcast:Publish,sim=createSim(published),random=Math.random){
+export function createRoomWorld(players:Players,broadcast:Publish,sim=createSession(published),random=Math.random){
   const {physics,pursuit}=sim;
   // A public world has no local avatar. A sampled driver can guide the
   // pursuit, but can never leave a second invisible body at the cabin.

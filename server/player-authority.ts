@@ -1,6 +1,6 @@
 import type {RoomEvent,Receive,Welcome} from '../packages/protocol/events.js';
 import {editPlayer} from '../packages/simulation/dev-commands.ts';
-import {createSim} from '../packages/simulation/sim.ts';
+import {createSession} from '../packages/simulation/sim-session.ts';
 import {inputClock} from './input-clock.ts';
 import {createParticipant} from '../packages/network/participant.ts';
 import {normalizeFace} from '../packages/gameplay/face-config.ts';
@@ -16,7 +16,7 @@ type Action = {type:string};
 // can dispatch outcomes to the room. A socket can enqueue controls only.
 export function playerAuthority(terrain:object,World:WorldConstructor) {
   return function attach(client:RoomClient, dispatch:(action:Action)=>void):Controller {
-    const sim=createSim(terrain,()=>{},Math.random,World);
+    const sim=createSession(terrain,{PhysicsWorld:World});
     const s=sim.state;
     const inputs=new InputBuffer(s.trees.length,s.bears.length);
     const outgoing:Action[]=[];
