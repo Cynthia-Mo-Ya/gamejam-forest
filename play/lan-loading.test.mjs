@@ -47,12 +47,12 @@ test('邀请地址只替换回环主机，保留当前局域网地址或反代�
   assert.equal(invitationBase(new URL('https://localhost'), {}), 'https://localhost');
 });
 
-async function fixture(t) {
+async function fixture(t,development=true) {
   const rootDir = await mkdtemp(join(tmpdir(), 'forest-lan-'));
   const clientDir = join(rootDir, 'client');
   await mkdir(clientDir);
   await copyFile(new URL('../index.html', import.meta.url), join(rootDir,'index.html'));
-  const server = await startLanServer({host:'127.0.0.1',port:0,quiet:true,development:true,rootDir,clientDir});
+  const server = await startLanServer({host:'127.0.0.1',port:0,quiet:true,development,rootDir,clientDir});
   t.after(async () => {
     await server.close();
     await rm(rootDir, {recursive:true,force:true});
@@ -101,6 +101,25 @@ test('联机资源按浏览器支持压缩，协商缓存命中后不再传输�
   assert.equal(head.status,200);
   assert.equal(await head.text(),'');
   assert.equal((await get('/api/rooms')).headers.get('cache-control'),'no-store');
+});
+
+test('跨工作树对照加载两种源码入口对应的玩家包，构建失效时保留原入口',async t=>{
+  const {rootDir,clientDir,get}=await fixture(t,false);
+  const source=join(rootDir,'index.html'),entry='boot-ABC12345.js';
+  await writeFile(join(clientDir,entry),'// player');
+  for(const ext of ['js','ts']){
+    const original="./play/boot."+ext;
+    const script="import('"+original+"')";
+    await writeFile(source,'<html lang="zh"><head></head><script>'+script+'</script></html>');
+    await writeFile(join(clientDir,'manifest.json'),JSON.stringify({
+      audience:'player',entry,preload:[],sources:{'index.html':(await stat(source)).mtimeMs}
+    }));
+    const page=await (await get('/')).text();
+    assert.ok(page.includes("import('/_lan/"+entry+"')"),page);
+    assert.ok(!page.includes(original));
+    await utimes(source,100,100);
+    assert.ok((await (await get('/')).text()).includes(script));
+  }
 });
 
 test('联机包按版本长期缓存，源文件变更时回退到开发入口', async t=>{

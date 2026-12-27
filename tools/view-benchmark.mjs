@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
 import sharp from 'sharp';
+import {checkPlayerBuild} from './benchmark-report.mjs';
 import {benchmarkEntry,openGame,withGame} from './browser-game.mjs';
 
 const {values}=parseArgs({options:{
@@ -53,8 +54,11 @@ function capture(){
   };
   draw.take=function(s,dt,ctl,time){
     const result=take.apply(this,arguments);
-    // Capture after captions are drawn but before the driver clears the buffer.
-    queueMicrotask(()=>{window.picture={time,png:snap(true)}});
+    // The same director also warms the shaders before the dialog exists.
+    // Capture live frames after captions, before the driver clears the buffer.
+    if(document.querySelector('.rg-opening[open]')){
+      queueMicrotask(()=>{window.picture={time,png:snap(true)}});
+    }
     return result;
   };
 }
@@ -68,6 +72,7 @@ async function photograph(renderer,root,side){
     });
     assert.equal(await page.locator('#view').getAttribute('data-renderer'),names[renderer]);
     const entry=await benchmarkEntry(page);
+    if(values.reference)checkPlayerBuild(entry);
     const files=[];
     async function save(shot,png){
       const file=shot+'.png';
@@ -84,6 +89,8 @@ async function photograph(renderer,root,side){
       await save(time,await page.evaluate(()=>window.picture.png));
     }
     await page.evaluate(()=>document.querySelector('.rg-opening audio').dispatchEvent(new Event('ended')));
+    await page.waitForSelector('.face-studio[open],.rg-error:not([hidden])');
+    await clean();
     await page.waitForSelector('.face-studio[open]');
     await page.keyboard.press('Enter');
     await page.locator('.fs-confirm').click();
