@@ -1,11 +1,13 @@
+import type {Ground} from '../../../packages/core/geography.ts';
+import type {Valley} from '../../data/valley.ts';
 import {effects} from '../../gpu/effects.ts';
-import {surface as groundHeight} from '../../../packages/gameplay/travel.ts';
+import {random} from '../random.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {origin,walls,rim,outline} from '../../../packages/gameplay/den-layout.ts';
-import {furnishDen} from './den-props.js';
-const {PI,sin,cos,abs,min,max,hypot}=Math,TAU=2*PI;
-const random=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-const clamp=t=>min(1,max(0,t));
+import {origin,walls,outline} from '../../../packages/gameplay/den-layout.ts';
+import {furnishDen} from './den-props.ts';
+const {PI,sin,cos,abs,min,max}=Math,TAU=2*PI;
+type Frame=(u:number,v:number,depth:number)=>number[];
+const clamp=(t:number)=>min(1,max(0,t));
 const vault=[
   [-5.23,1.23,2.28,3.39,.12,1.21,3.87],
   [5.28,.94,2.41,3.06,-.21,1.23,3.6],
@@ -25,7 +27,7 @@ const vault=[
 ];
 // Earth, sandstone, bark and plants share one vertex-colour draw and the
 // valley noise tile. Warm reflected light reaches into the shaded interior.
-function surface(grain){
+function surface(grain:T.Texture|null){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   if(!grain)return material;
   if(effects)return effects.cave(material,grain);
@@ -87,13 +89,13 @@ function surface(grain){
   return material;
 }
 
-export function den(scene,layout,names,ground,grain,mobile){
+export function den(scene:T.Scene,layout:Valley,names:Record<string,T.Object3D>,ground:Ground,grain:T.Texture|null,mobile:boolean){
   const old=names.Den_Cave;
   if(old)old.visible=false;
   const {x:cx,y:cz}=origin(layout),base=ground(cx,cz)-.055;
-  const land=(x,z)=>ground(cx+x,cz+z)-.055-base;
-  const r=random(409),pos=[],idx=[],color=[],finish=[],tint=new T.Color();
-  function face(points,col,light=1,kind=0){
+  const land=(x:number,z:number)=>ground(cx+x,cz+z)-.055-base;
+  const r=random(409),pos:number[]=[],idx:number[]=[],color:number[]=[],finish:number[]=[],tint=new T.Color();
+  function face(points:number[][],col:T.ColorRepresentation,light=1,kind=0){
     const start=pos.length/3;
     tint.set(col).multiplyScalar(light);
     for(const [x,h,z] of points){
@@ -101,14 +103,14 @@ export function den(scene,layout,names,ground,grain,mobile){
     }
     for(let i=2;i<points.length;i++)idx.push(start,start+i-1,start+i);
   }
-  function join(a,b,col,light,kind){
+  function join(a:number[][],b:number[][],col:number,light:number,kind:number){
     for(let i=0;i<a.length;i++){
       const j=(i+1)%a.length;
       face([a[i],a[j],b[j],b[i]],col,light*(.94+.11*r()),kind);
     }
   }
   // Rounded leaves, low moss cushions and amber mushroom caps.
-  function tuft(x,h,z,w,t,d,col,kind=0){
+  function tuft(x:number,h:number,z:number,w:number,t:number,d:number,col:number,kind=0){
     const n=mobile?5:7;
     const ring=Array.from({length:n},(_,i)=>[x+w*cos(i*TAU/n),h+t*r()*.26,z+d*sin(i*TAU/n)]);
     for(let i=0;i<n;i++){
@@ -117,11 +119,11 @@ export function den(scene,layout,names,ground,grain,mobile){
       face([a,b,[x,h-.66*t,z]],col,.64,kind);
     }
   }
-  function fern(x,h,z,size){
+  function fern(x:number,h:number,z:number,size:number){
     const a=r()*TAU;
     for(let i=0;i<(mobile?6:10);i++){
       const u=a+2.4*i,w=.08+.09*r(),l=.53+.6*r();
-      const p=(d,t,v)=>[x+size*(d*cos(u)+v*sin(u)),h+t*size,z+size*(d*sin(u)-v*cos(u))];
+      const p=(d:number,t:number,v:number)=>[x+size*(d*cos(u)+v*sin(u)),h+t*size,z+size*(d*sin(u)-v*cos(u))];
       const start=p(0,-.08,0),tip=p(l*.83,l*(.21+.57*r()),.07),ridge=p(.41*l,.47*l,0);
       const col=[0x85a53d,0x537b37,0x779c38,0xa0b843][i%4];
       for(const s of [-1,1]){
@@ -130,7 +132,7 @@ export function den(scene,layout,names,ground,grain,mobile){
       }
     }
   }
-  function fringe(x,h,z,length){
+  function fringe(x:number,h:number,z:number,length:number){
     let p=[x,h,z];
     for(let j=0;j<length;j++){
       const q=[p[0]+(r()-.5)*.12,p[1]-.158,p[2]+.024];
@@ -143,12 +145,12 @@ export function den(scene,layout,names,ground,grain,mobile){
     }
   }
   const sandstone=[0xb06542,0x9b5944,0xc5794c,0xa6613f,0xb86e47];
-  function ledge(row,i){
+  function ledge(row:number[],i:number){
     const [x,z,w,d,,bottom,top]=row,perimeter=outline(row),t=top-bottom;
     const col=sandstone[(i+2)%sandstone.length];
     // Vary the dip of each course. Wider basal facets and a narrower sunlit lip.
     const tilt=(r()-.5)*.32,bias=(r()-.5)*.19;
-    const band=(e,scale,variation)=>perimeter.map(([u,v])=>{
+    const band=(e:number,scale:number,variation:number)=>perimeter.map(([u,v])=>{
       const k=scale*(1+(r()-.5)*variation);
       return [x+(u-x)*k,bottom+t*e+tilt*(u-x)/w+bias*(v-z)/d+.066*r(),z+(v-z)*k];
     });
@@ -187,10 +189,10 @@ export function den(scene,layout,names,ground,grain,mobile){
 
   // A worn apron with low, dark edges follows the existing ground. The paired
   // tracks lead through the opening and continue to the back of the cave.
-  const width=z=>3.62+sin(z*2.7)*.19-.35*max(0,z-4.25);
-  const soil=(x,z)=>land(x,z)+.071-.18*clamp(abs(x)-width(z)+1)-.163*clamp(z-9.2);
+  const width=(z:number)=>3.62+sin(z*2.7)*.19-.35*max(0,z-4.25);
+  const soil=(x:number,z:number)=>land(x,z)+.071-.18*clamp(abs(x)-width(z)+1)-.163*clamp(z-9.2);
   const rows=mobile?23:38,cols=mobile?12:18;
-  let previous;
+  let previous:number[][]=[];
   const dust=new T.Color(),warm=new T.Color(0xd69855);
   for(let j=0;j<=rows;j++){
     const z=-3.62+13.98*j/rows,row=[];
@@ -205,10 +207,10 @@ export function den(scene,layout,names,ground,grain,mobile){
     previous=row;
   }
   // Raised paw pads for the wooden crest, pressed prints for the trail.
-  function paw(frame,size,col,depth=0){
-    function pad(x,y,w,h,a){
+  function paw(frame:Frame,size:number,col:number,depth=0){
+    function pad(x:number,y:number,w:number,h:number,a:number){
       const n=mobile?8:13;
-      const ring=(d,scale)=>Array.from({length:n},(_,j)=>{
+      const ring=(d:number,scale:number)=>Array.from({length:n},(_,j)=>{
         const theta=TAU*j/n,u=cos(theta)*w*scale,v=sin(theta)*h*scale;
         return frame((x+u*cos(a)-v*sin(a))*size,(y+u*sin(a)+v*cos(a))*size,d);
       });
@@ -223,18 +225,18 @@ export function den(scene,layout,names,ground,grain,mobile){
   }
   for(let i=0;i<9;i++){
     const x=.32*sin(i*.62)+(i%2?.28:-.28),z=8.57-i*1.08,a=.19*sin(i*1.97);
-    const frame=(u,v,d)=>{
+    const frame=(u:number,v:number,d:number)=>{
       const px=x+u*cos(a)-v*sin(a),pz=z-u*sin(a)-v*cos(a);
       return [px,soil(px,pz)+.025+d,pz];
     };
     paw(frame,.54,0x79432a);
   }
   // Three thick sawn planks, iron hoops and a relief of the den's paw print.
-  function sign(x,h,d){
-    const frame=(u,v,t)=>[x+u-.035*v,h+v+.035*u,d+t];
-    function plank(u,v,t,w,height,depth,col,kind=0){
+  function sign(x:number,h:number,d:number){
+    const frame=(u:number,v:number,t:number)=>[x+u-.035*v,h+v+.035*u,d+t];
+    function plank(u:number,v:number,t:number,w:number,height:number,depth:number,col:number,kind=0){
       const a=w/2,b=height/2,edge=min(.073,b*.33);
-      const layer=z=>[[-a,-b+edge],[-a+edge,-b],[a-edge,-b],[a,-b+edge],
+      const layer=(z:number)=>[[-a,-b+edge],[-a+edge,-b],[a-edge,-b],[a,-b+edge],
         [a,b-edge],[a-edge,b],[-a+edge,b],[-a,b-edge]].map(([x,y])=>frame(u+x,v+y,t+z));
       const outer=layer(depth*.5);
       join(layer(-depth*.5),outer,col,.77,kind);
@@ -246,7 +248,7 @@ export function den(scene,layout,names,ground,grain,mobile){
       plank(s*1.52,0,.167,.204,1.91,.102,0x4c3831);
       for(const y of [-.69,.69])plank(s*1.52,y,.224,.111,.111,.067,0xffbd63);
       for(const j of [-1,1]){
-        const p=(dx,dy)=>frame((1.04+dx)*s,dy*j,.174);
+        const p=(dx:number,dy:number)=>frame((1.04+dx)*s,dy*j,.174);
         face([p(.18,.009),p(.18,.165),p(-.185,.046),p(-.185,.009)],0xffbe60);
       }
     }
@@ -265,7 +267,7 @@ export function den(scene,layout,names,ground,grain,mobile){
   for(let i=0;i<(mobile?33:65);i++){
     const z=-1.27+r()*7.74,x=(i%2?1:-1)*(1.47+r()*1.37);
     const h=soil(x,z),size=.041+.166*r()**2;
-    const ring=(w,t)=>Array.from({length:6},(_,k)=>{
+    const ring=(w:number,t:number)=>Array.from({length:6},(_,k)=>{
       const a=k*PI/3+i;
       return [x+cos(a)*size*w,h+size*t,z+.76*sin(a)*size*w];
     });
@@ -276,7 +278,7 @@ export function den(scene,layout,names,ground,grain,mobile){
   for(const s of [-1,1])for(let j=0;j<(mobile?38:76);j++){
     const a=j*2.4,d=.73+r()*.41;
     const x=s*1.35+.85*d*cos(a),z=.42+.57*d*sin(a);
-    const p=(angle,t)=>[x+t*cos(angle),soil(x,z)+.017+.048*r(),z+t*sin(angle)];
+    const p=(angle:number,t:number)=>[x+t*cos(angle),soil(x,z)+.017+.048*r(),z+t*sin(angle)];
     const tone=[0xa85a2a,0xdd9238,0xc08129,0xd58b31,0xb36e32][j%5];
     face([p(a,.05),p(a+1.7,.27),p(a+3,.089),p(a-1.2,.161)],tone,.76+r()*.28,.3);
   }
@@ -288,7 +290,7 @@ export function den(scene,layout,names,ground,grain,mobile){
   for(const [x,z] of [[1.22,-1.78],[-1.57,-1.34],[-2.64,2.38],[2.55,4.59],[-3.33,5.13]]){
     for(let i=0;i<6;i++){
       const a=x+.32*cos(i*2.4),b=z+.31*sin(i*2.4),h=land(a,b),s=.1+.121*r();
-      const ring=(l,w)=>Array.from({length:mobile?6:8},(_,j)=>{
+      const ring=(l:number,w:number)=>Array.from({length:mobile?6:8},(_,j)=>{
         const theta=TAU*j/(mobile?6:8);
         return [a+s*(w*cos(theta)+.09*l),h+s*l,b+s*w*sin(theta)];
       });
@@ -299,7 +301,7 @@ export function den(scene,layout,names,ground,grain,mobile){
     }
   }
   const g=new T.BufferGeometry();
-  for(const [key,arr,size] of [['position',pos,3],['color',color,3],['finish',finish,1]])
+  for(const [key,arr,size] of [['position',pos,3],['color',color,3],['finish',finish,1]] as const)
     g.setAttribute(key,new T.Float32BufferAttribute(arr,size));
   g.setIndex(idx);g.computeVertexNormals();
   const cave=new T.Mesh(g,surface(grain));

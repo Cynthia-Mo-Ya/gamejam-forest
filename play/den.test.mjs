@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
 import {createSim} from '../packages/simulation/sim.ts';
 import {surface} from '../packages/gameplay/travel.ts';
-import {den} from './render/landscape/den.js';
+import {den} from './render/landscape/den.ts';
 
 const layout=JSON.parse(readFileSync(new URL('../design/layout.json',import.meta.url)));
 const ground=(x,z)=>surface(layout,x,z);

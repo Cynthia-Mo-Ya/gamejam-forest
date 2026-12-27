@@ -1,3 +1,4 @@
+import type {Ground} from '../../../packages/core/geography.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {RoundedBoxGeometry} from '../../vendor/RoundedBoxGeometry.js';
 import {beveledBox} from '../beveled-box.ts';
@@ -6,31 +7,37 @@ import {effects} from '../../gpu/effects.ts';
 
 import {nightstands} from '../../../packages/gameplay/den-layout.ts';
 const {PI,sin,cos,abs}=Math;
-const group=(parent,name,x=0,y=0,z=0)=>{
+type Finish=number|T.Material;
+type Rotation=[]|[number,number,number];
+type Glow=[number,number,number,number];
+const defaultLoop:Rotation=[PI/2,0,0];
+const group=(parent:T.Object3D,name:string,x=0,y=0,z=0)=>{
   const g=new T.Group();
   g.name=name;g.position.set(x,y,z);parent.add(g);return g;
 };
-function mesh(g,geo,col,x,y,z,rot){
-  const mat=col.isMaterial?col:new T.MeshLambertMaterial({color:col});
+function mesh(g:T.Object3D,geo:T.BufferGeometry,col:Finish,x:number,y:number,z:number,rot?:Rotation){
+  const mat=typeof col==='number'?new T.MeshLambertMaterial({color:col}):col;
   const m=new T.Mesh(geo,mat);
   m.position.set(x,y,z);
   if(rot?.length)m.rotation.set(...rot);
-  m.receiveShadow=m.castShadow=!mat.isMeshBasicMaterial;
+  m.receiveShadow=m.castShadow=!(mat instanceof T.MeshBasicMaterial);
   g.add(m);return m;
 }
-function box(g,c,x,y,z,w,h,d,round=.025,rot){
+function box(g:T.Object3D,c:Finish,x:number,y:number,z:number,w:number,h:number,d:number,round=.025,rot?:Rotation){
   return mesh(g,beveledBox(w,h,d,round),c,x,y,z,rot);
 }
-function bead(g,c,x,y,z,w,h=w,d=w,rot){
-  return mesh(g,new T.SphereGeometry(1,10,7),c,x,y,z,rot).scale.set(w,h,d);
+// All beads share one unit sphere. Each rigid batch copies the transformed vertices.
+let sphere:T.SphereGeometry|undefined;
+function bead(g:T.Object3D,c:Finish,x:number,y:number,z:number,w:number,h=w,d=w,rot?:Rotation){
+  return mesh(g,sphere??=new T.SphereGeometry(1,10,7),c,x,y,z,rot).scale.set(w,h,d);
 }
-function spindle(g,c,x,y,z,profile,n=20){
+function spindle(g:T.Object3D,c:Finish,x:number,y:number,z:number,profile:number[][],n=20){
   return mesh(g,new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),n),c,x,y,z);
 }
-function loop(g,c,x,y,z,r,wire,rot=[PI/2,0,0],count=20){
+function loop(g:T.Object3D,c:Finish,x:number,y:number,z:number,r:number,wire:number,rot:Rotation=defaultLoop,count=20){
   return mesh(g,new T.TorusGeometry(r,wire,5,count),c,x,y,z,rot);
 }
-function tube(g,c,points,thickness,segments=16){
+function tube(g:T.Object3D,c:Finish,points:number[][],thickness:number,segments=16){
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
   return mesh(g,new T.TubeGeometry(path,segments,thickness,6),c,0,0,0);
 }
@@ -42,11 +49,11 @@ const brass=0xe69b48,pewter=0x263637,pine=0x265851,cream=0xffedc6;
 function fabric(){
   const width=256,bytes=new Uint8Array(4*width*width);
   const dyes=[[123,33,25],[186,49,32],[232,74,40],[249,185,92],[255,232,179]];
+  const fine=(n:number)=>n===12||n===51||n===84||n===109;
+  const band=(n:number)=>n>91&&n<102;
   for(let y=0;y<width;y++)for(let x=0;x<width;x++){
     const i=(x+y*width)*4,u=x%128,v=y%128;
     const base=(u<64?1:0)+(v<64?1:0);
-    const fine=n=>n===12||n===51||n===84||n===109;
-    const band=n=>n>91&&n<102;
     const pigment=band(u)||band(v)?(band(u)&&band(v)?4:3):fine(u)||fine(v)?3:base;
     const weft=1+(x%4<2?.028:-.028)+(y%4<2?.035:-.035);
     for(let k=0;k<3;k++)bytes[i+k]=Math.min(255,dyes[pigment][k]*weft);
@@ -59,7 +66,7 @@ function fabric(){
   return new T.MeshLambertMaterial({map:tex});
 }
 
-function bedding(root,land){
+function bedding(root:T.Group,land:Ground){
   const g=group(root,'Den_Bed',0,.279,0),plaid=fabric();
   const blanket=mesh(g,new RoundedBoxGeometry(2.95,.34,3.24,6,.156),plaid,0,-.17,0);
   const {position:p,uv}=blanket.geometry.attributes;
@@ -99,14 +106,14 @@ function bedding(root,land){
 
 // A turned ceramic crock with rolled lip, honey meniscus and a little bee
 // relief. The drips sit on the glaze rather than on a transparent overlay.
-function crock(g,x,y,z,scale){
+function crock(g:T.Group,x:number,y:number,z:number,scale:number){
   const pot=group(g,'Den_Honey',x,y,z);pot.scale.setScalar(scale);
   spindle(pot,0xc96a1e,0,0,0,[[.105,0],[.147,.017],[.173,.086],[.168,.211],[.13,.277],[.114,.287],[.114,.315]]);
   for(const h of [.051,.239])loop(pot,straw,0,h,0,.163,.011);
   spindle(pot,cream,0,0,0,[[.117,.286],[.139,.298],[.139,.324],[.122,.333],[.109,.323],[.109,.285]]);
   bead(pot,honey,0,.32,0,.131,.019,.131);
   for(const [a,length] of [[.6,.115],[1.43,.072],[-1.05,.156],[-.6,.026]]){
-    const pt=(r,h)=>[r*sin(a),.33-h,r*cos(a)];
+    const pt=(r:number,h:number):[number,number,number]=>[r*sin(a),.33-h,r*cos(a)];
     tube(pot,honey,[pt(.084,0),pt(.133,.01),pt(.15,.052),pt(.17,length+.046)],.018,8);
     bead(pot,honey,...pt(.17,length+.046),.022,.031,.022);
     bead(pot,0xffe396,...pt(.187,length+.04),.006,.012,.006);
@@ -123,7 +130,7 @@ function crock(g,x,y,z,scale){
   return batchRigid(pot);
 }
 
-function nightstand(parent,[x,z,width,depth,top],right){
+function nightstand(parent:T.Group,[x,z,width,depth,top]:number[],right:boolean){
   const g=group(parent,right?'Den_Cabinet':'Den_Larder',x,top,z);
   const radius=depth*.5;
   for(const a of [-1,1])for(const b of [-1,1]){
@@ -161,7 +168,7 @@ function nightstand(parent,[x,z,width,depth,top],right){
   batchRigid(g);return g;
 }
 
-function lamplight(parent){
+function lamplight(parent:T.Group){
   const g=group(parent,'Den_Lamp',.176,0,-.05);
   spindle(g,pewter,0,0,0,[[.129,0],[.173,.026],[.167,.062],[.117,.111],[.097,.13],[.097,.166]]);
   loop(g,brass,0,.062,0,.16,.013);
@@ -183,7 +190,7 @@ function lamplight(parent){
   batchRigid(g);
 }
 
-function boughs(root){
+function boughs(root:T.Group){
   const g=group(root,'Den_Roots');
   for(const s of [-1,1]){
     const x=s*2.42;
@@ -198,7 +205,7 @@ function boughs(root){
   tube(g,0x432e24,cord,.016,54);
   const path=new T.CatmullRomCurve3(cord.map(p=>new T.Vector3(...p)));
   const lamps=group(root,'Den_Lights');
-  const halos=[];
+  const halos:Glow[]=[];
   for(let i=0;i<=18;i++){
     const {x,y,z}=path.getPointAt(i/18);
     const stem=.058+(i%4)*.023;
@@ -213,8 +220,8 @@ function boughs(root){
 
 // Draw the entire garland's feathered bloom in one additive batch. Avoid
 // adding point lights to the rest of the valley's lighting calculations.
-function halos(root,lights){
-  const geometry=new T.BufferGeometry(),pos=[],uv=[],sizes=[],indices=[];
+function halos(root:T.Group,lights:Glow[]){
+  const geometry=new T.BufferGeometry(),pos:number[]=[],uv:number[]=[],sizes:number[]=[],indices:number[]=[];
   lights.forEach(([x,y,z,r],i)=>{
     for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
       pos.push(x,y,z);uv.push(u,v);sizes.push(r);
@@ -222,7 +229,7 @@ function halos(root,lights){
     const a=i*4;
     indices.push(a,a+1,a+2,a,a+2,a+3);
   });
-  for(const [name,data,n] of [['position',pos,3],['uv',uv,2],['size',sizes,1]])geometry.setAttribute(name,new T.Float32BufferAttribute(data,n));
+  for(const [name,data,n] of [['position',pos,3],['uv',uv,2],['size',sizes,1]] as const)geometry.setAttribute(name,new T.Float32BufferAttribute(data,n));
   geometry.setIndex(indices);
   const mat=effects?effects.denGlow():new T.ShaderMaterial({
     vertexShader:`attribute float size;
@@ -245,9 +252,10 @@ function halos(root,lights){
 
 // Bake in a local warm bounce and the contact shadows beneath the crockery.
 // Reuse the valley grain tile and avoid adding lights to the scene.
-function lampBounce(root,origin,grain){
-  root.traverse(({material:m})=>{
-    if(!m?.isMeshLambertMaterial)return;
+function lampBounce(root:T.Group,origin:T.Vector3,grain:T.Texture){
+  root.traverse(node=>{
+    if(!(node instanceof T.Mesh)||!(node.material instanceof T.MeshLambertMaterial))return;
+    const m=node.material;
     m.customProgramCacheKey=()=> 'den-furnish';
     m.onBeforeCompile=s=>{
       s.uniforms.denOrigin={value:origin};
@@ -277,7 +285,7 @@ function lampBounce(root,origin,grain){
   });
 }
 
-export function furnishDen(cave,land,grain){
+export function furnishDen(cave:T.Mesh,land:Ground,grain:T.Texture|null){
   const lod=new T.LOD(),root=new T.Group();
   lod.name='Den_Furniture';cave.add(lod);lod.addLevel(root,0);lod.addLevel(new T.Group(),45);
   bedding(root,land);
