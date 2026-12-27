@@ -1,4 +1,4 @@
-import {buriedTrees} from "./render/landscape/cliffs.js";
+import {buriedTrees} from "./render/landscape/cliffs.ts";
 import {qualityLevels} from "./runtime/quality.ts";
 import {stumpHeight} from "../packages/gameplay/harvest.ts";
 import {stumpFrom,fallingCrown,cutLog} from './render/forest/timber.ts';
@@ -7,7 +7,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import * as T from "./vendor/three.module.min.js";
-import {sunlitValley} from "./render/landscape/valley.js";
+import {sunlitValley} from "./render/landscape/valley.ts";
 import {plantForest} from "./render/forest/forest.ts";
 import {surface} from "./world.ts";
 import {guardian} from "./render/actors/bears.ts";

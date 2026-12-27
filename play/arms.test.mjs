@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {Box3,Object3D,PerspectiveCamera,Scene,Vector3} from './vendor/three.module.min.js';
-import {river} from './render/landscape/weather.js';
+import {river} from './render/landscape/weather.ts';
 import {logger,poseImpact} from './render/actors/logger.ts';
 import {reactions} from '../packages/gameplay/reactions.ts';
 import {wakeTiming} from '../packages/gameplay/defeat.ts';

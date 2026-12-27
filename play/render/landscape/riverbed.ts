@@ -1,3 +1,6 @@
+import type {Valley} from '../../data/valley.ts';
+import type {Water} from '../../gpu/river.ts';
+import type {RiverStone} from '../../../packages/world/layout.ts';
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {riverX,waterLevel,smooth,crossings} from '../../../packages/gameplay/travel.ts';
@@ -7,7 +10,7 @@ import {rng,riverBounds,bedSampler,stoneBuilder} from '../../../packages/world/r
 
 // Bake a shoreline mask once, shared by all stones. Red darkens the contact
 // on the riverbed, green ripples where a rock sticks through the surface.
-function shoreMask(stones,mobile,left,width,height){
+function shoreMask(stones:RiverStone[],mobile:boolean,left:number,width:number,height:number){
   const w=mobile?256:512,h=w*4,bytes=new Uint8Array(w*h*2);
   for(const {x,y,rx,rz,angle,top} of stones){
     const cx=(x-left)*w/width,cy=y*h/height;
@@ -28,13 +31,13 @@ function shoreMask(stones,mobile,left,width,height){
   return map;
 }
 
-export function riverbed(scene,layout,grain,mobile){
+export function riverbed(scene:T.Scene,layout:Valley,grain:T.Texture,mobile:boolean):Water{
   const banks=layout.stones??[],rand=rng(377),spans=Object.values(crossings(layout));
-  const stones=[...banks],positions=[],colors=[],indices=[];
+  const stones=[...banks],positions:number[]=[],colors:number[]=[],indices:number[]=[];
   const bed=bedSampler(layout,mobile);
   // Secondary cobbles gather around the original outcrops and in broken
   // patches on the bottom. Bridge mouths stay clear for wheels.
-  function gravel(x,y,r){
+  function gravel(x:number,y:number,r:number){
     if(y<.2||y>layout.height-.2||abs(x-riverX(layout,y))>7.75)return;
     for(const span of spans)if(abs(y-span.y)<span.halfWidth+.7)r=min(.10,r*.44);
     const floor=bed(x,y),top=floor+r*(.47+.31*rand());

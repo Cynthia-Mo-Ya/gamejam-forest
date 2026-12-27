@@ -1,3 +1,7 @@
+import type {Valley} from '../../data/valley.ts';
+import {random} from '../random.ts';
+import type {Point} from '../../../packages/core/math.ts';
+import type {Water} from '../../gpu/river.ts';
 import {effects} from '../../gpu/effects.ts';
 import {waterLevel} from '../../../packages/gameplay/travel.ts';
 import * as T from '../../vendor/three.module.min.js';
@@ -5,12 +9,12 @@ import * as T from '../../vendor/three.module.min.js';
 // One tile of periodic, band-limited noise shared by stone and soil.
 // The channels hold independent scales, so a sample costs one filtered texture read.
 export function weathering() {
-  let seed = 2974;
+  const next=random(2974);
   const n = 512, bytes = new Uint8Array(n*n*4);
   const layers = Array.from({length:8},(_,i)=>{
     const m = 4<<i, mask=m-1;
-    const grid = Float32Array.from({length:m*m},()=> (seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-    return (x,z)=>{
+    const grid = Float32Array.from({length:m*m},next);
+    return (x:number,z:number)=>{
       const a=x*m/n,b=z*m/n,i=a|0,j=b|0;
       let u=a-i,v=b-j;u*=u*(3-2*u);v*=v*(3-2*v);
       const r=(i+1)&mask,k=((j+1)&mask)*m;
@@ -36,9 +40,10 @@ export function weathering() {
 function cloudStrip(){
   if(typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');
-  const w=canvas.width=3072,h=canvas.height=512,c=canvas.getContext('2d');
-  let seed=37;
-  const next=()=> (seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  canvas.height=512;
+  const w=canvas.width=3072,c=canvas.getContext('2d');
+  if(!c)return null;
+  const next=random(37);
   for(let i=0;i<16;i++){
     const x=w*(i+next()*.52)/16,y=438-next()*211;
     const width=69+next()*156, height=width*(.17+.28*next());
@@ -76,8 +81,8 @@ function cloudStrip(){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
   map.wrapS=T.RepeatWrapping;return map;
 }
-export function summerSky(scene){
-  const sky=new T.Mesh(new T.SphereGeometry(250,40,20),effects?effects.sky(cloudStrip()):new T.ShaderMaterial({
+export function summerSky(scene:T.Scene){
+  const sky=new T.Mesh(new T.SphereGeometry(250,40,20),effects?effects.sky(cloudStrip()??new T.Texture()):new T.ShaderMaterial({
     uniforms:{clouds:{value:cloudStrip()}},side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -106,8 +111,8 @@ export function summerSky(scene){
 }
 
 // Render a single translucent ribbon over the stone and sand geometry.
-export function river(scene,layout,model,water){
-  if(!model)return ()=>{};
+export function river(scene:T.Scene,layout:Valley,model:T.Object3D|undefined,water:Water|null){
+  if(!model||!water)return ()=>{};
   model.visible=false;
   const g=new T.BufferGeometry(),pos=[],uv=[],idx=[];
   for(const [i,[x,y]] of layout.river_axis.entries()){
@@ -197,7 +202,7 @@ export function river(scene,layout,model,water){
   const surface=new T.Mesh(g,effects?effects.current(m,water,wake,feet):m);surface.name='River_Current';surface.receiveShadow=true;
   scene.add(surface);
   let next=0;
-  return (time,state)=>{
+  return (time:number,state:Point&{wading?:number})=>{
     water.riverTime.value=time;
     if(!state?.wading)return;
     feet.value.set(state.x,state.y);

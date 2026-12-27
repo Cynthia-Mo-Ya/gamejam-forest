@@ -1,7 +1,7 @@
 import type * as T from 'three';
 import type {SkyUniforms} from '../render/scene/lighting.ts';
 import type {Float,Vec2,Vec3} from './tsl.ts';
-// World-space coordinates match valley.js and the collision bed. Keep the
+// World-space coordinates match ground-mesh.ts and the collision bed. Keep the
 // shore mask, level of the ford and the last three player wakes shared.
 import {vec2,vec3,vec4,texture,uv,attribute,vertexColor,positionGeometry,
   positionWorld,cameraPosition,normalViewGeometry,normalWorldGeometry,normalFlat,uniform,

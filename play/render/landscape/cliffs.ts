@@ -1,9 +1,12 @@
+import type {Valley} from '../../data/valley.ts';
+import type {Ground} from '../../../packages/core/geography.ts';
+import type {gridGeometry} from './terrain-sample.ts';
 import {foothillRise,caveWest,caveEast} from '../../../packages/gameplay/north-cave.ts';
 import {effects} from '../../gpu/effects.ts';
 import {cliffBatches} from './cliff-batches.ts';
 import * as T from '../../vendor/three.module.min.js';
 
-function rockMaterial(grain){
+function rockMaterial(grain:T.Texture|null){
   const m=new T.MeshLambertMaterial({vertexColors:true});
   if(effects&&grain)return effects.sandstone(m,grain);
   m.customProgramCacheKey=()=> 'sandstone';
@@ -36,20 +39,19 @@ function rockMaterial(grain){
 
 // Verify the authored positions against the shared mesh. Never hide a
 // harvest target to compensate for an intersection with the canyon.
-export function buriedTrees(layout, ground) {
-  const buried=new Set();
+export function buriedTrees(layout:Valley, ground:Ground) {
+  const buried=new Set<number>();
   const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
-  const box=new T.Box3(), local=new T.Matrix4(), hits=[];
+  const box=new T.Box3(), local=new T.Matrix4(), hits:T.Intersection[]=[];
   const probe=new T.Mesh();
-  const rocks=new T.Group();
-  cliffs(rocks,null,false,layout);
-  for(const wall of rocks.children){
+  const rocks=cliffBatches(layout,false,rockMaterial(null));
+  for(const wall of rocks){
     probe.geometry=wall.geometry;
     probe.geometry.computeBoundingBox();
     for(let i=0;i<wall.count;i++){
       wall.getMatrixAt(i,local);
       probe.matrixWorld.copy(local);
-      box.copy(probe.geometry.boundingBox).applyMatrix4(local);
+      box.copy(probe.geometry.boundingBox!).applyMatrix4(local);
       layout.trees.forEach(({x,y,scale},id)=>{
         x-=96;y-=64;
         const r=scale*.41;
@@ -71,7 +73,8 @@ export function buriedTrees(layout, ground) {
 // Continue the actual ground up to the offset cliff bases. Match the
 // nonuniform boundary grid exactly, including the mobile riverbank. This
 // skirt is entirely outside the walkable rectangle and has no collision.
-function foothills(terrain) {
+type GroundMesh=T.Mesh<ReturnType<typeof gridGeometry>>;
+function foothills(terrain:GroundMesh) {
   const {attributes,parameters}=terrain.geometry;
   const {position:p,color,normal}=attributes;
   const {width,height,widthSegments:w,heightSegments:h}=parameters;
@@ -86,7 +89,7 @@ function foothills(terrain) {
   for(let j=0;j<h;j++)edge.push(j*row+w);
   for(let i=w;i>0;i--)edge.push(h*row+i);
   for(let j=h;j>0;j--)edge.push(j*row);
-  const vertices=[],colors=[],indices=[],c=new T.Color(),soil=new T.Color('#9c5c3c');
+  const vertices=[],colors:number[]=[],indices=[],c=new T.Color(),soil=new T.Color('#9c5c3c');
   for(const [i,sample] of edge.entries()) {
     const k=Math.floor(sample);
     const x=p.getX(k)+(sample-k),y=p.getY(k),z=p.getZ(k);
@@ -104,14 +107,18 @@ function foothills(terrain) {
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geo.setAttribute('trail',new T.BufferAttribute(new Float32Array(6*edge.length).fill(5),2));
   geo.setIndex(indices);geo.computeVertexNormals();
-  edge.forEach((k,i)=>geo.attributes.normal.copyAt(3*i,normal,Math.floor(k)));
+  const slope=geo.getAttribute('normal');
+  edge.forEach((k,i)=>{
+    const j=Math.floor(k);
+    slope.setXYZ(3*i,normal.getX(j),normal.getY(j),normal.getZ(j));
+  });
   const mesh=new T.Mesh(geo,terrain.material);
   mesh.name='Canyon_Foothills';
   mesh.receiveShadow=true;
   return mesh;
 }
 
-export function cliffs(scene,grain,mobile,layout,terrain) {
+export function cliffs(scene:T.Object3D,grain:T.Texture|null,mobile:boolean,layout:Valley,terrain?:GroundMesh) {
   const batches=cliffBatches(layout,mobile,rockMaterial(grain));
   scene.add(...batches);
   if(terrain)scene.add(foothills(terrain));

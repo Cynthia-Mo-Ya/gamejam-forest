@@ -1,11 +1,24 @@
 import * as T from '../../vendor/three.module.min.js';
 
+export type Openings=((bounds:T.Box3)=>boolean)|null;
+type Eye=T.PerspectiveCamera|T.OrthographicCamera;
+interface Tile {
+  box:T.Box3;
+  range:Uint16Array|Uint32Array;
+  slot:number;
+  visible:boolean;
+  reflected?:boolean;
+}
+
 // Keep a dense list of full tiles. On a camera turn only the tiles entering
 // the view and the holes left by departing tiles need fresh GPU indices.
 // Short tiles along the two map edges grow backwards into a separate prefix,
 // so changing their length never shifts the full tiles.
-export function groundVisibility(mesh,nx,ny){
-  const geo=mesh.geometry,index=geo.index,tiles=[],edges=[],slots=[];
+export function groundVisibility(mesh:T.Mesh,nx:number,ny:number){
+  const geo=mesh.geometry;
+  if(!geo.index)throw new Error('林场地形缺少三角形索引');
+  const index=geo.index,Indices=index.array instanceof Uint32Array?Uint32Array:Uint16Array;
+  const tiles:Tile[]=[],edges:Tile[]=[],slots:Tile[]=[];
   const view=new T.Matrix4(),frustum=new T.Frustum(),point=new T.Vector3();
   const stride=24,block=stride*stride*6;
   let prefix=0;
@@ -15,7 +28,7 @@ export function groundVisibility(mesh,nx,ny){
   index.setUsage(T.StreamDrawUsage);
   for(let y=0;y<ny-1;y+=stride)for(let x=0;x<nx-1;x+=stride){
     const x1=Math.min(x+stride,nx-1),y1=Math.min(y+stride,ny-1);
-    const box=new T.Box3(),range=new index.array.constructor((y1-y)*(x1-x)*6);
+    const box=new T.Box3(),range=new Indices((y1-y)*(x1-x)*6);
     let pos=0;
     for(let j=y;j<=y1;j++){
       for(let i=x;i<=x1;i++)box.expandByPoint(point.fromBufferAttribute(geo.attributes.position,i+j*nx));
@@ -31,8 +44,8 @@ export function groundVisibility(mesh,nx,ny){
   }
 
   let start=prefix;
-  const added=[],holes=[];
-  function put(tile,slot){
+  const added:Tile[]=[],holes:number[]=[];
+  function put(tile:Tile,slot:number){
     slots[slot]=tile;
     tile.slot=slot;
     const offset=prefix+slot*block;
@@ -42,8 +55,8 @@ export function groundVisibility(mesh,nx,ny){
   // The cabin mirror looks down +Z through a fixed slab of ground. Give
   // it a separate compact index so it never evicts the main view's tiles.
   // Both meshes share all vertex data, including the generated normals.
-  let mirror,candidates;
-  function reflect(camera,openings){
+  let mirror:T.Mesh|undefined,candidates:Tile[];
+  function reflect(camera:Eye,openings:Openings){
     if(!mirror){
       const near=camera.position.z+camera.near,far=camera.position.z+camera.far;
       candidates=tiles.concat(edges).filter(tile=>{
@@ -53,12 +66,13 @@ export function groundVisibility(mesh,nx,ny){
       const capacity=candidates.reduce((n,tile)=>n+tile.range.length,0);
       const g=new T.BufferGeometry();
       for(const [key,value] of Object.entries(geo.attributes))g.setAttribute(key,value);
-      g.setIndex(new T.BufferAttribute(new index.array.constructor(capacity),1).setUsage(T.StreamDrawUsage));
+      g.setIndex(new T.BufferAttribute(new Indices(capacity),1).setUsage(T.StreamDrawUsage));
       g.setDrawRange(0,0);
       mirror=mesh.clone(false);
       mirror.name+='_mirror';
       mirror.frustumCulled=false;
       mirror.geometry=g;
+      if(!mesh.parent)throw new Error('镜面地形需要场景父节点');
       mesh.parent.add(mirror);
       mirror.updateWorldMatrix(true,false);
     }
@@ -67,22 +81,22 @@ export function groundVisibility(mesh,nx,ny){
       const visible=frustum.intersectsBox(tile.box)&&(!openings||openings(tile.box));
       if(tile.reflected!==visible){tile.reflected=visible;changed=true}
     }
-    const g=mirror.geometry;
+    const g=mirror.geometry,reflected=g.index!;
     if(changed){
       let length=0;
       for(const tile of candidates)if(tile.reflected){
-        g.index.array.set(tile.range,length);length+=tile.range.length;
+        reflected.array.set(tile.range,length);length+=tile.range.length;
       }
       g.setDrawRange(0,length);
       if(length){
-        g.index.clearUpdateRanges();
-        g.index.addUpdateRange(0,length);
-        g.index.needsUpdate=true;
+        reflected.clearUpdateRanges();
+        reflected.addUpdateRange(0,length);
+        reflected.needsUpdate=true;
       }
     }
     mirror.visible=g.drawRange.count>0;
   }
-  return (camera,reflection=false,openings=null)=>{
+  return (camera:Eye,reflection=false,openings:Openings=null)=>{
     camera.updateMatrixWorld();
     mesh.updateWorldMatrix(true,false);
     view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
@@ -105,8 +119,8 @@ export function groundVisibility(mesh,nx,ny){
     // Shrink from the end first. Only live tail tiles need relocating.
     const count=slots.length+added.length-holes.length;
     for(let i=count;i<slots.length;i++)if(slots[i].slot>=0)added.push(slots[i]);
-    for(const slot of holes)if(slot<count)put(added.pop(),slot);
-    while(added.length)put(added.pop(),slots.length);
+    for(const slot of holes)if(slot<count)put(added.pop()!,slot);
+    while(added.length)put(added.pop()!,slots.length);
     slots.length=count;
 
     let changed=false;

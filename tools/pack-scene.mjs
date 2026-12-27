@@ -34,7 +34,7 @@ async function readScene(path) {
   return scene;
 }
 
-// Only omit geometry that valley.js and forest.js replace at startup. Preserve
+// Only omit geometry that valley.ts and forest.ts replace at startup. Preserve
 // the original nodes and all local transforms.
 const replaced = /^(Tree_|Grove_|Understory|Grass_|Flowers_|Wildflowers|Roads_Outer$|Foliage_Hedges$|Terrain_Valley$)/;
 const chunks = [], geometries = [], materials = [];

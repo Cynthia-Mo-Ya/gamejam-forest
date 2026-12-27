@@ -5,7 +5,7 @@ import {createSim} from '../packages/simulation/sim.ts';
 import {projectLayout} from '../packages/world/layout.ts';
 import {trunkFrame} from '../packages/gameplay/trunk-frame.ts';
 import {healthColor} from '../packages/gameplay/health.ts';
-import {cliffs} from './render/landscape/cliffs.js';
+import {cliffs} from './render/landscape/cliffs.ts';
 import * as T from './vendor/three.module.min.js';
 
 const base=await loadValleyLayout();

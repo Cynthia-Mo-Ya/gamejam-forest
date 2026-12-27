@@ -8,7 +8,7 @@ import {canFell,strokes} from '../packages/gameplay/harvest.ts';
 import {plantForest} from './render/forest/forest.ts';
 import {createTreeAim} from './render/forest/tree-aim.ts';
 import {snapTrees} from '../packages/gameplay/snap.ts';
-import {buriedTrees,cliffs} from './render/landscape/cliffs.js';
+import {buriedTrees,cliffs} from './render/landscape/cliffs.ts';
 import {createRoomWorld} from '../server/room-world.ts';
 import scene from '../design/default-scene.json' with {type:'json'};
 
