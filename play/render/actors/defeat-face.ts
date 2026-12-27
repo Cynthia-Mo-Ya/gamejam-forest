@@ -1,3 +1,7 @@
+import type {Color} from 'three';
+import type {FacePainter} from '../../studio/face-art.ts';
+import type {Face} from '../../../packages/gameplay/face-config.ts';
+import type {PoseState} from '../../../packages/core/state.js';
 import {smooth} from '../../../packages/gameplay/travel.ts';
 import {landTime,wakeTiming} from '../../../packages/gameplay/defeat.ts';
 
@@ -5,22 +9,22 @@ import {landTime,wakeTiming} from '../../../packages/gameplay/defeat.ts';
 // is looking at it, using the same rig clocks for local and remote beans.
 const blinkStart=landTime-.12,eyesShut=.60,tongueSettled=1.03;
 const wakeBlink=.85,restored=wakeTiming.seated-.06;
-export function defeatExpression(s){
+export function defeatExpression(s:Pick<PoseState,'hp'|'defeat'>){
   const d=s.defeat;
   if(!d)return null;
-  const waking=d.wake!=null;
-  if(waking?d.wake>=restored:s.hp||!(d.elapsed>blinkStart))return null;
-  const seconds=waking?d.wake:Math.min(d.elapsed,tongueSettled);
-  return {waking,t:Math.round(seconds*30)/30};
+  if(d.wake!=null)return d.wake>=restored?null:{waking:true,t:Math.round(d.wake*30)/30};
+  if(!('elapsed' in d)||s.hp||!(d.elapsed>blinkStart))return null;
+  return {waking:false,t:Math.round(Math.min(d.elapsed,tongueSettled)*30)/30};
 }
 
 // Coordinates in the face atlas, centred between the eyes. The uneven
 // strokes and different eye angles follow the two player-supplied sketches.
-export function drawDefeatFace(canvas,{waking,t},color,art,face){
+export function drawDefeatFace(canvas:HTMLCanvasElement,{waking,t}:NonNullable<ReturnType<typeof defeatExpression>>,
+  color:Color,art:FacePainter,face:Face){
   const dark=.2126*color.r+.7152*color.g+.0722*color.b<.12;
-  const ease=(a,b)=>smooth((t-a)/(b-a));
+  const ease=(a:number,b:number)=>smooth((t-a)/(b-a));
   const blink=waking?1-ease(wakeBlink,restored):ease(blinkStart,eyesShut);
-  const ctx=canvas.getContext('2d');
+  const ctx=canvas.getContext('2d')!;
   if(blink<1)art.drawFace(canvas,face,blink);
   else ctx.clearRect(0,0,canvas.width,canvas.height);
   if(blink<.5)return;
@@ -31,14 +35,14 @@ export function drawDefeatFace(canvas,{waking,t},color,art,face){
   const ink='#170f10',paper='#fff0cf';
   // Trace the path under the deformation, then stroke with the original
   // pen width so a shut eye still reads as a solid eyelid.
-  function fold(y,amount,width=1){
+  function fold(y:number,amount:number,width=1){
     ctx.save();
     ctx.translate(0,y);
     ctx.scale(width,Math.max(.001,amount));
     ctx.translate(0,-y);
     ctx.beginPath();
   }
-  function stroke(width){
+  function stroke(width:number){
     ctx.strokeStyle=ink;
     ctx.lineWidth=width;
     ctx.stroke();

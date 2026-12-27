@@ -17,7 +17,7 @@ import {riderBoard,vehicleModel} from '../render/vehicle-models.ts';
 import {board,deckHeight} from '../../packages/gameplay/fleet.ts';
 import {truckBase,truckPitch} from '../../packages/gameplay/tailgate.ts';
 import {carryTarget} from '../../packages/gameplay/carry.ts';
-import {bindFace} from '../render/actors/portrait.js';
+import {bindFace} from '../render/actors/portrait.ts';
 import {normalizeFace} from '../../packages/gameplay/face-config.ts';
 import {denimPose,repelSkill} from '../../packages/gameplay/denim-action.ts';
 import {followCloud} from '../render/actors/denim-cloud.ts';

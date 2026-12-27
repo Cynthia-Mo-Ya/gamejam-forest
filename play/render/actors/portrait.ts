@@ -1,15 +1,18 @@
+import type {FacePainter} from '../../studio/face-art.ts';
+import type {Face} from '../../../packages/gameplay/face-config.ts';
+import type {Skin} from '../model.ts';
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {skinColor} from '../../../packages/gameplay/face-config.ts';
-import {defeatExpression,drawDefeatFace} from './defeat-face.js';
+import {defeatExpression,drawDefeatFace} from './defeat-face.ts';
 
 // Project the ink in the rig's bind pose. The head and chest can then bend
 // together without a floating decal or a second face on the back of the head.
-export function bindFace(body,canvas){
+export function bindFace(body:Skin,canvas:HTMLCanvasElement){
   const {geometry}=body;
   // A geometry bounding box also contains the stretched rescue shape.
   // Project the ink against the original vertices, even during a bounce.
-  const bounds=new T.Box3().setFromBufferAttribute(geometry.attributes.position);
+  const bounds=new T.Box3().setFromBufferAttribute(geometry.attributes.position as T.BufferAttribute);
   const height=bounds.max.y-bounds.min.y;
   const ink=new T.CanvasTexture(canvas);
   ink.colorSpace=T.SRGBColorSpace;
@@ -44,20 +47,20 @@ export function bindFace(body,canvas){
   material.needsUpdate=true;
   // Use the same ink texture on local and remote rigs. A changed outfit or
   // face sent during a rescue must still be there when the player gets up.
-  let face,artwork,expression=null;
+  let face:Face,artwork:FacePainter|undefined,expression:ReturnType<typeof defeatExpression>=null;
   function refresh(){
     if(!artwork)return;
     if(expression)drawDefeatFace(canvas,expression,material.color,artwork,face);
     else artwork.drawFace(canvas,face);
     ink.needsUpdate=true;
   }
-  body.userData.updateExpression=s=>{
+  body.userData.updateExpression=(s:Parameters<typeof defeatExpression>[0])=>{
     const next=defeatExpression(s);
     if(next?.waking===expression?.waking&&next?.t===expression?.t)return;
     expression=next;
     refresh();
   };
-  function paint(config,art){
+  function paint(config:Face,art:FacePainter){
     face=config;
     artwork=art;
     // Mutate the existing Color: the first-person mittens share it by reference.

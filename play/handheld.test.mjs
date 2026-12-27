@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createHandheld,panelTransform} from './studio/handheld-renderer.js';
+import {createHandheld,panelTransform} from './studio/handheld-renderer.ts';
 import {faceAssets,studioShaders} from './data/face-assets.ts';
-import {maskCasePaper,toneCaseRim} from './studio/face-art.js';
+import {maskCasePaper,toneCaseRim} from './studio/case-art.ts';
 
 const studio=readFileSync(new URL('../DoudouFace/studio.gd',import.meta.url),'utf8');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);

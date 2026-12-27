@@ -13,7 +13,7 @@ export interface EnginePreferences {
 export interface WorldOptions {
   markers?:import('./runtime/screen-markers.ts').ScreenMarkers;
   cue?:ReturnType<typeof import('./audio/audio.ts').createAudio>['cue'];
-  faceArt?:object;
+  faceArt?:import('./studio/face-art.ts').FacePainter;
   paperArt:HTMLImageElement;
   poster?:Promise<ImageData|undefined>;
   createRemotePlayers?:typeof import('./lan/remote-players.ts').createRemotePlayers;

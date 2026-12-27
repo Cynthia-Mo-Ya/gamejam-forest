@@ -1,15 +1,19 @@
+import type {FaceArt} from './face-art.ts';
+import type {Studio} from '../data/scene-types.ts';
 import {preparePrograms} from '../render/compile-programs.ts';
 import * as T from '../vendor/three.module.min.js';
 
+export type Panel='top'|'bottom';
+type Corner=[number,number];
 const width=1527,height=1079;
-const screens={
+const screens:Record<Panel,[number,Corner,Corner,Corner,Corner]>={
   top:[570,[641,99],[1220,86],[1235,431],[617,443]],
   bottom:[510,[390,604],[1046,580],[1125,919],[320,947]],
 };
 
 // One homography for the live LCD, DOM hit targets and relative drag motion.
 // The four corners in studio.gd are in the original illustration's pixels.
-export function panelTransform(layer){
+export function panelTransform(layer:Panel){
   const [h,[x,y],[x1,y1],[x2,y2],[x3,y3]]=screens[layer];
   const a=x1-x2,b=y1-y2,c=x3-x2,d=y3-y2;
   const u=x-x1+x2-x3,v=y-y1+y2-y3,det=a*d-b*c;
@@ -21,7 +25,7 @@ export function panelTransform(layer){
   const back=forward.clone().invert();
   const [A,B,C,D,E,F]=forward.elements;
   const css='matrix3d('+[A/1000,B/1000,0,C/1000,D/h,E/h,0,F/h,0,0,1,0,x,y,0,1].join(',')+')';
-  const point=(x,y)=>{
+  const point=(x:number,y:number)=>{
     const p=new T.Vector3(x,y,1).applyMatrix3(back);
     return [1000*p.x/p.z,h*p.y/p.z];
   };
@@ -29,7 +33,7 @@ export function panelTransform(layer){
   const left=Math.min(x,x1,x2,x3)-10,top=Math.min(y,y1,y2,y3)-10;
   const w=Math.max(x,x1,x2,x3)+10-left,bh=Math.max(y,y1,y2,y3)+10-top;
   const unproject=back.clone().multiply(new T.Matrix3().set(w,0,left,0,bh,top,0,0,1));
-  return {css,point,unproject,box:[left+w/2,top+bh/2,w,bh],
+  return {css,point,unproject,box:[left+w/2,top+bh/2,w,bh] as const,
     rectUV:new T.Vector4(left/width,top/height,w/width,bh/height)};
 }
 
@@ -46,14 +50,14 @@ const vertexShader=`
 
 // Run the original canvas-item shader bodies. Godot sampler hints and uniform
 // initializers belong to the texture/material setup on the WebGL side.
-function glsl(source){
+function glsl(source:string){
   return source.replace(/^(?:shader_type|render_mode)[^;]*;/gm,'')
     .replace(/^(uniform\s+\w+\s+\w+)\s*[:=][^;]*;/gm,'$1;')
     .replace(/\bfragment\s*\(/,'main(')
     .replace(/\bFRAGCOORD\b/g,'gl_FragCoord');
 }
 
-function displayShader({display,lens}){
+function displayShader({display,lens}:Studio['shaders']){
   // The model render target has bottom-left UVs and premultiplied edges.
   // Compose the original lens effect under the buttons at each LCD sample.
   const model=glsl(lens)
@@ -75,11 +79,12 @@ function displayShader({display,lens}){
     }`;
 }
 
-export function createHandheld(renderer,assets,layers,avatarTexture){
+export function createHandheld(renderer:T.WebGLRenderer,assets:Pick<Studio,'shaders'> & Pick<FaceArt,'caseImage'|'coinImage'>,
+  layers:Record<Panel|'keys'|'marquee',HTMLCanvasElement>,avatarTexture:T.Texture){
   const scene=new T.Scene(),camera=new T.OrthographicCamera(0,width,0,-height,.1,2);
   camera.position.z=1;
-  const plane=new T.PlaneGeometry(),textures=[];
-  function texture(image,mipmaps=false){
+  const plane=new T.PlaneGeometry(),textures:T.Texture[]=[],materials:T.RawShaderMaterial[]=[];
+  function texture(image:HTMLImageElement|HTMLCanvasElement,mipmaps=false){
     const map=new T.Texture(image);
     map.minFilter=mipmaps?T.LinearMipmapLinearFilter:T.LinearFilter;
     map.generateMipmaps=mipmaps;
@@ -92,10 +97,11 @@ export function createHandheld(renderer,assets,layers,avatarTexture){
   const art=texture(assets.caseImage),top=texture(layers.top),bottom=texture(layers.bottom);
   const keys=texture(layers.keys),letters=texture(layers.marquee);
   const {shaders}=assets;
-  const full=[width/2,height/2,width,height];
+  const full=[width/2,height/2,width,height] as const;
   const copy='void main(){ COLOR=texture(TEXTURE,UV); }';
-  function layer([cx,cy,w,h],source,values,tilt=0,premultipliedAlpha=false){
-    const uniforms=Object.fromEntries(Object.entries(values).map(([name,value])=>[name,{value}]));
+  function layer<V extends Record<string,unknown>>([cx,cy,w,h]:readonly [number,number,number,number],
+      source:string,values:V,tilt=0,premultipliedAlpha=false){
+    const uniforms=Object.fromEntries(Object.entries(values).map(([name,value])=>[name,{value}])) as {[K in keyof V]:T.IUniform<V[K]>};
     const material=new T.RawShaderMaterial({
       glslVersion:T.GLSL3,vertexShader,depthTest:false,depthWrite:false,
       transparent:true,premultipliedAlpha,uniforms,
@@ -107,6 +113,7 @@ export function createHandheld(renderer,assets,layers,avatarTexture){
         uniform sampler2D TEXTURE;
         ${source}`
     });
+    materials.push(material);
     const mesh=new T.Mesh(plane,material);
     mesh.position.set(cx,-cy,0);
     mesh.rotation.z=-tilt;
@@ -124,7 +131,7 @@ export function createHandheld(renderer,assets,layers,avatarTexture){
     TEXTURE:letters,art,origin:new T.Vector2(443,327),extent:new T.Vector2(376,148),tilt:-.034,elapsed:0
   },-.034);
   const display=displayShader(shaders);
-  const panels=['top','bottom'].map(name=>{
+  const panels=(['top','bottom'] as const).map(name=>{
     const {box,unproject,rectUV}=panelTransform(name),upper=name==='top';
     return layer(box,display,{TEXTURE:upper?top:bottom,case_art:art,avatar:avatarTexture,
       unproject,rect_uv:rectUV,upper,elapsed:0,zoom_amount:0,pixel_strength:1});
@@ -136,7 +143,7 @@ export function createHandheld(renderer,assets,layers,avatarTexture){
 
   return {
     prepare:()=>preparePrograms(renderer,scene,camera),
-    render(seconds,dirty,zoom){
+    render(seconds:number,dirty:boolean,zoom:number){
       if(dirty)top.needsUpdate=bottom.needsUpdate=keys.needsUpdate=true;
       const powered=seconds-1.46, t=Math.max(powered,0)%3.85;
       const idle=Math.max(0,(t-2.24)/(3.85-2.24)),tau=2*Math.PI;
@@ -153,7 +160,7 @@ export function createHandheld(renderer,assets,layers,avatarTexture){
       renderer.render(scene,camera);
     },
     destroy(){
-      for(const mesh of scene.children)mesh.material.dispose();
+      for(const material of materials)material.dispose();
       for(const map of textures)map.dispose();
       plane.dispose();
     }

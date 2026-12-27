@@ -1,10 +1,10 @@
 import {showDialog} from '../runtime/dialog.ts';
 import {bounds,defaults,shuffleFace,skinColor} from '../../packages/gameplay/face-config.ts';
-import {brightnessAt,colorHex,readColor,wheelPoint} from './skin-palette.js';
+import {brightnessAt,colorHex,readColor,wheelPoint} from './skin-palette.ts';
 import {createHandheldArt,visibleControl} from './handheld-art.js';
-import {createHandheld,panelTransform} from './handheld-renderer.js';
-import {createBean} from './handheld-bean.js';
-import {handheldSound} from './handheld-sound.js';
+import {createHandheld,panelTransform} from './handheld-renderer.ts';
+import {createBean} from './handheld-bean.ts';
+import {handheldSound} from './handheld-sound.ts';
 
 const powerOn=1.46,bootEnd=2.06;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));

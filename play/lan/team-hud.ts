@@ -1,3 +1,4 @@
+import type {FacePainter as Art} from '../studio/face-art.ts';
 import type {Face} from '../../packages/gameplay/face-config.ts';
 import type {Peer,GameState} from '../../packages/simulation/state.ts';
 import {onSessionEnd} from '../runtime/session.ts';
@@ -7,7 +8,7 @@ import {normalizeFace,skinColor} from '../../packages/gameplay/face-config.ts';
 import {rescueWindow} from '../../packages/gameplay/rescue.ts';
 
 const maxPerPage=4;
-type Art={drawFace(canvas:HTMLCanvasElement,face:Face):void};
+
 interface Row {
   row:HTMLLIElement;avatar:HTMLCanvasElement;name:HTMLElement;id:HTMLElement;bar:HTMLElement;out:HTMLElement;
   peer?:Peer;face?:unknown;key?:string;hp?:number;left?:number;

@@ -2,7 +2,7 @@ import {createFaceStudio,createStudioView} from './face-studio.js';
 import {faceAssets} from '../data/face-assets.ts';
 import {loadFace,saveFace} from '../../packages/persistence/face.ts';
 import {normalizeFace} from '../../packages/gameplay/face-config.ts';
-import {bindFace} from '../render/actors/portrait.js';
+import {bindFace} from '../render/actors/portrait.ts';
 
 // Keep the cover and the rigged game character on the same saved configuration.
 // The handheld renders the original Godot preview mesh with WebGL.

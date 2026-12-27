@@ -5,7 +5,7 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {ShaderLib} from './vendor/three.module.min.js';
 import {logger} from './render/actors/logger.ts';
 import {createArms} from './render/actors/arms.ts';
-import {bindFace} from './render/actors/portrait.js';
+import {bindFace} from './render/actors/portrait.ts';
 import {defaults,skins} from '../packages/gameplay/face-config.ts';
 
 async function load(path){

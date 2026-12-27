@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {skins} from '../packages/gameplay/face-config.ts';
-import {brightnessAt,colorHex,inset,readColor,wheelPoint} from './studio/skin-palette.js';
+import {brightnessAt,colorHex,inset,readColor,wheelPoint} from './studio/skin-palette.ts';
 import {visibleControl} from './studio/handheld-art.js';
 
 test('打开色盘时原样还原预设、灰阶和自定义色',()=>{
