@@ -84,7 +84,7 @@ interface Town {
   offers:Offer[];offer?:Offer|null;shop:string;lastShop?:string;atMirror?:boolean;openMirror?:boolean;
   coins:number;bestOrder:number;orderGoal:number;owned:Inventory;jeans:number;
   lastOrder?:{count:number;paid:number;value:number;record:boolean;achieved:boolean};
-  roulette:ReturnType<typeof newTable>;
+  roulette:ReturnType<typeof newTable<Log>>;
 }
 interface Guidance {
   target:Destination|null;tutorial:boolean;tryAttack:boolean;repelPrompt:boolean;leftHome?:boolean;

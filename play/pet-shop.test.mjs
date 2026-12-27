@@ -5,9 +5,9 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {stock} from '../packages/gameplay/market.ts';
 import {petCatalog} from '../packages/gameplay/pet-catalog.ts';
-import {petStalls} from './render/town/pet-display.js';
+import {petStalls} from './render/town/pet-display.ts';
 import {companion} from './render/actors/companion.ts';
-import {dressShops} from './render/town/interiors.js';
+import {dressShops} from './render/town/interiors.ts';
 import {entrances,rooms,surface} from '../packages/gameplay/travel.ts';
 
 test('宠物店只卖四只伙伴，四个实物与价签一一对应',()=>{

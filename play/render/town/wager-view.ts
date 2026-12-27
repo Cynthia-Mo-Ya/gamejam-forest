@@ -1,3 +1,9 @@
+import type {GameState} from '../../../packages/simulation/state.ts';
+import type {Log} from '../../../packages/physics/timber-types.ts';
+import type {Ground} from '../../../packages/core/geography.ts';
+interface Marker {
+  node:HTMLSpanElement;shade:T.Mesh;amount:number;x:number;y:number;top:number;width:number;height:number;
+}
 import * as T from '../../vendor/three.module.min.js';
 import {releaseClone} from '../release-view.ts';
 import {logPrice,rugTop,lockedStake} from '../../../packages/gameplay/casino.ts';
@@ -5,7 +11,7 @@ import {coinSign} from '../../ui/ink-digits.ts';
 
 // Place the nearest labels first. Lift a label only where the projected
 // logs overlap, keeping its marker pointed at the actual piece of wood.
-function arrange(labels){
+function arrange(labels:Marker[]){
   labels.sort((a,b)=>b.y-a.y);
   for(let i=0;i<labels.length;i++){
     const a=labels[i];
@@ -23,25 +29,25 @@ function arrange(labels){
   }
 }
 
-export function wagerView(scene,canvas,ground){
+export function wagerView(scene:T.Scene,canvas:HTMLCanvasElement,ground:Ground){
   const strip=document.createElement('canvas');
   strip.width=256;strip.height=64;
-  const pen=strip.getContext('2d');
+  const pen=strip.getContext('2d')!;
   pen.filter='blur(8px)';pen.fillRect(18,18,220,28);
   const shadow=new T.Mesh(new T.PlaneGeometry(.88,2.74),
     new T.MeshBasicMaterial({map:new T.CanvasTexture(strip),transparent:true,opacity:.49,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;
   const layer=document.createElement('div');
   layer.className='rg-wagers';canvas.after(layer);
-  const markers=new Map(),point=new T.Vector3();
-  function create(log){
+  const markers=new Map<Log,Marker>(),point=new T.Vector3();
+  function create(log:Log){
     const shade=shadow.clone(),node=document.createElement('span');
     scene.add(shade);layer.append(node);
-    const marker={node,shade,amount:0};
+    const marker:Marker={node,shade,amount:0,x:0,y:0,width:0,height:0,top:0};
     markers.set(log,marker);
     return marker;
   }
-  return (s,camera)=>{
+  return (s:GameState,camera:T.Camera)=>{
     const table=s.roulette;
     for(const [log,m] of markers)if(!table.logs.includes(log)){
       releaseClone(m.shade);m.node.remove();markers.delete(log);

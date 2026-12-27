@@ -1,3 +1,4 @@
+import type {ShopRoom} from './shop-kit.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {tool} from '../equipment/tools.ts';
 import {catalog} from '../../../packages/gameplay/harvest.ts';
@@ -9,11 +10,11 @@ const board=0x605d55,brass=0xc79b5e,cream=0xf2d7a0;
 
 // Mill the shop furniture from a single repeating sheet. Bake the grain
 // coordinates once, in metres, after merging the wooden parts of each room.
-let timberGrain;
+let timberGrain:T.CanvasTexture|undefined;
 function woodMap(){
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=256;
-  const c=canvas.getContext('2d');
+  const c=canvas.getContext('2d')!;
   c.fillStyle='#fff6ea';c.fillRect(0,0,512,256);
   for(let j=-8;j<270;j+=1.17){
     c.beginPath();
@@ -31,33 +32,36 @@ function woodMap(){
   return map;
 }
 
-export function woodwork(r,colors){
+export function woodwork(r:ShopRoom,colors:number[]){
   if(typeof document==='undefined')return;
-  const parts=r.g.children.filter(part=>part.isMesh&&colors.includes(part.material.color.getHex()));
+  const parts=r.g.children.filter((part):part is T.Mesh<T.BufferGeometry,T.MeshLambertMaterial>=>
+    part instanceof T.Mesh&&part.material instanceof T.MeshLambertMaterial&&colors.includes(part.material.color.getHex()));
   if(parts.length<2)return;
   const wood=batchRigid(new T.Group().add(...parts));
   for(const mesh of wood.children){
-    const {position:p,normal:n}=mesh.geometry.attributes,uv=[];
+    if(!(mesh instanceof T.Mesh&&mesh.material instanceof T.MeshLambertMaterial))throw Error('木料合批材质异常');
+    const {position:p,normal:n}=mesh.geometry.attributes,uv=new Float32Array(p.count*2);
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-      if(Math.abs(n.getY(i))>.7)uv.push(x*.44,z*1.66);
-      else uv.push((Math.abs(n.getX(i))>.7?z:x)*.47,y*2.64);
+      const horizontal=Math.abs(n.getY(i))>.7;
+      uv[2*i]=horizontal?x*.44:(Math.abs(n.getX(i))>.7?z:x)*.47;
+      uv[2*i+1]=horizontal?z*1.66:y*2.64;
     }
-    mesh.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    mesh.geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
     mesh.material.map=timberGrain??=woodMap();
   }
   r.g.add(wood);
 }
 
-function pegboard(r){
+function pegboard(r:ShopRoom){
   r.add(walnut,0,13.6,1.51,9.3,3.02,.19);
   r.add(board,0,13.48,1.84,9.14,2.16,.084);
   if(typeof document==='undefined')return;
   const canvas=document.createElement('canvas');
   canvas.width=1024;canvas.height=256;
-  const c=canvas.getContext('2d');
+  const c=canvas.getContext('2d')!;
   const shade=c.createLinearGradient(0,0,0,256);
-  for(const [k,col] of [[0,'#342e28'],[.17,'#807971'],[.76,'#555755'],[1,'#262927']])shade.addColorStop(k,col);
+  for(const [k,col] of [[0,'#342e28'],[.17,'#807971'],[.76,'#555755'],[1,'#262927']] as const)shade.addColorStop(k,col);
   c.fillStyle=shade;c.fillRect(0,0,1024,256);
   for(let x=9;x<1024;x+=15)for(let y=8;y<256;y+=15){
     c.fillStyle='#dad6cb50';c.fillRect(x-2,y,4,3);
@@ -79,7 +83,7 @@ function pegboard(r){
   panel.rotation.y=r.front;panel.position.set(...r.at(0,13.429,1.84));r.g.add(panel);
 }
 
-function toolWall(r,models){
+function toolWall(r:ShopRoom,models?:T.Object3D){
   pegboard(r);
   r.add(walnut,0,13.25,.416,9.28,.832,.845);
   r.round(top,0,13.24,.86,9.29,.078,.842,.019);
@@ -96,7 +100,9 @@ function toolWall(r,models){
     const u=edge+width/2;
     r.round(walnut,edge,13.362,1.966,.046,1.776,.168,.009);
     edge+=width;
-    const [title]=catalog.find(entry=>entry[3]===level);
+    const entry=catalog.find(item=>item[3]===level);
+    if(!entry)throw Error('工具陈列缺少商品 '+level);
+    const [title]=entry;
     const w=Math.min(width-.139,1.092);
     r.round(brass,u,12.854,1.173,w+.06,.342,.091,.044);
     r.sign(title,u,12.804,1.173,w,.29,0x362c22,0xffefcf);
@@ -115,7 +121,8 @@ function toolWall(r,models){
     sample.position.set(...r.at(u,13.374,2.047));
     sample.position.sub(new T.Vector3(bounds.max.x,center.y,center.z).multiplyScalar(scale));
     sample.traverse(m=>{
-      if(!m.isMesh)return;
+      if(!(m instanceof T.Mesh))return;
+      if(!(m.material.color instanceof T.Color))throw Error('工具缺少颜色 '+title);
       m.castShadow=false;m.receiveShadow=true;
       // A soft fill from the rail above the wall, local to the shop copy.
       m.material=m.material.clone();
@@ -135,7 +142,7 @@ function toolWall(r,models){
   r.g.add(samples);
 }
 
-function cashDesk(r){
+function cashDesk(r:ShopRoom){
   r.round(walnut,0,11,.075,4.35,.15,1.536,.021);
   r.add(walnut,0,11,.431,4.211,.642,1.424);
   // Recessed walnut faces, raised rails and brass corner protectors.
@@ -170,7 +177,7 @@ function cashDesk(r){
   r.cyl(brass,1.767,10.567,1.102,.046,.024);
 }
 
-function workbench(r,side){
+function workbench(r:ShopRoom,side:number){
   const u=side*3.94;
   for(const i of [-1,0,1])r.round(i?top:0xa57952,u+i*.467,7,.783,.466,.126,3.883,.012);
   for(const x of [u-.509,u+.509]){
@@ -194,7 +201,7 @@ function workbench(r,side){
   }
 }
 
-export function toolShop(r,models){
+export function toolShop(r:ShopRoom,models?:T.Object3D){
   for(const side of [-1,1])workbench(r,side);
   for(let i=0;i<3;i++){
     r.round(i%2?0xab855d:0xba9974,-3.91,7.32,.901+.108*i,.58,.107,1.84-.12*i,.008);

@@ -3,7 +3,7 @@ import {beveledBox} from '../beveled-box.ts';
 import {batchRigid} from '../batch.ts';
 import {scooterRack} from '../../../packages/gameplay/tailgate.ts';
 
-let template;
+let template:T.Group|undefined;
 
 // Two low timber saddles. Only the narrow end hoops extend beyond the
 // planks, so the front wheel, battery and pillion pegs stay in view.
@@ -11,20 +11,20 @@ export function scooterCarrier(){
   if(template)return template.clone();
   const rack=new T.Group();
   rack.name='TimberRack';
-  const paint=hex=>new T.MeshLambertMaterial({color:hex});
+  const paint=(hex:number)=>new T.MeshLambertMaterial({color:hex});
   const blue=paint(0x4f90a6),iron=paint(0x334450),rim=paint(0xffe1a5);
   const oak=paint(0xd28a4d),ash=paint(0xf0b768),bolt=paint(0xe1cbb1);
   const amber=paint(0xffa021),red=paint(0xf44b35),leather=paint(0x8c4726);
   const {x,side,top,length,rail,halfWidth,rim:height,innerRim,stop,stopTop,supports}=scooterRack;
   const pin=new T.CylinderGeometry(.014,.014,.009,8);
   const box=new T.BoxGeometry();
-  function part(geometry,mat,a,b,c){
+  function part(geometry:T.BufferGeometry,mat:T.Material,a:number,b:number,c:number){
     const mesh=new T.Mesh(geometry,mat);
     mesh.position.set(a,b,c);
     rack.add(mesh);
     return mesh;
   }
-  function block(mat,a,b,c,w,h,d,r=0){
+  function block(mat:T.Material,a:number,b:number,c:number,w:number,h:number,d:number,r=0){
     if(r)return part(beveledBox(w,h,d,r),mat,a,b,c);
     const mesh=part(box,mat,a,b,c);
     mesh.scale.set(w,h,d);
@@ -32,7 +32,7 @@ export function scooterCarrier(){
   }
   // Form the bends with short lead-ins, leaving long straight spans
   // between them. Round tubing catches light at the normal chase distance.
-  function pipe(mat,r,points){
+  function pipe(mat:T.Material,r:number,points:number[][]){
     const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)),false,'catmullrom',.18);
     part(new T.TubeGeometry(path,(points.length-1)*2,r,8),mat,0,0,0);
   }

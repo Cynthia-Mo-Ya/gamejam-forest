@@ -1,15 +1,16 @@
+import type {ShopRoom} from './shop-kit.ts';
 import * as T from '../../vendor/three.module.min.js';
-import {petStalls} from './pet-display.js';
+import {petStalls} from './pet-display.ts';
 import {petCatalog} from '../../../packages/gameplay/pet-catalog.ts';
 
 const walnut=0x875539,oak=0xb77b4c,base=0x553321,brass=0xe5ac62;
 const linen=0xf7e7c7,sage=0x799784,moss=0x4b6c60,clay=0xbb7357;
 const sideBeds=[[-5.68,6,2.83,clay],[5.69,8.79,1.71,sage]];
-const turn=(profile,steps=32)=>new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),steps);
+const turn=(profile:number[][],steps=32)=>new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),steps);
 
 // Revolve a folded fabric profile, then dip the front of the bolster to
 // expose paws. The centre stays flat at the height used by the idle clips.
-function bolster(profile){
+function bolster(profile:number[][]){
   const geo=turn(profile,40),p=geo.attributes.position;
   for(let i=0;i<p.count;i++){
     const back=(1+p.getZ(i))*.5;
@@ -23,8 +24,8 @@ const rim=bolster([[.63,-.12],[.69,-.204],[.83,-.221],[.94,-.20],[.993,-.13],
   [1,-.064],[.978,-.007],[.923,.038],[.837,.052],[.761,.031],[.703,-.017],[.63,-.12]]);
 const piping=bolster([[.91,.062],[.889,.057],[.885,.038],[.913,.031],[.932,.049],[.91,.062]]);
 
-function bed(r,x,z,h,w,d,color){
-  for(const [shape,tint] of [[mat,linen],[rim,color],[piping,linen]]){
+function bed(r:ShopRoom,x:number,z:number,h:number,w:number,d:number,color:number){
+  for(const [shape,tint] of [[mat,linen],[rim,color],[piping,linen]] as const){
     const mesh=r.add(tint,x,z,h,w/2,1,d/2);
     mesh.geometry=shape;
   }
@@ -32,13 +33,13 @@ function bed(r,x,z,h,w,d,color){
 
 // All bolsters share one woven texture and draw call. Across the lathe
 // profile the inner fold is dark, with topstitching just under the piping.
-function upholstery(r){
+function upholstery(r:ShopRoom){
   if(typeof document==='undefined')return;
   const c=document.createElement('canvas');
   c.width=1024;c.height=128;
-  const ctx=c.getContext('2d'),fold=ctx.createLinearGradient(0,0,0,128);
+  const ctx=c.getContext('2d')!,fold=ctx.createLinearGradient(0,0,0,128);
   for(const [t,color] of [[0,'#886956'],[.18,'#fffaf0'],[.35,'#e5d7cb'],[.5,'#fffefa'],
-    [.64,'#f2e8e0'],[.76,'#9c8272'],[1,'#776052']])fold.addColorStop(t,color);
+    [.64,'#f2e8e0'],[.76,'#9c8272'],[1,'#776052']] as const)fold.addColorStop(t,color);
   ctx.fillStyle=fold;ctx.fillRect(0,0,1024,128);
   ctx.fillStyle='#64472f0f';
   for(let x=0;x<1024;x+=3)ctx.fillRect(x,0,1,128);
@@ -47,7 +48,8 @@ function upholstery(r){
     ctx.fillStyle='#503923a0';ctx.fillRect(x,52,9,3);
     ctx.fillStyle='#fffcdf';ctx.fillRect(x,51,9,2);
   }
-  const shells=r.g.children.filter(m=>m.geometry===rim);
+  const shells=r.g.children.filter((m):m is T.Mesh<T.BufferGeometry,T.MeshLambertMaterial>=>
+    m instanceof T.Mesh&&m.geometry===rim&&m.material instanceof T.MeshLambertMaterial);
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const batch=new T.InstancedMesh(rim,new T.MeshLambertMaterial({map}),shells.length);
   shells.forEach((m,i)=>{
@@ -59,12 +61,12 @@ function upholstery(r){
 
 // Paint plank grain and the light falloff under the eaves on a single sheet.
 // The routed wood trim, posts and drawer pulls sit in front of it.
-function lining(r){
+function lining(r:ShopRoom){
   r.add(linen,0,11.66,1.8,12,2.6,.06);
   if(typeof document==='undefined')return;
   const c=document.createElement('canvas');
   c.width=1536;c.height=336;
-  const ctx=c.getContext('2d');
+  const ctx=c.getContext('2d')!;
   ctx.fillStyle='#dfc3a0';ctx.fillRect(0,0,c.width,c.height);
   for(let x=0;x<c.width;x+=48){
     ctx.fillStyle='#79513255';ctx.fillRect(x,0,1,336);
@@ -89,7 +91,7 @@ function lining(r){
   mesh.rotation.y=Math.PI;mesh.position.set(...r.at(0,11.625,1.8));r.g.add(mesh);
 }
 
-function kennels(r){
+function kennels(r:ShopRoom){
   lining(r);
   r.add(base,0,11.22,.065,11.84,.13,1.34);
   r.add(walnut,0,11.25,.276,11.98,.38,1.39);
@@ -125,7 +127,7 @@ function kennels(r){
 }
 
 // A hollow pine den, with a real arched entrance facing the aisle.
-function den(r){
+function den(r:ShopRoom){
   const x=5.77,z=5.26;
   const face=new T.Shape();
   face.moveTo(-.69,0);face.lineTo(-.69,.8);face.lineTo(0,1.135);
@@ -158,13 +160,18 @@ function den(r){
   r.add(brass,x-.723,z,1.185,.012,.135,.016);
 }
 
-function catTree(r){
+class SisalCoil extends T.Curve<T.Vector3>{
+  constructor(){super()}
+  override getPoint(t:number,out=new T.Vector3()){
+    return out.set(.137*Math.cos(t*48*Math.PI),t*1.23,.137*Math.sin(t*48*Math.PI));
+  }
+}
+
+function catTree(r:ShopRoom){
   const x=5.82,z=6.793;
   r.cyl(walnut,x,z,1.003,.145,1.42,'h',.145,20);
   // A continuous length of sisal rope wound around the post.
-  const coil=new T.Curve();
-  coil.getPoint=(t,out=new T.Vector3())=>out.set(.137*Math.cos(t*48*Math.PI),
-    t*1.23,.137*Math.sin(t*48*Math.PI));
+  const coil=new SisalCoil();
   const rope=r.add(0xe7c796,x,z,.406,1,1,1);
   rope.geometry=new T.TubeGeometry(coil,384,.025,6,false);
   for(const h of [.35,1.685])r.cyl(brass,x,z,h,.18,.078,'h',.18,24);
@@ -178,7 +185,7 @@ function catTree(r){
 
 const dish=turn([[0,0],[.276,0],[.308,.02],[.279,.162],[.267,.188],[.24,.19],
   [.226,.173],[.20,.053],[0,.04]],36);
-function bowls(r){
+function bowls(r:ShopRoom){
   for(const s of [-1,1])r.round(walnut,-5.69,8.79+s*.59,.39,1.25,.22,.12,.024);
   r.round(oak,-5.69,8.79,.511,1.46,.125,1.64,.061);
   for(const s of [-1,1]){
@@ -197,10 +204,10 @@ function bowls(r){
   }
 }
 
-function pillow(r){
+function pillow(r:ShopRoom){
   // Round the rectangular pillow into plump corners and sew the seam
   // along its outer profile, including the tilt against the side bolster.
-  const puff=x=>Math.sign(x)*Math.pow(Math.abs(x),.56);
+  const puff=(x:number)=>Math.sign(x)*Math.pow(Math.abs(x),.56);
   const cloth=new T.SphereGeometry(1,40,24),p=cloth.attributes.position,loop=[];
   for(let i=0;i<p.count;i++){
     const y=.346*puff(p.getY(i)),z=.71*puff(p.getZ(i));
@@ -213,7 +220,7 @@ function pillow(r){
     loop.push(new T.Vector3(0,.346*puff(Math.sin(a)),.71*puff(Math.cos(a))));
   }
   const seam=new T.TubeGeometry(new T.CatmullRomCurve3(loop,true),60,.018,6,true);
-  for(const [shape,tint] of [[cloth,linen],[seam,sage]]){
+  for(const [shape,tint] of [[cloth,linen],[seam,sage]] as const){
     const part=r.add(tint,-6.014,6.14,.815,1,1,1);
     part.geometry=shape;
     part.rotation.z=.45;
@@ -221,7 +228,7 @@ function pillow(r){
   for(const s of [-1,1])r.orb(0xd1b88d,-5.854,6.14+s*.442,.893,.022,.033,.033);
 }
 
-function sides(r){
+function sides(r:ShopRoom){
   for(const s of [-1,1]){
     for(const [u,v,w,d] of [[5.68,6,1.94,3.35],[5.69,8.79,1.9,1.86]]){
       r.add(base,s*u,v,.055,w-.22,.11,d-.22);
@@ -244,15 +251,15 @@ function sides(r){
 
 // The props don't cast into the outdoor shadow map. Pack all soft contacts
 // into one layer, keeping the gradients below paws and under the bedding.
-function shadows(r){
+function shadows(r:ShopRoom){
   if(typeof document==='undefined')return;
   const c=document.createElement('canvas');
   c.width=c.height=96;
-  const ctx=c.getContext('2d'),fade=ctx.createRadialGradient(48,48,0,48,48,48);
+  const ctx=c.getContext('2d')!,fade=ctx.createRadialGradient(48,48,0,48,48,48);
   fade.addColorStop(0,'#33190fcc');fade.addColorStop(.48,'#39180483');fade.addColorStop(1,'#301f1900');
   ctx.fillStyle=fade;ctx.fillRect(0,0,96,96);
-  const positions=[],uv=[],indices=[];
-  function spot(u,v,h,w,d){
+  const positions:number[]=[],uv:number[]=[],indices:number[]=[];
+  function spot(u:number,v:number,h:number,w:number,d:number){
     const n=positions.length/3;
     for(const [x,y] of [[-1,-1],[-1,1],[1,1],[1,-1]]){
       positions.push(...r.at(u+x*w/2,v+y*d/2,h+.003));
@@ -276,7 +283,7 @@ function shadows(r){
   r.g.add(new T.Mesh(geo,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false})));
 }
 
-export function petShop(r){
+export function petShop(r:ShopRoom){
   kennels(r);
   sides(r);
   upholstery(r);

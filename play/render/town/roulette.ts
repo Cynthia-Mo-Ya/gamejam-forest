@@ -1,3 +1,4 @@
+import type {ShopRoom} from './shop-kit.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {batchRigid} from '../batch.ts';
 import {bets,pockets,wheelDepth,wheelHeight,wheelU} from '../../../packages/gameplay/casino.ts';
@@ -30,12 +31,12 @@ function contactShadow(){
 function printNumbers(){
   const atlas=document.createElement('canvas');
   atlas.width=1024;atlas.height=640;
-  const c=atlas.getContext('2d'),pos=[],uv=[],indices=[];
+  const c=atlas.getContext('2d')!,pos:number[]=[],uv:number[]=[],indices:number[]=[];
   c.fillStyle='#fff4d6';c.textAlign='center';c.textBaseline='middle';
   c.font='bold 93px system-ui,sans-serif';
   numbers.forEach((number,i)=>{
     const col=i%8,row=Math.floor(i/8);
-    c.fillText(number,col*128+64,row*128+65,116);
+    c.fillText(String(number),col*128+64,row*128+65,116);
     const a=step*i,base=pos.length/3;
     for(const [u,v] of [[0,0],[0,1],[1,1],[1,0]]){
       const radius=1.063-v*.142,side=(u-.5)*.149;
@@ -51,32 +52,32 @@ function printNumbers(){
   return new T.Mesh(geo,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
 }
 
-export function createRoulette(r){
+export function createRoulette(r:ShopRoom){
   const root=new T.Group(),rim=new T.Group(),rotor=new T.Group();
   root.name='RouletteTable';rotor.name='Rotor';rim.name='Bowl';
   root.position.set(...r.at(wheelU,wheelDepth,wheelHeight));root.add(rim,rotor);
-  const paints=new Map(),unitBox=new T.BoxGeometry(),bead=new T.SphereGeometry(1,12,8);
-  function part(parent,geo,color,x=0,y=0,z=0){
+  const paints=new Map<number|string,T.MeshStandardMaterial>(),unitBox=new T.BoxGeometry(),bead=new T.SphereGeometry(1,12,8);
+  function part(parent:T.Object3D,geo:T.BufferGeometry,color:number|string,x=0,y=0,z=0){
     if(!paints.has(color)){
-      const metal=[gold,light,copper].includes(color);
+      const metal=typeof color==='number'&&[gold,light,copper].includes(color);
       paints.set(color,new T.MeshStandardMaterial({color,metalness:metal?.22:.035,roughness:metal?.32:.49}));
     }
     const m=new T.Mesh(geo,paints.get(color));m.position.set(x,y,z);m.receiveShadow=true;
     parent.add(m);return m;
   }
-  function turned(parent,color,profile){
+  function turned(parent:T.Object3D,color:number,profile:number[][]){
     const points=profile.map(([x,y])=>new T.Vector2(x,y));
     return part(parent,new T.LatheGeometry(points,96),color);
   }
-  function beadAt(parent,color,a,radius,y,size){
+  function beadAt(parent:T.Object3D,color:number,a:number,radius:number,y:number,size:number){
     const m=part(parent,bead,color,radius*cos(a),y,radius*sin(a));
     m.scale.setScalar(size);return m;
   }
-  function ring(parent,color,radius,y,tube){
+  function ring(parent:T.Object3D,color:number,radius:number,y:number,tube:number){
     const geo=new T.TorusGeometry(radius,tube,8,radius>.6?96:48).rotateX(-PI/2);
     part(parent,geo,color,0,y);
   }
-  function bar(parent,color,a,d,y,length,h,w){
+  function bar(parent:T.Object3D,color:number,a:number,d:number,y:number,length:number,h:number,w:number){
     const m=part(parent,unitBox,color,d*cos(a),y,d*sin(a));m.rotation.y=-a;
     m.scale.set(length,h,w);return m;
   }
@@ -97,7 +98,7 @@ export function createRoulette(r){
   }
   // Individual enamel pockets have a lower bed than the numbered track.
   turned(rotor,dark,[[.01,.1],[1.08,.1],[1.08,.16],[.01,.16]]);
-  const wedge=(inner,outer)=>new T.RingGeometry(inner,outer,4,1,-step*.491,step*.982).rotateX(-PI/2);
+  const wedge=(inner:number,outer:number)=>new T.RingGeometry(inner,outer,4,1,-step*.491,step*.982).rotateX(-PI/2);
   const field=wedge(.693,.905),label=wedge(.902,1.078);
   pockets.forEach((id,i)=>{
     const a=i*step,color=bets[id].color;
@@ -140,7 +141,7 @@ export function createRoulette(r){
   const shadow=contactShadow();
   root.add(ball,shadow);
   const motion=wheelMotion(step,bed);
-  function roll(t){
+  function roll(t:number){
     const {angle,radius:d,bottom,rotor:turn}=motion.roll(t);
     rotor.rotation.y=-turn;
     ball.position.set(d*cos(angle),bottom+size,d*sin(angle));

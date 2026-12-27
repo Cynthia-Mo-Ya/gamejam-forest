@@ -2,7 +2,7 @@
 
 ## 店内展示与跟随
 
-`packages/gameplay/pet-catalog.ts` 定义四只伙伴的价格与伐木动作，`play/render/town/pet-display.js` 负责店内展位。展位只播放待机，走远后暂停。开发版保留 GLB 原图，单文件版将基色贴图缩至 768 像素，保留骨架和动作。
+`packages/gameplay/pet-catalog.ts` 定义四只伙伴的价格与伐木动作，`play/render/town/pet-display.ts` 负责店内展位。展位只播放待机，走远后暂停。开发版保留 GLB 原图，单文件版将基色贴图缩至 768 像素，保留骨架和动作。
 
 带出店的伙伴使用独立骨架。`packages/gameplay/pet-follow.ts` 根据玩家走过的路线跟随，落后时加速追赶，原地转镜头不会带着伙伴转圈。`play/render/actors/pet-view.ts` 管理远近可见性和回收，`play/render/actors/companion.ts` 按宠物脚下的地面高度和坡度摆放模型。
 

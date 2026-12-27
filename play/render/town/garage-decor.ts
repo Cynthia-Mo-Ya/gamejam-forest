@@ -1,3 +1,5 @@
+import type {Valley} from '../../data/valley.ts';
+import type {ShopRoom} from './shop-kit.ts';
 import {rides,showroom} from '../../../packages/gameplay/fleet.ts';
 import * as T from '../../vendor/three.module.min.js';
 
@@ -6,8 +8,8 @@ const diffuser=new T.MeshBasicMaterial({color:0xdad8cc});
 
 // Small enamel model plates on the existing front bumpers. They move
 // with the layout, not with the price tag that faces the customer.
-const plates={3:[.68,.746,.46],4:[.985,.746,.5],5:[1.953,.516,.86],6:[4.222,.594,1.03]};
-export function garageShop(r,layout){
+const plates:Record<number,[number,number,number]>={3:[.68,.746,.46],4:[.985,.746,.5],5:[1.953,.516,.86],6:[4.222,.594,1.03]};
+export function garageShop(r:ShopRoom,layout:Valley){
   for(const {id,dx,dy,yaw} of showroom(layout)){
     const [forward,height,w]=plates[id],angle=Math.PI/2-yaw;
     const u=dy+forward*Math.sin(yaw),v=dx+forward*Math.cos(yaw);

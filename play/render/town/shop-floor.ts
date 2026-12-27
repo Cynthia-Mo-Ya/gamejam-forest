@@ -1,15 +1,17 @@
+import type {Valley} from '../../data/valley.ts';
+import type {ShopRoom} from './shop-kit.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {showroom} from '../../../packages/gameplay/fleet.ts';
 import {shopFixtures} from '../../../packages/world/town-collision.ts';
 
 // Keep the timber grain exposed. One translucent layer anchors the furniture
 // and marks the four parking bays without adding drawn emblems to the aisle.
-export function shopFloor(r,layout){
+export function shopFloor(r:ShopRoom,layout:Valley){
   if(typeof document==='undefined')return;
   const {kind,width,depth}=r,scale=56;
   const canvas=document.createElement('canvas');
   canvas.width=width*scale;canvas.height=depth*scale;
-  const c=canvas.getContext('2d');
+  const c=canvas.getContext('2d')!;
   c.setTransform(scale,0,0,-scale,canvas.width/2,canvas.height);
   if(kind==='garage'){
     c.strokeStyle='#f6ebd3aa';c.lineWidth=.063;

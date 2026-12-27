@@ -1,30 +1,47 @@
+import type {Shop} from './shop-models.ts';
+import type {Valley} from '../../data/valley.ts';
+import type {Ground} from '../../../packages/core/geography.ts';
+import type {GameAssets} from '../../data/scene-types.ts';
+import type {Skin} from '../model.ts';
+import type {Renderer} from '../../runtime/renderer.ts';
 import {staged} from '../../runtime/loading-steps.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {nameboard} from '../landscape/landmark-sign.js';
-import {shopRoom} from './shop-kit.js';
-import {shopFloor} from './shop-floor.js';
-import {shopDetails} from './shop-details.js';
-import {toolShop} from './tool-decor.js';
-import {garageShop} from './garage-decor.js';
-import {denimShop} from './denim-decor.js';
-import {createRoulette} from './roulette.js';
-import {prizeShop} from './prize-decor.js';
-import {petShop} from './pet-decor.js';
-import {petDisplay} from './pet-display.js';
+import {shopRoom} from './shop-kit.ts';
+import {shopFloor} from './shop-floor.ts';
+import {shopDetails} from './shop-details.ts';
+import {toolShop} from './tool-decor.ts';
+import {garageShop} from './garage-decor.ts';
+import {denimShop} from './denim-decor.ts';
+import {createRoulette} from './roulette.ts';
+import {prizeShop} from './prize-decor.ts';
+import {petShop} from './pet-decor.ts';
+import {petDisplay} from './pet-display.ts';
 
 // Share a single fill light between the displays.
-const shops={
-  tools:[toolShop,8.56,18],garage:[garageShop,6.8,52],denim:[denimShop,8.16,14],
-  pets:[petShop,7.9,16],prize:[prizeShop,9.04,6]
+type ShopKey=Shop['kind'];
+type RoomView={
+  group:T.Group;sign:T.Object3D;tools:T.Object3D|undefined;updatePets:ReturnType<typeof petDisplay>|null;
+  intensity:number;range:number;light:T.Vector3;
 };
+const lights:[ShopKey,number,number][]=[
+  ['tools',8.56,18],['garage',6.8,52],['denim',8.16,14],['pets',7.9,16],['prize',9.04,6]
+];
 
-export const dressShops=staged(function*(scene,layout,ground,pets,toolModels,body){
-  const rooms=[];
-  let wheel;
-  for(const [kind,[build,lightDepth,intensity]] of Object.entries(shops)){
+export const dressShops=staged(function*(scene:T.Scene,layout:Valley,ground:Ground,pets:GameAssets['pets'],
+                                      toolModels:T.Object3D,body:Skin){
+  const rooms:RoomView[]=[];
+  let wheel:ReturnType<typeof createRoulette>|undefined;
+  for(const [kind,lightDepth,intensity] of lights){
     const r=shopRoom(layout,kind,ground);
     const open=kind==='garage';
-    build(r,open?layout:kind==='denim'?body:toolModels);
+    switch(kind){
+      case 'tools':toolShop(r,toolModels);break;
+      case 'garage':garageShop(r,layout);break;
+      case 'denim':denimShop(r,body);break;
+      case 'pets':petShop(r);break;
+      case 'prize':prizeShop(r);break;
+    }
     if(!open)shopDetails(r);
     shopFloor(r,layout);
     const group=r.finish();
@@ -54,7 +71,7 @@ export const dressShops=staged(function*(scene,layout,ground,pets,toolModels,bod
     yield;
   }
   let key=new T.PointLight(0xffe7ca,0,14,2);scene.add(key);
-  function update(camera,dt=0,renderer,film=false){
+  function update(camera:T.Camera,dt=0,renderer?:Renderer,film=false){
     key.intensity=0;
     for(const {group,sign,tools,updatePets,intensity,range,light} of rooms){
       const d2=camera.position.distanceToSquared(group.userData.anchor);

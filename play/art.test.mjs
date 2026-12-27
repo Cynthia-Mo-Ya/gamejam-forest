@@ -14,7 +14,7 @@ import {guardian} from "./render/actors/bears.ts";
 import {vehicleModel} from "./render/vehicle-models.ts";
 import {guardrails} from "./render/landscape/guardrails.js";
 import {railLayout} from "../packages/gameplay/routes.ts";
-import {weighStation} from "./render/town/mill.js";
+import {weighStation} from "./render/town/mill.ts";
 import {millSite} from "../packages/world/town-collision.ts";
 import {GLTFLoader} from "./vendor/GLTFLoader.js";
 import {tool} from "./render/equipment/tools.ts";

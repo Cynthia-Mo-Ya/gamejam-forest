@@ -1,34 +1,36 @@
+import type {Skin} from '../model.ts';
+import type {ShopRoom} from './shop-kit.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {denimDye,denimSample} from '../actors/denim.ts';
 import {jeans,jeanStands} from '../../../packages/gameplay/jeans.ts';
-import {woodwork} from './tool-decor.js';
+import {woodwork} from './tool-decor.ts';
 
 const walnut=0x583b2d,oak=0x916245,top=0xb8895f,iron=0x363534,hide=0x965633;
 const brass=0xc9995d,thread=0xd7b580;
 
 // Match the shadow and folded stock to the cut on each stand.
-const displayCuts={
+const displayCuts:Record<number,{shadow:number;folds:number}>={
   2:{shadow:129,folds:1},
   3:{shadow:140,folds:1},
   4:{shadow:95,folds:2}
 };
 
 // Share one sheet of linen inserts with soft shadows under each cut.
-function linen(r){
+function linen(r:ShopRoom){
   if(typeof document==='undefined')return;
-  const canvas=document.createElement('canvas'),positions=[],uv=[],indices=[];
+  const canvas=document.createElement('canvas'),positions:number[]=[],uv:number[]=[],indices:number[]=[];
   canvas.width=256*jeanStands.length;canvas.height=512;
-  const c=canvas.getContext('2d');
+  const c=canvas.getContext('2d')!;
   jeanStands.forEach((u,i)=>{
     c.save();c.translate(i*256,0);c.beginPath();c.rect(0,0,256,512);c.clip();
     const base=c.createLinearGradient(0,0,0,512);
-    for(const [k,color] of [[0,'#9b8163'],[.14,'#e7d7bb'],[.7,'#d6c3a2'],[1,'#a99478']])base.addColorStop(k,color);
+    for(const [k,color] of [[0,'#9b8163'],[.14,'#e7d7bb'],[.7,'#d6c3a2'],[1,'#a99478']] as const)base.addColorStop(k,color);
     c.fillStyle=base;c.fillRect(0,0,256,512);
     for(let j=0;j<512;j+=2){
       c.fillStyle='rgba(93,59,38,'+(.078+.052*Math.cos(j*32))+')';
       c.fillRect(0,j,256,1);c.fillRect(j,0,1,512);
     }
-    const shade=(x,y,rx,ry)=>{
+    const shade=(x:number,y:number,rx:number,ry:number)=>{
       c.save();c.translate(x,y);c.scale(rx,ry);
       const halo=c.createRadialGradient(0,0,0,0,0,1);
       halo.addColorStop(0,'#38231083');halo.addColorStop(.55,'#38231044');halo.addColorStop(1,'#38231000');
@@ -52,7 +54,7 @@ function linen(r){
   r.g.add(new T.Mesh(geo,new T.MeshLambertMaterial({map})));
 }
 
-function hanger(r,u,v){
+function hanger(r:ShopRoom,u:number,v:number){
   // A curved wire hook over the brass stud, and a pair of hinged clips.
   r.cyl(iron,u,v+.388,2.712,.095,.056,'v');
   r.cyl(brass,u,v+.147,2.712,.033,.501,'v');
@@ -75,7 +77,7 @@ function hanger(r,u,v){
 }
 
 // Mitered plinth with a shallow drawer and a looped leather pull.
-function displayCase(r,u,v){
+function displayCase(r:ShopRoom,u:number,v:number){
   r.add(walnut,u,v,.055,1.423,.11,.972);
   r.round(walnut,u,v,.194,1.566,.237,1.036,.019);
   r.round(oak,u,v-.52,.196,1.463,.19,.057,.012);
@@ -97,7 +99,7 @@ function displayCase(r,u,v){
 
 // Folded stock uses the same dye as the hanging sample. A rolled crease,
 // contrast seam and riveted leather patch show which edge is the waist.
-function folded(r,color,u,v,h){
+function folded(r:ShopRoom,color:number,u:number,v:number,h:number){
   r.round(color,u,v,h+.059,.747,.118,.563,.049).name='FoldedDenim';
   r.round(color,u-.009,v-.229,h+.071,.744,.074,.173,.033);
   for(let i=-6;i<=6;i++)r.add(thread,u+i*.05,v-.316,h+.074,.032,.006,.005);
@@ -105,7 +107,7 @@ function folded(r,color,u,v,h){
   for(const x of [.126,.238])r.cyl(brass,u+x,v-.322,h+.075,.007,.008,'v');
 }
 
-function jeansDisplay(r,body,u,index){
+function jeansDisplay(r:ShopRoom,body:Skin|undefined,u:number,index:number){
   const v=10.05,belt=2.354;
   const [name,,,id]=jeans[index],{folds}=displayCuts[id];
   displayCase(r,u,v);hanger(r,u,v);
@@ -118,7 +120,8 @@ function jeansDisplay(r,body,u,index){
   sample.scale.set(1.772,1.894,.689);
   sample.position.set(...r.at(u,v,belt));
   sample.traverse(part=>{
-    if(!part.isMesh)return;
+    if(!(part instanceof T.Mesh))return;
+    if(!(part.material.emissive instanceof T.Color))throw Error('展示服装缺少自发光材质');
     // Preserve the original twill shader and its cutPoint attribute. A
     // little reflected light keeps the indigo legible under the canopy.
     part.material.emissive.copy(part.material.color);
@@ -130,14 +133,14 @@ function jeansDisplay(r,body,u,index){
   return dye;
 }
 
-function sideDrawer(r,u,v,h,d,height){
+function sideDrawer(r:ShopRoom,u:number,v:number,h:number,d:number,height:number){
   const side=Math.sign(u),x=u-side*.625;
   r.round(oak,x,v,h,.061,height,d,.016);
   for(const i of [-1,1])r.cyl(iron,x-side*.049,v+i*.11,h,.034,.045,'u');
   r.cyl(brass,x-side*.073,v,h,.019,.258,'v');
 }
 
-function worktable(r,u){
+function worktable(r:ShopRoom,u:number){
   r.round(top,u,7,.811,1.412,.118,3.889,.024);
   r.add(walnut,u,7,.399,1.193,.727,3.683);
   for(const v of [6.085,7.915]){
@@ -150,7 +153,7 @@ function worktable(r,u){
   }
 }
 
-function sewingMachine(r,dye){
+function sewingMachine(r:ShopRoom,dye:number){
   // Feed denim through the needle, with a finished seam over the edge.
   r.round(iron,-3.91,3.37,.832,.562,.083,1.337,.021);
   r.add(dye,-3.638,3.083,.887,.819,.029,.537);
@@ -172,7 +175,7 @@ function sewingMachine(r,dye){
   r.stick(thread,-3.9,3.624,1.594,-3.9,3.078,1.466,.005);
 }
 
-function cupboards(r){
+function cupboards(r:ShopRoom){
   for(const side of [-1,1]){
     const u=side*3.94,h=side<0?.69:.401;
     r.add(walnut,u,3.36,h/2,1.223,h,2.223);
@@ -187,7 +190,7 @@ function cupboards(r){
   }
 }
 
-export function denimShop(r,body){
+export function denimShop(r:ShopRoom,body?:Skin){
   const dyes=jeanStands.map((u,index)=>jeansDisplay(r,body,u,index));
   linen(r);cupboards(r);sewingMachine(r,dyes[1]);
   worktable(r,-3.94);worktable(r,3.94);

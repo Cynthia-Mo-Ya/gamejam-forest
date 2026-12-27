@@ -44,15 +44,15 @@ export {surface} from '../packages/gameplay/travel.ts';
 import {smooth,surface} from '../packages/gameplay/travel.ts';
 import {truckBase,truckPitch} from '../packages/gameplay/tailgate.ts';
 import {dressBuildings} from './render/town/carpentry.ts';
-import {weighStation,millBell} from './render/town/mill.js';
+import {weighStation,millBell} from './render/town/mill.ts';
 import {fallenTree} from './render/forest/fallen-tree.ts';
 import {createArms,seatRider} from './render/actors/arms.ts';
 import {groundGuide} from './render/guides/ground-guide.ts';
 import {throwGuide} from './render/guides/throw-guide.ts';
-import {dressShops} from './render/town/interiors.js';
+import {dressShops} from './render/town/interiors.ts';
 import {createPetView} from './render/actors/pet-view.ts';
 import {spinSeconds} from '../packages/gameplay/casino.ts';
-import {wagerView} from './render/town/wager-view.js';
+import {wagerView} from './render/town/wager-view.ts';
 import {bearTraces} from './render/actors/bear-traces.ts';
 import {guardian} from './render/actors/bears.ts';
 import {bearImpact,playerHitEffect} from './render/actors/hit-effects.ts';
@@ -103,14 +103,14 @@ export async function makeWorld(renderer:Renderer,{layout,state:s,canWalk}:Simul
   const guide=groundGuide(scene,layout,canWalk,g,reducedMotion);
   const showThrow=throwGuide(scene);
   await yieldForLoading();
-  const updateInteriors=await dressShops.batched(scene,layout,g,pets,toolModels,playerAsset.scene.getObjectByName('DoudouBody'));
+  const body=characterSkin(playerAsset.scene);
+  const updateInteriors=await dressShops.batched(scene,layout,g,pets,toolModels,body);
   await yieldForLoading();
   const wheel=updateInteriors.wheel;
   let lastRound:GameState['roulette']['round']=null,lastTime=0;
   // Capture an unpatched copy of Doudou before logger() and prepareFaceRoom()
   // attach local denim/face shader patches and accessory meshes.
   const basePlayerAsset={scene:copySkin(playerAsset.scene),animations:playerAsset.animations};
-  const body=characterSkin(playerAsset.scene);
   const baseBodyMaterial=createRemotePlayers&&body.material.clone();
   const player=logger(playerAsset,camera),people=player.root;
   const cloud=followCloud(scene,people);

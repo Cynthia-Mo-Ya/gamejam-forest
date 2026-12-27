@@ -1,3 +1,4 @@
+import type {Valley} from '../../data/valley.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {batchRigid} from '../batch.ts';
 import {millSite,bellSite} from '../../../packages/world/town-collision.ts';
@@ -5,19 +6,19 @@ import {elevation} from '../../../packages/gameplay/mountain.ts';
 
 // The roadside bell faces the last uphill straight. Its three strokes share
 // the refuge timer with the audible strikes, including when sound is muted.
-export function millBell(scene,layout){
+export function millBell(scene:T.Scene,layout:Valley){
   const site=bellSite(layout),tower=new T.Group(),bell=new T.Group(),frame=new T.Group();
-  const {PI,sin,cos}=Math;
+  const {PI,sin}=Math;
   const iron=0x263a39,wood=0x95502e,edge=0x542c1b,brass=0xffb734,cream=0xffe8aa,red=0xc44127;
   tower.position.set(site.x-96,elevation(site.x,site.y),site.y-64);
   tower.rotation.y=site.yaw;tower.name='Mill_WarningBell';
   scene.add(tower);tower.add(frame,bell);
-  function part(parent,shape,color,x,y,z){
+  function part(parent:T.Object3D,shape:T.BufferGeometry,color:number,x:number,y:number,z:number){
     const o=new T.Mesh(shape,new T.MeshLambertMaterial({color}));
     o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;parent.add(o);
     return o;
   }
-  const box=(c,x,y,z,w,h,d)=>part(frame,new T.BoxGeometry(w,h,d),c,x,y,z);
+  const box=(c:number,x:number,y:number,z:number,w:number,h:number,d:number)=>part(frame,new T.BoxGeometry(w,h,d),c,x,y,z);
   for(const side of [-1,1]){
     const x=side*site.post;
     box(wood,x,1.91,0,.35,3.92,.35);
@@ -37,7 +38,7 @@ export function millBell(scene,layout){
   box(0x305445,0,1.11,.37,3.19,.7,.05);
   if(typeof document!=='undefined'){
     const c=document.createElement('canvas');c.width=512;c.height=128;
-    const ctx=c.getContext('2d');
+    const ctx=c.getContext('2d')!;
     ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillStyle='#ffe7a4';
     ctx.font='900 104px "Microsoft YaHei",sans-serif';
     ctx.fillText('驱 熊 钟',256,66);
@@ -56,14 +57,14 @@ export function millBell(scene,layout){
   part(bell,new T.IcosahedronGeometry(.17,1),iron,0,-1.62,0);
   part(bell,new T.TorusGeometry(.19,.055,6,16),iron,0,-.15,0);
   batchRigid(frame);batchRigid(bell);
-  const waves=[];
+  const waves:T.Mesh<T.RingGeometry,T.MeshBasicMaterial>[]=[];
   for(const side of [-1,1])for(const i of [0,1]){
     const w=new T.Mesh(new T.RingGeometry(1,1.1,16,1,-.55,1.1),
       new T.MeshBasicMaterial({color:i?cream:brass,transparent:true,depthWrite:false}));
     w.rotation.z=side===1?0:PI;w.position.set(0,2.67,.62);
     waves.push(w);tower.add(w);
   }
-  return (time,visible)=>{
+  return (time:number,visible:boolean)=>{
     tower.visible=visible;
     if(!visible)return;
     const t=2.8-time,energy=time?Math.min(1,time/1.5):0;
@@ -77,22 +78,22 @@ export function millBell(scene,layout){
 }
 
 // Local +Z faces the scale, +X faces drivers arriving from the valley.
-export function weighStation(layout){
-  const site=millSite(layout),g=new T.Group(),mats=new Map();
+export function weighStation(layout:Valley){
+  const site=millSite(layout),g=new T.Group(),mats=new Map<number,T.MeshLambertMaterial>();
   g.name='WeighStation';
   const cream=0xffe2ab,iron=0x364549,brass=0xf2ab47,pine=0xd39752;
   const timber=0x79452c,edge=0x512e21,cedar=0xab5d34,red=0xb6412c;
-  const green=0x21534a,steel=0x82908c,sea=0x29736a;
+  const green=0x21534a,sea=0x29736a;
   const {sin,cos,PI,hypot}=Math;
-  function part(geo,color,x,y,z,rx=0,ry=0,rz=0){
+  function part(geo:T.BufferGeometry,color:number,x:number,y:number,z:number,rx=0,ry=0,rz=0){
     if(!mats.has(color))mats.set(color,new T.MeshLambertMaterial({color}));
     const o=new T.Mesh(geo,mats.get(color));
     o.position.set(x,y,z);o.rotation.set(rx,ry,rz);
     o.castShadow=o.receiveShadow=true;g.add(o);
     return o;
   }
-  const box=(c,x,y,z,w,h,d,...r)=>part(new T.BoxGeometry(w,h,d),c,x,y,z,...r);
-  const cyl=(c,x,y,z,r,h,axis=1,n=16)=>part(new T.CylinderGeometry(r,r,h,n),c,x,y,z,
+  const box=(c:number,x:number,y:number,z:number,w:number,h:number,d:number,...r:number[])=>part(new T.BoxGeometry(w,h,d),c,x,y,z,...r);
+  const cyl=(c:number,x:number,y:number,z:number,r:number,h:number,axis=1,n=16)=>part(new T.CylinderGeometry(r,r,h,n),c,x,y,z,
     axis===2?PI/2:0,0,axis===0?PI/2:0);
   const half=site.width/2;
   box(iron,0,.12,0,site.width,.35,site.depth);
@@ -194,7 +195,7 @@ export function weighStation(layout){
   batchRigid(g);
   if(typeof document!=='undefined'){
     const c=document.createElement('canvas');c.width=512;c.height=128;
-    const ctx=c.getContext('2d');
+    const ctx=c.getContext('2d')!;
     ctx.fillStyle='#ffe6ad';ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.font='900 94px "Microsoft YaHei",sans-serif';ctx.fillText('收 木 场',256,65);
     const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;

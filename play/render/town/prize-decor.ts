@@ -1,12 +1,13 @@
+import type {ShopRoom} from './shop-kit.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {rugDepth,rugU,rugTop,rugLength,rugWidth,wheelU,wheelDepth,wheelHeight,wheelRadius} from '../../../packages/gameplay/casino.ts';
 
 const oak=0x96593c,walnut=0x613427,edge=0x3b211c,brass=0xbd9054;
 
 // Only the wheel has a raised base. The entire rug remains walkable.
-function pedestal(r){
+function pedestal(r:ShopRoom){
   const u=wheelU,v=wheelDepth,h=wheelHeight;
-  const tier=(color,base,top,radius,end=radius)=>
+  const tier=(color:number,base:number,top:number,radius:number,end=radius)=>
     r.cyl(color,u,v,(base+top)/2,radius,top-base,'h',end,64);
   tier(edge,0,.09,1.29);
   tier(oak,.09,.16,1.29,1.21);
@@ -22,14 +23,14 @@ function pedestal(r){
 function weave(){
   const canvas=document.createElement('canvas');
   const w=canvas.width=948,h=canvas.height=800;
-  const c=canvas.getContext('2d');
+  const c=canvas.getContext('2d')!;
   const sand='#d8af74',ink='#273d46';
   c.fillStyle='#416069';c.fillRect(0,0,w,h);
-  for(const [inset,width,color] of [[7,14,ink],[16,4,sand],[39,38,'#344d53'],[63,6,sand],[72,3,ink],[85,2,'#98a093']]){
+  for(const [inset,width,color] of [[7,14,ink],[16,4,sand],[39,38,'#344d53'],[63,6,sand],[72,3,ink],[85,2,'#98a093']] as const){
     c.strokeStyle=color;c.lineWidth=width;
     c.strokeRect(inset,inset,w-2*inset,h-2*inset);
   }
-  function diamond(x,y){
+  function diamond(x:number,y:number){
     c.beginPath();c.moveTo(x-16,y);c.lineTo(x,y-11);c.lineTo(x+16,y);c.lineTo(x,y+11);
     c.closePath();c.stroke();c.fillRect(x-3,y-3,6,6);
   }
@@ -60,7 +61,7 @@ function weave(){
   return map;
 }
 
-function stakeRug(r){
+function stakeRug(r:ShopRoom){
   const w=rugWidth,d=rugLength;
   r.round(0x382d27,rugU,rugDepth,.005,w+.026,.01,d+.026,.005);
   const cloth=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshLambertMaterial(
@@ -75,6 +76,6 @@ function stakeRug(r){
   }
 }
 
-export function prizeShop(r){
+export function prizeShop(r:ShopRoom){
   pedestal(r);stakeRug(r);
 }

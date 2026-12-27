@@ -57,7 +57,7 @@ export function canStakeAll(logs:Stake[],bet:string|null):bet is WheelBet{
 }
 export const lockedStake=(table:RouletteTable|undefined,log:RouletteLog)=>table?.round?.rolling&&table.round.logs.includes(log);
 
-export function newTable():RouletteTable<VisibleRound>{
+export function newTable<L extends RouletteLog=RouletteLog>():RouletteTable<Omit<VisibleRound,'logs'> & {logs:L[]}>{
   return {logs:[],mine:null,by:null,settling:false,bet:null,round:null,near:false,unavailable:false};
 }
 
