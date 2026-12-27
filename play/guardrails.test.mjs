@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as T from './vendor/three.module.min.js';
-import {guardrails} from './render/landscape/guardrails.js';
+import {guardrails} from './render/landscape/guardrails.ts';
 import {railLayout} from '../packages/gameplay/routes.ts';
 import {surface} from '../packages/gameplay/travel.ts';
 

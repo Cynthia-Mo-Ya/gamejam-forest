@@ -1,3 +1,5 @@
+import type {PostLevel,RoadBatch} from './roadside-batch.ts';
+type Staff=Pick<RoadBatch,'face'>;
 import * as T from '../../vendor/three.module.min.js';
 
 const {PI,sin,cos,abs,hypot}=Math;
@@ -6,16 +8,16 @@ const brass=0xe89939, gold=0xffce66, bronze=0x885026, iron=0x483630;
 
 // All fittings stay in the roadside batch. The two links pass through the
 // reinforced eyelets and around the shaft at the original fastening heights.
-function staff(batch,x,z,h){
+function staff(batch:Staff,x:number,z:number,h:number){
   const n=12;
-  function turn(profile){
-    const point=(i,[y,r])=>[x+r*cos(tau*i/n),h+y,z+r*sin(tau*i/n)];
+  function turn(profile:PostLevel[]){
+    const point=(i:number,[y,r]:PostLevel)=>[x+r*cos(tau*i/n),h+y,z+r*sin(tau*i/n)];
     for(let j=1;j<profile.length;j++){
       const a=profile[j-1],b=profile[j],wood=b[3];
       for(let i=0;i<n;i++){
         const u=520+i*41;
         const uv=wood?[[u,503],[u,265],[u+41,265],[u+41,503]]:undefined;
-        batch.face([point(i,a),point(i,b),point(i+1,b),point(i+1,a)],b[2],uv);
+        batch.face([point(i,a),point(i,b),point(i+1,b),point(i+1,a)],b[2]!,uv);
       }
     }
   }
@@ -26,8 +28,8 @@ function staff(batch,x,z,h){
   for(const y of [2.37,3.26]){
     turn([[y-.065,.108],[y-.052,.136,bronze],[y-.038,.14,gold],[y+.036,.14,iron],
       [y+.05,.14,brass],[y+.062,.108,gold]]);
-    const rim=(i,r,d)=>[x+eye+r*cos(i*tau/n),h+y+r*sin(i*tau/n),z+d];
-    const link=(i,j)=>{
+    const rim=(i:number,r:number,d:number)=>[x+eye+r*cos(i*tau/n),h+y+r*sin(i*tau/n),z+d];
+    const link=(i:number,j:number)=>{
       const a=tau*i/n,b=tau*j/6,r=.174+.014*cos(b);
       return [x+.04+r*cos(a),h+y+.014*sin(b),z+r*sin(a)];
     };
@@ -46,19 +48,19 @@ function staff(batch,x,z,h){
 
 // The printed hems follow the exact outline of the two tails in rest space.
 // Texture coordinates never move when wind travels across the fabric.
-let weave;
+let weave:T.CanvasTexture|undefined;
 function clothMap(){
   if(typeof document==='undefined')return null;
   if(weave)return weave;
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=256;
-  const c=canvas.getContext('2d');
-  const fill=(color,...rect)=>{c.fillStyle=color;c.fillRect(...rect)};
-  const seam=(color,width,dash=[])=>{
+  const c=canvas.getContext('2d')!;
+  const fill=(color:string|CanvasGradient,...rect:[number,number,number,number])=>{c.fillStyle=color;c.fillRect(...rect)};
+  const seam=(color:string,width:number,dash:number[]=[])=>{
     c.setLineDash(dash);c.strokeStyle=color;c.lineWidth=width;c.stroke();
   };
   const shade=c.createLinearGradient(0,0,0,256);
-  for(const [k,v] of [[0,'#ed391d'],[.27,'#ff5326'],[.71,'#df2716'],[1,'#aa1d15']])shade.addColorStop(k,v);
+  for(const [k,v] of [[0,'#ed391d'],[.27,'#ff5326'],[.71,'#df2716'],[1,'#aa1d15']] as const)shade.addColorStop(k,v);
   fill(shade,0,0,512,256);
   c.lineJoin='round';
   c.beginPath();c.moveTo(6,8);
@@ -87,11 +89,13 @@ function clothMap(){
   return weave;
 }
 
-export function roadFlag(scene,batch,x,z,h){
+export function roadFlag(scene:T.Scene,batch:Staff,x:number,z:number,h:number){
   staff(batch,x,z,h);
   const columns=25,rows=10,stride=columns+1,count=stride*(rows+1);
-  const geo=new T.BufferGeometry(),index=[],strips=[];
-  const position=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+  const geo=new T.BufferGeometry(),index:number[]=[];
+  const strips:{start:number;v:number;step:number;angle:number;length:number}[]=[];
+  // Only upload a new pose when the distance-dependent animation advances.
+  const position=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.StreamDrawUsage);
   const uv=new T.BufferAttribute(new Float32Array(count*2),2);
   for(let j=0;j<=rows;j++){
     const v=2*j/rows-1,end=span-notch*(1-abs(v));
@@ -117,7 +121,7 @@ export function roadFlag(scene,batch,x,z,h){
   // Integrate unit tangents along each yarn. Segment lengths stay fixed,
   // so deep folds shorten the projected length instead of stretching the hem.
   // The first two columns never move, including the entire eyelet strip.
-  function pose(t){
+  function pose(t:number){
     const phase=5.1*t+.52*sin(1.5*t)+.24*sin(.63*t);
     const breeze=.17+.135*sin(1.58*t)+.047*cos(2.7*t);
     for(const {start,v,step,angle,length} of strips){
@@ -139,7 +143,7 @@ export function roadFlag(scene,batch,x,z,h){
   }
   let last=0;
   pose(0);
-  return (camera,time=0)=>{
+  return (camera:T.Camera,time=0)=>{
     if(time===last)return;
     const distance2=camera.position.distanceToSquared(mesh.position);
     if(time!==0&&(distance2>60**2||distance2>25**2&&abs(time-last)<1/15))return;

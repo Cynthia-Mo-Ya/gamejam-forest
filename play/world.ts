@@ -39,7 +39,7 @@ import {logger,poseImpact,poseDefeat,poseRescue} from './render/actors/logger.ts
 import {wakeTiming} from '../packages/gameplay/defeat.ts';
 import {fellingView} from './render/forest/felling-view.ts';
 import {cutLog,firewood} from './render/forest/timber.ts';
-import {roadside} from './render/landscape/roadside.js';
+import {roadside} from './render/landscape/roadside.ts';
 export {surface} from '../packages/gameplay/travel.ts';
 import {smooth,surface} from '../packages/gameplay/travel.ts';
 import {truckBase,truckPitch} from '../packages/gameplay/tailgate.ts';

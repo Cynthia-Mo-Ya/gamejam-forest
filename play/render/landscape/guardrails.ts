@@ -1,21 +1,23 @@
+import type {Valley} from '../../data/valley.ts';
+import type {Ground} from '../../../packages/core/geography.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {railLayout} from '../../../packages/gameplay/routes.ts';
-import {railWood,pole,trunk,cut,sign} from './rail-wood.js';
+import {railWood,pole,trunk,cut,sign} from './rail-wood.ts';
 
 const {sin,cos,PI}=Math;
 const up=new T.Vector3(0,1,0),object=new T.Object3D();
 
-function world(x,y,h){return new T.Vector3(x-96,h,y-64)}
+function world(x:number,y:number,h:number){return new T.Vector3(x-96,h,y-64)}
 
 function surface(){
-  const position=[],uv=[],color=[],index=[];
-  function vertex(x,y,z,[u,v,w,h],s,t,l){
+  const position:number[]=[],uv:number[]=[],color:number[]=[],index:number[]=[];
+  function vertex(x:number,y:number,z:number,[u,v,w,h]:number[],s:number,t:number,l:number){
     position.push(x,y,z);uv.push((u+w*s)/1024,1-(v+h*t)/1024);color.push(l,l,l);
     return position.length/3-1;
   }
   function finish(){
     const g=new T.BufferGeometry();
-    for(const [key,data,size] of [['position',position,3],['uv',uv,2],['color',color,3]])
+    for(const [key,data,size] of [['position',position,3],['uv',uv,2],['color',color,3]] as const)
       g.setAttribute(key,new T.Float32BufferAttribute(data,size));
     g.setIndex(index);g.computeVertexNormals();return g;
   }
@@ -24,14 +26,14 @@ function surface(){
 
 // The long axis is local Y. A slight bow, uneven adze cuts and a taper
 // interrupt the straight silhouette. The dark ends seat in the uprights.
-function timber(post,brace=false){
+function timber(post:boolean,brace=false){
   const {vertex,index,finish}=surface(),n=post?10:8;
   const profile=post?
     [[-.16,.209,.39],[.30,.19,.88],[1.76,.179,1],[1.82,.174,1.15],[1.87,.143,1.36]]:
     [[-.5,.135,.33],[-.435,.147,1],[.032,.141,1.08],[.44,.134,1],[.5,.128,.36]];
-  const ends=[[],[]];
+  const ends:number[][][]=[[],[]];
   for(const [j,[y,r,light]] of profile.entries()){
-    const t=(y-profile[0][0])/(profile.at(-1)[0]-profile[0][0]);
+    const t=(y-profile[0][0])/(profile.at(-1)![0]-profile[0][0]);
     for(let i=0;i<=n;i++){
       const a=2*PI*i/n;
       const radius=r*(1+.039*sin(3*a+.9*t)+.025*cos(5*a-2*t));
@@ -69,12 +71,12 @@ function boards(){
   const outline=[[-.59,-.26],[-.53,-.33],[.54,-.33],[.59,-.27],
     [.59,.27],[.53,.33],[-.54,.33],[-.59,.27]];
   for(const side of [-1,1]){
-    const tri=(a,b,c)=>side>0?index.push(a,b,c):index.push(c,b,a);
-    function point([x,y],z,s,l,face=false){
+    const tri=(a:number,b:number,c:number)=>side>0?index.push(a,b,c):index.push(c,b,a);
+    function point([x,y]:number[],z:number,s:number,l:number,face=false){
       return face?vertex(x*s,y*s,z*side,sign,.5+x/1.18,.5-y/.66,l):
         vertex(x*s,y*s,z*side,pole,.5+x*.78,.47-y*.6,l);
     }
-    const rows=[[.166,.96,.51],[.182,1,.86],[.223,1,.95],[.239,.955,1.2]];
+    const rows:[number,number,number][]=[[.166,.96,.51],[.182,1,.86],[.223,1,.95],[.239,.955,1.2]];
     for(let i=0;i<8;i++){
       const a=outline[i],b=outline[(i+1)%8];
       for(let j=0;j<rows.length-1;j++){
@@ -98,17 +100,17 @@ function arrowGeometry(){
   g.setIndex([0,1,2,3,4,5]);g.computeVertexNormals();return g;
 }
 
-function hardware(points,n){
+function hardware(points:number[][],n:number){
   return new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),n);
 }
 
 // railLayout also drives collision.js. Keep each beam centred on the exact
 // span, including its grade, and leave every parking pullout open.
-export function guardrails(scene,layout,ground){
+export function guardrails(scene:T.Scene,layout:Valley,ground:Ground){
   const {posts,rails}=railLayout(layout);
   if(!posts.length)return;
   const wood=new T.MeshStandardMaterial({map:railWood(),vertexColors:true,roughness:.92});
-  function batch(name,geometry,material,count){
+  function batch(name:string,geometry:T.BufferGeometry,material:T.Material,count:number){
     const m=new T.InstancedMesh(geometry,material,count);
     m.name='MountainRail_'+name;m.castShadow=m.receiveShadow=true;
     scene.add(m);return m;
@@ -123,7 +125,7 @@ export function guardrails(scene,layout,ground){
   const spans=batch('WarmRails',timber(false),wood,rails.length*2);
   const braces=batch('DiagonalBraces',timber(false,true),wood,Math.ceil(rails.length/3));
 
-  function place(mesh,i){
+  function place(mesh:T.InstancedMesh,i:number){
     object.updateMatrix();mesh.setMatrixAt(i,object.matrix);
   }
   const tint=new T.Color();
@@ -145,7 +147,7 @@ export function guardrails(scene,layout,ground){
     }
   }
 
-  function beam(mesh,i,a,b,size){
+  function beam(mesh:T.InstancedMesh,i:number,a:T.Vector3,b:T.Vector3,size:number){
     const v=b.clone().sub(a);
     object.position.lerpVectors(a,b,.5);
     object.scale.set(size,v.length(),size);

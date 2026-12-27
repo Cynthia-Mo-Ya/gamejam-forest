@@ -12,7 +12,7 @@ import {plantForest} from "./render/forest/forest.ts";
 import {surface} from "./world.ts";
 import {guardian} from "./render/actors/bears.ts";
 import {vehicleModel} from "./render/vehicle-models.ts";
-import {guardrails} from "./render/landscape/guardrails.js";
+import {guardrails} from "./render/landscape/guardrails.ts";
 import {railLayout} from "../packages/gameplay/routes.ts";
 import {weighStation} from "./render/town/mill.ts";
 import {millSite} from "../packages/world/town-collision.ts";

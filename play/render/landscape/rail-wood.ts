@@ -1,3 +1,4 @@
+import {random} from '../random.ts';
 import * as T from '../../vendor/three.module.min.js';
 
 // A single sheet for the whole pass. Grain runs left to right on each log,
@@ -5,23 +6,22 @@ import * as T from '../../vendor/three.module.min.js';
 export const pole=[12,12,1000,254], trunk=[12,292,1000,442];
 export const sign=[282,770,728,242], cut=[12,770,242,242];
 const {sin,cos,PI}=Math;
-let sheet;
+let sheet:T.CanvasTexture|undefined;
 export function railWood(){
   if(typeof document==='undefined')return null;
   if(sheet)return sheet;
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=1024;
-  const c=canvas.getContext('2d');
-  let seed=9089;
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const fill=(color,...r)=>{c.fillStyle=color;c.fillRect(...r)};
-  const path=(points,color,width)=>{
+  const c=canvas.getContext('2d')!;
+  const rand=random(9089);
+  const fill=(color:string,...r:[number,number,number,number])=>{c.fillStyle=color;c.fillRect(...r)};
+  const path=(points:number[][],color:string,width?:number)=>{
     c.beginPath();
-    for(const p of points)c.lineTo(...p);
+    for(const [x,y] of points)c.lineTo(x,y);
     if(width){c.lineWidth=width;c.strokeStyle=color;c.stroke()}
     else {c.fillStyle=color;c.fill()}
   };
-  function tile([x,y,w,h],color,draw){
+  function tile([x,y,w,h]:number[],color:string,draw:(w:number,h:number)=>void){
     c.save();c.translate(x,y);c.beginPath();c.rect(-10,-10,w+20,h+20);c.clip();
     fill(color,-10,-10,w+20,h+20);
     draw(w,h);
@@ -31,10 +31,10 @@ export function railWood(){
 
   // Long peeled fibres bend around the whorls. Paint broad bands first so
   // the grain still reads as timber at the size of a few pixels in a turn.
-  function grain(w,h,bark){
+  function grain(w:number,h:number,bark:boolean){
     const knots=bark?[[268,84,32,18],[752,191,36,24],[492,361,28,18]]:
       [[237,35,25,11],[705,81,27,12],[405,155,34,14],[835,215,19,9]];
-    function flow(x,y){
+    function flow(x:number,y:number){
       let v=y+2.2*sin(.021*x+sin(2*PI*y/h)*2.5)+1.5*sin(.034*x+.2);
       for(const [u,t,a,b] of knots){
         const d=y-t;
@@ -42,7 +42,7 @@ export function railWood(){
       }
       return v;
     }
-    function streak(x,y,length,depth,color){
+    function streak(x:number,y:number,length:number,depth:number,color:string){
       const steps=Math.max(3,Math.ceil(length/12)),p=[],q=[];
       for(let i=0;i<=steps;i++){
         const t=i/steps,u=x+t*length,v=flow(u,y)+rand()*1.2;
@@ -59,7 +59,7 @@ export function railWood(){
     for(const [x,y,a,b] of knots){
       c.save();c.translate(x,y);c.rotate(rand()*.22-.11);
       const phase=rand()*2*PI;
-      for(const [f,color] of [[1.32,'#602a1885'],[1.17,'#f6bd74bf'],[.97,'#8a4224'],[.79,'#be743f'],[.5,'#582816']]){
+      for(const [f,color] of [[1.32,'#602a1885'],[1.17,'#f6bd74bf'],[.97,'#8a4224'],[.79,'#be743f'],[.5,'#582816']] as const){
         path(Array.from({length:32},(_,i)=>{
           const t=i*PI/16,r=f*(1+.13*sin(3*t+phase)+.04*cos(6*t));
           return [a*(r*cos(t)+.47*(1-f)),b*r*sin(t)];
@@ -116,7 +116,7 @@ export function railWood(){
     }
     // Painted recesses in the plank around the four nail heads.
     for(const x of [46,w-46])for(const y of [34,h-34]){
-      for(const [r,dy,color] of [[12,2,'#fffbcd'],[11,0,'#72401d'],[8,0,'#4d3c31'],[4,-2,'#b99c75']]){
+      for(const [r,dy,color] of [[12,2,'#fffbcd'],[11,0,'#72401d'],[8,0,'#4d3c31'],[4,-2,'#b99c75']] as const){
         c.beginPath();c.ellipse(x,y+dy,r*1.6,r,0,0,2*PI);c.fillStyle=color;c.fill();
       }
     }

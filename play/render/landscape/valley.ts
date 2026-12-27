@@ -15,7 +15,7 @@ import {summerSky, weathering, river} from './weather.ts';
 import {riverbed} from './riverbed.ts';
 import {field} from './terrain-sample.ts';
 import {den} from './den.ts';
-import {guardrails} from './guardrails.js';
+import {guardrails} from './guardrails.ts';
 import {alpine} from '../forest/alpine.ts';
 import {cliffs} from './cliffs.ts';
 import {rockVisibility} from './rock-visibility.ts';

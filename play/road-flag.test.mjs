@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from './vendor/three.module.min.js';
-import {roadFlag} from './render/landscape/road-flag.js';
+import {roadFlag} from './render/landscape/road-flag.ts';
 import {roadFlags} from '../packages/world/roadside-collision.ts';
 
 function pennant(){
@@ -40,6 +40,8 @@ test('木屋路旗保持原位置和杆高，扣环固定，风吹时沿布纹�
 test('远处暂停旗面更新，中距降低频率，零时刻恢复固定姿态',()=>{
   const {camera,flag,update}=pennant();
   const p=flag.geometry.attributes.position,initial=p.array.slice();
+  // The Three common renderer uploads DynamicDrawUsage even without a new version.
+  assert.notEqual(p.usage,T.DynamicDrawUsage);
   camera.position.z=flag.position.z+80;
   const version=p.version;
   update(camera,1);
