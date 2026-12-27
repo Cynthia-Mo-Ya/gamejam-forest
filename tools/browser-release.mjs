@@ -190,6 +190,13 @@ export async function roomChoices(browser,base) {
   await page.route('**/api/rooms',route=>route.fulfill({json:{rooms}}));
   await page.locator('[data-action=party]').click();
   await page.locator('[data-action=join]').click();
+  // A partial response omitting the economy fields cannot be selected.
+  // The next valid reply must work without closing and reopening the dialog.
+  await page.locator('.rg-lan-rooms',{hasText:'无法获取房间'}).waitFor();
+  assert.equal(await page.locator('.rg-lan-rooms input').count(),0);
+  assert.ok(await page.locator('.rg-lan-join').isDisabled());
+  rooms=rooms.map(room=>({...room,coins:0,bestOrder:0}));
+  await page.locator('.rg-lan-refresh').click();
   const full=page.locator('.rg-lan-rooms input').first(),slot=page.locator('.rg-lan-rooms input').last();
   await full.waitFor({state:'attached'});
   assert.ok(await full.isDisabled());

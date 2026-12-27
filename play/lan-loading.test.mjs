@@ -225,6 +225,7 @@ test('残缺或重复的房间列表可以重试，空列表与满房仍是正�
   assert.deepEqual(readListing({rooms:[]}),{rooms:[],lanUrls:[]});
   assert.deepEqual(readListing({rooms:[full]}).rooms,[full]);
   for(const data of [{},null,{rooms:[null]},{rooms:[full],lanUrls:[null]},
+    {rooms:[{...full,coins:undefined}]},{rooms:[{...full,bestOrder:undefined}]},
     {rooms:[full,{...full,code:'林场a'}]},{rooms:[{...full,count:0}]},{rooms:[{...full,count:roomCapacity+1}]}]){
     assert.equal(readListing(data),undefined);
   }
