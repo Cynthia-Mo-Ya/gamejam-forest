@@ -39,6 +39,98 @@ test('手势内静音激活同一音轨并立即暂停，首帧后才正常播�
   await done;
 });
 
+function openingClock(t,firstDraw=0){
+  const {dialog,audio,events}=film(t);
+  let now=100,raf;
+  const times=[];
+  t.mock.method(performance,'now',()=>now);
+  globalThis.requestAnimationFrame=fn=>{raf=fn;return 1};
+  const done=playOpening(()=>{},[],null,()=>({
+    frame(time){
+      times.push(time);
+      if(times.length===1)now+=firstDraw;
+    },dispose(){}
+  }),dialog);
+  function step(elapsed=16){
+    now+=elapsed;
+    raf(now);
+  }
+  return {audio,events,dialog,times,done,step};
+}
+
+test('开场首帧编译超过 12 秒时，播放请求仍可等待音轨启动',async t=>{
+  const {audio,events,times,done,step}=openingClock(t,13000);
+  step();
+  assert.deepEqual(events,['play']);
+  audio.currentTime=.42;
+  step();
+  assert.equal(times.at(-1),.42);
+  audio.onended();
+  await done;
+});
+
+test('开场音轨持续停滞时仍在 12 秒后静音，完整播完画面并清理',async t=>{
+  const {events,times,dialog,done,step}=openingClock(t);
+  for(let i=0;i<119;i++)step(100);
+  assert.deepEqual(events,['play']);
+  assert.equal(times.at(-1),0);
+  for(let i=0;i<4;i++)step(100);
+  assert.deepEqual(events,['play','pause']);
+  assert.ok(times.at(-1)>0);
+  step(46000);
+  await done;
+  assert.equal(dialog.open,false);
+  assert.equal(events.at(-1),'removed');
+});
+
+test('已缓冲的音轨停在第一帧时重试一次，恢复后继续跟随播放时间',async t=>{
+  const {audio,events,times,done,step}=openingClock(t);
+  Object.assign(audio,{HAVE_FUTURE_DATA:3,readyState:4,paused:false,currentTime:.001});
+  step();
+  for(let i=0;i<50;i++)step(100);
+  assert.deepEqual(events,['play','pause','play']);
+  audio.currentTime=1.25;
+  step();
+  assert.equal(times.at(-1),1.25);
+  step(3500);
+  assert.deepEqual(events,['play','pause','play']);
+  audio.onended();
+  await done;
+});
+
+test('预加载、系统暂停、定位和已开始的音轨不会被重新启动',async t=>{
+  const {audio,events,done,step}=openingClock(t);
+  Object.assign(audio,{HAVE_FUTURE_DATA:3,readyState:2,paused:false});
+  step(2500);
+  Object.assign(audio,{readyState:4,paused:true});
+  step(2500);
+  Object.assign(audio,{paused:false,seeking:true});
+  step(2500);
+  Object.assign(audio,{seeking:false,currentTime:4});
+  step();
+  step(2500);
+  assert.deepEqual(events,['play']);
+  audio.onended();
+  await done;
+});
+
+test('首次缓冲后重试仍停滞时，不重复请求或延长静音超时',async t=>{
+  const {audio,events,times,done,step}=openingClock(t);
+  Object.assign(audio,{HAVE_FUTURE_DATA:3,readyState:4,paused:false});
+  for(let i=0;i<123;i++)step(100);
+  assert.deepEqual(events,['play','pause','play','pause']);
+  assert.ok(times.at(-1)>0);
+  step(46000);
+  await done;
+});
+
+test('初始播放位置为零的音轨在手势解锁时不触发额外跳转',t=>{
+  const {audio,dialog,events}=film(t);
+  Object.defineProperty(audio,'currentTime',{get:()=>0,set:()=>events.push('seek')});
+  activateOpening(dialog);
+  assert.deepEqual(events,['muted','pause']);
+});
+
 test('关闭声音或没有音轨时不尝试解锁，开场仍遵循静音设置',async t=>{
   const {dialog,audio,events,stage}=film(t,true);
   activateOpening();

@@ -38,7 +38,8 @@ export function activateOpening(prepared?:HTMLDialogElement) {
     media.muted = true;
     media.play()?.catch(() => {});
     media.pause();
-    media.currentTime = 0;
+    // Assigning zero to an already primed element can start a new seek.
+    if (media.currentTime > 0) media.currentTime = 0;
   } catch {
     // Playback can still start normally once the first picture is ready.
   }
@@ -83,7 +84,7 @@ export function playOpening(next:()=>void|Promise<void>, preparation:Task[] = []
   let holding:string|number|null = null, holdTimer:ReturnType<typeof setTimeout>|undefined, finished = false;
   let stage:Stage|null=null, raf=0, time = 0, silent = false, lastFrame=0, lastProgress=0;
 
-  let waiting = false;
+  let waiting = false, retried = false;
   function frame(stamp?:number) {
     if (finished || document.hidden || !stage) return;
     if (graphics?.failed) return finish();
@@ -106,6 +107,12 @@ export function playOpening(next:()=>void|Promise<void>, preparation:Task[] = []
     } else if (now - lastProgress > 12000) {
       // Don't leave an otherwise playable room stuck on a stalled audio request.
       continueSilently();
+    } else if (!retried && time < 1 / 30 && now - lastProgress > 2000 &&
+      media.readyState >= media.HAVE_FUTURE_DATA && !media.paused && !media.seeking && !media.ended) {
+      // A ready element can stay at the first sample despite play() succeeding.
+      // Retry once without seeking or extending the original stall deadline.
+      retried = true;
+      requestPlayback(true);
     }
     lastFrame = now;
     dialog.classList.toggle('is-title', time >= duration - 2.5);
@@ -209,11 +216,9 @@ export function playOpening(next:()=>void|Promise<void>, preparation:Task[] = []
     media.pause();
     lastFrame = performance.now();
   }
-  function play() {
-    lastFrame = lastProgress = performance.now();
-    frame();
-    if (finished || waiting || silent || document.hidden) return;
+  function requestPlayback(restart = false) {
     try {
+      if (restart) media.pause();
       media.play()?.catch(error => {
         if (finished || document.hidden || silent || error?.name === 'AbortError') return;
         continueSilently();
@@ -221,6 +226,15 @@ export function playOpening(next:()=>void|Promise<void>, preparation:Task[] = []
     } catch {
       continueSilently();
     }
+  }
+  function play() {
+    lastFrame = lastProgress = performance.now();
+    frame();
+    if (finished || waiting || silent || document.hidden) return;
+    // The first draw can spend seconds compiling shaders on a cold device.
+    // Count only time spent waiting for playback, including after a resume.
+    lastProgress = performance.now();
+    requestPlayback();
   }
   function visibility() {
     cancelHold();
