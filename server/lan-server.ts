@@ -6,6 +6,7 @@ import type {Credentials} from './lan-tls.ts';
 import type {GameSocket} from './websocket.ts';
 import {createPool,workerCount} from './workers/pool.ts';
 import {createRooms} from './rooms.ts';
+import {inputVersion} from '../packages/protocol/input.ts';
 import {acceptWebSocket} from './websocket.ts';
 import http from 'node:http';
 import https from 'node:https';
@@ -43,6 +44,7 @@ interface Lobby {
   lanUrls: string[];
   development: boolean;
   incremental: boolean;
+  instance?: string;
 }
 type LaunchOptions = ServerOptions & {port: number; tls: Credentials; development: boolean};
 
@@ -54,7 +56,7 @@ export async function startGameServer(options: ServerOptions={}){
   const count=workerCount(options.workers??process.env.GAME_WORKERS);
   if(count){
     const registry=await createPool(count,!!options.development);
-    try{return await startLanServer({...options,registry})}
+    try{return await startLanServer({...options,registry,workers:count})}
     catch(error){await registry.close();throw error}
   }
   const World=await serverPhysics();
@@ -64,7 +66,7 @@ export async function startGameServer(options: ServerOptions={}){
 
 export async function startLanServer({
   port = defaultPort, host = '0.0.0.0', tls, rootDir = DEFAULT_ROOT, quiet = false, development = false, serveBuild,
-  createWorld = createRoomWorld, registry, authority,
+  createWorld = createRoomWorld, registry, authority, workers=0,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 }: ServerOptions = {}) {
   // macOS and Windows can allow a wildcard listener alongside a loopback
@@ -74,6 +76,7 @@ export async function startLanServer({
     if (lobby) throw Object.assign(new Error(`端口 ${port} 已有豆豆谷服务`), { code: 'EADDRINUSE', port, lobby });
   }
   const serve = staticFiles(rootDir,{clientDir,development,quiet});
+  const instance=instanceId(rootDir,workers);
   const clients = new Set<GameSocket>();
   let nextClientId = 1;
   const rooms = registry ?? createRooms(createWorld, development, authority);
@@ -92,6 +95,10 @@ export async function startLanServer({
     }
     if (url.pathname === '/api/rooms') {
       const lanUrls = lobbyUrls();
+      // Only the local launcher needs to distinguish checkouts. Keep the
+      // filesystem path and the launcher's probe out of the public directory.
+      if (req.headers['x-valley-probe']==='1' && req.socket.remoteAddress==='127.0.0.1')
+        res.setHeader('X-Valley-Instance',instance);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
         rooms:rooms.listRooms(), lanUrls, development, incremental:!!serveBuild,
@@ -183,15 +190,21 @@ function isLobby(value: unknown): value is Lobby {
     'incremental' in value && typeof value.incremental==='boolean';
 }
 
+function instanceId(rootDir=DEFAULT_ROOT,workers=0) {
+  return crypto.createHash('sha256').update(JSON.stringify([path.resolve(rootDir),inputVersion,workers])).digest('hex');
+}
+
 async function existingLobby({port, tls}: {port: number; tls: Credentials}) {
   try {
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
       https.get(`https://127.0.0.1:${port}/api/rooms`, {
+        headers:{'X-Valley-Probe':'1'},
         ca:tls.ca ?? tls.cert, allowPartialTrustChain:true, signal:AbortSignal.timeout(1500),
       }, resolve).on('error', reject);
     });
     const data = await json(response);
-    if (response.statusCode === 200 && isLobby(data)) return data;
+    const instance=response.headers['x-valley-instance'];
+    if (response.statusCode === 200 && isLobby(data)) return {...data,instance:typeof instance==='string'?instance:undefined};
   } catch {}
 }
 
@@ -205,6 +218,9 @@ export async function launchServer(options: LaunchOptions, startDev?: (options: 
     if (!lobby) throw Error(`端口 ${options.port} 已被占用，请先停止该服务。`);
     if (lobby.development !== options.development) throw Error('当前服务的修改器设置不同，请在本局结束后停止旧服务再重新启动。');
     if (lobby.incremental !== !!startDev) throw Error('当前服务的增量构建设置不同，请先停止旧服务。');
+    if (lobby.instance!==instanceId(options.rootDir,workerCount(options.workers??process.env.GAME_WORKERS))) {
+      throw Error(`端口 ${options.port} 上运行的是另一份项目、旧版本或不同的房间进程配置。请更换端口，或等本局结束后停止旧服务。`);
+    }
     printLobby(options, lobby.lanUrls, true);
   }
 }

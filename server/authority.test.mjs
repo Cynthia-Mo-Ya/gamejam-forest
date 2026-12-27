@@ -8,7 +8,7 @@ import {published} from './room-world.ts';
 import {createLanNet} from '../play/net.ts';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
 import {roomCapacity} from '../packages/protocol/rooms.ts';
-import {InputBuffer,packInput,readInput} from '../packages/protocol/input.ts';
+import {inputVersion,InputBuffer,packInput,readInput} from '../packages/protocol/input.ts';
 import {correction} from '../packages/protocol/correction.ts';
 import {createPrediction} from '../packages/network/prediction.ts';
 
@@ -74,7 +74,16 @@ for(const workers of [0,2])test('玩家版只接受输入，由服务端控制�
   ws.onmessage=e=>packets.push(JSON.parse(e.data));
   const send=p=>ws.send(JSON.stringify(p));
   await once(ws,'open');
-  send({type:'join',mode:'create',name:'玩家',room:'权威模拟'});
+  const request={type:'join',mode:'create',name:'玩家',room:'权威模拟'};
+  for(const version of [undefined,inputVersion-1]){
+    send({...request,inputVersion:version});
+    const reply=await until(()=>packets.shift());
+    assert.equal(reply.type,'room_error');
+    assert.match(reply.message,/版本/);
+    const lobby=await (await fetch('http://127.0.0.1:'+game.port+'/api/rooms')).json();
+    assert.deepEqual(lobby.rooms,[]);
+  }
+  send({...request,inputVersion});
   const welcome=await until(()=>packets.find(p=>p.type==='welcome'));
   assert.equal(welcome.inputVersion,2);
   send({type:'state',state:{x:120,y:12,hp:1,axe:6}});
@@ -115,7 +124,7 @@ test('开发指令按输入顺序传送和换装，服务端结算砍树，队�
     sockets.push(ws);
     await once(ws,'open');
     const send=packet=>ws.send(JSON.stringify(packet));
-    send({type:'join',mode:sockets.length===1?'create':'join',room:'林场联调',name,
+    send({type:'join',inputVersion,mode:sockets.length===1?'create':'join',room:'林场联调',name,
       eagerPose:true,logBatch:true,poseDelta:true});
     const snapshot=await until(()=>packets.find(p=>p.type==='world_snapshot'));
     return {send,packets,snapshot};

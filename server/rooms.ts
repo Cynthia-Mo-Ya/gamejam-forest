@@ -82,6 +82,7 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
 
   function join(connection: Connection, msg: Request) {
     const fail = (message: string) => deliver(connection,{ type: 'room_error', message });
+    if (authority && msg.inputVersion!==inputVersion) return fail('游戏版本与联机服务不一致，请刷新后重试。');
     const code = cleanLabel(msg.room);
     const name = cleanLabel(msg.name);
     if (!name) return fail('请填写游戏昵称，最多 16 个字符。');

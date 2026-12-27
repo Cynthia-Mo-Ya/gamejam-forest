@@ -1,3 +1,4 @@
+import {inputVersion} from '../packages/protocol/input.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {once} from 'node:events';
@@ -56,7 +57,7 @@ test('双进程真实 WebSocket 同名抢建只成功一次，跨进程房间隔
     clients.push(client);
     ws.onmessage=e=>packets.push(JSON.parse(e.data));
     await once(ws,'open');
-    ws.send(JSON.stringify({type:'join',room,name,mode}));
+    ws.send(JSON.stringify({type:'join',inputVersion,room,name,mode}));
     await until(()=>client.find('room_error')||client.find('world_snapshot'));
     return client;
   }
@@ -90,7 +91,7 @@ test('真实跨进程房间第 33 人被拒，释放一个席位后可以重新�
     sockets.push(ws);
     await once(ws,'open');
     const answer=once(ws,'message');
-    ws.send(JSON.stringify({type:'join',room:'河岸',name:'伐木'+i,mode:i?'join':'create'}));
+    ws.send(JSON.stringify({type:'join',inputVersion,room:'河岸',name:'伐木'+i,mode:i?'join':'create'}));
     return JSON.parse((await answer)[0].data);
   }
   assert.equal((await join(0)).type,'welcome');
@@ -117,8 +118,8 @@ test('进房失败后紧接着重试可正确路由，关闭连接不残留房�
   const replies=[];
   ws.onmessage=e=>replies.push(JSON.parse(e.data));
   await once(ws,'open');
-  ws.send(JSON.stringify({type:'join',mode:'join',name:'林',room:'已关闭'}));
-  ws.send(JSON.stringify({type:'join',mode:'create',name:'林',room:'重试'}));
+  ws.send(JSON.stringify({type:'join',inputVersion,mode:'join',name:'林',room:'已关闭'}));
+  ws.send(JSON.stringify({type:'join',inputVersion,mode:'create',name:'林',room:'重试'}));
   ws.send(JSON.stringify({type:'inputs',first:1,frames:[{forward:1}]}));
   for(let n=0;n<300&&!replies.some(p=>p.type==='correction');n++)await wait(10);
   assert.equal(replies[0]?.type,'room_error');
@@ -168,7 +169,7 @@ test('房间进程退出时只结束所属房间，补位进程可用同名房�
         await wait(10);
       }
     };
-    send({type:'join',room,name:'伐木工',mode:'create'});
+    send({type:'join',inputVersion,room,name:'伐木工',mode:'create'});
     await expect('world_snapshot');
     return {socket,send,expect};
   }

@@ -11,7 +11,7 @@ import {flushMovement} from '../server/room-broadcast.ts';
 import {poseVersion} from '../packages/protocol/pose-wire.ts';
 import {worldVersion} from '../packages/protocol/world-wire.ts';
 import {roomCapacity} from '../packages/protocol/rooms.ts';
-import {batchSize} from '../packages/protocol/input.ts';
+import {batchSize,inputVersion} from '../packages/protocol/input.ts';
 
 const {values}=parseArgs({options:{
   players:{type:'string',default:String(roomCapacity)},seconds:{type:'string',default:'30'}
@@ -46,7 +46,7 @@ try{
           this.acks++;
         }else if(Array.isArray(packet))this.poses+=Array.isArray(packet[0])?packet.length:1;
       }};
-    rooms.handleMessage(player,JSON.stringify({type:'join',room:'满房',mode:i?'join':'create',name:'玩家'+i,
+    rooms.handleMessage(player,JSON.stringify({type:'join',inputVersion,room:'满房',mode:i?'join':'create',name:'玩家'+i,
       poseDelta:true,logBatch:true,roomWheel:true,eagerPose:true,sharedTrucks:true,
       poseBatch:true,poseVersion,worldVersion}));
     assert.ok(player.controller);

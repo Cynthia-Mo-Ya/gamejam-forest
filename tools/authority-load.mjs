@@ -71,7 +71,7 @@ async function run(){
       }
     };
     await once(socket,'open');
-    socket.send(JSON.stringify({type:'join',room,mode:n?'join':'create',name:'玩家'+n,
+    socket.send(JSON.stringify({type:'join',inputVersion,room,mode:n?'join':'create',name:'玩家'+n,
       poseDelta:true,logBatch:true,roomWheel:true,eagerPose:true,sharedTrucks:true,
       poseBatch:true,poseVersion,worldVersion}));
     await until(()=>peer.ready,'加入超时 '+room+' '+n);

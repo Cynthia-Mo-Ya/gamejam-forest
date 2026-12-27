@@ -1,3 +1,4 @@
+import {inputVersion} from '../packages/protocol/input.ts';
 import test from 'node:test';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
@@ -55,7 +56,7 @@ for (const workers of [0,2]) test('主动离房先回收房间及金币，同名
     sockets.push(ws);
     await once(ws,'open');
     const welcome=once(ws,'message');
-    ws.send(JSON.stringify({type:'join',mode:'create',name:'砍柴',room:'新林场'}));
+    ws.send(JSON.stringify({type:'join',inputVersion,mode:'create',name:'砍柴',room:'新林场'}));
     const data=JSON.parse((await welcome)[0]);
     assert.equal(data.type,'welcome');
     assert.equal(data.coins,0);

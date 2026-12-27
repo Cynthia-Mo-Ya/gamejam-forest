@@ -48,6 +48,9 @@ export function createRoomSocket<T>(receive:Receive,leave:(unexpected:boolean)=>
     disconnect();
     return new Promise<T>((resolve,reject)=>{
       const url=wsUrl||`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/ws`;
+      // Only loopback test servers can replay older scripted poses.
+      const endpoint=new URL(url);
+      const replay=endpoint.protocol==='ws:'&&endpoint.hostname==='127.0.0.1';
       const socket=new WebSocket(url);
       ws=socket;
       let joined=false,compactPose=false,compactWorld=false;
@@ -69,7 +72,7 @@ export function createRoomSocket<T>(receive:Receive,leave:(unexpected:boolean)=>
       };
 
       socket.addEventListener('open',()=>{
-        if(socket===ws)send({type:'join',mode,room,name,poseDelta,logBatch,roomWheel:true,eagerPose:true,sharedTrucks:true,
+        if(socket===ws)send({type:'join',inputVersion,mode,room,name,poseDelta,logBatch,roomWheel:true,eagerPose:true,sharedTrucks:true,
           poseBatch:compact&&poseDelta,
           poseVersion:compact&&poseDelta?poseVersion:undefined,
           worldVersion:compact?worldVersion:undefined});
@@ -95,7 +98,7 @@ export function createRoomSocket<T>(receive:Receive,leave:(unexpected:boolean)=>
             admit(welcome,msg);
           }
         }else if(msg.type==='welcome'){
-          if(!isWelcome(msg)||msg.inputVersion!==undefined&&msg.inputVersion!==inputVersion){
+          if(!isWelcome(msg)||!(msg.inputVersion===inputVersion||replay&&msg.inputVersion===undefined)){
             fail('游戏版本与联机服务不一致，请刷新后重试。');
           }else if(msg.snapshotFollows===true){
             // Publish the session only when the initial trees and logs

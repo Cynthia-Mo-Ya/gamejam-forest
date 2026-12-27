@@ -147,3 +147,19 @@ test('欢迎和初始世界必须完整有效，损坏的原木、树或重复�
   live.receive({type:'player_state',id:'p2',state:{x:'a',y:8}});
   assert.deepEqual(messages,[[welcome,full]]);
 });
+
+test('HTTPS 玩家和外部服务器必须协商输入版本，旧服不会悄悄退回姿态上报',async t=>{
+  const {channel,connections,messages}=setup(t);
+  for(const wsUrl of ['wss://127.0.0.1/ws','wss://valley.example/ws','ws://valley.example/ws']){
+    const pending=channel.connect({...room,wsUrl});
+    await Promise.resolve();
+    const socket=connections.at(-1);
+    const done=assert.rejects(pending,/版本/);
+    socket.receive({...welcome,inputVersion:undefined});
+    socket.receive(snapshot);
+    await done;
+    assert.equal(socket.sent[0].inputVersion,inputVersion);
+    assert.equal(socket.readyState,3);
+    assert.deepEqual(messages,[]);
+  }
+});
