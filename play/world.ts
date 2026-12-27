@@ -16,7 +16,7 @@ import {bearView} from './render/actors/bear-view.ts';
 import {touchScreen} from './runtime/viewport.ts';
 import {renderCover,compileCabin,compileView,backgroundDisplays} from './render/world-loading.ts';
 import {backgroundJob,buildInBatches,yieldForLoading} from './runtime/loading-steps.ts';
-import {openForestMenu} from './render/cover/cover-scene.js';
+import {openForestMenu} from './render/cover/cover-scene.ts';
 import {releaseClone} from './render/release-view.ts';
 import {timberViews} from './render/forest/timber-views.ts';
 import {motionHistory} from './render/motion.ts';
@@ -429,15 +429,23 @@ export async function makeWorld(renderer:Renderer,{layout,state:s,canWalk}:Simul
     const sleeping=[people,...units,...telegraphs,...shadows,partner.shadow,cart,partner.model].filter(o=>o!=null).filter(o=>o.visible);
     for(const actor of sleeping)actor.visible=false;
     viewport.suspend();
-    menu=await openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,
-      mobile,reducedMotion,quality:viewport.requested});
-    return ()=>{
-      menu?.dispose();
+    function resume(){
       for(const actor of sleeping)actor.visible=true;
-      menu=null;
       // The cover can change quality while gameplay is suspended. Restore
       // the chosen buffer and shadow size directly on the handoff.
       viewport.resume(light);
+    }
+    try{
+      menu=await openForestMenu({renderer,scene,layout,player:basePlayerAsset,feet,update,light,cover,
+        mobile,reducedMotion,quality:viewport.requested});
+    }catch(error){
+      resume();
+      throw error;
+    }
+    return ()=>{
+      menu?.dispose();
+      menu=null;
+      resume();
     };
   };
   draw.aim=createTreeAim(camera,trees,s);

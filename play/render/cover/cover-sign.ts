@@ -10,14 +10,14 @@ const outlines=[
   [[11,41],[13,31],[18,20],[24,16],[34,14],[104,10],[192,7],[266,5],[288,6],[298,10],[304,17],[307,24],[304,29],[307,34],[305,42],[299,48],[289,52],[268,54],[174,55],[94,57],[37,60],[21,59],[15,54],[11,47]],
   [[9,37],[11,26],[16,21],[24,17],[47,14],[107,8],[189,7],[281,6],[298,9],[307,15],[311,22],[308,27],[312,34],[311,41],[305,48],[293,53],[263,55],[182,56],[102,59],[31,60],[20,58],[13,52],[9,45]]
 ];
-function add(parent,geometry,material,x=0,y=0,z=0){
+function add(parent:T.Group,geometry:T.BufferGeometry,material:T.Material|T.Material[],x=0,y=0,z=0){
   const mesh=new T.Mesh(geometry,material);
   mesh.position.set(x,y,z);
   mesh.castShadow=mesh.receiveShadow=true;
   parent.add(mesh);
   return mesh;
 }
-function plank(group,row,edge){
+function plank(group:T.Group,row:number,edge:T.MeshStandardMaterial){
   const shape=new T.Shape(outlines[row].map(([x,y])=>new T.Vector2((x-165)*.01,(33-y)*.0124)));
   const geo=new T.ExtrudeGeometry(shape,{depth:.094,bevelThickness:.036,bevelSize:.025,bevelSegments:4});
   const {position,uv}=geo.attributes;
@@ -45,7 +45,7 @@ function plank(group,row,edge){
 
 // The same growth variations carry along the length of the bark and around
 // the end grain. Tilt the cuts toward the viewer, exposing the sawn ends.
-function timber(parent,x,y,z,length,radius,horizontal,seed,bark,cut){
+function timber(parent:T.Group,x:number,y:number,z:number,length:number,radius:number,horizontal:boolean,seed:number,bark:T.MeshStandardMaterial,cut:T.MeshStandardMaterial){
   const sections=48,steps=18;
   const geo=new T.CylinderGeometry(radius,radius,length,sections,steps);
   const {position,uv}=geo.attributes;
@@ -74,10 +74,10 @@ function timber(parent,x,y,z,length,radius,horizontal,seed,bark,cut){
   if(horizontal){log.rotation.z=-PI/2;log.scale.z=.72}
   return log;
 }
-function wood(end){
+function wood(end:boolean){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=256;
-  const ctx=canvas.getContext('2d');
+  const ctx=canvas.getContext('2d')!;
   ctx.fillStyle=end?'#e6a65b':'#9a5731';ctx.fillRect(0,0,256,256);
   ctx.lineCap='round';
   for(let i=0;i<(end?6:58);i++){
@@ -109,7 +109,7 @@ function wood(end){
   map.wrapS=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;
   return new T.MeshStandardMaterial({map,roughness:.91});
 }
-function binding(strands,x,side){
+function binding(strands:T.BufferGeometry[],x:number,side:number){
   // Twist three strands around the same two coils, with a crossed return
   // behind the pole. The outer ridges cast their own shadows.
   for(let strand=0;strand<3;strand++){
@@ -122,10 +122,18 @@ function binding(strands,x,side){
     strands.push(new T.TubeGeometry(new T.CatmullRomCurve3(points),240,.031,6));
   }
 }
-export function coverSign(parent){
+interface Face {
+  ink:T.MeshStandardMaterial;
+  rim:T.MeshStandardMaterial;
+  end:T.MeshStandardMaterial;
+  bevel:T.MeshStandardMaterial;
+  weight:number;
+}
+
+export function coverSign(parent:T.Group){
   const bark=wood(false),cut=wood(true);
   const hemp=new T.MeshStandardMaterial({color:0xe7ac58,roughness:.98});
-  const strands=[];
+  const strands:T.BufferGeometry[]=[];
   for(const side of [-1,1]){
     const x=side*1.30;
     timber(parent,x,1.33,0,2.94,.18,false,side,bark,cut);
@@ -133,7 +141,7 @@ export function coverSign(parent){
   }
   add(parent,mergeGeometries(strands),hemp);
   timber(parent,1.78,2.8,0,.94,.053,true,3,bark,cut).scale.z=1;
-  const faces=[];
+  const faces:Face[]=[];
   const height=.752,top=2.8;
   const boards=[0,1].map(row=>{
     const board=new T.Group();
@@ -148,7 +156,7 @@ export function coverSign(parent){
     return board;
   });
   let previous=0;
-  function update(time,hover,pressed,still,selected,zoom){
+  function update(time:number,hover:number,pressed:boolean,still:boolean,selected:number,zoom:number){
     const dt=Math.max(0,Math.min(.1,time-previous));previous=time;
     boards.forEach((board,i)=>{
       const {ink,rim,end,bevel}=faces[i];

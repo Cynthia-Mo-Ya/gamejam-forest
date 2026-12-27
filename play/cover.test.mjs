@@ -5,7 +5,7 @@ import * as T from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {coverFrames} from './render/cover/cover-frames.ts';
 import {bindCover,finishLoadingTrip} from './ui/cover.ts';
-import {openForestMenu} from './render/cover/cover-scene.js';
+import {openForestMenu} from './render/cover/cover-scene.ts';
 import {playOpening} from './ui/opening.ts';
 
 const noop=()=>{};
@@ -159,7 +159,7 @@ test('加载纸揭开前设备丢失，已停用的封面不会重新开始绘�
   cover.dispose();
 });
 
-test('封面只预热一次，存档、联机与横屏缩放均可唤醒，交接回收私有资源并保留林木和角色',async t=>{
+async function menuScene(t){
   const data=await readFile(new URL('../assets/characters/doudou.glb',import.meta.url));
   const player=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
   const {motion,pending,step}=browser(t);
@@ -177,6 +177,50 @@ test('封面只预热一次，存档、联机与横屏缩放均可唤醒，交�
     mesh.name='Woodland_'+kind+'_'+part;
     scene.add(mesh);
   }
+  return {player,motion,pending,step,buttons,back,lines,save,rooms,cover,scene,sun,sky,tree,shared,contact};
+}
+
+test('封面首次绘制失败时还原林场灯光、雾和相机，释放临时镜头与模型并保留共享资源',async t=>{
+  const {scene,player,cover,motion,pending,sun,sky,tree,shared,contact}=await menuScene(t);
+  const base=scene.children.slice(),skyScale=sky.scale.clone(),angle=sky.rotation.y;
+  const density=scene.fog.density,haze=scene.fog.color.clone(),size=sun.shadow.camera.right;
+  const intensity=sun.intensity,lightColor=sun.color.clone();
+  const disposed=[];
+  let drawn=false;
+  const watch=(item,key)=>item.addEventListener('dispose',()=>disposed.push(key));
+  for(const resource of [tree,shared,contact,player.scene.getObjectByName('DoudouBody').geometry])watch(resource,'shared');
+  const renderer={
+    extensions:{has:()=>true},setDrawingBufferSize:noop,getDrawingBufferSize:out=>out.set(960,540),
+    setRenderTarget(target){if(target)watch(target,'lens')},getRenderTarget:()=>null,
+    render(stage,camera){
+      drawn=true;
+      watch(camera,'camera');
+      watch(stage.getObjectByName('ForestMenu'),'stage');
+      watch(stage.getObjectByName('DoudouBody').material,'actor');
+      throw Error('模拟封面绘制中断');
+    }
+  };
+  const feet={height:()=>0,place:noop,create:()=>new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map:contact}))};
+  await assert.rejects(openForestMenu({renderer,scene,layout:{nodes:{P:{x:96,y:64}}},player,feet,update:noop,
+    light:Object.assign(noop,{setQuality:noop}),mobile:false,reducedMotion:motion,
+    quality:()=>({pixels:3100000,shadow:2048,grass:1}),cover}),/模拟封面绘制中断/);
+  assert.equal(drawn,true);
+  assert.deepEqual(disposed.sort(),['actor','camera','lens','stage']);
+  cover.dispose();
+  assert.equal(disposed.length,4);
+  assert.equal(pending.size,0);
+  assert.deepEqual(scene.children,base);
+  assert.ok(sky.scale.equals(skyScale));
+  assert.equal(sky.rotation.y,angle);
+  assert.ok(sun.color.equals(lightColor));
+  assert.equal(sun.intensity,intensity);
+  assert.equal(sun.shadow.camera.right,size);
+  assert.ok(scene.fog.color.equals(haze));
+  assert.equal(scene.fog.density,density);
+});
+
+test('封面只预热一次，存档、联机与横屏缩放均可唤醒，交接回收私有资源并保留林木和角色',async t=>{
+  const {player,motion,pending,step,buttons,back,lines,save,rooms,cover,scene,tree,shared,contact}=await menuScene(t);
   const base=scene.children.slice(),high={pixels:3100000,shadow:2048,grass:1};
   let draws=0,sizes=0,buffer,screen,target,level=high;
   const renderer={
@@ -243,6 +287,12 @@ test('封面只预热一次，存档、联机与横屏缩放均可唤醒，交�
   assert.deepEqual(rooms,[true,false]);
   assert.equal(pending.size,0);
 
+  const stationary=[];
+  scene.getObjectByName('ForestMenu').traverse(o=>{
+    if(o.isInstancedMesh&&o.geometry.type==='PlaneGeometry')stationary.push([o.count,o.instanceMatrix.version]);
+  });
+  // Repeated reduced-motion redraws keep the same leaves and dust.
+  assert.deepEqual(stationary.sort(([a],[b])=>a-b),[[32,1],[52,1]]);
   const disposed=new Map();
   function watch(item){
     disposed.set(item,0);

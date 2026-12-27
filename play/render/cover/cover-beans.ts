@@ -1,3 +1,5 @@
+import type {Rig} from '../../data/scene-types.ts';
+import {characterSkin,part} from '../model.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {copySkin} from '../actors/copy-skin.ts';
 
@@ -6,17 +8,17 @@ const vec=()=>new T.Vector3(), quat=()=>new T.Quaternion();
 
 // Solve each two-joint chain in bind space. The final point is the palm
 // centre or ankle. A small amount of reach keeps the grip fixed at full swing.
-function limb(root,side,leg,hips,scale,inverse){
-  const bone=name=>root.getObjectByName(side+name);
+function limb(root:T.Object3D,side:string,leg:boolean,hips:T.Vector3,scale:number,inverse:T.Quaternion){
+  const bone=(name:string)=>part(root,side+name);
   const top=bone(leg?'UpperLeg':'UpperArm'),mid=bone(leg?'LowerLeg':'ForeArm'),end=bone(leg?'Foot':'Hand');
   const origin=top.getWorldPosition(vec()).sub(hips);
-  const base=top.parent.getWorldQuaternion(quat()).invert();
+  const base=top.parent!.getWorldQuaternion(quat()).invert();
   const upper=top.getWorldQuaternion(quat()),lower=mid.getWorldQuaternion(quat());
-  const axis=q=>vec().set(0,1,0).applyQuaternion(q);
+  const axis=(q:T.Quaternion)=>vec().set(0,1,0).applyQuaternion(q);
   const u=axis(upper),v=axis(lower),foot=end.getWorldQuaternion(quat());
   const a=mid.position.y,b=end.position.y,palm=leg?0:.085;
   const dir=vec(),bend=vec(),delta=vec(),q1=quat(),q2=quat();
-  return (x,y,z,px,py,pz,yaw=0)=>{
+  return (x:number,y:number,z:number,px:number,py:number,pz:number,yaw=0)=>{
     dir.set(x,y,z).sub(root.position).applyQuaternion(inverse).divideScalar(scale).sub(hips).sub(origin);
     const d=max(.001,dir.length());dir.divideScalar(d);
     bend.set(px,py,pz).applyQuaternion(inverse);
@@ -35,14 +37,19 @@ function limb(root,side,leg,hips,scale,inverse){
   };
 }
 
-export function coverBeans(parent,playerAsset){
+export interface Spots {
+  leftX:number;leftY:number;leftZ:number;
+  rightX:number;rightY:number;rightZ:number;
+}
+
+export function coverBeans(parent:T.Group,playerAsset:Rig){
   const sphere=new T.SphereGeometry(1,16,10);
   const ink=new T.MeshPhysicalMaterial({
     color:0x201311,roughness:.36,specularIntensity:.56,clearcoat:.13,clearcoatRoughness:.30
   });
   const red=0xff4136,blue=0x479cff,yellow=0xffbf16;
-  function bean(name,color,scale,phase){
-    const root=copySkin(playerAsset.scene),body=root.getObjectByName('DoudouBody');
+  function bean(name:string,color:number,scale:number,phase:number){
+    const root=copySkin(playerAsset.scene),body=characterSkin(root);
     root.name=name;
     // The in-game wardrobe may have added morphs to the shared geometry.
     body.updateMorphTargets();
@@ -59,8 +66,8 @@ export function coverBeans(parent,playerAsset){
         body.skeleton.boneInverses[i].premultiply(wide);
     });
     root.updateMatrixWorld(true);
-    const hips=root.getObjectByName('Hips').getWorldPosition(vec()),inverse=quat();
-    const head=root.getObjectByName('Head'),rest=head.quaternion.clone(),nod=new T.Euler();
+    const hips=part(root,'Hips').getWorldPosition(vec()),inverse=quat();
+    const head=part(root,'Head'),rest=head.quaternion.clone(),nod=new T.Euler();
     const pair=[-1,1].map(s=>{
       const eye=new T.Mesh(sphere,ink);
       eye.position.set(.079*s,.19,-.297);
@@ -74,10 +81,10 @@ export function coverBeans(parent,playerAsset){
       shoe.castShadow=shoe.receiveShadow=true;
       shoe.scale.set(.085,.115,.075);
       shoe.position.set(0,.027,.005);
-      root.getObjectByName(side+'Foot').add(shoe);
+      part(root,side+'Foot').add(shoe);
     }
     root.scale.setScalar(scale);parent.add(root);
-    function pose(t,x,y,z,pitch,yaw,roll,look=0,turn=0){
+    function pose(t:number,x:number,y:number,z:number,pitch:number,yaw:number,roll:number,look=0,turn=0){
       root.rotation.set(pitch,yaw,roll,'ZYX');
       inverse.copy(root.quaternion).invert();
       root.position.copy(hips).multiplyScalar(-scale).applyQuaternion(root.quaternion);
@@ -91,7 +98,7 @@ export function coverBeans(parent,playerAsset){
   const peek=bean('Peek',red,.76,.55),rest=bean('Rest',yellow,.60,2.1),push=bean('Push',blue,.73,1.1);
   const hang=bean('Swing',red,.68,1.6),hold=bean('Hold',blue,.62,3.2),wave=bean('Wave',yellow,.86,2.6);
   const speakers=[vec(),vec()];
-  return (t,{leftX:l,leftY:g,leftZ:k,rightX:r,rightY:h,rightZ:f},dz=0,zoom=0,hover=-1)=>{
+  return (t:number,{leftX:l,leftY:g,leftZ:k,rightX:r,rightY:h,rightZ:f}:Spots,dz=0,zoom=0,hover=-1)=>{
     const lean=.5+.5*sin(1.72*t+.4),breath=sin(2.4*t);
     peek.pose(t,l-.299,g+.455+.024*breath,k-.12,0,.47,.14+.33*lean,.12,.13*lean);
     peek.hand(l-.15,g+.58,k+.24,-1,-1,1);
