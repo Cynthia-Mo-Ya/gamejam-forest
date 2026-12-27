@@ -1,3 +1,4 @@
+import {listen,onSessionEnd} from './runtime/session.ts';
 import {editPlayer,editLocal,type DevChange,type EditableTree,type LocalSandbox} from '../packages/simulation/dev-commands.ts';
 export {teleport} from '../packages/simulation/dev-commands.ts';
 import {canFell} from '../packages/gameplay/harvest.ts';
@@ -143,11 +144,17 @@ export function installDevTools(sim:Simulation,net:Network,hud:Hud){
   button.onclick=open;
   find('[data-close]').onclick=()=>panel.close();
   panel.onclose=()=>{clearInterval(timer);hud.start()};
-  window.addEventListener('keydown',event=>{
-    if(event.code!=='F2'||event.repeat)return;
+  listen(window,'keydown',event=>{
+    if(event.code!=='F2'||event.repeat||(!panel.open&&!hud.canDebug))return;
     event.preventDefault();
     if(panel.open)panel.close();
     else open();
+  });
+  onSessionEnd(()=>{
+    clearInterval(timer);
+    panel.onclose=null;
+    panel.remove();
+    button.remove();
   });
   return {
     get open(){return panel.open},

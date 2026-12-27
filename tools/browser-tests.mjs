@@ -803,9 +803,19 @@ async function desktop(browser,base,mode){
   await page.keyboard.press('e');
   await page.locator('.face-studio[open] .fs-leave').waitFor();
   await shot(game,mode+'-studio');
+  // In the mirror, F2 belongs to the face editor even on a developer build.
+  await page.keyboard.press('F2');
+  await page.locator('.face-studio.fs-editing[open] .fs-slider-0').waitFor();
+  assert.equal(await page.locator('.rg-dev[open]').count(),0);
+  await page.keyboard.press('F2');
+  await page.locator('.face-studio[open]:not(.fs-editing)').waitFor();
   await page.locator('.fs-leave').click();
   await page.locator('.face-studio').waitFor({state:'detached'});
   assert.equal(await page.locator('body > #view').count(),1);
+  await page.keyboard.press('F2');
+  await page.locator('.rg-dev[open]').waitFor();
+  await page.keyboard.press('F2');
+  await page.locator('.rg-dev[open]').waitFor({state:'hidden'});
   await page.evaluate(()=>{
     const s=testRun.state;
     Object.assign(s,{x:35,y:87,pitch:0,yaw:0,viewYaw:Math.PI,orbitTime:10,thirdPerson:true});
