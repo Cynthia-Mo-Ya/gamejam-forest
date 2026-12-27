@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {studioPreview} from './studio/face-room.js';
+import {studioPreview} from './studio/face-room.ts';
 
 function fixture(pending){
   const calls=[];

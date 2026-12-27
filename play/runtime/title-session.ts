@@ -10,7 +10,7 @@ import {deviceQueue} from './frame-queue.ts';
 import type {gameErrors,monitorGraphics} from './game-errors.ts';
 import type {createGameLoop} from './game-loop.ts';
 import type {prepareSolo} from './solo-client.ts';
-import type {prepareFaceRoom} from '../studio/face-room.js';
+import type {prepareFaceRoom} from '../studio/face-room.ts';
 import type {createHud} from '../ui/hud.ts';
 import type {createAudio} from '../audio/audio.ts';
 import type {makeWorld} from '../world.ts';

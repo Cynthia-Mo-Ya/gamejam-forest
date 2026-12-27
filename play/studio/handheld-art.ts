@@ -3,8 +3,15 @@
 import {bounds,expressionIds,skinColor,skins} from '../../packages/gameplay/face-config.ts';
 import {colorHex,inset} from './skin-palette.ts';
 
-const ink='#312b26',soft='#80786a',red='#f36748',gold='#ffcb4a',paper='#fffdf5';
-const navy='#233e47',aqua='#68b3ac',white='#ffffff';
+import type {Face} from '../../packages/gameplay/face-config.ts';
+import type {FaceArt} from './face-art.ts';
+import type {Control,StudioState,Part} from './studio-state.ts';
+import {type Pen,canvas,text,rgb,block,cap,pixels,path,arc,fillShape,icon,
+  ink,soft,red,gold,paper,navy,aqua,white,check,arrow,dice,lens,minus} from './handheld-ink.ts';
+
+type Paint=(ctx:Pen,hot:boolean,state:StudioState,button:Control)=>void;
+type Stamp={image:HTMLCanvasElement;w:number;h:number};
+type Shell='tweak'|'confirm'|'key-up'|'key-down'|'key-left'|'key-right';
 const labels={
   eyes:['斜眼','冷静','豆豆眼','瞪大眼','紧张','无辜','点点眼','翻白眼','眯眼笑'],
   nose:['无鼻','双鼻孔','长鼻','小狗鼻'],
@@ -14,137 +21,7 @@ const labels={
 const mouthFit=[40,50,58,43,61,34,45,27];
 const sliderNames=['左右','上下','大小'];
 
-function canvas(width,height){
-  const el=document.createElement('canvas');
-  el.width=width;el.height=height;
-  return el;
-}
-
-function text(c,word,x,y,size,color=ink,outline=.4){
-  c.font=size+'px DoudouKuaile';
-  c.textAlign='center';
-  // Kuaile.ttf has ascent 880, descent 120, and 1000 units per em.
-  const baseline=y+.38*size;
-  c.fillStyle=color;
-  c.fillText(word,x,baseline);
-  if(outline){
-    c.save();
-    c.lineJoin='round';
-    // Canvas strokes expand on both sides. The illuminated marquee needs
-    // thinner strokes before the LED shader applies its contrast boost.
-    if(outline<0)c.globalCompositeOperation='destination-out';
-    c.lineWidth=Math.abs(outline);
-    c.strokeStyle=color;
-    c.strokeText(word,x,baseline);
-    c.restore();
-  }
-}
-
-// Stepped bevels, icons and bitmap glyphs from ui/sketch.gd and ui/card.gd.
-function block(c,x,y,w,h,k,color){
-  c.beginPath();
-  c.moveTo(x+2*k,y);
-  c.lineTo(x+w-2*k,y);c.lineTo(x+w-2*k,y+k);
-  c.lineTo(x+w-k,y+k);c.lineTo(x+w-k,y+2*k);
-  c.lineTo(x+w,y+2*k);c.lineTo(x+w,y+h-2*k);
-  c.lineTo(x+w-k,y+h-2*k);c.lineTo(x+w-k,y+h-k);
-  c.lineTo(x+w-2*k,y+h-k);c.lineTo(x+w-2*k,y+h);
-  c.lineTo(x+2*k,y+h);c.lineTo(x+2*k,y+h-k);
-  c.lineTo(x+k,y+h-k);c.lineTo(x+k,y+h-2*k);
-  c.lineTo(x,y+h-2*k);c.lineTo(x,y+2*k);
-  c.lineTo(x+k,y+2*k);c.lineTo(x+k,y+k);
-  c.lineTo(x+2*k,y+k);c.closePath();
-  c.fillStyle=color;c.fill();
-}
-function rgb(color){
-  return [1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
-}
-function cap(c,w,h,fill,rim,k,edge){
-  const x=-w/2,y=-h/2;
-  const color=rgb(fill);
-  const shade=(factor,bias)=>'rgb('+color.map(v=>Math.round(v*factor+bias)).join(',')+')';
-  block(c,x,y+k,w,h,k,rim);
-  block(c,x,y,w,h,k,rim);
-  const iw=w-2*edge,ih=h-2*edge;
-  block(c,x+edge,y+edge,iw,ih,k*.88,shade(.83,0));
-  block(c,x+edge,y+edge,iw,ih-k,k*.88,fill);
-  c.fillStyle=shade(.44,.56*255);
-  c.fillRect(x+edge+k*1.8,y+edge,iw-k*3.6,k*.73);
-}
-
-const check=['......##','.....###','....###.','##.###..','#####...','.###....','..#.....'];
-const arrow=['....##','...###','..###.','.###..','###...','.###..','..###.','...###','....##'];
-const dice=['.#########.','##.......##','#.##...##.#','#.##...##.#','#.........#','#....#....#','#.........#','#.##...##.#','#.##...##.#','##.......##','.#########.'];
-const lens=['..#####.....','.##...##....','##.....##...','#...#...#...','#.#####.#...','#...#...#...','##.....##...','.##...###...','..#####.##..','.........##.','..........##','...........#'];
-const minus=lens.map((row,i)=>i===3||i===5?'#.......#...':row);
-function pixels(c,rows,x,y,k,color){
-  c.beginPath();
-  const left=x-rows[0].length*k/2,top=y-rows.length*k/2;
-  for(let j=0;j<rows.length;j++)for(let i=0;i<rows[j].length;i++){
-    if(rows[j][i]==='#')c.rect(left+i*k,top+j*k,k,k);
-  }
-  c.fillStyle=color;c.fill();
-}
-function path(c,points,color,width){
-  c.beginPath();c.moveTo(...points[0]);
-  for(let i=1;i<points.length;i++)c.lineTo(...points[i]);
-  c.strokeStyle=color;c.lineCap='round';c.lineJoin='round';c.lineWidth=width;c.stroke();
-}
-function arc(c,x,y,r,color,width=0,start=0,end=2*Math.PI){
-  c.beginPath();c.arc(x,y,r,start,end);
-  if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke()}
-  else{c.fillStyle=color;c.fill()}
-}
-function fillShape(c,points,color){
-  c.beginPath();c.moveTo(...points[0]);
-  for(let i=1;i<points.length;i++)c.lineTo(...points[i]);
-  c.closePath();c.fillStyle=color;c.fill();
-}
-function icon(c,name,x,y,scale,color=navy){
-  c.save();c.translate(x,y);c.scale(scale,scale);
-  switch(name){
-    case 'eyes':
-      for(const sign of [-1,1]){
-        c.save();c.translate(sign*8,0);c.rotate(.09);c.scale(.72,1);
-        arc(c,0,0,11,white);arc(c,0,0,11,color,3);arc(c,3,1,5,color);c.restore();
-      }
-      break;
-    case 'nose':
-      path(c,[[-2,-13],[-4,-6],[-9,1],[-9,4],[-5,6],[1,6],[3,9]],color,3.2);
-      path(c,[[7,5],[10,3],[10,0]],color,3);
-      break;
-    case 'mouth':
-      fillShape(c,[[-15,-6],[0,-4],[15,-6],[11,3],[5,10],[-4,10],[-12,2]],red);
-      arc(c,0,-5,15,color,3,0,Math.PI);
-      path(c,[[-16,-6],[-7,-4],[7,-4],[16,-6]],color,3);
-      arc(c,0,11,8,color,2,3.6,5.83);
-      break;
-    case 'none':
-      arc(c,0,0,12,color,2.7);path(c,[[-8,8],[8,-8]],color,2.7);
-      break;
-    case 'palette': {
-      const points=[];
-      for(let i=0;i<52;i++){
-        const a=i*Math.PI/26,r=1-.51*Math.exp(-Math.pow((a-.46)/.42,2));
-        points.push([16*Math.cos(a)*r,14*Math.sin(a)*r]);
-      }
-      fillShape(c,points,'#ffe4b5');c.strokeStyle=color;c.lineWidth=2.6;c.stroke();
-      arc(c,1,5,2.25,color);arc(c,-9,2,3.1,red);
-      arc(c,-5,-6,3.1,'#53aa83');arc(c,5,-6,3.1,'#4885cf');
-      break;
-    }
-    case 'undo':
-      arc(c,0,0,13,color,3.3,-1.42,3.95);
-      path(c,[[-11,-18],[-10,-8],[-1,-8]],color,3.2);
-      break;
-    case 'check':
-      path(c,[[-10,0],[-3,7],[11,-8]],color,4);
-      break;
-  }
-  c.restore();
-}
-
-function option(c,w,h,hot,chosen,stamp){
+function option(c:Pen,w:number,h:number,hot:boolean,chosen:boolean,stamp?:Stamp){
   const active=hot||chosen;
   cap(c,w,h,chosen?'#ffdc68':hot?'#fff7c1':'#f9fff4',active?navy:'#568c87',6,active?5:3.6);
   if(chosen){
@@ -155,7 +32,7 @@ function option(c,w,h,hot,chosen,stamp){
   if(stamp)c.drawImage(stamp.image,-stamp.w/2,-stamp.h/2,stamp.w,stamp.h);
   else icon(c,'none',0,0,1.44,chosen?navy:soft);
 }
-function swatch(c,color,hot,chosen){
+function swatch(c:Pen,color:string,hot:boolean,chosen:boolean){
   const r=chosen||hot?26:24;
   if(chosen){
     block(c,-r-6,-r-6,2*r+12,2*r+12,7,navy);
@@ -167,16 +44,17 @@ function swatch(c,color,hot,chosen){
     pixels(c,check,0,0,3.5,.2126*r+.7152*g+.0722*b>.56*255?ink:white);
   }
 }
-function paletteButton(c,hot,{face}){
+function paletteButton(c:Pen,hot:boolean,{face}:StudioState){
   const custom=typeof face.skin==='string';
-  cap(c,69,63,custom?face.skin:hot?gold:paper,navy,6,4);
+  cap(c,69,63,custom?skinColor(face):hot?gold:paper,navy,6,4);
   icon(c,'palette',-1,-3,1.34);
   if(custom){
     block(c,10,-38,30,30,3,navy);
     pixels(c,check,25,-23,2.8,white);
   }
 }
-function colorWheel(c,hot,{palette,face},{w}){
+function colorWheel(c:Pen,hot:boolean,{palette,face}:StudioState,{w}:Control){
+  if(!palette)return;
   const {h,s}=palette,r=w/2-inset,angle=h*Math.PI/180;
   arc(c,0,5,r+12,navy);
   arc(c,0,0,r+12,navy);
@@ -192,7 +70,8 @@ function colorWheel(c,hot,{palette,face},{w}){
   arc(c,0,0,24,navy);arc(c,0,0,19,white);
   arc(c,0,0,13,navy);arc(c,0,0,10,skinColor(face));
 }
-function brightness(c,hot,{palette,face},{h}){
+function brightness(c:Pen,hot:boolean,{palette,face}:StudioState,{h}:Control){
+  if(!palette)return;
   const r=h/2-inset,shade=c.createLinearGradient(0,-r,0,r);
   shade.addColorStop(0,colorHex({...palette,v:1}));
   shade.addColorStop(1,'#000000');
@@ -205,7 +84,8 @@ function brightness(c,hot,{palette,face},{h}){
   block(c,-35,-9,70,18,3,navy);
   c.fillStyle=skinColor(face);c.fillRect(-31,-5,62,10);
 }
-function colorPreview(c,{palette,face}){
+function colorPreview(c:Pen,{palette,face}:StudioState){
+  if(!palette)return;
   c.save();
   c.translate(699,101);cap(c,92,82,skinColor(palette),navy,10,5);
   c.translate(92,0);
@@ -215,7 +95,7 @@ function colorPreview(c,{palette,face}){
   c.restore();
   text(c,skinColor(face).toUpperCase(),791,193,40,navy);
 }
-function slider(c,w,hot,face,part,axis){
+function slider(c:Pen,w:number,hot:boolean,face:Face,part:Part,axis:number){
   const scale=axis===2;
   const value=Math.round(face[part][axis]*(scale?100:1));
   const max=Math.round(bounds[part][axis]*(scale?100:1)),min=scale?70:-max;
@@ -228,7 +108,7 @@ function slider(c,w,hot,face,part,axis){
   c.restore();
   text(c,String(value)+(scale?'%':''),w/2+83,0,32);
 }
-function shellButton(c,id,hot,pressed,editing){
+function shellButton(c:Pen,id:Shell,hot:boolean,pressed:boolean,editing:boolean){
   const large=id==='tweak'||id==='confirm';
   if(hot){
     c.save();
@@ -251,7 +131,7 @@ function shellButton(c,id,hot,pressed,editing){
   }
 }
 
-function decorations(top,bottom,state){
+function decorations(top:Pen,bottom:Pen,state:StudioState){
   if(state.notice){
     block(top,49,449,184,63,8,gold);
     text(top,state.notice,141,481,31);
@@ -274,17 +154,17 @@ function decorations(top,bottom,state){
   bottom.restore();
 }
 
-export function visibleControl({mode},state){
+export function visibleControl({mode}:Pick<Control,'mode'>,state:Pick<StudioState,'palette'|'editing'>){
   if(mode==='view')return !state.editing;
   return mode==='both'||mode===(state.palette?'palette':state.editing?'edit':'pick');
 }
 
-export function createHandheldArt(art){
+export function createHandheldArt(art:FaceArt){
   const top=canvas(1000,570),bottom=canvas(1000,510),keys=canvas(1527,1079),marquee=canvas(286,38);
-  const contexts={top:top.getContext('2d'),bottom:bottom.getContext('2d'),keys:keys.getContext('2d')};
-  text(marquee.getContext('2d'),'请选择进入豆豆谷的形象',143,18,25,white,-.45);
-  const controls=[],draw=[];
-  function add(layer,mode,id,label,x,y,w,h,paint){
+  const contexts={top:top.getContext('2d')!,bottom:bottom.getContext('2d')!,keys:keys.getContext('2d')!};
+  text(marquee.getContext('2d')!,'请选择进入豆豆谷的形象',143,18,25,white,-.45);
+  const controls:Control[]=[],draw:Paint[]=[];
+  function add(layer:Control['layer'],mode:Control['mode'],id:string,label:string,x:number,y:number,w:number,h:number,paint:Paint){
     controls.push({layer,mode,id,label,x,y,w,h});
     draw.push(paint);
   }
@@ -303,12 +183,12 @@ export function createHandheldArt(art){
     if(hot)block(c,-40,-40,80,80,8,'#ffea9b');
     pixels(c,state.zoom?minus:lens,0,0,5.2,navy);
   });
-  ['eyes','nose','mouth'].forEach((part,row)=>{
+  (['eyes','nose','mouth'] as const).forEach((part,row)=>{
     const names=labels[part],step=834/names.length,gap=part==='nose'?19:11;
     names.forEach((label,slot)=>{
       const id=part==='nose'?slot+1:expressionIds[part][slot];
       const image=art.stamp(part,id);
-      let stamp;
+      let stamp:Stamp|undefined;
       if(image){
         const fit=part==='mouth'?[mouthFit[slot],54]:part==='eyes'?[63,69]:[78,62];
         const zoom=Math.min(fit[0]/image.width,fit[1]/image.height);
@@ -325,7 +205,7 @@ export function createHandheldArt(art){
   });
   add('bottom','palette','wheel','色盘，左右调色相，上下调饱和度',42,43,420,420,colorWheel);
   add('bottom','palette','brightness','亮度',470,43,150,420,brightness);
-  for(const [id,label,y] of [['color-cancel','取消',230],['color-apply','选好了',348]]){
+  for(const [id,label,y] of [['color-cancel','取消',230],['color-apply','选好了',348]] as const){
     const apply=id==='color-apply';
     add('bottom','palette',id,label,638,y,306,116,(c,hot)=>{
       cap(c,298,94,apply?(hot?'#ffdb62':gold):(hot?'#fff3cd':paper),navy,9,5);
@@ -346,7 +226,7 @@ export function createHandheldArt(art){
       slider(c,580,hot,state.face,state.part,i);
     });
   });
-  for(const [id,label,glyph,x,w] of [['reset','重置本项','undo',62,257],['reset-all','全部重置','',345,257],['done','调好了','check',628,306]]){
+  for(const [id,label,glyph,x,w] of [['reset','重置本项','undo',62,257],['reset-all','全部重置','',345,257],['done','调好了','check',628,306]] as const){
     const primary=id==='done',size=primary?34:31;
     add('bottom','edit',id,label,x,394,w,69,(c,hot)=>{
       const fill=primary?(hot?'#ffdb62':gold):(hot?'#fff3cd':paper);
@@ -362,12 +242,12 @@ export function createHandheldArt(art){
     ['key-left','左转',1195,668],['key-right','右转',1342,666],
     ['key-up','看近点',1261,596],['key-down','看全身',1293,736],
     ['tweak','调整位置 (F2)',1268,849],['confirm','保存造型',1397,846]
-  ]){
+  ] as const){
     const [w,h]=id.startsWith('key-')?[67,66]:[116,81];
-    add('keys','both',id,label,x-w/2,y-h/2,w,h,(c,hot,state)=>shellButton(c,id,hot,state.pressed===id,state.editing||state.palette));
+    add('keys','both',id,label,x-w/2,y-h/2,w,h,(c,hot,state)=>shellButton(c,id,hot,state.pressed===id,state.editing||!!state.palette));
   }
 
-  function paint(state){
+  function paint(state:StudioState){
     for(const c of Object.values(contexts))c.clearRect(0,0,c.canvas.width,c.canvas.height);
     decorations(contexts.top,contexts.bottom,state);
     controls.forEach((btn,i)=>{

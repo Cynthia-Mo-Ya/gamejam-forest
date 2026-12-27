@@ -450,6 +450,7 @@ export async function makeWorld(renderer:Renderer,{layout,state:s,canWalk}:Simul
     menu?.dispose();
     preview.dispose();
   };
+  draw.playerBody=body;
   draw.openStudio=preview.openStudio;
   draw.studioRenderer=preview.studioRenderer;
   return draw;

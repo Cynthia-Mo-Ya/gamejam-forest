@@ -1,4 +1,10 @@
-import {createFaceStudio,createStudioView} from './face-studio.js';
+import type {Face} from '../../packages/gameplay/face-config.ts';
+import type {GameState} from '../../packages/simulation/state.ts';
+import type {Studio} from '../data/scene-types.ts';
+import type {FaceArt,FacePainter} from './face-art.ts';
+import type {makeWorld} from '../world.ts';
+import {studioState} from './studio-state.ts';
+import {createFaceStudio,createStudioView} from './face-studio.ts';
 import {faceAssets} from '../data/face-assets.ts';
 import {loadFace,saveFace} from '../../packages/persistence/face.ts';
 import {normalizeFace} from '../../packages/gameplay/face-config.ts';
@@ -6,16 +12,17 @@ import {bindFace} from '../render/actors/portrait.ts';
 
 // Keep the cover and the rigged game character on the same saved configuration.
 // The handheld renders the original Godot preview mesh with WebGL.
-export function prepareFaceRoom(studio,art,actor,state,draw){
+export function prepareFaceRoom(studio:Studio,art:FaceArt,state:Pick<GameState,'characterFace'|'characterColor'>,
+  draw:Pick<Awaited<ReturnType<typeof makeWorld>>,'playerBody'|'openStudio'|'studioRenderer'>){
   let current=loadFace();
-  const paint=bindFace(actor.getObjectByName('DoudouBody'),document.createElement('canvas'));
+  const paint=bindFace(draw.playerBody,document.createElement('canvas'));
   state.characterFace=normalizeFace(current);
   state.characterColor=paint(current,art);
   const assets={...studio,...faceAssets,caseImage:art.caseImage,coinImage:art.coinImage};
   const createView=()=>createStudioView(draw.studioRenderer(),assets,art);
   const preview=studioPreview(createView,()=>current);
-  let abort;
-  function enter(resume,fromMirror=false,room=draw.openStudio(fromMirror)){
+  let abort:(()=>void)|null=null;
+  function enter(resume:()=>void,fromMirror=false,room=draw.openStudio(fromMirror)){
     const {backdrop,refresh,restore}=room;
     if(refresh&&(room.width!==innerWidth||room.height!==innerHeight))refresh();
     const {view,primed}=preview.take();
@@ -34,7 +41,7 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
     });
   }
   // Cinematic expressions borrow the local face texture without changing preferences.
-  enter.previewFace=(config,ink)=>paint(config??current,ink??art);
+  enter.previewFace=(config?:Face|null,ink?:FacePainter|null)=>paint(config??current,ink??art);
   enter.compile=preview.compile;
   enter.preload=preview.preload;
   enter.discardPrepared=preview.discard;
@@ -48,8 +55,9 @@ export function prepareFaceRoom(studio,art,actor,state,draw){
 
 // One promise per context generation, including after successful linking.
 // Taking or discarding the view cancels any continuation waiting to paint.
-export function studioPreview(createView,face){
-  let view,compiled,primed=false,generation=0;
+export function studioPreview(createView:()=>ReturnType<typeof createStudioView>,face:()=>Face){
+  let view:ReturnType<typeof createStudioView>|null=null,compiled:Promise<[void,void]>|null=null;
+  let primed=false,generation=0;
   function invalidate(){
     generation++;
     compiled=null;
@@ -89,9 +97,9 @@ export function studioPreview(createView,face){
       // The real draw below is authoritative and may still fail entry.
       console.warn('捏脸预编译失败，改为直接绘制',error);
     }
-    if(id!==generation||primed||view.renderer.getContext().isContextLost())return;
+    if(id!==generation||primed||!view||view.renderer.getContext().isContextLost())return;
     const current=face();
-    view.layers.paint({face:current});
+    view.layers.paint(studioState(current));
     view.bean.render(current,0,0,0);
     view.screen.render(0,true,0);
     primed=true;

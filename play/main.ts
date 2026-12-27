@@ -7,7 +7,7 @@ import {createHud} from './ui/hud.ts';
 import {needsIntro} from '../packages/gameplay/guidance.ts';
 import {createAudio} from './audio/audio.ts';
 import {loadFaceArt} from './studio/face-art.ts';
-import {prepareFaceRoom} from './studio/face-room.js';
+import {prepareFaceRoom} from './studio/face-room.ts';
 import {gameLayout} from '../packages/world/game-layout.ts';
 import {prepareRockObstacles} from '../packages/world/rock-collision.ts';
 import {setupDisplay} from './runtime/quality.ts';
@@ -78,7 +78,7 @@ export async function launch({devServer,profile}:Mode,
   const display=setupDisplay(draw,net,canvas,devServer);
   platform.engineControls?.(options,canvas);
 
-  const enterStudio=prepareFaceRoom(assets.studio,art,assets.doudou.scene,s,draw);
+  const enterStudio=prepareFaceRoom(assets.studio,art,s,draw);
   const loop=createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools,enterStudio,warning:errors.warning});
   graphics.attach({audio,hud,enterStudio,loop});
   document.addEventListener('visibilitychange',loop.resetClock);

@@ -805,12 +805,22 @@ async function desktop(browser,base,mode){
   await shot(game,mode+'-studio');
   // In the mirror, F2 belongs to the face editor even on a developer build.
   await page.keyboard.press('F2');
-  await page.locator('.face-studio.fs-editing[open] .fs-slider-0').waitFor();
+  const slider=page.locator('.face-studio.fs-editing[open] .fs-slider-0');
+  await slider.waitFor();
   assert.equal(await page.locator('.rg-dev[open]').count(),0);
+  const saved=await page.evaluate(()=>testRun.state.characterFace);
+  const offset=Number(await slider.inputValue());
+  await slider.press('ArrowRight');
+  assert.equal(Number(await slider.inputValue()),offset+1);
   await page.keyboard.press('F2');
   await page.locator('.face-studio[open]:not(.fs-editing)').waitFor();
+  await page.locator('.fs-palette').click();
+  await page.locator('.fs-brightness').press('Home');
+  assert.equal(await page.locator('.fs-brightness').getAttribute('aria-valuenow'),'0');
+  await page.locator('.fs-color-apply').click();
   await page.locator('.fs-leave').click();
   await page.locator('.face-studio').waitFor({state:'detached'});
+  assert.deepEqual(await page.evaluate(()=>testRun.state.characterFace),saved);
   assert.equal(await page.locator('body > #view').count(),1);
   await page.keyboard.press('F2');
   await page.locator('.rg-dev[open]').waitFor();
@@ -1622,8 +1632,20 @@ async function mobile(browser,base){
   await checkMenu(page,['new']);
   await pressBean(page,'new',true);
   await skipOpening(page,true);
+  await page.locator('.fs-palette').tap();
+  await page.locator('.fs-wheel').tap();
+  await page.locator('.fs-brightness').tap();
+  const lightness=Number(await page.locator('.fs-brightness').getAttribute('aria-valuenow'));
+  assert.ok(lightness>100&&lightness<155,'The middle of the brightness control must give mid-grey');
+  await page.locator('.fs-color-apply').tap();
   await page.locator('.fs-confirm').tap();
   await page.locator('.rg-hud.is-live').waitFor();
+  const palette=await page.evaluate(()=>({
+    skin:testRun.state.characterFace.skin,
+    saved:JSON.parse(localStorage.getItem('timber-valley.doudou-face.v1')).skin
+  }));
+  assert.match(palette.skin,/^#[0-9a-f]{6}$/i);
+  assert.equal(palette.skin,palette.saved);
   await page.locator('.rg-welcome-start').tap();
   await page.locator('.rg-hud.is-welcoming').waitFor({state:'detached'});
   await page.waitForFunction(()=>!testRun.state.thirdPerson);
