@@ -115,3 +115,21 @@ test('驾车会在队友面前停下并撞飞一次，行人也不能穿过队�
   for(let i=0;i<35;i++)other.step(.05,{forward:1});
   assert.ok(other.s.x<truck.x-2.7);
 });
+
+test('队友接触保留圆形判定与原侧修正，刚好相切和高低错层不改变采样',()=>{
+  const self={x:0,y:0,air:0};
+  for(const sign of [1,-1]){
+    const previous={x:sign,y:0};
+    for(const next of [
+      {x:sign*playerSpacing,y:0},
+      {x:0,y:sign*playerSpacing},
+      {x:sign*playerSpacing*.75,y:playerSpacing*.75},
+      {x:sign*playerSpacing*.5,y:0,air:1.52},
+      {x:-sign*.05,y:.01,rescue:{targetId:'a'}},
+    ])assert.equal(peerBody(self,previous,next),next);
+    const next=Object.freeze({x:sign*playerSpacing*.5,y:playerSpacing*.5});
+    const adjusted=peerBody(self,previous,next);
+    assert.ok(Math.abs(adjusted.x-sign*playerSpacing*.75)<1e-12);
+    assert.equal(adjusted.y,next.y);
+  }
+});

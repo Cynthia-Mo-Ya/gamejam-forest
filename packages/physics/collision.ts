@@ -55,11 +55,14 @@ const skipPlayerBody=(p:PlayerBody)=>p.passenger||p.rideHome||p.rescue||p.defeat
 // between updates. Pushing each back by the full overlap causes oscillation.
 // Project onto the previous side so opposing dodges cannot swap places.
 export function peerBody<P extends PlayerBody>(self:PlayerBody,previous:PlayerBody|null|undefined,next:P):P{
-  if(!previous||self.driving||next.driving||previous.driving||
+  if(!previous)return next;
+  // All players receive every peer pose. Reject distant samples before
+  // testing the prior motion, which only matters during an overlap.
+  const x=next.x-self.x,y=next.y-self.y;
+  if(abs(x)>=playerSpacing||abs(y)>=playerSpacing||self.driving||next.driving||previous.driving||
       skipPlayerBody(self)||skipPlayerBody(next)||skipPlayerBody(previous)||
       abs((self.air??0)-(next.air??0))>=1.52||hypot(next.x-previous.x,next.y-previous.y)>2.5)return next;
   const dx=previous.x-self.x,dy=previous.y-self.y,d=hypot(dx,dy);
-  const x=next.x-self.x,y=next.y-self.y;
   if(d<.001||hypot(x,y)>=playerSpacing)return next;
   const gap=(dx*x+dy*y)/d;
   if(gap>=d)return next;
@@ -268,13 +271,14 @@ export function collisionMap(layout:Terrain,standing:Iterable<Trunk>,state:Colli
   function playerContacts(result:Contact,x:number,y:number,r=torsoRadius,driver=false){
     if(!state.remotePeers?.size)return;
     const now=performance.now();
+    let feet:number|undefined;
     for(const peer of state.remotePeers.values()){
-      const p=peer.body??peer.target;
-      if(peer.lastSeen==null||now-peer.lastSeen>1000||skipPlayerBody(p))continue;
-      const dx=x-p.x,dy=y-p.y;
+      if(peer.lastSeen==null||now-peer.lastSeen>1000)continue;
+      const p=peer.body??peer.target,dx=x-p.x,dy=y-p.y;
       if(p.driving){
+        if(abs(dx)>10||abs(dy)>10||skipPlayerBody(p))continue;
         const truck=p.truck;
-        if(abs(dx)>10||abs(dy)>10||!truck||!Number.isInteger(truck.ride)||!vehicles[truck.ride])continue;
+        if(!truck||!Number.isInteger(truck.ride)||!vehicles[truck.ride])continue;
         if(!driver&&state.air&&overStation(x,y,surface(layout,x,y)+state.air))continue;
         const [width,lo,hi]=vehicles[truck.ride]!;
         placeSpine(peerSpine,truck.yaw,truck.ride===semi?0:lo,hi,width,truck);
@@ -285,10 +289,10 @@ export function collisionMap(layout:Terrain,standing:Iterable<Trunk>,state:Colli
         }
         continue;
       }
-      if(driver||abs(dx)>=playerSpacing||abs(dy)>=playerSpacing)continue;
+      if(driver||abs(dx)>=playerSpacing||abs(dy)>=playerSpacing||skipPlayerBody(p))continue;
       const distance=hypot(dx,dy),depth=playerSpacing-distance;
       if(depth<=result.depth)continue;
-      const feet=surface(layout,x,y)+(state.air||0)+(state.skating?deckHeight:0);
+      feet??=surface(layout,x,y)+(state.air||0)+(state.skating?deckHeight:0);
       const other=surface(layout,p.x,p.y)+(p.air||0)+(p.skating?deckHeight:0);
       if(abs(feet-other)>=1.52)continue;
       result.depth=depth;result.label='Player';
