@@ -191,7 +191,7 @@ npm run dev
 | `npm run bench:gpu` | 1080p 高清不限帧，六个场景各 1,200 帧，轮换两个后端各三轮，记录 1% low、长帧和逐帧耗时 |
 | `npm run bench:harvest` | 独立启动 Chrome 测首次伐木和响指，各三轮，每轮记录 1,000 帧及命中帧模拟耗时。追加 `-- --actions mark,chop,snap` 可同时测首次砍痕，`--mobile` 模拟手机横屏 |
 | `npm run bench:step` | 固定时钟和同一组输入，预热 5 秒后统计 32 人单房模拟 30 秒的每步耗时、CPU 用时、最终姿态校验值，不含网络、进程通信和绘制 |
-| `npm run bench:authority -- --rooms 4 --workers 2 --seconds 20 --label local-128` | 在本机同时运行 4 个满员房间，统计真实 WebSocket 输入确认延迟、流量和空房清理。实际公网容量仍需部署压测 |
+| `npm run bench:authority -- --rooms 4 --workers 2 --seconds 20 --label local-128` | 在本机同时运行 4 个满员房间，统计真实 WebSocket 操作确认延迟、流量、网关线程 CPU 占用和空房清理。Node 无法单独计量线程时 CPU 项为 `null`。实际公网容量仍需部署压测 |
 | `npm run bench:lan` | 本机八人脚本姿态回放，核对静止、跑动、宠物跟随、伐木、小浣熊护货、缆车返程和滑板翻转时的完整、增量与紧凑增量姿态及世界流量，详见[联机同步排查](design/联机同步排查.md) |
 | `npm run bench:lan -- 32` | 32 人房逐样本核对三种姿态格式，统计每端每秒收到的姿态消息数和流量。12 人起，新客户端支持连续位移合发，服务端使用 6 毫秒窗口，动作与关键帧前先发完已排队的位置。弱网写入积压时仍按玩家合并连续字段 |
 | `npm run bench:room -- --players 32 --mobile --delay 8 --jitter 7 --label room32` | 先执行 `npm run build`。一个 Chrome 房主和 31 名脚本玩家同房，检查近景跑动、远景同步与集中入场。支持 2 到 32 人。仅房主绘制画面，本机回环不测路由器无线容量 |

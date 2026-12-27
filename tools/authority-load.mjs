@@ -16,13 +16,22 @@ if(!isMainThread){
   const {startGameServer}=await import('../server/lan-server.ts');
   const server=await startGameServer({host:'127.0.0.1',port:0,quiet:true,workers:workerData});
   const loop=monitorEventLoopDelay({resolution:10});
+  let cpu,start;
   parentPort.postMessage(server.port);
   parentPort.on('message',async command=>{
-    if(command==='start'){loop.enable();loop.reset();}
+    if(command==='start'){
+      start=performance.now();
+      cpu=process.threadCpuUsage?.();
+      loop.enable();loop.reset();
+    }
     if(command==='stop'){
       loop.disable();
+      // Measure only this gateway thread, excluding the simulated players
+      // and any room processes. A single-process server includes simulation.
+      const usage=cpu&&process.threadCpuUsage(cpu);
+      const cpuPercent=usage?+((usage.user+usage.system)/(10*(performance.now()-start))).toFixed(2):null;
       await server.close();
-      parentPort.postMessage({loopP99:+(loop.percentile(99)/1e6).toFixed(2)});
+      parentPort.postMessage({cpuPercent,loopP99:+(loop.percentile(99)/1e6).toFixed(2)});
       parentPort.close();
     }
   });
@@ -116,7 +125,8 @@ async function run(){
     const result={rooms,players,workers,seconds,inputs:batchSize*count*clients.length,
       confirmed:clients.length,remainingRooms:remaining,acks:delays.length,
       latencyMs:{p50:p(.5),p95:p(.95),p99:p(.99),max:p(1)},elapsedMs:Math.round(elapsed),
-      downstreamKBpsPerPlayer:+down.toFixed(1),gatewayLoopP99ms:stats.loopP99};
+      downstreamKBpsPerPlayer:+down.toFixed(1),gatewayLoopP99ms:stats.loopP99,
+      gatewayThreadCpuPercent:stats.cpuPercent};
     console.log(JSON.stringify(result,null,2));
     await mkdir('.work/browser',{recursive:true});
     await writeFile('.work/browser/'+values.label+'.json',JSON.stringify(result,null,2)+'\n');

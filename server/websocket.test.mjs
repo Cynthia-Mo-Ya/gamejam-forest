@@ -1,11 +1,12 @@
 import {inputVersion} from '../packages/protocol/input.ts';
 import test from 'node:test';
-import {once} from 'node:events';
+import {EventEmitter,once} from 'node:events';
+import {PassThrough} from 'node:stream';
 import assert from 'node:assert/strict';
 import {WebSocket} from 'ws';
 import {leaveFrame} from '../packages/protocol/rooms.ts';
 import {startGameServer,startLanServer} from './lan-server.ts';
-import {messageLimit} from './websocket.ts';
+import {GameSocket,messageLimit} from './websocket.ts';
 
 test('分片加入支持中文，期间的心跳不丢帧，关闭连接释放房间',{timeout:10000},async t=>{
   const server=await startLanServer({host:'127.0.0.1',port:0,quiet:true});
@@ -72,4 +73,32 @@ for (const workers of [0,2]) test('主动离房先回收房间及金币，同名
     ws.send(leaveFrame);
     assert.equal((await closed)[0],1000);
   }
+});
+
+test('同轮的多个房间事件共用一次写入，保持帧顺序且不释放调用方的缓冲',async()=>{
+  const socket=new PassThrough(),bytes=[];
+  socket.on('data',chunk=>bytes.push(chunk.toString()));
+  const ws=Object.assign(new EventEmitter(),{
+    readyState:WebSocket.OPEN,bufferedAmount:0,
+    send(frame,options){
+      assert.equal(options.binary,false);
+      socket.write(frame);
+    }
+  });
+  const player=new GameSocket(socket,ws);
+  socket.cork();
+  const frame=player.send({type:'first'});
+  player.send({type:'second'});
+  player.send({},frame);
+  assert.equal(socket.writableCorked,2);
+  await Promise.resolve();
+  assert.equal(socket.writableCorked,1);
+  assert.deepEqual(bytes,[]);
+  socket.uncork();
+  assert.deepEqual(bytes.map(raw=>JSON.parse(raw).type),['first','second','first']);
+  player.send({type:'third'});
+  await Promise.resolve();
+  assert.equal(socket.writableCorked,0);
+  assert.equal(JSON.parse(bytes.at(-1)).type,'third');
+  socket.destroy();
 });

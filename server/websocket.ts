@@ -14,6 +14,11 @@ const upgrade=new WebSocketServer({
 export class GameSocket implements Connection {
   readonly socket:Socket;
   private readonly ws:WebSocket;
+  private writing=false;
+  private readonly flush=()=>{
+    this.writing=false;
+    this.socket.uncork();
+  };
   id='';
   alive=true;
   room:BroadcastRoom|null=null;
@@ -58,6 +63,14 @@ export class GameSocket implements Connection {
       return cached;
     }
     const frame=cached??Buffer.from(JSON.stringify(payload));
+    // A room step can produce poses, actions and corrections for the same
+    // socket. Keep each WebSocket frame intact and let TCP flush them together
+    // at the end of this turn, without a batching timer or another game tick.
+    if(!this.writing){
+      this.writing=true;
+      this.socket.cork();
+      queueMicrotask(this.flush);
+    }
     this.ws.send(frame,{binary:false,compress:false});
     return frame;
   }
