@@ -5,7 +5,8 @@ import {inputClock} from './input-clock.ts';
 import {createParticipant} from '../packages/network/participant.ts';
 import {normalizeFace} from '../packages/gameplay/face-config.ts';
 import {cabinMirror,mirrorEntrance} from '../packages/gameplay/cabin-mirror.ts';
-import {InputBuffer,batchSize} from '../packages/protocol/input.ts';
+import {PlayerInputs} from './player-inputs.ts';
+import {batchSize} from '../packages/protocol/input.ts';
 import {correction} from '../packages/protocol/correction.ts';
 import type {WorldConstructor} from '../packages/physics/rapier.ts';
 import type {RoomClient} from './room-types.js';
@@ -18,7 +19,7 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
   return function attach(client:RoomClient, dispatch:(action:Action)=>void):Controller {
     const sim=createSession(terrain,{PhysicsWorld:World});
     const s=sim.state;
-    const inputs=new InputBuffer(s.trees.length,s.bears.length);
+    const inputs=new PlayerInputs(s.trees.length,s.bears.length);
     const outgoing:Action[]=[];
     const edits:{action:string;value:unknown;after:number}[]=[];
     let receive:Receive;
@@ -85,7 +86,9 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
       if(++steps>=batchSize||!inputs.length){
         steps=0;
         const key=[s.axe,s.pet,s.jeans,s.coins,s.truck?.ride].join('/');
-        client.send(correction(s,seq,checkInventory || key!==inventory));
+        const ack=correction(s,seq,checkInventory || key!==inventory);
+        if(inputs.dropped)ack.dropped=inputs.dropped;
+        client.send(ack);
         checkInventory=false;
         inventory=key;
       }
@@ -98,6 +101,19 @@ export function playerAuthority(terrain:object,World:WorldConstructor) {
     });
     return {
       receive:deliver,commit,
+      recover(resume){
+        inputs.discard();
+        edits.length=0;
+        steps=0;
+        if(s.truck)s.truck.speed=0;
+        s.skateSpeed=0;
+        if(!resume)return;
+        // Skip every accepted sequence, including abandoned in-flight taps.
+        const pilot=correction(s,inputs.latest,true);
+        return {pilot,cargo:s.cargo.flatMap(log=>log.netId?[log.netId]:[]),
+          skateboard:s.skateboard?{...s.skateboard}:null,starterBoard:s.starterBoard,
+          passenger:client.driver?.id??null,truckSlot:client.truckSlot};
+      },
       accept(packet){
         if(!inputs.accept(packet))return;
         if(packet&&typeof packet==='object'&&'face' in packet&&packet.face)

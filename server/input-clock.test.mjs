@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {maxTicks,tickSeconds,stepBudget} from '../packages/core/game-clock.ts';
-import {InputBuffer} from '../packages/protocol/input.ts';
+import {PlayerInputs} from './player-inputs.ts';
 import {inputClock} from './input-clock.ts';
 
 function controls(){
-  const received=[],queue=new InputBuffer(1,1);
+  const received=[],queue=new PlayerInputs(1,1);
   let idle=0;
   const advance=inputClock(dt=>{
     assert.equal(dt,tickSeconds);
@@ -75,4 +75,45 @@ test('错过一整批只补最后两步，补过的时间不能再次使用',()=
   assert.deepEqual(p.received,[1,2,3]);
   p.step();
   assert.deepEqual(p.received,[1,2,3,4]);
+});
+
+test('三批短暂积压时分次追赶，不能把闲置时间留给后来的新输入',()=>{
+  const p=controls();
+  for(let i=0;i<8;i++)p.step();
+  for(let first=1;first<=9;first+=3)p.queue.accept({first,frames:[{},{},{}]});
+  p.step();
+  p.step();
+  assert.deepEqual(p.received,[1,2,3,4,5,6]);
+  p.step();
+  assert.equal(p.received.length,7);
+});
+
+test('积压优先保留点击及原目标，最新一批移动仍按顺序模拟',()=>{
+  const q=new PlayerInputs(5,2);
+  const taps=[{jump:true},{woodRelease:0,woodId:'log-2'},{strike:true,hit:{index:3}},{trade:true},{attack:1}];
+  for(let first=1;first<=24;first+=3){
+    const frames=Array.from({length:3},(_,i)=>taps[first+i-1]??{forward:1,holding:true,attack:0});
+    assert.ok(q.accept({first,frames}));
+  }
+  assert.equal(q.accept({first:25,frames:[{},null]}),false);
+  assert.equal(q.accept({first:24,frames:[{jump:true}]}),false);
+  assert.equal(q.dropped,6);
+  assert.equal(q.length,18);
+  assert.equal(q.latest,24);
+  const actual=Array.from({length:q.length},()=>q.next());
+  assert.deepEqual(actual.slice(0,5).map(f=>f.input),taps);
+  assert.deepEqual(actual.map(f=>f.seq),[1,2,3,4,5,12,13,14,15,16,17,18,19,20,21,22,23,24]);
+  assert.equal(q.next(),undefined);
+});
+
+test('全是点击时队列仍有上限，超过两个窗口的点击不再优先保留',()=>{
+  for(const all of [true,false]){
+    const q=new PlayerInputs(1,1);
+    for(let first=1;first<=39;first+=3){
+      q.accept({first,frames:[{jump:all||first===1},{jump:all},{jump:all}]});
+      assert.ok(q.length<=18);
+    }
+    assert.equal(q.dropped,21);
+    assert.equal(q.next().seq,22);
+  }
 });

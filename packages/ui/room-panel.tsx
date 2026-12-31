@@ -7,7 +7,7 @@ import {Cabin,Star} from './room-art.tsx';
 import {Roster} from './roster.tsx';
 
 interface PanelActions {
-  shareUrl(room:string):string;
+  shareUrl(info:RoomInfo):string;
   leave():void;
   coinSign():Element;
   keycap(label:string):HTMLElement;
@@ -133,7 +133,7 @@ function RoomPanel({badge,hud,actions,info}:PanelProps){
           <p><b>救援</b><span>队友被熊击倒后，有 {rescueWindow} 秒可以施救。放下原木，走到队友身旁，按 {key('E')} 或点「救援」做心肺复苏。</span></p>
         </div>
       </div>
-      <Invite url={actions.shareUrl(info.room)} leave={actions.leave}/>
+      <Invite url={actions.shareUrl(info)} leave={actions.leave}/>
     </aside>,hud)}
   </>;
 }

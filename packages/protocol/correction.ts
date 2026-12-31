@@ -44,6 +44,7 @@ export interface PilotState extends Pose, Inventory {
 export interface Correction {
   type: 'correction';
   seq: number;
+  dropped?: number;
   pose: number[];
   held: string | null;
   hp: number;
@@ -110,6 +111,7 @@ const rescueFields=['defeatId','x','y','yaw','air','elapsed'];
 // Keep this check at the network boundary, before prediction mutates any pose.
 export function isCorrection(packet:unknown):packet is Correction{
   if(!record(packet)||packet.type!=='correction'||!Number.isSafeInteger(packet.seq))return false;
+  if(packet.dropped!==undefined&&(!Number.isSafeInteger(packet.dropped)||Number(packet.dropped)<0))return false;
   const {pose,truck,held,inventory,defeat,rescue,rideHome}=packet;
   if(!Array.isArray(pose)||pose.length!==poseFields.length||!pose.every(Number.isFinite))return false;
   if(!Number.isFinite(packet.hp)||held!==null&&typeof held!=='string')return false;

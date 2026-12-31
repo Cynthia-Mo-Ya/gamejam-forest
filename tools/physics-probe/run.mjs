@@ -7,19 +7,15 @@ const {values:{engine,runs,rides,fps,throttle,diameter}}=parseArgs({options:{
   rides:{type:'string',default:'3,4,5,6'},fps:{type:'string',default:'60'}
 }});
 const ids=rides.split(',').map(Number);
-if(!['cannon','rapier','round','rapier8','tuned','game'].includes(engine)||ids.some(i=>![3,4,5,6].includes(i))
+if(!['rapier','round','rapier8','tuned','game'].includes(engine)||ids.some(i=>![3,4,5,6].includes(i))
   ||!(+throttle>0&&+throttle<=1&&+diameter>=.3&&+diameter<=.64)
   ||!Number.isInteger(+runs)||+runs<1||![20,60,120].includes(+fps))throw Error('Invalid arguments');
-let release=()=>{};
-if(engine==='cannon')await import('../../tests/reference/register.mjs');
-else{
-  process.env.LOG_SHAPE=engine==='round'?'round':'hull';
-  process.env.SOLVER_ITERS=engine==='tuned'?'1':engine==='rapier8'?'8':'4';
-  process.env.PGS_ITERS=engine==='tuned'?'16':'1';
-  process.env.PHYSICS_PROFILE=engine;
-  await import('./register.mjs');
-  ({freeWorlds:release}=await import(engine==='game'?'./game-world.mjs':'./rapier-world.mjs'));
-}
+process.env.LOG_SHAPE=engine==='round'?'round':'hull';
+process.env.SOLVER_ITERS=engine==='tuned'?'1':engine==='rapier8'?'8':'4';
+process.env.PGS_ITERS=engine==='tuned'?'16':'1';
+process.env.PHYSICS_PROFILE=engine;
+await import('./register.mjs');
+const {freeWorlds:release}=await import(engine==='game'?'./game-world.mjs':'./rapier-world.mjs');
 const {trial}=await import('../haul-trial.mjs');
 function run(ride,stacked,route,repeat){
   const times=[];

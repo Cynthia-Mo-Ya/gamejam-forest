@@ -32,7 +32,7 @@ flowchart TD
   Local --> Save[浏览器单人存档]
   Local --> Sim[共享游戏模拟]
   Web --> Net[本机预测和队友插值]
-  Net <-->|输入、校正、快照与增量| Gateway[HTTP 与 WebSocket 网关]
+  Net <-->|输入、校正、快照与增量| Gateway[HTTP 与 WebRTC 网关]
   Gateway --> Rooms[房间注册表]
   Rooms --> Player[服务端玩家模拟]
   Rooms --> Shared[共享世界与结算]
@@ -51,7 +51,7 @@ flowchart TD
 - [运行状态](packages/simulation/state.ts)分为行走与载具、采伐、战斗、商店和提示等字段组。[开局](packages/simulation/start-state.ts)为每局创建独立记录。公共世界设置 `worldOnly`，通过真实玩家位置判断树桩再生和抛掷命中。只有玩家模拟创建本人的碰撞体。
 - [时钟](packages/core/game-clock.ts)按 60 Hz 消费输入，原木物理按 90 Hz 推进。渲染跟随屏幕刷新率，[运动插值](play/render/motion.ts)只改变显示。地形计算复用 Three.js 的向量和几何数据。房间不初始化画布、材质或 DOM。
 - [原木](packages/physics/log-physics.ts)从伐倒到出售始终对应同一个刚体。[肩扛](packages/physics/log-grip.ts)记录两次采样间的位移，换乘时重新定位，避免瞬间位移变成抛掷速度。[货斗](packages/physics/cargo.ts)根据接触和支撑判定装载，换车时按原木身份去重。[房间](server/room-world.ts)只发送编号和外观姿态，刚体留在各自的物理世界。
-- [Rapier](packages/physics/rapier-world.ts)是唯一运行时求解器。初始化失败时提示 WebAssembly 错误。原 Cannon 保留在 [历史对照](tests/reference/) 中，测试加载器只在单独的 Node 进程内替换适配器。
+- [Rapier](packages/physics/rapier-world.ts)是唯一运行时求解器。初始化失败时提示 WebAssembly 错误。
 
 ## 一次单人会话
 
@@ -64,14 +64,14 @@ flowchart TD
 
 ## 一间多人房
 
-[启动器](server/lan-server.ts)默认让网关和房间处于同一进程。设置 `GAME_WORKERS=2` 时，[调度器](server/workers/pool.ts)按房名分配进程，同名并发创建进入同一注册表。已建立的房间在生命周期内固定归属一个进程。网关使用 [WebSocket 适配器](server/websocket.ts)管理连接和心跳，工作进程保存房间、玩家和物理状态。
+[启动器](server/lan-server.ts)默认让网关和房间处于同一进程。设置 `GAME_WORKERS=2` 时，[调度器](server/workers/pool.ts)按房名分配进程，同名并发创建进入同一注册表。已建立的房间在生命周期内固定归属一个进程。网页在 [浏览器端](play/lan/direct-peer.ts) 生成连接请求，通过同源 HTTP 发给 [网关](server/direct-peer.ts)。每人使用可靠有序的 WebRTC 主通道和一条无序、零重传的移动通道。移动包携带上次可靠姿态之后的累计变化，动作和周期校正走主通道。[会话管理](server/direct-sessions.ts)在意外断线后保留原席位 15 秒，凭据只保存在当前页面内存中。恢复连接沿用原工作进程和玩家编号，重新下发世界快照和输入序号。工作进程保存房间、玩家和物理状态。[WebSocket 适配器](server/websocket.ts)保留给本机脚本测试和压测。
 
 | 阶段 | 约束与实现 |
 | --- | --- |
 | 进入 | [房间注册表](server/rooms.ts)先核对输入协议版本，再校验名字和容量。版本过旧或缺失时拒绝请求，不分配玩家和世界。每房上限 32，欢迎消息后紧跟世界快照。[接收端](packages/protocol/read-events.ts)检查首批树木、原木和玩家后才公布名单。等待首个位置的玩家暂不参与碰撞和救援。加入失败的重试重新路由。出生、滑板与载具席位独立于房主身份。 |
 | 上行 | [输入协议](packages/protocol/input.ts)只接收白名单控制量，批次带递增序号，服务端限制范围和排队长度。普通服不接受客户端上传的姿态、余额、伤害和消费结果。[输入时钟](server/input-clock.ts)只按服务器时间分配模拟步。网络抖动时最多补用两个尚未消费的步，持续空闲 0.2 秒后清零，单次仍最多执行六步。 |
 | 模拟 | [玩家控制器](server/player-authority.ts)按服务器时间运行[共享规则](packages/simulation/sim-session.ts)。商店范围、购买条件和救援资格由双方计算，导航目标、救援标记和按键提示只在玩家端生成。内部事件交给[房间结算](server/room-actions.ts)。[房间世界](server/room-world.ts)负责树木、原木、熊、公共时钟、轮盘和其他共享状态。 |
-| 下行 | [预测器](packages/network/prediction.ts)保存最近 180 步的本机姿态，按[确认回包](packages/protocol/correction.ts)修正误差。购买回执和按键使用同一序号。拿放原木、上车、倒地和救援各自处理状态切换，校正不重复执行交易和攻击。[连接](server/websocket.ts)把同一轮的多条消息顺序写入，保留每条消息的边界。[队友](packages/network/peers.ts)使用[插值](packages/network/player-sync.ts)。座位变动清空动画帧，继续沿用上次有效采样时间。浏览器和服务端共用[房间事件](packages/protocol/events.d.ts)。[广播](server/room-broadcast.ts)优先交付内部事件，慢连接只合并连续移动。 |
+| 下行 | [预测器](packages/network/prediction.ts)保存最近 180 步的本机姿态，按[确认回包](packages/protocol/correction.ts)修正误差。购买回执和按键使用同一序号。拿放原木、上车、倒地和救援各自处理状态切换，校正不重复执行交易和攻击。[数据通道](server/direct-peer.ts)按顺序发送房间消息，保留每条消息的边界。[队友](packages/network/peers.ts)使用[插值](packages/network/player-sync.ts)。座位变动清空动画帧，继续沿用上次有效采样时间。浏览器和服务端共用[房间事件](packages/protocol/events.d.ts)。[广播](server/room-broadcast.ts)优先交付内部事件，慢连接只合并连续移动。 |
 | 退出 | 房主离开由仍在房间的玩家接任。最后一人离开时释放物理世界、定时器和路由。进程退出会丢失所属房间。工作进程恢复后只承接新房间。 |
 | 测试 | 旧姿态回放只供本机逻辑测试和基准使用。网页只允许本机回环的明文测试连接省略输入版本。真实浏览器场景 `authority` 和 `bench:authority` 走正式输入协议，覆盖脚本回放无法验证的部分。 |
 
@@ -81,4 +81,4 @@ flowchart TD
 
 按[项目约定](AGENTS.md)选择测试。小改动可用 `npm run test:dev -- harvest tree-aim server-world`。涉及共享玩法时检查单人和多人两个路径。改动状态字段时一起检查模拟线程增量、存档、晚加入快照、增量清除和确认回包。改动渲染时对比同一场景、同一浏览器、同一刷新设置。
 
-测试分布在 `tests/`、`play/` 和 `server/`。新增测试保持在全量入口中。关注[模块边界测试](play/architecture.test.mjs)与[分级选测](tools/test-tiers.mjs)。日常启动、回归和基准命令见 [README](README.md)。本次重构的环境、样本和结果见[重构实测](design/重构实测.md)。
+测试分布在 `tests/`、`play/` 和 `server/`。新增测试保持在全量入口中。关注[模块边界测试](play/architecture.test.mjs)与[按改动选测](tools/test-tiers.mjs)。日常启动、回归和基准命令见 [README](README.md)。本次重构的环境、样本和结果见[重构实测](design/重构实测.md)。

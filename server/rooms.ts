@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import type {WorldBroadcast} from '../packages/protocol/events.js';
 import type {BroadcastRoom, Connection, Controller, RoomClient, RoomWorld} from './room-types.js';
 import type {RoomListing} from '../packages/protocol/rooms.ts';
@@ -95,7 +96,7 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
       if (room) return fail('房间名已被使用，请换个名字。');
       const players = new Map<string, RoomClient>();
       const created: BroadcastRoom = {
-        code, players,
+        code, players, instance:randomUUID(),
         world: createWorld(players, packet => broadcast(created, packet)),
         hostId: connection.id,
         // One monotonic origin keeps every client in the same part of the
@@ -113,6 +114,8 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
     } else if (!room) {
       return fail('房间已关闭，请重新选择。');
     }
+    if (msg.mode==='join'&&msg.instance!==undefined&&msg.instance!==room.instance)
+      return fail('原房间已关闭，请使用新的邀请链接。');
     if (room.players.size>=roomCapacity) return fail('该房间已有 '+roomCapacity+' 人，请选择其他房间。');
     // Keep parking independent of host migration, colours and connection IDs.
     const occupied = new Set([...room.players.values()].map(p => p.boardSlot));
@@ -124,6 +127,7 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
     const client: RoomClient = Object.assign(connection, {
       room, name, boardSlot, poseDelta, compactPose, logBatch,
       eagerPose: msg.eagerPose === true,
+      fastPose: compactPose && msg.fastPose === true,
       poseBatch: compactPose && msg.poseBatch === true,
       compactWorld: msg.worldVersion === worldVersion,
       roomWheel: msg.roomWheel === true,
@@ -136,6 +140,19 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
     if (authority) client.controller=authority(client,packet=>handleAction(client,packet,development));
     room.players.set(client.id, client);
 
+    greet(client);
+  }
+
+  function recover(client:Connection,state:'pause'|'resume'){
+    if(!admitted(client)||!client.controller)return;
+    client.poseQueue=null;
+    client.pendingMoves?.clear();
+    const recovery=client.controller.recover(state==='resume');
+    if(recovery)greet(client,recovery);
+  }
+
+  function greet(client:RoomClient,recovery?:import('../packages/protocol/events.js').Recovery){
+    const room=client.room;
     const member = (p: RoomClient) => ({
       id: p.id,
       boardSlot: p.boardSlot,
@@ -151,8 +168,11 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
       at: p.sampleAt,
     }));
 
-    deliver(client,{
-      type: 'welcome',
+    // A reconnect refreshes the browser only. Replaying welcome into the
+    // authoritative pilot would reset its live physics and inventory.
+    const recipient=recovery?{...client,send:client.send.bind(client),controller:null}:client;
+    deliver(recipient,{
+      type: 'welcome',recovery,
       inputVersion:client.controller?inputVersion:undefined,
       freeBoards: true,
       sharedTrucks: !!client.truckSlot,
@@ -166,7 +186,7 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
       serverTime: performance.now(),
       playerId: client.id,
       boardSlot: client.boardSlot,
-      room: room.code,
+      room: room.code, instance:room.instance,
       hostId: room.hostId,
       isHost: client.id === room.hostId,
       dayOrigin: room.dayOrigin,
@@ -177,12 +197,12 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
       players,
     });
 
-    broadcast(room, {
+    if(!recovery)broadcast(room, {
       type: 'player_join',
       player: member(client),
     }, client.id);
 
-    room.world.snapshot(client);
+    room.world.snapshot(recipient);
     client.controller?.commit();
   }
 
@@ -240,5 +260,5 @@ export function createRooms(createWorld: CreateWorld, development=false, authori
     }
     rooms.clear();
   }
-  return {handleMessage,leaveRoom,listRooms,close};
+  return {handleMessage,leaveRoom,listRooms,close,recover};
 }

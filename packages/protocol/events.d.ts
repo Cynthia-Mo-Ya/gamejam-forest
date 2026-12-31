@@ -8,8 +8,18 @@ export interface Member {
   id:string; name:string; color?:number; isHost?:boolean; boardSlot:number;
   truckSlot?:string; awaitingPose?:boolean; state?:PoseState|null; at?:number;
 }
+export interface Recovery {
+  pilot: import('./correction.ts').Correction;
+  cargo:string[];
+  passenger:string|null;
+  skateboard:{x:number;y:number;yaw:number}|null;
+  starterBoard:string|null;
+  truckSlot?:string;
+}
 export interface Welcome {
-  type:'welcome'; serverWorld:true; snapshotFollows?:boolean; inputVersion?:number;
+  resumeKey?:string; leaveKey?:string;
+  recovery?:Recovery;
+  type:'welcome'; serverWorld:true; instance?:string; invite?:string; snapshotFollows?:boolean; inputVersion?:number;
   playerId:string; hostId:string; room:string; isHost:boolean; color:number; name:string;
   serverTime:number; dayOrigin:number; coins:number; bestOrder:number; boardSlot:number;
   freeBoards?:boolean; sharedTrucks?:boolean; roomWheel?:boolean; players:Member[];

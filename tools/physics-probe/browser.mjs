@@ -1,19 +1,16 @@
-// Build isolated, offline benchmarks. The historical solver never needs a
-// static URL, and both player and reference use their own matching body API.
+// Offline Rapier load measurements use the same WASM as the game.
 import {build} from 'esbuild';
 import {chromium} from 'playwright-core';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 
 async function fixture(engine){
-  const historical=engine==='cannon';
+  if(!['rapier','tuned'].includes(engine))throw Error('Unknown Rapier profile: '+engine);
   const settings=engine==='tuned'?{iterations:1,pgs:16,legacyMaterials:true}:{};
-  const setup=historical?
-    "import {World} from '../../tests/reference/world.mjs';":
-    `import * as R from '../../play/vendor/rapier.min.js';
+  const setup=`import * as R from '../../play/vendor/rapier.min.js';
      import bytes from '../../play/vendor/rapier.wasm';
      import {rapierWorld} from '../../packages/physics/rapier-world.ts';
      await R.init(bytes);
@@ -23,11 +20,6 @@ async function fixture(engine){
       ${setup}
       globalThis.measure=count=>measureLoad(count,World);`,resolveDir:import.meta.dirname},
     bundle:true,minify:true,format:'esm',write:false,loader:{'.wasm':'binary'},
-    plugins:historical?[{name:'baseline-only',setup(api){
-      const reference=name=>resolve(import.meta.dirname,'../../tests/reference',name);
-      api.onResolve({filter:/\/solver\.ts$/},()=>({path:reference('world.mjs')}));
-      api.onResolve({filter:/\/bodies\.ts$/},()=>({path:reference('bodies.mjs')}));
-    }}]:[]
   });
   return '<!doctype html><meta charset="utf-8"><script type="module">'+bundle.text+'</script>';
 }
@@ -60,4 +52,4 @@ export async function compare(engines){
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)
-  console.log(JSON.stringify(await compare(['cannon','rapier','tuned'])));
+  console.log(JSON.stringify(await compare(['rapier','tuned'])));

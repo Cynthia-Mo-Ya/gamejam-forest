@@ -249,3 +249,34 @@ test('残缺或重复的房间列表可以重试，空列表与满房仍是正�
     assert.equal(readListing(data),undefined);
   }
 });
+
+test('房间链接绑定实例，公开网址和房间名中不携带邀请凭据',async()=>{
+  const {roomInvitation}=await import('./lan/lan-ui.ts');
+  const base='https://forest.example',room='橡树 & 小溪';
+  const url=new URL(roomInvitation(base,{room,instance:'id1',invite:'secret'}));
+  assert.equal(url.searchParams.get('room'),room);
+  assert.equal(url.searchParams.get('join'),'id1');
+  assert.equal(url.hash,'#invite=secret');
+  assert.ok(!url.search.includes('secret'));
+  assert.equal(new URL(roomInvitation(base,{room,instance:'id1'})).hash,'');
+});
+
+test('网络面板只报告实际选中的地址族和传输协议，不暴露 IP',async()=>{
+  const {selectedRoute}=await import('./lan/direct-peer.ts');
+  const stats=new Map([
+    ['old',{type:'candidate-pair',state:'succeeded',remoteCandidateId:'other'}],
+    ['route',{type:'transport',selectedCandidatePairId:'pair'}],
+    ['pair',{type:'candidate-pair',localCandidateId:'client',remoteCandidateId:'server'}],
+    ['client',{protocol:'udp'}],['other',{address:'192.0.2.1'}]
+  ]);
+  assert.equal(selectedRoute(stats),'UDP');
+  stats.set('server',{address:'2001:db8::1'});
+  assert.equal(selectedRoute(stats),'IPv6 · UDP');
+  stats.set('server',{address:'192.0.2.2'});
+  assert.equal(selectedRoute(stats),'IPv4 · UDP');
+  stats.set('server',{address:'masked.local'});
+  stats.set('client',{address:'2001:db8::3',protocol:'udp'});
+  assert.equal(selectedRoute(stats),'IPv6 · UDP');
+  stats.delete('route');
+  assert.equal(selectedRoute(stats),'');
+});

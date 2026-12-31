@@ -12,6 +12,7 @@ export interface RoomSocket {
 
 export interface Controller {
   receive(packet: RoomEvent): void;
+  recover(resume:boolean):import('../packages/protocol/events.js').Recovery|undefined;
   accept(packet: unknown): void;
   edit(action: string, value: unknown): void;
   advance(now: number): void;
@@ -45,6 +46,9 @@ export interface RoomClient extends Connection {
   snapReady?: number;
   poseDelta?: boolean;
   poseBatch?: boolean;
+  fastPose?: boolean;
+  motionBase?: number;
+  movement?: PoseState;
   compactPose?: boolean;
   compactWorld?: boolean;
   poseQueue?: PoseTuple[] | null;
@@ -70,6 +74,7 @@ export interface RoomWorld {
 
 export interface BroadcastRoom {
   code: string;
+  instance: string;
   hostId: string;
   dayOrigin: number;
   coins: number;

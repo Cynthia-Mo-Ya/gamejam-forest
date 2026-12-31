@@ -163,3 +163,135 @@ test('HTTPS 玩家和外部服务器必须协商输入版本，旧服不会悄�
     assert.deepEqual(messages,[]);
   }
 });
+
+import {networkMonitor} from './lan/network-monitor.ts';
+
+test('网络表只计到期探测，迟到回复只计一次，抖动按回复次序计算，窗口有界',()=>{
+  const net=networkMonitor();
+  net.probe(0);
+  assert.match(net.report(800,0),/RTT — .*抖动 — ms\n≥1秒 0\/0/);
+  assert.match(net.report(1000,0),/RTT 超时 .*≥1秒 1\/1/s);
+  net.reply(0,1200);
+  net.reply(0,1800);
+  net.probe(1000);
+  net.reply(1000,1300);
+  net.probe(2000);
+  net.reply(2000,2400);
+  assert.match(net.report(2500,1200),/RTT 400 · P95 1200 · 抖动 500 ms\n≥1秒 1\/3 .*排队 1.2 KB/s);
+  for(let i=3;i<=22;i++){net.probe(i*1000);net.reply(i*1000,i*1000+50)}
+  assert.match(net.report(23000,0),/RTT 50 · P95 50 · 抖动 0 ms\n≥1秒 0\/20/);
+  net.input(1,3,0);
+  net.input(257,3,500);
+  net.confirm(3,700,4);
+  assert.match(net.report(710,0),/确认 P95 — ms\n待确认 256 · 跳过 4 步/);
+  net.reset();
+  assert.match(net.report(24000,0),/RTT — .*待确认 0 · 跳过 0 步/s);
+});
+
+test('联机监控按实际发送与确认计时，关闭、重连后不复用旧样本',async t=>{
+  let time=30;
+  t.mock.method(performance,'now',()=>time);
+  const {channel,connections,state}=setup(t);
+  const pending=channel.connect(room);
+  await Promise.resolve();
+  const socket=connections[0];
+  socket.receive(welcome);
+  socket.receive(snapshot);
+  await pending;
+  const meter=channel.traffic;
+  assert.equal(meter.report(),'');
+  meter.enabled=true;
+  channel.send({type:'clock',sent:time});
+  channel.input({forward:1});channel.flush();
+  time+=80;
+  socket.receive({type:'clock',sent:30,serverTime:55});
+  assert.match(meter.report(),/RTT 80 .*待确认 1/s);
+  time+=40;
+  socket.receive({...correction(state,1,false),dropped:-1});
+  assert.equal(channel.confirmedInput,0);
+  socket.receive({...correction(state,1,false),dropped:2});
+  assert.match(meter.report(),/确认 P95 120 ms\n待确认 0 · 跳过 2 步/);
+  assert.match(meter.report(),/确认 P95 — ms/);
+  channel.disconnect();
+  assert.match(meter.report(),/RTT —/);
+  meter.enabled=false;
+  assert.equal(meter.report(),'');
+});
+
+test('房间确认和初始世界数据单独计时，超时能指出具体阶段',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {channel,connections}=setup(t);
+  const pending=channel.connect(room);
+  await Promise.resolve();
+  t.mock.timers.tick(11000);
+  connections[0].receive(welcome);
+  t.mock.timers.tick(11000);
+  assert.equal(connections[0].readyState,1);
+  const rejected=assert.rejects(pending,/接收初始世界数据/);
+  t.mock.timers.tick(1001);
+  await rejected;
+  const next=channel.connect(room);
+  await Promise.resolve();
+  const failed=assert.rejects(next,/等待房间确认/);
+  t.mock.timers.tick(12001);
+  await failed;
+});
+
+test('公网浏览器同时配置两种 STUN 地址，配置失败时保留域名',async t=>{
+  const {discoverStun}=await import('./lan/direct-peer.ts');
+  const {stun}=await import('../packages/protocol/direct.ts');
+  const signal=new AbortController().signal;
+  let data={ipv4:'192.0.2.1',ipv6:'2001:db8::1'};
+  t.mock.method(globalThis,'fetch',async()=>Response.json(data));
+  assert.deepEqual(await discoverStun(signal),['stun:192.0.2.1:3478','stun:[2001:db8::1]:3478']);
+  data={ipv6:'2001:db8::1'};
+  assert.deepEqual(await discoverStun(signal),[stun,'stun:[2001:db8::1]:3478']);
+  data={};
+  assert.deepEqual(await discoverStun(signal),[stun]);
+  fetch.mock.mockImplementation(()=>Promise.reject(Error('offline')));
+  assert.deepEqual(await discoverStun(signal),[stun]);
+});
+
+test('双栈首次进房收到 STUN 映射才缩短等待，重试保留完整窗口',async t=>{
+  const {gatherCandidates}=await import('./lan/direct-peer.ts');
+  t.mock.timers.enable({apis:['setTimeout']});
+  const pc={iceGatheringState:'gathering'},signal=new AbortController().signal;
+  const ready=gatherCandidates(pc,signal,true,true);
+  pc.onicecandidate({candidate:{type:'host'}});
+  t.mock.timers.tick(1500);
+  pc.onicecandidate({candidate:{type:'srflx'}});
+  t.mock.timers.tick(1099);
+  assert.ok(pc.onicecandidate);
+  t.mock.timers.tick(1);
+  await ready;
+  assert.equal(pc.onicecandidate,null);
+  pc.localDescription={sdp:'a=candidate:1 1 udp 1 192.0.2.1 1000 typ srflx'};
+  const retry=gatherCandidates(pc,signal,true,false);
+  t.mock.timers.tick(4999);
+  assert.ok(pc.onicegatheringstatechange);
+  t.mock.timers.tick(1);
+  await retry;
+});
+
+test('公网收集可等待迟到的 ICE 候选，收齐立即继续，取消释放监听器',async t=>{
+  const {gatherCandidates}=await import('./lan/direct-peer.ts');
+  t.mock.timers.enable({apis:['setTimeout']});
+  const pc={iceGatheringState:'gathering'},controller=new AbortController();
+  let resolved=false;
+  const ready=gatherCandidates(pc,controller.signal,true).then(()=>resolved=true);
+  t.mock.timers.tick(3000);
+  await Promise.resolve();
+  assert.equal(resolved,false);
+  pc.iceGatheringState='complete';
+  pc.onicegatheringstatechange();
+  await ready;
+  assert.equal(pc.onicegatheringstatechange,null);
+  pc.iceGatheringState='gathering';
+  const late=gatherCandidates(pc,controller.signal,true);
+  t.mock.timers.tick(5000);
+  await late;
+  const pending=gatherCandidates(pc,controller.signal,false);
+  controller.abort();
+  await pending;
+  assert.equal(pc.onicegatheringstatechange,null);
+});

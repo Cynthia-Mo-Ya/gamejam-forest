@@ -7,12 +7,13 @@ import {Camp, Scout} from './room-art.tsx';
 interface Listing { base:string; rooms:RoomListing[] }
 interface Lobby {
   creating:boolean;
+  automatic?:boolean;
   invitation:string|null;
   nickname:string;
   touch:boolean;
   title(node:HTMLHeadingElement,mode:Admission['mode']):void;
   list(signal:AbortSignal):Promise<Listing>;
-  join(input:Admission):Promise<void>;
+  join(input:Admission,progress:(message:string)=>void):Promise<void>;
   cancel():void;
   enter(name:string):void;
 }
@@ -83,6 +84,13 @@ function RoomForm({options,dialog}:{options:Lobby;dialog:HTMLDialogElement}){
   },[listed]);
   useEffect(()=>()=>{if(joining.current)options.cancel();},[options]);
 
+  const auto=useRef(options.automatic&&!!nickname);
+  useEffect(()=>{
+    if(!auto.current||!data)return;
+    auto.current=false;
+    if(available&&choice===invitation&&nick.current?.value===nickname)nick.current.form?.requestSubmit();
+  },[data,available,choice,invitation,nickname]);
+
   async function submit(event:FormEvent){
     event.preventDefault();
     if(disabled||joining.current)return;
@@ -97,7 +105,7 @@ function RoomForm({options,dialog}:{options:Lobby;dialog:HTMLDialogElement}){
     setPending(true);
     setMessage('');
     try{
-      await options.join({mode,name,room:code});
+      await options.join({mode,name,room:code},setMessage);
       if(!dialog.open)return options.cancel();
       joining.current=false;
       dialog.close();
@@ -142,7 +150,7 @@ function RoomForm({options,dialog}:{options:Lobby;dialog:HTMLDialogElement}){
           <footer>{player}{button}</footer>
         </>}
       </fieldset>
-      <p className="rg-lan-status" role="status">{message||(!creating&&selected&&!available?'房间已满或已关闭，请重新选择。':'')}</p>
+      <p className="rg-lan-status" role="status">{message||(!creating&&data&&(selected||invitation)&&!available?'房间已满或已关闭，请重新选择。':'')}</p>
       {creating&&button}
     </form>
     {creating&&<small className="rg-lan-share" role="status">

@@ -54,6 +54,7 @@ export interface InputBatch {type:'inputs'; first:number; frames:Input[]; face?:
 export class InputBuffer {
   private queue:{seq:number; input:Input}[]=[];
   private highest=0;
+  dropped=0;
   readonly treeCount:number;
   readonly bearCount:number;
   constructor(treeCount:number,bearCount:number) {
@@ -70,7 +71,10 @@ export class InputBuffer {
     // connection may skip old inputs but cannot accelerate movement.
     batch.forEach((input,i)=>this.queue.push({seq:first+i,input:input!}));
     this.highest=first+frames.length-1;
-    if(this.queue.length>18)this.queue.splice(0,this.queue.length-18);
+    if(this.queue.length>18){
+      this.dropped+=this.queue.length-18;
+      this.queue.splice(0,this.queue.length-18);
+    }
     return true;
   }
   get latest(){return this.highest}

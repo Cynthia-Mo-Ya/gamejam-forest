@@ -4,8 +4,9 @@ import type {Admission} from '../../packages/protocol/rooms.ts';
 type Client = typeof import('./room-client.ts');
 interface Participant {
   readonly connected:boolean;
+  readonly recovering?:boolean;
   traffic:{sent:number;received:number;enabled:boolean};
-  connect(attempt:Admission):Promise<unknown>;
+  connect(attempt:Admission,progress?:(message:string)=>void):Promise<unknown>;
   disconnect():void;
   tick(dt:number,paused:boolean,elapsed?:number):void;
   input?(control:Controls):void;
@@ -37,9 +38,10 @@ export function deferredRoom(create:(client:Client)=>Participant, load=()=>impor
     createTeamHud(...args:Parameters<Client['createTeamHud']>){return ready().createTeamHud(...args);},
     createRemotePlayers,
     net:{
+      get recovering(){return participant?.recovering??false;},
       get connected(){return participant?.connected??false;},
       get traffic(){return participant?.traffic??traffic;},
-      async connect(options:Admission){
+      async connect(options:Admission,progress?:(message:string)=>void){
         const epoch=++attempt;
         const loaded=await prepare();
         if(epoch!==attempt)throw Error('已取消进房');
@@ -47,7 +49,7 @@ export function deferredRoom(create:(client:Client)=>Participant, load=()=>impor
           participant=create(loaded);
           participant.traffic.enabled=traffic.enabled;
         }
-        await participant.connect(options);
+        await participant.connect(options,progress);
         if(epoch!==attempt)throw Error('已取消进房');
       },
       disconnect(){attempt++;participant?.disconnect();},

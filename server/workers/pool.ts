@@ -1,12 +1,12 @@
 import {fork, type ChildProcess} from 'node:child_process';
 import {once} from 'node:events';
-import type {Socket} from 'node:net';
+import type {RoomSocket} from '../room-types.js';
 import {roomKey, type RoomListing} from '../../packages/protocol/rooms.ts';
 import type {Inbound,Outbound} from './messages.ts';
 
 interface SocketClient {
   id:string;
-  socket:Socket;
+  socket:RoomSocket;
   close(code:number):void;
   send(data:object,frame?:Buffer):Buffer|undefined;
 }
@@ -181,6 +181,10 @@ export async function createPool(count:number, development=false, spawnWorker:ty
   catch (error) { await close(); throw error; }
   return {
     handleMessage,
+    recover(client:SocketClient,state:'pause'|'resume'){
+      const lease=leases.get(client.id);
+      if(lease)post(lease.worker,{type:'recover',id:client.id,state});
+    },
     leaveRoom(client:SocketClient) {
       const worker=release(client.id);
       if (worker) post(worker,{type:'leave',id:client.id});

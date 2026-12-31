@@ -35,7 +35,9 @@ test('性能面板按真实帧间隔计算 P95，清空时不带入暂停时间'
   const window=frameWindow();
   for(let i=1;i<=100;i++)window.add(i,i,3*i);
   assert.deepEqual(window.read(),{p95:95,cpu:151.5,sim:50.5});
+  assert.equal(window.longest,100);
   window.reset();
+  assert.equal(window.longest,0);
   assert.deepEqual(window.read(),{p95:0,cpu:0,sim:0});
   for(let i=0;i<600;i++)window.add(17,1,2.5);
   assert.deepEqual(window.read(),{p95:17,cpu:2.5,sim:1});

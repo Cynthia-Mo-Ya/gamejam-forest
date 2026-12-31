@@ -42,13 +42,15 @@ interface Display {
 }
 interface Connection {
   connected:boolean;
-  traffic?:{enabled:boolean;sent:number;received:number};
+  traffic?:{enabled:boolean;sent:number;received:number;reset?():void;report?():string};
 }
 interface DisplaySettings {mode?:Mode; monitor?:boolean; devMonitor?:boolean}
 
 export function setupDisplay(draw:Display,net:Connection,canvas:HTMLCanvasElement,devServer:boolean){
   const panel=document.querySelector<HTMLElement>('.rg-settings')!;
   const overlay=document.querySelector<HTMLElement>('.rg-performance')!;
+  const link=document.createElement('span');
+  link.className='rg-link-stats';
   const toggle=panel.querySelector<HTMLInputElement>('#show-performance');
   const options=panel.querySelectorAll<HTMLInputElement>('input[name=quality]');
   let saved:DisplaySettings={};
@@ -62,6 +64,7 @@ export function setupDisplay(draw:Display,net:Connection,canvas:HTMLCanvasElemen
   function reset(){
     start=null;
     auto.reset();
+    net.traffic?.reset?.();
     overlay.hidden=true;
   }
   function apply(){
@@ -104,14 +107,18 @@ export function setupDisplay(draw:Display,net:Connection,canvas:HTMLCanvasElemen
     if(draw.monitor){
       const rate=(bytes:number)=>(bytes/seconds/1000).toFixed(1);
       const network=traffic&&net.connected?
-        '↑ '+rate(traffic.sent-sent)+'  ↓ '+rate(traffic.received-received)+' KB/s':'单机';
+        '↑ '+rate(traffic.sent-sent)+'  ↓ '+rate(traffic.received-received)+' KB/s':'';
+      const details=net.connected?traffic?.report?.():undefined;
       const {p95,cpu,sim}=samples.read();
       const gpu=draw.gpuMs&&draw.gpuMs>0?' · GPU '+draw.gpuMs.toFixed(1):'';
-      overlay.textContent=Math.round(fps)+' FPS · P95 '+p95.toFixed(1)+' ms · '+labels[current()]+
+      overlay.textContent=Math.round(fps)+' FPS · P95 '+p95.toFixed(1)+' · 最长 '+Math.round(samples.longest)+' ms · '+labels[current()]+
         '\nCPU '+cpu.toFixed(1)+' · 模拟 '+sim.toFixed(1)+gpu+' ms'+
         '\nAPI '+canvas.dataset.renderer+' · '+draw.engine+
-        '\n物理 '+canvas.dataset.physics+' · '+canvas.width+'×'+canvas.height+' · '+draw.calls+' 次绘制'+
-        (net.connected?'\n'+network:'');
+        '\n物理 '+canvas.dataset.physics+' · '+canvas.width+'×'+canvas.height+' · '+draw.calls+' 次绘制';
+      if(network){
+        link.textContent=(details?details+'\n':'')+network;
+        overlay.append(link);
+      }
       samples.reset();
       overlay.hidden=false;
     }

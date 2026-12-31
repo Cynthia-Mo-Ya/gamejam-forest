@@ -1115,9 +1115,14 @@
   color:#fff5d8;background:#1d2c25dd;padding:6px 10px;border-radius:7px;
   font:600 12px/1.55 ui-monospace,monospace;text-shadow:none}
 @media(max-width:715px){.rg-performance{font-size:10px;left:8px;top:64px}}
+.rg-link-stats{display:block;color:#aaf6e6;border-top:1px solid #ffffff42;margin-top:3px;padding-top:3px}
+.rg-performance:has(.rg-link-stats){line-height:1.35;font-variant-numeric:tabular-nums}
 
 /* Keep the network meter clear of the team portraits. */
 .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-performance{left:210px}
+@media(min-width:941px){
+  .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-guide:not([hidden])~.rg-performance{top:122px}
+}
 @media(max-width:940px){
   .rg-hud:has(.rg-lan-badge:not([hidden])) .rg-performance{
     left:50%;transform:translateX(-50%);top:auto;bottom:5px;
@@ -1208,4 +1213,19 @@
   .rg-dev .dev-tree{width:100%;margin-block:6px}
   .rg-dev :is(select,button,input[type=number]){min-height:34px;padding:4px 6px}
   .rg-dev input[type=number]{width:78px}
+}
+
+.rg-reconnect {
+  position: fixed;
+  z-index: 1000;
+  left: 50%;
+  top: max(12px,env(safe-area-inset-top));
+  transform: translateX(-50%);
+  padding: .55em 1em;
+  border-radius: .6em;
+  background: #17372eed;
+  color: #fff5d5;
+  font: 700 clamp(13px,2.4vh,20px)/1.4 system-ui,sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
 }

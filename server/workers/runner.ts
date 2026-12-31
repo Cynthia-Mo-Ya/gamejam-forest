@@ -58,6 +58,10 @@ process.on('message',(event:Inbound)=>{
     }
     return;
   }
+  if(event.type==='recover'){
+    if(player)rooms.recover(player,event.state);
+    return;
+  }
   if (event.type==='pressure') {
     if (player) {
       player.socket.writableNeedDrain=event.blocked;

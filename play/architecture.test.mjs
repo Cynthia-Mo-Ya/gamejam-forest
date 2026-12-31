@@ -72,7 +72,7 @@ test('共享模块按声明单向依赖，不可引入平台或测试实现',asy
 
 test('发布入口和单人模拟线程都不引入测试求解器，线程不依赖界面或房间',async()=>{
   const player=await dependencies(['play/boot.ts','server/lan-server.ts']);
-  assert.deepEqual(player.filter(path=>path.startsWith('play/editor/') || path.startsWith('tests/')||/cannon/i.test(path)),[]);
+  assert.deepEqual(player.filter(path=>path.startsWith('play/editor/') || path.startsWith('tests/') || path.startsWith('tools/physics-probe/')),[]);
   const thread=await dependencies(['play/runtime/solo-worker.ts']);
   assert.ok(thread.includes('packages/simulation/solo-ticks.ts'));
   assert.deepEqual(thread.filter(path=>/^(server|tests|packages\/(network|protocol|ui)|play\/(ui|render|lan))\//.test(path)),[]);

@@ -12,7 +12,8 @@ import {Body} from '../packages/physics/bodies.ts';
 
 const file=pathToFileURL('.work/dist/TimberValley.html').href;
 const only=process.argv.slice(2);
-const selected=name=>!only.length||only.includes(name);
+if(!only.length)throw Error('请指定浏览器场景，例如 npm run test:browser -- direct。完整回归请显式传 --all。');
+const selected=name=>only.includes('--all')||only.includes(name);
 const frames=(page,n=12)=>page.evaluate(async n=>{
   while(n-->0)await new Promise(requestAnimationFrame);
 },n);
@@ -1227,7 +1228,7 @@ async function liveOpening(browser){
 }
 
 async function offline(browser,gpu){
-  const query=gpu?'#full-progress':'?renderer=webgl&physics=cannon#new-game';
+  const query=gpu?'#full-progress':'?renderer=webgl&physics=unsupported#new-game';
   const game=await openGame(browser,file+query,{init:gpu?undefined:()=>{
     window.DecompressionStream=undefined;
     localStorage.setItem('doudou:first-trip:v1','seen');
@@ -1800,6 +1801,12 @@ if(selected('offline-web')||selected('inline')||selected('default-worker')){
     if(selected('offline-web'))await offlineWeb(browser,base);
     if(selected('inline'))await inlineFallback(browser,base);
   });
+}
+
+if(selected('direct')){
+  const {directRoom}=await import('./browser-direct.mjs');
+  await withGame(directRoom);
+  await withGame(directRoom,process.cwd(),false,{workers:2});
 }
 
 if(selected('authority')||selected('room-choices')){

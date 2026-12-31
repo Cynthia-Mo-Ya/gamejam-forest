@@ -180,3 +180,33 @@ test('慢连接合并移动时，服务端依然逐次收到完整姿态且不�
   assert.equal(peer.packets[0].state.x,19);
   assert.equal(received.length,20);
 });
+
+test('移动包丢失由下一包补齐，动作与定期校正保持可靠，乱序和越过动作的包丢弃',async()=>{
+  const {motionReader}=await import('../packages/protocol/motion.ts');
+  const recv=motionReader();
+  const fast=Object.assign(receiver('fast',{blocked:false}),{fastPose:true});
+  const legacy=receiver('legacy',{blocked:false});
+  const room={players:new Map([['sender',{id:'sender'}],['fast',fast],['legacy',legacy]])};
+  broadcast(room,{type:'player_state',id:'sender',at:10,state:{x:0,y:0,hp:5}},'sender');
+  recv.observe(fast.packets.shift());
+  const sample=(at,state)=>{write(room,'sender',at,state);return fast.packets.shift()};
+  const lost=sample(60,{x:1});
+  const arrived=sample(110,{y:2});
+  assert.equal(arrived.type,'motion');
+  assert.deepEqual(recv.decode(arrived).state,{x:1,y:2});
+  assert.equal(recv.decode(lost),undefined);
+  assert.equal(recv.decode(arrived),undefined);
+  const action=sample(160,{hp:4});
+  assert.deepEqual(action.state,{hp:4,x:1,y:2});
+  const ahead=sample(210,{x:3});
+  assert.equal(recv.decode(ahead),undefined);
+  recv.observe(action);
+  assert.deepEqual(recv.decode(ahead).state,{x:3});
+  assert.equal(recv.decode({...ahead,pose:[1,250,'sender',7,100]}),undefined);
+  const check=sample(660,{});
+  assert.equal(check.type,'player_state_delta');
+  assert.deepEqual(check.state,{x:3});
+  recv.observe(check);
+  assert.equal(recv.decode(ahead),undefined);
+  assert.ok(legacy.packets.every(packet=>packet.type!=='motion'));
+});

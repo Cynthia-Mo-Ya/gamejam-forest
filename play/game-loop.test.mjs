@@ -11,14 +11,15 @@ function game(){
     motion:{capture:noop,reset:noop},aim:()=>null,
   });
   const hud={read:()=>inputs.shift()??{},start:noop,suspend:noop,update:noop};
+  const net={connected:true,tick(...args){updates.push(args)}};
   const loop=createGameLoop({
     sim:{state,step(dt,c){steps.push({...c});if(c.mirror)state.openMirror=true}},
     draw,hud,graphics:{renderer:{}},audio:{manual:noop,pause:noop,update:noop},
-    net:{connected:true,tick(...args){updates.push(args)}},warning:{hidden:true},
+    net,warning:{hidden:true},
     display:{reset:noop,frame:noop},enterStudio(done){resume=done},
   },{schedule:fn=>frames.push(fn),now:()=>time,page:{hidden:false}});
   loop.start();
-  return {loop,hud,steps,draws,updates,inputs,frames,resume:()=>resume(),
+  return {loop,hud,net,steps,draws,updates,inputs,frames,resume:()=>resume(),
     advance(ms){assert.equal(frames.length,1);frames.shift()(time+=ms)}};
 }
 
@@ -64,4 +65,18 @@ test('换装交接中断本帧，上一局的回调无法唤醒已结束的游�
   g.loop.stop();
   g.resume();
   assert.equal(g.frames.length,0);
+});
+
+test('重连期间停止模拟，恢复后不补算断线时长或重放一次性操作',()=>{
+  const g=game();
+  g.net.recovering=true;
+  g.inputs.push({trade:true},{wood:true});
+  g.advance(50);
+  g.advance(1000);
+  assert.equal(g.steps.length,0);
+  g.net.recovering=false;
+  g.advance(1000);
+  g.advance(17);
+  assert.equal(g.steps.length,1);
+  assert.ok(!g.steps[0].trade&&!g.steps[0].wood);
 });

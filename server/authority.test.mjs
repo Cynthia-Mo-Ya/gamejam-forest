@@ -38,6 +38,7 @@ test('手柄只传操作，编号有界，重复帧、回退、无效批次与�
   assert.equal(queue.next().input.run,1);
   for(let i=0;i<24;i++)queue.accept({first:i+4,frames:[{}]});
   assert.equal(queue.length,18);
+  assert.equal(queue.dropped,8);
   assert.equal(queue.next().seq,10);
 });
 
@@ -307,6 +308,8 @@ test('原木拿起和放下顺序遵循确认帧，后续的第二次拿起不�
 
 test('房间只读姿态可供多名玩家共用，换板、换座和救援不会修改其他人的采样',async t=>{
   const {createParticipant}=await import('../packages/network/participant.ts');
+  const {serverPhysics}=await import("./server-physics.ts");
+  await serverPhysics();
   const {acceptPose,setPassenger}=await import('./room-pose.ts');
   const {leaveTruck}=await import('./room-trucks.ts');
   const room={players:new Map()};
@@ -354,4 +357,46 @@ test('房间只读姿态可供多名玩家共用，换板、换座和救援不�
     pilot.tick(.05);
   }
   assert.equal(defeat.rescuer,undefined);
+});
+
+test('恢复时按权威状态重建司机、货物和扛木，不重复生成原木或恢复旧交易',async t=>{
+  const {createParticipant}=await import('../packages/network/participant.ts');
+  const {serverPhysics}=await import("./server-physics.ts");
+  await serverPhysics();
+  const sim=createSim(published);
+  const s=sim.state;
+  t.after(()=>sim.physics.reset());
+  let receive;
+  const net=createParticipant(sim,listener=>{
+    receive=listener;
+    return {inputsOnly:true,send(){},bufferedAmount:0};
+  });
+  const welcome={type:'welcome',serverWorld:true,playerId:'p1',room:'松林',instance:'one',
+    name:'车主',hostId:'p1',isHost:true,color:1,boardSlot:2,sharedTrucks:true,freeBoards:true,
+    coins:35,serverTime:1,players:[]};
+  const snapshot={type:'world_snapshot',logs:[],trees:[],bears:[]};
+  receive(welcome,snapshot);
+  const log={netId:'a',kind:'birch',basePrice:10,radius:.275,x:79,y:70,height:1.8,rotation:[0,0,0,1],multiplier:1};
+  const pilot=correction(s,55,true);
+  Object.assign(pilot,{truck:{ride:6,x:80,y:70,yaw:0,speed:0},driving:true});
+  pilot.pose[0]=80;
+  pilot.pose[1]=70;
+  pilot.inventory.coins=35;
+  const recovery={pilot,cargo:['a'],truckSlot:'p2',passenger:null,skateboard:{x:12,y:30,yaw:0},starterBoard:'p1'};
+  for(let n=0;n<2;n++){
+    s.x=24;s.coins=0;
+    receive({...welcome,recovery},{...snapshot,logs:[log]});
+    assert.equal(s.coins,35);
+    assert.equal(s.x,80);
+    assert.equal(s.truck.speed,0);
+    assert.equal(s.driving,true);
+    assert.deepEqual(s.cargo.map(l=>l.netId),['a']);
+    assert.equal(s.drops.length,0);
+    assert.equal(s.skateboard.x,12);
+  }
+  Object.assign(pilot,{held:'a',driving:false});
+  receive({...welcome,recovery:{...recovery,cargo:[]}},{...snapshot,logs:[{...log,carrierId:'p1'}]});
+  assert.equal(s.carrying?.netId,'a');
+  assert.equal(s.cargo.length,0);
+  assert.equal(net.getInfo().playerId,'p1');
 });

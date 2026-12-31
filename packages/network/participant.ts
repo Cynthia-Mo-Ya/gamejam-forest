@@ -2,6 +2,7 @@ import type {PoseState} from '../core/state.js';
 import type {Receive,RoomEvent,Snapshot,TruckExchange} from '../protocol/events.js';
 import type {PoseMessage,PoseTuple} from '../protocol/types.js';
 import type {Admission,RoomInfo} from '../protocol/rooms.ts';
+import {poseFields} from '../protocol/correction.ts';
 import type {Simulation} from '../simulation/sim.ts';
 import type {Connection} from '../simulation/context.ts';
 import type {TreeHit} from './lan-world.ts';
@@ -16,7 +17,7 @@ import {tickForestTracks} from '../gameplay/forest-sync.ts';
 import {createRoomClock} from './player-sync.ts';
 
 interface Link {
-  local?:boolean;inputsOnly?:boolean;bufferedAmount:number;nextInput?:number;confirmedInput?:number;
+  recovering?:boolean;local?:boolean;inputsOnly?:boolean;bufferedAmount:number;nextInput?:number;confirmedInput?:number;
   send(message:PoseMessage|PoseTuple|{type:string;[key:string]:unknown}):void;
   connect?(attempt:Admission):Promise<RoomInfo>;
   disconnect?():void;
@@ -38,6 +39,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
   let connected = false;
   let playerId:string|null = null;
   let roomCode = '';
+  let instance:string|undefined,invite:string|undefined;
   let hostId:string|null = null;
   let isHost = false;
   let dayOrigin = 0;
@@ -61,7 +63,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
     return {
       connected, serverWorld:connected,
       playerId,
-      room: roomCode,
+      room: roomCode, instance,invite,
       hostId,
       isHost,
       name: myName,
@@ -76,7 +78,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
 
   function probeClock(now:number) {
     send({ type: 'clock', sent: now });
-    nextProbe = now + 3000;
+    nextProbe = now + (socket.traffic?.enabled ? 1000 : 3000);
   }
 
   function leaveRoom(unexpected:boolean) {
@@ -101,12 +103,13 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
     connected = isHost = false;
     playerId = hostId = null;
     roomCode = myName = '';
+    instance=invite=undefined;
     myColor = 0xffde34;
     world.reset();
     pendingPurchase = null;
     sim.setNet(null);
     group.clear();
-    if(notify)sim.say('已与局域网房间断开连接，切换回本地游玩', 3);
+    if(notify)sim.say('房间连接已断开，已切换回本地游玩', 3);
     emitChange();
   }
 
@@ -164,6 +167,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
         connected = true;
         playerId = msg.playerId;
         roomCode = msg.room;
+        instance=msg.instance;invite=msg.invite;
         hostId = msg.hostId;
         isHost = !!msg.isHost;
         dayOrigin = Number.isFinite(msg.dayOrigin) ? msg.dayOrigin : 0;
@@ -188,8 +192,25 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
         hooks.freeBoards = msg.freeBoards === true;
         sim.setNet(hooks);
         if(initialWorld)world.applyWorldSnapshot(initialWorld);
+        if(msg.recovery&&initialWorld){
+          const {pilot,cargo,passenger,truckSlot}=msg.recovery;
+          s.skateboard=msg.recovery.skateboard?{...msg.recovery.skateboard}:null;
+          s.starterBoard=msg.recovery.starterBoard;
+          pendingPurchase=null;
+          hooks.truckSlot=truckSlot;
+          world.changeTruck(pilot.truck?{lean:0,bend:0,tailgate:0,...pilot.truck}:null,
+            initialWorld.logs.filter(log=>cargo.includes(log.netId)));
+          for(const [i,key] of poseFields.entries())s[key]=pilot.pose[i];
+          Object.assign(s,pilot.inventory,{hp:pilot.hp,driving:pilot.driving,skating:pilot.skating,
+            onRock:pilot.onRock,onBed:pilot.onBed,thirdPerson:pilot.thirdPerson,seatPending:false,
+            defeat:pilot.defeat?{...pilot.defeat,started:now-pilot.defeat.elapsed*1000}:null,
+            rescue:pilot.rescue??null,rideHome:pilot.rideHome??null,passenger});
+          if(passenger)sim.syncPassenger();
+          world.reconcileCarry(pilot.held);
+        }
         poses.reset(msg,clock);
-        sim.say(isHost ? `已创建房间 ${roomCode}（你是房主）` : `已加入房间 ${roomCode}`, 3);
+        if(msg.recovery)sim.say('已恢复连接，继续游戏',2);
+        else sim.say(isHost ? `已创建房间 ${roomCode}（你是房主）` : `已加入房间 ${roomCode}`, 3);
         emitChange();
         break;
       }
@@ -479,6 +500,7 @@ export function createParticipant<T extends Link>(sim:Simulation,makeTransport:T
     get traffic():T['traffic']{return socket.traffic;},
     peers,
     getInfo,
+    get recovering(){return socket.recovering===true},
     get connected() { return connected; },
     get isHost() { return isHost; },
   };

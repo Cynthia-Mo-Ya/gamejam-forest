@@ -24,5 +24,5 @@ export async function buildCache(esbuild, outdir, files) {
     bundle:true,minify:true,format:'iife',target:['chrome119','safari15'],
     define:{__VALLEY_CACHE__:JSON.stringify(version),__VALLEY_FILES__:JSON.stringify(paths)},
   });
-  return {dependencies,version};
+  return {dependencies,version,paths};
 }

@@ -51,6 +51,7 @@ interface LoopServices {
   };
   net: {
     connected: boolean;
+    recovering?:boolean;
     tick(dt: number, paused: boolean, frameDt?: number): void;
     input?(input: Controls): void;
   };
@@ -133,7 +134,8 @@ export function createGameLoop({sim,hud,draw,graphics,audio,net,display,devTools
     if(stopped)return;
     let dt=Math.max(0,Math.min(.1,(now-last)/1000));
     last=now;
-    const suspended=hud.paused||!!devTools?.open;
+    const suspended=hud.paused||!!devTools?.open||!!net.recovering;
+    if(net.recovering)hud.read(); // Drain taps instead of executing them after recovery.
     if(suspended!==paused){
       paused=suspended;
       draw.paused=paused;

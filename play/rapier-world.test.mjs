@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as R from './vendor/rapier.min.js';
 import {AABB,Body,Box,Vec3,Quaternion,RaycastResult,Cylinder} from '../packages/physics/bodies.ts';
-import {World as CannonWorld} from '../tests/reference/cannon-es.min.js';
 import {rapierWorld} from '../packages/physics/rapier-world.ts';
 import {logPhysics} from '../packages/physics/log-physics.ts';
 import {surface} from '../packages/gameplay/travel.ts';
@@ -158,7 +157,7 @@ test('原木接触不重复计数，法线每步更新，分离后清空，静�
 test('Rapier 世界不创建备用求解器，抛掷预览复用未注册形状，换木或销毁只释放一次',t=>{
   const world=new World({gravity:new Vec3(0,-9.81,0)});
   t.after(()=>world.dispose());
-  assert.ok(!(world instanceof CannonWorld));
+  assert.ok(world.raw instanceof R.World);
   assert.equal(world.solver,undefined);
   const b=new Body({mass:1,shape:new Box(new Vec3(1,.2,.2))});
   const wall=new Body({shape:new Box(new Vec3(.5,1,1)),position:new Vec3(2,0,0)});

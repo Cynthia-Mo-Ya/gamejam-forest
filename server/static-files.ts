@@ -8,6 +8,7 @@ import {gzip} from 'node:zlib';
 import {sceneFormat} from '../packages/core/scene-format.ts';
 
 interface AssetOptions {
+  trialVersion?: string;
   clientDir?: string | null;
   development?: boolean;
   quiet?: boolean;
@@ -162,7 +163,7 @@ async function currentBuild(project: string, dir: string, development: boolean):
   }
 }
 
-export function staticFiles(directory: string,{clientDir=null,development=false,quiet=false}: AssetOptions={}) {
+export function staticFiles(directory: string,{clientDir=null,development=false,quiet=false,trialVersion}: AssetOptions={}) {
   const root = path.resolve(directory);
   let realRoot: string | undefined, realClientDir: string | undefined;
   const cache = new Map<string,Buffer>(), pending = new Map<string,Promise<Buffer>>();
@@ -212,6 +213,8 @@ export function staticFiles(directory: string,{clientDir=null,development=false,
       // Share concurrent lobby checks, but always recheck on the next refresh.
       const build = (html || service) && clientDir ? await (checking ??= currentBuild(root, clientDir, development)
         .finally(()=>{checking=null})) : null;
+      if (trialVersion && build && build.version!==trialVersion)
+        return res.writeHead(503).end('Player build changed. Restart npm run public.');
       if (service && !build?.version) return res.writeHead(404).end('No player build');
       if (build && !quiet) {
         const mode = {bundle:'完整加速包',scene:'最新源码和缓存场景',source:'源码和原始模型'}[build.mode];
@@ -224,7 +227,7 @@ export function staticFiles(directory: string,{clientDir=null,development=false,
       const etag = `W/"${stat.ino}-${stat.size}-${stat.mtimeMs}-${stat.ctimeMs}-${revision}-${+development}-${+local}-${+zip}"`;
       const headers: OutgoingHttpHeaders = {
         'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'Cache-Control': asset ? (trialVersion?'private':'public')+', max-age=31536000, immutable' : 'no-cache',
         'Vary':'Accept-Encoding', 'ETag':etag,
       };
       if (build?.version) headers['X-Valley-Build'] = build.version;

@@ -75,11 +75,11 @@ test('局域网压缩模型和 WASM，支持条件请求和 HEAD，同名资源�
   assert.equal((await get('/missing.glb')).status, 404);
 });
 
-test('游戏 HTTP 入口不公开测试物理引擎、服务端、依赖与构建目录',async t=>{
+test('游戏 HTTP 入口不公开测试文件、服务端、依赖与构建目录',async t=>{
   const server=await startLanServer({host:'127.0.0.1',port:0,quiet:true});
   t.after(()=>server.close());
   const status=async path=>(await fetch('http://127.0.0.1:'+server.port+path,{method:'HEAD'})).status;
-  for(const path of ['/tests/reference/cannon-es.min.js','/server/rooms.ts','/SERVER/player-authority.ts',
+  for(const path of ['/tests/forest.test.mjs','/server/rooms.ts','/SERVER/player-authority.ts',
     '/node_modules/three/package.json','/tools/bundle.mjs','/tools/cg/stage.ts','/tools/cg/record.mjs',
     '/tools/cg/live.js','/play/sim.test.mjs','/AGENTS.md','/package-lock.json']){
     assert.equal(await status(path),403,path);

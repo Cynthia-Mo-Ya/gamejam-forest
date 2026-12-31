@@ -9,6 +9,7 @@
 | 用途 | 在开服电脑运行 | 表现 |
 | --- | --- | --- |
 | 普通网页 | `npm start` | 构建玩家资源并启动 HTTPS，支持单人、离线缓存和多人房间 |
+| [好友公网试玩](#好友公网试玩) | `npm run public` | 构建玩家版并创建 Cloudflare 临时邀请链接和二维码 |
 | 日常开发 | `npm run dev` | 增量编译，开放 [F2 开发修改器](#开发修改器)和性能面板 |
 | 本机多进程试跑 | `GAME_WORKERS=2 npm start` | 一个网页入口，两个房间工作进程，默认不设该变量时单进程运行 |
 | 抖音横屏单人 | `npm --prefix 抖音版 run test:release` | 构建和验证嵌入包，见[抖音版说明](抖音版/README.md) |
@@ -37,11 +38,35 @@
 
 [主流程与数值](design/主流程与数值首测.md)　·　[巡林、前顶与工具动作](design/响木谷-熊步态前顶与工具.mp4)　·　[黄区与近身追逐实测](design/响木谷-黄区与近身追逐.mp4)　·　[桥头滚石近景](design/响木谷-桥头滚石验收.mp4)
 
+## 好友公网试玩
+
+开服电脑安装 [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)（macOS 可用 `brew install cloudflared`）。首次使用或更新依赖后运行 `npm ci`，再运行 `npm run public`。无需购买域名、注册账号或给玩家安装证书。网页服务只监听本机随机端口，独立于局域网和开发服。联机时 WebRTC 会使用额外的 UDP 端口。
+
+1. 把终端的完整链接（包含 `#invite=` 后的内容）或二维码私下发给朋友。任何拿到它的人都能进入本次试玩。手机请横屏并使用系统浏览器。不要公开终端日志或二维码截图。
+2. 进入「群腚伐木」新建房间。点左上角房间名，选「复制邀请链接」私发给朋友。新访客打开后填昵称加入，已有昵称时自动尝试加入。房间链接只授权这一局，最后一人退出后失效，同名重建需重新分享。本次试玩全服最多同时建立 32 个游戏连接，实际容量取决于电脑和上行带宽。
+3. 保持电脑唤醒、联网，按 Ctrl+C 停止试玩并关闭房间。重新启动后网址、邀请和房间都会变，浏览器无法自动迁移旧网址下的单人进度。已经缓存到受邀设备的资源仍可能离线使用。改动玩家构建后请重启试玩服。
+
+[WebRTC 联机实测](design/WebRTC联机实测.md)记录了同机对照的网络往返、操作确认和首次进房时间。
+
+**游戏数据走 WebRTC 直连**　网页、邀请验证、房间列表和一次进房协商走 Cloudflare。进入房间后，浏览器通过 WebRTC 直接连接开服电脑，由 Node 统一计算。输入、交易、世界状态和关键动作走可靠有序通道。队友连续移动使用无序、零重传的第二条通道，丢包时后续采样会补齐位置。移动通道不可用时自动回到可靠通道。在「性能与引擎」开启性能数据后，可查看 WebRTC 选中的 IPv4 或 IPv6 和传输协议。开服端按实际选中的 ICE 线路回报地址族，面板不显示具体 IP。两端均无法识别时显示「IP 版本未知」。公网协商会使用 Cloudflare STUN 发现地址，双方可能看到对方的网络地址，只邀请可信好友。没有 TURN 中继或 WebSocket 备用线路。能打开网页仍可能因 UDP 受限、NAT 或防火墙无法进房，遇到直连超时可换网络后重试。开服电脑需安装 npm 的平台可选依赖，更新后重启服务并刷新玩家页面。
+
+**短断线续玩**　短暂失联会先等 2.5 秒，让原连接自行恢复。通道关闭或连接失败后，页面会自动尝试重连，服务器在检测到异常断开后保留席位 15 秒。请留在当前页面，恢复后会同步原角色、车辆、物品和世界状态。主动退出会立即释放席位。刷新或关闭页面、服务器重启、网络持续不通都可能导致无法恢复。最后一人异常掉线时，房间会保留到恢复窗口结束。
+
+**排查进房超时**　公网试玩会分别显示收集地址、协商、建立数据通道、等待房间确认和接收初始世界数据的进度。发送进房消息前遇到临时连接故障会自动重试一次。失败时可按页面上的八位编号搜索开服终端提示的 `.work/direct-*.log`，同一编号的 `-1` 和 `-2` 分别是首次尝试和重试。浏览器和服务端各自计时，浏览器无法访问服务器时可能没有记录。该文件只记录阶段、耗时和连接状态等诊断信息，不写入具体 IP、昵称、邀请密钥或完整协商报文。
+
+**IPv4 和 IPv6 直连**　公网开服时会通过 Cloudflare DNS over HTTPS 分别查询 STUN 的 IPv4、IPv6 地址。受邀浏览器同时探测两条线路，获取不到配置时继续使用原域名。开服端的 WebRTC 库每次只选一个 STUN 地址，双方均有公网 IPv6 候选时优先选 IPv6，重试时使用 IPv4 或原域名。日志里的 STUN 地址族只说明收集到了哪些地址，实际游戏线路请看性能面板。局域网不请求公网 STUN。
+
+**手机热点支持 IPv6 时**，如果默认连接超时或反复出现 `TLS handshake with edge error: EOF`，运行 `npm run public -- --ipv6`。这个选项使用 Cloudflare DNS over HTTPS 查询隧道节点的 IPv6 地址，只影响开服电脑到 Cloudflare 的连接，玩家仍可使用 IPv4。
+
+[Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) 适合临时测试，无可用性保证。`npm run public` 和 `npm run public -- --ipv6` 都默认使用 QUIC（出站 UDP 7844）。终端会显示实际传输协议和接入节点。可用 `--protocol` 或环境变量 `TUNNEL_TRANSPORT_PROTOCOL` 覆盖默认值，命令行优先。若新建隧道出现 429，保留已有隧道，稍后再试。切勿将隧道指向 `npm run dev`。
+
+**网络限制 UDP 时**，可手动改用 `npm run public -- --protocol http2`（出站 TCP 7844），IPv6 热点用 `npm run public -- --ipv6 --protocol http2`。如果提示配置冲突，请检查已有的 `~/.cloudflared/config.yaml`。协议设置只影响开服电脑到 Cloudflare 的一段，不改变 WebRTC 的直连线路。对比线路时，在相同网络和人数下保持移动至少 30 秒，观察 RTT、确认 P95 和跳过步数增量。
+
 ## 局域网 WebGPU
 
 1. **房主开服**　在实际开服的电脑上停止旧服务，在项目根目录运行 `npm run dev`（开发）或 `npm start`（普通联机）。自动签发需要命令行能运行 `openssl version`。终端会打印局域网 HTTPS 地址、公开根证书路径和 SHA-256 指纹。重启会清空当前房间。
 2. **首次信任**　房主通过可信渠道分享 `~/.doudou-valley/lan-ca/share/Doudou-LAN.cer`。每台使用 HTTPS 的设备先与房主核对指纹，再按下表导入。只信任自己认可的开服电脑。**不要发送 `ca.key` 或整个目录**，持有根私钥的人能签发受信任的证书。停止使用时可以移除该根证书。
-3. **开始游戏**　打开终端打印的 `https://房主局域网IP:8443/`，确认没有证书警告，再选单人或多人。多人自动连接同一地址下的 `wss://…/ws`。切换协议、地址或端口后，浏览器不会自动迁移旧地址的单人存档。
+3. **开始游戏**　打开终端打印的 `https://房主局域网IP:8443/`，确认没有证书警告，再选单人或多人。多人通过同源 `POST /api/direct` 交换连接信息后，用 WebRTC 直连。局域网无需公网 STUN，设备应在同一可互访的网络上。切换协议、地址或端口后，浏览器不会自动迁移旧地址的单人存档。
 
 | 设备 | 如何信任房主的公开证书 |
 | --- | --- |
@@ -75,7 +100,19 @@
 
 手机请横屏游玩。按住左摇杆，从落指处拖动，轻推慢走，推到底快跑。步行和滑板都按当前镜头方向移动，保持向上推的同时用右手转动镜头，就能跟着转弯。右侧单指拖动环视，双指张开拉近、并拢拉远。扛木时轻点「放下」可原地放下，长按到弧线出现后，直接用按住按钮的手指拖动瞄准，松手抛出。
 
-在「画面设置」里调整画面质量。默认「自动」从高清开始，持续掉帧时逐档降低画质，帧率稳定后再恢复。也可以固定为「流畅」「均衡」或「高清」，调整渲染分辨率上限、阴影、草地密度和镜面刷新频率。在「性能与引擎」里勾选「显示性能数据」后，可以看到帧率、P95 帧间隔、CPU 总耗时、其中的模拟耗时、绘制次数和当前引擎。设备支持计时时还会显示 GPU 耗时。联机时会显示上传和下载速度。
+在「画面设置」里调整画面质量。默认「自动」从高清开始，持续掉帧时逐档降低画质，帧率稳定后再恢复。也可以固定为「流畅」「均衡」或「高清」，调整渲染分辨率上限、阴影、草地密度和镜面刷新频率。在「性能与引擎」里勾选「显示性能数据」后，可以看到帧率、P95 和最长帧间隔、CPU 总耗时、其中的模拟耗时、绘制次数和当前引擎。设备支持计时时还会显示 GPU 耗时。
+
+联机时下半部分每秒刷新。测试公网时，开服电脑和其他设备都使用终端打印的同一个完整邀请链接。
+
+| 指标 | 怎么看 |
+|---|---|
+| RTT、P95、抖动 | 最近一次往返耗时、最近 20 次探测中已返回样本的第 95 百分位、相邻回复往返耗时差的绝对值均值。监控打开时每秒探测一次，关闭后恢复每 3 秒一次的时钟同步 |
+| ≥1秒 | 耗时至少一秒的探测次数 / 已返回或已等满一秒的探测总数。迟到的回复只计一次。可靠有序的通道会重传，这个比例无法代表底层丢包率 |
+| 确认 P95 | 本次刷新期间，从发出操作到收到服务端确认的耗时第 95 百分位，包含服务端等待与模拟。无有效样本时显示横线 |
+| 待确认、跳过 | 已发送且尚未确认的模拟步数，以及本次连接中服务端因队列超过 18 步而累计移除的旧输入步数。溢出时优先保留近期跳跃、攻击、松手等单次操作。跳过持续增长时仍可能出现操作失效和位置校正，无法据此计算网络丢包率 |
+| 排队、↑、↓ | 浏览器待发送的 WebRTC 数据量和上下行消息速率，不包含协议头 |
+
+画面卡顿时先对照最长帧和 RTT。帧间隔稳定而 RTT、确认耗时同时升高时，优先排查联机线路。主线程长时间阻塞也会拖延浏览器处理消息，建议对照另一台设备的读数。
 
 首次打开优先使用 **WebGPU**，设备不支持时使用 WebGL 2。物理统一使用 **Rapier WASM**，需要浏览器开启 WebAssembly。菜单显示本局实际使用的引擎。画质调整实时生效，渲染引擎选择在下次打开时生效。
 
@@ -163,18 +200,18 @@ npm run dev
 - [渲染入口](play/runtime/renderer.ts)使用 Three.js r187。原生 WebGPU 使用 [TSL 材质](play/gpu/)，WebGL 2 保留原有 GLSL 路径。掌机捏脸界面使用 WebGL 2。可以通过 [WebGPU](https://127.0.0.1:8443/?renderer=webgpu)、[WebGL 2](https://127.0.0.1:8443/?renderer=webgl) 和 [TSL 的 WebGL 后端](https://127.0.0.1:8443/?renderer=webgl2) 单独对照。
 - [玩法配置说明](content/README.md)列出树木、工具、伙伴、服装和车辆的参数入口、单位与验收方法。
 - [游戏时钟](packages/core/game-clock.ts)按 60 Hz 推进玩法，原木求解器按 90 Hz 推进。画面按浏览器刷新率绘制，[运动插值](play/render/motion.ts)只影响显示。开发压测解除的是浏览器的绘制限制。
-- [原木物理](packages/physics/log-physics.ts)沿用同一根木材从倒伏、肩扛到装车的刚体句柄和交货规则。[Rapier 适配器](packages/physics/rapier-world.ts)在网页、抖音和联机房间使用同一份 WASM 和求解参数。抛木、装车射线与碰撞求解共用 Rapier 世界。历史 Cannon 只保留在测试目录，用于对照回归。
+- [原木物理](packages/physics/log-physics.ts)沿用同一根木材从倒伏、肩扛到装车的刚体句柄和交货规则。[Rapier 适配器](packages/physics/rapier-world.ts)在网页、抖音和联机房间使用同一份 WASM 和求解参数。抛木、装车射线与碰撞求解共用 Rapier 世界。
 - [关卡结构和路网校验](design/README.md) · [Web 场景](scene/valley.glb) · [玩法状态](packages/simulation/sim-session.ts) · [商店](packages/gameplay/market.ts) · [手持工具](play/render/equipment/tools.ts) · [工具模型](assets/tools/forestry.glb) · [护林熊](assets/bears/)
 - [正式地图配置](design/default-scene.json)保存树木、石头、建筑配色和灯光。[场景投影](packages/world/layout.ts)把它与[基础坐标](design/layout.json)合成游玩地图，单人、联机和抖音共用。旧地图编辑器已经移除，网页不会读取旧草稿。已有的本地备份文件保持原样。
 - 运行 `npm run build` 可在 `.work/lan/` 生成联机加速包。首次访问首页或资源状态改变时，服务端会提示当前版本和原因。只改玩法脚本或地图配置时，刷新即可使用最新源码和缓存场景。若模型、场景格式或解码代码发生变化，服务器会改用原始模型。再次运行打包命令即可恢复完整加速，无需重启。源码版和加速包都支持在林场加载时先选房间。
 - `npm run build:fixtures` 生成的单文件样本在 `.work/dist/`，用于内部回归。普通玩家在首次缓存成功后，通过原网址离线游玩。
-- 改动地图后先运行 `npm run test:dev -- map-layout published-scene day-cycle forest-paint`。改动碰撞和巡逻路线时加上 `collision reach bear-patrol`，再用 `npm run test:browser -- published-map` 检查实际画面与操作。
+- 按地图改动范围选用 `npm run test:dev -- map-layout published-scene day-cycle forest-paint`。碰撞、全图可达性或巡逻路线变化时分别选 `collision`、`reach` 或 `bear-patrol`，需要验证画面时用 `npm run test:browser -- published-map` 检查实际画面与操作。
 
 ### 构建与回归
 
-日常按[分级测试规则](AGENTS.md#分级测试)选择范围。前三个分级命令均可加 `--list` 查看计划，例如 `npm run test:sync -- --base HEAD --list`。指定测试时使用文件短名或完整相对路径，多个名称用空格分隔。
+按[项目选测规则](AGENTS.md#按改动选测)只验证本次改动。`npm test -- --list` 可预览差异选测清单。指定短名或相对路径后只跑指定的测试，多个名称用空格分隔。没有匹配项时不会启动测试。
 
-修改启动流程后，先运行 `npm run build`，再用 `npm run bench:startup -- --modes player,dev --headed` 检查两个网页入口。涉及离线缓存时，用 `npm run test:browser -- offline-web inline` 检查断网重开、读档与线程回退。单文件 HTML 只用于内部回归与嵌入构建。
+需要测量启动性能时，先运行 `npm run build`，再用 `npm run bench:startup -- --modes player,dev --headed` 检查两个网页入口。涉及离线缓存时，用 `npm run test:browser -- offline-web inline` 检查断网重开、读档与线程回退。单文件 HTML 只用于内部回归与嵌入构建。
 
 启动测试从页面导航计时到主菜单可以点击，每轮使用新的 Chrome 进程和独立配置，然后在同一标签页刷新。累计阻塞时间只计算每个主线程任务超出 50 毫秒的部分。在线版使用本机回环地址，实机还需考虑局域网速度。比较两次结果时应保持渲染器、物理引擎和横屏尺寸一致。
 
@@ -186,15 +223,16 @@ npm run dev
 | `npm run test:browser -- live-opening offline` | 自动重建单文件测试样本，检查开场、触控、存档和断网运行 |
 | `npm run test:browser -- raw` | 通过源码服务验证 TypeScript、React 和单人线程 |
 | `npm run build:fixtures` | 在 `.work/dist/` 生成历史单文件测试样本，供已有断网、媒体和打包回归使用 |
-| `npm run test:dev -- hud touch-controls` | 只跑指定测试。省略参数时快速验证 HUD、触控、启动模式和引擎偏好 |
-| `npm run test:commit` | 类型检查和单人、多人核心回归。可追加专项，如 `npm run test:commit -- harvest` |
-| `npm run test:sync -- --base <同步前提交>` | 提交级检查加 Git 差异相关测试，物理改动追加历史 Cannon 对照。默认基准在合并中为 HEAD，合并后为 HEAD 的第一父提交 |
-| `npm run test:release` | 串行运行完整逻辑检查、网页和测试样本构建及全套浏览器回归 |
-| `npm test` / `npm run test:cannon` | 运行 Rapier 主测试与历史 Cannon 对照测试。玩家端、房间端都只使用 Rapier |
+| `npm test -- hud touch-controls` | 只跑指定项。省略测试名时根据与 HEAD 的差异选测，包括已暂存和未跟踪的非忽略文件 |
+| `npm run test:dev` / `npm run test:commit` / `npm run check` | 与 `npm test` 使用同一选测规则，均可加 `-- --list` 预览 |
+| `npm run test:sync -- --base <同步前提交> --list` | 查看同步差异对应的测试。未指定基准时，合并中对比 HEAD，合并后对比第一父提交 |
+| `npm run test:release` | 仅按明确要求运行完整逻辑检查、构建和全套浏览器回归 |
+| `npm run test:rapier` | 手动运行全部 Rapier 逻辑用例 |
 | `npm run test:physics` | 集中检查时钟、装卸、驾驶、交货和追逐 |
 | `npm run typecheck` | 严格检查 TypeScript、React 组件与类型声明，离线缓存脚本单独按 Service Worker 环境检查 |
-| `npm run check` | 验证分级选择规则，核对锁定依赖生成的浏览器文件，检查类型，再跑两套完整逻辑回归 |
-| `npm run test:browser` | 构建完成后，用本机 Chrome 测试 WebGL 2、WebGL 2 · TSL 和 WebGPU，覆盖菜单与拍照、正式地图、手机横屏触控模拟、联机、兼容回退和离线文件 |
+| `npm run check:all` | 手动运行选测规则、依赖生成物、类型和全部 Rapier 逻辑检查 |
+| `npm run test:browser -- direct lan lan-opening authority` | Chrome 验证 WebRTC 进退房、消息顺序、协商失败、开场、实际操作及跨进程权威校正 |
+| `npm run test:browser -- --all` | 仅按明确要求运行。构建完成后，用本机 Chrome 测试 WebGL 2、WebGL 2 · TSL 和 WebGPU，覆盖菜单与拍照、正式地图、手机横屏触控模拟、联机、兼容回退和离线文件 |
 | `npm run test:ios -- --modes player,douyin --full` | 在安装 Xcode 和 iOS 运行时的 Mac 上，用临时横屏 iPhone 的 WKWebView 检查完整开场、捏脸和进入木屋。提前构建网页和抖音版。省略 `--full` 跳过开场，`--trace` 跟踪图形驱动耗时。`--rounds 2` 在同一台模拟器上复跑。结果保存在 `.work/ios/` |
 | `npm run test:ios -- --modes player --capture` | 录制加载动画。另用 `node tools/ios-test/loading-motion.mjs .work/ios/player-loading.mov` 分析中部画面的可见变化和录屏采样间隔，分析需安装 ffmpeg 和 ffprobe |
 | `npm run bench:startup -- --modes player,dev --headed` | 用独立 Chrome 配置测试首次加载与刷新，记录菜单可操作时间、主线程最长任务和累计阻塞时间。加 `--mobile` 测手机横屏，`--mbps 20 --latency 40` 模拟 20 Mbps 和 40 毫秒延迟 |
@@ -204,7 +242,7 @@ npm run dev
 | `npm run bench:gpu` | 1080p 高清不限帧，六个场景各 1,200 帧，轮换两个后端各三轮，记录 1% low、长帧和逐帧耗时 |
 | `npm run bench:harvest` | 独立启动 Chrome 测首次伐木和响指，各三轮，每轮记录 1,000 帧及命中帧模拟耗时。追加 `-- --actions mark,chop,snap` 可同时测首次砍痕，`--mobile` 模拟手机横屏 |
 | `npm run bench:step` | 固定时钟和同一组输入，预热 5 秒后统计 32 人单房模拟 30 秒的每步耗时、CPU 用时、最终姿态校验值，不含网络、进程通信和绘制 |
-| `npm run bench:authority -- --rooms 4 --workers 2 --seconds 20 --label local-128` | 在本机同时运行 4 个满员房间，统计真实 WebSocket 操作确认延迟、流量、网关线程 CPU 占用和空房清理。Node 无法单独计量线程时 CPU 项为 `null`。实际公网容量仍需部署压测 |
+| `npm run bench:authority -- --rooms 4 --workers 2 --seconds 20 --label local-128` | 使用脚本专用的本机 WebSocket 在 4 个满员房间统计操作确认延迟、流量、网关线程 CPU 占用和空房清理。Node 无法单独计量线程时 CPU 项为 `null`。此项不测网页 WebRTC 和公网容量 |
 | `npm run bench:lan` | 本机八人脚本姿态回放，核对静止、跑动、宠物跟随、伐木、小浣熊护货、缆车返程和滑板翻转时的完整、增量与紧凑增量姿态及世界流量，详见[联机同步排查](design/联机同步排查.md) |
 | `npm run bench:lan -- 32` | 32 人房逐样本核对三种姿态格式，统计每端每秒收到的姿态消息数和流量。12 人起，新客户端支持连续位移合发，服务端使用 6 毫秒窗口，动作与关键帧前先发完已排队的位置。弱网写入积压时仍按玩家合并连续字段 |
 | `npm run bench:room -- --players 32 --mobile --delay 8 --jitter 7 --label room32` | 先执行 `npm run build`。一个 Chrome 房主和 31 名脚本玩家同房，检查近景跑动、远景同步与集中入场。支持 2 到 32 人。仅房主绘制画面，本机回环不测路由器无线容量 |
@@ -219,7 +257,7 @@ npm run dev
 | `npm run bench:physics` | 比较 1、3、12、21 根原木的等载物理开销 |
 | `python3 -X utf8 design/check_layout.py` | 检查路网、地标和树林布局 |
 
-浏览器测试使用独立配置，不读写个人 Chrome 档案。可用 `CHROME_PATH` 指定可执行文件。没有原生 WebGPU 时可用 `SKIP_WEBGPU=1 npm run test:browser` 跳过要求原生设备的用例。截图和压测 JSON 保存在 `.work/browser/`。升级 Three.js 或 Rapier 后运行 `npm run vendor`，将生成的前端模块、WASM 与锁文件一起更新。
+浏览器测试使用独立配置，不读写个人 Chrome 档案。可用 `CHROME_PATH` 指定可执行文件。没有原生 WebGPU 时可用 `SKIP_WEBGPU=1 npm run test:browser -- --all` 跳过要求原生设备的用例。截图和压测 JSON 保存在 `.work/browser/`。升级 Three.js 或 Rapier 后运行 `npm run vendor`，将生成的前端模块、WASM 与锁文件一起更新。
 
 1% low 取最慢 1% 绘制间隔的平均值换算成每秒帧数，样本数向上取整。短测的极值容易受系统调度影响，建议同时看 P99、超过 50 毫秒的次数和多轮结果。
 

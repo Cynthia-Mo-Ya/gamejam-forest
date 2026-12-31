@@ -3,11 +3,13 @@ import {nodeRenderer,type Renderer} from './renderer.ts';
 // overlay open. Use wall time between frames, including shader stalls.
 export function frameWindow(){
   const gaps=new Float32Array(480);
-  let count=0,cpu=0,sim=0;
+  let count=0,cpu=0,sim=0,longest=0;
   return {
-    reset(){count=cpu=sim=0},
+    reset(){count=cpu=sim=longest=0},
+    get longest(){return longest},
     add(gap:number,simMs:number,cpuMs:number){
       gaps[count++%gaps.length]=gap;
+      longest=Math.max(longest,gap);
       cpu+=cpuMs;
       sim+=simMs;
     },

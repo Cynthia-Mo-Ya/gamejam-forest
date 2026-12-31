@@ -66,11 +66,11 @@ export async function buildLan(esbuild, assets, worker) {
   files[basename(soloPath)]=solo.metafile.outputs[soloPath].bytes;
   writeFileSync(resolve(outdir,workerName),script.contents);
   files[workerName]=script.contents.byteLength;
-  const {dependencies:resources,version}=await buildCache(esbuild,outdir,files);
+  const {dependencies:resources,version,paths}=await buildCache(esbuild,outdir,files);
   for (const resource of resources) inputs.add(resource);
   files['valley-sw.js']=statSync(resolve(outdir,'valley-sw.js')).size;
   const sources = Object.fromEntries(Array.from(inputs,name=>[name,statSync(name).mtimeMs]));
-  const manifest = JSON.stringify({version,audience:'player',entry,preload,sources,files,scene});
+  const manifest = JSON.stringify({version,audience:'player',entry,preload,sources,files,scene,paths});
   writeFileSync(outdir+'/manifest.tmp',manifest);
   renameSync(outdir+'/manifest.tmp',outdir+'/manifest.json');
   console.log('LAN',outdir,entry);

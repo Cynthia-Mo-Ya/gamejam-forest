@@ -3,10 +3,15 @@ import type {IncomingMessage,ServerResponse} from 'node:http';
 import {Socket} from 'node:net';
 import type {Duplex} from 'node:stream';
 import type {Credentials} from './lan-tls.ts';
+import {traceJoin,clientResult,type JoinLog} from './join-diagnostics.ts';
+import {directPath,leavePath,statusPath} from '../packages/protocol/direct.ts';
+import {loadDirectPeer} from './direct-peer.ts';
 import type {GameSocket} from './websocket.ts';
+import type {TrialAccess} from './trial-access.ts';
 import {createPool,workerCount} from './workers/pool.ts';
 import {createRooms} from './rooms.ts';
 import {inputVersion} from '../packages/protocol/input.ts';
+import {roomCapacity} from '../packages/protocol/rooms.ts';
 import {acceptWebSocket} from './websocket.ts';
 import http from 'node:http';
 import https from 'node:https';
@@ -25,6 +30,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(__dirname, '..');
 
 interface ServerOptions {
+  trial?: TrialAccess;
+  joinLog?: JoinLog;
+  webOnly?: boolean;
   host?: string;
   port?: number;
   tls?: Credentials;
@@ -51,8 +59,12 @@ type LaunchOptions = ServerOptions & {port: number; tls: Credentials; developmen
 // Both public launchers and browser benchmarks use the shipping solver.
 // Keep the socket server injectable for clock-controlled and fallback tests.
 export async function startGameServer(options: ServerOptions={}){
+  // Ephemeral loopback protocol tests exercise both WS and WSS. All player
+  // launchers, including the loopback behind Quick Tunnel, use WebRTC only.
+  const fixture=!options.trial&&options.port===0&&options.host==='127.0.0.1';
+  if(!fixture)options={...options,webOnly:true};
   if(options.createWorld)return startLanServer(options);
-  const scripted=options.scriptedClients===true && options.port===0 && options.host==='127.0.0.1';
+  const scripted=fixture&&options.scriptedClients===true;
   const count=workerCount(options.workers??process.env.GAME_WORKERS);
   if(count){
     const registry=await createPool(count,!!options.development);
@@ -66,24 +78,59 @@ export async function startGameServer(options: ServerOptions={}){
 
 export async function startLanServer({
   port = defaultPort, host = '0.0.0.0', tls, rootDir = DEFAULT_ROOT, quiet = false, development = false, serveBuild,
-  createWorld = createRoomWorld, registry, authority, workers=0,
+  createWorld = createRoomWorld, registry, authority, workers=0, trial, joinLog, webOnly=false,
   clientDir = rootDir === DEFAULT_ROOT ? path.join(DEFAULT_ROOT, '.work/lan') : null,
 }: ServerOptions = {}) {
+  if (trial && (development || serveBuild || host!=='127.0.0.1' || port!==0 || !clientDir))
+    throw Error('公网试玩仅允许本机临时端口和玩家构建。');
   // macOS and Windows can allow a wildcard listener alongside a loopback
   // lobby on the same port. Keep local and LAN players in the same world.
   if (tls && port && (host === '0.0.0.0' || host === '127.0.0.1')) {
     const lobby = await existingLobby({port,tls});
     if (lobby) throw Object.assign(new Error(`端口 ${port} 已有豆豆谷服务`), { code: 'EADDRINUSE', port, lobby });
   }
-  const serve = staticFiles(rootDir,{clientDir,development,quiet});
+  const serve = staticFiles(rootDir,{clientDir,development,quiet,trialVersion:trial?.version});
   const instance=instanceId(rootDir,workers);
   const clients = new Set<GameSocket>();
+  let direct:ReturnType<typeof loadDirectPeer>|undefined;
   let nextClientId = 1;
   const rooms = registry ?? createRooms(createWorld, development, authority);
 
   async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const url = URL.parse(req.url || '/', 'http://localhost');
     if (!url) return res.writeHead(400).end('Bad Request');
+    if (trial && !trial.allowRequest(req,res,url.pathname)) return;
+    if(url.pathname===statusPath&&trial&&joinLog){
+      const valid=(req.headers['content-length']??'0')==='0'&&clientResult(req,joinLog);
+      req.resume();
+      return res.writeHead(valid?204:400).end();
+    }
+    if(url.pathname===leavePath){
+      const key=req.headers['x-valley-leave'];
+      if(req.method!=='POST'||typeof key!=='string'||!/^[-_a-zA-Z0-9]{32}$/.test(key)||
+        !trial&&req.headers.origin!==(tls?'https://':'http://')+req.headers.host)
+        return res.writeHead(403).end();
+      req.resume();
+      (await direct?.catch(()=>null))?.exit(key,trial?.scope(req));
+      return res.writeHead(204).end();
+    }
+    if(url.pathname===directPath){
+      if(req.method!=='POST'||req.headers['content-type']!=='application/sdp'||
+          (!trial&&req.headers.origin!==(tls?'https://':'http://')+req.headers.host))
+        return res.writeHead(403).end();
+      const id='p'+nextClientId++;
+      const record=joinLog&&traceJoin(req,joinLog,id);
+      if(record)res.once('finish',()=>record('协商响应 HTTP '+res.statusCode));
+      try{
+        direct??=loadDirectPeer(trial);
+        const rtc=await direct;
+        await rtc.accept(req,res,id,
+          (client,text)=>rooms.handleMessage(client,text),client=>rooms.leaveRoom(client),rooms.recover,record);
+      }catch{
+        if(!res.headersSent)res.writeHead(503).end();
+      }
+      return;
+    }
     // Old bookmarks should open the same lobby, including room invitations.
     if (url.pathname === '/TimberValley.html') {
       return res.writeHead(302, { Location: '/' + url.search }).end();
@@ -94,14 +141,15 @@ export async function startLanServer({
       return;
     }
     if (url.pathname === '/api/rooms') {
-      const lanUrls = lobbyUrls();
+      const lanUrls = trial ? [] : lobbyUrls();
+      const allowed=trial?.allowedRoom(req);
       // Only the local launcher needs to distinguish checkouts. Keep the
       // filesystem path and the launcher's probe out of the public directory.
-      if (req.headers['x-valley-probe']==='1' && req.socket.remoteAddress==='127.0.0.1')
+      if (!trial && req.headers['x-valley-probe']==='1' && req.socket.remoteAddress==='127.0.0.1')
         res.setHeader('X-Valley-Instance',instance);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({
-        rooms:rooms.listRooms(), lanUrls, development, incremental:!!serveBuild,
+        rooms:rooms.listRooms().filter(room=>!allowed||room.code===allowed), lanUrls, development, incremental:!!serveBuild,
       }));
       return;
     }
@@ -112,6 +160,11 @@ export async function startLanServer({
 
   function handleUpgrade(req: IncomingMessage,socket: Duplex,head: Buffer) {
     if (!(socket instanceof Socket)) return socket.destroy();
+    // Only local protocol fixtures and load drivers need a WebSocket.
+    if (webOnly || (trial && (!trial.allowSocket(req) || clients.size>=roomCapacity))) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
     acceptWebSocket(req,socket,head,client=>{
       client.id = `p${nextClientId++}`;
       clients.add(client);
@@ -121,7 +174,7 @@ export async function startLanServer({
     });
   }
 
-  // Only test and benchmark servers use a temporary HTTP loopback port.
+  // Trials terminate HTTPS at Cloudflare. Plain HTTP must stay on loopback.
   if (!tls && (port !== 0 || host !== '127.0.0.1')) throw Error('游戏服务需要 HTTPS 证书。');
   const server = tls ? https.createServer({key:tls.key, cert:tls.cert}, handleRequest) : http.createServer(handleRequest);
   const certificate = tls && new crypto.X509Certificate(tls.cert);
@@ -158,6 +211,7 @@ export async function startLanServer({
     server, port:actualPort,
     async close() {
       clearInterval(heartbeat);
+      if(direct)(await direct.catch(()=>null))?.close();
       const stopped = new Promise(resolve => server.close(resolve));
       for (const c of clients) c.close(1001);
       clients.clear();
@@ -191,7 +245,7 @@ function isLobby(value: unknown): value is Lobby {
 }
 
 function instanceId(rootDir=DEFAULT_ROOT,workers=0) {
-  return crypto.createHash('sha256').update(JSON.stringify([path.resolve(rootDir),inputVersion,workers])).digest('hex');
+  return crypto.createHash('sha256').update(JSON.stringify([path.resolve(rootDir),inputVersion,workers,directPath])).digest('hex');
 }
 
 async function existingLobby({port, tls}: {port: number; tls: Credentials}) {

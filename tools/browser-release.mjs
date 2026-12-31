@@ -111,19 +111,28 @@ export async function inlineFallback(browser,base){
   console.log('PASS single-thread fallback on denied Worker');
 }
 
-// Use the real worker pool and a normal player's WebSocket. No test command
+// Use the real worker pool and a normal player's WebRTC channel. No test command
 // moves the authoritative avatar or grants inventory on this server.
 export async function authority(browser,base) {
   const game=await openGame(browser,base+'/?test&renderer=webgl',{init:recordModules});
   const {page:a}=game;
-  const sent=new Set();
-  let acknowledged=0;
-  a.on('websocket',socket=>{
-    socket.on('framesent',({payload})=>sent.add(JSON.parse(payload).type));
-    socket.on('framereceived',({payload})=>{
-      const msg=JSON.parse(payload);
-      if(msg.type==='correction')acknowledged=msg.seq;
-    });
+  const sockets=[];
+  a.on('websocket',socket=>sockets.push(socket.url()));
+  await a.evaluate(()=>{
+    window.sentTypes=new Set();
+    window.acknowledged=0;
+    const create=RTCPeerConnection.prototype.createDataChannel;
+    RTCPeerConnection.prototype.createDataChannel=function(...args){
+      const channel=create.apply(this,args);
+      if(args[0]==='valley-v1')window.mainChannel=channel;
+      const send=channel.send.bind(channel);
+      channel.send=payload=>{sentTypes.add(JSON.parse(payload).type);send(payload)};
+      channel.addEventListener('message',({data})=>{
+        const msg=JSON.parse(data);
+        if(msg.type==='correction')window.acknowledged=msg.seq;
+      });
+      return channel;
+    };
   });
   assert.equal(await roomScripts(a),0);
   const room='满林春色';
@@ -161,13 +170,24 @@ export async function authority(browser,base) {
   }finally{await a.keyboard.up('KeyS');}
   await b.waitForFunction(y=>[...testRun.state.remotePeers.values()][0].target.y>y+.55,start.y);
   const anchor=await pose(a);
-  const confirmation=acknowledged;
+  const confirmation=await a.evaluate(()=>window.acknowledged);
   // Simulate drift in the *local* preview. The correction must undo it.
   await a.evaluate(()=>{testRun.state.x+=9;testRun.state.hp=1;});
   await a.waitForFunction(x=>Math.abs(testRun.state.x-x)<.55&&testRun.state.hp>1,anchor.x);
-  assert.ok(acknowledged>confirmation);
+  assert.deepEqual(sockets,[]);
+  const sent=new Set(await a.evaluate(()=>[...sentTypes]));
+  assert.ok(await a.evaluate(()=>window.acknowledged)>confirmation);
   assert.ok(sent.has('inputs'));
   assert.deepEqual([...sent].filter(type=>!['join','inputs','clock'].includes(type)),[]);
+  // Exercise the complete renderer/physics replica with a dropped connection.
+  const before=await a.evaluate(()=>({id:testRun.state.playerId,seq:acknowledged,coins:testRun.state.coins}));
+  await a.evaluate(()=>mainChannel.close());
+  await a.waitForFunction(seq=>sentTypes.has('resume')&&!document.querySelector('.rg-reconnect')&&acknowledged>seq,before.seq);
+  assert.ok(await a.evaluate(({id,coins})=>testRun.state.playerId===id&&testRun.state.coins===coins&&
+    testRun.state.remotePeers.size===1&&testRun.state.serverWorld,before));
+  assert.ok(await b.evaluate(id=>testRun.state.remotePeers.has(id),before.id));
+  assert.ok(Math.abs((await pose(a)).x-anchor.x)<.55);
+  console.log('PASS rendered player resumed, retained inventory and peer identity');
   for(const page of [a,b])assert.equal(await page.evaluate(()=>localStorage.getItem('timber-valley.solo.v2')),null);
   await game.clean();
   await a.close();
@@ -180,7 +200,7 @@ export async function authority(browser,base) {
     await new Promise(resolve=>setTimeout(resolve,20));
   }
   assert.deepEqual((await (await fetch(base+'/api/rooms')).json()).rooms,[]);
-  console.log('PASS authoritative WebSockets, movement, correction, host migration and room deletion');
+  console.log('PASS authoritative WebRTC, movement, correction, host migration and room deletion');
 }
 
 export async function roomChoices(browser,base) {

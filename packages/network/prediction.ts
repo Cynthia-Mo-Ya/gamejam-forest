@@ -88,9 +88,9 @@ function reconcilePose(s: PilotState, old: Sample, ack: Correction, history: Map
 // Keep the predicted pose at the input's sequence. A correction is applied
 // relative to that sample so newer local movement isn't erased by a late ack.
 // Don't replay one-shot shop, wood or combat actions during reconciliation.
-export function createPrediction(s: PilotState, send: (packet: InputBatch) => void) {
+export function createPrediction(s: PilotState, send: (packet: InputBatch) => void, baseline=0) {
   const history = new Map<number, Sample>();
-  let sequence = 0, confirmed = 0, face: object | undefined;
+  let sequence = baseline, confirmed = baseline, face: object | undefined;
   let frames: Input[] = [];
   function flush() {
     if (!frames.length) return;
