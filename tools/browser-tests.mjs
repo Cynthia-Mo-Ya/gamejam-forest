@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
 import {checkCabinImage} from './cabin-image.mjs';
-import {openGame,enterGame,skipOpening,joinRoom,finishEntry,withGame} from './browser-game.mjs';
+import {newGamePage,openGame,enterGame,skipOpening,joinRoom,finishEntry,withGame} from './browser-game.mjs';
 import {maxHp} from '../packages/gameplay/health.ts';
 import {dayPhases, phaseSeconds, fadeSeconds} from '../packages/gameplay/day-cycle.ts';
 import {Body} from '../packages/physics/bodies.ts';
@@ -210,7 +210,7 @@ async function fullscreen(browser,base){
 
 async function menu(browser,base){
   // One continuous trip, already moving before the game bundle runs.
-  const loading=await browser.newPage({javaScriptEnabled:false});
+  const loading=await newGamePage(browser,{javaScriptEnabled:false});
   await loading.goto(base);
   const scene=loading.locator('.rg-loader');
   assert.equal(await scene.count(),1);
@@ -1257,7 +1257,7 @@ async function offline(browser,gpu){
 }
 
 async function fallback(browser,base){
-  const unavailable=await browser.newPage();
+  const unavailable=await newGamePage(browser);
   await unavailable.addInitScript(()=>Object.defineProperty(window,'WebAssembly',{value:undefined}));
   await unavailable.goto(base+'/?test');
   await unavailable.locator('.rg-error[open]').waitFor();
@@ -1449,8 +1449,15 @@ async function studioRecovery(browser,base){
 async function defaults(browser,base){
   const game=await openGame(browser,base+'/?test');
   const {page,clean}=game;
+  const checkUnlocked=async()=>assert.ok(await page.locator('#view').evaluate(canvas=>
+    !canvas.requestPointerLock&&!document.pointerLockElement),'自动化页面不应锁定系统鼠标');
   await backend(page,'WebGPU','Rapier');
+  await checkUnlocked();
   await enterGame(page);
+  const heading=await page.evaluate(()=>testRun.state.yaw+testRun.state.viewYaw);
+  await page.locator('#view').dispatchEvent('mousemove',{movementX:40,movementY:0,bubbles:true});
+  await page.waitForFunction(start=>Math.abs(testRun.state.yaw+testRun.state.viewYaw-start)>.01,heading);
+  await checkUnlocked();
   await page.keyboard.press('h');
   await page.locator('#tab-advanced').click();
   const before=await page.evaluate(()=>[testRun.state.x,testRun.state.y]);
@@ -1462,6 +1469,7 @@ async function defaults(browser,base){
   await page.reload();
   await page.waitForSelector('.rg-enter:enabled');
   await backend(page,'WebGPU','Rapier');
+  await checkUnlocked();
   await page.locator('.rg-enter').click();
   await page.locator('.rg-sign [data-action=new]').click();
   await page.locator('.rg-opening[open]').waitFor();

@@ -29,9 +29,19 @@ export async function withGame(run,rootDir=process.cwd(),dev=false,{uncapped=fal
   }
 }
 
+// Use the game's unlocked mouse-look fallback in every automated document,
+// including reloads and popups. Headless Chrome can still move the OS cursor.
+export async function newGamePage(browser,options){
+  const page=await browser.newPage(options);
+  await page.context().addInitScript(()=>{
+    Object.defineProperty(Element.prototype,'requestPointerLock',{value:undefined});
+  });
+  return page;
+}
+
 export async function openGame(browser,url,{mobile=false,quality='high',init,dpr=1,viewport}={}){
   const offline=url.startsWith('file:');
-  const page=await browser.newPage({
+  const page=await newGamePage(browser,{
     offline,hasTouch:mobile,isMobile:mobile,deviceScaleFactor:dpr,
     viewport:viewport??(mobile?{width:844,height:390}:{width:1280,height:720})
   });

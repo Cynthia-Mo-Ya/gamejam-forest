@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright-core';
 import {startDevServer} from './dev.mjs';
 import {startGameServer} from '../server/lan-server.ts';
-import {benchmarkEntry} from './browser-game.mjs';
+import {benchmarkEntry,newGamePage} from './browser-game.mjs';
 
 export const entryOptions={
   rounds:{type:'string',default:'3'},mobile:{type:'boolean'},headed:{type:'boolean'},
@@ -46,7 +46,7 @@ export async function runEntries(args,measure){
       const browser=await chromium.launch({...chrome,headless:!args.headed});
       try{
         version=browser.version();
-        const page=await browser.newPage({offline,viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:dpr});
+        const page=await newGamePage(browser,{offline,viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:dpr});
         page.setDefaultTimeout(60000+(!offline&&mbps?Math.ceil(160000/mbps):0));
         if(cpu>1||network&&!offline){
           const session=await page.context().newCDPSession(page);
