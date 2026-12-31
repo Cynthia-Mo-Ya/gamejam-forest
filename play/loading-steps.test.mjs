@@ -69,7 +69,7 @@ test('预编译只选可见材质，在异步等待前恢复渲染目标和场�
   await pending;
 });
 
-test('只在 WebGPU 木屋预编译时纳入镜头外的首转材质，失败也恢复逐个网格的裁剪',async t=>{
+test('WebGPU 木屋按主视图和镜面分别预热首转材质，失败也恢复裁剪与渲染目标',async t=>{
   const warn=t.mock.method(console,'warn',()=>{});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(),fridge=new T.Group();
   fridge.name='CabinFridge';
@@ -77,24 +77,45 @@ test('只在 WebGPU 木屋预编译时纳入镜头外的首转材质，失败也
   meshes[1].frustumCulled=false;
   meshes[2].name='CabinFridge';
   fridge.add(meshes[0],meshes[1]);
-  scene.add(fridge,meshes[2],meshes[3]);
+  const rail=new T.Mesh(),poster=new T.Mesh();
+  rail.name='MountainRail_MetalCollars';
+  poster.name='CabinRecruitPoster';
+  const leaves=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),1);
+  leaves.name='Woodland_birch_leaves_far';
+  leaves.frustumCulled=false;
+  leaves.count=0;
+  const rocks=new T.Mesh();
+  rocks.name='Canyon_HardFaces';
+  scene.add(fridge,meshes[2],meshes[3],rail,poster,leaves,rocks);
+  const prepare=scene.onBeforeRender=()=>{leaves.visible=rocks.visible=meshes[3].visible=false};
   const flags=()=>meshes.map(m=>m.frustumCulled);
-  for(const native of [true,false])for(const fail of [false,true]){
+  for(const native of [true,false])for(const fail of [false,true])for(const mirror of [null,{}]){
+    let target=null;
     const seen=[];
+    leaves.visible=rocks.visible=true;
     const renderer={
-      isWebGPURenderer:true,backend:{isWebGPUBackend:native},getRenderTarget:()=>null,
-      async compileAsync(){
+      isWebGPURenderer:true,backend:{isWebGPUBackend:native},
+      getRenderTarget:()=>target,setRenderTarget:value=>{target=value},
+      async compileAsync(world,eye){
+        const attachment=target;
+        world.onBeforeRender(this,world,eye,target);
         await Promise.resolve();
-        seen.push(flags());
+        seen.push({attachment,fridge:flags(),rail:rail.frustumCulled,poster:poster.frustumCulled,
+          leaves:leaves.visible,rocks:rocks.visible,count:leaves.count,other:meshes[3].visible});
         if(fail)throw Error('device lost');
       }
     };
-    await compileCabin(renderer,scene,camera);
-    assert.deepEqual(seen,[[!native,false,!native,true]]);
+    await compileCabin(renderer,scene,camera,mirror);
+    const main=native&&!mirror,reflection=native&&!!mirror;
+    assert.deepEqual(seen,[{attachment:mirror,fridge:[!main,false,!main,true],rail:!native,poster:!reflection,
+      leaves:main,rocks:reflection,count:0,other:false}]);
+    assert.equal(target,null);
+    assert.equal(scene.onBeforeRender,prepare);
+    assert.ok(!leaves.visible&&!rocks.visible&&rail.frustumCulled&&poster.frustumCulled);
     assert.deepEqual(flags(),[true,false,true,true]);
     assert.equal(meshes[0].parent,fridge);
   }
-  assert.equal(warn.mock.callCount(),2);
+  assert.equal(warn.mock.callCount(),4);
 });
 
 test('异步编译恢复时重新绑定镜面或景深目标，结束后仍切回原画布',async()=>{

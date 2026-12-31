@@ -182,23 +182,38 @@ function visitMeshes(scene:T.Scene,names:Set<string>,visit:(mesh:T.Mesh)=>void){
   });
 }
 
-// The first pan and the mountain cut see these materials just outside the
-// cabin frustum. Include them in the existing native pipeline compilation.
-// A second compile with another camera would also rebuild lights and shadows.
-const firstPan=new Set(['CabinFridge','SplitFirewood','River_Cobbles','Cable_Idle_Cabin',
-  'MountainRail_MetalCollars','MountainRail_FacetedPosts','MountainRail_ReflectorBoards','MountainRail_WarmRails']);
-export async function compileCabin(renderer:Renderer,scene:T.Scene,camera:T.Camera){
-  if(!nativeGPU(renderer))return compileView(renderer,scene,camera);
-  const culled:T.Mesh[]=[];
+// The mirror and the canvas need different WebGPU pipelines. Include the
+// first turn in each existing compile pass while the opening wipe is opaque.
+// The camera boom moves sideways, bringing the mountain rails into the glass.
+const firstPan=new Set([...cabin,'SplitFirewood','MountainRail_FacetedPosts','CabinBed','Board',
+  'Nameboard_summit','Event_FallenTree_StandingCrown']);
+const firstReflection=new Set([...glass,'CabinBed']);
+export async function compileCabin(renderer:Renderer,scene:T.Scene,camera:T.Camera,target:T.RenderTarget|null=null){
+  if(!nativeGPU(renderer))return compileView(renderer,scene,camera,target);
+  const prepare=scene.onBeforeRender;
+  const meshes=new Set<T.Mesh>(),culled:T.Mesh[]=[],hidden:T.Mesh[]=[];
   try{
-    visitMeshes(scene,firstPan,mesh=>{
+    visitMeshes(scene,target?firstReflection:firstPan,mesh=>meshes.add(mesh));
+    for(const mesh of meshes){
       if(mesh.frustumCulled){
         culled.push(mesh);
         mesh.frustumCulled=false;
       }
-    });
-    return await compileView(renderer,scene,camera);
+    }
+    // The cabin windows also cull rock and forest batches in the scene hook.
+    // Include their materials after that hook, without changing instance counts.
+    scene.onBeforeRender=function(...args){
+      prepare.apply(this,args);
+      if(args[2]!==camera)return;
+      for(const mesh of meshes)if(!mesh.visible){
+        hidden.push(mesh);
+        mesh.visible=true;
+      }
+    };
+    return await compileView(renderer,scene,camera,target);
   }finally{
+    scene.onBeforeRender=prepare;
+    for(const mesh of hidden)mesh.visible=false;
     for(const mesh of culled)mesh.frustumCulled=true;
   }
 }

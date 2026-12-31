@@ -2,7 +2,7 @@ import {renderTarget,setTarget} from '../render-target.ts';
 import {glRenderer,nodeRenderer,type Renderer} from '../../runtime/renderer.ts';
 import type {Ground} from '../../../packages/core/geography.ts';
 import type {Valley} from '../../data/valley.ts';
-import {compileView} from '../world-loading.ts';
+import {compileCabin} from '../world-loading.ts';
 import {effects} from '../../gpu/effects.ts';
 import * as T from '../../vendor/three.module.min.js';
 import {cabinMirror} from '../../../packages/gameplay/cabin-mirror.ts';
@@ -114,7 +114,7 @@ export function dressingMirror(scene:T.Scene,layout:Valley,ground:Ground,rendere
       // that request for the main view, which has the full caster list.
       if(sunShadow)sunShadow.autoUpdate=sunShadow.needsUpdate=false;
       frame.visible=false;
-      if(prepare)return compileView(renderer,view,reflected,target);
+      if(prepare)return compileCabin(renderer,view,reflected,target);
       setTarget(renderer,target);
       renderer.setClearColor(0xc4e6f1,1);
       renderer.render(view,reflected);
